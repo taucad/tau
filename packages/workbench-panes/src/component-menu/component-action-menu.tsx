@@ -1,17 +1,8 @@
-import {
-  AtSign,
-  Eye,
-  EyeOff,
-  FileBox,
-  Focus,
-  EllipsisVertical,
-  Maximize2,
-  Rotate3d,
-  RotateCcw,
-  Target,
-} from 'lucide-react';
+import { AtSign, Eye, EyeOff, FileBox, Focus, Maximize2, Rotate3d, RotateCcw, Target } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import type { ComponentType } from 'react';
 import type { GeometryComponentAppearance, GeometryComponentManifest, GeometryComponentNode } from '@taucad/types';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@taucad/ui/components/context-menu';
 import {
   DropdownMenu,
@@ -32,8 +23,8 @@ import {
   MenuDisclosureItem,
 } from '@taucad/ui/components/menu-disclosure-item';
 import type { MenuDisclosureItemProperties } from '@taucad/ui/components/menu-disclosure-item';
-import { menuItemVariants, menuSeparatorVariants } from '@taucad/ui/components/menu.variants';
-import { cn } from '@taucad/ui/utils/cn';
+import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
+import { menuSeparatorVariants } from '@taucad/ui/components/menu.variants';
 import { MaterialSwatch, gltfDefaultBaseColorLabel } from '@taucad/viewer/cad/material-swatch';
 import { appearanceLabel, statusOf, summaryLabel, volumeLabel, weightLabel } from '@taucad/viewer/cad/part-quantities';
 import type { PartQuantity } from '@taucad/viewer/cad/part-quantities';
@@ -155,14 +146,13 @@ export function ModelComponentActionDropdown({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <button
-          type='button'
+        <ButtonBase
           tabIndex={data.source === 'explorer' ? -1 : undefined}
           className={actionButtonClassName}
           aria-label={`Actions for ${data.node.name}`}
         >
-          {children ?? <EllipsisVertical className='size-3.5' />}
-        </button>
+          {children ?? <MoreIcon className='size-3.5' />}
+        </ButtonBase>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         side='right'
@@ -633,12 +623,11 @@ function ViewerModelComponentActionItem({
   };
 
   return (
-    <button
-      type='button'
+    <MenuItemButton
       role='menuitem'
+      highlight='focus'
       disabled={descriptor.isDisabled}
       data-disabled={descriptor.isDisabled ? true : undefined}
-      className={cn(menuItemVariants(), 'w-full')}
       onPointerEnter={focusMenuItem}
       onPointerMove={focusMenuItem}
       onClick={() => {
@@ -648,7 +637,7 @@ function ViewerModelComponentActionItem({
     >
       {descriptor.icon}
       {descriptor.label}
-    </button>
+    </MenuItemButton>
   );
 }
 

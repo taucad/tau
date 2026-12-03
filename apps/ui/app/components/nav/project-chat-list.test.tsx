@@ -1,4 +1,5 @@
-import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
+import { projectIdSchema } from '@taucad/types';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
@@ -30,6 +31,7 @@ const { mockObserve, mockRelease, mockStore, mockUnread } = vi.hoisted(() => {
     mockStore: {
       observe,
       isUnread: (chatId: string) => unread.has(chatId),
+      isReconnecting: () => false,
       subscribeUnread: (_listener: () => void) => () => undefined,
     },
   };
@@ -165,24 +167,19 @@ const status = (over: Record<string, unknown> = {}): Record<string, unknown> => 
 
 const chat = (index: number, updatedAt = index): ChatRecord => ({
   id: `chat_${index}`,
-  resourceId: 'proj_one',
+  resourceId: 'proj_one000000000000000000',
   name: `Chat ${index}`,
   createdAt: index,
   updatedAt,
 });
 
-const project: ProjectListItem = {
-  ...createProjectFixture({
-    id: 'proj_one',
-    name: 'Project one',
-    description: 'Project one',
-    tags: [],
-    assets: { main: { entryPath: 'main.ts' } },
-  }),
-  lastActivityAt: 0,
+const project: ProjectListItem = createProjectListItemFixture({
+  projectId: projectIdSchema.parse('proj_one000000000000000000'),
+  name: 'Project one',
+  description: 'Project one',
   locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: '/project-one' },
   slugs: { workspaceSlug: 'home', projectSlug: 'project one' },
-};
+});
 
 const defaultChatsResult = {
   chats: Array.from({ length: 12 }, (_, index) => chat(index + 1)),
@@ -200,6 +197,7 @@ const { ProjectChatList, sortProjectChats } = await import('#components/nav/proj
 
 describe('ProjectChatList', () => {
   beforeEach(() => {
+    globalThis.localStorage.clear();
     vi.clearAllMocks();
     cloudOpening.pending = false;
     cloudOpening.loadingChats = false;
@@ -255,8 +253,11 @@ describe('ProjectChatList', () => {
   it('observes only the newest page of chats while collapsed, without rendering chat rows', () => {
     render(<ProjectChatList project={project} isProjectActive={false} isExpanded={false} />);
     expect(mockObserve.mock.calls.map(([chatId]) => chatId)).toEqual(newestPage);
-    expect(mockUseChatRecords).toHaveBeenCalledWith('proj_one');
-    expect(mockUseChats).toHaveBeenCalledWith('proj_one', { enabled: false });
+    expect(mockUseChatRecords).toHaveBeenCalledWith({ workingCopyId: project.id, projectId: project.projectId });
+    expect(mockUseChats).toHaveBeenCalledWith(
+      { workingCopyId: project.id, projectId: project.projectId },
+      { enabled: false },
+    );
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
@@ -331,7 +332,10 @@ describe('ProjectChatList', () => {
     const { rerender, unmount } = render(
       <ProjectChatList project={project} isProjectActive={false} isExpanded={false} />,
     );
-    const replacement = { ...project, id: 'proj_replacement' };
+    const replacement = createProjectListItemFixture({
+      ...project,
+      projectId: projectIdSchema.parse('proj_replacement0000000000'),
+    });
     rerender(<ProjectChatList project={replacement} isProjectActive={false} isExpanded={false} />);
     expect(mockRelease).toHaveBeenCalledTimes(5);
     expect(Math.max(...mockRelease.mock.invocationCallOrder)).toBeLessThan(mockObserve.mock.invocationCallOrder[5]!);
@@ -442,12 +446,12 @@ describe('ProjectChatList', () => {
     expect(screen.queryByRole('link', { name: 'Chat 2' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Chat Trash/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Restore/ })).not.toBeInTheDocument();
-    expect(mockUseChatRecords).toHaveBeenCalledWith('proj_one');
+    expect(mockUseChatRecords).toHaveBeenCalledWith({ workingCopyId: project.id, projectId: project.projectId });
   });
 
   /* D1, D8, D16: one leading mark inside the rail; the sentence is the
    * link's tooltip and description; branch facts are not the sidebar's (D4). */
-  it('leads the row with its mark and says its sentence on the link', () => {
+  it('trails the name with its mark, swapped for the actions on reach, and says its sentence on the link', () => {
     mockChatStatus.mockImplementation((_projectId: string, chatId: string) =>
       chatId === 'chat_12'
         ? status({ state: 'approval', pendingApprovalCount: 1, branch: 'sweep', unread: true })
@@ -462,7 +466,12 @@ describe('ProjectChatList', () => {
     expect(screen.queryByText('sweep')).not.toBeInTheDocument();
     const row = link.closest<HTMLElement>('[data-slot=chat-trigger]');
     const slot = row?.querySelector<HTMLElement>('[data-slot=chat-status]');
-    expect(row?.firstElementChild).toBe(slot);
+    /* The mark rests in the actions slot after the name and hides once the row is reached. */
+    const actions = row?.querySelector<HTMLElement>('[data-slot=row-actions]');
+    expect(actions?.contains(slot ?? null)).toBe(true);
+    expect(row?.lastElementChild).toBe(actions);
+    expect(slot?.parentElement).toHaveClass('pointer-fine:group-hover/row:hidden');
+    expect(actions).toHaveClass('flex');
     expect(slot?.dataset['glyph']).toBe('attention');
     expect(slot?.querySelector('.absolute')).toHaveTextContent('1');
     /* No bold for unread: the mark says it (D2). */
@@ -480,16 +489,19 @@ describe('ProjectChatList', () => {
 
   it('hangs the chats off a rail one slot in', () => {
     render(<ProjectChatList project={project} isProjectActive />);
-    expect(document.querySelector('#project-chats-proj_one')).toHaveClass('ml-3.5', 'border-l', 'pl-1.5', 'gap-0.5');
+    expect(document.querySelector(`#project-chats-${project.id}`)).toHaveClass(
+      'ml-3.5',
+      'border-l',
+      'pl-1.5',
+      'gap-0.5',
+    );
   });
 
-  it('keeps an empty status column and no sentence for a chat with no state at all', () => {
+  it('draws no mark and no sentence for a chat with no state at all', () => {
     render(<ProjectChatList project={project} isProjectActive />);
-    expect(mockObserve).toHaveBeenCalledWith('chat_12', 'proj_one');
+    expect(mockObserve).toHaveBeenCalledWith('chat_12', project.id);
     expect(screen.getByRole('link', { name: 'Chat 12' })).not.toHaveAttribute('aria-describedby');
-    const slots = document.querySelectorAll<HTMLElement>('[data-slot=chat-status]');
-    expect(slots).toHaveLength(5);
-    expect([...slots].every((slot) => slot.dataset['glyph'] === 'none' && slot.childElementCount === 0)).toBe(true);
+    expect(document.querySelectorAll('[data-slot=chat-status]')).toHaveLength(0);
   });
 
   /* D20: in flight is a pulsing muted disc that stops under reduced motion. */
@@ -508,7 +520,7 @@ describe('ProjectChatList', () => {
     mockChatStatus.mockReturnValue(status({ state: 'working' }));
     render(<ProjectChatList project={project} isProjectActive />);
     fireEvent.click(screen.getByRole('button', { name: 'Stop Chat 12' }));
-    expect(mockCloseChat).toHaveBeenCalledExactlyOnceWith('proj_one', 'chat_12');
+    expect(mockCloseChat).toHaveBeenCalledExactlyOnceWith(project.id, 'chat_12');
   });
 
   /* On a phone the row's menu opens in a drawer. */
@@ -536,7 +548,7 @@ describe('ProjectChatList', () => {
         .map((item) => item.textContent),
     ).toEqual(['Rename', 'Stop', 'Move to Trash']);
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Stop Chat 12' }));
-    expect(mockCloseChat).toHaveBeenCalledExactlyOnceWith('proj_one', 'chat_12');
+    expect(mockCloseChat).toHaveBeenCalledExactlyOnceWith(project.id, 'chat_12');
   });
 
   /* D7, D18: the chat's banner owns Try again; the name already opens it. */
@@ -648,6 +660,25 @@ describe('ProjectChatList', () => {
       expect(screen.queryAllByTestId('project-chat-skeleton')).toHaveLength(0);
       expect(screen.getAllByRole('link')).toHaveLength(2);
       expect(document.querySelector(`#project-chats-${project.id}`)).not.toHaveAttribute('aria-busy');
+    });
+
+    it('U6, H5: reserves the rows the list last drew on this device, so nothing below it moves when it answers', () => {
+      for (const listed of [[chat(1)], [chat(1), chat(2), chat(3), chat(4), chat(5), chat(6), chat(7)], []]) {
+        mockUseChatRecords.mockReturnValue({ ...defaultChatsResult, chats: listed });
+        const settled = render(<ProjectChatList project={project} isProjectActive={false} />);
+        const settledRows = chatListRowCount();
+        settled.unmount();
+
+        mockUseChatRecords.mockReturnValue({ ...defaultChatsResult, chats: [], isLoading: true });
+        const view = render(<ProjectChatList project={project} isProjectActive={false} />);
+        expect(chatListRowCount()).toBe(settledRows);
+        expect(screen.queryAllByRole('link')).toHaveLength(0);
+
+        mockUseChatRecords.mockReturnValue({ ...defaultChatsResult, chats: listed });
+        view.rerender(<ProjectChatList project={project} isProjectActive={false} />);
+        expect(chatListRowCount()).toBe(settledRows);
+        view.unmount();
+      }
     });
 
     it('draws no skeleton rows over chats already listed during a refresh', () => {

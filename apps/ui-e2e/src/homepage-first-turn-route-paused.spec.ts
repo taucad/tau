@@ -23,8 +23,10 @@ import {
   pauseModelRoute,
   reply,
   resumeModelRoute,
+  routePausedAnnouncement,
   routePausedCard,
   routePausedGatewaySentence,
+  routePausedTitle,
   switchModelAction,
   switchToAnotherGatewayModel,
 } from '#support/chat-admission.js';
@@ -48,6 +50,10 @@ test('shows the paused-route card on a first turn and recovers on another model 
   await target.expectVisible(routePausedCard, 120_000);
   await expect.poll(gatewayRequestCount, { timeout: 30_000 }).toBe(1);
   await target.expectText(routePausedCard, /Switch to another model to continue\./u);
+  /* The page says the failure once, from its one live region, in the card's heading alone (#3008). */
+  await target.expectCount(routePausedAnnouncement, 1);
+  const announced = await target.textContent(routePausedAnnouncement);
+  expect(announced?.trim()).toBe(routePausedTitle);
   expect(await target.isVisible(selectors.getByText(routePausedGatewaySentence))).toBe(false);
   expect(await target.isVisible(selectors.getByText('Everything up to here is saved.', { exact: false }))).toBe(false);
   expect(await target.isVisible(selectors.getByRole('button', { name: 'Resume', exact: true }))).toBe(false);
@@ -64,4 +70,6 @@ test('shows the paused-route card on a first turn and recovers on another model 
   expect(recovered).toEqual(expect.any(String));
   expect(recovered).not.toBe(paused);
   expect(await target.isVisible(routePausedCard)).toBe(false);
+  /* The announcement empties with the failure, so a later failure is new text. */
+  await target.expectCount(routePausedAnnouncement, 0);
 });

@@ -320,7 +320,7 @@ const chatSessionStore = {
 
 vi.mock('#services/agent-host-client.js', async (importOriginal) => ({
   ...(await importOriginal<typeof AgentHostClientModule>()),
-  noteBrowserRunRated: async () => undefined,
+  noteBrowserRunRated: async (): Promise<'held'> => 'held',
   createBrowserAgentHostClient: () => ({ close: async () => undefined }),
   retainBrowserAgentHostProject: () => () => undefined,
   createAgentHostClient: () => ({ close: async () => undefined }),
@@ -382,6 +382,8 @@ vi.mock('#hooks/use-revision-status.js', () => {
     useRevisionClient: () => undefined,
     useRevisionClientStatus: useStatus,
     useRevisionStatus: useStatus,
+    useRevisionStatusFacet: <Facet,>(select: (status: RevisionStatusProjection | undefined) => Facet): Facet =>
+      select(useStatus()),
     useProjectRole: () => 'owner',
     useRevisionCommands: () => ({ connectRemote: async () => undefined, syncNow: () => undefined }),
   };
@@ -461,8 +463,11 @@ vi.mock('#routes/w.$workspace.$project/workspace-frame.js', async (importOrigina
 }));
 vi.mock('#hooks/active-chat-provider.js', () => ({
   ActiveChatProvider: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
+  useOptionalChatComposer: () => undefined,
+  useChatSessionInScope: () => false,
 }));
 vi.mock('#chat-clients/chat-turn-host.js', () => ({ ChatTurnHost: () => null }));
+vi.mock('#routes/w.$workspace.$project/chat-sign-in-return.js', () => ({ ChatSignInReturn: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-history.js', () => ({
   ChatHistory: () => <div data-testid='chat-lane' />,
 }));
@@ -761,6 +766,11 @@ afterEach(async () => {
   expect(Object.keys(sessionsActor.getSnapshot().context.refs)).toEqual([]);
 });
 
+/*
+ * T9 (STO-25 E2c): focus no longer waits for the first files check, so the viewer mounts while it is outstanding and
+ * its stage shows the check (A15e). U13 and U20 were the editor shown and then withdrawn for that check: these rows
+ * hold that the viewer, once mounted, is never removed and that no "Preparing model" block ever renders.
+ */
 describe('project open order (A0.7)', () => {
   it('U13: should mount the viewer once and never remove it when the files check follows live', async () => {
     render(<OpenRoute />);
@@ -772,27 +782,30 @@ describe('project open order (A0.7)', () => {
       revisionStatus.set(statusAt('entryReady'));
     });
     await settle();
-    expect(
-      facts.viewer.mounts - facts.viewer.removals,
-      'U13: no viewer content is mounted while the first files check is outstanding',
-    ).toBe(0);
-    const waitedInResolving = screen.queryByText('Notice: resolving') !== null;
+    expect(facts.viewer, 'U13: the viewer is mounted while the first files check is outstanding').toEqual({
+      mounts: 1,
+      removals: 0,
+    });
+    expect(screen.queryByText('Notice: resolving')).toBeNull();
     await act(async () => {
       revisionStatus.set(statusAt('filled'));
     });
     await settle();
 
     expect(screen.getByTestId('viewer-dock')).toBeInTheDocument();
-    expect(facts.viewer).toEqual({ mounts: 1, removals: 0 });
-    expect(waitedInResolving, 'U13: the route waited in resolving while the first files check was outstanding').toBe(
-      true,
-    );
+    expect(facts.viewer, 'U13: the check settling does not remount or remove it').toEqual({ mounts: 1, removals: 0 });
   });
 
   it('U20: should never render "Preparing model" when local files settle 200 ms after live', async () => {
     const preparing = recordAdditions(
       '[role="region"][aria-label="Preparing model"], [data-testid="viewer-dock"] [role="region"][aria-label="Checking model files"]',
     );
+    /* Each wait indicator the stage mounts, with the reveal delay it mounted with (Progressive Loading Policy rule 16). */
+    const reveals: string[] = [];
+    const indicators = recordAdditions('[data-slot="wait-indicator-body"]', (match) => {
+      reveals.push((match as HTMLElement).style.getPropertyValue('--wait-reveal-delay') || 'none');
+      return true;
+    });
     /* Local files: no Tau Cloud open is owed, and this tree's authored files are still landing. */
     revisionStatus.set(statusAt('entryReady'));
     const session = createFact(false);
@@ -808,24 +821,28 @@ describe('project open order (A0.7)', () => {
       render(<OpenRoute />);
       await settle();
       expect(session.get()).toBe(true);
-      expect(
-        facts.viewer.mounts - facts.viewer.removals,
-        'U20: no viewer content is mounted while the first files check is outstanding',
-      ).toBe(0);
-      const waitedInResolving = screen.queryByText('Notice: resolving') !== null;
+      expect(facts.viewer, 'U20: the viewer is mounted while the first files check is outstanding').toEqual({
+        mounts: 1,
+        removals: 0,
+      });
       await act(async () => {
         await vi.advanceTimersByTimeAsync(200);
       });
       await settle();
 
       expect(screen.getByTestId('viewer-dock')).toBeInTheDocument();
+      expect(facts.viewer).toEqual({ mounts: 1, removals: 0 });
       expect(preparing.read().map((node) => node.getAttribute('aria-label'))).toEqual([]);
-      expect(waitedInResolving, 'U20: the route waited in resolving while the first files check was outstanding').toBe(
-        true,
+      /* T9: the check began on the mounted stage, so its indicator counts the full delay from now and the 200 ms check
+       * never shows it: no wait indicator before 1 s. */
+      expect(indicators.read().length, 'the stage mounted its wait indicator for the check').toBeGreaterThan(0);
+      expect(reveals.filter((revealDelay) => revealDelay === 'none' || Number.parseFloat(revealDelay) < 1000)).toEqual(
+        [],
       );
     } finally {
       unsubscribe.unsubscribe();
       preparing.stop();
+      indicators.stop();
     }
   });
 });
@@ -865,17 +882,13 @@ describe('viewer stage through the file check (A15e; C11, P-j, U13 remainder)', 
   const preparing =
     '[role="region"][aria-label="Preparing model"], [data-testid="viewer-dock"] [role="region"][aria-label="Checking model files"]';
 
-  it('C11: should show the viewer stage with its canvas, and no "Preparing model" block, during a first file check past the open bound', async () => {
+  it('C11: should show the viewer stage with its canvas, and no "Preparing model" block, during a first file check', async () => {
     admitViewGraphics();
     const preparingAdded = recordAdditions(preparing);
     revisionStatus.set(statusAt('entryReady'));
     try {
       render(<OpenRoute />);
-      await settle();
-      /* The open waits for the check up to its bound (A14), then shows the editor while the check runs on. */
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1000);
-      });
+      /* The open does not wait for the check (T9): the editor shows at once while the check runs on. */
       await settle();
 
       expect(screen.getByTestId('viewer-dock').querySelector(stage)).not.toBeNull();

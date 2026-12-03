@@ -2,6 +2,7 @@ import { useSelector } from '@xstate/react';
 import { Boxes, Eye, EyeOff } from 'lucide-react';
 import React, { useMemo } from 'react';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { cn } from '@taucad/ui/utils/cn';
 import type { GeometryComponentNode } from '@taucad/types';
@@ -52,11 +53,10 @@ export function StructureSection({ modelInteractionRef, unitId, className }: Str
         const isHidden = hidden.has(node.id);
         return (
           <li key={node.id} className='group/row flex items-center gap-1 pr-1'>
-            <button
-              type='button'
+            <ButtonBase
               aria-pressed={selected.has(node.id)}
               className={cn(
-                'flex min-h-7 min-w-0 flex-1 items-center rounded-sm px-2 text-left text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                'flex min-h-7 min-w-0 flex-1 items-center rounded-sm px-2 text-left text-xs hover:bg-accent',
                 selected.has(node.id) && 'bg-accent font-medium',
                 isHidden && 'text-muted-foreground',
               )}
@@ -71,7 +71,7 @@ export function StructureSection({ modelInteractionRef, unitId, className }: Str
               }}
             >
               <span className='truncate'>{node.name}</span>
-            </button>
+            </ButtonBase>
             {node.capabilities.canHide ? (
               <Button
                 variant='ghost'

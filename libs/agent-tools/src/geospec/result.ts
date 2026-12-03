@@ -120,6 +120,25 @@ type LineageRow = NonNullable<TestModelOutput['lineage']>[number];
 type SourceRevisionRow = NonNullable<TestModelOutput['sourceRevisions']>[number];
 
 /**
+ * One row per distinct source closure a run loaded. A model loaded by every test of a file, or by several files, is
+ * one revision, and naming it once per load only lengthens the result the agent reads.
+ */
+const distinctSourceRevisions = (rows: readonly SourceRevisionRow[]): SourceRevisionRow[] => {
+  const seen = new Set<string>();
+  return rows.filter((row) => {
+    const key = JSON.stringify([
+      row.entry,
+      Object.entries(row.files).sort(([left], [right]) => (left < right ? -1 : 1)),
+    ]);
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+};
+
+/**
  * What the host knows about the kernel that evaluated one model source, so an
  * evidence refusal names a next step that kernel can take.
  *
@@ -803,10 +822,11 @@ export const projectGeoSpecFile = (
       passes.push(projected.pass);
     }
   }
-  const sourceRevisions =
+  const sourceRevisions = distinctSourceRevisions(
     lineage?.lineage.loads.flatMap(({ evidence }) =>
       evidence?.sourceRevision === undefined ? [] : [evidence.sourceRevision],
-    ) ?? [];
+    ) ?? [],
+  );
   const counts = moduleResult.accounting;
   return {
     failures,
@@ -853,7 +873,7 @@ export const runnerResultToTestModelOutput = (
   );
   const tests: NonNullable<TestModelOutput['tests']> = files.flatMap((file) => file.tests);
   const lineage = files.flatMap((file) => (file.lineage === undefined ? [] : [file.lineage]));
-  const sourceRevisions = files.flatMap((file) => file.sourceRevisions);
+  const sourceRevisions = distinctSourceRevisions(files.flatMap((file) => file.sourceRevisions));
 
   if (entryPaths.length === 0) {
     if (options.filtersApplied) {

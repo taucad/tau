@@ -1,5 +1,4 @@
 import {
-  chatComposerAddTriggerClassName,
   chatComposerBarClassName,
   chatComposerBarLeftClassName,
   chatComposerBarRightClassName,
@@ -12,11 +11,11 @@ import {
 } from '@taucad/chat-ui/components/chat-input-styles';
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { queuedSendStatus } from '#components/hand-off/hand-off.js';
 import type { EarlyChatInput } from '#components/chat/chat-early-input.js';
+import { queuedSendCancelledStatus } from '#components/hand-off/hand-off.js';
 import type { Editor, JSONContent } from '@tiptap/core';
 import type { AttachmentDirectories } from '@taucad/chat-ui/hooks/use-attachment-source';
-import { AtSign, Paperclip, Plus, TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { useDictation } from '#components/dictation/use-dictation.js';
 import { DictationControl, DictationFeedback } from '#components/dictation/dictation-controls.js';
 import type { AcpSessionData, CadAgentExecution } from '@taucad/chat';
@@ -26,29 +25,24 @@ import type { FileTreeService } from '@taucad/fs-client/file-tree-service';
 import { ChatAgentSheet, ghostPillClass } from '#components/chat/chat-agent-sheet.js';
 import { ChatAgentModeControl } from '#components/chat/chat-mode-selector.js';
 import { useAgentConfig } from '#components/chat/use-agent-config.js';
-import { KernelPreferenceSelector } from '#components/chat/chat-kernel-selector.js';
-import { kernelPillFace } from '#components/chat/kernel-picker-layout.js';
-import { KernelPillContent, kernelPillStyles } from '#components/chat/kernel-pill.js';
+import { ChatAddMenu } from '#components/chat/chat-add-menu.js';
+import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
 import { ChatKernelFallbackNotice } from '#components/chat/chat-kernel-fallback-notice.js';
 import { Button } from '@taucad/ui/components/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from '@taucad/ui/components/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { cn } from '@taucad/ui/utils/cn';
 import { ChatContextIndicator } from '#components/chat/chat-context-indicator.js';
 import { ChatTextareaBorderBeam } from '@taucad/chat-ui/components/chat-textarea-border-beam';
 import { ChatTextareaAttachmentRail } from '#components/chat/chat-textarea-image-strip.js';
+import type { TileMarkupInput } from '#components/chat/chat-textarea-image-strip.js';
 import { ChatTextareaSubmitButton } from '#components/chat/chat-textarea-submit-button.js';
 import type { ChatAttachmentAddOptions, ChatTextareaDragKind } from '#components/chat/chat-textarea-types.js';
 import { ChatDropOverlay, useChatDropZone } from '#components/chat/chat-drop-zone.js';
 import type { ChatDragEvent } from '#components/chat/chat-drop-zone.js';
 import type { DraftAttachment, PendingDraftImage } from '@taucad/chat-ui/hooks/draft.machine';
+import { queuedSendOutcome } from '#lib/queued-send-outcome.js';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
+import { useProjectOpenMark } from '#hooks/use-project-open-mark.js';
 import { useAgentHostPlacements } from '#hooks/use-cad-agent-config.js';
 import { noteBrowserComposerFocused } from '#services/agent-host-client.js';
 import { ChatEditor } from '@taucad/chat-ui/components/tiptap/chat-editor';
@@ -57,6 +51,7 @@ import {
   buildEditorContentJson,
   cadReferencesOfChips,
   extractContent,
+  forgetEditorHistory,
   useChatEditor,
 } from '#components/chat/tiptap/use-chat-editor.js';
 import type { ContextSuggestionItem, SlashCommandItem } from '@taucad/chat-ui/components/tiptap/suggestion-types';
@@ -98,7 +93,7 @@ type ChatTextareaDesktopProperties = {
   readonly enableAutoFocus?: boolean;
   readonly enableContextActions?: boolean;
   readonly enableKernelSelector?: boolean;
-  readonly creationLocationControl?: React.ReactNode;
+  readonly creationLocation?: ProjectCreationLocationState;
   readonly isSubmitDisabled?: boolean;
   /** Which composer this is: the edit box speaks as one and owns shortcuts only while focused (F6, F19). */
   readonly mode?: 'main' | 'edit';
@@ -112,6 +107,8 @@ type ChatTextareaDesktopProperties = {
   readonly isSubmitting: boolean;
   readonly canResume?: boolean;
   readonly isAttaching: boolean;
+  /** A draft comment has words, which Send sends on their own. */
+  readonly hasCommentWords?: boolean;
   /** Images still converting or storing; the rail holds their thumbnail slots. */
   readonly pendingImages?: readonly PendingDraftImage[];
   readonly inputText: string;
@@ -140,12 +137,19 @@ type ChatTextareaDesktopProperties = {
   readonly containerReference: React.RefObject<HTMLDivElement | null>;
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React ref object for imperative focus
   readonly focusEditorRef: React.RefObject<(() => void) | undefined>;
+  /** Receives this composer's Send, for the imperative handle's `submit`. */
+  readonly submitEditorRef?: React.RefObject<(() => Promise<void>) | undefined>;
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React ref object populated by this component for parent-driven chip insertion
   readonly addContextChipsRef: React.RefObject<((paths: string[]) => void) | undefined>;
   readonly addContextReferencesRef: React.RefObject<((references: ChatContextReference[]) => void) | undefined>;
 
   // Handlers (all must be stable references to prevent tooltip re-render loops)
-  readonly handleSubmit: (finalizedText?: string, references?: readonly CadReference[]) => Promise<void>;
+  readonly handleSubmit: (
+    finalizedText?: string,
+    references?: readonly CadReference[],
+    /** `signal` aborts a send not yet handed to the chat (a replayed queued send the person cancels). */
+    options?: Readonly<{ signal?: AbortSignal }>,
+  ) => Promise<void>;
   readonly handleCancelClick: () => void;
   readonly handleDragOver: (event: ChatDragEvent) => void;
   readonly handleDragLeave: () => void;
@@ -159,6 +163,12 @@ type ChatTextareaDesktopProperties = {
   readonly handleTextareaFocus?: () => void;
   readonly handleTextareaBlur: () => void;
   readonly removeAttachment: (index: number) => void;
+  /** Mark up of a draft image, shown in place by the image viewer; absent while comment pins are off. */
+  readonly renderMarkUp?: (index: number, onDone: () => void) => React.ReactNode;
+  /** The comment numbers pinned on each draft image, by attachment URL. */
+  readonly markupByAttachment?: ReadonlyMap<string, TileMarkupInput>;
+  /** The draft's comments, drawn under its attachments. */
+  readonly comments?: React.ReactNode;
 };
 
 /** Map one ACP command to the composer menu; its chip's text is the agent's exact invocation. @public */
@@ -303,7 +313,7 @@ export const ChatTextareaDesktop = memo(function ({
   enableAutoFocus = true,
   enableContextActions = true,
   enableKernelSelector = true,
-  creationLocationControl,
+  creationLocation,
   isSubmitDisabled = false,
   mode = 'main',
   enableMobileCollapse,
@@ -314,6 +324,7 @@ export const ChatTextareaDesktop = memo(function ({
   isSubmitting,
   canResume = false,
   isAttaching,
+  hasCommentWords = false,
   pendingImages = noPendingImages,
   inputText,
   attachments,
@@ -337,6 +348,7 @@ export const ChatTextareaDesktop = memo(function ({
   fileInputReference,
   containerReference,
   focusEditorRef,
+  submitEditorRef,
   addContextChipsRef,
   addContextReferencesRef,
 
@@ -355,6 +367,9 @@ export const ChatTextareaDesktop = memo(function ({
   handleTextareaFocus,
   handleTextareaBlur,
   removeAttachment,
+  renderMarkUp,
+  markupByAttachment,
+  comments,
 }: ChatTextareaDesktopProperties): React.JSX.Element {
   const catalog = useSkillsCatalogState();
   /* `closed` is a real close: an absent or idle catalog reports `registering` (use-observation). */
@@ -387,6 +402,14 @@ export const ChatTextareaDesktop = memo(function ({
   /* P4: Enter pressed in the native input before this existed is one send, made once the editor holds the adopted
    * text and sending is permitted (below). Any edit cancels it, as one in the native input would. */
   const queuedSubmitRef = useRef(earlyInput?.submitQueued === true);
+  /* The replay of that send while it is on its way to the chat; aborting it asks the chat to cancel the send, which it
+   * does only while no host has been handed it (`queuedSendOutcome`). */
+  const replayingRef = useRef<AbortController | undefined>(undefined);
+  /* The replay Escape asked to cancel: its cancellation is said once the chat confirms it (staging re-check 7). */
+  const escapedReplayRef = useRef<AbortController | undefined>(undefined);
+  /* While it is, the submit it runs is in flight, and the editor stays the person's: the send waits on the opening
+   * project for seconds, and they can still cancel it, by Escape or an edit (staging re-check 6). */
+  const [isReplayingQueuedSend, setIsReplayingQueuedSend] = useState(false);
   /* A15d (C10, the operator's ruling of 2026-11-13T13:14Z, item 5): the queued send is visible until it is sent or
    * cancelled — Send shows it pending and its status says so — and Escape cancels it, as an edit does. */
   const [isQueuedSubmitShown, setIsQueuedSubmitShown] = useState(earlyInput?.submitQueued === true);
@@ -394,6 +417,8 @@ export const ChatTextareaDesktop = memo(function ({
     queuedSubmitRef.current = false;
     setIsQueuedSubmitShown(false);
   }, []);
+  /* Escape cancelled the queued send: its status says so once (an emptied status says nothing), until the next edit. */
+  const [isQueuedSendCancelled, setIsQueuedSendCancelled] = useState(false);
   /* A painted draft that changed under its queued Enter before the send could go (Home's record read after adoption
    * with another text or an attachment): the Enter was not for this draft, so it is cancelled, and says so. */
   const [isPaintedDraftReplaced, setIsPaintedDraftReplaced] = useState(false);
@@ -403,7 +428,16 @@ export const ChatTextareaDesktop = memo(function ({
   }, []);
   const handleEditorUpdate = useCallback(
     (content: { text: string }) => {
-      cancelQueuedSubmit();
+      /* An edit cancels the queued send, also while its replay is on its way: the text stays in the draft. A replay
+       * stays shown as queued until the chat has settled it, since it may already have gone. */
+      const replaying = replayingRef.current;
+      if (replaying === undefined) {
+        cancelQueuedSubmit();
+      } else {
+        replaying.abort();
+        escapedReplayRef.current = undefined;
+      }
+      setIsQueuedSendCancelled(false);
       unconfirmedTextsRef.current.push(content.text);
       setDraftText(content.text);
     },
@@ -440,8 +474,12 @@ export const ChatTextareaDesktop = memo(function ({
   const dictation = useDictation(insertTranscript, draftActorRef);
   /* The chips' structured references travel beside the text only when the draft has some. */
   const submitWithReferences = useCallback(
-    async (text: string | undefined, references: readonly CadReference[]): Promise<void> =>
-      references.length === 0 ? handleSubmit(text) : handleSubmit(text, references),
+    async (text: string | undefined, references: readonly CadReference[], signal?: AbortSignal): Promise<void> =>
+      signal === undefined
+        ? references.length === 0
+          ? handleSubmit(text)
+          : handleSubmit(text, references)
+        : handleSubmit(text, references.length === 0 ? undefined : references, { signal }),
     [handleSubmit],
   );
   const submitWithDictation = useCallback(async (): Promise<void> => {
@@ -464,6 +502,15 @@ export const ChatTextareaDesktop = memo(function ({
         : [],
     );
   }, [dictation.phase, dictation.stop, draftActorRef, submitWithReferences]);
+  useEffect(() => {
+    if (submitEditorRef === undefined) {
+      return undefined;
+    }
+    submitEditorRef.current = submitWithDictation;
+    return () => {
+      submitEditorRef.current = undefined;
+    };
+  }, [submitEditorRef, submitWithDictation]);
   const escapeWithDictation = useCallback((): void => {
     if (dictation.phase === 'idle') {
       onEscapePressed?.();
@@ -502,10 +549,28 @@ export const ChatTextareaDesktop = memo(function ({
   /* A painted draft goes into the editor as plain text (Home's `initialText`, or the handover below): when the draft
    * delivers that text, its tokens are built into chips once, as a restored draft's are. */
   const paintedTextRef = useRef(earlyInput?.prefilled === true ? earlyInput.text : undefined);
+  /* The draft whose edits the editor's undo history holds, and whether that history is still a previous draft's. */
+  const historyOwnerRef = useRef(draftActorRef);
+  const isHistoryStaleRef = useRef(false);
   useEffect(() => {
     if (!editor) {
       return undefined;
     }
+    /* Another chat's draft in the same mounted editor (the composer is not remounted on a chat switch): the history
+     * is the previous draft's, and so are the texts the editor reported but the store had not confirmed. The history
+     * is dropped once this draft's content is in, whichever branch below puts it there; the flag outlives a run of
+     * this effect that is superseded before its content lands. */
+    if (historyOwnerRef.current !== draftActorRef) {
+      historyOwnerRef.current = draftActorRef;
+      isHistoryStaleRef.current = true;
+      unconfirmedTextsRef.current = [];
+    }
+    const forgetStaleHistory = (): void => {
+      if (isHistoryStaleRef.current) {
+        isHistoryStaleRef.current = false;
+        forgetEditorHistory(editor);
+      }
+    };
     const current = extractContent(editor);
     /* This render's text can trail the editor by keystrokes it already holds: when tokens or the tree
      * arrive mid-typing, the effect re-runs with an older text the editor itself reported, and writing
@@ -521,10 +586,13 @@ export const ChatTextareaDesktop = memo(function ({
     if (isPaintedText) {
       paintedTextRef.current = undefined;
     }
+    /* Content the draft hands in (a restore, a chat switch, a send that cleared it) is not an edit of the person's: it
+     * stays out of the undo history, so an undo can never revert to whatever the editor held before it landed. */
     if (inputText === '') {
       if (current.text !== '') {
-        editor.commands.clearContent(false);
+        editor.chain().setMeta('addToHistory', false).clearContent(false).run();
       }
+      forgetStaleHistory();
       return undefined;
     }
     const lazyTree: Map<string, FileEntry> = treeService?.getTreeSnapshot() ?? new Map<string, FileEntry>();
@@ -537,6 +605,7 @@ export const ChatTextareaDesktop = memo(function ({
      * late (catalog, agent commands) now resolve to more chips — a restored draft rehydrates. */
     const chipCount = segments.filter((segment) => segment.type === 'chip').length;
     if (inputText === current.text && (!(tokensChanged || isPaintedText) || chipCount <= current.contextChips.length)) {
+      forgetStaleHistory();
       return undefined;
     }
     /* F20: each chip's node view calls `flushSync`, which React refuses inside
@@ -549,15 +618,18 @@ export const ChatTextareaDesktop = memo(function ({
       /* The editor may hold this text by now (a painted draft written at its handover, with its caret): nothing to do. */
       const latest = extractContent(editor);
       if (latest.text !== inputText || chipCount > latest.contextChips.length) {
-        editor.commands.setContent(buildEditorContentJson(segments), {
-          emitUpdate: false,
-        });
+        editor
+          .chain()
+          .setMeta('addToHistory', false)
+          .setContent(buildEditorContentJson(segments), { emitUpdate: false })
+          .run();
       }
+      forgetStaleHistory();
     });
     return () => {
       isCurrent = false;
     };
-  }, [inputText, editor, treeService, chats, knownTokens]);
+  }, [inputText, editor, treeService, chats, knownTokens, draftActorRef]);
 
   // Expose focus function to parent via mutable ref
   useEffect(() => {
@@ -734,12 +806,27 @@ export const ChatTextareaDesktop = memo(function ({
       return;
     }
     queuedSubmitRef.current = false;
-    /* Shown as queued until the send it replays has gone: Send's own pending state follows it. */
+    /* Shown as queued until the send it replays has gone: Send's own pending state follows it. Until the chat has
+     * taken it (an opening project can hold it for seconds), Escape still cancels it, through its signal. */
+    const replaying = new AbortController();
+    replayingRef.current = replaying;
+    setIsReplayingQueuedSend(true);
     const replay = async (): Promise<void> => {
       try {
-        await submitWithReferences(content.text, cadReferencesOfChips(content.contextChips));
+        await submitWithReferences(content.text, cadReferencesOfChips(content.contextChips), replaying.signal);
       } finally {
+        if (replayingRef.current === replaying) {
+          replayingRef.current = undefined;
+        }
+        setIsReplayingQueuedSend(false);
         setIsQueuedSubmitShown(false);
+        /* Said only when the chat took it back, or it never reached the chat; a send already on its way is not
+         * called cancelled, and Stop is the person's then. */
+        const outcome = queuedSendOutcome(replaying.signal) ?? (replaying.signal.aborted ? 'cancelled' : 'sent');
+        if (escapedReplayRef.current === replaying) {
+          escapedReplayRef.current = undefined;
+          setIsQueuedSendCancelled(outcome === 'cancelled');
+        }
       }
     };
     void replay();
@@ -756,8 +843,21 @@ export const ChatTextareaDesktop = memo(function ({
 
   const cancelQueuedSubmitOnEscape = useCallback(
     (event: React.KeyboardEvent): void => {
-      if (event.key === 'Escape' && queuedSubmitRef.current) {
+      if (event.key !== 'Escape') {
+        return;
+      }
+      const replaying = replayingRef.current;
+      if (replaying !== undefined) {
+        /* The chat decides: the status speaks once the replay settles, and only if it was taken back. */
+        if (!replaying.signal.aborted) {
+          escapedReplayRef.current = replaying;
+          replaying.abort();
+        }
+        return;
+      }
+      if (queuedSubmitRef.current) {
         cancelQueuedSubmit();
+        setIsQueuedSendCancelled(true);
       }
     },
     [cancelQueuedSubmit],
@@ -785,15 +885,25 @@ export const ChatTextareaDesktop = memo(function ({
   // `sendMessage` on the project route). Only long submits flip `true`,
   // so the tracer beam + shimmer indicate CDN-heavy navigation without
   // flashing during normal chat sends on `/projects/:id`.
+  /* A replayed queued send is not locked: it can wait seconds on an opening project, and the person keeps their box. */
+  const isEditorLocked = isSubmitting && !isReplayingQueuedSend;
   useEffect(() => {
     if (!editor) {
       return;
     }
+    /* A browser drops focus from an element that stops being editable, to the page, where no key reaches the
+     * composer: the box keeps it, so Escape still cancels a queued send. */
+    const isFocusInEditor = editor.view.dom.contains(document.activeElement);
     /* No update event: editability is not content, and on mount the editor is
      * still empty until the restored draft lands (F20), so an update here
      * would persist an empty draft over it. */
-    editor.setEditable(!isSubmitting, false);
-  }, [editor, isSubmitting]);
+    editor.setEditable(!isEditorLocked, false);
+    if (isEditorLocked && isFocusInEditor) {
+      containerReference.current?.focus({ preventScroll: true });
+    }
+  }, [editor, isEditorLocked, containerReference]);
+  /* STO-25 E0: composer usable, the open mark, is the first commit in which the box takes typing and Send would go. */
+  useProjectOpenMark('composer.usable', Boolean(editor) && !isEditorLocked && isQueuedSubmitPermitted);
 
   const handleComposerFocus = useCallback((): void => {
     handleTextareaFocus?.();
@@ -828,7 +938,12 @@ export const ChatTextareaDesktop = memo(function ({
         isSubmitting,
         isAttaching,
         isSubmitDisabled,
-        isEmpty: !dictationActive && !canResume && inputText.trim().length === 0 && attachments.length === 0,
+        isEmpty:
+          !dictationActive &&
+          !canResume &&
+          inputText.trim().length === 0 &&
+          attachments.length === 0 &&
+          !hasCommentWords,
       });
   const dictationControl = useMemo(
     () =>
@@ -888,12 +1003,17 @@ export const ChatTextareaDesktop = memo(function ({
           radius,
           collapse.composer,
           'has-[.tiptap:focus-visible]:focus-outline',
+          /* The box itself holds focus only while the editor is locked (below); it shows it as the editor would. */
+          'outline-none focus-visible:focus-outline',
           /* Home's native input held focus until this replaced it: keep its outline until the editor takes focus. */
           isHandoverOutlined && 'focus-outline',
           className,
         )}
         data-collapsed={isCollapsed ? '' : undefined}
         data-queued-send={isQueuedSendShown ? '' : undefined}
+        /* Focusable from script and by a click, never by Tab: it holds focus while the editor is locked, so Escape
+         * reaches the handler below whatever the editor's state. */
+        tabIndex={-1}
         onKeyDownCapture={cancelQueuedSubmitOnEscape}
         onFocus={handleComposerFocus}
         onBlur={handleTextareaBlur}
@@ -910,7 +1030,10 @@ export const ChatTextareaDesktop = memo(function ({
           blockReasonId={blockReasonId}
           size='desktop'
           onRemove={removeAttachment}
+          {...(renderMarkUp ? { renderMarkUp } : {})}
+          markupByAttachment={markupByAttachment}
         />
+        {comments}
 
         {/* Editor */}
         <div
@@ -935,10 +1058,15 @@ export const ChatTextareaDesktop = memo(function ({
         <ChatDropFeedback dragKind={dragKind} dropZone={dropZone} className={radius} />
 
         <DictationFeedback transcript={dictation.transcript} />
-        {/* Present from mount for an input that queued a send, so the status is read when it changes. */}
+        {/* Present from mount for an input that queued a send, so the status is read when it changes. A queued send is
+            never said (Progressive Loading Policy rule 22): Send's pending state shows it. Only a cancellation is. */}
         {earlyInput?.submitQueued === true ? (
           <span role='status' className='sr-only'>
-            {isQueuedSendShown ? queuedSendStatus : isPaintedSendCancelled ? paintedSendCancelledStatus : ''}
+            {isPaintedSendCancelled
+              ? paintedSendCancelledStatus
+              : isQueuedSendCancelled
+                ? queuedSendCancelledStatus
+                : ''}
           </span>
         ) : null}
         <ChatTextareaBar
@@ -949,7 +1077,7 @@ export const ChatTextareaDesktop = memo(function ({
           containerReference={containerReference}
           enableContextActions={enableContextActions}
           enableKernelSelector={enableKernelSelector}
-          creationLocationControl={creationLocationControl}
+          {...(creationLocation === undefined ? {} : { creationLocation })}
           acpSessionData={acpSessionData}
           status={status}
           canStop={canStop}
@@ -995,17 +1123,19 @@ const collapsibleClassNames = (
           chatComposerCollapseTransitionClassName,
           // Half the Send diameter + its inset + the border. A finite radius interpolates without pill clamping.
           '[corner-shape:superellipse(1.5)] @max-[768px]/composer:data-[collapsed]:rounded-[calc(var(--spacing)*5.5+1px)] @max-[768px]/composer:data-[collapsed]:[corner-shape:round] @max-[768px]/composer:data-[collapsed]:pt-2.5',
+          // Touch: 36px controls with 8px around them, so the row is a 52px pill.
+          'pointer-coarse:@max-[768px]/composer:data-[collapsed]:rounded-[calc(var(--spacing)*6.5+1px)] pointer-coarse:@max-[768px]/composer:data-[collapsed]:pt-3.5',
         ),
         editor: cn(
           chatComposerCollapseTransitionClassName,
-          // Under a coarse pointer the row also clears the controls' 6px touch rings, so a tap at the
+          // Under a coarse pointer the row clears the 36px controls and the gap after them, so a tap at the
           // editor's edge reaches the editor, not + or dictation (see `chatComposerBarClassName`).
-          '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pl-7 pointer-coarse:@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pl-8.5',
+          '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pl-7 pointer-coarse:@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pl-11',
           '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:max-h-6 @max-[768px]/composer:group-data-[collapsed]/chat-textarea:overflow-hidden',
           hasDictation === true
-            ? // Touch also spaces dictation and Send 12px apart.
-              '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-15 pointer-coarse:@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-18.5'
-            : '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-7 pointer-coarse:@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-8.5',
+            ? // Touch: two 36px controls 8px apart.
+              '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-15 pointer-coarse:@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-22'
+            : '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-7 pointer-coarse:@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-11',
         ),
         editorContent: cn(
           chatComposerCollapseTransitionClassName,
@@ -1016,46 +1146,84 @@ const collapsibleClassNames = (
       }
     : {};
 
-/** Keyboard hints are for keyboards (I7). */
-const keyboardHintClassName = 'pointer-coarse:hidden';
-
 /** The labels that leave, in order, before the model's name is cut (D6). */
-const collapseSteps = ['data-hide-kernel', 'data-hide-mode', 'data-hide-level'] as const;
+const collapseSteps = ['data-hide-mode', 'data-hide-level'] as const;
+
+/** The model's name, or its pending placeholder, which is cut like the name. */
+const barNameSelector = '[data-slot=trigger-model], [data-slot=trigger-model-placeholder]';
+/** Everything whose text decides the collapse: the name and the labels that leave (`group-data-[hide-*]/bar`). */
+const barFitSelector = `${barNameSelector}, [class*="group-data-[hide-"]`;
+
+/** Whether a change under the bar can move the collapse: it touched the name or a label that leaves. */
+const touchesFit = (record: MutationRecord): boolean => {
+  const target = record.target instanceof Element ? record.target : record.target.parentElement;
+  if (target?.closest(barFitSelector)) {
+    return true;
+  }
+  for (const node of [...record.addedNodes, ...record.removedNodes]) {
+    if (node instanceof Element && (node.matches(barFitSelector) || node.querySelector(barFitSelector))) {
+      return true;
+    }
+  }
+  return false;
+};
 
 /**
  * The measured collapse. Before paint, and on every resize or label change,
- * labels leave in a fixed order — the kernel's (or the location's), the mode's,
+ * labels leave in a fixed order — the mode's,
  * then the level — until the model's name is whole; only then is it cut.
+ *
+ * Measuring forces a layout per step, so it runs only when something that decides it changes: the bar's size, the
+ * name's box (a sibling such as the context meter grew), or the text of the name or a label. Other changes under
+ * the bar (the context meter's figures, the send button turning into stop while a turn streams) do not measure.
+ *
+ * @param barRef - The composer bar.
+ * @internal
  */
 // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React ref object
-function useBarCollapse(barRef: React.RefObject<HTMLDivElement | null>): void {
+export function useBarCollapse(barRef: React.RefObject<HTMLDivElement | null>): void {
   useLayoutEffect(() => {
     const bar = barRef.current;
     if (!bar) {
       return undefined;
     }
     let disposed = false;
-    const fit = (): void => {
+    let observedName: HTMLElement | undefined;
+    const resize = new ResizeObserver(() => {
+      fit();
+    });
+    function fit(): void {
       if (disposed) {
         return;
       }
-      /* The pending name's placeholder is cut like the name, so it too makes the labels leave first. */
-      const name = bar.querySelector<HTMLElement>('[data-slot=trigger-model], [data-slot=trigger-model-placeholder]');
+      const name = bar!.querySelector<HTMLElement>(barNameSelector) ?? undefined;
+      if (name !== observedName) {
+        if (observedName) {
+          resize.unobserve(observedName);
+        }
+        if (name) {
+          resize.observe(name);
+        }
+        observedName = name;
+      }
       for (let hidden = 0; hidden <= collapseSteps.length; hidden += 1) {
         for (const [index, flag] of collapseSteps.entries()) {
-          bar.toggleAttribute(flag, index < hidden);
+          bar!.toggleAttribute(flag, index < hidden);
         }
         if (!name || name.scrollWidth <= name.clientWidth) {
           return;
         }
       }
-    };
+    }
     fit();
-    const resize = new ResizeObserver(fit);
     resize.observe(bar);
     /* Labels change without a resize (another model, a level). Attributes are
      * not observed, so the flags this sets cannot loop. */
-    const mutation = new MutationObserver(fit);
+    const mutation = new MutationObserver((records) => {
+      if (records.some((record) => touchesFit(record))) {
+        fit();
+      }
+    });
     mutation.observe(bar, {
       childList: true,
       subtree: true,
@@ -1079,8 +1247,8 @@ function useBarCollapse(barRef: React.RefObject<HTMLDivElement | null>): void {
 
 /**
  * The composer's one bar (D6): `justify-between`, so the two clusters can
- * never overlap (F4). Left: +, the external agent's mode, the kernel (the
- * location on Home). Right: the context meter, the agent-and-model trigger,
+ * never overlap (F4). Left: + (which also holds the kernel and, on Home, the
+ * location) and the external agent's mode. Right: the context meter, the agent-and-model trigger,
  * Send. Every control is ghost; Send alone keeps its fill.
  *
  * Memo'd to isolate Radix `TooltipTrigger asChild` composeRefs loops: every
@@ -1096,7 +1264,7 @@ export const ChatTextareaBar = memo(function ({
   containerReference,
   enableContextActions,
   enableKernelSelector,
-  creationLocationControl,
+  creationLocation,
   acpSessionData,
   status,
   canStop = false,
@@ -1124,7 +1292,7 @@ export const ChatTextareaBar = memo(function ({
   readonly containerReference: React.RefObject<HTMLDivElement | null>;
   readonly enableContextActions: boolean;
   readonly enableKernelSelector: boolean;
-  readonly creationLocationControl?: React.ReactNode;
+  readonly creationLocation?: ProjectCreationLocationState;
   readonly acpSessionData?: AcpSessionData;
   readonly status: string;
   readonly canStop?: boolean;
@@ -1178,6 +1346,8 @@ export const ChatTextareaBar = memo(function ({
       <div data-slot='composer-left' className={chatComposerBarLeftClassName}>
         <ChatAddMenu
           enableContextActions={enableContextActions}
+          enableKernelSelector={enableKernelSelector}
+          {...(creationLocation === undefined ? {} : { creationLocation })}
           isAttachmentSupported={attachmentInputSupported}
           handleAtButtonClick={handleAtButtonClick}
           handleFileSelect={handleFileSelect}
@@ -1185,11 +1355,9 @@ export const ChatTextareaBar = memo(function ({
         />
         <div
           data-slot='composer-collapsible'
-          className={cn(chatComposerCollapsibleControlsClassName, 'gap-0.5 pointer-coarse:gap-3')}
+          className={cn(chatComposerCollapsibleControlsClassName, 'gap-0.5 pointer-coarse:gap-2')}
         >
           <ChatAgentModeControl agentConfig={agentConfig} focusEditor={focusEditor} enableShortcut={ownsShortcuts} />
-          {creationLocationControl}
-          {enableKernelSelector ? <ChatTextareaKernelControl focusEditor={focusEditor} /> : null}
         </div>
         <input
           ref={fileInputReference}
@@ -1203,7 +1371,7 @@ export const ChatTextareaBar = memo(function ({
       <div data-slot='composer-right' className={chatComposerBarRightClassName}>
         <div
           data-slot='composer-collapsible'
-          className={cn(chatComposerCollapsibleControlsClassName, 'gap-1 pointer-coarse:gap-3')}
+          className={cn(chatComposerCollapsibleControlsClassName, 'gap-1 pointer-coarse:gap-2')}
         >
           {skillsRecovery}
           <ChatContextIndicator />
@@ -1263,124 +1431,5 @@ function ChatSkillsRecovery({ onRetry }: { readonly onRetry: () => void }): Reac
         </TooltipContent>
       </Tooltip>
     </>
-  );
-}
-
-/**
- * The kernel pill, in the location pill's finish so the two read as one row of choices: glyph, name, chevron, and the
- * name is the first to leave when the bar needs the room. It opens the Auto-first selector (blueprint D8).
- */
-function ChatTextareaKernelControl({ focusEditor }: { readonly focusEditor: () => void }): React.JSX.Element {
-  const {
-    kernel: { preference, owner },
-  } = useChatComposer();
-  const face = kernelPillFace({ preference, ...(owner === undefined ? {} : { owner }) });
-  return (
-    <Tooltip>
-      <KernelPreferenceSelector
-        data-chat-textarea-focustrap
-        popoverProperties={{ align: 'start' }}
-        onSelect={focusEditor}
-        onClose={focusEditor}
-      >
-        <TooltipTrigger asChild>
-          <Button
-            type='button'
-            variant={kernelPillStyles.variant}
-            size='sm'
-            aria-label={face.label}
-            data-slot='kernel-pill'
-            className={cn('min-w-0', kernelPillStyles.button)}
-          >
-            <KernelPillContent face={face} />
-          </Button>
-        </TooltipTrigger>
-      </KernelPreferenceSelector>
-      <TooltipContent className='max-w-64'>{face.hint}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-/**
- * One + for everything a turn can carry (F10): attach a file, or — outside
- * Home — add context, which types @ and opens the shipped menu. A model that
- * cannot read files keeps the item, disabled, saying why (F14).
- */
-function ChatAddMenu({
-  enableContextActions,
-  isAttachmentSupported,
-  handleAtButtonClick,
-  handleFileSelect,
-  focusEditor,
-}: {
-  readonly enableContextActions: boolean;
-  readonly isAttachmentSupported: boolean;
-  readonly handleAtButtonClick: () => void;
-  readonly handleFileSelect: () => void;
-  readonly focusEditor: () => void;
-}): React.JSX.Element {
-  const choseItem = useRef(false);
-  return (
-    <DropdownMenu modal={false}>
-      <Tooltip>
-        <DropdownMenuTrigger asChild>
-          <TooltipTrigger asChild>
-            <Button
-              variant='ghost'
-              size='sm'
-              data-chat-textarea-focustrap
-              aria-label='Add'
-              className={chatComposerAddTriggerClassName}
-            >
-              <Plus className='size-4' aria-hidden='true' />
-            </Button>
-          </TooltipTrigger>
-        </DropdownMenuTrigger>
-        {/* The same word as its name (I6); the menu says what it adds. */}
-        <TooltipContent>Add</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent
-        align='start'
-        data-chat-textarea-focustrap
-        className='w-60'
-        onCloseAutoFocus={(event) => {
-          /* A chosen item moves focus itself: to the file picker, or to the editor at a typed @. */
-          event.preventDefault();
-          if (!choseItem.current) {
-            focusEditor();
-          }
-          choseItem.current = false;
-        }}
-      >
-        <DropdownMenuItem
-          disabled={!isAttachmentSupported}
-          className='h-auto items-start'
-          onSelect={() => {
-            choseItem.current = true;
-            handleFileSelect();
-          }}
-        >
-          <Paperclip aria-hidden='true' className='mt-0.5' />
-          <span className='flex flex-col'>
-            Attach image or PDF
-            {isAttachmentSupported ? null : (
-              <span className='text-xs text-muted-foreground'>This model can&apos;t read images or PDFs</span>
-            )}
-          </span>
-        </DropdownMenuItem>
-        {enableContextActions ? (
-          <DropdownMenuItem
-            onSelect={() => {
-              choseItem.current = true;
-              handleAtButtonClick();
-            }}
-          >
-            <AtSign aria-hidden='true' />
-            Add context
-            <DropdownMenuShortcut className={keyboardHintClassName}>@</DropdownMenuShortcut>
-          </DropdownMenuItem>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }

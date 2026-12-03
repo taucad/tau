@@ -18,8 +18,17 @@ import { joinRelativePath, normalizePath } from '@taucad/utils/path';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { factsConcurrency, getFileContentMetadata, measureContentFacts } from '#content-metadata.js';
 import { directoryConcurrency, mapConcurrent, statConcurrency } from '#concurrency.js';
+import type { IoLane } from '#io-scheduler.js';
 import { workerTimings } from '#worker-timings.js';
-import type { ContentFacts, ContentFactsOptions, FileStatEntry, FileSystemProvider, PathPolicy } from '#types.js';
+import { isNotFoundError } from '#workspace-errors.js';
+import type {
+  ContentFacts,
+  ContentFactsOptions,
+  FileStat,
+  FileStatEntry,
+  FileSystemProvider,
+  PathPolicy,
+} from '#types.js';
 import { ProjectIndex, timestampGranularityMilliseconds } from '#project-index/project-index.js';
 import type {
   DeclaredPlaceholder,
@@ -40,9 +49,13 @@ import {
 } from '#pending-content.js';
 import type { MarkAnswer, PendingObject, SettledFile } from '#pending-content.js';
 import { importFactsMaximumBytes, importFactsPath, parseImportFacts, verifiedImportFacts } from '#importer/facts.js';
+import { ruleFiles, trustAnswer, trustContextOf } from '#backend/trust-rule.js';
+import type { TrustContext, TrustedEntry } from '#backend/trust-rule.js';
+import type { TrustMode } from '#backend/trust-switch.js';
+import { rootOf } from '#write-seam.js';
 
 /** Reserved root paths no index ever holds (I9): its own snapshot, and import staging. @public */
-export const reservedIndexPaths: readonly string[] = Object.freeze([projectIndexDirectory, '.tau-staging']);
+export const reservedIndexPaths: readonly string[] = Object.freeze([projectIndexDirectory, '.tau/staging']);
 
 /**
  * Whether a root-relative path is one of the {@link reservedIndexPaths} or lies under one.
@@ -57,6 +70,12 @@ export const isReservedIndexPath = (relative: string): boolean =>
 /** How the indexes reach one root's bytes. @public */
 export type IndexRootResolution = Readonly<{
   provider: FileSystemProvider;
+  /**
+   * A background operation's view of the same provider (fast path FW4): a poll's compare lists through one, so an
+   * interactive call waits behind at most the few listings its lane admitted, and the compare ages once. `provider`
+   * when absent.
+   */
+  background?: () => FileSystemProvider;
   /** The root's provider-relative path. */
   path: string;
   /**
@@ -78,6 +97,17 @@ export type ProjectIndexesOptions = Readonly<{
   tab?: () => Readonly<{ tabId: string; seq: number }>;
   /** Quiet period before a changed index is persisted. Defaults to 2 s. */
   persistDelayMilliseconds?: number;
+  /**
+   * The `trust` option (E1b): on a root whose trust switch is on, the trust rule's rows decide whether held ids are
+   * offered (ruling 5), and a committed import's facts record is never read (ruling 9). `'off'` by default.
+   */
+  trust?: TrustMode;
+  /**
+   * Remove one absolute path through the authority's own mutation route (its locks, its change event): how a trusted
+   * project root retires its import facts record (ruling 9). Called, never awaited, once the root is open. Without it
+   * the record is left in place, which a trusted root never reads.
+   */
+  remove?: (absolutePath: string) => Promise<void>;
 }>;
 
 /** A lazy facts request: what to measure beyond the classification. @public */
@@ -137,6 +167,56 @@ const readStillHolds = (
 /** Unknown, or text whose line count was not measured. */
 const lacksCount = (facts: ContentFacts | undefined): boolean =>
   facts === undefined || (facts.contentKind === 'text' && facts.lineCount === undefined);
+
+/**
+ * Where a provider path sits under a provider directory, `''` being the provider's root.
+ *
+ * @param directory - The provider directory.
+ * @param path - A provider path.
+ * @returns `path` relative to `directory`, or `undefined` when outside it.
+ */
+const providerRelative = (directory: string, path: string): string | undefined => {
+  if (path === directory) {
+    return '';
+  }
+  if (directory === '') {
+    return path;
+  }
+  return path.startsWith(`${directory}/`) ? path.slice(directory.length + 1) : undefined;
+};
+
+/**
+ * How a root's bytes relate to a removed directory: `'reads'` when the root reads the directory or a directory inside
+ * it, `{ inside }` when the root holds it at `inside`, `undefined` when they are disjoint. On one provider, by path.
+ * Across providers only where neither is another program's: two folders another program edits (a picked folder and
+ * its subfolder, nested Node roots) may overlap, and nothing here can prove they do not, so such a root counts as
+ * reading the removed bytes. Disjoint storage roots of Tau's own (OPFS, IndexedDB, memory) never overlap another.
+ *
+ * @param removed - The removed directory's provider and provider path.
+ * @param at - Where the root reads.
+ * @returns The relation.
+ */
+const mayOverlap = (
+  removed: Readonly<{ provider: FileSystemProvider; path: string }>,
+  at: Readonly<{ provider: FileSystemProvider; path: string }>,
+): 'reads' | Readonly<{ inside: string }> | undefined => {
+  if (at.provider !== removed.provider) {
+    return at.provider.capabilities.externallyEdited === true && removed.provider.capabilities.externallyEdited === true
+      ? 'reads'
+      : undefined;
+  }
+  if (providerRelative(removed.path, at.path) !== undefined) {
+    return 'reads';
+  }
+  const inside = providerRelative(at.path, removed.path);
+  return inside === undefined ? undefined : { inside };
+};
+
+/** One snapshot write in flight: its abort, and the provider directory it writes into once resolved. */
+type WriteRecord = {
+  readonly controller: AbortController;
+  at?: Readonly<{ provider: FileSystemProvider; path: string }>;
+};
 
 /** `relative` of `absolute` under `root`, or `undefined` when outside it. */
 const relativeTo = (root: string, absolute: string): string | undefined => {
@@ -331,6 +411,12 @@ export class ProjectIndexes {
   private readonly _persisting = new Set<Promise<unknown>>();
   /* Aborted by every clear: a write begun before it stores nothing after it. */
   private _cleared = new AbortController();
+  /*
+   * One record per snapshot write in flight: its abort, and where it writes once it has resolved its root. A removal
+   * aborts each write into the removed directory, so a write begun before stores nothing after it, wherever its root
+   * resolves now. Each write removes its own record when it ends.
+   */
+  private readonly _writes = new Set<WriteRecord>();
   /* Set once by `dispose` or `close`: no snapshot write starts after it. */
   private _closed = false;
 
@@ -389,17 +475,35 @@ export class ProjectIndexes {
    * regain, after a sequence gap. Reads no file content.
    *
    * @param root - Absolute root.
+   * @param options - `lane: 'background'` for a compare nobody waits on (a poll's, FW4); a cut's is interactive.
+   *   `rule: true` is the trust rule's stat pass (the view's `trustedEntries`): it lists only after this call and
+   *   after every observation of the root in flight at it has ended (an open included), so nothing listed before the
+   *   call merges after this walk (the pass follows the rule's marks); and it leaves the racy paths as the compare
+   *   found them, with no read of the rule, since the caller reads it (one answer, one snapshot).
    * @returns What changed and what is racy.
    */
-  public async compare(root: string): Promise<IndexCompareResult> {
+  public async compare(
+    root: string,
+    options?: Readonly<{ lane?: IoLane; rule?: boolean }>,
+  ): Promise<IndexCompareResult> {
     const key = normalizePath(root);
-    const state = this._states.get(key);
-    if (state?.index.isComplete !== true) {
-      /* Opening a root is its compare. */
-      await this.ready(key);
-      return this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] };
+    const fresh = options?.rule === true;
+    let index = this._states.get(key)?.index;
+    let walk = index?.isComplete === true;
+    if (!walk) {
+      /* Opening a root is its compare, and a reader waits on it: one this call starts lists after it. */
+      const joined = this._opening.has(key);
+      index = await this.ready(key);
+      /* `ready` answers only a complete index: an open whose listing fails rejects. */
+      walk = fresh && joined;
     }
-    return this._observe(key, state.index, '');
+    if (fresh) {
+      await index!.observed();
+    }
+    const result = walk
+      ? await this._observe(key, index!, '', options?.lane)
+      : (this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] });
+    return fresh ? result : this._vouchRacy(key, result);
   }
 
   /**
@@ -418,7 +522,8 @@ export class ProjectIndexes {
         .filter(
           (key) => this.get(key) !== undefined && this._resolve(key).provider.capabilities.externallyEdited === true,
         )
-        .map(async (key) => this.compare(key)),
+        /* Nobody waits on a poll's compare call by call: its listings run in the background lane (FW4). */
+        .map(async (key) => this.compare(key, { lane: 'background' })),
     );
   }
 
@@ -431,7 +536,9 @@ export class ProjectIndexes {
    * full for it; a text file is read in full only for a requested line count
    * and only within `byteCap`, and is otherwise answered as text with no count.
    * A requested digest needs the whole file within `byteCap`, and is answered
-   * from the index only when the entry is trusted (racy guard, I5); a provider
+   * from the index only when the entry is trusted (racy guard, I5; on a root
+   * whose trust switch is on, a trusted row that vouches for the facts decides
+   * instead of the clock, E1b); a provider
    * without a trustworthy mtime always pays the read. Directories, missing
    * paths and files whose kind cannot be learned within the cap are left out.
    *
@@ -458,12 +565,24 @@ export class ProjectIndexes {
     }
     const resolution = this._resolve(key);
     const trustworthy = resolution.persist !== undefined;
+    const holds = (known: ContentFacts | undefined): known is ContentFacts =>
+      known !== undefined && digests.every((digest) => known[digest] !== undefined);
+    /* On a trusted root the rule's row decides what the racy guard would refuse (ruling 5): asked only for those. */
+    const vouching =
+      digests.length > 0 && trustworthy
+        ? await this._vouchingRows(
+            key,
+            paths.filter((path) => holds(index.factsFor(path)) && !index.trusted(path)),
+            options?.signal,
+          )
+        : new Map<string, TrustedEntry>();
     const answers = (path: string, known: ContentFacts | undefined): known is ContentFacts => {
-      if (known === undefined || !digests.every((digest) => known[digest] !== undefined)) {
+      if (!holds(known)) {
         return false;
       }
       if (digests.length > 0) {
-        return trustworthy && index.trusted(path);
+        const row = vouching.get(path);
+        return trustworthy && (row === undefined ? index.trusted(path) : index.trusted(path, { row, digests }));
       }
       return (
         !lineCount ||
@@ -514,7 +633,15 @@ export class ProjectIndexes {
         digests.length === 0
           ? [await this._measure(resolution.provider, file, { lineCount, byteCap }), true]
           : await this._digest(resolution.provider, file, { digests, byteCap });
-      const recorded = facts !== undefined && keyed && entry !== undefined;
+      /* Not over an entry that changed since the stat: it is newer than what was measured (E1b-2P). A new size raises
+       * the generation; an adopted mtime does not. */
+      const now = index.entry(path);
+      const recorded =
+        facts !== undefined &&
+        keyed &&
+        now !== undefined &&
+        now.generation === entry?.generation &&
+        now.mtimeMs === entry.mtimeMs;
       if (recorded) {
         index.recordFacts(path, facts, { size: stat.size, mtimeMs: stat.mtimeMs, observedAt });
       }
@@ -591,12 +718,19 @@ export class ProjectIndexes {
     if (this._closed) {
       return 'skipped';
     }
-    const writing = this._persist(normalizePath(root), this._cleared.signal);
+    const record: WriteRecord = { controller: new AbortController() };
+    this._writes.add(record);
+    const writing = this._persist(
+      normalizePath(root),
+      AbortSignal.any([this._cleared.signal, record.controller.signal]),
+      record,
+    );
     this._persisting.add(writing);
     try {
       return await writing;
     } finally {
       this._persisting.delete(writing);
+      this._writes.delete(record);
     }
   }
 
@@ -1250,54 +1384,93 @@ export class ProjectIndexes {
    * @param absolutePath - The mount prefix that changed.
    */
   public evict(absolutePath: string): void {
-    this._forget(absolutePath);
-    const changed = normalizePath(absolutePath);
-    const carried = new Set<string>();
-    for (const [root, state] of this._states) {
-      if (relativeTo(changed, root) !== undefined || relativeTo(root, changed) !== undefined) {
-        clearTimeout(state.persistTimer);
-        this._states.delete(root);
-        if (this._carry(root, state)) {
-          carried.add(root);
+    this._evict(absolutePath, true);
+  }
+
+  /**
+   * Forget what every index knows of a directory a permanent delete removed
+   * (project-library fast-path FW5), where {@link ProjectIndexes.clear} dropped
+   * every index. An index whose root reads the removed directory, or a
+   * directory inside it, is evicted with nothing carried, and a snapshot write
+   * it began stops at its next await before the disk. An index whose root holds
+   * the removed directory records it removed. A root this set cannot resolve is
+   * evicted, as it cannot be shown to read other bytes, and so is a root on
+   * another provider when both are folders another program edits, which may
+   * overlap (see `mayOverlap`). Every other root, which reads none of the
+   * removed bytes, stays warm.
+   *
+   * When the removal did not complete (it threw, or the directory is still
+   * there), nothing is recorded as removed: the readers are evicted all the
+   * same, and a holder marks the directory unknown, so each re-reads what is
+   * really there.
+   *
+   * @param removed - The provider and provider path of the removed directory.
+   * @param outcome - `removed` once the directory is gone; `unsettled` when the removal failed or left it in place.
+   */
+  public forgetRemovedDirectory(
+    removed: Readonly<{ provider: FileSystemProvider; path: string }>,
+    outcome: 'removed' | 'unsettled' = 'removed',
+  ): void {
+    const roots = new Set<string>([
+      ...this._states.keys(),
+      ...this._stored.keys(),
+      ...this._readFacts.keys(),
+      ...this._declaration.keys(),
+      ...this._settled,
+      ...this._expected.keys(),
+      ...this._landing.keys(),
+      ...this._importSeeded.keys(),
+      ...this._importFactsPending,
+    ]);
+    const reading: string[] = [];
+    const holding: Array<Readonly<{ root: string; inside: string }>> = [];
+    for (const root of roots) {
+      let at: Readonly<{ provider: FileSystemProvider; path: string }> | undefined = this._states.get(root)?.opened;
+      if (at === undefined) {
+        try {
+          at = this._resolve(root);
+        } catch {
+          reading.push(root);
+          continue;
         }
       }
-    }
-    for (const [root, stored] of this._stored) {
-      if (relativeTo(changed, root) !== undefined && !carried.has(root) && !stored.carried) {
-        this._stored.delete(root);
-        this._peeking.delete(root);
+      const overlap = mayOverlap(removed, at);
+      if (overlap === 'reads') {
+        reading.push(root);
+      } else if (overlap !== undefined) {
+        holding.push({ root, inside: overlap.inside });
       }
     }
-    for (const root of this._expected.keys()) {
-      if (relativeTo(changed, root) !== undefined) {
-        this._expected.delete(root);
-      }
+    for (const root of reading) {
+      this._evict(root, false);
+      this._importFactsPending.delete(root);
+      this._importSeeded.delete(root);
     }
-    /* The root no longer reads the same bytes: its write is not landed there, and nothing waits on it. */
-    for (const root of this._landing.keys()) {
-      if (relativeTo(changed, root) !== undefined) {
-        this._landing.delete(root);
+    /* A holder the evictions above dropped has nothing left to record into. One that remains records the outcome in its
+     * own index directly, even where the removed directory's logical path is itself a mount prefix, which `removeDirectory`
+     * would leave to the mount's own index: the removal, or, when it did not complete, that the directory is unknown. */
+    for (const { root, inside } of holding) {
+      const path = root === '/' ? `/${inside}` : `${root}/${inside}`;
+      this._forget(path);
+      if (outcome === 'removed') {
+        this._removed(path);
+      }
+      const state = this._states.get(root);
+      if (state !== undefined && !this._excluded(inside)) {
+        if (outcome === 'removed') {
+          state.index.remove(inside);
+        } else {
+          state.index.invalidate(inside);
+        }
+        this._schedulePersist(root);
       }
     }
     this._noteLanding();
-    /*
-     * A root that moved is no longer what the revision layer declared: what waited answers now, a root still mounted
-     * is unknown again and held again when it is configured, and an unmounted one is no revision root.
-     */
-    this.releaseDeclaration(changed);
-    for (const root of this._settled) {
-      if (relativeTo(changed, root) !== undefined) {
-        this._settled.delete(root);
-      }
-    }
-    const mounted = new Set(this._options.mountPrefixes?.() ?? []);
-    for (const root of this._declaration.keys()) {
-      if (relativeTo(changed, root) !== undefined && !carried.has(root)) {
-        if (mounted.has(root)) {
-          this._declaration.set(root, 'unknown');
-        } else {
-          this._declaration.delete(root);
-        }
+    /* A write goes where it resolved when it began, whatever its root resolves to now (a revoked or re-pointed route);
+     * one that has not resolved yet may still resolve there. */
+    for (const { controller, at } of this._writes) {
+      if (at === undefined || mayOverlap(removed, at) === 'reads') {
+        controller.abort();
       }
     }
   }
@@ -1407,6 +1580,63 @@ export class ProjectIndexes {
       }
     }
     this._noteObserved(root, index, changed);
+  }
+
+  private _evict(absolutePath: string, carry: boolean): void {
+    this._forget(absolutePath);
+    const changed = normalizePath(absolutePath);
+    const carried = new Set<string>();
+    for (const [root, state] of this._states) {
+      if (relativeTo(changed, root) !== undefined || relativeTo(root, changed) !== undefined) {
+        clearTimeout(state.persistTimer);
+        this._states.delete(root);
+        if (carry && this._carry(root, state)) {
+          carried.add(root);
+        }
+      }
+    }
+    for (const [root, stored] of this._stored) {
+      if (relativeTo(changed, root) !== undefined && !carried.has(root) && !stored.carried) {
+        this._stored.delete(root);
+        this._peeking.delete(root);
+      }
+    }
+    for (const root of this._expected.keys()) {
+      if (relativeTo(changed, root) !== undefined) {
+        this._expected.delete(root);
+      }
+    }
+    /* The root no longer reads the same bytes: its write is not landed there, and nothing waits on it. */
+    for (const root of this._landing.keys()) {
+      if (relativeTo(changed, root) !== undefined) {
+        this._landing.delete(root);
+      }
+    }
+    this._noteLanding();
+    this._undeclare(changed, carried);
+  }
+
+  /*
+   * A root that moved is no longer what the revision layer declared: what waited answers now, a root still mounted
+   * is unknown again and held again when it is configured, and an unmounted one is no revision root.
+   */
+  private _undeclare(changed: string, carried: ReadonlySet<string>): void {
+    this.releaseDeclaration(changed);
+    for (const root of this._settled) {
+      if (relativeTo(changed, root) !== undefined) {
+        this._settled.delete(root);
+      }
+    }
+    const mounted = new Set(this._options.mountPrefixes?.() ?? []);
+    for (const root of this._declaration.keys()) {
+      if (relativeTo(changed, root) !== undefined && !carried.has(root)) {
+        if (mounted.has(root)) {
+          this._declaration.set(root, 'unknown');
+        } else {
+          this._declaration.delete(root);
+        }
+      }
+    }
   }
 
   /*
@@ -1674,12 +1904,139 @@ export class ProjectIndexes {
       this._declaration.set(root, 'declared');
       this._release(root);
     }
-    if (!usable) {
+    const trust = this._trustOf(root);
+    if (trust !== undefined) {
+      /* A trusted root takes an import's ids from its placement's rows: its facts record is never read (R 9), and a
+       * project root's is removed. */
+      if (trust.base === trust.trustRoot) {
+        this._retireImportFacts(root);
+      }
+    } else if (!usable) {
       /* A first scan may be of a project an import just committed: its first digest request seeds from the record. */
       this._importFactsPending.add(root);
     }
     this._schedulePersist(root);
     return index;
+  }
+
+  /**
+   * Retire a committed import's facts record from a trusted project root (E1b, ruling 9), unread: the root's rows answer
+   * for the placement. Only a root that is itself a project directory (its trust root), and only at the path the commit
+   * writes: a `.tau/import.json` in a subfolder is the person's own file (`.tau` is reserved at a project's top only).
+   * The removal goes through the authority's mutation route, so it takes the root's locks and publishes its change; it
+   * is not awaited, since an index can open under a writer that holds those locks. Best effort: a record left behind is
+   * never read on a trusted root, and the next open tries again.
+   *
+   * @param root - Absolute root, a project directory.
+   */
+  private _retireImportFacts(root: string): void {
+    const { remove } = this._options;
+    if (remove === undefined) {
+      return;
+    }
+    const { provider, path } = this._resolve(root);
+    // async-iife: bootstrap -- the removal waits for the root's locks, which the opener's caller may hold.
+    void (async () => {
+      try {
+        /* A stat, never a read: the record's bytes are not looked at. */
+        const stat = await provider.stat(joinRelativePath(path, importFactsPath)).catch(() => undefined);
+        if (stat?.type === 'file') {
+          await remove(normalizePath(`${root}/${importFactsPath}`));
+        }
+      } catch (error) {
+        console.warn(`[ProjectIndexes] The import facts record of ${root} is left for the next open.`, error);
+      }
+    })();
+  }
+
+  /**
+   * Where a root's trust switch is on (E1b): its provider's trust context, the trust root holding it, and the root's
+   * provider path. `undefined` while trust is off for it, so nothing here asks the table.
+   *
+   * @param root - Absolute root.
+   * @returns The context, or `undefined`.
+   */
+  private _trustOf(root: string): Readonly<{ context: TrustContext; trustRoot: string; base: string }> | undefined {
+    if (this._options.resolve === undefined) {
+      return undefined;
+    }
+    const { provider, path } = this._resolve(root);
+    /* `undefined` unless the option is on and the switch allows the provider's realm. */
+    const context = trustContextOf(provider, this._options.trust ?? 'off');
+    const base = path.replaceAll(/^\/+|\/+$/gu, '');
+    const trustRoot = context === undefined ? undefined : rootOf(context.layout, base);
+    return context === undefined || trustRoot === undefined ? undefined : { context, trustRoot, base };
+  }
+
+  /**
+   * The trust rule's trusted rows for some of a root's files (E1b-2's predicate), its stat pass a provider stat of
+   * each. Empty while trust is off for the root, for no paths, and when the rule cannot be read: those are measured.
+   *
+   * @param root - Absolute root.
+   * @param paths - Root-relative file paths.
+   * @param signal - Lets go of the rule's reads.
+   * @returns Each trusted path's row.
+   */
+  private async _vouchingRows(
+    root: string,
+    paths: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<ReadonlyMap<string, TrustedEntry>> {
+    const trust = paths.length === 0 ? undefined : this._trustOf(root);
+    if (trust === undefined) {
+      return new Map();
+    }
+    const { context, trustRoot, base } = trust;
+    const { provider } = this._resolve(root);
+    try {
+      const answer = await trustAnswer({
+        context,
+        root: trustRoot,
+        ...(signal === undefined ? {} : { signal }),
+        files: async () => {
+          const stats = await mapConcurrent(paths, statConcurrency, async (path) =>
+            provider.stat(joinRelativePath(base, path)).catch(() => undefined),
+          );
+          return ruleFiles(
+            context,
+            base,
+            paths.flatMap((path, at) => {
+              const stat = stats[at];
+              return stat?.type === 'file' ? [{ path, size: stat.size, mtimeMs: stat.mtimeMs }] : [];
+            }),
+          );
+        },
+      });
+      return new Map(answer.trusted.map((entry) => [entry.path, entry]));
+    } catch (error) {
+      signal?.throwIfAborted();
+      console.warn('[ProjectIndexes] The trust rule could not be read; held ids are measured.', error);
+      return new Map();
+    }
+  }
+
+  /**
+   * A compare's racy paths, less those a trusted row vouches for on a trusted root (ruling 5): the row, not the
+   * clock, says the facts are the bytes'. Unchanged while trust is off.
+   *
+   * @param root - Absolute root.
+   * @param result - The compare.
+   * @returns The compare, its racy paths decided.
+   */
+  private async _vouchRacy(root: string, result: IndexCompareResult): Promise<IndexCompareResult> {
+    const index = this.get(root);
+    if (result.racy.length === 0 || index === undefined || this._trustOf(root) === undefined) {
+      return result;
+    }
+    const rows = await this._vouchingRows(root, result.racy);
+    return {
+      ...result,
+      racy: result.racy.filter((path) => {
+        const row = rows.get(path);
+        /* A racy path is read again for its blob id: the row must vouch for that. */
+        return row === undefined || !index.trusted(path, { row, digests: ['blobOid'] });
+      }),
+    };
   }
 
   /**
@@ -1749,8 +2106,17 @@ export class ProjectIndexes {
         continue;
       }
       const start = index.beginObservation();
-      // oxlint-disable-next-line no-await-in-loop -- scoped refreshes are few and ordered.
-      const stat = await resolution.provider.stat(joinRelativePath(resolution.path, path)).catch(() => undefined);
+      let stat: FileStat | undefined;
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- scoped refreshes are few and ordered.
+        stat = await resolution.provider.stat(joinRelativePath(resolution.path, path));
+      } catch (error) {
+        if (!isNotFoundError(error)) {
+          /* Not an absence: the observation ends unmerged and the path stays unknown, so a reader measures it. */
+          index.completeObservation(start, path);
+          continue;
+        }
+      }
       index.completePathObservation(
         start,
         path,
@@ -1773,16 +2139,27 @@ export class ProjectIndexes {
 
   /**
    * One observation of a subtree: a head listing per directory, policy
-   * applied before descent, merged with mutations recorded meanwhile.
+   * applied before descent, merged with mutations recorded meanwhile; listed in `lane` (FW4).
    */
-  private async _observe(root: string, index: ProjectIndex, prefix: string): Promise<IndexCompareResult> {
+  // oxlint-disable-next-line max-params -- the observation's root, index and prefix, and the lane its listings run in.
+  private async _observe(
+    root: string,
+    index: ProjectIndex,
+    prefix: string,
+    lane: IoLane = 'interactive',
+  ): Promise<IndexCompareResult> {
     const resolution = this._resolve(root);
     const start = index.beginObservation();
     let rows: ObservedRow[] | undefined;
     try {
-      rows = await this._list(resolution, prefix);
+      rows = await this._list(
+        lane === 'background'
+          ? { ...resolution, provider: resolution.background?.() ?? resolution.provider }
+          : resolution,
+        prefix,
+      );
     } catch (error) {
-      index.completeObservation(start, prefix, undefined);
+      index.completeObservation(start, prefix);
       throw error;
     }
     workerTimings.count('index.compare', 1);
@@ -1906,7 +2283,11 @@ export class ProjectIndexes {
     return resolve(root);
   }
 
-  private async _persist(key: string, cleared: AbortSignal): Promise<'written' | 'stale' | 'skipped' | 'busy'> {
+  private async _persist(
+    key: string,
+    cleared: AbortSignal,
+    record: WriteRecord,
+  ): Promise<'written' | 'stale' | 'skipped' | 'busy'> {
     const state = this._states.get(key);
     if (state === undefined || !state.index.isComplete) {
       return 'skipped';
@@ -1917,6 +2298,7 @@ export class ProjectIndexes {
     if (resolution.persist === undefined) {
       return 'skipped';
     }
+    record.at = { provider: resolution.provider, path: resolution.path };
     /* A snapshot claims every notice its vector names: re-observe what those
      * notices left unknown first, so it never stores a view older than its vector.
      * A pending entry still waiting for its mtime is observed too, so the stored

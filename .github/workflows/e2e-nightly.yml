@@ -49,7 +49,7 @@ env:
   TAU_WEBSOCKET_URL: ws://localhost:4001
   TAU_FRONTEND_URL: http://localhost:3000
   # End-to-end suites that open no chat, so capture no chat log for the empty-capture rule to find.
-  SUITES_WITHOUT_CHAT: '["test:e2e:non-isolated", "test:e2e:deploy-skew", "test:e2e:service-worker", "test:e2e:filesystem-scenarios", "test:e2e:adaptive"]'
+  SUITES_WITHOUT_CHAT: '["test:e2e:non-isolated", "test:e2e:deploy-skew", "test:e2e:service-worker", "test:e2e:filesystem-scenarios", "test:e2e:adaptive", "test:e2e:journey-project-5", "test:e2e:journey-project-6", "test:e2e:journey-viewer-6", "test:e2e:journey-viewer-7", "test:e2e:journey-viewer-8", "test:e2e:onboarding", "test:e2e:project-quit", "test:e2e:sync-refusals"]'
 
 jobs:
   # Picks the commit and lists every suite. Selectors are target names, so a new e2e
@@ -91,9 +91,12 @@ jobs:
           # The end-to-end ratchet (operator ruling 2026-11-15): a suite listed in its project's
           # `test:e2e:queue` `dependsOn` passed five consecutive nightlies (two before 2026-11-17) and runs in ci.yml's merge-queue
           # lane (`e2e-queue`) whenever its project is affected, so it is not run here. It never moves back.
+          # A shadow row (`test:e2e:shadow`, operator ruling Q1) runs in ci.yml's `e2e-shadow` lane on the same events,
+          # so its nightly row ends when its shadow row starts (CI decomposition global review, ruling 8).
           pnpm nx graph --file="$RUNNER_TEMP/graph.json" > /dev/null
-          ratcheted=$(jq -c '[.graph.nodes[] | .name as $project | .data.targets["test:e2e:queue"].dependsOn // [] | .[]
-            | if type == "string" then "\($project):\(.)" else error("\($project):test:e2e:queue depends on \(tojson), not a target name") end]' \
+          ratcheted=$(jq -c '[.graph.nodes[] | .name as $project | .data.targets as $targets
+            | ["test:e2e:queue", "test:e2e:shadow"][] as $list | $targets[$list].dependsOn // [] | .[]
+            | if type == "string" then "\($project):\(.)" else error("\($project):\($list) depends on \(tojson), not a target name") end]' \
             "$RUNNER_TEMP/graph.json")
           echo "Ratcheted into the merge queue: $ratcheted"
           add_suite() {
@@ -237,8 +240,15 @@ jobs:
       # teardown is validated against ChatLog.tla, including after a failed suite.
       # `SUITES_WITHOUT_CHAT` names the suites that open no chat: `test:e2e:non-isolated` runs
       # only PicoVoxel specs, `test:e2e:deploy-skew` only the TAU-UI-6 deploy check, `test:e2e:service-worker`
-      # only the PL7 service worker checks and
-      # `test:e2e:filesystem-scenarios` only the filesystem scenario harness (Chromium, small profile).
+      # only the PL7 service worker checks,
+      # `test:e2e:filesystem-scenarios` only the filesystem scenario harness (Chromium, small profile), and the shadow
+      # rows `test:e2e:journey-project-5`, `test:e2e:journey-project-6`, `test:e2e:journey-viewer-6`,
+      # `test:e2e:journey-viewer-7`, `test:e2e:journey-viewer-8` (ui-e2e) and `test:e2e:onboarding` (desktop-e2e) open
+      # projects, viewers and onboarding but never a chat: their files captured no chat log in any e2e-shadow run, so
+      # they join the list when they are promoted (testing policy § 16.6). `test:e2e:project-quit` (desktop-e2e) closes
+      # and quits a project with a record pending and fills the composer without sending it, never a chat, likewise.
+      # `test:e2e:sync-refusals` (desktop-e2e) drives the Sync pane's refusals and never a chat, likewise; the print row
+      # (`test:e2e:print`) sends prompts and captures chat logs, so it is validated.
       # A shard holds only part of its suite's logs, so `e2e-chat-logs` validates those
       # once all its shards finish: alone, a shard that opens no chat would fail the
       # empty-capture rule and a known defect another shard exercises would read as fixed.

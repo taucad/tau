@@ -1,12 +1,13 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for tests
 import 'fake-indexeddb/auto';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { CrossTabCoordinator } from '#cross-tab-coordinator.js';
 import { DirectIdbProvider } from '#backend/direct-idb-provider.js';
 import { MountTable } from '#mount-table.js';
-import type { CommitPendingProjectDirectoryResult, StorageRootConfig } from '#mount-table.js';
+import type { CommitPendingProjectDirectoryResult, ProjectLocator, StorageRootConfig } from '#mount-table.js';
 import { ProviderRegistry } from '#provider-registry.js';
+import { backgroundIoConcurrency } from '#io-scheduler.js';
 import { ResourceQueue } from '#resource-queue.js';
 import { createWorkspaceFileService, decoder, encoder, waitFor } from '#testing/workspace-service-harness.js';
 import type { ChangeEvent, FileSystemProvider } from '#types.js';
@@ -22,13 +23,16 @@ import {
   projectManifestSchemaUrl,
   projectToManifest,
   serializeProjectManifest,
+  projectIdSchema,
 } from '@taucad/types';
 import type { Project } from '@taucad/types';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import {
   parseProjectIdentityBytes,
   projectIdentityPath,
   serializeProjectIdentity,
 } from '@taucad/project-core/identity';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /** Distinct IndexedDB database prefixes for the rows that build their own authority. */
 let databaseSequence = 0;
@@ -77,9 +81,11 @@ describe('WorkspaceFileService', () => {
       );
     };
 
-    it('discovers valid manifests and applies deterministic duplicate-id ordering', async () => {
+    /* Project identity blueprint I1 (W2): no directory's status depends on another directory's identity, so two copies
+     * of one id both list as valid, each at its own locator, in the scan's order. */
+    it('discovers valid manifests in a deterministic order, every copy of a shared id valid', async () => {
       const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
-      const duplicateId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+      const duplicateId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
       await writeManifest(provider, 'b-copy', manifestProject(duplicateId, 'copy'));
       await writeManifest(provider, 'a-original', manifestProject(duplicateId, 'original'));
       await service.configureProjectRoots({
@@ -89,15 +95,15 @@ describe('WorkspaceFileService', () => {
 
       const result = await service.listProjectManifests();
       expect(result.entries.map((entry) => [entry.locator.relativeDirectory, entry.status])).toEqual([
-        ['a-original', 'duplicate-id'],
-        ['b-copy', 'duplicate-id'],
+        ['a-original', 'valid'],
+        ['b-copy', 'valid'],
       ]);
       expect(result.roots).toEqual([{ status: 'complete', root: { backend: 'indexeddb' } }]);
     });
 
     it('should tell copies that share an id apart by when each tau.json changed, and stat no other project', async () => {
       const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
-      const duplicateId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+      const duplicateId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
       await writeManifest(provider, 'a-original', manifestProject(duplicateId, 'original'));
       await writeManifest(provider, 'b-copy', manifestProject(duplicateId, 'copy'));
       await writeManifest(provider, 'c-single', manifestProject('proj_ccccccccccccccccccccc', 'single'));
@@ -161,7 +167,7 @@ describe('WorkspaceFileService', () => {
       await service.configureProjectRoots({ projects: [], roots: [{ backend: 'indexeddb' }] });
       const discovery2 = await service.listProjectManifests();
       expect(discovery2.entries).toMatchObject([{ status: 'valid', projectId: project.id }]);
-      const replacement = 'proj_ccccccccccccccccccccc';
+      const replacement = projectIdSchema.parse('proj_ccccccccccccccccccccc');
       await provider.writeFile(
         `changed/${projectIdentityPath}`,
         serializeProjectIdentity({ version: 1, projectId: replacement }),
@@ -207,6 +213,55 @@ describe('WorkspaceFileService', () => {
       expect(decoder.decode(await provider.readFile('legacy/tau.json'))).not.toContain('"id"');
     });
 
+    /* FW4 review m4: what a background read leads to under the identity's locks is made at once, never queued. */
+    it('should make a cold read’s legacy conversion writes on the interactive provider while interactive work is in flight', async () => {
+      const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
+      const legacy = {
+        ...manifestProject('proj_ddddddddddddddddddddd', 'Converted'),
+        $schema: 'https://tau.new/schemas/tau-schema-v1.json',
+      };
+      await provider.writeFile('legacy/tau.json', encoder.encode(JSON.stringify(legacy)));
+      await service.configureProjectRoots({ projects: [], roots: [{ backend: 'indexeddb' }] });
+      const rootKey = providerRegistry.resolveStorageRootKey({ backend: 'indexeddb' });
+      /* Each write records the root's interactive count as it reaches the provider: counted only through the view. */
+      const counted: number[] = [];
+      const recordOnProvider = (name: string): void => {
+        const method = (Object.getOwnPropertyDescriptor(provider, name)?.value ??
+          Reflect.get(Object.getPrototypeOf(provider) as Record<string, unknown>, name)) as
+          | ((...arguments_: unknown[]) => unknown)
+          | undefined;
+        if (method !== undefined) {
+          /* Defined through the view, on the provider itself, under the view's count. */
+          Object.defineProperty(provider, name, {
+            configurable: true,
+            writable: true,
+            value(this: unknown, ...arguments_: unknown[]): unknown {
+              counted.push(providerRegistry.ioScheduler.interactiveInFlight(rootKey));
+              return Reflect.apply(method, this, arguments_);
+            },
+          });
+        }
+      };
+      for (const name of ['writeFile', 'writeFileChecked', 'deleteFileChecked', 'applyBatch', 'mkdir', 'rename']) {
+        recordOnProvider(name);
+      }
+      /* Interactive work elsewhere stays in flight: a write queued in the background lane would wait behind it. */
+      const settle = providerRegistry.ioScheduler.beginInteractive('elsewhere');
+      let discovery: Awaited<ReturnType<typeof service.listProjectManifests>>;
+      try {
+        discovery = await service.listProjectManifests();
+      } finally {
+        settle();
+      }
+
+      expect(discovery.entries).toMatchObject([{ status: 'valid', projectId: legacy.id }]);
+      expect(parseProjectIdentityBytes(await provider.readFile(`legacy/${projectIdentityPath}`)).projectId).toBe(
+        legacy.id,
+      );
+      expect(counted.length).toBeGreaterThan(0);
+      expect(counted.every((count) => count >= 1)).toBe(true);
+    });
+
     it('should refuse contradictory legacy and durable identity without rewriting either', async () => {
       const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
       const legacy = {
@@ -214,7 +269,7 @@ describe('WorkspaceFileService', () => {
         $schema: 'https://tau.new/schemas/tau-schema-v1.json',
       };
       const bytes = encoder.encode(JSON.stringify(legacy));
-      const actualProjectId = 'proj_ccccccccccccccccccccc';
+      const actualProjectId = projectIdSchema.parse('proj_ccccccccccccccccccccc');
       await provider.writeFile('conflict/tau.json', bytes);
       const identity = serializeProjectIdentity({ version: 1, projectId: actualProjectId });
       await provider.writeFile(`conflict/${projectIdentityPath}`, identity);
@@ -263,7 +318,7 @@ describe('WorkspaceFileService', () => {
         ...manifestProject('proj_bbbbbbbbbbbbbbbbbbbbb'),
         $schema: 'https://tau.new/schemas/tau-schema-v1.json',
       };
-      const replacementId = 'proj_ccccccccccccccccccccc';
+      const replacementId = projectIdSchema.parse('proj_ccccccccccccccccccccc');
       await provider.writeFile('raced/tau.json', encoder.encode(JSON.stringify(legacy)));
       const converted = serializeProjectManifest(projectToManifest(legacy));
       const originalRead = provider.readFile.bind(provider);
@@ -315,7 +370,7 @@ describe('WorkspaceFileService', () => {
     describe('adoptProjectDirectory', () => {
       it('should recover a missing manifest while preserving its established identity', async () => {
         const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
-        const projectId = 'proj_mmmmmmmmmmmmmmmmmmmmm';
+        const projectId = projectIdSchema.parse('proj_mmmmmmmmmmmmmmmmmmmmm');
         await provider.writeFile(`lost/${projectIdentityPath}`, serializeProjectIdentity({ version: 1, projectId }));
         await provider.writeFile('lost/main.scad', 'cube(10);');
         await provider.mkdir('plain-folder');
@@ -337,7 +392,13 @@ describe('WorkspaceFileService', () => {
         const discovery = await service.listProjectManifests();
         const { locator } = discovery.entries[0]!;
         await expect(service.adoptProjectDirectory(locator)).rejects.toThrow(TypeError);
-        await expect(service.adoptProjectDirectory(locator, { id: 'bad' })).rejects.toThrow(TypeError);
+        await expect(
+          service.adoptProjectDirectory(
+            locator,
+            /* An untyped caller's id: the authority refuses it at run time. */
+            { id: 'bad' } as unknown as Parameters<WorkspaceFileService['adoptProjectDirectory']>[1],
+          ),
+        ).rejects.toThrow(TypeError);
       });
     });
 
@@ -465,7 +526,7 @@ describe('WorkspaceFileService', () => {
       expect(stat).not.toHaveBeenCalled();
     });
 
-    it('probes manifests with bounded concurrency in deterministic order', async () => {
+    it('probes manifests of a cold root through the background lane, in deterministic order (FW4)', async () => {
       const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
       const names = Array.from({ length: 150 }, (_, index) => `p${String(index).padStart(3, '0')}`);
       for (const [index, name] of names.entries()) {
@@ -492,8 +553,9 @@ describe('WorkspaceFileService', () => {
       const result = await service.listProjectManifests();
 
       expect(result.entries.map((entry) => entry.locator.relativeDirectory)).toEqual(names);
-      // Sixty-four directories each read declaration and identity concurrently.
-      expect(maxInFlight).toBe(128);
+      // A cold root's full read is background work: the lane admits at most four of its reads at once (FW4), where
+      // sixty-four directories each read declaration and identity concurrently before it.
+      expect(maxInFlight).toBe(backgroundIoConcurrency);
     });
 
     it('discovers out-of-band project creation from the external-change path without refreshing per scan', async () => {
@@ -579,7 +641,7 @@ describe('WorkspaceFileService', () => {
   });
 
   describe('permanentlyDeleteProjectDirectory', () => {
-    const projectId = 'proj_eeeeeeeeeeeeeeeeeeeee';
+    const projectId = projectIdSchema.parse('proj_eeeeeeeeeeeeeeeeeeeee');
     const directory = 'readable-project';
     const scope: StorageRootConfig = { backend: 'indexeddb' };
 
@@ -613,7 +675,7 @@ describe('WorkspaceFileService', () => {
 
       await expect(
         service.permanentlyDeleteProjectDirectory({
-          projectId,
+          ...migratedRouteKeys(projectId),
           providerBasePath: directory,
           scope: { backend: 'memory', storageRootKey: 'memory:forbidden' },
         } as unknown as Parameters<WorkspaceFileService['permanentlyDeleteProjectDirectory']>[0]),
@@ -627,11 +689,11 @@ describe('WorkspaceFileService', () => {
 
       await expect(
         service.permanentlyDeleteProjectDirectory({
-          projectId,
+          ...migratedRouteKeys(projectId),
           providerBasePath: directory,
           scope,
         }),
-      ).resolves.toEqual({ status: 'deleted' });
+      ).resolves.toEqual({ status: 'deleted', remaining: [], absence: 'absent' });
 
       expect(await rootProvider.exists(directory)).toBe(false);
     });
@@ -639,20 +701,20 @@ describe('WorkspaceFileService', () => {
     it('is idempotent when the exact directory is already absent', async () => {
       await expect(
         service.permanentlyDeleteProjectDirectory({
-          projectId,
+          ...migratedRouteKeys(projectId),
           providerBasePath: directory,
           scope,
         }),
-      ).resolves.toEqual({ status: 'absent' });
+      ).resolves.toEqual({ status: 'absent', remaining: [], absence: 'absent' });
     });
 
     it('preserves every byte when the manifest belongs to another project', async () => {
-      const actualProjectId = 'proj_fffffffffffffffffffff';
+      const actualProjectId = projectIdSchema.parse('proj_fffffffffffffffffffff');
       await writePhysicalProject(actualProjectId);
 
       await expect(
         service.permanentlyDeleteProjectDirectory({
-          projectId,
+          ...migratedRouteKeys(projectId),
           providerBasePath: directory,
           scope,
         }),
@@ -668,8 +730,12 @@ describe('WorkspaceFileService', () => {
       await rootProvider.writeFile(`${directory}/tau.json`, encoder.encode(JSON.stringify({ ...degraded, extra: 1 })));
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
-      ).resolves.toEqual({ status: 'deleted' });
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: directory,
+          scope,
+        }),
+      ).resolves.toEqual({ status: 'deleted', remaining: [], absence: 'absent' });
       expect(await rootProvider.exists(directory)).toBe(false);
     });
 
@@ -679,7 +745,7 @@ describe('WorkspaceFileService', () => {
 
       await expect(
         service.permanentlyDeleteProjectDirectory({
-          projectId,
+          ...migratedRouteKeys(projectId),
           providerBasePath: directory,
           scope,
         }),
@@ -688,14 +754,19 @@ describe('WorkspaceFileService', () => {
       expect(decoder.decode(await rootProvider.readFile(`${directory}/user-file.txt`))).toBe('keep me');
     });
 
-    it('preserves an empty manifest-less directory', async () => {
+    /* Fast-path FW3 review m2: a directory holding nothing names no id, so its husk goes and the answer is absent. */
+    it('removes an empty manifest-less directory and answers absent', async () => {
       await rootProvider.mkdir(directory, { recursive: true });
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
-      ).resolves.toEqual({ status: 'unidentifiable' });
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: directory,
+          scope,
+        }),
+      ).resolves.toEqual({ status: 'absent', remaining: [], absence: 'absent' });
 
-      expect(await rootProvider.exists(directory)).toBe(true);
+      expect(await rootProvider.exists(directory)).toBe(false);
     });
 
     it.each([
@@ -710,17 +781,44 @@ describe('WorkspaceFileService', () => {
 
       await expect(
         service.permanentlyDeleteProjectDirectory({
+          /* An untyped caller's input: the authority refuses an id or a path it was not given parsed. */
+          routeId: inputProjectId,
           projectId: inputProjectId,
           providerBasePath,
           scope,
-        }),
+        } as unknown as Parameters<WorkspaceFileService['permanentlyDeleteProjectDirectory']>[0]),
       ).rejects.toThrow();
 
       expect(getProvider).not.toHaveBeenCalled();
     });
 
+    /* Project identity W2: the route id is checked with the project id, as its pair, before anything is read. */
     it.each([
-      { name: 'an absent directory', fixture: 'absent', expected: { status: 'absent' } },
+      { name: "another project's migrated key", routeId: 'proj_ooooooooooooooooooooo' },
+      { name: 'a key shorter than a minted one', routeId: 'wc_short' },
+      { name: 'a path segment', routeId: '../escape' },
+    ])('rejects a route id that is $name before provider access', async ({ routeId }) => {
+      const getProvider = vi.spyOn(providerRegistry, 'getProvider');
+
+      await expect(
+        service.permanentlyDeleteProjectDirectory({
+          /* An untyped caller's route id: the authority parses it with the project id. */
+          routeId,
+          projectId,
+          providerBasePath: directory,
+          scope,
+        } as unknown as Parameters<WorkspaceFileService['permanentlyDeleteProjectDirectory']>[0]),
+      ).rejects.toThrow('Invalid route id');
+
+      expect(getProvider).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      {
+        name: 'an absent directory',
+        fixture: 'absent',
+        expected: { status: 'absent', remaining: [], absence: 'absent' },
+      },
       {
         name: 'a foreign manifest',
         fixture: 'foreign',
@@ -736,6 +834,10 @@ describe('WorkspaceFileService', () => {
       context.eventBus.subscribe((event) => events.push(event));
       if (fixture !== 'absent') {
         await deleteProvider.mkdir(directory, { recursive: true });
+      }
+      if (fixture === 'unidentifiable') {
+        /* Holding something besides an identity record, a manifest-less directory is not provably the id's. */
+        await deleteProvider.writeFile(`${directory}/notes.txt`, encoder.encode('keep'));
       }
       if (fixture === 'foreign') {
         await deleteProvider.writeFile(
@@ -757,7 +859,11 @@ describe('WorkspaceFileService', () => {
 
       try {
         await expect(
-          context.service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
+          context.service.permanentlyDeleteProjectDirectory({
+            ...migratedRouteKeys(projectId),
+            providerBasePath: directory,
+            scope,
+          }),
         ).resolves.toEqual(expected);
         expect(events).toEqual([]);
         expect(notifyProjectUnavailable).not.toHaveBeenCalled();
@@ -780,7 +886,11 @@ describe('WorkspaceFileService', () => {
       });
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: directory,
+          scope,
+        }),
       ).rejects.toThrow('manifest delete failed');
       expect(await rootProvider.exists(manifestPath)).toBe(true);
       expect(
@@ -788,8 +898,12 @@ describe('WorkspaceFileService', () => {
       ).toBe(projectId);
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
-      ).resolves.toEqual({ status: 'deleted' });
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: directory,
+          scope,
+        }),
+      ).resolves.toEqual({ status: 'deleted', remaining: [], absence: 'absent' });
       expect(await rootProvider.exists(directory)).toBe(false);
     });
 
@@ -800,13 +914,19 @@ describe('WorkspaceFileService', () => {
       const ambiguousPath = `${directory}/.tau/PROJECT.JSON`;
       await rootProvider.writeFile(ambiguousPath, encoder.encode('foreign marker casing'));
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: directory,
+          scope,
+        }),
       ).rejects.toThrow();
       expect(await rootProvider.readFile(identityPath)).toEqual(identityBytes);
       expect(await rootProvider.readFile(ambiguousPath, 'utf8')).toBe('foreign marker casing');
     });
 
-    it('restores the exact manifest bytes when final directory removal fails', async () => {
+    /* Fast-path FW3 review M2: a failed removal puts the identity back and never the manifest, so a gutted directory
+     * never looks whole again; the replay finishes it from the identity record. */
+    it('restores the identity record, not the manifest, when final directory removal fails', async () => {
       await writePhysicalProject();
       const manifestPath = `${directory}/tau.json`;
       const manifest = await rootProvider.readFile(manifestPath);
@@ -821,16 +941,25 @@ describe('WorkspaceFileService', () => {
       });
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: directory,
+          scope,
+        }),
       ).rejects.toThrow('final directory removal failed');
-      expect(await rootProvider.readFile(manifestPath)).toEqual(manifest);
+      expect(await rootProvider.exists(manifestPath)).toBe(false);
+      expect(manifest.byteLength).toBeGreaterThan(0);
       expect(
         parseProjectIdentityBytes(await rootProvider.readFile(`${directory}/${projectIdentityPath}`)).projectId,
       ).toBe(projectId);
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: directory, scope }),
-      ).resolves.toEqual({ status: 'deleted' });
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: directory,
+          scope,
+        }),
+      ).resolves.toEqual({ status: 'deleted', remaining: [], absence: 'absent' });
     });
 
     it('holds both the logical project lock and exact physical-directory lock', async () => {
@@ -842,7 +971,7 @@ describe('WorkspaceFileService', () => {
 
       try {
         await context.service.permanentlyDeleteProjectDirectory({
-          projectId,
+          ...migratedRouteKeys(projectId),
           providerBasePath: directory,
           scope,
         });
@@ -855,46 +984,161 @@ describe('WorkspaceFileService', () => {
       }
     });
 
+    const writeCopy = async (copy: string): Promise<void> => {
+      await rootProvider.mkdir(copy, { recursive: true });
+      await rootProvider.writeFile(
+        `${copy}/tau.json`,
+        serializeProjectManifest(
+          projectToManifest({ name: copy, description: '', tags: [], assets: { main: { entryPath: 'main.ts' } } }),
+        ),
+      );
+      await rootProvider.writeFile(
+        `${copy}/${projectIdentityPath}`,
+        serializeProjectIdentity({ version: 1, projectId }),
+      );
+      await rootProvider.writeFile(`${copy}/main.ts`, encoder.encode(`export const copy = '${copy}';`));
+    };
+
     /* Blueprint audit row 4: deleting one copy of a shared id never revokes the route another copy holds. */
     it('keeps the project route of another copy of the id and revokes only the bound one', async () => {
-      const writeCopy = async (copy: string): Promise<void> => {
-        await rootProvider.mkdir(copy, { recursive: true });
-        await rootProvider.writeFile(
-          `${copy}/tau.json`,
-          serializeProjectManifest(
-            projectToManifest({ name: copy, description: '', tags: [], assets: { main: { entryPath: 'main.ts' } } }),
-          ),
-        );
-        await rootProvider.writeFile(
-          `${copy}/${projectIdentityPath}`,
-          serializeProjectIdentity({ version: 1, projectId }),
-        );
-        await rootProvider.writeFile(`${copy}/main.ts`, encoder.encode(`export const copy = '${copy}';`));
-      };
       await writeCopy('bound-copy');
       await writeCopy('other-copy');
       await service.configureProjectRoots({
-        projects: [{ projectId, backend: 'indexeddb', providerBasePath: 'bound-copy' }],
+        projects: [{ ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: 'bound-copy' }],
         roots: [{ backend: 'indexeddb' }],
       });
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: 'other-copy', scope }),
-      ).resolves.toEqual({ status: 'deleted' });
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: 'other-copy',
+          scope,
+        }),
+      ).resolves.toEqual({
+        status: 'deleted',
+        remaining: [
+          {
+            backend: 'indexeddb',
+            storageRootKey: providerRegistry.resolveStorageRootKey(scope),
+            relativeDirectory: 'bound-copy',
+          },
+        ],
+      });
       expect(await rootProvider.exists('other-copy')).toBe(false);
       await expect(service.readFile(`/projects/${projectId}/main.ts`, 'utf8')).resolves.toBe(
         "export const copy = 'bound-copy';",
       );
 
       await expect(
-        service.permanentlyDeleteProjectDirectory({ projectId, providerBasePath: 'bound-copy', scope }),
-      ).resolves.toEqual({ status: 'deleted' });
+        service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(projectId),
+          providerBasePath: 'bound-copy',
+          scope,
+        }),
+      ).resolves.toEqual({ status: 'deleted', remaining: [], absence: 'absent' });
       await expect(service.readFile(`/projects/${projectId}/main.ts`, 'utf8')).rejects.toThrow();
+    });
+
+    /* Project identity blueprint audit rows 2 to 4 (W2): a route is addressed by its route id and its directory is
+     * verified against its project id, so two copies of one id mount side by side, each at its own route, and deleting
+     * one revokes only the route that names it. */
+    /* Review of W2: two copies of one id under distinct route ids, each deleted as a copy at once. Each proves the
+     * other under `project:<projectId>`, which both hold, so they run one after the other and the second finds no copy
+     * left: one deletes, one is cancelled. Under its route's lock alone each would prove the other and both would go. */
+    it('serializes copy deletes of one id under distinct route ids, so one deletes and one is cancelled', async () => {
+      const keyOf = (seed: string) => workingCopyIdSchema.parse(`wc_${seed.padEnd(21, '0')}`);
+      const firstRoute = keyOf('first');
+      const secondRoute = keyOf('second');
+      await writeCopy('first-copy');
+      await writeCopy('second-copy');
+      await service.configureProjectRoots({
+        projects: [
+          { routeId: firstRoute, projectId, backend: 'indexeddb', providerBasePath: 'first-copy' },
+          { routeId: secondRoute, projectId, backend: 'indexeddb', providerBasePath: 'second-copy' },
+        ],
+        roots: [{ backend: 'indexeddb' }],
+      });
+      const storageRootKey = providerRegistry.resolveStorageRootKey(scope);
+      const at = (relativeDirectory: string): ProjectLocator => ({
+        backend: 'indexeddb',
+        storageRootKey,
+        relativeDirectory,
+      });
+
+      const outcomes = await Promise.all([
+        service.permanentlyDeleteProjectDirectory({
+          routeId: firstRoute,
+          projectId,
+          providerBasePath: 'first-copy',
+          scope,
+          copy: true,
+          locations: [at('second-copy')],
+        }),
+        service.permanentlyDeleteProjectDirectory({
+          routeId: secondRoute,
+          projectId,
+          providerBasePath: 'second-copy',
+          scope,
+          copy: true,
+          locations: [at('first-copy')],
+        }),
+      ]);
+
+      expect(outcomes.map(({ status }) => status).toSorted((left, right) => left.localeCompare(right))).toEqual([
+        'copy-unproven',
+        'deleted',
+      ]);
+      expect(
+        [await rootProvider.exists('first-copy'), await rootProvider.exists('second-copy')].filter(Boolean),
+      ).toHaveLength(1);
+    });
+
+    it('mounts each copy of an id at its own route id and revokes only the deleted copy', async () => {
+      const keyOf = (seed: string) => workingCopyIdSchema.parse(`wc_${seed.padEnd(21, '0')}`);
+      const boundRoute = keyOf('bound');
+      const otherRoute = keyOf('other');
+      await writeCopy('bound-copy');
+      await writeCopy('other-copy');
+      await service.configureProjectRoots({
+        projects: [
+          { routeId: boundRoute, projectId, backend: 'indexeddb', providerBasePath: 'bound-copy' },
+          { routeId: otherRoute, projectId, backend: 'indexeddb', providerBasePath: 'other-copy' },
+        ],
+        roots: [{ backend: 'indexeddb' }],
+      });
+      await expect(service.readFile(`/projects/${boundRoute}/main.ts`, 'utf8')).resolves.toBe(
+        "export const copy = 'bound-copy';",
+      );
+      await expect(service.readFile(`/projects/${otherRoute}/main.ts`, 'utf8')).resolves.toBe(
+        "export const copy = 'other-copy';",
+      );
+      await expect(service.verifyProjectRoute({ routeId: otherRoute, projectId })).resolves.toMatchObject({
+        status: 'verified',
+        project: { projectId },
+        providerBasePath: 'other-copy',
+      });
+
+      await expect(
+        service.permanentlyDeleteProjectDirectory({
+          routeId: otherRoute,
+          projectId,
+          providerBasePath: 'other-copy',
+          scope,
+        }),
+      ).resolves.toMatchObject({ status: 'deleted' });
+      await expect(service.readFile(`/projects/${otherRoute}/main.ts`, 'utf8')).rejects.toThrow();
+      await expect(service.readFile(`/projects/${boundRoute}/main.ts`, 'utf8')).resolves.toBe(
+        "export const copy = 'bound-copy';",
+      );
+      await expect(service.verifyProjectRoute({ routeId: boundRoute, projectId })).resolves.toMatchObject({
+        status: 'verified',
+        providerBasePath: 'bound-copy',
+      });
     });
   });
 
   describe('commitPendingProjectDirectory', () => {
-    const projectId = 'proj_ppppppppppppppppppppp';
+    const projectId = projectIdSchema.parse('proj_ppppppppppppppppppppp');
     const directory = 'pending-project';
     const scope: StorageRootConfig = { backend: 'indexeddb' };
     let commitProvider: FileSystemProvider;
@@ -1108,7 +1352,7 @@ describe('WorkspaceFileService', () => {
     });
 
     it('preserves an existing foreign or unidentifiable manifest', async () => {
-      const foreignId = 'proj_qqqqqqqqqqqqqqqqqqqqq';
+      const foreignId = projectIdSchema.parse('proj_qqqqqqqqqqqqqqqqqqqqq');
       await commitProvider.mkdir(directory, { recursive: true });
       await commitProvider.writeFile(
         `${directory}/tau.json`,
@@ -1438,11 +1682,91 @@ describe('WorkspaceFileService', () => {
   });
 });
 
+/**
+ * Await `pending` under fake timers, firing each timer as it comes due until it settles. A single advance fires only
+ * the timers armed before it ends; on Windows, Home's watch admission arms its probe's rewrite interval after real I/O,
+ * so a timer armed after the advance would never fire and the admission would never settle.
+ *
+ * @param pending - What the faked timers hold.
+ * @returns What `pending` settles with.
+ */
+const settleUnderFakeTimers = async <T>(pending: Promise<T>): Promise<T> => {
+  const outcome = { settled: false };
+  const observed = (async () => {
+    await Promise.allSettled([pending]);
+    outcome.settled = true;
+  })();
+  /* A row that timed out restores real timers in its teardown: its abandoned loop then stops here. */
+  while (!outcome.settled && vi.isFakeTimers()) {
+    // oxlint-disable-next-line no-await-in-loop -- Each turn fires the next due timer and yields one real macrotask.
+    await vi.advanceTimersToNextTimerAsync();
+  }
+  await observed;
+  return pending;
+};
+
+/**
+ * A Node-backed service over Home and a root whose watch never settles, torn down when the row finishes whatever its
+ * outcome. A teardown in the row's own `finally` never runs after a timeout, which left the `watch` spy installed:
+ * the retry's spy then captured the first as the native `watch` and called itself until the stack overflowed.
+ *
+ * @returns The two roots, the registry, the service, and a promise that resolves once the other root's watch is asked for.
+ */
+const discoveryOverHungRoot = (): {
+  home: string;
+  hung: string;
+  registry: ProviderRegistry;
+  nodeService: WorkspaceFileService;
+  hungWatchRequested: Promise<void>;
+} => {
+  const home = mkdtempSync(join(tmpdir(), 'tau-discovery-home-'));
+  const hung = mkdtempSync(join(tmpdir(), 'tau-discovery-hung-'));
+  const nativeWatch = NodeFsProvider.prototype.watch;
+  /* Released at teardown, so the host can close; never during the row. */
+  const release = Promise.withResolvers<() => void>();
+  const hungWatchRequested = Promise.withResolvers<void>();
+  vi.spyOn(NodeFsProvider.prototype, 'watch').mockImplementation(
+    async function (this: NodeFsProvider, request, handler) {
+      if (this.root === hung) {
+        hungWatchRequested.resolve();
+        return release.promise;
+      }
+      return nativeWatch.call(this, request, handler);
+    },
+  );
+  const { port1, port2 } = new MessageChannel();
+  const stopHost = serveNodeFsProvider(port2, {
+    policy: tauPathPolicy,
+    allowRoot: (candidate) => candidate === home || candidate === hung,
+  }).close;
+  const registry = new ProviderRegistry({ createNodeFsPort: async () => port1 });
+  const nodeService = new WorkspaceFileService({
+    providerRegistry: registry,
+    resourceQueue: new ResourceQueue(),
+    eventBus: new ChangeEventBus(),
+    mountTable: new MountTable(),
+  });
+  onTestFinished(async () => {
+    vi.restoreAllMocks();
+    release.resolve(() => undefined);
+    try {
+      nodeService.dispose();
+      /* Under the row's clock still, so a timer Home's admission is waiting on fires. */
+      await stopHost();
+    } finally {
+      vi.useRealTimers();
+      port2.close();
+      rmSync(home, { recursive: true, force: true });
+      rmSync(hung, { recursive: true, force: true });
+    }
+  });
+  return { home, hung, registry, nodeService, hungWatchRequested: hungWatchRequested.promise };
+};
+
 describe('project discovery over unavailable roots (T-B13.3)', () => {
   it('should list Home and report a root that is not available as inaccessible without resolving its provider', async () => {
-    const homeProjectId = 'proj_hhhhhhhhhhhhhhhhhhhhh';
-    const home = mkdtempSync(join(tmpdir(), 'tau-discovery-home-'));
-    const hung = mkdtempSync(join(tmpdir(), 'tau-discovery-hung-'));
+    const homeProjectId = projectIdSchema.parse('proj_hhhhhhhhhhhhhhhhhhhhh');
+    const { home, hung, registry, nodeService } = discoveryOverHungRoot();
     mkdirSync(join(home, 'alpha'));
     const project: Project = {
       id: homeProjectId,
@@ -1454,130 +1778,60 @@ describe('project discovery over unavailable roots (T-B13.3)', () => {
       join(home, 'alpha', projectIdentityPath),
       serializeProjectIdentity({ version: 1, projectId: homeProjectId }),
     );
-    const nativeWatch = NodeFsProvider.prototype.watch;
-    /* Released at teardown, so the host can close; never during the row. */
-    const release = Promise.withResolvers<() => void>();
-    vi.spyOn(NodeFsProvider.prototype, 'watch').mockImplementation(
-      async function (this: NodeFsProvider, request, handler) {
-        if (this.root === hung) {
-          return release.promise;
-        }
-        return nativeWatch.call(this, request, handler);
-      },
-    );
-    const { port1, port2 } = new MessageChannel();
-    const stopHost = serveNodeFsProvider(port2, {
-      policy: tauPathPolicy,
-      allowRoot: (candidate) => candidate === home || candidate === hung,
-    }).close;
-    const registry = new ProviderRegistry({ createNodeFsPort: async () => port1 });
-    const nodeService = new WorkspaceFileService({
-      providerRegistry: registry,
-      resourceQueue: new ResourceQueue(),
-      eventBus: new ChangeEventBus(),
-      mountTable: new MountTable(),
-    });
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      const configured = nodeService.configureProjectRoots({
+    /* Fake time keeps real pace, so the timers of Home's own admission fire as they would; the row only jumps it. */
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    /* The hung root's admission deadline is one of the timers fired here. */
+    await settleUnderFakeTimers(
+      nodeService.configureProjectRoots({
         projects: [],
         roots: [
           { backend: 'node', path: home },
           { backend: 'node', path: hung },
         ],
-      });
-      await vi.advanceTimersByTimeAsync(5000);
-      await configured;
-      vi.useRealTimers();
-      const getProvider = vi.spyOn(registry, 'getProvider');
+      }),
+    );
+    vi.useRealTimers();
+    const getProvider = vi.spyOn(registry, 'getProvider');
 
-      const result = await nodeService.listProjectManifests();
+    const result = await nodeService.listProjectManifests();
 
-      expect(result.entries.map((entry) => (entry.status === 'valid' ? entry.projectId : entry.status))).toEqual([
-        homeProjectId,
-      ]);
-      expect(result.roots).toEqual([
-        expect.objectContaining({ status: 'complete' }),
-        expect.objectContaining({ status: 'inaccessible', reason: 'unreachable' }),
-      ]);
-      expect(getProvider.mock.calls.some(([scope]) => scope.backend === 'node' && scope.path === hung)).toBe(false);
-    } finally {
-      vi.useRealTimers();
-      vi.restoreAllMocks();
-      release.resolve(() => undefined);
-      nodeService.dispose();
-      await stopHost();
-      port2.close();
-      rmSync(home, { recursive: true, force: true });
-      rmSync(hung, { recursive: true, force: true });
-    }
+    expect(result.entries.map((entry) => (entry.status === 'valid' ? entry.projectId : entry.status))).toEqual([
+      homeProjectId,
+    ]);
+    expect(result.roots).toEqual([
+      expect.objectContaining({ status: 'complete' }),
+      expect.objectContaining({ status: 'inaccessible', reason: 'unreachable' }),
+    ]);
+    expect(getProvider.mock.calls.some(([scope]) => scope.backend === 'node' && scope.path === hung)).toBe(false);
   });
 
   /* Review of #2384 (CodeRabbit): while a configuration admits a root, the root has no published state, so discovery
    * resolved its provider and listed it with no deadline. */
   it('should report a root still in admission as pending without resolving its provider', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'tau-discovery-home-'));
-    const hung = mkdtempSync(join(tmpdir(), 'tau-discovery-hung-'));
+    const { home, hung, registry, nodeService, hungWatchRequested } = discoveryOverHungRoot();
     mkdirSync(join(home, 'alpha'));
-    const nativeWatch = NodeFsProvider.prototype.watch;
-    /* Released at teardown, so the host can close; never during the row. */
-    const release = Promise.withResolvers<() => void>();
-    vi.spyOn(NodeFsProvider.prototype, 'watch').mockImplementation(
-      async function (this: NodeFsProvider, request, handler) {
-        if (this.root === hung) {
-          return release.promise;
-        }
-        return nativeWatch.call(this, request, handler);
-      },
-    );
-    const { port1, port2 } = new MessageChannel();
-    const stopHost = serveNodeFsProvider(port2, {
-      policy: tauPathPolicy,
-      allowRoot: (candidate) => candidate === home || candidate === hung,
-    }).close;
-    const registry = new ProviderRegistry({ createNodeFsPort: async () => port1 });
-    const nodeService = new WorkspaceFileService({
-      providerRegistry: registry,
-      resourceQueue: new ResourceQueue(),
-      eventBus: new ChangeEventBus(),
-      mountTable: new MountTable(),
+    /* Fake time keeps real pace, so the timers of Home's own admission fire as they would; the row only jumps it. */
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const configured = nodeService.configureProjectRoots({
+      projects: [],
+      roots: [
+        { backend: 'node', path: home },
+        { backend: 'node', path: hung },
+      ],
     });
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      const configured = nodeService.configureProjectRoots({
-        projects: [],
-        roots: [
-          { backend: 'node', path: home },
-          { backend: 'node', path: hung },
-        ],
-      });
-      /* Home is admitted and the other root's probe is still pending: the configuration has not settled. */
-      for (let turn = 0; turn < 100; turn += 1) {
-        // oxlint-disable-next-line no-await-in-loop -- Each turn yields to the host's message port.
-        await new Promise<void>((resolve) => {
-          setImmediate(resolve);
-        });
-      }
-      const getProvider = vi.spyOn(registry, 'getProvider');
+    /* The other root's admission has reached its watch, which never settles: the configuration has not settled. The
+     * deadline fires 5 s of real time after the configuration began, so this row assumes Home's watch is admitted well
+     * inside that (on Windows its probe budget is also 5 s, spent only when the native watch reports nothing). */
+    await hungWatchRequested;
+    const getProvider = vi.spyOn(registry, 'getProvider');
 
-      const result = await nodeService.listProjectManifests();
+    const result = await nodeService.listProjectManifests();
 
-      expect(result.roots).toEqual([
-        expect.objectContaining({ status: 'complete' }),
-        expect.objectContaining({ status: 'inaccessible', reason: 'pending' }),
-      ]);
-      expect(getProvider.mock.calls.some(([scope]) => scope.backend === 'node' && scope.path === hung)).toBe(false);
-      await vi.advanceTimersByTimeAsync(5000);
-      await configured;
-    } finally {
-      vi.useRealTimers();
-      vi.restoreAllMocks();
-      release.resolve(() => undefined);
-      nodeService.dispose();
-      await stopHost();
-      port2.close();
-      rmSync(home, { recursive: true, force: true });
-      rmSync(hung, { recursive: true, force: true });
-    }
+    expect(result.roots).toEqual([
+      expect.objectContaining({ status: 'complete' }),
+      expect.objectContaining({ status: 'inaccessible', reason: 'pending' }),
+    ]);
+    expect(getProvider.mock.calls.some(([scope]) => scope.backend === 'node' && scope.path === hung)).toBe(false);
+    await settleUnderFakeTimers(configured);
   });
 });

@@ -140,6 +140,10 @@ tau serve . --smoke-test --port=0         # start, check /.well-known/tau-host, 
 
 The default port is `7180`; a busy port moves to the next free one unless `--strict-port` is given. The browser opens only on an interactive terminal outside CI, and never with `--print`, `--json` or `--no-open`. Reports go to stderr, so `--print` and `--json` leave exactly the URL or the record on stdout.
 
+The served page reads and writes the served folder through the daemon, over a `/files` WebSocket on the same origin. The socket is admitted only from the daemon's own origin with the session cookie the page was handed, never from a listed origin, a hand-off link or the agent token. It serves the one folder: the page names the folder's parent as its storage root and the folder as the project under it, and nothing else under that parent can be read, listed, written or watched, including through a symbolic link. The page learns the folder from `GET /.well-known/tau-host/workspace`, which answers `{ v, root, directory, projectId }` to the same origin and cookie. The daemon serves neither without a UI.
+
+Because the page names the folder as a project inside a root, `tau serve` refuses a folder it cannot name that way and exits 2 with `WORKSPACE_UNSERVABLE`: a filesystem root such as `/`, and a folder whose name starts with a dot. A folder inside a dot-named one is served as usual.
+
 `--allowed-origins=<origin,…>` (or `TAU_HOST_ALLOWED_ORIGINS`) lets a page on another origin, such as `https://tau.new` or a local web build at `http://localhost:3000`, read `/.well-known/tau-host` and open the `/agent` socket. Origins are exact (no path, trailing slash or wildcard), and the agent token is still required.
 
 `tau open [path|url]` is the one-step launcher: a folder or file is served as above (the store's UI layer, or the build `--ui` or `TAU_HOST_UI_DIR` names) and opened in the browser, and a URL is opened as it is. `--print` and `--json` print instead of opening. `--desktop` hands a served folder to Tau Desktop: the daemon serves agents only, admits `app://tau`, and opens `tau://host/<loopback origin>?code=<one-time code>`, which the desktop redeems once (within a minute) to list the daemon under Runs on. `--ui-origin=<origin>` does the same for the Tau UI on a website such as `https://tau.new`, with the code in the link's fragment; `tau serve --hand-off=desktop|<origin>` is the same hand-off without the launcher. A `tau://` link goes to Tau Desktop as it is.
@@ -157,6 +161,8 @@ tau serve --relay=https://api.tau.new --trust-projects --plugin @example/tau-plu
 The first launch prints a pairing URL and code. `--max-sessions` defaults to `1`.
 
 With a saved login or `TAU_AUTH_TOKEN` set, the daemon trades it for a short-lived Zoo-scoped token and sends only that to its runtime child, so project code never sees the session.
+
+The runtime child that runs project code may not load native addons. `screenshot` images are rendered on a separate image-only thread in the daemon, which runs no project code and loads the native renderer.
 
 For local Tau development, keep a hot-reloading Host attached to its own terminal pane:
 

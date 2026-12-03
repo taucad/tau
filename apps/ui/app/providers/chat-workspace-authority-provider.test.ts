@@ -26,39 +26,20 @@ import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
 import type { WorkerRevisionCommand, WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
 
 const hookState = vi.hoisted(() => ({
-  projectId: 'project_test',
+  /* A project id as discovery parses one: the route's key is its migrated working-copy key. */
+  projectId: 'proj_test00000000000000000',
   invalidateProjectedChats: vi.fn(),
   refreshFromStorage: vi.fn(async () => undefined),
-  patchChat: vi.fn(async (_chatId: string, _key: string, _value: unknown): Promise<undefined> => undefined),
+  patchChat: vi.fn(
+    async (
+      ..._call: readonly [workingCopyId: string, chatId: string, key: string, value: unknown]
+    ): Promise<undefined> => undefined,
+  ),
 }));
 const revisionRoot = vi.hoisted(() => ({
   commands: [] as WorkerRevisionCommand[],
   /** Listeners the provider registered for the root's events. */
   eventListeners: new Set<(event: WorkerRevisionEvent) => void>(),
-}));
-const settlementTransport = vi.hoisted(() => ({
-  subscribe: vi.fn(() => () => undefined),
-  get: vi.fn(() => [
-    {
-      type: 'turn.finalized',
-      turnId: 'turn_daemon',
-      runId: 'run_daemon',
-      chatId: 'chat_daemon',
-      projectId: 'project_test',
-      checkoutId: 'live',
-      revisionId: 'rev-daemon',
-      treeId: 'tree-daemon',
-      branch: 'main',
-      changedPaths: ['main.scad'],
-      trigger: 'turn',
-      runIds: ['run_daemon'],
-    },
-  ]),
-}));
-
-vi.mock('@taucad/chat-ui/chat-clients/_internal/browser-agent-host-transport', () => ({
-  subscribeHostTurnSettlements: settlementTransport.subscribe,
-  getHostFinalizedTurns: settlementTransport.get,
 }));
 
 vi.mock('#hooks/use-project.js', () => ({
@@ -96,8 +77,6 @@ beforeEach(() => {
   hookState.refreshFromStorage.mockClear();
   hookState.patchChat.mockClear();
   revisionRoot.commands.length = 0;
-  settlementTransport.subscribe.mockClear();
-  settlementTransport.get.mockClear();
 });
 
 describe('ChatWorkspaceAuthorityProvider', () => {
@@ -119,8 +98,6 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     expect(revisionRoot.commands).toEqual([]);
-    expect(settlementTransport.subscribe).not.toHaveBeenCalled();
-    expect(settlementTransport.get).not.toHaveBeenCalled();
   });
 
   it('should write a chat’s checkout once when it is placed by id', async () => {
@@ -128,7 +105,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
 
     await act(async () => result.current.placeChat('chat_1', 'checkout-branch'));
 
-    expect(hookState.patchChat.mock.calls).toEqual([['chat_1', 'checkoutId', 'checkout-branch']]);
+    expect(hookState.patchChat.mock.calls).toEqual([[hookState.projectId, 'chat_1', 'checkoutId', 'checkout-branch']]);
   });
 
   /* Lane x1 §1: the seeded chat's checkout lived only in the in-memory
@@ -146,7 +123,9 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     });
 
     await waitFor(() => {
-      expect(hookState.patchChat.mock.calls).toEqual([['chat_fix', 'checkoutId', 'checkout-fillet']]);
+      expect(hookState.patchChat.mock.calls).toEqual([
+        [hookState.projectId, 'chat_fix', 'checkoutId', 'checkout-fillet'],
+      ]);
     });
   });
 
@@ -165,7 +144,9 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     });
 
     await waitFor(() => {
-      expect(hookState.patchChat.mock.calls).toEqual([['chat_fix', 'checkoutId', 'checkout-fillet']]);
+      expect(hookState.patchChat.mock.calls).toEqual([
+        [hookState.projectId, 'chat_fix', 'checkoutId', 'checkout-fillet'],
+      ]);
     });
   });
 });

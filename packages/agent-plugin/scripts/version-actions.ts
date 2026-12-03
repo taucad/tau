@@ -8,16 +8,23 @@
  *
  * @module
  */
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { updateJson } from '@nx/devkit';
 import type { Tree } from '@nx/devkit';
-import JsVersionActions from '@nx/js/src/release/version-actions.js';
+import type * as JsVersionActionsModule from '@nx/js/src/release/version-actions';
+
+// `@nx/js` ships the JavaScript actions as CommonJS with `exports.default`. Nx 23+ loads this file under Node's own
+// TypeScript stripping, where a default import of CommonJS is the whole `module.exports`, so take `default` by `require`.
+const jsVersionActions = createRequire(import.meta.url)(
+  '@nx/js/src/release/version-actions',
+) as typeof JsVersionActionsModule;
 
 /** The plugin manifests whose `version` follows `package.json`, relative to the project root. */
 export const pluginManifests = ['.codex-plugin/plugin.json', '.claude-plugin/plugin.json'] as const;
 
 /** The JavaScript version actions, plus the plugin manifests. */
-export default class AgentPluginVersionActions extends JsVersionActions {
+export default class AgentPluginVersionActions extends jsVersionActions.default {
   /**
    * Write the new version into `package.json`, as the JavaScript actions do, then into both plugin manifests.
    *

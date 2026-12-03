@@ -2,7 +2,9 @@ import { useCallback, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { FileUIPart } from 'ai';
 import { AttachmentFileChip, AttachmentImage } from '#components/chat/attachment-preview.js';
+import { useMarkUpCopy } from '#components/comments/copy-to-markup.js';
 import { ImageCarouselDialog } from '#components/ui/image-carousel-dialog.js';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { OmniScroller } from '@taucad/ui-kit/components/omni-scroller';
 
 type ChatMessageFileAttachmentsProperties = {
@@ -27,6 +29,19 @@ function isImagePart(part: FileUIPart): boolean {
 
 export function ChatMessageFileAttachments({ parts, directory }: ChatMessageFileAttachmentsProperties): ReactNode {
   const [previewOpen, setPreviewOpen] = useState(false);
+  const closePreview = useCallback((): void => {
+    setPreviewOpen(false);
+  }, []);
+  const { markUp, markup, endMarkUp } = useMarkUpCopy(closePreview);
+  const changePreviewOpen = useCallback(
+    (isOpen: boolean): void => {
+      setPreviewOpen(isOpen);
+      if (!isOpen) {
+        endMarkUp();
+      }
+    },
+    [endMarkUp],
+  );
   const [previewInitialIndex, setPreviewInitialIndex] = useState(0);
   const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -111,12 +126,11 @@ export function ChatMessageFileAttachments({ parts, directory }: ChatMessageFile
               className='flex shrink-0 flex-row gap-2'
             >
               {imageParts.map((part, imageIndex) => (
-                <button
-                  type='button'
+                <ButtonBase
                   // oxlint-disable-next-line react/no-array-index-key -- image URLs can repeat across message attachments
                   key={`${part.url}-${imageIndex}`}
                   aria-label={`Open image ${part.filename ?? imageIndex + 1}`}
-                  className='size-12 shrink-0 overflow-hidden rounded-lg border bg-background outline-none focus-visible:focus-outline'
+                  className='size-18 shrink-0 overflow-hidden rounded-lg border bg-background'
                   onMouseDown={(event) => {
                     event.preventDefault();
                   }}
@@ -135,7 +149,7 @@ export function ChatMessageFileAttachments({ parts, directory }: ChatMessageFile
                       markImageFailed(part.url);
                     }}
                   />
-                </button>
+                </ButtonBase>
               ))}
             </div>
           );
@@ -154,7 +168,15 @@ export function ChatMessageFileAttachments({ parts, directory }: ChatMessageFile
             markImageFailed(failedUrl);
           }
         }}
-        onOpenChange={setPreviewOpen}
+        onOpenChange={changePreviewOpen}
+        {...(markup ? { markup } : {})}
+        {...(markUp
+          ? {
+              onMarkUp(image: { readonly src: string; readonly mediaType: string }) {
+                void markUp(image);
+              },
+            }
+          : {})}
       />
     </>
   );

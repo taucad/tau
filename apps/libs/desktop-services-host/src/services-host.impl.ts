@@ -98,6 +98,8 @@ import { machineChannelProtocolVersion, withMachineCode } from '@taucad/runtime/
 import type { MachineArtifactReference, MachineBindingOutcome } from '@taucad/runtime/machine';
 import type { HostToolFileSystem } from '@taucad/host/agent-tools';
 import { createRuntimeClient } from '@taucad/runtime/client';
+import { gitCommandActivity } from '@taucad/revisions/node';
+import type { GitActivityEvent } from '@taucad/revisions/node';
 import { packageVersion } from '@taucad/runtime/metadata';
 import { electronUtilityMainTransport } from '@taucad/runtime/electron/renderer';
 import { serveElectronFileSystemBridgePort } from '@taucad/runtime/electron/utility';
@@ -496,6 +498,11 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         `[services] ${level === undefined ? '' : `${level} `}${event}${detail === undefined ? '' : ` ${JSON.stringify(detail)}`}`,
       );
     });
+  /* W8 diagnostics: each Git process of this realm that ran a second or longer, and each store open with the Git it
+   * ran, as `services.git-command` and `services.git-phase` lines. Subcommands, phases and milliseconds only. */
+  const stopGitActivity = gitCommandActivity.observe((event: GitActivityEvent) => {
+    log(`git-${event.type}`, event);
+  });
   const {
     agentHostReleased,
     authorityDirectory,
@@ -1831,8 +1838,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         return;
       }
       case 'agent-host-rated': {
-        /* The account rated a run in the desktop app (LW8). Only the open host of that project holds the run's rows;
-         * it reports the rating once the run has ended, under the feedback grant, and drops anything else. */
+        /* The account rated a run in the desktop app (LW8). Only the open host of that project holds the run's rows; it
+         * reports the rating at once under the feedback grant (D11). Main relays no answer yet, so the page's entry
+         * stays undelivered and is delivered again; the reporter counts it once. */
         const { projectId: ratedProject, chatId, runId, value, at } = frame;
         if (
           typeof ratedProject !== 'string' ||
@@ -1843,7 +1851,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         ) {
           return;
         }
-        chatEvidence.get(ratedProject)?.onRated({ chatId, runId, value, at });
+        void chatEvidence.get(ratedProject)?.rate({ chatId, runId, value, at });
         return;
       }
       case 'agent-host-release': {
@@ -2141,6 +2149,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     dispose() {
       disposed = true;
       quiescing = true;
+      stopGitActivity();
       const gracefulSettlement = quiescence;
       const runtimeDisposers = [...runtimeFileSystemDisposers];
       runtimeFileSystemDisposers.clear();

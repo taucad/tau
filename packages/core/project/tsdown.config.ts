@@ -5,7 +5,9 @@ const baseConfig: UserConfig = {
   entry: [
     'src/index.ts',
     'src/identity.ts',
+    'src/project-id.ts',
     'src/revision-id.ts',
+    'src/checkout-id.ts',
     'src/share-artifact.ts',
     'src/share-direct.ts',
     'src/share-error.ts',
@@ -14,7 +16,7 @@ const baseConfig: UserConfig = {
   ],
   sourcemap: false,
   clean: true,
-  dts: true,
+  dts: { eager: true },
   minify: true,
   tsconfig: 'tsconfig.build.json',
   unbundle: true,

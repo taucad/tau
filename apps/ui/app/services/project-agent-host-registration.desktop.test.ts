@@ -16,7 +16,8 @@ vi.mock('@taucad/files-ui/filesystem/desktop-bridge', () => ({
 }));
 vi.mock('#lib/agent-host-placement.js', () => ({
   desktopWorkspaceRoot: async () => '/projects/widget',
-  openAgentHostChannel: desktop.open,
+  localAgentHostId: () => 'desktop',
+  openProjectAgentHostChannel: desktop.open,
 }));
 vi.mock('#services/agent-host-client.js', () => ({ probeBrowserAgentHostCapability: vi.fn() }));
 
@@ -36,13 +37,7 @@ describe('desktop GeoSpec engine selection', () => {
 
     expect(desktop.open).toHaveBeenCalledTimes(2);
     for (const call of desktop.open.mock.calls) {
-      expect(call).toEqual([
-        'desktop',
-        {
-          workspaceRoot: '/projects/widget',
-          projectId: 'project-widget',
-        },
-      ]);
+      expect(call).toEqual(['desktop', 'project-widget']);
     }
     expect(desktop.retain).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'project-widget', 'window-1');
     expect(desktop.close).toHaveBeenCalledExactlyOnceWith('project-session-ready');

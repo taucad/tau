@@ -26,6 +26,21 @@ export type QueuedChatMessage = Readonly<{
   command?: QueuedStartCommand;
   commandPlacement?: string;
   steer?: QueuedCancelCommand;
+  /**
+   * Parked after the person's Stop, or a refused send the composer could not take back: it leaves only by Send now (a
+   * steer), never on its own, and never ahead of a later send.
+   */
+  held?: true;
+  /**
+   * Only in the per-project pending record (`pending-sends.ts`, STO-25 E2d): the chat a move stamped this item for,
+   * before it wrote any queue. A stamped item is moved only into that chat's queue.
+   */
+  movingTo?: string;
+  /**
+   * Only in the per-project pending record: the tab that sent it (`outboxTab`). A move takes an unstamped item only
+   * from its own tab, or from a tab that is gone.
+   */
+  tab?: string;
 }>;
 export type ChatMessageQueueRecord = Readonly<{
   version: 1;
@@ -62,6 +77,9 @@ const itemSchema = z.strictObject({
   steer: z
     .strictObject({ type: z.literal('cancel'), commandId: z.string(), payload: commandPayloads.cancel })
     .optional(),
+  held: z.literal(true).optional(),
+  movingTo: z.string().min(1).optional(),
+  tab: z.string().min(1).optional(),
 });
 const recordSchema = z.strictObject({
   version: z.literal(1),
@@ -123,6 +141,11 @@ export type ChatMessageQueueStore = {
   ): Promise<ChatMessageQueueRecord>;
   move(id: string, beforeId: string | undefined): Promise<ChatMessageQueueRecord>;
   acknowledge(id: string, commandId: string, placement?: string): Promise<ChatMessageQueueRecord>;
+  /**
+   * HA-I4 (HA4): the host answered the item's command applied with nothing to do (`not-applied`), so it ends without a
+   * receipt: no run started, and the next item's terminal barrier stays where it was.
+   */
+  end(id: string, commandId: string): Promise<ChatMessageQueueRecord>;
   remove(): Promise<void>;
 };
 export const createChatMessageQueueStore = (
@@ -211,6 +234,12 @@ export const createChatMessageQueueStore = (
             }
           : record;
       }),
+    end: async (id: string, commandId: string): Promise<ChatMessageQueueRecord> =>
+      update((record) =>
+        record.items.some((entry) => entry.id === id && entry.command?.commandId === commandId)
+          ? { ...record, items: record.items.filter((entry) => entry.id !== id) }
+          : record,
+      ),
     remove: async (): Promise<void> =>
       lock(path, async () => {
         try {

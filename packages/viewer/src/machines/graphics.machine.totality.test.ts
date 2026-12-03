@@ -168,6 +168,10 @@ const samples: Samples = {
   selectSectionCut: [{ type: 'selectSectionCut', payload: undefined }],
   hoverSectionCut: [{ type: 'hoverSectionCut', payload: undefined }],
   commitSectionCuts: [{ type: 'commitSectionCuts', payload: [] }],
+  setCommentActive: [
+    { type: 'setCommentActive', payload: true },
+    { type: 'setCommentActive', payload: false },
+  ],
   setMeasureActive: [
     { type: 'setMeasureActive', payload: true },
     { type: 'setMeasureActive', payload: false },
@@ -246,6 +250,7 @@ const samples: Samples = {
   gltfPresentationCommitted: [{ type: 'gltfPresentationCommitted', revision: 0, key: 'k', unitId, manifest }],
   gltfPresentationFailed: [{ type: 'gltfPresentationFailed', revision: 0, key: 'k' }],
   gltfPresentationMeasured: [{ type: 'gltfPresentationMeasured', telemetry }],
+  gltfFirstFrame: [{ type: 'gltfFirstFrame', at: 1200 }],
   loadModelComponentManifest: [{ type: 'loadModelComponentManifest', unitId, manifest }],
   clearModelComponentManifest: [{ type: 'clearModelComponentManifest', unitId }],
   setHoveredModelComponent: [{ type: 'setHoveredModelComponent', unitId, componentId: undefined }],
@@ -462,10 +467,19 @@ describe('graphics machine totality baseline', () => {
 
   it('should claim each shortcut exactly where its rule says, which the blanket shortcut pair cannot check', () => {
     // The `['*', 'viewerShortcutPressed']` pair leaves the press unanswered wherever its key does nothing. This
-    // states each key's rule over every reachable state: F and G are always claimed, S, M and P unless the geometry is
+    // states each key's rule over every reachable state: F and G are always claimed, S, M, C and P unless the geometry is
     // 2D, Escape while a tool is on, and Delete or Backspace for the selected cut of an open section.
 
-    const shortcuts = ['fitView', 'grid', 'section', 'measure', 'projection', 'escape', 'removeCut'] as const;
+    const shortcuts = [
+      'fitView',
+      'grid',
+      'section',
+      'measure',
+      'comment',
+      'projection',
+      'escape',
+      'removeCut',
+    ] as const;
     const press = (shortcut: (typeof shortcuts)[number]): GraphicsEvent => ({
       type: 'viewerShortcutPressed',
       shortcut,
@@ -486,6 +500,7 @@ describe('graphics machine totality baseline', () => {
         grid: true,
         section: is3d,
         measure: is3d,
+        comment: is3d,
         projection: is3d,
         escape: sectionOn || measureOn,
         removeCut: sectionOn && sectionCuts.some(({ id }) => id === selectedSectionCutId),
@@ -516,12 +531,12 @@ describe('graphics machine totality baseline', () => {
     expect(mismatched).toEqual([]);
   });
 
-  it('should leave S, M and P unclaimed on 2D geometry and still claim F and G', () => {
+  it('should leave S, M, C and P unclaimed on 2D geometry and still claim F and G', () => {
     const actor = createActor(machine, { input: {} });
     actor.start();
     actor.send(samples.updateArtifact[0]!);
 
-    const claimed = (['fitView', 'grid', 'section', 'measure', 'projection'] as const).filter((shortcut) =>
+    const claimed = (['fitView', 'grid', 'section', 'measure', 'comment', 'projection'] as const).filter((shortcut) =>
       actor.getSnapshot().can({ type: 'viewerShortcutPressed', shortcut, pressId: 'bar:2d', camera: shortcutCamera }),
     );
     actor.stop();

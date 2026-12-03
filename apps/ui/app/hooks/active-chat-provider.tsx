@@ -30,6 +30,8 @@
  * [`docs/research/chat-composer-context-unification.md`](docs/research/chat-composer-context-unification.md).
  */
 
+import { ShownCommentsProvider } from '#components/comments/shown-comments.js';
+import { ViewerSurfacesProvider } from '#hooks/viewer-surfaces.js';
 import { useActorRef, useSelector } from '@xstate/react';
 import {
   createContext,
@@ -41,7 +43,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import type { ChatView } from '#services/deferred-chat.js';
+import type { ChatStatus } from 'ai';
 import { isResumableRun } from '@taucad/agent-host';
 import type { ForeignRun } from '@taucad/agent-host';
 import { createAsyncLogic } from 'xstate';
@@ -88,8 +90,6 @@ import type { ChatMode, ReasoningLevel } from '@taucad/chat/constants';
 import { effectiveEffort } from '#utils/model-reasoning.js';
 import { useComposerRecordToasts } from '@taucad/chat-ui/hooks/use-composer-record-toasts';
 import type { AutoResumePlan } from '#utils/run-auto-resume-plan.js';
-
-type ChatInstance = ChatView;
 
 // ---------------------------------------------------------------------------
 // Public contract
@@ -179,7 +179,6 @@ export type ActiveChatKernel = {
  */
 export type ActiveChatSessionContextValue = {
   activeChatId: string;
-  chat: ChatView;
   persistenceActorRef: ActorRefFrom<typeof chatPersistenceMachine>;
   draftActorRef: ActorRefFrom<typeof draftMachine>;
   /** This chat's composer record on this device: whether it is read yet decides whether a painted draft hint is taken. */
@@ -205,9 +204,9 @@ export type ChatComposerContextValue = {
   kernel: ActiveChatKernel;
   /**
    * Live chat status. `'ready'` under the composer provider (no session to
-   * stream); reflects the AI SDK `Chat.status` under the session provider.
+   * stream); the run phase, else the command in flight, under the session provider (T3).
    */
-  status: ChatInstance['status'];
+  status: ChatStatus;
   /** User-facing activity for the selected execution target. */
   agentActivity: ChatAgentActivity;
   /**
@@ -302,6 +301,8 @@ function useComposerDraftMachine(attachments: AttachmentStore) {
 // composer-provider renders — consumers can safely include it in dep
 // arrays without forcing rerenders.
 const noopStop = (): void => undefined;
+/* A subscription to no chat: the session provider before its chat is known. */
+const noopUnsubscribe = (): void => undefined;
 
 // ---------------------------------------------------------------------------
 // Providers
@@ -439,28 +440,43 @@ export function HomeNewProjectComposerProvider({
 /**
  * Session-backed provider. Acquires the live `ChatSession` for `chatId` in its
  * own project from the app-shell `ChatSessionStore`, then populates the unified
- * composer contract from chat-row + cookie sources. Cold starts wait for acquisition;
- * same-project switches keep the previous session until the destination is prepared, so panes
- * stay mounted and consumers below it can call
- * {@link useActiveChatSession} freely.
+ * composer contract from chat-row + cookie sources.
+ *
+ * It stays at one place in the tree and takes a chat id that may be absent (STO-25 E2b). With no chat its children
+ * render with no composer and no session in scope. Once they have rendered, they keep that mount through the chat's
+ * arrival and its session's acquisition (one pass with no session in scope), so a chat landing after the panes
+ * mounted remounts none of them. Children first rendered with a chat id wait for its session instead, as they did.
+ * Same-project switches keep the previous session until the destination is prepared, inert, so consumers below it
+ * can call {@link useActiveChatSession} freely once a session is in scope.
  */
 export function ActiveChatProvider({
   children,
   chatId,
   projectId,
+  sessionHosts,
+  placeholder,
 }: {
   readonly children: React.ReactNode;
-  readonly chatId: string;
+  readonly chatId: string | undefined;
   readonly projectId: string;
-}): React.JSX.Element | undefined {
+  /** Rendered beside the children while a session is in scope: the chat's own hosts, which need its session. */
+  readonly sessionHosts?: React.ReactNode;
+  /** Shown in the children's place while given, before the children may render; it does not count as their render. */
+  readonly placeholder?: React.ReactNode;
+}): React.JSX.Element {
   const session = useChatSession(chatId, projectId);
-  if (session === undefined) {
-    return undefined;
+  /* React's "information from previous renders" pattern: once the children have rendered, they stay. */
+  const [hasShownChildren, setHasShownChildren] = useState(false);
+  const isShowingChildren =
+    placeholder === undefined && (hasShownChildren || session !== undefined || chatId === undefined);
+  if (isShowingChildren && !hasShownChildren) {
+    setHasShownChildren(true);
   }
   return (
-    <ActiveChatSessionProvider chatId={session.chatId} session={session}>
-      <div className='contents' inert={session.chatId !== chatId}>
-        {children}
+    <ActiveChatSessionProvider session={session}>
+      {session === undefined ? null : sessionHosts}
+      <div className='contents' inert={session !== undefined && session.chatId !== chatId}>
+        {placeholder ?? (isShowingChildren ? children : null)}
       </div>
     </ActiveChatSessionProvider>
   );
@@ -468,61 +484,64 @@ export function ActiveChatProvider({
 
 function ActiveChatSessionProvider({
   children,
-  chatId,
   session,
 }: {
   readonly children: React.ReactNode;
-  readonly chatId: string;
-  readonly session: ChatSession;
+  readonly session: ChatSession | undefined;
 }): React.JSX.Element {
   // Single global toast site for image-resize failures across the chat
   // surface. Mounted at the provider so the 12 image entry points never
   // need their own try/catch around the resize step. See
   // `useDraftImageErrorToast` JSDoc.
-  useDraftImageErrorToast(session.draftActorRef);
-  useComposerRecordToasts(session.composerRecordRef);
-
+  useDraftImageErrorToast(session?.draftActorRef);
+  useComposerRecordToasts(session?.composerRecordRef);
+  const chatId = session?.chatId;
   const execution = useSessionExecution(session);
   const model = useExecutionModel(execution);
   const kernel = useSessionKernel(session);
   const status = useSessionStatus(chatId);
   const agentActivity = useSessionAgentActivity(session);
-  const stop = useSessionStop(session);
-  const resume = useSessionResume(session, chatId);
+  const stop = useSessionStop(chatId);
+  const resume = useSessionResume(session);
   const runElsewhere = useSessionRunElsewhere(chatId);
   const contextUsage = useSessionContextUsage(chatId);
-  const consumeDraft = useConsumeDraft(session.draftActorRef);
+  const consumeDraft = useConsumeDraft(session?.draftActorRef);
 
-  const sessionValue = useMemo<ActiveChatSessionContextValue>(
-    () => ({
-      activeChatId: chatId,
-      chat: session.chat,
-      persistenceActorRef: session.persistenceActorRef,
-      draftActorRef: session.draftActorRef,
-      composerRecordRef: session.composerRecordRef,
-    }),
-    [chatId, session.chat, session.persistenceActorRef, session.draftActorRef, session.composerRecordRef],
+  const persistenceActorRef = session?.persistenceActorRef;
+  const draftActorRef = session?.draftActorRef;
+  const composerRecordRef = session?.composerRecordRef;
+  const sessionValue = useMemo<ActiveChatSessionContextValue | undefined>(
+    () =>
+      chatId === undefined ||
+      persistenceActorRef === undefined ||
+      draftActorRef === undefined ||
+      composerRecordRef === undefined
+        ? undefined
+        : { activeChatId: chatId, persistenceActorRef, draftActorRef, composerRecordRef },
+    [chatId, persistenceActorRef, draftActorRef, composerRecordRef],
   );
 
-  const composerValue = useMemo<ChatComposerContextValue>(
-    () => ({
-      draftActorRef: session.draftActorRef,
-      model,
-      execution,
-      kernel,
-      status,
-      agentActivity,
-      stop,
-      resume,
-      runElsewhere,
-      contextUsage,
-      session: sessionValue,
-      canSelectExecution: true,
-      attachmentSource: undefined,
-      consumeDraft,
-    }),
+  const composerValue = useMemo<ChatComposerContextValue | undefined>(
+    () =>
+      sessionValue === undefined
+        ? undefined
+        : {
+            draftActorRef: sessionValue.draftActorRef,
+            model,
+            execution,
+            kernel,
+            status,
+            agentActivity,
+            stop,
+            resume,
+            runElsewhere,
+            contextUsage,
+            session: sessionValue,
+            canSelectExecution: true,
+            attachmentSource: undefined,
+            consumeDraft,
+          },
     [
-      session.draftActorRef,
       model,
       execution,
       kernel,
@@ -539,7 +558,11 @@ function ActiveChatSessionProvider({
 
   return (
     <ChatComposerContext.Provider value={composerValue}>
-      <ActiveChatSessionContext.Provider value={sessionValue}>{children}</ActiveChatSessionContext.Provider>
+      <ActiveChatSessionContext.Provider value={sessionValue}>
+        <ShownCommentsProvider chatId={chatId}>
+          <ViewerSurfacesProvider>{children}</ViewerSurfacesProvider>
+        </ShownCommentsProvider>
+      </ActiveChatSessionContext.Provider>
     </ChatComposerContext.Provider>
   );
 }
@@ -547,6 +570,18 @@ function ActiveChatSessionProvider({
 // ---------------------------------------------------------------------------
 // Consumer hooks
 // ---------------------------------------------------------------------------
+
+/**
+ * Whether a chat's session is in scope here: the focused chat is known and its session is acquired. A consumer of the
+ * session hooks (`useChatComposer`, `useActiveChatSession`, `useCadChatClient`, `useChatSelector`) gates on this, not
+ * on the editor's `focusedChatId`: for one pass after the chat id arrives, the provider's children render with it set
+ * and no session in scope (STO-25 E2b).
+ *
+ * @returns `true` under an `<ActiveChatProvider>` whose session is acquired.
+ */
+export function useChatSessionInScope(): boolean {
+  return useContext(ActiveChatSessionContext) !== undefined;
+}
 
 /**
  * Read the unified composer contract. Works under either provider —
@@ -561,6 +596,14 @@ export function useChatComposer(): ChatComposerContextValue {
     throw new Error('useChatComposer must be used within <ChatComposerProvider> or <ActiveChatProvider>');
   }
   return context;
+}
+
+/**
+ * The unified composer contract, or `undefined` outside a composer provider: for a surface that offers a composer
+ * feature only where a composer is mounted.
+ */
+export function useOptionalChatComposer(): ChatComposerContextValue | undefined {
+  return useContext(ChatComposerContext);
 }
 
 /**
@@ -691,10 +734,13 @@ function useHomeExecution(recordRef: ComposerRecordRef): ActiveChatExecution {
 }
 
 function useConsumeDraft(
-  draftActorRef: ActorRefFrom<typeof draftMachine>,
+  draftActorRef: ActorRefFrom<typeof draftMachine> | undefined,
   owner?: { readonly attachments: AttachmentStore; readonly recordRef?: ComposerRecordRef },
 ): () => Promise<void> {
   return useCallback(async () => {
+    if (draftActorRef === undefined) {
+      return;
+    }
     draftActorRef.send({ type: 'clearDraft' });
     await waitUnlessGone(draftActorRef, (snapshot) => snapshot.matches({ inputSaving: 'idle' }));
     if (!owner) {
@@ -723,17 +769,18 @@ function useConsumeDraft(
  * splits it: the portable execution to `chat.json`, a device-relative placement to this device's placements record
  * (XD2). A placement this tab cannot reach is held, and the chat runs locally.
  */
-function useSessionExecution(session: ChatSession): ActiveChatExecution {
-  const persisted = useSelector(session.persistenceActorRef, (state) => state.context.activeExecution);
-  const heldPlacement = useSelector(session.persistenceActorRef, (state) => state.context.heldPlacement);
+function useSessionExecution(session: ChatSession | undefined): ActiveChatExecution {
+  const persistenceActorRef = session?.persistenceActorRef;
+  const persisted = useSelector(persistenceActorRef, (state) => state?.context.activeExecution);
+  const heldPlacement = useSelector(persistenceActorRef, (state) => state?.context.heldPlacement);
   const { defaultExecution, rememberExecution } = useModels();
   const execution = persisted ?? defaultExecution;
   const setActiveExecution = useCallback(
     (next: CadAgentExecution) => {
       rememberExecution(next);
-      session.persistenceActorRef.send({ type: 'setActiveExecution', execution: next });
+      persistenceActorRef?.send({ type: 'setActiveExecution', execution: next });
     },
-    [session.persistenceActorRef, rememberExecution],
+    [persistenceActorRef, rememberExecution],
   );
   return useMemo(
     () => ({ execution, setActiveExecution, heldPlacement }),
@@ -751,9 +798,11 @@ function useSessionExecution(session: ChatSession): ActiveChatExecution {
  * `unavailableKernel`, so the composer can say which kernel runs and why
  * (cross-device chat handoff, XD5).
  */
-function useSessionKernel(session: ChatSession): ActiveChatKernel {
-  const chatActiveKernel = useSelector(session.persistenceActorRef, (state) => state.context.activeKernel);
-  const storedPreference = useSelector(session.persistenceActorRef, (state) => state.context.kernelPreference);
+function useSessionKernel(session: ChatSession | undefined): ActiveChatKernel {
+  const persistenceActorRef = session?.persistenceActorRef;
+  const chatId = session?.chatId;
+  const chatActiveKernel = useSelector(persistenceActorRef, (state) => state?.context.activeKernel);
+  const storedPreference = useSelector(persistenceActorRef, (state) => state?.context.kernelPreference);
   const { kernel: cookieKernel } = useKernel();
   const owner = useProjectKernelOwner();
   const store = useChatSessionStore();
@@ -771,20 +820,20 @@ function useSessionKernel(session: ChatSession): ActiveChatKernel {
   const ownerKernel = owner?.kernel;
   const setActiveKernel = useCallback(
     (next: KernelId) => {
-      session.persistenceActorRef.send({ type: 'setActiveKernel', kernel: next });
-      session.persistenceActorRef.send({ type: 'setKernelPreference', preference: next });
+      persistenceActorRef?.send({ type: 'setActiveKernel', kernel: next });
+      persistenceActorRef?.send({ type: 'setKernelPreference', preference: next });
     },
-    [session.persistenceActorRef],
+    [persistenceActorRef],
   );
   const setActivePreference = useCallback(
     (next: KernelPreference) => {
       if (next === 'auto') {
-        session.persistenceActorRef.send({ type: 'setKernelPreference', preference: 'auto' });
+        persistenceActorRef?.send({ type: 'setKernelPreference', preference: 'auto' });
         return;
       }
       /* Override after Auto (blueprint D10): which kernel Auto had bound, which one the person picked. */
       if (preference === 'auto') {
-        const runs = store.getProjection(session.chatId)?.ledger.runs;
+        const runs = chatId === undefined ? undefined : store.getProjection(chatId)?.ledger.runs;
         reportKernelOverride({
           resolved: ownerKernel,
           manual: next,
@@ -795,7 +844,7 @@ function useSessionKernel(session: ChatSession): ActiveChatKernel {
       }
       setActiveKernel(next);
     },
-    [session.persistenceActorRef, session.chatId, setActiveKernel, preference, ownerKernel, store],
+    [persistenceActorRef, chatId, setActiveKernel, preference, ownerKernel, store],
   );
   return useMemo<ActiveChatKernel>(
     () => ({
@@ -815,10 +864,13 @@ function useSessionKernel(session: ChatSession): ActiveChatKernel {
  * One visible status for both composer controls: the run phase, else the command in flight (T3). Returns `'ready'`
  * while the session is mounting (and under the composer-only provider).
  */
-function useSessionStatus(chatId: string): ChatInstance['status'] {
+function useSessionStatus(chatId: string | undefined): ChatStatus {
   const store = useChatSessionStore();
   const subscribe = useCallback(
     (listener: () => void) => {
+      if (chatId === undefined) {
+        return noopUnsubscribe;
+      }
       const unsubscribeChat = store.subscribeChat(chatId, listener);
       const unsubscribeProjection = store.subscribeProjection(chatId, listener);
       return () => {
@@ -828,7 +880,10 @@ function useSessionStatus(chatId: string): ChatInstance['status'] {
     },
     [chatId, store],
   );
-  const snapshot = useCallback(() => store.getChatStatus(chatId), [chatId, store]);
+  const snapshot = useCallback(
+    (): ChatStatus => (chatId === undefined ? 'ready' : store.getChatStatus(chatId)),
+    [chatId, store],
+  );
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
@@ -836,55 +891,74 @@ function useSessionStatus(chatId: string): ChatInstance['status'] {
  * What the chat's agent is doing, as the composer names it: a select over the chat's machine, whose run and approvals
  * come from its log's projection (PV-S7, D12), and the request's stop. No transcript scan and no SDK status.
  */
-function useSessionAgentActivity(session: ChatSession): ChatAgentActivity {
-  const approvalRequired = useSelector(session.stateActorRef, (snapshot) => snapshot.context.pendingApprovalCount > 0);
+function useSessionAgentActivity(session: ChatSession | undefined): ChatAgentActivity {
+  const chatId = session?.chatId;
+  const approvalRequired = useSelector(
+    session?.stateActorRef,
+    (snapshot) => snapshot !== undefined && snapshot.context.pendingApprovalCount > 0,
+  );
   /* A paused run waits for the person, so the composer is theirs. */
   const working = useSelector(
-    session.stateActorRef,
+    session?.stateActorRef,
     (snapshot) =>
-      snapshot.matches({ run: 'queued' }) ||
-      (snapshot.matches({ run: 'running' }) && !snapshot.matches({ run: { running: 'waiting' } })),
+      snapshot !== undefined &&
+      (snapshot.matches({ run: 'queued' }) ||
+        (snapshot.matches({ run: 'running' }) && !snapshot.matches({ run: { running: 'waiting' } }))),
   );
   const store = useChatSessionStore();
   const subscribeStop = useCallback(
-    (listener: () => void) => store.subscribeChat(session.chatId, listener),
-    [session.chatId, store],
+    (listener: () => void) => (chatId === undefined ? noopUnsubscribe : store.subscribeChat(chatId, listener)),
+    [chatId, store],
   );
-  const readStop = useCallback(() => store.isStopping(session.chatId), [session.chatId, store]);
+  const readStop = useCallback(() => chatId !== undefined && store.isStopping(chatId), [chatId, store]);
   const stopping = useSyncExternalStore(subscribeStop, readStop, readStop);
+  /* A send leaving for its own turn is work the person can stop before the machine has admitted it. */
+  const readSending = useCallback(
+    () => chatId !== undefined && store.departingSendOf(chatId) !== undefined,
+    [chatId, store],
+  );
+  const sending = useSyncExternalStore(subscribeStop, readSending, readSending);
   if (approvalRequired) {
     return 'approval-required';
   }
   if (stopping) {
     return 'stopping';
   }
-  return working ? 'working' : 'ready';
+  return working || sending ? 'working' : 'ready';
 }
 
 /**
  * Stable `stop()` callback for the active session's projected host run.
  */
-function useSessionStop(session: ChatSession): (origin: StopOrigin) => void {
+function useSessionStop(chatId: string | undefined): (origin: StopOrigin) => void {
   const store = useChatSessionStore();
   return useCallback(
     (origin: StopOrigin) => {
-      store.stopRun(session.chatId, origin);
+      if (chatId !== undefined) {
+        store.stopRun(chatId, origin);
+      }
     },
-    [session.chatId, store],
+    [chatId, store],
   );
 }
 
 /** Offer Resume only for a settled, resumable host failure. */
-function useSessionResume(session: ChatSession, chatId: string): (() => void) | undefined {
+function useSessionResume(session: ChatSession | undefined): (() => void) | undefined {
   const store = useChatSessionStore();
-  const subscribe = useCallback((listener: () => void) => store.subscribeProjection(chatId, listener), [chatId, store]);
-  const snapshot = useCallback(() => store.getProjection(chatId), [chatId, store]);
+  const chatId = session?.chatId;
+  const subscribe = useCallback(
+    (listener: () => void) => (chatId === undefined ? noopUnsubscribe : store.subscribeProjection(chatId, listener)),
+    [chatId, store],
+  );
+  const snapshot = useCallback(() => (chatId === undefined ? undefined : store.getProjection(chatId)), [chatId, store]);
   const projection = useSyncExternalStore(subscribe, snapshot, snapshot);
-  const turn = useSelector(session.stateActorRef, (state) => state.context.turn);
-  const persistence = useSelector(session.persistenceActorRef, (state) => state);
+  const turn = useSelector(session?.stateActorRef, (state) => state?.context.turn);
+  const persistence = useSelector(session?.persistenceActorRef, (state) => state);
   const canResume = (current = projection): boolean => {
     const run = current !== undefined && selectCaughtUp(current) ? selectCurrentRun(current) : undefined;
     return (
+      chatId !== undefined &&
+      persistence !== undefined &&
       isResumableRun(run) &&
       turn === undefined &&
       persistence.matches({ requestLifecycle: 'idle', chatLoading: 'idle' }) &&
@@ -893,6 +967,10 @@ function useSessionResume(session: ChatSession, chatId: string): (() => void) | 
     );
   };
   const resume = useCallback(() => {
+    if (session === undefined) {
+      return;
+    }
+    const { chatId } = session;
     const current = store.getProjection(chatId);
     const run = current !== undefined && selectCaughtUp(current) ? selectCurrentRun(current) : undefined;
     if (
@@ -904,22 +982,22 @@ function useSessionResume(session: ChatSession, chatId: string): (() => void) | 
     }
     void store.touchChatRecency(chatId, Date.now());
     void store.requestTurn(chatId, { kind: 'continue' });
-  }, [chatId, session, store]);
+  }, [session, store]);
   return canResume() ? resume : undefined;
 }
 
 /**
  * The run another device holds this chat with, kept current (XD3), by `subscribeRunElsewhere`'s clock.
  */
-function useSessionRunElsewhere(chatId: string): ForeignRun | undefined {
+function useSessionRunElsewhere(chatId: string | undefined): ForeignRun | undefined {
   const store = useChatSessionStore();
   const subscribe = useCallback(
-    (listener: () => void) => subscribeRunElsewhere(store, chatId, listener),
+    (listener: () => void) => (chatId === undefined ? noopUnsubscribe : subscribeRunElsewhere(store, chatId, listener)),
     [chatId, store],
   );
   /* Stable for one held run: the selector returns the run object the projection holds. */
   const snapshot = useCallback(() => {
-    const projection = store.getProjection(chatId);
+    const projection = chatId === undefined ? undefined : store.getProjection(chatId);
     return projection === undefined ? undefined : selectRunElsewhere(projection, Date.now());
   }, [chatId, store]);
   return useSyncExternalStore(subscribe, snapshot, snapshot);
@@ -958,12 +1036,12 @@ export function useChatAutoResume(): AutoResumePlan | undefined {
  * the lookup O(latest-message-parts) for the common case where the
  * indicator updates after each assistant turn.
  */
-function useSessionContextUsage(chatId: string): ContextUsageData | undefined {
+function useSessionContextUsage(chatId: string | undefined): ContextUsageData | undefined {
   return useChatSessionSnapshot(chatId, (s) => {
     if (!s) {
       return undefined;
     }
-    const { messages } = s.chat;
+    const { messages } = s;
     for (let i = messages.length - 1; i >= 0; i--) {
       const message = messages[i]!;
       for (let j = message.parts.length - 1; j >= 0; j--) {

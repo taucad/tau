@@ -17,6 +17,18 @@ import { flagStateVariable, resolveFlagState } from './src/support/flag-state.ts
 const requiredWebGpuProfile = resolveRequiredWebGpuProfile(process.env['TAU_E2E_WEBGPU_PROFILE']);
 const chromiumArguments = webGpuLaunchArguments(requiredWebGpuProfile);
 const chromiumDisabledArguments = webGpuLaunchArguments('disabled');
+/*
+ * The default `expect.poll` budget of a software-profile run (taucad/tau#3117). Vitest 5 fails a poll at its deadline
+ * even while a read of the target is in flight, and under CI's software renderer (SwiftShader) the target answers a
+ * read slowly while the viewer works, so Vitest's 1 s default cuts short polls that are on their way to passing. Every
+ * poll that names no timeout takes this one; the `expect*` helpers keep their own 10 s default, and a wait that needs
+ * longer than either names its own measured budget. A hardware-profile run keeps Vitest's 1 s default.
+ *
+ * Timeout-budget: p99 2.05 s over 1,070 polls that name no timeout (p50 0.09 s, max 2.70 s), four journey rows on CI's
+ * software profile, flake-repro runs 46503368734, 46503112513, 46517416618 and 46517596619. 5 s is about 1.85x the max
+ * and 2.4x the p99: room for a busier merge-queue runner, and still half the helpers' 10 s.
+ */
+const softwarePollTimeout = 5000;
 /** The opt-in specs that spend real provider credit; excluded from every default run. */
 const liveProviderSpecs = ['src/gemini-browser-agent-host.live.spec.ts', 'src/provider-switch.live.spec.ts'];
 const liveProvidersEnabled = process.env['TAU_E2E_LIVE_GEMINI'] === 'true';
@@ -27,6 +39,7 @@ const liveProvidersEnabled = process.env['TAU_E2E_LIVE_GEMINI'] === 'true';
 const hostSpecs = [
   'src/browser-agent-host.spec.ts',
   'src/chat-isolated-workspace.spec.ts',
+  'src/chat-reattach.spec.ts',
   'src/chat-questions.spec.ts',
   'src/chat-todo-list.spec.ts',
   'src/daemon-agent-host.spec.ts',
@@ -78,6 +91,30 @@ const picovoxelExactPins = (
     readFileSync(resolve(import.meta.dirname, '../../libs/tau-examples/src/kernels/picovoxel/exact-pins.json'), 'utf8'),
   ) as { readonly 'sphere-minus-beams': { readonly stl: ExactPin; readonly glb: ExactPin } }
 )['sphere-minus-beams'];
+
+/* PicoVoxel compute reuse (BP-0): the facade calls each reuse-off edit step runs, `lane:main+kernel` per delivered
+ * build, read from the pins runtime-e2e asserts in Node (`qualification-baselines.json` `picovoxelModels`). */
+type PicovoxelModelPins = {
+  readonly off: { readonly edits: ReadonlyArray<{ readonly token: string }> };
+  readonly counts: {
+    readonly off: { readonly edits: ReadonlyArray<{ readonly work: { readonly calls: readonly string[] } }> };
+  };
+};
+const picovoxelReuseOffCalls = Object.fromEntries(
+  Object.entries(
+    (
+      JSON.parse(
+        readFileSync(
+          resolve(import.meta.dirname, '../runtime-e2e/src/compute-baseline/qualification-baselines.json'),
+          'utf8',
+        ),
+      ) as { readonly picovoxelModels: Readonly<Record<string, PicovoxelModelPins>> }
+    ).picovoxelModels,
+  ).map(([model, pins]) => [
+    model,
+    Object.fromEntries(pins.off.edits.map(({ token }, index) => [token, pins.counts.off.edits[index]!.work.calls])),
+  ]),
+);
 
 /** One file of the prepared PicoGK browser bundle, as its own manifest records it. */
 type PicogkBundleFile = { readonly path: string; readonly sha256: string; readonly byteLength: number };
@@ -137,6 +174,7 @@ export default defineConfig({
     setupFiles: [resolve(import.meta.dirname, 'src/support/test-lifecycle.ts')],
     testTimeout: 300_000,
     hookTimeout: 300_000,
+    expect: requiredWebGpuProfile === 'software' ? { poll: { timeout: softwarePollTimeout } } : {},
     retry: testRetry(),
     fileParallelism: false,
     provide: {
@@ -144,6 +182,7 @@ export default defineConfig({
       /* FL4: the run's flag state, so a spec can declare the states it runs in (`#support/flag-state-test.js`). */
       flagState: resolveFlagState(process.env[flagStateVariable]),
       picovoxelExactPins,
+      picovoxelReuseOffCalls,
       /* Names only: the live GitHub rows skip naming what is missing (R17). */
       picogkBundle,
       liveGithubMissing: {
@@ -151,11 +190,12 @@ export default defineConfig({
         a4: missingLiveGithubVariables(['second']),
       },
     },
+    // Artifact requirement: browser-side evidence writes and child-context trace attachments need Vitest write access.
+    api: { allowWrite: true },
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
-      // Artifact requirement: browser-side evidence writes and child-context trace attachments need Vitest write access.
-      api: { allowWrite: true },
       provider: playwright({ actionTimeout: 10_000 }),
       commands: uiBrowserCommands,
       screenshotFailures: false,

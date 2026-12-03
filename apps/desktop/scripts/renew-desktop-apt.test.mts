@@ -115,6 +115,10 @@ const main = async (): Promise<void> => {
     signature: await bytes(join(outputDirectory, prefix, 'inventory.json.gpg')),
   });
   assert.deepEqual(await bytes(join(outputDirectory, prefix, 'InRelease')), pointer);
+  const renewedSources = await readFile(join(outputDirectory, 'tau-staging.sources'), 'utf8');
+  assert.match(renewedSources, /^# Managed by Tau APT enrollment v1\n/u);
+  assert.match(renewedSources, /^Suites: staging$/mu);
+  assert.match(renewedSources, /^Signed-By:\n -----BEGIN PGP PUBLIC KEY BLOCK-----$/mu);
   const published: string[] = [];
   await renewed.publish({
     async put(object) {
@@ -124,9 +128,11 @@ const main = async (): Promise<void> => {
       }
     },
   });
-  assert.equal(published.length, 6);
+  assert.equal(published.length, 7);
   assert.ok(published.slice(0, 3).every((path) => path.startsWith('snapshots/')));
   assert.deepEqual(published.slice(3), [
+    // Re-written from the renewing key, so a rotation reaches visitors who install from the source file.
+    'tau-staging.sources',
     'dists/staging/Release',
     'dists/staging/Release.gpg',
     'dists/staging/InRelease',

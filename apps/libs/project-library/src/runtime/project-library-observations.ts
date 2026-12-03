@@ -15,6 +15,7 @@
  * @module
  */
 import { ObservationService } from '@taucad/fs-client/observation-service';
+import type { ObservationLease } from '@taucad/fs-client/observation-service';
 import type { QueryClient } from '@tanstack/react-query';
 import { createCallbackLogic } from 'xstate';
 import type { WatchEvent } from '@taucad/filesystem';
@@ -489,7 +490,30 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
           return source;
         };
         const disconnect = readOwner.connect(projectSource);
+        /*
+         * The projects something reads the chats of now: an active `['chats', id, …]` query, a mounted chat list or
+         * records reader (fast-path blueprint FW6). Only a listed one of these keeps its project's watch open, so the
+         * library page holds a bridge connection per mounted reader, not per listed project. A reader that mounts reads
+         * through `readOwner`, which opens the project's watch for that read; this observation then keeps it open.
+         */
+        const mountedReaders = (): Set<string> => {
+          const ids = new Set<string>();
+          for (const query of queryClient.getQueryCache().findAll({ queryKey: ['chats'] })) {
+            const id = query.queryKey[1];
+            if (typeof id === 'string' && id !== '' && query.isActive()) {
+              ids.add(id);
+            }
+          }
+          return ids;
+        };
+        let readers = new Set<string>();
+        /* Set while the watch re-reads only to follow the readers: that re-read cancels and holds nothing. */
+        let readersOnly = false;
+        /* Which projects hold chats is unknown as a whole (a reset, a root-level change): every chat query reads again. */
         let membership = false;
+        /* Projects the listing gained or lost, or whose own directory changed: only their chat queries read again
+         * (fast-path blueprint FW1). */
+        const membershipChanges = new Set<string>();
         const metadata = new ObservationService<void>({
           resource: 'workspace/chat-metadata',
           refresh: () => {
@@ -516,7 +540,7 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
                 }
                 const projectId = segments[1]!;
                 if (segments.length === 2 || (segments[2] === '.tau' && segments.length === 3)) {
-                  membership = true;
+                  membershipChanges.add(projectId);
                   changed = true;
                 } else if (
                   segments[2] === '.tau' &&
@@ -540,18 +564,85 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
             };
             const home = channel.watchReady(chatMetadataWatchRequest, onEvent);
             let listing = queryClient.getQueryData<ProjectListing>(['projects']);
+            /*
+             * Each mounted reader of a listed project holds its project's watch from the moment it joins until it
+             * leaves. The read below only observes the same watches for their health: a reader that joins while a read
+             * is running, or waiting on another project's registration, is not left without a watch until the next
+             * read.
+             */
+            const readerLeases = new Map<string, ObservationLease<void>>();
+            const holdReaders = (): void => {
+              const listed = new Set<string>(listing?.projects.map(({ projectId }) => projectId));
+              for (const [id, lease] of readerLeases) {
+                if (!readers.has(id) || !listed.has(id)) {
+                  readerLeases.delete(id);
+                  lease.release();
+                }
+              }
+              for (const id of readers) {
+                if (listed.has(id) && !readerLeases.has(id)) {
+                  readerLeases.set(id, projectSource(id).acquire());
+                }
+              }
+            };
             const synchronize = (): void => {
               const next = queryClient.getQueryData<ProjectListing>(['projects']);
               if (next === listing) {
                 return;
               }
+              const previous = listing;
               listing = next;
-              membership = true;
+              holdReaders();
+              if (previous === undefined || next === undefined) {
+                membership = true;
+                invalidate();
+                return;
+              }
+              /* A new listing of the same projects (a row's activity or Trash state moved) changes no membership. */
+              const before = new Set(previous.projects.map(({ projectId }) => projectId));
+              const after = new Set(next.projects.map(({ projectId }) => projectId));
+              const moved = [
+                ...[...before].filter((projectId) => !after.has(projectId)),
+                ...[...after].filter((projectId) => !before.has(projectId)),
+              ];
+              if (moved.length === 0) {
+                return;
+              }
+              for (const projectId of moved) {
+                membershipChanges.add(projectId);
+              }
               invalidate();
+            };
+            /*
+             * A reader that leaves stops its project's watch at the next read. Nothing hears that project after, so its
+             * chat queries are invalidated now: a reader that mounts again reads from disk, and a cached list is never
+             * taken as current (`isKnownChatId`).
+             */
+            readers = mountedReaders();
+            holdReaders();
+            const followReaders = (): void => {
+              const next = mountedReaders();
+              const left = [...readers].filter((id) => !next.has(id));
+              const joined = [...next].some((id) => !readers.has(id));
+              readers = next;
+              holdReaders();
+              for (const id of left) {
+                void queryClient.invalidateQueries({ queryKey: ['chats', id] }, { cancelRefetch: false });
+              }
+              if (left.length > 0 || joined) {
+                readersOnly = true;
+                try {
+                  invalidate();
+                } finally {
+                  readersOnly = false;
+                }
+              }
             };
             const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
               if (event.query.queryKey.length === 1 && event.query.queryKey[0] === 'projects') {
                 synchronize();
+              } else if (event.query.queryKey[0] === 'chats') {
+                followReaders();
               }
             });
             return {
@@ -560,10 +651,17 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
               dispose: () => {
                 unsubscribe();
                 home.dispose();
+                for (const lease of readerLeases.values()) {
+                  lease.release();
+                }
+                readerLeases.clear();
               },
             };
           },
           invalidate: () => {
+            if (readersOnly && !membership && resources.size === 0 && membershipChanges.size === 0) {
+              return;
+            }
             readOwner.hold();
             void queryClient.cancelQueries({ queryKey: ['all-chats'] });
             if (membership) {
@@ -575,6 +673,9 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
                 for (const chatId of chatIds) {
                   void queryClient.cancelQueries({ queryKey: ['chat', chatId] });
                 }
+              }
+              for (const resourceId of membershipChanges) {
+                void queryClient.cancelQueries({ queryKey: ['chats', resourceId] });
               }
             }
           },
@@ -592,8 +693,10 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
                 projectMetadata.delete(id);
               }
             }
-            const changed = membership || resources.size > 0;
-            const results = await Promise.allSettled([...ids].map(async (id) => read.observe(projectSource(id))));
+            const changed = membership || resources.size > 0 || membershipChanges.size > 0;
+            /* A listed project's watch for a mounted reader only (FW6); every other listed project's is released. */
+            const watched = [...mountedReaders()].filter((id) => ids.has(id));
+            const results = await Promise.allSettled(watched.map(async (id) => read.observe(projectSource(id))));
             if (!isCurrent()) {
               return;
             }
@@ -611,10 +714,31 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
               return;
             }
             const pending: Array<Promise<void>> = [];
+            /* Home heard a change in a project whose own watch is closed: only that project's chat queries read again. */
+            for (const [resourceId, chatIds] of resources) {
+              if ((projectMetadata.get(resourceId)?.activeLeaseCount ?? 0) > 0) {
+                continue;
+              }
+              resources.delete(resourceId);
+              pending.push(
+                queryClient.invalidateQueries({ queryKey: ['chats', resourceId] }, { cancelRefetch: false }),
+                ...[...chatIds].map(async (chatId) =>
+                  queryClient.invalidateQueries({ queryKey: ['chat', chatId] }, { cancelRefetch: false }),
+                ),
+              );
+            }
             if (membership) {
               membership = false;
+              membershipChanges.clear();
               pending.push(queryClient.invalidateQueries({ queryKey: ['chats'] }, { cancelRefetch: false }));
               pending.push(queryClient.invalidateQueries({ queryKey: ['chat'] }, { cancelRefetch: false }));
+            } else {
+              for (const resourceId of membershipChanges) {
+                pending.push(
+                  queryClient.invalidateQueries({ queryKey: ['chats', resourceId] }, { cancelRefetch: false }),
+                );
+              }
+              membershipChanges.clear();
             }
             pending.push(queryClient.invalidateQueries({ queryKey: ['all-chats'] }, { cancelRefetch: false }));
             await Promise.all(pending);

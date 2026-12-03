@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { CornerDownRight, GripVertical, ListEnd, MoreVertical, Paperclip, Pencil, Trash2 } from 'lucide-react';
+import { CornerDownRight, GripVertical, ListEnd, Paperclip, Pencil, Trash2 } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
 import { Loader } from '@taucad/ui/components/loader';
 import { cn } from '@taucad/ui/utils/cn';
@@ -16,6 +17,8 @@ export type ChatMessageQueueProps = {
   readonly items: readonly QueuedChatMessage[];
   readonly sendingId?: string;
   readonly error?: string;
+  /** The chat's one failure region already says `error`'s failure: the strip shows it without a second alert. */
+  readonly isErrorAnnounced?: boolean;
   readonly onEdit: (id: string, text: string | undefined) => Promise<void>;
   readonly onSteer: (id: string) => Promise<void>;
   readonly onMove: (id: string, beforeId: string | undefined) => Promise<void>;
@@ -27,6 +30,7 @@ export function ChatMessageQueueView({
   items,
   sendingId,
   error,
+  isErrorAnnounced = false,
   onEdit,
   onSteer,
   onMove,
@@ -38,6 +42,9 @@ export function ChatMessageQueueView({
   const [editing, setEditing] = useState<string>();
   const [text, setText] = useState('');
   const [pending, setPending] = useState<{ id: string; label: string }>();
+  /* The row the person sent with Send now: it speaks until it stops being busy, past `onSteer` settling while the
+   * durable steer is still in flight. */
+  const [steered, setSteered] = useState<string>();
   const [actionError, setActionError] = useState<{
     message: string;
     id: string;
@@ -49,6 +56,11 @@ export function ChatMessageQueueView({
     sendingId !== undefined ||
     items.some((item) => item.command !== undefined || item.steer !== undefined);
   const visibleError = items.some((item) => item.id === actionError?.id) ? actionError : undefined;
+  const steeredItem = items.find((item) => item.id === steered);
+  if (steered !== undefined && pending?.id !== steered && (steeredItem?.steer === undefined || error !== undefined)) {
+    /* The person's send settled (landed, failed or left the queue): a later send of the row is the queue's own. */
+    setSteered(undefined);
+  }
   if (items.length === 0 && error === undefined && visibleError === undefined) {
     return undefined;
   }
@@ -84,6 +96,15 @@ export function ChatMessageQueueView({
           const busyLabel = pending?.id === item.id ? pending.label : 'Sending…';
           const statusLabel =
             item.steer !== undefined && error !== undefined ? 'Send failed' : busy ? busyLabel : undefined;
+          /*
+           * Only the person's own action (its durable steer included while in flight), and a failed send, speak: an
+           * automatic send (`sendingId`) shows its words without a live region, so a queued row adds no voice to the
+           * chat's.
+           */
+          const spoken =
+            pending?.id === item.id ||
+            (steered === item.id && item.steer !== undefined) ||
+            (item.steer !== undefined && error !== undefined);
           const locked = busy || pending !== undefined || item.command !== undefined || item.steer !== undefined;
           return (
             <li
@@ -252,6 +273,7 @@ export function ChatMessageQueueView({
                     disabled={locked}
                     title='Interrupt the current turn and send this message'
                     onClick={() => {
+                      setSteered(item.id);
                       act(item.id, 'Sending…', async () => onSteer(item.id));
                     }}
                   >
@@ -260,8 +282,10 @@ export function ChatMessageQueueView({
                         <CornerDownRight aria-hidden='true' className='size-3.5' />
                         Send now
                       </>
-                    ) : (
+                    ) : spoken ? (
                       <span role='status'>{statusLabel}</span>
+                    ) : (
+                      <span>{statusLabel}</span>
                     )}
                   </Button>
                   <Button
@@ -283,7 +307,7 @@ export function ChatMessageQueueView({
                         aria-label={`Options for queued message ${String(index + 1)}`}
                         disabled={locked}
                       >
-                        <MoreVertical className='size-3.5' />
+                        <MoreIcon className='size-3.5' />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align='end'>
@@ -365,7 +389,7 @@ export function ChatMessageQueueView({
       </ul>
       {visibleError !== undefined || error !== undefined ? (
         <div
-          role='alert'
+          role={visibleError === undefined && isErrorAnnounced ? undefined : 'alert'}
           className={cn(
             'flex items-start gap-2 px-2 py-2 text-xs text-muted-foreground',
             items.length > 0 && 'border-t',

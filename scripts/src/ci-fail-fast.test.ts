@@ -185,6 +185,7 @@ describe('ci.yml merge-queue fail-fast (MQ-7)', () => {
       'affected-lane',
       'cli-e2e',
       'e2e-queue',
+      'e2e-queue-early',
       'formal',
       'node-floor',
       'pkgcheck',

@@ -26,8 +26,9 @@ import type {
   ProjectRouteVerification,
   WatchEvent,
   WatchRequest,
+  ProjectAbsence,
 } from '@taucad/filesystem';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import type { Project } from '@taucad/types';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
 import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
@@ -35,8 +36,10 @@ import type { FileManagerProxy } from '#machines/file-manager.machine.types.js';
 import type { PendingProjectOperation } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 
+/* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
+const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
 const fakeProject: Project = createProjectFixture({
-  id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  id: fakeProjectId,
   name: 'Test Project',
   description: '',
   tags: [],
@@ -51,7 +54,7 @@ const completeRoots: ProjectDiscoveryResult['roots'] = [{ status: 'complete', ro
 const validProjectDiscovery: ProjectDiscoveryResult = {
   roots: completeRoots,
   entries: [
-    { status: 'valid', projectId: fakeProject.id, manifest: projectToManifest(fakeProject), locator: fakeLocator },
+    { status: 'valid', projectId: fakeProjectId, manifest: projectToManifest(fakeProject), locator: fakeLocator },
   ],
 };
 const emptyDiscovery: ProjectDiscoveryResult = { roots: completeRoots, entries: [] };
@@ -63,12 +66,12 @@ const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
   kind: 'create',
   backend: 'opfs',
   providerBasePath: fakeLocator.relativeDirectory,
-  projectId: fakeProject.id,
+  projectId: fakeProjectId,
   manifest: projectToManifest(fakeProject),
-  library: { projectId: fakeProject.id, lastActivityAt: 10 },
+  library: { projectId: fakeProjectId, lastActivityAt: 10 },
   files: {},
   editorState: {
-    projectId: fakeProject.id,
+    projectId: fakeProjectId,
     openFiles: [],
     activePaneId: undefined,
     focusedChatId: undefined,
@@ -120,7 +123,7 @@ const discoverWorkspaceWhileConnected = (): void => {
       entries: [
         {
           status: 'valid',
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
           locator: {
             ...fakeLocator,
@@ -137,7 +140,7 @@ const discoverWorkspaceWhileConnected = (): void => {
 let journal: PendingProjectOperation[] = [];
 const failedRecovery = (reason: string) => ({
   operationId,
-  projectId: fakeProject.id,
+  projectId: fakeProjectId,
   kind: 'create',
   status: 'failed',
   reason,
@@ -166,6 +169,18 @@ const emitManifestChange = (path: string): void => {
 };
 const mockListProjectManifests = vi.fn<() => Promise<ProjectDiscoveryResult>>();
 const mockVerifyProjectRoute = vi.fn<(input: { projectId: string }) => Promise<ProjectRouteVerification>>();
+/*
+ * Storage's answer to `verifyAbsent` (fast-path FW2, index-contract review A1): this suite's disk is what its discovery
+ * double lists, read without consuming a queued result or counting a call. A row that tests the proof itself sets
+ * its own answer.
+ */
+const mockVerifyAbsent = vi.fn<(projectId: string) => Promise<ProjectAbsence>>(async (projectId) => {
+  const listed = await mockListProjectManifests.getMockImplementation()?.();
+  const locators = (listed?.entries ?? []).flatMap((entry) =>
+    'projectId' in entry && entry.projectId === projectId ? [entry.locator] : [],
+  );
+  return locators.length === 0 ? { status: 'absent' } : { status: 'present', locators };
+});
 const mockCommitPendingProjectDirectory = vi.fn<FileManagerProxy['commitPendingProjectDirectory']>();
 const mockPermanentlyDeleteProjectDirectory = vi.fn<FileManagerProxy['permanentlyDeleteProjectDirectory']>();
 const mockSyncProjectRoots = vi.fn<() => Promise<void>>();
@@ -200,6 +215,7 @@ const mockFileManager = {
   client: {
     listProjectManifests: mockListProjectManifests,
     verifyProjectRoute: mockVerifyProjectRoute,
+    verifyAbsent: mockVerifyAbsent,
     commitPendingProjectDirectory: mockCommitPendingProjectDirectory,
     permanentlyDeleteProjectDirectory: mockPermanentlyDeleteProjectDirectory,
   },
@@ -433,7 +449,7 @@ describe('useProjectManager recovery (I8)', () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     mockVerifyProjectRoute.mockResolvedValue({ status: 'discovery-required' });
     mockCommitPendingProjectDirectory.mockResolvedValue({ status: 'committed' });
-    mockPermanentlyDeleteProjectDirectory.mockResolvedValue({ status: 'deleted' });
+    mockPermanentlyDeleteProjectDirectory.mockResolvedValue({ status: 'deleted', remaining: [], absence: 'absent' });
     mockSyncProjectRoots.mockResolvedValue(undefined);
     journal = [pendingCreate];
     mockGetPendingProjectOperations.mockImplementation(async () => [...journal]);
@@ -582,7 +598,7 @@ describe('useProjectManager recovery (I8)', () => {
       useWorkspaceRow();
       discoverWorkspaceWhileConnected();
       const { result } = await bootstrap();
-      expect(result.current.recoveries).toEqual([expect.objectContaining({ operationId, projectId: fakeProject.id })]);
+      expect(result.current.recoveries).toEqual([expect.objectContaining({ operationId, projectId: fakeProjectId })]);
 
       /* Five changes announced for other reasons while the folder is still disconnected: more than any attempt
        * budget a counting scheme could spend on them and still replay the row below. */
@@ -727,7 +743,7 @@ describe('useProjectManager recovery (I8)', () => {
         const held = replay;
         await act(async () => held.reached);
         expect(result.current.recoveries).toEqual([
-          expect.objectContaining({ operationId, projectId: fakeProject.id, status: 'recovering' }),
+          expect.objectContaining({ operationId, projectId: fakeProjectId, status: 'recovering' }),
         ]);
 
         // Its outcome is not this row's question: only when it journals is.

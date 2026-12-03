@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,22 +32,40 @@ vi.mock('#lib/billing-payment-client.js', () => ({
 /** The host's auth calls, as the app supplies them from its Better Auth client. */
 const services: AccountClosureServices = { deleteUser };
 const binding = { apiBaseUrl: 'https://api.tau.new', environment: 'development', ownerId: 'user-a' } as const;
-const renderClosure = (activeBinding = binding, onReviewPayment: () => void = vi.fn()) => {
+/** What the host says in place of an action that needs the server while the page is offline. */
+const offlineCopy = 'You’re offline. This setting needs a connection. Go online to change it.';
+const renderClosure = (
+  activeBinding = binding,
+  onReviewPayment: () => void = vi.fn(),
+  initialOfflineCopy: string | undefined = undefined,
+) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = (nextBinding: PaymentActionBinding) => (
+  let state = { binding: activeBinding as PaymentActionBinding, offline: initialOfflineCopy };
+  const view = () => (
     <QueryClientProvider client={queryClient}>
       <FinancialSessionProvider>
-        <FinancialSessionScope identity={nextBinding}>
-          <AccountClosureSettings binding={nextBinding} services={services} onReviewPayment={onReviewPayment} />
+        <FinancialSessionScope identity={state.binding}>
+          <AccountClosureSettings
+            binding={state.binding}
+            services={services}
+            onReviewPayment={onReviewPayment}
+            offlineCopy={state.offline}
+          />
         </FinancialSessionScope>
       </FinancialSessionProvider>
     </QueryClientProvider>
   );
-  const rendered = render(view(activeBinding));
+  const rendered = render(view());
   return {
     ...rendered,
     rerenderBinding: (nextBinding: PaymentActionBinding) => {
-      rendered.rerender(view(nextBinding));
+      state = { ...state, binding: nextBinding };
+      rendered.rerender(view());
+    },
+    /** The host's network reading changes: `undefined` is online. */
+    setOffline: (copy: string | undefined) => {
+      state = { ...state, offline: copy };
+      rendered.rerender(view());
     },
   };
 };
@@ -65,9 +83,29 @@ const prepareClosure = async (): Promise<void> => {
 
 describe('AccountClosureSettings', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     current.mockResolvedValue(undefined);
   });
+  it('frees its controls when the billing environment changes while a step is on its way', async () => {
+    let failPrepare: (error: Error) => void = () => undefined;
+    prepare.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        failPrepare = reject;
+      }),
+    );
+    const { rerenderBinding } = renderClosure();
+    await prepareClosure();
+    // The same owner's environment changes: the session aborts the step and nothing remounts (cause b).
+    rerenderBinding({ ...binding, environment: 'staging' });
+    await act(async () => {
+      failPrepare(new DOMException('aborted', 'AbortError'));
+    });
+    // The aborted step's busy state belonged to the old environment: every Close account control is usable again.
+    for (const button of screen.getAllByRole('button', { name: 'Close account' })) {
+      expect(button).toBeEnabled();
+    }
+  });
+
   it('requires confirmation, then purges as soon as prepare proves revocation', async () => {
     prepare.mockResolvedValue({ state: 'cancellation_pending', closureId: 'closure-a' });
     getClosure.mockResolvedValue({ state: 'cancellation_pending', closureId: 'closure-a' });
@@ -273,6 +311,294 @@ describe('AccountClosureSettings', () => {
       expect(iconBox?.querySelector('svg')).not.toBeNull();
       expect(iconBox?.parentElement).toHaveClass('items-start');
     }
-    expect(dialog).not.toHaveTextContent(/cancelled|forfeited|top-up/iu);
+    expect(dialog).not.toMatchTextContent(/cancelled|forfeited|top-up/iu);
+  });
+  describe('offline', () => {
+    it('should disable Close account and say so in place, not read the status, and read it once online', async () => {
+      const { setOffline } = renderClosure(binding, vi.fn(), offlineCopy);
+      const row = screen.getByRole('group', { name: 'Close account' });
+      expect(within(row).getByRole('button', { name: 'Close account' })).toBeDisabled();
+      // The disabled control says why, as Improve Tau's row does.
+      expect(within(row).getByRole('button', { name: 'Close account' })).toHaveAccessibleDescription(offlineCopy);
+      expect(within(row).getByText(offlineCopy)).toBeInTheDocument();
+      // A read that cannot reach the server would only say "Reload the page".
+      expect(current).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      setOffline(undefined);
+      expect(within(row).getByRole('button', { name: 'Close account' })).toBeEnabled();
+      expect(within(row).queryByText(offlineCopy)).not.toBeInTheDocument();
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledOnce();
+      });
+    });
+
+    it('should keep a deletion-ready closure visible offline with Delete account disabled', async () => {
+      current.mockResolvedValue({ state: 'ready_for_auth_deletion', closureId: 'closure-a' });
+      const { setOffline } = renderClosure();
+      await screen.findByRole('group', { name: 'Your plan is canceled' });
+      setOffline(offlineCopy);
+      const row = screen.getByRole('group', { name: 'Your plan is canceled' });
+      expect(row).toHaveAccessibleDescription('One step left. Deleting your account is permanent.');
+      const remove = within(row).getByRole('button', { name: 'Delete account' });
+      expect(remove).toBeDisabled();
+      expect(remove).toHaveAccessibleDescription(offlineCopy);
+      expect(within(row).getByText(offlineCopy)).toBeInTheDocument();
+      await userEvent.click(remove);
+      expect(deleteUser).not.toHaveBeenCalled();
+    });
+
+    it('should keep a closure that needs attention and its support link offline, with Check again disabled', async () => {
+      current.mockResolvedValue({
+        state: 'attention',
+        closureId: 'closure-a',
+        attention: { action: 'contact_support' },
+      });
+      const { setOffline } = renderClosure();
+      await screen.findByRole('group', { name: 'We couldn’t close your account' });
+      setOffline(offlineCopy);
+      const row = screen.getByRole('group', { name: 'We couldn’t close your account' });
+      expect(within(row).getByRole('link', { name: 'Email help@tau.new' })).toBeInTheDocument();
+      expect(within(row).getByRole('button', { name: 'Check again' })).toBeDisabled();
+    });
+
+    it('should keep a closing account visible offline with Check again disabled', async () => {
+      current.mockResolvedValue({ state: 'closing', closureId: 'closure-a' });
+      const { setOffline } = renderClosure();
+      await screen.findByRole('group', { name: 'Closing your account' });
+      setOffline(offlineCopy);
+      const row = screen.getByRole('group', { name: 'Closing your account' });
+      expect(within(row).getByRole('button', { name: 'Check again' })).toBeDisabled();
+      expect(within(row).getByText(offlineCopy)).toBeInTheDocument();
+    });
+
+    it('should keep the open confirmation offline with its Close account disabled and say why', async () => {
+      const { setOffline } = renderClosure();
+      await userEvent.click(screen.getByRole('button', { name: 'Close account' }));
+      const dialog = await screen.findByRole('alertdialog');
+      await userEvent.click(within(dialog).getByRole('checkbox'));
+      setOffline(offlineCopy);
+      expect(screen.getByRole('alertdialog')).toBe(dialog);
+      expect(within(dialog).getByRole('checkbox')).toBeChecked();
+      expect(within(dialog).getByRole('button', { name: 'Close account' })).toBeDisabled();
+      expect(within(dialog).getByRole('button', { name: 'Close account' })).toHaveAccessibleDescription(offlineCopy);
+      expect(within(dialog).getByText(offlineCopy)).toBeInTheDocument();
+      expect(prepare).not.toHaveBeenCalled();
+
+      setOffline(undefined);
+      expect(within(dialog).getByRole('button', { name: 'Close account' })).toBeEnabled();
+    });
+
+    it('should not cancel a prepare already in flight when the page goes offline', async () => {
+      let settle: (value: unknown) => void = () => undefined;
+      prepare.mockReturnValue(
+        new Promise((resolve) => {
+          settle = resolve;
+        }),
+      );
+      const { setOffline } = renderClosure();
+      await prepareClosure();
+      setOffline(offlineCopy);
+      await act(async () => {
+        settle({ state: 'cancellation_pending', closureId: 'closure-a' });
+      });
+      // The result of the request already sent still lands, from the one request id this page minted.
+      expect(await screen.findByRole('group', { name: 'Closing your account' })).toBeInTheDocument();
+      expect(prepare).toHaveBeenCalledOnce();
+      expect(prepare.mock.calls[0]?.[1]).toBe('request-a');
+    });
+
+    it('should ignore a reconnect read that a newer prepare result overtook (stale answer, MC-R18)', async () => {
+      let settlePrepare: (value: unknown) => void = () => undefined;
+      prepare.mockReturnValue(
+        new Promise((resolve) => {
+          settlePrepare = resolve;
+        }),
+      );
+      const { setOffline } = renderClosure();
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledOnce();
+      });
+      await prepareClosure();
+      let settleRead: (value: unknown) => void = () => undefined;
+      current.mockReturnValue(
+        new Promise((resolve) => {
+          settleRead = resolve;
+        }),
+      );
+      setOffline(offlineCopy);
+      setOffline(undefined);
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledTimes(2);
+      });
+      await act(async () => {
+        settlePrepare({ state: 'ready_for_auth_deletion', closureId: 'closure-a' });
+      });
+      expect(await screen.findByRole('group', { name: 'Your plan is canceled' })).toBeInTheDocument();
+      // The read was asked before the prepare answered: its older view must not replace the newer result.
+      await act(async () => {
+        settleRead(undefined);
+      });
+      expect(screen.getByRole('group', { name: 'Your plan is canceled' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete account' })).toBeEnabled();
+    });
+
+    it('should ignore a reconnect read that a newer Check again result overtook (stale answer, MC-R18)', async () => {
+      current.mockResolvedValue({ state: 'closing', closureId: 'closure-a' });
+      let settleCheck: (value: unknown) => void = () => undefined;
+      getClosure.mockReturnValue(
+        new Promise((resolve) => {
+          settleCheck = resolve;
+        }),
+      );
+      const { setOffline } = renderClosure();
+      await userEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+      let settleRead: (value: unknown) => void = () => undefined;
+      current.mockReturnValue(
+        new Promise((resolve) => {
+          settleRead = resolve;
+        }),
+      );
+      setOffline(offlineCopy);
+      setOffline(undefined);
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledTimes(2);
+      });
+      await act(async () => {
+        settleCheck({ state: 'ready_for_auth_deletion', closureId: 'closure-a' });
+      });
+      expect(await screen.findByRole('group', { name: 'Your plan is canceled' })).toBeInTheDocument();
+      // The read was asked before Check again answered: its older view must not replace the newer result.
+      await act(async () => {
+        settleRead({ state: 'closing', closureId: 'closure-a' });
+      });
+      expect(screen.getByRole('group', { name: 'Your plan is canceled' })).toBeInTheDocument();
+    });
+
+    /** A status read the test answers itself, in the order it chooses. */
+    const deferredRead = (): { settle: (value: unknown) => void; fail: (error: Error) => void } => {
+      const controls = { settle: (_value: unknown) => undefined as void, fail: (_error: Error) => undefined as void };
+      current.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          controls.settle = resolve;
+          controls.fail = reject;
+        }),
+      );
+      return controls;
+    };
+
+    it('should ignore read A when it answers after the newer read B (stale answer, MC-R18)', async () => {
+      const readA = deferredRead();
+      const readB = deferredRead();
+      const { setOffline } = renderClosure();
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledOnce();
+      });
+      setOffline(offlineCopy);
+      setOffline(undefined);
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledTimes(2);
+      });
+      await act(async () => {
+        readB.settle(undefined);
+      });
+      // Read A was asked before the page went offline: its older view must not replace read B's.
+      await act(async () => {
+        readA.settle({ state: 'closing', closureId: 'closure-a' });
+      });
+      expect(screen.getByRole('group', { name: 'Close account' })).toBeInTheDocument();
+      expect(screen.queryByRole('group', { name: 'Closing your account' })).not.toBeInTheDocument();
+    });
+
+    it('should not say Reload when read A fails offline, and show read B once it answers', async () => {
+      const readA = deferredRead();
+      const readB = deferredRead();
+      const { setOffline } = renderClosure();
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledOnce();
+      });
+      vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+      try {
+        await act(async () => {
+          readA.fail(new TypeError('Failed to fetch'));
+        });
+        setOffline(offlineCopy);
+        // The reconnect read retries; offline a reload would load nothing new (operator ruling).
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      setOffline(undefined);
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledTimes(2);
+      });
+      await act(async () => {
+        readB.settle({ state: 'ready_for_auth_deletion', closureId: 'closure-a' });
+      });
+      expect(screen.getByRole('group', { name: 'Your plan is canceled' })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('should not announce a status failure again while the reconnect read is on its way', async () => {
+      const readA = deferredRead();
+      deferredRead();
+      const { setOffline } = renderClosure();
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledOnce();
+      });
+      await act(async () => {
+        readA.fail(new Error('server error'));
+      });
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      setOffline(offlineCopy);
+      setOffline(undefined);
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledTimes(2);
+      });
+      // The new read is asked: the earlier failure is not re-announced while it waits for an answer.
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('should clear a status failure once a later read succeeds', async () => {
+      const readA = deferredRead();
+      const readB = deferredRead();
+      const { setOffline } = renderClosure();
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledOnce();
+      });
+      await act(async () => {
+        readA.fail(new Error('server error'));
+      });
+      expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t check whether your account is closing.');
+      setOffline(offlineCopy);
+      // Offline "Reload the page" would load nothing new: the notice waits for the reconnect read (O4).
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      setOffline(undefined);
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledTimes(2);
+      });
+      await act(async () => {
+        readB.settle({ state: 'closing', closureId: 'closure-a' });
+      });
+      expect(screen.getByRole('group', { name: 'Closing your account' })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('should keep a purchase notice offline but disable Go to purchase, which would start a payment', async () => {
+      refuseFor({ state: 'redirect_required' });
+      const review = vi.fn();
+      const { setOffline } = renderClosure(binding, review);
+      await prepareClosure();
+      await screen.findByRole('alert');
+      setOffline(offlineCopy);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'You have a credit purchase you haven’t finished. Finish or cancel it, then close your account.',
+      );
+      const goToPurchase = screen.getByRole('button', { name: 'Go to purchase' });
+      expect(goToPurchase).toBeDisabled();
+      expect(goToPurchase).toHaveAccessibleDescription(offlineCopy);
+      await userEvent.click(goToPurchase);
+      expect(review).not.toHaveBeenCalled();
+    });
   });
 });

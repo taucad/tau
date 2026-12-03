@@ -59,15 +59,22 @@ describe('MessageQueue.tla implementation correspondence', () => {
           'MessageQueue.early-steer.cfg',
           'MessageQueue.release-stopped.cfg',
           'MessageQueue.late-terminal-capture.cfg',
+          'MessageQueue.withdraw-releases-held.cfg',
+          'MessageQueue.refuse-accepted.cfg',
+          'MessageQueue.stale-resend.cfg',
+          'MessageQueue.replay-move.cfg',
+          'MessageQueue.replay-move-wide.cfg',
           'QueuePlacement.target.cfg',
           'QueuePlacement.cross-host-replay.cfg',
           'QueuePlacement.unscoped-rebase.cfg',
         ]),
-        sources: hashFiles(workspace, [
+        // Acknowledged by a new file in reviews/ per change, so independent changes merge (FM-R13).
+        reviewed: hashFiles(workspace, [
           'apps/libs/chat-ui/src/db/chat-message-queue-store.ts',
           'apps/libs/chat-ui/src/machines/chat-message-queue.machine.ts',
           'apps/ui/app/machines/chat-session.machine.ts',
           'apps/ui/app/services/chat-session-store.ts',
+          'apps/ui/app/services/outbox-gate.ts',
           'apps/ui/app/chat-clients/chat-turn-host.tsx',
           'apps/ui/app/chat-clients/_internal/use-turn-admission.ts',
           'apps/ui/app/chat-clients/use-cad-chat-client.ts',

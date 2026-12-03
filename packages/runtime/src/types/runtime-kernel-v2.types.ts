@@ -187,6 +187,12 @@ export type EvaluateOutput<Handle, Views, Exports> = Readonly<{
   };
   /** What the kernel reused in this build and what its costliest operations took; reported to hosts and agents. */
   build?: KernelBuildReport;
+  /**
+   * The size in bytes of this handle's snapshot, as the kernel estimates it. Only the compute
+   * runtime's publication guard reads it, to charge a queued build for the handle it keeps alive;
+   * absent, the build is charged 0.
+   */
+  nativeHandleBytes?: number;
 }>;
 /** Per-view render input narrowed by the selected view identifier. @public */
 export type RenderInput<Handle, Views> = {
@@ -305,6 +311,21 @@ export type KernelDefinitionV2<
   readonly sourceIdentity?: 'files' | 'bundle';
   readonly implementationAssets?: readonly RuntimeImplementationAsset[];
   readonly optionsSchema?: OptionsSchema;
+  /**
+   * The initialization options one build's cache identity reads, given that build's construction options
+   * (`undefined` for a kernel without `evaluateOptionsSchema`). An option left out enters no build, mesh or export
+   * key, so leave out only an option that changes no output byte of that build: a memory policy, or an artifact a
+   * lane never runs. Absent, every validated option is keyed, as before.
+   *
+   * @example <caption>An exact build always runs the serial artifact; no byte reads the heap policy</caption>
+   * ```typescript
+   * identityOptions: ({ wasm }, build) => (build?.lane === 'exact' ? {} : { wasm }),
+   * ```
+   */
+  readonly identityOptions?: (
+    options: NoInfer<ParsedOptions<OptionsSchema>>,
+    build: NoInfer<ParsedOptions<EvaluateSchema>> | undefined,
+  ) => Readonly<Partial<NoInfer<ParsedOptions<OptionsSchema>>>>;
   readonly evaluateOptionsSchema?: EvaluateSchema;
   readonly cancellation?: 'cooperative';
   readonly views: CheckedDeclarations<Views, ViewDeclaration>;

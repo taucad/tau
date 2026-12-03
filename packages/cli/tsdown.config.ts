@@ -45,6 +45,8 @@ const cliConfig: UserConfig = {
     'host-runtime-child': 'src/host-runtime-child.ts',
     'compute-store-worker': 'src/compute-store.worker.ts',
     'runtime-worker': 'src/runtime.worker.ts',
+    // The daemon's image-only runtime thread, which renders `screenshot` images outside the runtime child.
+    'image-runtime-worker': 'src/image-runtime.worker.ts',
     // Imported by URL inside each `tau test` GeoSpec pool worker, so it must be a real file.
     'geospec-exporter': 'src/geospec/exporter-module.ts',
     // Imported by URL inside each `tau test` GeoSpec pool worker for Tau's module VM.

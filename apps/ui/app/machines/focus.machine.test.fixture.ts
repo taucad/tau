@@ -11,7 +11,6 @@ import type { Project } from '@taucad/types';
 import { createFocusMachine, focusIgnoredEvents } from '#machines/focus.machine.js';
 import type {
   FocusAccessAnswer,
-  FocusAvailability,
   FocusContext,
   FocusEvent,
   FocusFlushCommand,
@@ -51,7 +50,6 @@ type Asked = Extract<FocusLibraryCommand, { type: 'accessAsked' }>;
 type RouteRequested = Extract<FocusEvent, { type: 'routeRequested' }>;
 
 /** What a session's facts say, for `facts`. */
-export type FactsOptions = Readonly<{ chatReady?: boolean; availability?: FocusAvailability }>;
 
 /** A started focus actor over recording ports, and helpers that play the ports' answers back. */
 export type FocusHarness = Readonly<{
@@ -74,7 +72,7 @@ export type FocusHarness = Readonly<{
   answer: (requestId: string, answer: FocusAccessAnswer, epoch?: number) => void;
   ready: (requestId: string, projectId: string, epoch?: number) => void;
   loaded: () => void;
-  facts: (projectId: string, status: FocusSessionStatus, options?: FactsOptions) => void;
+  facts: (projectId: string, status: FocusSessionStatus) => void;
   settleOpen: (result: FocusOpenResult, requestId?: string) => void;
   settleFlush: (ok: boolean, requestId?: string) => void;
   /** Open and focus `projectId` from `requestId`: answer ready, load, go live with both facts settled. */
@@ -198,8 +196,8 @@ export const createFocusHarness = (options: HarnessOptions = {}): FocusHarness =
     loaded: () => {
       send({ type: 'moduleLoaded' });
     },
-    facts: (projectId, status, { chatReady = true, availability = 'settled' } = {}) => {
-      send({ type: 'sessionFacts', projectId, status, chatReady, availability });
+    facts: (projectId, status) => {
+      send({ type: 'sessionFacts', projectId, status });
     },
     settleOpen,
     settleFlush: (ok, requestId) => {
@@ -209,7 +207,7 @@ export const createFocusHarness = (options: HarnessOptions = {}): FocusHarness =
       send({ type: 'routeRequested', requestId, slugs: slugsOf(projectId), projectId });
       ready(requestId, projectId);
       send({ type: 'moduleLoaded' });
-      send({ type: 'sessionFacts', projectId, status: 'live', chatReady: true, availability: 'settled' });
+      send({ type: 'sessionFacts', projectId, status: 'live' });
       const open = opens().at(-1);
       if (open?.projectId === projectId) {
         settleOpen('live', open.requestId);

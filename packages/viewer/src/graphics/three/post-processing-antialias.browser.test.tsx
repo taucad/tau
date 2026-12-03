@@ -317,10 +317,15 @@ eachWithHardwareClaims(
       );
       await vi.waitFor(
         () => {
-          state?.invalidate();
-          // Explicit test frames also exercise the graph when the OS suspends rAF.
-          // Software profile reads the final offscreen target, not screen presentation.
-          state?.advance(performance.now(), true);
+          // Keep at most one readback in flight. A frame forced on every poll while a software
+          // readback waits queues work faster than the GPU drains it, so each capture waits
+          // behind a longer backlog (2.4 s, then 3.6, 5.2 and 7.7 s locally) until the oracle times out.
+          if (!pending && captures < 4) {
+            state?.invalidate();
+            // Explicit test frames also exercise the graph when the OS suspends rAF.
+            // Software profile reads the final offscreen target, not screen presentation.
+            state?.advance(performance.now(), true);
+          }
           if (captureError) {
             throw captureError;
           }
@@ -1110,6 +1115,10 @@ eachWithHardwareClaims(
       }),
       {
         input: {
+          // Graphics owns the world up (the canvas's `upDirection` prop is not read). This oblique view's `up` is +Y,
+          // so the world up must be +Y too: with the default +Z, Turntable straightens the view as a rolled pose (#2686)
+          // and the probes no longer look at the cut.
+          upDirection: 'y',
           camera: {
             cameraFovAngle: 0,
             cameraView: {

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
-import { NodeFsProviderClient } from '@taucad/filesystem/backend';
+import { NodeFsChannel, NodeFsProviderClient } from '@taucad/filesystem/backend';
 import { acquireNodeAuthorityWriter } from '@taucad/filesystem/backend/node';
 import type { NodeFsWatchEvent } from '@taucad/filesystem/backend/node';
 import { parseProjectIdentityBytes } from '@taucad/project-core/identity';
@@ -36,6 +36,7 @@ import * as revisions from '#revisions.js';
 import * as agentTools from '#agent-tools.js';
 import type { HostPrepareKernel } from '#agent-tools.js';
 import * as agentServer from '#agent-server.js';
+import { nodeFsPortOfSocket } from '#files-socket.js';
 import * as machineHost from '#machine-host.js';
 import * as projectHosts from '#project-host.js';
 import type { HostJobWorkerFactory } from '#job-worker.js';
@@ -721,6 +722,145 @@ describe('startHostDaemon', () => {
     expect(await restartedProvider.readFile('record.json', 'utf8')).toBe(committed);
     await restarted.close();
     expect(await restarted.closed).toEqual({ cause: 'requested' });
+  }, 30_000);
+
+  it('should serve its folder to its own page on the tools authority, and nothing beside it', async () => {
+    /* The configuration directory is the served folder's parent here, as it is for a folder directly under a
+     * home directory: the authority's own directory sits beside the folder and stays outside every claim. */
+    temporaryDirectory = await realpath(await mkdtemp(join(tmpdir(), 'tau-host-daemon-files-')));
+    process.env['TAU_CONFIG_DIR'] = temporaryDirectory;
+    process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
+    registrySpy.mockClear();
+    const uiRoot = join(temporaryDirectory, 'ui');
+    await mkdir(uiRoot);
+    await writeFile(join(uiRoot, 'index.html'), '<!doctype html><title>Tau</title>');
+    await writeFile(join(temporaryDirectory, 'sibling.txt'), 'sibling secret');
+    const relay = await startRelay();
+    const events: HostDaemonEvent[] = [];
+    await writeHostCredential({
+      v: 1,
+      deviceId: 'device-1',
+      credential: 'secret-credential-value-that-never-enters-a-url',
+    });
+    const agentConfiguration = await agentOptionsIn(temporaryDirectory);
+    const daemon = startHostDaemon({
+      relayUrl: relay.url,
+      runtimeHost: { modulePath: fileURLToPath(new URL('fixtures/runtime-host-proof-child.mjs', import.meta.url)) },
+      agent: { ...agentConfiguration, uiRoot },
+      onEvent: (event) => events.push(event),
+    });
+    let socket: WebSocket | undefined;
+    try {
+      await daemon.ready;
+      const ready = events.find((event) => event.type === 'agent' && event.state === 'ready');
+      if (ready?.type !== 'agent' || ready.url === undefined) {
+        throw new TypeError('Expected the agent channel URL.');
+      }
+      const origin = new URL(ready.url);
+      const cookie = `${agentServer.hostSessionCookieName}=${agentToken}`;
+
+      const answered = await fetch(new URL(agentServer.hostWorkspacePath, origin), { headers: { cookie } });
+      const workspace = (await answered.json()) as { v: number; root: string; directory: string; projectId: string };
+      const identity = parseProjectIdentityBytes(
+        new Uint8Array(await readFile(join(agentConfiguration.workspaceRoot, '.tau', 'project.json'))),
+      );
+      expect(workspace).toStrictEqual({
+        v: 1,
+        root: temporaryDirectory,
+        directory: 'workspace',
+        projectId: identity.projectId,
+      });
+
+      socket = new WebSocket(new URL('/files', origin).href.replace('http:', 'ws:'), {
+        headers: { origin: origin.origin, cookie },
+      });
+      const channel = new NodeFsChannel(nodeFsPortOfSocket(socket));
+      await once(socket, 'open');
+      const page = new NodeFsProviderClient(channel, workspace.root);
+
+      await expect(page.readdir('')).resolves.toEqual(['workspace']);
+      await expect(page.readFile('sibling.txt')).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(page.readdir('filesystem-authority')).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(page.writeFile('sibling.txt', 'changed')).rejects.toMatchObject({ code: 'EACCES' });
+      await expect(
+        new NodeFsProviderClient(channel, agentConfiguration.workspaceRoot).readdir(''),
+      ).rejects.toMatchObject({ code: 'EACCES' });
+
+      await page.writeFile('workspace/page.txt', 'from the page\n');
+      expect(await readFile(join(agentConfiguration.workspaceRoot, 'page.txt'), 'utf8')).toBe('from the page\n');
+      const pageEvents: NodeFsWatchEvent[] = [];
+      await page.watch({ paths: [''], recursive: true }, (event) => pageEvents.push(event));
+      const registryResult = registrySpy.mock.results.at(-1);
+      if (registryResult?.type !== 'return') {
+        throw new TypeError('Expected the daemon tool registry.');
+      }
+      const agentWrite = await registryResult.value.invoke({
+        toolCallId: 'page-watch-write',
+        toolName: 'create_file',
+        input: { targetFile: 'agent.txt', content: 'from the agent\n' },
+        signal: new AbortController().signal,
+      });
+      expect(agentWrite.isError).toBe(false);
+      await vi.waitFor(
+        () => {
+          expect(pageEvents).toContainEqual({ type: 'change', path: 'workspace/agent.txt', kind: 'file' });
+        },
+        { timeout: 10_000 },
+      );
+      await expect(page.readFile('workspace/agent.txt', 'utf8')).resolves.toBe('from the agent\n');
+      /* One authority: a checked write by the page conflicts with what the agent's tool just wrote. */
+      await expect(
+        page.writeFileChecked({
+          path: 'workspace/agent.txt',
+          data: 'stale\n',
+          preconditions: [{ path: 'workspace/agent.txt', expected: null }],
+        }),
+      ).resolves.toMatchObject({ status: 'conflict' });
+      expect(await readFile(join(temporaryDirectory, 'sibling.txt'), 'utf8')).toBe('sibling secret');
+
+      /* The page's socket and its watch are still open: the stop settles them before the authority is released. */
+      await daemon.close();
+      expect(await daemon.closed).toEqual({ cause: 'requested' });
+      const authorityRoot = join(
+        temporaryDirectory,
+        'filesystem-authority',
+        createHash('sha256')
+          .update(await realpath(agentConfiguration.workspaceRoot))
+          .digest('hex'),
+      );
+      const replacement = await acquireNodeAuthorityWriter({ authorityRoot });
+      await replacement.release();
+    } finally {
+      socket?.terminate();
+      await daemon.close().catch(() => undefined);
+    }
+  }, 30_000);
+
+  it('should serve no files and no workspace endpoint without a UI of its own', async () => {
+    temporaryDirectory = await mkdtemp(join(tmpdir(), 'tau-host-daemon-no-files-'));
+    process.env['TAU_CONFIG_DIR'] = temporaryDirectory;
+    process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
+    const relay = await startRelay();
+    const events: HostDaemonEvent[] = [];
+    const daemon = await startPairedAgentDaemon(temporaryDirectory, relay, events);
+    try {
+      await daemon.ready;
+      const ready = events.find((event) => event.type === 'agent' && event.state === 'ready');
+      if (ready?.type !== 'agent' || ready.url === undefined) {
+        throw new TypeError('Expected the agent channel URL.');
+      }
+      const origin = new URL(ready.url);
+      const cookie = `${agentServer.hostSessionCookieName}=${agentToken}`;
+
+      const answered = await fetch(new URL(agentServer.hostWorkspacePath, origin), { headers: { cookie } });
+      expect(answered.status).toBe(404);
+      const socket = new WebSocket(new URL('/files', origin).href.replace('http:', 'ws:'), {
+        headers: { origin: origin.origin, cookie },
+      });
+      await expect(once(socket, 'open')).rejects.toThrow(/404/u);
+    } finally {
+      await daemon.close();
+    }
   }, 30_000);
 
   it('should keep filesystem authority until revision shutdown settles', async () => {

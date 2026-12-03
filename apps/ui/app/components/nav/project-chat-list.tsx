@@ -34,6 +34,9 @@ import type { SidebarFacts } from '#hooks/use-sidebar-status.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { isUnownedChatObservation } from '@taucad/ui-core/lib/chat-observation-guard';
 import { toast } from '@taucad/ui/components/sonner';
+import { cn } from '@taucad/ui/utils/cn';
+import { chatListShapeOf, readChatListShape, writeChatListShape } from '#components/nav/chat-list-shape.js';
+import type { ChatListRow } from '#components/nav/chat-list-shape.js';
 
 const chatsPerPage = 5;
 /** Joins chat ids into one effect key; ids never contain it. */
@@ -48,10 +51,13 @@ const startOfToday = (): number => {
 export const sortProjectChats = (chats: readonly ChatRecord[]): ChatRecord[] => [...chats].sort(compareChatsByRecency);
 
 /** What a chat list needs of its project. */
-type ChatListProject = Pick<ProjectListItem, 'id' | 'slugs'>;
+type ChatListProject = Pick<ProjectListItem, 'id' | 'projectId' | 'slugs'>;
 
-/** Skeleton rows drawn while a project's chats are first listed. */
-const skeletonChatRowCount = 3;
+/** The loading frame of a project this device never listed: three chat rows. */
+const defaultChatListShape = 'ccc';
+const subscribeToNothing = (): (() => void) => () => undefined;
+/** The box each reserved row other than a chat takes: a day label, *Show more chats*, *No chats yet*. */
+const reservedRowClass: Readonly<Record<Exclude<ChatListRow, 'c'>, string>> = { l: 'h-6', m: 'h-6', e: 'h-7' };
 
 export function ProjectChatList({
   project,
@@ -62,10 +68,15 @@ export function ProjectChatList({
   readonly isProjectActive: boolean;
   readonly isExpanded?: boolean;
 }): React.ReactNode {
-  const { chats: allChats, isLoading, error, retry } = useChatRecords(project.id);
+  /* The row's own copy: its chats, never another copy's of the same project (project identity, audit row 24). */
+  const copy = useMemo(
+    () => ({ workingCopyId: project.id, projectId: project.projectId }),
+    [project.id, project.projectId],
+  );
+  const { chats: allChats, isLoading, error, retry } = useChatRecords(copy);
   const isOpening = useTauCloudIntent(project.id) === 'open';
   const isLoadingCloudChats = useProjectSidebarRow(project.id).sync?.chats === 'loading';
-  const { updateChatName, deleteChat } = useChats(project.id, { enabled: false });
+  const { updateChatName, deleteChat } = useChats(copy, { enabled: false });
   const listedChats = useMemo(
     () =>
       allChats.filter(
@@ -140,6 +151,15 @@ export function ProjectChatList({
       groups.includes('Today') && groups.includes('Earlier') && group !== groups[index - 1] ? group : undefined,
     );
   }, [visibleChats]);
+  /* U6, H5: the loading frame reserves the rows this list last drew on this device. */
+  const isKnownEmpty = !isLoading && !isOpening && !isLoadingCloudChats && !error && chats.length === 0;
+  const rememberedShape = useRememberedChatListShape(project.id, {
+    isExpanded,
+    isSettled: !isAwaitingChats && error === undefined,
+    isKnownEmpty,
+    groupLabels,
+    hasMore: visibleCount < sortedChats.length,
+  });
   const activeChatId = isProjectActive ? projectChatIdFromSearch(location.search) : undefined;
   const listId = `project-chats-${project.id}`;
   const pendingUrl = navigation.location ? `${navigation.location.pathname}${navigation.location.search}` : undefined;
@@ -168,21 +188,15 @@ export function ProjectChatList({
   };
 
   return (
-    /* D8: chats step in one slot and hang off the sidebar primitive's own rail,
-     * which starts under the project's chevron, so a chat row and a collapsed
-     * project row never share a column. */
+    /* D8: chats hang off the sidebar primitive's own rail, which starts under
+     * the project's chevron; a chat's name starts in its project's name column
+     * and its mark trails the name. */
     <SidebarMenuSub
       id={listId}
       aria-busy={isAwaitingChats ? true : undefined}
       className='mt-0.5 mr-0 ml-3.5 translate-x-0 gap-0.5 border-l border-sidebar-border py-0 pr-0 pl-1.5'
     >
-      {isAwaitingChats
-        ? Array.from({ length: skeletonChatRowCount }, (_, index) => (
-            <SidebarMenuSubItem key={index} aria-hidden data-testid='project-chat-skeleton'>
-              <SidebarRowSkeleton />
-            </SidebarMenuSubItem>
-          ))
-        : null}
+      {isAwaitingChats ? <ReservedChatRows shape={rememberedShape ?? defaultChatListShape} /> : null}
       {error ? (
         <SidebarMenuSubItem>
           <SidebarFailureRow
@@ -193,16 +207,16 @@ export function ProjectChatList({
           />
         </SidebarMenuSubItem>
       ) : null}
-      {!isLoading && !isOpening && !isLoadingCloudChats && !error && chats.length === 0 ? (
+      {isKnownEmpty ? (
         <SidebarMenuSubItem>
-          <div className='flex h-7 items-center pl-7.5 text-xs text-muted-foreground'>No chats yet</div>
+          <div className='flex h-7 items-center pl-2.25 text-xs text-muted-foreground'>No chats yet</div>
         </SidebarMenuSubItem>
       ) : null}
       {visibleChats.map((chat, index) => (
         <Fragment key={chat.id}>
           {groupLabels[index] === undefined ? null : (
             <SidebarMenuSubItem>
-              <div className='flex h-6 items-center pr-1.5 pl-[30px] text-xs text-muted-foreground/70'>
+              <div className='flex h-6 items-center pr-1.5 pl-2.25 text-xs text-muted-foreground/70'>
                 {groupLabels[index]}
               </div>
             </SidebarMenuSubItem>
@@ -232,7 +246,7 @@ export function ProjectChatList({
         <SidebarMenuSubItem>
           <SidebarMenuButton
             type='button'
-            className={sidebarDisclosureButtonClass}
+            className={cn(sidebarDisclosureButtonClass, 'ml-0.25')}
             onClick={() => {
               setVisibleCount((count) => count + chatsPerPage);
             }}
@@ -242,6 +256,59 @@ export function ProjectChatList({
         </SidebarMenuSubItem>
       ) : null}
     </SidebarMenuSub>
+  );
+}
+
+/**
+ * A list's state for its shape: whether it is expanded and its listing answered without an error, whether it is known
+ * empty, its day label before each visible chat, and whether more chats follow.
+ */
+type ChatListState = Readonly<{
+  isExpanded: boolean;
+  isSettled: boolean;
+  isKnownEmpty: boolean;
+  groupLabels: ReadonlyArray<string | undefined>;
+  hasMore: boolean;
+}>;
+
+/**
+ * U6, H5: the rows this project's list last drew on this device, which its loading frame reserves so nothing below it
+ * moves when the listing answers, and the remembering of what it draws once settled. The shape is read after
+ * hydration only: no chat list renders before the project listing.
+ *
+ * @param projectId - The project.
+ * @param list - The list's state.
+ * @returns The remembered shape, or undefined when this device never listed the project.
+ */
+const useRememberedChatListShape = (
+  projectId: string,
+  { isExpanded, isSettled, isKnownEmpty, groupLabels, hasMore }: ChatListState,
+): string | undefined => {
+  const remembered = useSyncExternalStore(
+    subscribeToNothing,
+    () => readChatListShape(projectId),
+    () => undefined,
+  );
+  const shape = isSettled ? chatListShapeOf({ isKnownEmpty, groupLabels, hasMore }) : undefined;
+  useEffect(() => {
+    if (isExpanded && shape !== undefined && shape !== '') {
+      writeChatListShape(projectId, shape);
+    }
+  }, [isExpanded, projectId, shape]);
+  return remembered;
+};
+
+/** The loading frame's rows, one per character of a remembered shape (`chat-list-shape.ts`). */
+function ReservedChatRows({ shape }: { readonly shape: string }): React.JSX.Element {
+  const rows = [...shape].map((row, index) => ({ row: row as ChatListRow, key: `${row}-${index}` }));
+  return (
+    <>
+      {rows.map(({ row, key }) => (
+        <SidebarMenuSubItem key={key} aria-hidden data-testid='project-chat-skeleton'>
+          {row === 'c' ? <SidebarRowSkeleton className='pl-2.25' /> : <div className={reservedRowClass[row]} />}
+        </SidebarMenuSubItem>
+      ))}
+    </>
   );
 }
 
@@ -269,6 +336,8 @@ function ProjectChatItem({
   const { closeChat } = useSidebarCommands();
   const status = useChatSidebarStatus(project.id, chat.id);
   const facts: SidebarFacts = status === undefined ? { mark: 'none', sentence: undefined } : selectChatFacts(status);
+  const hasStatus = isPending || facts.mark !== 'none';
+  const statusMark = <StatusMark data-slot='chat-status' facts={facts} isPending={isPending} />;
   /* D7: *Stop* only while there is something to stop. */
   const canStop = facts.mark === 'running' || facts.mark === 'attention';
   /* D7: no Retry and no Open log. The chat's own banner owns Try again, and the
@@ -308,21 +377,22 @@ function ProjectChatItem({
         <div
           data-slot='chat-trigger'
           data-active={isActive}
-          className={sidebarRowClass(isEditing)}
+          className={cn(sidebarRowClass(isEditing), 'pl-2.25')}
           onDoubleClick={isEditing ? undefined : onRename}
         >
-          {/* D8: the status column leads every chat row and is never hidden —
-              hover reveals the actions at the far end, and renaming keeps it. */}
-          <StatusMark data-slot='chat-status' facts={facts} isPending={isPending} />
           {isEditing ? (
-            <InlineTextEditor
-              value={chat.name}
-              variant='ghost'
-              shouldStartEditing
-              className={sidebarRowEditorClass}
-              onSave={onRenameSave}
-              onEditingChange={onEditingChange}
-            />
+            <>
+              <InlineTextEditor
+                value={chat.name}
+                variant='ghost'
+                shouldStartEditing
+                className={sidebarRowEditorClass}
+                onSave={onRenameSave}
+                onEditingChange={onEditingChange}
+              />
+              {/* D17: renaming keeps the mark, at the row's end where it rests. */}
+              {hasStatus ? statusMark : null}
+            </>
           ) : (
             <>
               {project.slugs ? (
@@ -338,7 +408,9 @@ function ProjectChatItem({
               ) : (
                 <span className='fade-label flex-1 text-muted-foreground'>{chat.name}</span>
               )}
-              <SidebarRowActions>
+              {/* D8: the mark trails the name, over its dissolved tail; reaching the row swaps it for the
+                  actions, so the name never moves. */}
+              <SidebarRowActions shouldReplaceStatus status={hasStatus ? statusMark : undefined}>
                 <SidebarRowMenuButton isResponsive name={chat.name} items={menuItems} className='w-40' />
               </SidebarRowActions>
             </>

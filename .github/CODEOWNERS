@@ -2,3 +2,11 @@
 # Tau Cloud stacks/repo/tau keeps code-owner review mandatory and grants
 # rifont (the sole release-managers member) a PR-only review bypass.
 * @rifont
+
+# Quarantine files have no code owner (autonomous flake blueprint D17). Only the
+# flake ledger job edits them, and testing policy § 16.3 lands its entry,
+# release and expiry pull requests without a human, so a review request there
+# is not actionable. The last matching pattern wins, and a pattern with no
+# owner leaves the file unowned; a pull request that also touches any other
+# file still requests review for that file.
+**/quarantine.json

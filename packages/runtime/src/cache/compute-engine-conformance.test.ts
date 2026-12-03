@@ -16,12 +16,32 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digestAction, digestContent } from '@taucad/cache-core';
 import { revisionReserveFloorBytes } from '@taucad/filesystem';
+import type * as Filesystem from '@taucad/filesystem';
 import type { ActionDigest, CacheRetention, ComputeAction, ContentDigest } from '@taucad/cache-core';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createIndexedDbComputeEngine } from '#cache/indexeddb-compute-engine.js';
 import { createMemoryComputeEngine } from '#cache/memory-compute-engine.js';
 import { createSqliteComputeEngine } from '#cache/sqlite-compute-engine.js';
 import type { ComputeStoreControl, ComputeStoreEngine, ComputeStoreEntry } from '#types/runtime-compute.types.js';
+
+/**
+ * Free bytes the next capacity measurements report, on a volume or an origin;
+ * the last value repeats. Empty measures the real domain.
+ */
+const measuredFree = vi.hoisted(() => ({ queue: [] as number[] }));
+
+vi.mock('@taucad/filesystem', async (importOriginal) => {
+  const actual = await importOriginal<typeof Filesystem>();
+  return {
+    ...actual,
+    measureCapacityDomain: async (domain: Filesystem.CapacityDomain): Promise<Filesystem.CapacityMeasurement> => {
+      const free = measuredFree.queue.length > 1 ? measuredFree.queue.shift() : measuredFree.queue[0];
+      return free === undefined
+        ? actual.measureCapacityDomain(domain)
+        : { outcome: 'measured', freeBytes: free, totalBytes: free * 2 };
+    },
+  };
+});
 
 // The engine builds bounded cursor ranges from the standard global; the browser
 // has it, and this Node run installs the polyfill's.
@@ -1574,5 +1594,190 @@ describe('sqlite store placement and index use', () => {
       ),
     ).toBe(true);
     db.close();
+  });
+});
+
+/**
+ * A record as the runtime publishes it: a root under its operation, or an
+ * opaque content leaf under the runtime's content namespace.
+ */
+const storeEntry = async (input: {
+  readonly operation: 'evaluate' | 'render' | 'export' | 'bytes';
+  readonly bytes: string;
+  readonly requiredContent?: readonly ContentDigest[];
+}): Promise<ComputeStoreEntry> => {
+  const bytes = new TextEncoder().encode(input.bytes);
+  const action: ComputeAction = {
+    schemaVersion: 1,
+    namespace: input.operation === 'bytes' ? 'tau.compute.content' : 'retention',
+    producer: { id: 'retention-test', version: '1.0.0', implementationAssets: [] },
+    operation: input.operation,
+    inputs: [],
+    arguments: { bytes: input.bytes },
+    environment: {},
+    codec: { id: 'raw', version: '1' },
+  };
+  return {
+    action,
+    actionDigest: await digestAction({ action }),
+    contentDigest: await digestContent({ bytes }),
+    mediaType: 'application/octet-stream',
+    bytes,
+    ...(input.requiredContent === undefined ? {} : { requiredContent: input.requiredContent }),
+    determinism: 'byte-exact',
+  };
+};
+
+type RetentionStore = {
+  /** Publish into a store that holds `capacity` logical bytes, so the overflow is the shortfall to evict. */
+  readonly put: (entries: readonly ComputeStoreEntry[]) => Promise<void>;
+  /** The given records the store still serves. */
+  readonly resident: (entries: readonly ComputeStoreEntry[]) => Promise<ActionDigest[]>;
+  readonly entries: () => Promise<number>;
+  readonly dispose: () => Promise<void>;
+};
+
+/** Every engine under one pressure: memory by its byte bound, durable engines by a measured capacity shortfall. */
+const retentionStores: ReadonlyArray<{
+  readonly name: string;
+  readonly create: (capacity: number) => Promise<RetentionStore>;
+}> = [
+  {
+    name: 'memory',
+    create: async (capacity) => {
+      const { engine, control } = createMemoryComputeEngine({ maxBytes: capacity });
+      const session = await engine.open({ workspace });
+      return {
+        put: async (entries) => {
+          await session.put({ entries, generation: session.generation, durability: 'disposable' });
+        },
+        resident: async (entries) => {
+          const result = await session.get({
+            digests: entries.map(({ actionDigest }) => actionDigest),
+            maxEntries: 64,
+            maxBytes: 1_048_576,
+            generation: session.generation,
+          });
+          return result.status === 'ok' ? result.entries.map(({ actionDigest }) => actionDigest) : [];
+        },
+        entries: async () => (await control({ workspace }).inspect({})).entries,
+        dispose: async () => session.close(),
+      };
+    },
+  },
+  ...[
+    { name: 'sqlite', harness: sqliteHarness },
+    { name: 'indexeddb', harness: indexedDbHarness },
+  ].map(({ name, harness: createHarness }) => ({
+    name,
+    create: async (capacity: number): Promise<RetentionStore> => {
+      const harness = await createHarness();
+      let session = await harness.engine.open({ workspace });
+      const ample = 2 ** 40;
+      return {
+        put: async (entries) => {
+          // Free space above the reserve is what the store has left of `capacity`; the
+          // measurement taken when the store reopens decides, the one after eviction admits.
+          const held = (await (await harness.control()).inspect({})).logicalBytes;
+          await session.close();
+          await harness.restart();
+          measuredFree.queue = [revisionReserveFloorBytes + Math.max(capacity - held, 0), ample];
+          session = await harness.engine.open({ workspace });
+          const put = await session.put({ entries, generation: session.generation, durability: 'disposable' });
+          expect(put.status).toBe('committed');
+        },
+        resident: async (entries) => {
+          const result = await session.get({
+            digests: entries.map(({ actionDigest }) => actionDigest),
+            maxEntries: 64,
+            maxBytes: 1_048_576,
+            generation: session.generation,
+          });
+          return result.status === 'ok' ? result.entries.map(({ actionDigest }) => actionDigest) : [];
+        },
+        entries: async () => (await (await harness.control()).inspect({})).entries,
+        dispose: async () => {
+          await session.close();
+          await harness.dispose();
+        },
+      };
+    },
+  })),
+];
+
+describe.each(retentionStores)('compute store retention order — $name', ({ create }) => {
+  beforeEach(() => {
+    measuredFree.queue = [2 ** 40];
+  });
+
+  afterEach(() => {
+    measuredFree.queue = [];
+  });
+
+  it('should evict the export, then the mesh, then the build, each with the leaves only it required', async () => {
+    const buildLeaf = await storeEntry({ operation: 'bytes', bytes: 'build snapshot' });
+    const build = await storeEntry({
+      operation: 'evaluate',
+      bytes: 'build',
+      requiredContent: [buildLeaf.contentDigest],
+    });
+    const meshLeaf = await storeEntry({ operation: 'bytes', bytes: 'mesh arrays' });
+    const sharedLeaf = await storeEntry({ operation: 'bytes', bytes: 'shared glb bytes' });
+    const mesh = await storeEntry({
+      operation: 'render',
+      bytes: 'mesh',
+      requiredContent: [meshLeaf.contentDigest, sharedLeaf.contentDigest],
+    });
+    const exported = await storeEntry({
+      operation: 'export',
+      bytes: 'export',
+      requiredContent: [sharedLeaf.contentDigest],
+    });
+    const stored = [buildLeaf, build, meshLeaf, sharedLeaf, mesh, exported];
+    const capacity = stored.reduce((total, entry) => total + entry.bytes.byteLength, 0);
+    const store = await create(capacity);
+    try {
+      // Oldest and least recently used first: the build, so neither age nor recency picks the export.
+      await store.put([buildLeaf, build]);
+      await store.put([meshLeaf, sharedLeaf, mesh]);
+      await store.put([exported]);
+      expect(await store.resident(stored)).toStrictEqual(stored.map(({ actionDigest }) => actionDigest));
+
+      // A shortfall of the export's size: the export goes, and the leaf the mesh still requires stays.
+      await store.put([await storeEntry({ operation: 'evaluate', bytes: 'x'.repeat(exported.bytes.byteLength) })]);
+      expect(await store.resident(stored)).toStrictEqual(
+        [buildLeaf, build, meshLeaf, sharedLeaf, mesh].map(({ actionDigest }) => actionDigest),
+      );
+
+      // One byte short: the mesh goes, with both leaves no surviving record requires; the build and its leaf stay.
+      await store.put([await storeEntry({ operation: 'evaluate', bytes: 'y' })]);
+      expect(await store.resident(stored)).toStrictEqual([buildLeaf, build].map(({ actionDigest }) => actionDigest));
+
+      // Short by everything held: the build goes too, and its leaf with it.
+      const last = await storeEntry({ operation: 'evaluate', bytes: 'z'.repeat(capacity) });
+      await store.put([last]);
+      expect(await store.resident([...stored, last])).toStrictEqual([last.actionDigest]);
+      expect(await store.entries()).toBe(1);
+    } finally {
+      await store.dispose();
+    }
+  });
+
+  it('should evict the least recent export before an older mesh or build', async () => {
+    const build = await storeEntry({ operation: 'evaluate', bytes: 'build' });
+    const mesh = await storeEntry({ operation: 'render', bytes: 'mesh' });
+    const older = await storeEntry({ operation: 'export', bytes: 'older export' });
+    const newer = await storeEntry({ operation: 'export', bytes: 'newer export' });
+    const stored = [build, mesh, older, newer];
+    const store = await create(stored.reduce((total, entry) => total + entry.bytes.byteLength, 0));
+    try {
+      for (const entry of stored) {
+        await store.put([entry]);
+      }
+      await store.put([await storeEntry({ operation: 'evaluate', bytes: 'x'.repeat(older.bytes.byteLength) })]);
+      expect(await store.resident(stored)).toStrictEqual([build, mesh, newer].map(({ actionDigest }) => actionDigest));
+    } finally {
+      await store.dispose();
+    }
   });
 });

@@ -38,6 +38,13 @@ export type EffectivePurposesAnswer = Readonly<{
   protection?: string | undefined;
 }>;
 
+/**
+ * How long one drain may run before it is cancelled. Reports run one at a time, so a send the API never answers would
+ * hold every later report and rating; a cancelled send is a retry, and what is held stays for the next drain.
+ * Milliseconds.
+ */
+const drainTimeoutMilliseconds = 30_000;
+
 /** A purpose a host reports under; each is its own plane and grant. @public */
 export type ReportingPurpose = 'summary' | 'feedback';
 
@@ -142,8 +149,11 @@ export type ReporterCoverage = Readonly<{
 /** What a reporter is built from. @public */
 export type EvidenceReporterOptions = Readonly<{
   outbox: EvidenceOutbox;
-  /** The server's current answer; rejects when it cannot be read. Never a cached or local default. */
-  grant: () => Promise<ReportingGrant | undefined>;
+  /**
+   * The server's current answer; rejects when it cannot be read. Never a local default. A host may serve a recent
+   * answer again unless `fresh` asks for one read now.
+   */
+  grant: (read?: Readonly<{ fresh?: boolean }>) => Promise<ReportingGrant | undefined>;
   /** This host's uploader id. */
   uploader: string;
   hostBuild: string | undefined;
@@ -159,6 +169,14 @@ export type EvidenceReporterOptions = Readonly<{
   schedule?: (callback: () => void, milliseconds: number) => () => void;
 }>;
 
+/** How one report reads the grant and when it answers. @public */
+export type ReportOptions = Readonly<{
+  /** Read the grant now rather than a recent answer: a decision just taken must bind (chat reconnect D11). */
+  freshGrant?: boolean;
+  /** Answer once the outbox holds what was projected, and send after: a hung send never holds the answer back. */
+  answerBeforeSend?: boolean;
+}>;
+
 /** A host's evidence reporter. @public */
 export type EvidenceReporter = Readonly<{
   /** Read the grant and bind to it, without projecting anything: what a host does when it starts. */
@@ -167,8 +185,15 @@ export type EvidenceReporter = Readonly<{
    * Report a chat's runs as its committed rows say they are now. Reporting
    * the same rows again writes the same envelopes, which the outbox and the
    * API count once.
+   *
+   * @returns The runs this report settled: queued in the outbox now or before, or found not reportable under the grant
+   *   it read (none, a fact from before it, or another device's run). None while the grant could not be read.
    */
-  report: (runs: readonly ProjectedRun[], ownsEpoch: (leaderEpoch: string) => boolean) => Promise<void>;
+  report: (
+    runs: readonly ProjectedRun[],
+    ownsEpoch: (leaderEpoch: string) => boolean,
+    options?: ReportOptions,
+  ) => Promise<readonly ProjectedRun[]>;
   coverage: () => ReporterCoverage;
   /** Stop: cancel a scheduled retry and refuse further reports. What is held stays held for the next host. */
   close: () => void;
@@ -239,10 +264,10 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
   let chain: Promise<unknown> = Promise.resolve();
 
   /** Read the grant and bind to it; answers the binding, or `'unknown'` when the grant could not be read. */
-  const bind = async (): Promise<typeof bound | 'unknown'> => {
+  const bind = async (fresh = false): Promise<typeof bound | 'unknown'> => {
     let grant: ReportingGrant | undefined;
     try {
-      grant = await options.grant();
+      grant = await options.grant(fresh ? { fresh } : undefined);
     } catch {
       return 'unknown';
     }
@@ -285,13 +310,11 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
     return bound;
   };
 
-  const queued = async (step: () => Promise<void>): Promise<void> => {
+  const queued = async <T>(step: () => Promise<T>, whenClosed: T): Promise<T> => {
     const previous = chain;
     const next = (async () => {
       await previous;
-      if (!closed) {
-        await step();
-      }
+      return closed ? whenClosed : step();
     })();
     chain = (async () => {
       try {
@@ -313,7 +336,13 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
   const drain = async (): Promise<void> => {
     cancelRetry?.();
     cancelRetry = undefined;
-    const result = await outbox.drain();
+    const drainAbort = new AbortController();
+    const timer = setTimeout(() => {
+      drainAbort.abort();
+    }, drainTimeoutMilliseconds);
+    const result = await outbox.drain(drainAbort.signal).finally(() => {
+      clearTimeout(timer);
+    });
     stop = result.stop;
     if (result.stop === 'retry' && !closed) {
       cancelRetry = schedule(() => {
@@ -326,7 +355,7 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
   /* A failed retry is not retried again here: the next report or refresh drains. */
   const retry = async (): Promise<void> => {
     try {
-      await queued(drain);
+      await queued(drain, undefined);
     } catch {
       stop = undefined;
     }
@@ -335,15 +364,16 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
   const reportNow = async (
     runs: readonly ProjectedRun[],
     ownsEpoch: (leaderEpoch: string) => boolean,
-  ): Promise<void> => {
-    const scope = await bind();
+    reportOptions: ReportOptions = {},
+  ): Promise<readonly ProjectedRun[]> => {
+    const scope = await bind(reportOptions.freshGrant === true);
     if (scope === 'unknown') {
       counts.unknownGrant += runs.length;
-      return;
+      return [];
     }
     if (scope === undefined) {
       counts.ungranted += runs.length;
-      return;
+      return runs;
     }
     const context: ProjectionContext = {
       principal: scope.principal,
@@ -375,7 +405,15 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
         remember(settledKey(unsettled[index]!));
       }
     }
+    /* Settled once held, whatever the drain that follows does: a run settled before is settled still. */
+    const settledNow = runs.filter((run) => settled.has(settledKey(run)));
+    if (reportOptions.answerBeforeSend === true) {
+      /* The next step in the chain: a later report or refresh waits for it, this answer does not. */
+      void retry();
+      return settledNow;
+    }
     await drain();
+    return settledNow;
   };
 
   return {
@@ -385,8 +423,8 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
         if (scope !== undefined && scope !== 'unknown') {
           await drain();
         }
-      }),
-    report: async (runs, ownsEpoch) => queued(async () => reportNow(runs, ownsEpoch)),
+      }, undefined),
+    report: async (runs, ownsEpoch, reportOptions) => queued(async () => reportNow(runs, ownsEpoch, reportOptions), []),
     coverage: () => ({ ...counts, stop, outbox: outbox.report() }),
     close: () => {
       closed = true;

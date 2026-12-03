@@ -12,8 +12,7 @@
  */
 
 import { createLogic } from 'xstate';
-import type { InferUIMessageChunk, UIMessageChunk } from 'ai';
-import { loadChatSdk } from '@taucad/chat-ui/services/chat-sdk-loader';
+import type { UIMessageChunk } from 'ai';
 import { reduceChunks } from '@taucad/chat-ui/services/ui-message-reducer';
 import type { ChunkReduction } from '@taucad/chat-ui/services/ui-message-reducer';
 import {
@@ -26,6 +25,7 @@ import {
   liveForeignRun,
   mergeSegmentRows,
   parseSegmentFrom,
+  turnWithdrawnCode,
   unsettledParsedRuns,
 } from '@taucad/agent-host';
 import type {
@@ -162,6 +162,8 @@ export type RunView = Readonly<{
   streamVersion?: number;
   user?: MyUIMessage;
   admittedAt: string;
+  /** When the run's last lifecycle row was recorded: a resumed attempt moves it, where `admittedAt` stays the run's. */
+  lifecycleAt?: string;
   terminal?: 'completed' | 'failed' | 'cancelled';
   /** Prior assistant segments sealed by an authentic steering input. */
   segments?: readonly TranscriptSegment[];
@@ -171,6 +173,11 @@ export type RunView = Readonly<{
   /** Provider identities resolve rewind prefixes independently from context compaction. */
   providerIds?: readonly string[];
   retired?: true;
+  /**
+   * The run's cancelled row says the person took the request back before the turn was kept (`TURN_WITHDRAWN`), read
+   * from whichever log holds the run, so every page and device leaves its request out alike ({@link isRetractedRun}).
+   */
+  withdrawn?: true;
   /** Each history message the active segment appended and its chunk range, so a rewind removes exactly what it dropped. */
   messages?: readonly ProjectedMessageRange[];
 }>;
@@ -832,8 +839,12 @@ const foldRunViews = (
           ]);
     const providerId = row.type === 'message.appended' ? row.message.id : projectedUser?.id;
     views ??= { ...previousViews };
-    const { terminal: _terminal, ...prior } = previous ?? {};
+    const { terminal: _terminal, withdrawn: _withdrawn, ...prior } = previous ?? {};
     const finalState = row.type === 'run.lifecycle' ? terminal : previous?.terminal;
+    const withdrawn =
+      row.type === 'run.lifecycle'
+        ? terminal === 'cancelled' && row.detail?.code === turnWithdrawnCode
+        : previous?.withdrawn === true;
     const rewrittenPrefix = rewriteMessage ? [...chunksOf(initialChunks)] : undefined;
     const correctedInput =
       rewriteMessage && message.role === 'tool-input'
@@ -921,6 +932,7 @@ const foldRunViews = (
     views[row.runId] = {
       ...prior,
       admittedAt,
+      ...(row.type === 'run.lifecycle' ? { lifecycleAt: row.recordedAt } : {}),
       chunks: nextChunks,
       ...(messages === undefined ? {} : { messages }),
       ...(correctedIds.size === 0 && !rewriteMessage ? {} : { streamVersion: (previous?.streamVersion ?? 0) + 1 }),
@@ -933,6 +945,7 @@ const foldRunViews = (
             providerIds: [...(steering === undefined ? (previous?.providerIds ?? []) : []), providerId],
           }),
       ...(finalState === undefined ? {} : { terminal: finalState }),
+      ...(withdrawn ? { withdrawn: true } : {}),
     };
   }
   for (const [runId, blocks] of blockMaps) {
@@ -1493,20 +1506,63 @@ export const selectRunElsewhereRecheckDelay = (projection: ChatProjection, now: 
   return changesAt === undefined ? undefined : Math.min(Math.max(0, changesAt - now), longestTimerMilliseconds);
 };
 
-/** Ordered run sources for the one SDK transcript, with the own log winning a duplicate run id. @public */
+/** Framing that can exist even when no assistant content reached the person. */
+const nonOutputChunkTypes: ReadonlySet<string> = new Set([
+  'start',
+  'start-step',
+  'finish-step',
+  'finish',
+  'abort',
+  'message-metadata',
+  'data-acp-session',
+  'data-acp-activity',
+]);
+
+/**
+ * Whether a run's own stream carried anything the person could read: text, reasoning, a tool or data beyond framing.
+ *
+ * @param view - The run's projected view.
+ * @returns `true` once any output chunk is present.
+ * @public
+ */
+export const runViewHasOutput = (view: RunView): boolean =>
+  [...chunksSince(view.chunks)].some((chunk) => !nonOutputChunkTypes.has(chunk.type)) ||
+  (view.segments?.length ?? 0) > 0;
+
+/**
+ * Whether a run is withdrawn from the transcript: the person stopped it before anything came back and before the
+ * agent kept its turn, and asked for the request back (`TURN_WITHDRAWN`, written by the host, so every page and
+ * device agrees). Any other cancellation (a steer, a closed project, a Stop of a kept turn) keeps the request where
+ * it is. A run that produced output keeps its place.
+ *
+ * @param view - The run's projected view.
+ * @returns `true` when the run's request is not shown.
+ * @public
+ */
+export const isRetractedRun = (view: RunView): boolean =>
+  view.withdrawn === true && view.user !== undefined && view.steering === undefined && !runViewHasOutput(view);
+
+/**
+ * Ordered run sources for the one SDK transcript, with the own log winning a duplicate run id. A retracted run
+ * ({@link isRetractedRun}) is left out unless `withRetracted` asks for every request the log holds.
+ *
+ * @public
+ */
 export const selectTranscriptSource = (
   projection: TranscriptProjection,
+  { withRetracted = false }: Readonly<{ withRetracted?: boolean }> = {},
 ): ReadonlyArray<RunView & { readonly runId: string }> => {
   const remote = projection.remote?.views;
-  const known = transcriptSources.get(projection.views);
+  const cache = withRetracted ? transcriptSourcesWithRetracted : transcriptSources;
+  const known = cache.get(projection.views);
   if (known !== undefined && known.remote === remote) {
     return known.runs;
   }
   const runs = Object.entries({ ...remote, ...projection.views })
-    .filter(([, view]) => view.retired !== true)
+    .filter(([, view]) => view.retired !== true && (withRetracted || !isRetractedRun(view)))
     .map(([runId, view]) => ({ runId, ...view }))
     .toSorted((left, right) => left.admittedAt.localeCompare(right.admittedAt));
-  transcriptSources.set(projection.views, { remote, runs });
+  cache.set(projection.views, { remote, runs });
   return runs;
 };
 
@@ -1514,10 +1570,13 @@ export const selectTranscriptSource = (
 export type TranscriptProjection = Pick<ChatProjection, 'views' | 'remote' | 'live'>;
 
 /** Run order, memoised on the identity of the views it was sorted from. */
-const transcriptSources = new WeakMap<
+type TranscriptSources = WeakMap<
   ChatProjection['views'],
   Readonly<{ remote: ChatProjection['views'] | undefined; runs: ReturnType<typeof selectTranscriptSource> }>
->();
+>;
+const transcriptSources: TranscriptSources = new WeakMap();
+/** The same order with retracted runs kept, for the readers that ask for every request the log holds. */
+const transcriptSourcesWithRetracted: TranscriptSources = new WeakMap();
 
 /** Each chunks value's reduction; an appended value continues the reduction of the value it extends. */
 const reductions = new WeakMap<ProjectedChunks, ChunkReduction>();
@@ -1536,6 +1595,9 @@ const reductionOf = (chunks: ProjectedChunks): ChunkReduction => {
   }
   const reduction = reduceChunks(chunksSince(chunks, base?.length ?? 0), base);
   reductions.set(chunks, reduction);
+  /* A reduced value is where a later walk stops, so its own ancestors (and their reductions) can be collected: a long
+   * live run otherwise held every displayed snapshot of its answer until the overlay cleared. */
+  extensions.delete(chunks);
   return reduction;
 };
 
@@ -1641,147 +1703,6 @@ export const selectTranscript = (
   return messages.length === previous.length && messages.every((message, index) => message === previous[index])
     ? previous
     : messages;
-};
-
-const messagesByChunks = new WeakMap<RunView['chunks'], Promise<MyUIMessage | undefined>>();
-
-const materializeRun = async (view: RunView): Promise<MyUIMessage | undefined> => {
-  let pending = messagesByChunks.get(view.chunks);
-  if (pending === undefined) {
-    pending = (async () => {
-      if (view.chunks.length === 0) {
-        return undefined;
-      }
-      /* PL1: the SDK's stream processor loads with the first transcript, not with the page. A failed load is not
-       * this run's answer, so it is not kept: the next materialization loads again. */
-      let sdk: Awaited<ReturnType<typeof loadChatSdk>>;
-      try {
-        sdk = await loadChatSdk();
-      } catch (error) {
-        messagesByChunks.delete(view.chunks);
-        throw error;
-      }
-      const { createUIMessageStream: createUiMessageStream, readUIMessageStream: readUiMessageStream } = sdk;
-      const [last] = chunksSince(view.chunks, view.chunks.length - 1);
-      let eligible = false;
-      if (last?.type === 'finish' && last.messageMetadata !== undefined && last.messageMetadata !== null) {
-        let hasStart = false;
-        let explicitStarts = true;
-        for (const chunk of chunksSince(view.chunks)) {
-          if (chunk.type === 'start') {
-            hasStart = true;
-            explicitStarts &&= typeof chunk.messageId === 'string';
-          }
-        }
-        eligible = hasStart && explicitStarts;
-      }
-      if (eligible) {
-        let message: MyUIMessage | undefined;
-        const completed = createUiMessageStream<MyUIMessage>({
-          // Eligible starts always provide their own ID; the generated fallback is never published.
-          generateId: () => '',
-          execute({ writer }) {
-            for (const chunk of chunksSince(view.chunks)) {
-              if (chunk.type !== 'error') {
-                // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- The owned projector produces MyUIMessage chunks; this writer narrows the existing reader's generic chunk input.
-                writer.write(chunk as InferUIMessageChunk<MyUIMessage>);
-              }
-            }
-          },
-          onError(error) {
-            // oxlint-disable-next-line @typescript-eslint/only-throw-error -- Preserve the SDK processor's exact rejection.
-            throw error;
-          },
-          onFinish({ responseMessage }) {
-            message = structuredClone(responseMessage);
-          },
-        });
-        const reader = completed.getReader();
-        try {
-          for (;;) {
-            // oxlint-disable-next-line no-await-in-loop -- Drain the public processor before publishing its final snapshot.
-            const { done } = await reader.read();
-            if (done) {
-              break;
-            }
-          }
-        } finally {
-          reader.releaseLock();
-        }
-        return message;
-      }
-      const stream = new ReadableStream<UIMessageChunk>({
-        start(controller) {
-          for (const chunk of chunksSince(view.chunks)) {
-            // The ledger owns run failure; only malformed SDK reconstruction should reject this transcript.
-            if (chunk.type === 'error') {
-              continue;
-            }
-            controller.enqueue(chunk);
-          }
-          controller.close();
-        },
-      });
-      let message: MyUIMessage | undefined;
-      for await (const next of readUiMessageStream<MyUIMessage>({ stream, terminateOnError: true })) {
-        message = next;
-      }
-      return message;
-    })();
-    messagesByChunks.set(view.chunks, pending);
-  }
-  const message = await pending;
-  if (message === undefined || view.terminal === undefined) {
-    return message;
-  }
-  const cause = view.terminal === 'completed' ? 'success' : view.terminal === 'cancelled' ? 'user_stop' : 'error';
-  let finalized = finalizedMessages.get(message);
-  if (finalized === undefined) {
-    finalized = new Map();
-    finalizedMessages.set(message, finalized);
-  }
-  const previous = finalized.get(view.terminal);
-  if (previous !== undefined) {
-    return previous;
-  }
-  const result = finalizeInterruptedToolParts([message], undefined, cause)[0]!;
-  finalized.set(view.terminal, result);
-  return result;
-};
-
-/** Materialize one log snapshot; the adapter versions its async result before writing to a ready SDK chat. @public */
-export const materializeTranscript = async (
-  projection: ChatProjection,
-  watchedRunId?: string,
-): Promise<MyUIMessage[]> => {
-  const runs = selectTranscriptSource(projection);
-  const transcripts = await Promise.all(
-    runs.map(async (run) => {
-      const segments = await Promise.all(
-        (run.segments ?? []).map(async (segment) => {
-          const assistant = await materializeRun({
-            ...run,
-            chunks: segment.chunks,
-            terminal: undefined,
-          });
-          return [segment.user, assistant].filter((message): message is MyUIMessage => message !== undefined);
-        }),
-      );
-      const messages = segments.flat();
-      const user = run.steering ?? run.user;
-      if (user !== undefined) {
-        messages.push(user);
-      }
-      if (run.runId !== watchedRunId) {
-        const assistant = await materializeRun(run);
-        if (assistant !== undefined && (user !== undefined || assistant.parts.length > 0)) {
-          messages.push(assistant);
-        }
-      }
-      return messages;
-    }),
-  );
-  return transcripts.flat();
 };
 
 /** @public */

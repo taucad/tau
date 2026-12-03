@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -147,7 +147,7 @@ const renderModal = (Modal: typeof TopupModal = TopupModal) =>
 
 describe('TopupModal', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     client.getUnresolvedPaymentActions.mockResolvedValue([]);
     client.getPaymentAction.mockResolvedValue(wireAction('processing'));
     entitlements.current = {
@@ -408,8 +408,13 @@ describe('TopupModal', () => {
     });
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(await screen.findByRole('heading', { name: 'Auto-reload in progress' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
       'Auto-reload is buying these credits now. You don’t need to do anything.',
+    );
+    // The state's copy is a live region, so the change is announced.
+    expect(screen.getByText('Auto-reload is buying these credits now. You don’t need to do anything.')).toHaveAttribute(
+      'role',
+      'status',
     );
     expect(screen.queryByRole('button', { name: 'Pay $27.50' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
@@ -529,7 +534,7 @@ describe('TopupModal', () => {
     expect(dialog).toHaveAccessibleDescription(
       'Credits pay for AI and cloud kernel usage. They’re added right away and never expire.',
     );
-    expect(dialog).not.toHaveTextContent(/refunded within 14 days|top up|US\$/iu);
+    expect(dialog).not.toMatchTextContent(/refunded within 14 days|top up|US\$/iu);
     const footer = dialog.querySelector('[data-slot=legal-line]');
     expect(footer).toHaveTextContent('By continuing, you agree to Tau’s Terms and Refund policy.');
     expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute(
@@ -566,6 +571,31 @@ describe('TopupModal', () => {
       expect.anything(),
       expect.objectContaining({ amountMinor: '2500', method: 'checkout' }),
     );
+  });
+
+  /* N-4: paying leaves the chat for Stripe's page, so the chat's top-up says the message waits there. */
+  it('adds the caller’s return note only when payment leaves the page', async () => {
+    entitlements.current = { isResolved: true, paymentCollectionAvailable: true };
+    const { unmount } = render(
+      <TestHost>
+        <TopupModal isOpen onOpenChange={vi.fn()} returnNote='Your message will be here when you’re back.' />
+      </TestHost>,
+    );
+    expect(await screen.findByText('Your message will be here when you’re back.')).toBeInTheDocument();
+    unmount();
+
+    entitlements.current = {
+      isResolved: true,
+      paymentCollectionAvailable: true,
+      paymentMethod: { brand: 'visa', last4: '4242' },
+    };
+    render(
+      <TestHost>
+        <TopupModal isOpen onOpenChange={vi.fn()} returnNote='Your message will be here when you’re back.' />
+      </TestHost>,
+    );
+    expect(await screen.findByText('Visa •••• 4242')).toBeInTheDocument();
+    expect(screen.queryByText('Your message will be here when you’re back.')).toBeNull();
   });
 
   it('labels the custom amount, states the allowed range and explains an amount outside it', async () => {
@@ -634,7 +664,7 @@ describe('TopupModal', () => {
     );
     const dialog = await screen.findByRole('dialog', { name: title });
     expect(dialog).toHaveAccessibleDescription(description);
-    expect(dialog).not.toHaveTextContent(/payment status:/iu);
+    expect(dialog).not.toMatchTextContent(/payment status:/iu);
     // No payment is being asked for here, so the legal line is not shown.
     expect(dialog.querySelector('[data-slot=legal-line]')).toBeNull();
     const [, closeButton] = screen.getAllByRole('button', { name: 'Close' });
@@ -693,5 +723,349 @@ describe('TopupModal', () => {
     renderModal();
     expect(await screen.findByRole('dialog', { name: 'Payment complete' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
+  });
+});
+
+describe('TopupModal offline', () => {
+  const offlineCopy = 'You’re offline. This setting needs a connection. Go online to change it.';
+  const renderWith = (copy: string | undefined) => (
+    <TestHost>
+      <TopupModal isOpen onOpenChange={vi.fn()} offlineCopy={copy} />
+    </TestHost>
+  );
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    client.getUnresolvedPaymentActions.mockResolvedValue([]);
+    client.getPaymentAction.mockResolvedValue(wireAction('processing'));
+    entitlements.current = {
+      isResolved: true,
+      paymentCollectionAvailable: true,
+      paymentMethod: { brand: 'visa', last4: '4242' },
+    };
+    session.current = { apiBaseUrl: 'https://api.tau.new', environment: 'development', userId: 'user-a' };
+  });
+
+  it('disables every way to pay once the page goes offline, says why, and keeps Close', async () => {
+    const view = render(renderWith(undefined));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+
+    view.rerender(renderWith(offlineCopy));
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Use a different card' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Continue' })).toHaveAccessibleDescription(offlineCopy);
+    expect(screen.getByText(offlineCopy)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled();
+    // Choosing an amount sends nothing, so it stays usable.
+    expect(screen.getByRole('button', { name: '$50' })).toBeEnabled();
+  });
+
+  it('disables Pay, Back and Change on a reviewed purchase offline, keeping the quote on screen', async () => {
+    client.getUnresolvedPaymentActions.mockResolvedValue([wireAction('prepared')]);
+    const view = render(renderWith(undefined));
+    expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+
+    view.rerender(renderWith(offlineCopy));
+    expect(screen.getByRole('button', { name: 'Pay $27.50' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Change' })).toBeDisabled();
+    expect(screen.getByText('Total')).toBeInTheDocument();
+    expect(screen.getByText(offlineCopy)).toBeInTheDocument();
+  });
+
+  it('disables Cancel purchase and Continue to payment on an open payment page offline', async () => {
+    client.getUnresolvedPaymentActions.mockResolvedValue([
+      { ...wireAction('redirect_required'), redirectUrl: 'https://checkout.example/resume' },
+    ]);
+    const view = render(renderWith(undefined));
+    expect(await screen.findByRole('button', { name: 'Cancel purchase' })).toBeEnabled();
+
+    view.rerender(renderWith(offlineCopy));
+    expect(screen.getByRole('button', { name: 'Cancel purchase' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Continue to payment/u })).toBeDisabled();
+  });
+
+  it('does not read for an unfinished purchase while offline, and reads once when the page is online again', async () => {
+    const view = render(renderWith(offlineCopy));
+    expect(screen.getByText(offlineCopy)).toBeInTheDocument();
+    expect(client.getUnresolvedPaymentActions).not.toHaveBeenCalled();
+
+    view.rerender(renderWith(undefined));
+    await waitFor(() => {
+      expect(client.getUnresolvedPaymentActions).toHaveBeenCalledOnce();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    expect(screen.queryByText(offlineCopy)).toBeNull();
+  });
+
+  it('keeps a purchase result it already read across going offline and online, without reading again', async () => {
+    client.getUnresolvedPaymentActions.mockResolvedValue([wireAction('prepared')]);
+    const view = render(renderWith(undefined));
+    expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+
+    view.rerender(renderWith(offlineCopy));
+    view.rerender(renderWith(undefined));
+    expect(screen.getByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledOnce();
+  });
+
+  it('says why it is offline in a status region that is there before going offline, so it is announced', async () => {
+    const view = render(renderWith(undefined));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    const region = screen.getByRole('status', { name: '' });
+    expect(region).toBeEmptyDOMElement();
+
+    view.rerender(renderWith(offlineCopy));
+    expect(screen.getByRole('status', { name: '' })).toBe(region);
+    expect(region).toHaveTextContent(offlineCopy);
+  });
+
+  // Ruling (round 7): an open read already sent is not cancelled offline; its answer is applied and the owner is then
+  // known, so reconnecting does not read again.
+  it('releases the dialog when it goes offline while the open read is pending, then applies its answer', async () => {
+    let answer: (items: unknown[]) => void = () => undefined;
+    client.getUnresolvedPaymentActions.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const view = render(renderWith(undefined));
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledOnce();
+
+    view.rerender(renderWith(offlineCopy));
+    // Busy is released: the amounts are usable again, and paying waits for the network.
+    expect(screen.getByRole('button', { name: '$50' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Continue' })).not.toHaveAttribute('aria-busy', 'true');
+    await act(async () => {
+      answer([wireAction('prepared')]);
+    });
+    // Known state stays visible offline: the unfinished purchase shows, and paying it waits for the network.
+    expect(screen.getByRole('button', { name: 'Pay $27.50' })).toBeDisabled();
+
+    view.rerender(renderWith(undefined));
+    expect(screen.getByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledOnce();
+  });
+
+  it('reads again once a failed open read is followed by a change in connectivity, with no answer yet', async () => {
+    client.getUnresolvedPaymentActions.mockRejectedValueOnce(new Error('server error'));
+    const view = render(renderWith(undefined));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    // The page reads online at render with no answer: the next connectivity change, or a reopen, reads again.
+    view.rerender(renderWith(offlineCopy));
+    view.rerender(renderWith(undefined));
+    await waitFor(() => {
+      expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('reads again on reconnect when the open read failed because the page went offline before the event', async () => {
+    const { toast } = await import('@taucad/ui/components/sonner');
+    let fail: (error: Error) => void = () => undefined;
+    client.getUnresolvedPaymentActions.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    const view = render(renderWith(undefined));
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    try {
+      await act(async () => {
+        fail(new TypeError('Failed to fetch'));
+      });
+      // Offline the read failed for the network: no "try again" toast, and the reconnect read retries.
+      expect(toast.warning).not.toHaveBeenCalled();
+      view.rerender(renderWith(offlineCopy));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    view.rerender(renderWith(undefined));
+    await waitFor(() => {
+      expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('does not follow a payment page that answers after the page went offline, and keeps it on screen', async () => {
+    entitlements.current = { isResolved: true, paymentCollectionAvailable: true };
+    let answer: (action: unknown) => void = () => undefined;
+    client.prepareTopup.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const view = render(renderWith(undefined));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Continue to payment/u })).toBeEnabled();
+    });
+    await userEvent.click(screen.getByRole('button', { name: /Continue to payment/u }));
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    try {
+      view.rerender(renderWith(offlineCopy));
+      await act(async () => {
+        answer({ ...wireAction('redirect_required'), redirectUrl: 'https://checkout.example/pay' });
+      });
+      // Offline the payment page could not load: the shared redirect declines (its own row in the client's tests), and
+      // the state stays visible with the reason.
+      expect(screen.getByRole('dialog', { name: 'Finish your payment' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Continue to payment/u })).toBeDisabled();
+      // The reason sits in the dialog's persistent status region.
+      expect(screen.getByText(offlineCopy).parentElement).toHaveAttribute('role', 'status');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps a payment busy when a read left behind by a close answers late', async () => {
+    const onOpenChange = vi.fn();
+    const modal = (isOpen: boolean) => (
+      <TestHost>
+        <TopupModal isOpen={isOpen} onOpenChange={onOpenChange} />
+      </TestHost>
+    );
+    let answerFirst: (items: unknown[]) => void = () => undefined;
+    client.getUnresolvedPaymentActions
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerFirst = resolve;
+        }),
+      )
+      .mockResolvedValueOnce([]);
+    client.prepareTopup.mockReturnValueOnce(neverSettles());
+    const view = render(modal(true));
+    view.rerender(modal(false));
+    view.rerender(modal(true));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    // The first open's read answers while the payment is in flight: it no longer owns the dialog's busy state.
+    await act(async () => {
+      answerFirst([]);
+    });
+    const pay = screen.getByRole('button', { name: 'Continue' });
+    expect(pay).toBeDisabled();
+    expect(pay).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('drops an open read when the owner changes while offline, and reads for the owner again on reconnect', async () => {
+    let answerA: (items: unknown[]) => void = () => undefined;
+    client.getUnresolvedPaymentActions
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerA = resolve;
+        }),
+      )
+      .mockResolvedValueOnce([]);
+    const view = render(renderWith(undefined));
+    view.rerender(renderWith(offlineCopy));
+    session.current = { ...session.current, userId: 'user-b' };
+    view.rerender(renderWith(offlineCopy));
+    session.current = { ...session.current, userId: 'user-a' };
+    view.rerender(renderWith(offlineCopy));
+    await act(async () => {
+      answerA([wireAction('prepared')]);
+    });
+
+    view.rerender(renderWith(undefined));
+    // The read sent before the owner changed was dropped, so owner A's new session reads again.
+    await waitFor(() => {
+      expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('does not let a retried open read wipe a payment step that is still on its way', async () => {
+    client.getUnresolvedPaymentActions.mockRejectedValueOnce(new Error('server error'));
+    let answerPrepare: (action: unknown) => void = () => undefined;
+    client.prepareTopup.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerPrepare = resolve;
+      }),
+    );
+    const view = render(renderWith(undefined));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    view.rerender(renderWith(offlineCopy));
+    view.rerender(renderWith(undefined));
+    await act(async () => {
+      answerPrepare(wireAction('prepared'));
+    });
+    // The step's answer is the purchase now known: no read is sent over it, and it stays on screen.
+    expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledOnce();
+  });
+
+  it('reads again when the owner returns to A while offline after A’s read had answered', async () => {
+    client.getUnresolvedPaymentActions.mockResolvedValueOnce([]).mockResolvedValueOnce([wireAction('prepared')]);
+    const view = render(renderWith(undefined));
+    await waitFor(() => {
+      expect(client.getUnresolvedPaymentActions).toHaveBeenCalledOnce();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    view.rerender(renderWith(offlineCopy));
+    session.current = { ...session.current, userId: 'user-b' };
+    view.rerender(renderWith(offlineCopy));
+    session.current = { ...session.current, userId: 'user-a' };
+    view.rerender(renderWith(offlineCopy));
+    view.rerender(renderWith(undefined));
+    // Owner A's return is a new session: its unfinished purchase is read again, not hidden.
+    await waitFor(() => {
+      expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads again when owner A returns online after a session with no user', async () => {
+    client.getUnresolvedPaymentActions.mockResolvedValueOnce([]).mockResolvedValueOnce([wireAction('prepared')]);
+    const view = render(renderWith(undefined));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    session.current = { ...session.current, userId: undefined };
+    view.rerender(renderWith(undefined));
+    session.current = { ...session.current, userId: 'user-a' };
+    view.rerender(renderWith(undefined));
+    await waitFor(() => {
+      expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads again when owner A returns online after a session with no user while A’s read is still waiting', async () => {
+    let answerFirst: (items: unknown[]) => void = () => undefined;
+    client.getUnresolvedPaymentActions
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerFirst = resolve;
+        }),
+      )
+      .mockResolvedValueOnce([wireAction('prepared')]);
+    const view = render(renderWith(undefined));
+    session.current = { ...session.current, userId: undefined };
+    view.rerender(renderWith(undefined));
+    session.current = { ...session.current, userId: 'user-a' };
+    view.rerender(renderWith(undefined));
+    await act(async () => {
+      answerFirst([]);
+    });
+    // Owner A's return is a new session: its read is sent again, and the earlier read's late answer is dropped.
+    expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
   });
 });

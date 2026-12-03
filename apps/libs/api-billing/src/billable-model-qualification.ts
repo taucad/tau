@@ -2,6 +2,7 @@ import type { InputCountCapability } from '#billable-model-input-count.js';
 import { HttpStatus } from '@nestjs/common';
 import {
   billableModelInputBound,
+  billableModelInputPrefix,
   billableModelOutputMaximum,
   billableModelRequestContainsImage,
   LlmGatewayError,
@@ -16,6 +17,8 @@ import type {
   BillableModelProviderAdapter,
   BillableModelQualificationResolver,
   BillableProviderWire,
+  InputHoldBasis,
+  PreviousSettledInput,
   QualifiedBillableInvocation,
 } from '#billable-model-invocation.types.js';
 import type { MeterQuantity } from '#credit-ledger.types.js';
@@ -252,32 +255,6 @@ const routes = [
     128_000,
     rates('.2', '.02', '.25', '.75', '30m'),
   ),
-  route(
-    'openai-gpt-5.6-sol',
-    'GPT-5.6 Sol',
-    'openai-responses',
-    1_050_000,
-    128_000,
-    rates('8', '.8', '10', '30', '30m'),
-    { validThrough: '2026-11-21T23:59:59.999Z' },
-  ),
-  route(
-    'openai-gpt-5.6-terra',
-    'GPT-5.6 Terra',
-    'openai-responses',
-    1_050_000,
-    128_000,
-    rates('4', '.4', '5', '18', '30m'),
-  ),
-  route(
-    'openai-gpt-5.6-luna',
-    'GPT-5.6 Luna',
-    'openai-responses',
-    1_050_000,
-    128_000,
-    rates('.4', '.04', '.5', '1.8', '30m'),
-  ),
-  route('openai-gpt-5.5', 'GPT-5.5', 'openai-responses', 1_050_000, 128_000, rates('10', '1', undefined, '45')),
   // https://cloud.google.com/blog/products/ai-machine-learning/gemini-4-argon-available-on-google-cloud
   route(
     'google-gemini-4-argon',
@@ -285,8 +262,10 @@ const routes = [
     'openai-completions',
     1_048_576,
     65_536,
-    rates('2', '.1', undefined, '10'),
-    { pricingRevision: '2026-10-14', validThrough: '2026-11-30T23:59:59.999Z' },
+    // Google's standard price, as the catalog row shows, not the introductory rate that ran
+    // through 2026-11-30 (operator decision 2026-11-26).
+    rates('4', '.2', undefined, '20'),
+    { pricingRevision: '2026-10-14' },
   ),
   // https://cloud.google.com/vertex-ai/generative-ai/pricing
   route(
@@ -295,8 +274,10 @@ const routes = [
     'openai-completions',
     1_048_576,
     65_536,
-    rates('2', '.1', undefined, '10'),
-    { pricingRevision: '2026-11-13', validThrough: '2026-11-30T23:59:59.999Z' },
+    // Google's standard price, as the catalog row shows, not the introductory rate that ran
+    // through 2026-11-30 (operator decision 2026-11-26).
+    rates('4', '.2', undefined, '20'),
+    { pricingRevision: '2026-11-13' },
   ),
   // https://cloud.google.com/vertex-ai/generative-ai/pricing (cache writes billed from 2027-01-12; not metered yet)
   // https://aistudio.google.com/docs/pricing (Vertex global matches; implicit caching only)
@@ -401,10 +382,6 @@ const tieredValuations = new Map<string, { minimum: bigint; baseRates: readonly 
   ['openai-gpt-6-astra', { minimum: 272_001n, baseRates: rates('10', '1', '12.5', '50', '30m') }],
   ['openai-gpt-6-sol', { minimum: 272_001n, baseRates: rates('2', '.2', '2.5', '10', '30m') }],
   ['openai-gpt-6-luna', { minimum: 272_001n, baseRates: rates('.1', '.01', '.125', '.5', '30m') }],
-  ['openai-gpt-5.6-sol', { minimum: 272_001n, baseRates: rates('4', '.4', '5', '20', '30m') }],
-  ['openai-gpt-5.6-terra', { minimum: 272_001n, baseRates: rates('2', '.2', '2.5', '12', '30m') }],
-  ['openai-gpt-5.6-luna', { minimum: 272_001n, baseRates: rates('.2', '.02', '.25', '1.2', '30m') }],
-  ['openai-gpt-5.5', { minimum: 272_001n, baseRates: rates('5', '.5', undefined, '30') }],
   ['anthropic-claude-haiku-5.5', { minimum: 100_001n, baseRates: anthropicRates('.1', '.01', '.125', '.5') }],
   ['xai-grok-4.7', { minimum: 200_000n, baseRates: rates('2', '.5', undefined, '6') }],
   ['xai-grok-4.6', { minimum: 200_000n, baseRates: rates('2', '.5', undefined, '6') }],
@@ -596,7 +573,10 @@ const admitPriceHeaders = (
 export class CodeOwnedBillableModelQualificationResolver implements BillableModelQualificationResolver {
   public constructor(private readonly dependencies: BillableModelQualificationDependencies) {}
 
-  public resolve(intent: Omit<BillableInvocationIntent, 'authUserId' | 'signal'>): QualifiedBillableInvocation {
+  public resolve(
+    intent: Omit<BillableInvocationIntent, 'authUserId' | 'signal'>,
+    previous?: PreviousSettledInput,
+  ): QualifiedBillableInvocation {
     const transportHeaders = admitPriceHeaders(intent);
     const parsed = safeParseBillableModelRequest(intent.body, intent.providerWire);
     if (!parsed.success) {
@@ -639,22 +619,25 @@ export class CodeOwnedBillableModelQualificationResolver implements BillableMode
       throw invalidRequest('Output maximum exceeds the provider context');
     }
     /* The request's own bound, falling closed onto the provider context whenever an
-     * element carries no documented token bound. */
+     * element carries no documented token bound. WP-15 step 6 (O-6): a conversation whose prefix is the previous
+     * settled step's whole request is bounded from the input tokens that step settled with instead. */
     const requestBound = billableModelInputBound(parsed.data);
-    const maximumInput = requestBound === undefined || requestBound > contextBound ? contextBound : requestBound;
-    /* The threshold is priced against the bound, not the body, so the whole-context
-     * fallback still pins the premium tariff. */
-    const pinned = pinTariff(selected, selected.rates, maximumInput);
-    const quantities = pinned.rates.map(
-      (rateEntry): MeterQuantity => ({
-        dimension: rateEntry.dimension,
-        tier: rateEntry.tier,
-        quantity: rateEntry.dimension === 'output' ? maximumOutput : maximumInput,
-      }),
+    const own = billableModelInputPrefix(
+      parsed.data,
+      previous !== undefined && previous.modelId === selected.modelId && previous.providerId === selected.providerId
+        ? previous
+        : undefined,
     );
-    const jointInputMaximum: JointInputMaximum | undefined = jointInputProviders.has(selected.providerId)
-      ? { version: 'joint-input-v1', quantity: maximumInput.toString() }
-      : undefined;
+    let maximumInput = contextBound;
+    let holdBasis: InputHoldBasis = 'context';
+    if (requestBound !== undefined && requestBound < maximumInput) {
+      maximumInput = requestBound;
+      holdBasis = 'bytes';
+    }
+    if (own?.bound !== undefined && own.bound < maximumInput) {
+      maximumInput = own.bound;
+      holdBasis = 'prefix';
+    }
     const adapter = this.dependencies.adapters.get(selected.routeId);
     if (!adapter) {
       // Deployment fault, not a client one: the caller may retry once the provider is configured.
@@ -668,57 +651,82 @@ export class CodeOwnedBillableModelQualificationResolver implements BillableMode
     if (selectedCount && selected.providerId !== 'openai') {
       throw invalidRequest('Exact input counting is not qualified for this route');
     }
-    const contractId = contractRouteId(selected.routeId, pinned.longContext);
-    const meterContractId = `model-meter-v1:${contractId}`;
-    return {
-      ...(selectedCount
-        ? {
-            inputCount: {
-              capability: this.dependencies.inputCounters?.get(selected.routeId),
-            },
-          }
-        : {}),
-      routeId: selected.routeId,
-      surface: intent.surface,
-      providerWire: selected.wire,
-      modelId: selected.modelId,
-      modelDisplayName: selected.modelDisplayName,
-      providerId: selected.providerId,
-      sku: `model:${contractId}`,
-      meterContractId,
-      maximumQuantities: quantities,
-      // Streamed SSE costs 110-200 bytes per output token; 256 keeps a legitimate full-length answer
-      // under the authorized_exhausted ceiling (W9) while the provider's own max-output cap bounds tokens.
-      maximumResponseBytes: Number(maximumOutput) * 256 + 1_048_576,
-      replica: {
-        schemaVersion: 1,
-        meterContractIds: [...qualifiedMeterContracts.keys()],
-      },
-      invocation: {
-        contractVersion:
-          selected.validThrough === undefined ? 'model-route-v1' : `model-route-v1:through:${selected.validThrough}`,
-        supplierRatesValidUntil: selected.validThrough ?? null,
-
-        supplierRates: pinned.rates.map((rateEntry) => ({
+    const { rates } = selected;
+    const qualify = (inputMaximum: bigint): QualifiedBillableInvocation => {
+      /* The threshold is priced against the final input maximum: the prefix bound, a count, or the whole-context
+       * fallback, which still pins the premium tariff. */
+      const pinned = pinTariff(selected, rates, inputMaximum);
+      const quantities = pinned.rates.map(
+        (rateEntry): MeterQuantity => ({
           dimension: rateEntry.dimension,
           tier: rateEntry.tier,
-          numeratorPicoUsd: rateEntry.numeratorPicoUsd.toString(),
-          denominatorUnits: million.toString(),
-        })),
-        supplierValuation: pinned.valuation,
-        ...(jointInputMaximum === undefined ? {} : { jointInputMaximum }),
-        executionTimeout: this.dependencies.executionTimeout,
-      },
-      normalizedRequest: {
-        // The catalog route id is translated back to the supplier's own model id here; nothing downstream re-translates.
-        body: {
-          ...parsed.data,
-          model: selected.providerId === 'vertexai' ? `google/${selected.modelId}` : selected.modelId,
+          quantity: rateEntry.dimension === 'output' ? maximumOutput : inputMaximum,
+        }),
+      );
+      const jointInputMaximum: JointInputMaximum | undefined = jointInputProviders.has(selected.providerId)
+        ? { version: 'joint-input-v1', quantity: inputMaximum.toString() }
+        : undefined;
+      const contractId = contractRouteId(selected.routeId, pinned.longContext);
+      const meterContractId = `model-meter-v1:${contractId}`;
+      return {
+        ...(selectedCount
+          ? {
+              inputCount: {
+                capability: this.dependencies.inputCounters?.get(selected.routeId),
+              },
+            }
+          : {}),
+        routeId: selected.routeId,
+        surface: intent.surface,
+        providerWire: selected.wire,
+        modelId: selected.modelId,
+        modelDisplayName: selected.modelDisplayName,
+        providerId: selected.providerId,
+        sku: `model:${contractId}`,
+        meterContractId,
+        maximumQuantities: quantities,
+        // Streamed SSE costs 110-200 bytes per output token; 256 keeps a legitimate full-length answer
+        // under the authorized_exhausted ceiling (W9) while the provider's own max-output cap bounds tokens.
+        maximumResponseBytes: Number(maximumOutput) * 256 + 1_048_576,
+        replica: {
+          schemaVersion: 1,
+          meterContractIds: [...qualifiedMeterContracts.keys()],
         },
-        headers: transportHeaders,
-      },
-      adapter,
+        invocation: {
+          contractVersion:
+            selected.validThrough === undefined ? 'model-route-v1' : `model-route-v1:through:${selected.validThrough}`,
+          supplierRatesValidUntil: selected.validThrough ?? null,
+
+          supplierRates: pinned.rates.map((rateEntry) => ({
+            dimension: rateEntry.dimension,
+            tier: rateEntry.tier,
+            numeratorPicoUsd: rateEntry.numeratorPicoUsd.toString(),
+            denominatorUnits: million.toString(),
+          })),
+          supplierValuation: pinned.valuation,
+          ...(jointInputMaximum === undefined ? {} : { jointInputMaximum }),
+          ...(own === undefined ? {} : { inputPrefix: own.prefix }),
+          holdBasis,
+          executionTimeout: this.dependencies.executionTimeout,
+        },
+        normalizedRequest: {
+          // The catalog route id is translated back to the supplier's own model id here; nothing downstream re-translates.
+          body: {
+            ...parsed.data,
+            model: selected.providerId === 'vertexai' ? `google/${selected.modelId}` : selected.modelId,
+          },
+          headers: transportHeaders,
+        },
+        adapter,
+        withInputMaximum: (smaller) => {
+          if (smaller > inputMaximum) {
+            throw new RangeError('A qualification is held again only at a smaller input maximum');
+          }
+          return qualify(smaller);
+        },
+      };
     };
+    return qualify(maximumInput);
   }
 }
 
@@ -733,5 +741,12 @@ export const withBillableEvidenceCollector = (
       wire,
       new Set(qualification.invocation.supplierRates.map((rateEntry) => rateEntry.dimension)),
       qualification.providerId,
+      {
+        rates: qualification.invocation.supplierRates,
+        countedInputTokens:
+          qualification.invocation.inputCount === undefined
+            ? undefined
+            : BigInt(qualification.invocation.inputCount.inputTokens),
+      },
     ),
 });

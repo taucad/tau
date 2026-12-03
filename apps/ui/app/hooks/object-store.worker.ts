@@ -1,6 +1,6 @@
+import type { WorkingCopyId, ProjectManifest } from '@taucad/types';
 import { expose } from 'comlink';
 import type { PartialDeep } from 'type-fest';
-import type { ProjectManifest } from '@taucad/types';
 import { idPrefix } from '@taucad/types/constants';
 import type { Chat } from '@taucad/chat';
 import { generatePrefixedId } from '@taucad/utils/id';
@@ -283,15 +283,17 @@ const objectStoreWorker = {
   async beginPermanentDeleteProject(
     projectId: string,
     storageConfig: PendingProjectStorage,
-    options?: Readonly<{ copy?: boolean }>,
+    options: Readonly<{ routeId: WorkingCopyId; copy?: boolean }>,
   ): Promise<string> {
     const operationId = generatePrefixedId(idPrefix.request);
     await storage.beginPermanentDeleteProject({
       operationId,
       kind: 'permanent-delete',
       projectId,
+      /* The route the delete addresses, beside the project its directory must hold (project identity W2). */
+      routeId: options.routeId,
       storage: storageConfig,
-      ...(options?.copy === true ? { copy: true } : {}),
+      ...(options.copy === true ? { copy: true } : {}),
     });
     return operationId;
   },

@@ -5,13 +5,21 @@
       "expect": "pass",
       "ref": "GI-A5 one-key graph for the credit operation oracle"
     },
+    "GatewayInvocation.charged-cut-NoChargedCut.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoChargedCut"
+      },
+      "kind": "witness",
+      "ref": "D-3: a client cut that relayed output settles charged for what it used (ruled 2026-11-27)"
+    },
     "GatewayInvocation.cut-absorbs-NoLiveAbsorb.cfg": {
       "tier": "pr",
       "expect": {
         "violated": "NoLiveAbsorb"
       },
       "kind": "witness",
-      "ref": "CutSettles: a client cut absorbs a live step at once under the admitting generation (taucad/tau#851)"
+      "ref": "CutSettles: a client cut absorbs a live step at once under the admitting generation (taucad/tau#851; SupplierCutSettles FALSE isolates the cut)"
     },
     "GatewayInvocation.failure-message-ChargeAfterRecordedLoss-3.cfg": {
       "tier": "nightly",
@@ -94,13 +102,30 @@
       "ref": "A client cut stayed pending until recovery, so the chat's next step waited on it (agent-host StopSettlement)",
       "fixedBy": "taucad/tau#851"
     },
+    "GatewayInvocation.pending-supplier-cut-SupplierCutSettled.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "SupplierCutSettled"
+      },
+      "kind": "defect",
+      "ref": "A step the supplier cut stayed pending until due_at plus the grace, so the host's retry, a Resume and the chat's next step waited on it (launch audit D-2)",
+      "fixedBy": "taucad/tau#2815"
+    },
     "GatewayInvocation.service-stop-NoLiveAbsorb.cfg": {
       "tier": "pr",
       "expect": {
         "violated": "NoLiveAbsorb"
       },
       "kind": "witness",
-      "ref": "API graceful-shutdown R10: a stopping API absorbs a live step at once under the admitting generation (CutSettles FALSE isolates the stop)"
+      "ref": "API graceful-shutdown R10: a stopping API absorbs a live step at once under the admitting generation (CutSettles and SupplierCutSettles FALSE isolate the stop)"
+    },
+    "GatewayInvocation.supplier-cut-absorbs-NoLiveAbsorb.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoLiveAbsorb"
+      },
+      "kind": "witness",
+      "ref": "SupplierCutSettles: finish() absorbs a step the supplier cut at once under the admitting generation (launch audit D-2; CutSettles FALSE isolates it)"
     },
     "GatewayInvocation.target-2workers-refunds.cfg": {
       "tier": "nightly",
@@ -115,6 +140,7 @@
     "GatewayInvocation.target-EventualResolution.cfg": {
       "tier": "nightly",
       "expect": "pass",
+      "heapGigabytes": 4,
       "ref": "EventualResolution under Spec"
     },
     "GatewayInvocation.target-safety-3.cfg": {
@@ -135,7 +161,8 @@
     "GatewayInvocation.target-three-attempts.cfg": {
       "tier": "nightly",
       "expect": "pass",
-      "ref": "EQ1 with three attempts: re-prepare, end the run, Resume proceeds; ChargeAfterRecordedLoss, LostReplyBound and IndInv hold (927,265 states)"
+      "heapGigabytes": 4,
+      "ref": "EQ1 with three attempts: re-prepare, end the run, Resume proceeds; ChargeAfterRecordedLoss, LostReplyBound and IndInv hold (10.7M distinct states; StopCharges FALSE, as the charged-cut branch doubles it past the watchdog, and target-safety checks it with these invariants)"
     },
     "GatewayInvocation.today-NoUncodedDeadEnd-3.cfg": {
       "tier": "nightly",

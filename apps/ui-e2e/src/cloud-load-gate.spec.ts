@@ -451,7 +451,9 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
      (`info/lfs/objects/batch` or the object itself). That need joins the git-proxy stand-in item carried to A10's
      handback. The stage's own half is pinned by `chat-viewer.test.tsx` (the download pill with its percent, the
      failure overlay) and the frame row F8. This row records the gap and fails once a stand-in answers anything else,
-     so the lane that adds one turns it into the forced row. */
+     so the lane that adds one turns it into the forced row. The repository stand-in now exists
+     (`#support/cloud-repository-stand-in.ts`, WP10: smart HTTP for `cloudStandInProject`, catalogue 404) but serves no
+     large object and holds nothing, so this row still records the gap. */
   test('K-e report-only: the first open of a Tau Cloud project with its download held cannot be forced in this tier', async ({
     annotate,
   }) => {

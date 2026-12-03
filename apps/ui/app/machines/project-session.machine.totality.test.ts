@@ -80,7 +80,6 @@ const samples: Samples = {
     { type: 'runtimeChanged', runtimeRef: createActor(createCallbackLogic(() => undefined)) },
     { type: 'runtimeChanged', runtimeRef: undefined },
   ],
-  chatReady: [{ type: 'chatReady' }],
   chatFocused: [{ type: 'chatFocused', requestedChatId: 'chat-1', chatId: 'chat-1' }],
   projectedRunsChanged: [
     { type: 'projectedRunsChanged', runs: ['chat_1'], stoppableRuns: ['chat_1'] },

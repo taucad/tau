@@ -8,7 +8,12 @@ import { installWebGpuDepthSampling } from '#graphics/three/webgpu-depth-samplin
 import { installWebGlClearState } from '#graphics/three/webgl-clear-state.js';
 import { installWebGpuStencilState } from '#graphics/three/webgpu-stencil-state.js';
 import { WebGpuInitializationError } from '#graphics/three/webgpu-initialization-error.js';
-import { GraphicsContextUnavailableError, reportWebGpuCanvasLoss } from '#graphics/graphics-backend.js';
+import { renderOnDemand } from '#graphics/three/render-on-demand.js';
+import {
+  GraphicsContextUnavailableError,
+  reportWebGpuCanvasLoss,
+  webGpuFallbackReason,
+} from '#graphics/graphics-backend.js';
 
 /**
  * WebGL renderer instantiated by Tau helpers.
@@ -289,6 +294,18 @@ async function requireCanvasPresentation(
 }
 
 /**
+ * The longest a WebGL start waits for the browser's GPU channel to come back after this page's WebGPU device was
+ * destroyed by a canvas loss. Chromium tears the channel down with the device and rebuilds it within tens of
+ * milliseconds (about 20 on SwiftShader); until then `getContext('webgl2')` answers `null` ("BindToCurrentSequence
+ * failed"), the same answer a browser with no WebGL 2 gives for good. Milliseconds.
+ * @public
+ */
+export const webGlContextRecoveryTimeout = 2000;
+
+/** How often a WebGL start asks again for its context while the GPU channel comes back. Milliseconds. */
+const webGlContextRecoveryInterval = 25;
+
+/**
  * Instantiate a Tau-normalised Three.js renderer for the given GPU backend and UI surface.
  *
  * @param useCase - Viewport, offscreen or showcase preset (see {@link RendererUseCase}).
@@ -318,7 +335,10 @@ export async function createRenderer(
   surface: HTMLCanvasElement | OffscreenCanvas | RendererTarget,
 ): Promise<RendererInstance>;
 /**
- * Implementation of the {@link createRenderer} overloads.
+ * Implementation of the {@link createRenderer} overloads. A WebGL start that gets no context right after a WebGPU canvas
+ * loss on this page is the GPU channel restarting, not a browser without WebGL 2: it asks again, on the same canvas (a
+ * canvas that answered `null` has no context), until the channel answers or {@link webGlContextRecoveryTimeout} runs
+ * out. Without a canvas loss, no context means no WebGL 2, and the start rejects at once.
  *
  * @param useCase - Viewport, offscreen or showcase preset.
  * @param backend - `'webgl'` or `'webgpu'`.
@@ -327,6 +347,35 @@ export async function createRenderer(
  * @public
  */
 export async function createRenderer(
+  useCase: RendererUseCase,
+  backend: ResolvedGraphicsBackend,
+  surface: HTMLCanvasElement | OffscreenCanvas | RendererTarget,
+): Promise<RendererInstance> {
+  for (let waited = 0; ; waited += webGlContextRecoveryInterval) {
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- each start waits for the GPU channel the one before it found down.
+      return await createRendererOnce(useCase, backend, surface);
+    } catch (error) {
+      const isChannelRestarting =
+        error instanceof GraphicsContextUnavailableError && webGpuFallbackReason() === 'canvas-loss';
+      if (!isChannelRestarting || waited >= webGlContextRecoveryTimeout) {
+        throw error;
+      }
+    }
+    // oxlint-disable-next-line no-await-in-loop -- see above.
+    await delay(webGlContextRecoveryInterval);
+  }
+}
+
+/**
+ * One start of {@link createRenderer}.
+ *
+ * @param useCase - Viewport, offscreen or showcase preset.
+ * @param backend - `'webgl'` or `'webgpu'`.
+ * @param surface - Backing canvas, or the canvas with its per-surface choices.
+ * @returns The initialised renderer.
+ */
+async function createRendererOnce(
   useCase: RendererUseCase,
   backend: ResolvedGraphicsBackend,
   surface: HTMLCanvasElement | OffscreenCanvas | RendererTarget,
@@ -426,6 +475,8 @@ export async function createRenderer(
       }
     }
 
+    // Viewport and offscreen surfaces render on demand; Three's own loop would request a frame every vsync.
+    renderOnDemand(renderer);
     return renderer;
   }
 

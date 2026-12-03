@@ -40,3 +40,22 @@ export const msgpackCodec: Codec = {
   encode: (value) => encode(value),
   decode: (bytes) => cloneDecodedBytes(decode(bytes)),
 };
+
+/**
+ * MessagePack codec for a protocol that tells an absent key from `null`.
+ *
+ * {@link msgpackCodec} writes an `undefined` property as nil, which arrives as `null`. That is right for the
+ * channel envelope and wrong for a protocol whose schemas give the two different meanings: the node filesystem
+ * protocol answers a void result as `undefined`, validates optional fields as absent or present, and uses
+ * `null` for "this path must not exist". This codec drops `undefined` properties on the way out, so an
+ * `undefined` leaves as an absent key and arrives as `undefined`, and a `null` stays `null`. Both ends of a
+ * wire must use the same codec. Decoding is the same as {@link msgpackCodec}: owned bytes.
+ *
+ * Never carry the `@taucad/rpc` channel envelope with it: a void response would lose its `d` key.
+ *
+ * @public
+ */
+export const msgpackAbsentUndefinedCodec: Codec = {
+  encode: (value) => encode(value, { ignoreUndefined: true }),
+  decode: (bytes) => cloneDecodedBytes(decode(bytes)),
+};

@@ -2,7 +2,10 @@
 # scheduled run on `main` of every workflow with a `schedule` trigger (and any red one of the last 24 h behind it),
 # and when one was red, cancelled or did not run, send the operator one Grafana IRM alert (a normal phone push,
 # not a page). No GitHub issue is opened. New nightlies are watched without editing this file. It also alerts when a
-# `desktop-staging@*` candidate of the last 36 hours lacks a green "Shell gate" (WD-1a). The webhook lives on the
+# `desktop-staging@*` candidate of the last 36 hours lacks a green "Shell gate" (WD-1a), and for every flake
+# quarantine entry on `main` at or past its `expires` day (FQ-9: day 14, or 28 after the one renewal), and for the
+# rest of D9's alerts (FQ-11): a red `flake-ledger.yml` run of the last 24 h, a full quarantine debt (20 in the
+# workspace or 8 in a project) and a never-quarantine test's flake event of the last 24 h. The webhook lives on the
 # `main`-only `ci-alerts` environment (tau-cloud `stacks/repo/tau`, relayed from tau-observability);
 # without it the job reports and turns red instead. 18:30 UTC is after the last daily cron (15:41)
 # has had time to finish its macOS jobs, and is the operator's morning in New Zealand.
@@ -11,6 +14,9 @@ name: Nightly watchdog
 on:
   schedule:
     - cron: '30 18 * * *'
+    # Staging CD R2 (Brain research/desktop-staging-cd.md): the desktop staging cadence row alone, every 6 hours between
+    # the daily runs, so a stopped staging pipeline pages within hours instead of at the next 18:30.
+    - cron: '47 0,6,12 * * *'
   workflow_dispatch:
     inputs:
       test_alert:
@@ -21,6 +27,8 @@ on:
 permissions:
   contents: read
   actions: read
+  # The open flake owner issues: a never-quarantine flake pages only when its issue is escalated or unclaimed (W9).
+  issues: read
 
 concurrency:
   group: ${{ github.workflow }}
@@ -48,4 +56,5 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           CI_ALERT_WEBHOOK_URL: ${{ secrets.CI_ALERT_WEBHOOK_URL }}
           TEST_ALERT: ${{ inputs.test_alert && '--test-alert' || '' }}
-        run: node scripts/src/nightly-watchdog.ts --summary "$GITHUB_STEP_SUMMARY" $TEST_ALERT
+          CADENCE_ONLY: ${{ github.event.schedule == '47 0,6,12 * * *' && '--cadence-only' || '' }}
+        run: node scripts/src/nightly-watchdog.ts --summary "$GITHUB_STEP_SUMMARY" $TEST_ALERT $CADENCE_ONLY

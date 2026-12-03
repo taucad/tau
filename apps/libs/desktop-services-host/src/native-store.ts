@@ -10,6 +10,7 @@
  */
 import { mkdir, realpath } from 'node:fs/promises';
 
+import { autoInheritWindowsFolder, nativeSandboxRefusal } from '@taucad/native-process-core';
 import { nativeKernelIdsSupportedOn, preparationPluginsOf } from '@taucad/native-process-core/store';
 import { createPreparationHost, detectHostIndicators, readManagedPreparation } from '@taucad/runtime/preparation/node';
 import type {
@@ -21,7 +22,7 @@ import type {
 
 import { desktopNativeDeployments } from '#desktop-native-deployments.js';
 import { nativeKernelsFrameType } from '#native-kernels-frame.js';
-import type { NativeKernelsFrame, NativeKernelSlot } from '#native-kernels-frame.js';
+import type { DesktopWindowsNativeSandbox, NativeKernelsFrame, NativeKernelSlot } from '#native-kernels-frame.js';
 
 /**
  * The native packages the desktop lists: each deployment's `tau-plugin.json` rows with its launch set, without its
@@ -60,6 +61,7 @@ export const openDesktopPreparationHost = (input: {
     hostPath: input.hostPath,
     ...(input.managed.seed === undefined ? {} : { seed: input.managed.seed }),
     selection: input.managed.selection,
+    nativeContainment: nativeSandboxRefusal,
   });
 
 /**
@@ -96,11 +98,38 @@ export type NativeStoreReport = {
 };
 
 /**
+ * Windows: make the dependency store, and everything already in it, auto-inherited before any preparation writes
+ * there, through the sandbox helper (Win32 `SetNamedSecurityInfoW`, no PowerShell). On an imaged profile whose
+ * folders are not auto-inherited, such as a hosted runner's, the closure a preparation unpacks would start without
+ * `SE_DACL_AUTO_INHERITED`. A shell launch's restore would then give that back, and an object created while the next
+ * launch's propagation walks its folder can come out protected, so the seal's own grant never reaches it and first use
+ * fails with `EXTRACTION_REFUSED` (route qualification run 46861860425; in-app probe runs 46955267421 and 46965277846).
+ * No ACE is added or removed. A failure is logged, and preparation goes on as before.
+ * @param input - The store's real path, the helper and a log.
+ */
+export const autoInheritDesktopStore = async (input: {
+  readonly store: string;
+  readonly helperPath: string;
+  readonly log: (level: 'info' | 'warn' | 'error', event: string, detail: unknown) => void;
+  readonly autoInherit?: typeof autoInheritWindowsFolder;
+}): Promise<void> => {
+  try {
+    const dacl = await (input.autoInherit ?? autoInheritWindowsFolder)(input.helperPath, input.store);
+    input.log('info', 'native.store-auto-inherited', { store: input.store, dacl });
+  } catch (error) {
+    input.log('warn', 'native.store-auto-inherited', {
+      store: input.store,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
+/**
  * Main's startup work on the dependency store: post the native composition to the kernel utilities (always exactly
  * once, with every kernel refused when the store cannot be opened, so no utility waits for ever), then collect the
  * store's garbage (D21). Never rejects.
  * @param input - The store root, this installation's path, the managed profile's environment, where to post the
- *   frame, a log and cancellation.
+ *   frame, a log, cancellation and, on Windows, the native sandbox the frame names.
  * @returns What happened.
  */
 export const startNativeStore = async (input: {
@@ -111,7 +140,10 @@ export const startNativeStore = async (input: {
   readonly log: (level: 'info' | 'warn' | 'error', event: string, detail: unknown) => void;
   readonly signal: AbortSignal;
   readonly plugins?: readonly PreparationPlugin[];
+  /** Windows: the sandbox helper every kernel utility contains its native workers through, named in the frame. */
+  readonly windowsSandbox?: DesktopWindowsNativeSandbox | undefined;
 }): Promise<NativeStoreReport | undefined> => {
+  const sandboxed = input.windowsSandbox === undefined ? {} : { windowsSandbox: input.windowsSandbox };
   const plugins = input.plugins ?? desktopNativePlugins;
   let host: PreparationHost | undefined;
   let posted = false;
@@ -119,6 +151,9 @@ export const startNativeStore = async (input: {
     /* The native sandbox grants a closure by its real path, so the store is composed by its real path too. */
     await mkdir(input.store, { recursive: true });
     const store = await realpath(input.store);
+    if (input.windowsSandbox !== undefined) {
+      await autoInheritDesktopStore({ store, helperPath: input.windowsSandbox.helperPath, log: input.log });
+    }
     host = openDesktopPreparationHost({
       store,
       hostPath: input.hostPath,
@@ -126,7 +161,7 @@ export const startNativeStore = async (input: {
       plugins,
     });
     const frame = await composeDesktopNativeKernels({ host, store, plugins });
-    input.post(frame);
+    input.post({ ...frame, ...sandboxed });
     posted = true;
     const kernels = frame.kernels.map(({ kernel }) => kernel);
     input.log('info', 'native.store', { store, kernels });
@@ -149,6 +184,7 @@ export const startNativeStore = async (input: {
             refusal: message,
           })),
         ),
+        ...sandboxed,
       });
     }
     return undefined;

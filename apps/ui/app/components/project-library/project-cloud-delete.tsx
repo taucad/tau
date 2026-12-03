@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Cloud, EllipsisVertical } from 'lucide-react';
+import { Cloud } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
 import {
   DropdownMenu,
@@ -45,7 +46,7 @@ export function ProjectActionMenu({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button ref={trigger} variant='ghost' size='icon' aria-label={`Actions for ${name}`}>
-            <EllipsisVertical />
+            <MoreIcon />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent

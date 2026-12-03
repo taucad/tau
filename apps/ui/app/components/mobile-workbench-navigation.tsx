@@ -1,5 +1,6 @@
 import { Box, LayoutGrid, MessageCircle, SlidersHorizontal } from 'lucide-react';
 import { useId } from 'react';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { cn } from '@taucad/ui/utils/cn';
 import { useTourAnchor } from '#components/tour/tour-anchors.js';
 
@@ -104,10 +105,9 @@ export function MobileWorkbenchNavigation({
       {destinations.map(({ id, label, icon: Icon }) => {
         const cue = cues?.[id];
         return (
-          <button
+          <ButtonBase
             key={id}
             ref={tourAnchors[id]}
-            type='button'
             aria-current={active === id ? 'page' : undefined}
             aria-describedby={cue ? `${cueId}-${id}` : undefined}
             onClick={() => {
@@ -115,7 +115,6 @@ export function MobileWorkbenchNavigation({
             }}
             className={cn(
               destinationClass,
-              'outline-none focus-visible:focus-outline',
               active === id ? activeDestinationClass : 'text-muted-foreground hover:bg-accent/60',
             )}
           >
@@ -142,7 +141,7 @@ export function MobileWorkbenchNavigation({
                 {cue.description}
               </span>
             ) : null}
-          </button>
+          </ButtonBase>
         );
       })}
     </nav>

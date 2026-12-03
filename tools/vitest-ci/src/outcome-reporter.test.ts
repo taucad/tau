@@ -39,6 +39,7 @@ const fakeCase = (options: {
   projectName?: string;
   browser?: { enabled?: boolean; name?: string };
   noDiagnostic?: boolean;
+  attempts?: ReturnType<FakeCase['attempts']>;
 }): FakeCase => ({
   fullName: options.fullName,
   module: { moduleId: options.moduleId },
@@ -52,6 +53,16 @@ const fakeCase = (options: {
           retryCount: options.retryCount ?? 0,
           flaky: options.flaky ?? false,
         },
+  attempts: () =>
+    options.attempts ?? [
+      {
+        state: options.state,
+        errors: options.errors,
+        duration: options.duration ?? 1.4,
+        retryIndex: 0,
+        repeatIndex: 0,
+      },
+    ],
 });
 
 const nxEnvironment = (overrides: Record<string, string> = {}): OutcomeEnvironment => ({
@@ -152,6 +163,16 @@ describe('OutcomeReporter', () => {
         retryCount: 1,
         flaky: true,
         errors: [{ name: 'AssertionError', message: 'expected 1 to be greater than 1\n  at line' }],
+        attempts: [
+          {
+            state: 'failed',
+            errors: [{ name: 'AssertionError', message: 'expected 1 to be greater than 1\n  at line' }],
+            duration: 12.6,
+            retryIndex: 0,
+            repeatIndex: 0,
+          },
+          { state: 'passed', errors: undefined, duration: 3.2, retryIndex: 1, repeatIndex: 0 },
+        ],
         projectName: 'chromium',
         browser: { enabled: true, name: 'chromium' },
       }),
@@ -207,6 +228,7 @@ describe('OutcomeReporter', () => {
       flaky: false,
       durationMs: 1,
       errors: [],
+      attempts: [{ state: 'passed', retryIndex: 0, repeatIndex: 0, durationMs: 1, errors: [] }],
       hash: 'hash-1',
       run: 101,
       attempt: 1,
@@ -218,6 +240,16 @@ describe('OutcomeReporter', () => {
       flaky: true,
       errors: ['AssertionError: expected 1 to be greater than 1'],
       variant: { vitestProject: 'chromium', browser: 'chromium' },
+      attempts: [
+        {
+          state: 'failed',
+          retryIndex: 0,
+          repeatIndex: 0,
+          durationMs: 13,
+          errors: ['AssertionError: expected 1 to be greater than 1'],
+        },
+        { state: 'passed', retryIndex: 1, repeatIndex: 0, durationMs: 3, errors: [] },
+      ],
     });
     expect(rows[2]?.state).toBe('failed');
     expect(rows[2]?.variant).toMatchObject({ vitestProject: 'node', browser: null });
@@ -227,6 +259,65 @@ describe('OutcomeReporter', () => {
     expect(rows[2]?.errors[2]?.endsWith('…')).toBe(true);
     expect(rows[2]?.errors[3]).toBe('AbortError');
     expect(rows[3]).toMatchObject({ file: 'virtual:relative.test.ts', retryCount: 0, flaky: false, durationMs: 0 });
+
+    const repeated = new OutcomeReporter({ env: nxEnvironment({ NX_TASK_HASH: 'hash-2' }) });
+    repeated.onInit(vitestAt(join(projectRoot, 'vitest.config.ts')));
+    run(repeated, [
+      fakeCase({
+        moduleId: join(projectRoot, 'src', 'a.test.ts'),
+        fullName: 'repeated',
+        state: 'passed',
+        attempts: Array.from({ length: 12 }, (_, repeatIndex) => ({
+          state: repeatIndex === 0 ? 'skipped' : 'passed',
+          errors: undefined,
+          duration: 1,
+          retryIndex: 0,
+          repeatIndex,
+        })),
+      }),
+    ]);
+    const [repeatedRow] = readRows(join(workspace, 'out', 'test-results', 'example', 'test-shard-2.outcomes.jsonl'));
+    expect(repeatedRow?.attempts).toHaveLength(10);
+    expect(repeatedRow?.attempts.map((attempt) => attempt.state).slice(0, 2)).toEqual(['skipped', 'passed']);
+    expect(repeatedRow?.attempts.at(-1)?.repeatIndex).toBe(9);
+  });
+
+  it('records expected failures as Vitest reports them, with a retried pass of one a flake event', () => {
+    const reporter = new OutcomeReporter({ env: nxEnvironment() });
+    reporter.onInit(vitestAt(join(projectRoot, 'vitest.config.ts')));
+    const moduleId = join(projectRoot, 'src', 'a.test.ts');
+    const unexpectedPass = { name: 'Error', message: 'Expect test to fail' };
+
+    run(reporter, [
+      // `it.fails` whose body failed: Vitest flips each attempt, so the expected failure passes its first attempt.
+      fakeCase({ moduleId, fullName: 'fails as expected', state: 'passed' }),
+      // `it.fails` whose body passed: each attempt is flipped to a failure and retried.
+      fakeCase({
+        moduleId,
+        fullName: 'passes unexpectedly',
+        state: 'failed',
+        retryCount: 1,
+        errors: [unexpectedPass, unexpectedPass],
+      }),
+      // `it.fails` whose body passed once, then failed: a pass and a failure on the same inputs.
+      fakeCase({
+        moduleId,
+        fullName: 'expected failure that flakes',
+        state: 'passed',
+        retryCount: 1,
+        flaky: true,
+        errors: [unexpectedPass],
+      }),
+      fakeCase({ moduleId, fullName: 'retried', state: 'passed', retryCount: 1, flaky: true }),
+    ]);
+
+    const rows = readRows(join(workspace, 'out', 'test-results', 'example', 'test-shard-2.outcomes.jsonl'));
+    expect(rows.map(({ name, state, retryCount, flaky }) => ({ name, state, retryCount, flaky }))).toEqual([
+      { name: 'fails as expected', state: 'passed', retryCount: 0, flaky: false },
+      { name: 'passes unexpectedly', state: 'failed', retryCount: 1, flaky: false },
+      { name: 'expected failure that flakes', state: 'passed', retryCount: 1, flaky: true },
+      { name: 'retried', state: 'passed', retryCount: 1, flaky: true },
+    ]);
   });
 
   it('records a module that failed outside its tests and the run’s unhandled errors', () => {
@@ -349,7 +440,7 @@ describe('OutcomeReporter in a real Vitest run', () => {
     rmSync(workspace, { recursive: true, force: true });
   });
 
-  it('records a pass, a retried pass, a failure and a module error, and skips the skipped test', () => {
+  it('records a pass, a retried pass, a failure, expected failures and a module error, and skips the skipped test', () => {
     const require = createRequire(import.meta.url);
     const vitestBin = join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs');
     const env: Record<string, string> = {};
@@ -373,6 +464,9 @@ describe('OutcomeReporter in a real Vitest run', () => {
     const byName = new Map(rows.map((row) => [`${row.kind}:${row.file}:${row.name}`, row]));
     expect([...byName.keys()].toSorted()).toEqual([
       'module:fixtures/retry/broken.fixture.ts:',
+      'test:fixtures/retry/expected-failure-flake.fixture.ts:expected failure that flakes > passes once, then fails',
+      'test:fixtures/retry/expected-failures.fixture.ts:expected failures > fails every attempt, as expected',
+      'test:fixtures/retry/expected-failures.fixture.ts:expected failures > passes unexpectedly',
       'test:fixtures/retry/outcomes.fixture.ts:outcomes > fails every attempt',
       'test:fixtures/retry/outcomes.fixture.ts:outcomes > passes first time',
       'test:fixtures/retry/outcomes.fixture.ts:outcomes > passes on the retry',
@@ -387,12 +481,24 @@ describe('OutcomeReporter in a real Vitest run', () => {
       attempt: 1,
       job: 'affected-lane',
     });
-    expect(byName.get('test:fixtures/retry/outcomes.fixture.ts:outcomes > passes on the retry')).toMatchObject({
+    const retriedPass = byName.get('test:fixtures/retry/outcomes.fixture.ts:outcomes > passes on the retry');
+    expect(retriedPass).toMatchObject({
       state: 'passed',
       retryCount: 1,
       flaky: true,
       errors: ['AssertionError: expected 1 to be greater than 1'],
     });
+    // `TestCase.attempts()`: two attempts, the first failed with its own error, the retry passed with none.
+    expect(retriedPass?.attempts).toMatchObject([
+      { state: 'failed', retryIndex: 0, repeatIndex: 0, errors: ['AssertionError: expected 1 to be greater than 1'] },
+      { state: 'passed', retryIndex: 1, repeatIndex: 0, errors: [] },
+    ]);
+    expect(
+      retriedPass?.attempts.every((attempt) => Number.isInteger(attempt.durationMs) && attempt.durationMs >= 0),
+    ).toBe(true);
+    expect(byName.get('test:fixtures/retry/outcomes.fixture.ts:outcomes > passes first time')?.attempts).toMatchObject([
+      { state: 'passed', retryIndex: 0, errors: [] },
+    ]);
     expect(byName.get('test:fixtures/retry/outcomes.fixture.ts:outcomes > fails every attempt')).toMatchObject({
       state: 'failed',
       retryCount: 1,
@@ -402,7 +508,46 @@ describe('OutcomeReporter in a real Vitest run', () => {
         'AssertionError: expected 1 to be 2 // Object.is equality',
       ],
     });
-    expect(byName.get('module:fixtures/retry/broken.fixture.ts:')?.errors).toEqual(['Error: broken on import']);
+    // Vitest flips `it.fails` per attempt: an expected failure passes its first attempt and is not retried.
+    expect(
+      byName.get(
+        'test:fixtures/retry/expected-failures.fixture.ts:expected failures > fails every attempt, as expected',
+      ),
+    ).toMatchObject({ state: 'passed', retryCount: 0, flaky: false, errors: [] });
+    // An unexpected pass is flipped to a failure on each attempt, so it is retried and fails both.
+    expect(
+      byName.get('test:fixtures/retry/expected-failures.fixture.ts:expected failures > passes unexpectedly'),
+    ).toMatchObject({
+      state: 'failed',
+      retryCount: 1,
+      flaky: false,
+      errors: ['Error: Expect test to fail', 'Error: Expect test to fail'],
+    });
+    // A body that passed once and then failed is a retried pass: a flake event.
+    expect(
+      byName.get(
+        'test:fixtures/retry/expected-failure-flake.fixture.ts:expected failure that flakes > passes once, then fails',
+      ),
+    ).toMatchObject({
+      state: 'passed',
+      retryCount: 1,
+      flaky: true,
+      errors: ['Error: Expect test to fail'],
+      attempts: [
+        { state: 'failed', retryIndex: 0, errors: ['Error: Expect test to fail'] },
+        { state: 'passed', retryIndex: 1, errors: [] },
+      ],
+    });
+    expect(
+      byName.get('test:fixtures/retry/outcomes.fixture.ts:outcomes > fails every attempt')?.attempts,
+    ).toMatchObject([
+      { state: 'failed', retryIndex: 0, errors: ['AssertionError: expected 1 to be 2 // Object.is equality'] },
+      { state: 'failed', retryIndex: 1, errors: ['AssertionError: expected 1 to be 2 // Object.is equality'] },
+    ]);
+    expect(byName.get('module:fixtures/retry/broken.fixture.ts:')).toMatchObject({
+      errors: ['Error: broken on import'],
+      attempts: [],
+    });
   }, 60_000);
 });
 

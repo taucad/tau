@@ -39,11 +39,12 @@
  */
 
 import type { ChatStatus } from 'ai';
-import type { ChatView } from '#services/deferred-chat.js';
 import { useSelector } from '@xstate/react';
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { CadAgentExecution, MyUIMessage } from '@taucad/chat';
 import type { CadReference } from '@taucad/chat/references';
+import type { ChatTurnGesture } from '#machines/chat-session.machine.js';
+import type { MessageAnnotations } from '@taucad/chat/annotations';
 import type { ChatError } from '@taucad/types';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
 import type { KernelId } from '@taucad/types/constants';
@@ -69,9 +70,7 @@ import { pendingDraftImages } from '@taucad/chat-ui/hooks/draft.machine';
 import type { StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils';
 import type { ChatMode } from '#routes/w.$workspace.$project/chat-mode-selector.js';
 
-type ChatInstance = ChatView;
-
-type SendMessageInput = Parameters<ChatInstance['sendMessage']>[0];
+type SendMessageInput = MyUIMessage;
 
 const emptyMessages: readonly MyUIMessage[] = Object.freeze([]);
 
@@ -86,13 +85,6 @@ export type ChatContextValue = {
    * explicit `chatId` argument).
    */
   activeChatId: string;
-  /**
-   * The live AI SDK `Chat` instance for the resolved chat. Always defined
-   * for the active chat (the provider guarantees the session). May be
-   * `undefined` only when the caller passes an explicit `chatId` that is
-   * not currently mounted (cross-chat read pattern).
-   */
-  chat: ChatInstance | undefined;
   /**
    * Persistence machine for the resolved chat. Always defined for the
    * active chat; may be `undefined` for cross-chat reads of non-mounted
@@ -109,12 +101,10 @@ export type ChatContextValue = {
 };
 
 type SessionSnapshotFields = {
-  chat: ChatInstance | undefined;
   persistenceActorRef: ActorRefFrom<typeof chatPersistenceMachine> | undefined;
 };
 
 const emptySessionSnapshot: SessionSnapshotFields = {
-  chat: undefined,
   persistenceActorRef: undefined,
 };
 
@@ -123,7 +113,6 @@ function selectSessionSnapshot(session: ChatSession | undefined): SessionSnapsho
     return emptySessionSnapshot;
   }
   return {
-    chat: session.chat,
     persistenceActorRef: session.persistenceActorRef,
   };
 }
@@ -141,11 +130,10 @@ export function useChatContext(chatId?: string): ChatContextValue {
   return useMemo<ChatContextValue>(
     () => ({
       activeChatId: resolvedChatId,
-      chat: snapshot.chat,
       persistenceActorRef: snapshot.persistenceActorRef,
       draftActorRef: active.draftActorRef,
     }),
-    [resolvedChatId, snapshot.chat, snapshot.persistenceActorRef, active.draftActorRef],
+    [resolvedChatId, snapshot.persistenceActorRef, active.draftActorRef],
   );
 }
 
@@ -161,6 +149,13 @@ export type CombinedChatState = {
   agentInvocations: string;
   /** The transcript's load state (I21): the lane draws no empty-chat state while it is `loading`. */
   transcript: ChatTranscriptState;
+  /**
+   * The newest request in `messages` while it is still on its way to the host: shown as sent, but not yet a turn of
+   * the transcript, so it cannot be edited or rated yet.
+   */
+  departingMessageId: string | undefined;
+  /** What the chat says while a send waits for its host to take it (PERF-5). */
+  hostWait: string | undefined;
   /** The composer trays whose height the lane reserves while their reads are pending (U10). */
   rememberedComposerTrays: readonly ComposerTray[];
   /** The run phase, else the command in flight (T3). */
@@ -183,12 +178,16 @@ export type CombinedChatState = {
   activeKernel: KernelId | undefined;
   draftText: string;
   draftAttachments: readonly DraftAttachment[];
+  /** The new-message draft's comments and annotated pictures. */
+  draftAnnotations: MessageAnnotations | undefined;
   draftToolChoice: string | string[];
   draftMode: ChatMode;
   messageEdits: Record<string, MyUIMessage>;
   activeEditMessageId: string | undefined;
   editDraftText: string;
   editDraftAttachments: readonly DraftAttachment[];
+  /** The open edit's comments and annotated pictures. */
+  editDraftAnnotations: MessageAnnotations | undefined;
 };
 
 function shallowEqual<T>(a: T, b: T): boolean {
@@ -218,26 +217,210 @@ function shallowEqual<T>(a: T, b: T): boolean {
   return aKeys.every((key) => Object.is(aRecord[key], bRecord[key]));
 }
 
+/** Which sources a selector read on its last evaluation; a source it did not read cannot change its result. */
+type SelectorReads = { store: boolean; draft: boolean; persistence: boolean };
+
+type DraftActorRef = ActorRefFrom<typeof draftMachine>;
+type PersistenceActorRef = ActorRefFrom<typeof chatPersistenceMachine>;
+type DraftContext = ReturnType<DraftActorRef['getSnapshot']>['context'];
+type PersistenceContext = ReturnType<PersistenceActorRef['getSnapshot']>['context'];
+type ChatSessionStore = ReturnType<typeof useChatSessionStore>;
+
 /**
- * Primary hook for reading chat + draft state. Combines the live AI SDK
- * snapshot from the store with the draft state from `<ActiveChatProvider>`.
+ * One evaluation's view of a chat for {@link useChatSelector}: each field is read on demand and records which source it
+ * read (WP-06a, D3). The accessors live on the prototype, so a view is a small fast-mode object; an object literal with
+ * this many accessors is built in dictionary mode on every call, which cost more than the selectors it served.
+ */
+class ChatStateView implements CombinedChatState {
+  public readonly reads: SelectorReads = { store: false, draft: false, persistence: false };
+  readonly #store: ChatSessionStore;
+  readonly #chatId: string;
+  readonly #session: ChatSession | undefined;
+  readonly #draftActorRef: DraftActorRef;
+  readonly #persistenceActorRef: PersistenceActorRef | undefined;
+
+  public constructor(
+    sources: Readonly<{
+      store: ChatSessionStore;
+      chatId: string;
+      draftActorRef: DraftActorRef;
+      persistenceActorRef: PersistenceActorRef | undefined;
+    }>,
+  ) {
+    this.#store = sources.store;
+    this.#chatId = sources.chatId;
+    this.#session = sources.store.get(sources.chatId);
+    this.#draftActorRef = sources.draftActorRef;
+    this.#persistenceActorRef = sources.persistenceActorRef;
+  }
+
+  public get messages() {
+    return this.#fromStore(() => this.#session?.messages ?? emptyMessages);
+  }
+
+  public get messagesById() {
+    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chatId).messagesById);
+  }
+
+  public get messageOrder() {
+    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chatId).order);
+  }
+
+  public get turnGroups() {
+    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chatId).groups);
+  }
+
+  public get agentInvocations() {
+    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chatId).agentInvocations);
+  }
+
+  public get transcript() {
+    return this.#fromStore(() => selectChatTranscript(this.#session));
+  }
+
+  public get departingMessageId() {
+    return this.#fromStore(() => this.#store.departingSendOf(this.#chatId));
+  }
+
+  public get hostWait() {
+    return this.#fromStore(() => this.#store.hostWaitOf(this.#chatId));
+  }
+
+  public get rememberedComposerTrays() {
+    return this.#fromStore(() => this.#session?.rememberedComposerTrays ?? noComposerTrays);
+  }
+
+  public get status() {
+    return this.#status();
+  }
+
+  public get persistedError() {
+    return this.#persistence()?.persistedError;
+  }
+
+  public get projection() {
+    return this.#fromStore(() => this.#store.getProjection(this.#chatId));
+  }
+
+  public get attachmentStatus() {
+    return this.#fromStore(() => this.#store.getAttachmentStatus(this.#chatId));
+  }
+
+  public get attachedHostId() {
+    return this.#fromStore(() => this.#store.getAttachedHostId(this.#chatId));
+  }
+
+  public get isLoading() {
+    return this.#status() === 'streaming';
+  }
+
+  public get activeExecution() {
+    return this.#persistence()?.activeExecution;
+  }
+
+  public get activeKernel() {
+    return this.#persistence()?.activeKernel;
+  }
+
+  public get draftText() {
+    return this.#draft().draftText;
+  }
+
+  public get draftAttachments() {
+    return this.#draft().draftAttachments;
+  }
+
+  public get draftAnnotations() {
+    return this.#draft().draftAnnotations;
+  }
+
+  public get draftToolChoice() {
+    return this.#draft().draftToolChoice;
+  }
+
+  public get draftMode() {
+    // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- ChatMode is the agent/plan superset narrowed at the consumer layer
+    return this.#draft().draftMode as ChatMode;
+  }
+
+  public get messageEdits() {
+    return this.#draft().messageEdits;
+  }
+
+  public get activeEditMessageId() {
+    return this.#draft().activeEditMessageId;
+  }
+
+  public get editDraftText() {
+    return this.#draft().editDraftText;
+  }
+
+  public get editDraftAttachments() {
+    return this.#draft().editDraftAttachments;
+  }
+
+  public get editDraftAnnotations() {
+    return this.#draft().editDraftAnnotations;
+  }
+
+  #fromStore<V>(read: () => V): V {
+    this.reads.store = true;
+    return read();
+  }
+
+  #draft(): DraftContext {
+    this.reads.draft = true;
+    return this.#draftActorRef.getSnapshot().context;
+  }
+
+  #persistence(): PersistenceContext | undefined {
+    this.reads.persistence = true;
+    return this.#persistenceActorRef?.getSnapshot().context;
+  }
+
+  #status(): ChatStatus {
+    return this.#fromStore(() => this.#store.getChatStatus(this.#chatId));
+  }
+}
+
+/**
+ * Primary hook for reading chat + draft state. Combines the chat's transcript
+ * and projection from the store with the draft state from `<ActiveChatProvider>`.
  * Session-required — composer-only subtrees should call
  * {@link useDraftSelector} instead.
  *
- * The combined external-store subscription caches the selected value, so a
- * token update only re-renders consumers whose selected data changed.
+ * Every field is read on demand, and a selector is woken only by the sources it
+ * read on its last evaluation (WP-06a, D3): a selector of the transcript does
+ * not run on a draft keystroke, and a selector of the draft does not run on a
+ * streamed delta. The selected value is cached, so a wake only re-renders
+ * consumers whose selected data changed.
  */
 export function useChatSelector<T>(selector: (state: CombinedChatState) => T, chatId?: string): T {
   const { activeChatId, persistenceActorRef, draftActorRef } = useChatContext(chatId);
   const store = useChatSessionStore();
   const cacheRef = useRef<{ readonly value: T } | undefined>(undefined);
+  /* Before the first evaluation every source counts as read. */
+  const readsRef = useRef<SelectorReads>({ store: true, draft: true, persistence: true });
 
   const subscribe = useCallback(
     (listener: () => void) => {
-      const unsubscribeChat = store.subscribeChat(activeChatId, listener);
-      const unsubscribeProjection = store.subscribeProjection(activeChatId, listener);
-      const draftSubscription = draftActorRef.subscribe(listener);
-      const persistenceSubscription = persistenceActorRef?.subscribe(listener);
+      const fromStore = (): void => {
+        if (readsRef.current.store) {
+          listener();
+        }
+      };
+      const unsubscribeChat = store.subscribeChat(activeChatId, fromStore);
+      const unsubscribeProjection = store.subscribeProjection(activeChatId, fromStore);
+      const draftSubscription = draftActorRef.subscribe(() => {
+        if (readsRef.current.draft) {
+          listener();
+        }
+      });
+      const persistenceSubscription = persistenceActorRef?.subscribe(() => {
+        if (readsRef.current.persistence) {
+          listener();
+        }
+      });
       return () => {
         unsubscribeChat();
         unsubscribeProjection();
@@ -248,47 +431,9 @@ export function useChatSelector<T>(selector: (state: CombinedChatState) => T, ch
     [activeChatId, draftActorRef, persistenceActorRef, store],
   );
   const getSnapshot = useCallback((): T => {
-    const session = store.get(activeChatId);
-    const messages = session?.messages ?? emptyMessages;
-    const projection = store.getProjection(activeChatId);
-    const status = store.getChatStatus(activeChatId);
-    const draftContext = draftActorRef.getSnapshot().context;
-    const persistenceContext = persistenceActorRef?.getSnapshot().context;
-    const state: CombinedChatState = {
-      messages,
-      get messagesById() {
-        return store.getMessagePresentation(activeChatId).messagesById;
-      },
-      get messageOrder() {
-        return store.getMessagePresentation(activeChatId).order;
-      },
-      get turnGroups() {
-        return store.getMessagePresentation(activeChatId).groups;
-      },
-      get agentInvocations() {
-        return store.getMessagePresentation(activeChatId).agentInvocations;
-      },
-      transcript: selectChatTranscript(session),
-      rememberedComposerTrays: session?.rememberedComposerTrays ?? noComposerTrays,
-      status,
-      persistedError: persistenceContext?.persistedError,
-      projection,
-      attachmentStatus: store.getAttachmentStatus(activeChatId),
-      attachedHostId: store.getAttachedHostId(activeChatId),
-      isLoading: status === 'streaming',
-      activeExecution: persistenceContext?.activeExecution,
-      activeKernel: persistenceContext?.activeKernel,
-      draftText: draftContext.draftText,
-      draftAttachments: draftContext.draftAttachments,
-      draftToolChoice: draftContext.draftToolChoice,
-      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- ChatMode is the agent/plan superset narrowed at the consumer layer
-      draftMode: draftContext.draftMode as ChatMode,
-      messageEdits: draftContext.messageEdits,
-      activeEditMessageId: draftContext.activeEditMessageId,
-      editDraftText: draftContext.editDraftText,
-      editDraftAttachments: draftContext.editDraftAttachments,
-    };
+    const state = new ChatStateView({ store, chatId: activeChatId, draftActorRef, persistenceActorRef });
     const next = selector(state);
+    readsRef.current = state.reads;
     const cached = cacheRef.current;
     if (cached && shallowEqual(cached.value, next)) {
       return cached.value;
@@ -328,12 +473,16 @@ export function useChatById<T>(chatId: string, selector: (state: CombinedChatSta
 export type DraftState = {
   draftText: string;
   draftAttachments: readonly DraftAttachment[];
+  /** The new-message draft's comments and annotated pictures. */
+  draftAnnotations: MessageAnnotations | undefined;
   draftToolChoice: string | string[];
   draftMode: ChatMode;
   messageEdits: Record<string, MyUIMessage>;
   activeEditMessageId: string | undefined;
   editDraftText: string;
   editDraftAttachments: readonly DraftAttachment[];
+  /** The open edit's comments and annotated pictures. */
+  editDraftAnnotations: MessageAnnotations | undefined;
   /** An attachment for the main draft is still resizing or storing, so it is not in `draftAttachments` yet. */
   attachingMain: boolean;
   /** The same for the open edit. */
@@ -344,43 +493,60 @@ export type DraftState = {
   pendingEdit: readonly PendingDraftImage[];
 };
 
+/** The pending image lists per queue, so a keystroke, which keeps the queue, keeps the lists' identity. */
+const pendingByQueue = new WeakMap<
+  DraftContext['attachmentQueue'],
+  { activeEditMessageId: string | undefined; main: readonly PendingDraftImage[]; edit: readonly PendingDraftImage[] }
+>();
+/** One {@link DraftState} per draft context, shared by every selector reading the same snapshot. */
+const draftStateByContext = new WeakMap<DraftContext, DraftState>();
+
+const draftStateOf = (context: DraftContext): DraftState => {
+  const cached = draftStateByContext.get(context);
+  if (cached) {
+    return cached;
+  }
+  const { attachmentQueue, activeEditMessageId } = context;
+  let pending = pendingByQueue.get(attachmentQueue);
+  if (pending === undefined || pending.activeEditMessageId !== activeEditMessageId) {
+    pending = {
+      activeEditMessageId,
+      main: pendingDraftImages({ attachmentQueue, activeEditMessageId }, 'main'),
+      edit: pendingDraftImages({ attachmentQueue, activeEditMessageId }, 'edit'),
+    };
+    pendingByQueue.set(attachmentQueue, pending);
+  }
+  const state: DraftState = {
+    draftText: context.draftText,
+    draftAttachments: context.draftAttachments,
+    draftAnnotations: context.draftAnnotations,
+    draftToolChoice: context.draftToolChoice,
+    // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- ChatMode is the agent/plan superset narrowed at the consumer layer
+    draftMode: context.draftMode as ChatMode,
+    messageEdits: context.messageEdits,
+    activeEditMessageId,
+    editDraftText: context.editDraftText,
+    editDraftAttachments: context.editDraftAttachments,
+    editDraftAnnotations: context.editDraftAnnotations,
+    attachingMain: attachmentQueue.some((entry) => entry.target === 'main'),
+    attachingEdit: attachmentQueue.some((entry) => entry.target === 'edit'),
+    pendingMain: pending.main,
+    pendingEdit: pending.edit,
+  };
+  draftStateByContext.set(context, state);
+  return state;
+};
+
 /**
  * Composer-required selector for draft-only state. Works under either
  * provider; safe to call from marketing-route composers.
+ *
+ * The selector runs inside the actor subscription, so a component re-renders only when the value it selects changes:
+ * a keystroke re-renders the readers of the draft's text, not those of its attachments or comments.
  */
 export function useDraftSelector<T>(selector: (state: DraftState) => T): T {
   const { draftActorRef } = useChatComposer();
-  const draftContext = useSelector(draftActorRef, (state) => state.context);
-  /* Derived only when the queue or the open edit changes, so a keystroke keeps the lists' identity. */
-  const { attachmentQueue, activeEditMessageId } = draftContext;
-  const pending = useMemo(
-    () => ({
-      main: pendingDraftImages({ attachmentQueue, activeEditMessageId }, 'main'),
-      edit: pendingDraftImages({ attachmentQueue, activeEditMessageId }, 'edit'),
-    }),
-    [attachmentQueue, activeEditMessageId],
-  );
-
-  const draftState = useMemo<DraftState>(
-    () => ({
-      draftText: draftContext.draftText,
-      draftAttachments: draftContext.draftAttachments,
-      draftToolChoice: draftContext.draftToolChoice,
-      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- ChatMode is the agent/plan superset narrowed at the consumer layer
-      draftMode: draftContext.draftMode as ChatMode,
-      messageEdits: draftContext.messageEdits,
-      activeEditMessageId: draftContext.activeEditMessageId,
-      editDraftText: draftContext.editDraftText,
-      editDraftAttachments: draftContext.editDraftAttachments,
-      attachingMain: draftContext.attachmentQueue.some((entry) => entry.target === 'main'),
-      attachingEdit: draftContext.attachmentQueue.some((entry) => entry.target === 'edit'),
-      pendingMain: pending.main,
-      pendingEdit: pending.edit,
-    }),
-    [draftContext, pending],
-  );
-
-  return selector(draftState);
+  return useSelector(draftActorRef, (snapshot) => selector(draftStateOf(snapshot.context)));
 }
 
 /**
@@ -397,6 +563,8 @@ export type DraftAttachmentOptions = {
   readonly preserveOriginal?: boolean;
   /** The picked, dropped or pasted file's declared `type`, for the intake counter; the bytes decide the label (I1). */
   readonly declaredType?: string;
+  /** The annotated image this attachment is the picture of: once stored, that image names it. */
+  readonly annotationImageId?: string;
 };
 
 const sourceFields = (
@@ -418,6 +586,8 @@ export type DraftActions = {
    */
   addDraftAttachment: (source: DraftAttachmentSource, options: DraftAttachmentOptions) => void;
   removeDraftAttachment: (index: number) => void;
+  /** Replace the new-message draft's comments and annotated pictures; a record over a limit is refused. */
+  setDraftAnnotations: (annotations: MessageAnnotations | undefined) => void;
   setDraftToolChoice: (toolChoice: string | string[]) => void;
   setDraftMode: (mode: string) => void;
   clearDraft: () => void;
@@ -430,6 +600,8 @@ export type DraftActions = {
    */
   addEditDraftAttachment: (source: DraftAttachmentSource, options: DraftAttachmentOptions) => void;
   removeEditDraftAttachment: (index: number) => void;
+  /** Replace the open edit's comments and annotated pictures; a record over a limit is refused. */
+  setEditDraftAnnotations: (annotations: MessageAnnotations | undefined) => void;
   clearMessageEdit: (messageId: string) => void;
 };
 
@@ -446,6 +618,9 @@ export function useDraftActions(): DraftActions {
       },
       removeDraftAttachment(index: number) {
         draftActorRef.send({ type: 'removeDraftAttachment', index });
+      },
+      setDraftAnnotations(annotations: MessageAnnotations | undefined) {
+        draftActorRef.send({ type: 'setDraftAnnotations', annotations });
       },
       setDraftToolChoice(toolChoice: string | string[]) {
         draftActorRef.send({ type: 'setDraftToolChoice', toolChoice });
@@ -471,6 +646,9 @@ export function useDraftActions(): DraftActions {
       },
       removeEditDraftAttachment(index: number) {
         draftActorRef.send({ type: 'removeEditDraftAttachment', index });
+      },
+      setEditDraftAnnotations(annotations: MessageAnnotations | undefined) {
+        draftActorRef.send({ type: 'setEditDraftAnnotations', annotations });
       },
       clearMessageEdit(messageId: string) {
         draftActorRef.send({ type: 'clearMessageEdit', messageId });
@@ -499,6 +677,8 @@ export type ChatActions = DraftActions & {
       attachments?: readonly StoredAttachmentRef[];
       execution?: CadAgentExecution;
       queueIntent?: ChatMessageQueueIntent;
+      /** Aborts the send until the chat has queued it. */
+      signal?: AbortSignal;
     },
   ) => Promise<void>;
   regenerate: () => void;
@@ -508,11 +688,14 @@ export type ChatActions = DraftActions & {
    */
   continueChat: () => void;
   stop: (origin: StopOrigin) => void;
-  setMessages: (messages: MyUIMessage[]) => void;
   editMessage: (
     messageId: string,
     content: string,
-    options?: { attachments?: readonly StoredAttachmentRef[]; references?: readonly CadReference[] },
+    options?: {
+      attachments?: readonly StoredAttachmentRef[];
+      references?: readonly CadReference[];
+      annotations?: MessageAnnotations;
+    },
   ) => void;
 };
 
@@ -567,8 +750,7 @@ export function useChatActions(chatId?: string): ChatActions {
         if (!requireSession('sendMessage')) {
           return;
         }
-        // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- AI SDK sendMessage union narrows to MyUIMessage at all call sites
-        const outgoingMessage = message as MyUIMessage;
+        const outgoingMessage = message;
         /* I5: the composer is this message's only copy until the dispatch
          * appends it to the transcript, so `requestTurn` owns when it is
          * cleared — and when the draft-stage bytes behind it are released. It
@@ -576,13 +758,16 @@ export function useChatActions(chatId?: string): ChatActions {
          * displaced or refused. Clearing here first meant the last two deleted
          * what the person wrote; releasing here afterwards
          * deleted the files of the very message it had just handed back. */
-        await store.requestTurn(resolvedChatId, {
+        const gesture: ChatTurnGesture = {
           kind: 'send',
           message: outgoingMessage,
           ...(options?.queueIntent === undefined ? {} : { queueIntent: options.queueIntent }),
           ...(options?.execution === undefined ? {} : { execution: options.execution }),
           ...(options?.attachments === undefined ? {} : { attachments: options.attachments }),
-        });
+        };
+        await (options?.signal === undefined
+          ? store.requestTurn(resolvedChatId, gesture)
+          : store.requestTurn(resolvedChatId, gesture, { signal: options.signal }));
       },
       regenerate() {
         if (!requireSession('regenerate')) {
@@ -603,17 +788,13 @@ export function useChatActions(chatId?: string): ChatActions {
         }
         store.stopRun(resolvedChatId, origin);
       },
-      setMessages(messages: MyUIMessage[]) {
-        const session = requireSession('setMessages');
-        if (!session) {
-          return;
-        }
-        store.replaceMessages(resolvedChatId, messages);
-      },
-
       startEditingMessage(messageId: string, originalMessage?: MyUIMessage) {
         const session = resolveSession();
-        const resolved = originalMessage ?? session?.messages.find((m) => m.id === messageId);
+        const resolved =
+          originalMessage ??
+          (session === undefined
+            ? undefined
+            : store.getCurrentTranscript(resolvedChatId).find((m) => m.id === messageId));
         draftActorRef.send({ type: 'startEditingMessage', messageId, originalMessage: resolved });
       },
 
@@ -623,7 +804,7 @@ export function useChatActions(chatId?: string): ChatActions {
         if (!session) {
           return;
         }
-        if (!session.messages.some((m) => m.id === messageId)) {
+        if (!store.getCurrentTranscript(resolvedChatId).some((m) => m.id === messageId)) {
           return;
         }
         void store.requestTurn(resolvedChatId, {
@@ -632,6 +813,7 @@ export function useChatActions(chatId?: string): ChatActions {
           text: content,
           ...(options?.attachments === undefined ? {} : { attachments: options.attachments }),
           ...(options?.references === undefined ? {} : { references: options.references }),
+          ...(options?.annotations === undefined ? {} : { annotations: options.annotations }),
         });
       },
     };

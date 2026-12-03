@@ -20,6 +20,7 @@ import type {
   RunGeoSpecTestsRpcResult,
 } from '@taucad/chat';
 import { rpcClientErrorCode, rpcClientErrorCodeSchema } from '@taucad/chat';
+import { evaluateModelStatus } from '@taucad/chat/schemas/tools/evaluate-model';
 import { mutatingRpcNames } from '@taucad/chat/constants';
 import type { LargeObjectsFacet } from '@taucad/revisions';
 import { guardLargeObjectFiles, guardLargeObjectKernel } from '@taucad/agent-host-ui/lib/large-object-guard';
@@ -44,7 +45,7 @@ import type {
   FileWritePrecondition,
   StatContentMetadata,
 } from '@taucad/types';
-import { assertRootedPath, resolveAuthorityPath } from '@taucad/utils/path';
+import { assertRootedPath, foldedPathKey, resolveAuthorityPath } from '@taucad/utils/path';
 import { asKnownArtifact } from '@taucad/runtime';
 import type { KernelIssue, Rendering, ViewOffer } from '@taucad/runtime';
 import { DirectoryListingFailedError, DirectoryListingErrorCode } from '@taucad/fs-client/directory-listing';
@@ -177,7 +178,12 @@ const mutationQueueFor = (authority: RuntimeFileSystem): ResourceQueue => {
 };
 
 function createBrowserRpcFileSystem(fileManager: RpcHandlerDependencies['fileManager']): RpcFileSystem {
-  const mutationQueue = mutationQueueFor(fileManager.runtimeFileSystem);
+  const authorityQueue = mutationQueueFor(fileManager.runtimeFileSystem);
+  /* One queue key per file, whatever its spelling: see `foldedPathKey`. */
+  const mutationQueue = {
+    queueFor: async <T>(path: string, operation: () => Promise<T>): Promise<T> =>
+      authorityQueue.queueFor(foldedPathKey(path), operation),
+  };
   const absolute = (path: string): string =>
     resolveAuthorityPath(`${fileManager.fileManagerRef.getSnapshot().context.rootDirectory}/${assertRootedPath(path)}`);
   const absolutePreconditions = (preconditions: readonly FileWritePrecondition[]): FileWritePrecondition[] =>
@@ -211,18 +217,17 @@ function createBrowserRpcFileSystem(fileManager: RpcHandlerDependencies['fileMan
   ): Promise<
     | Readonly<{ status: 'committed'; committedBytes: Uint8Array<ArrayBuffer> }>
     | Readonly<{ status: 'conflict'; currentBytes: Uint8Array<ArrayBuffer> }>
-  > =>
-    mutationQueue.queueFor(path, async () => {
-      const currentBytes = await readFileBytes(path);
-      const unchanged =
-        currentBytes.byteLength === expected.byteLength &&
-        currentBytes.every((byte, index) => byte === expected[index]);
-      if (!unchanged) {
-        return { status: 'conflict', currentBytes } as const;
-      }
-      await fileManager.writeFile(path, new Uint8Array(replacement), { source: 'machine' });
-      return { status: 'committed', committedBytes: await readFileBytes(path) } as const;
-    });
+  > => {
+    /* It takes no claim: `editFile` already holds the path's claim from its read to this commit. */
+    const currentBytes = await readFileBytes(path);
+    const unchanged =
+      currentBytes.byteLength === expected.byteLength && currentBytes.every((byte, index) => byte === expected[index]);
+    if (!unchanged) {
+      return { status: 'conflict', currentBytes } as const;
+    }
+    await fileManager.writeFile(path, new Uint8Array(replacement), { source: 'machine' });
+    return { status: 'committed', committedBytes: await readFileBytes(path) } as const;
+  };
   const stat = async (path: string): Promise<RpcFileStat> => {
     const s = await fileManager.stat(path);
     const isoDate = new Date(s.mtimeMs).toISOString();
@@ -366,32 +371,37 @@ function createBrowserRpcFileSystem(fileManager: RpcHandlerDependencies['fileMan
       });
     },
     async editFile({ targetFile: path, oldString, newString, replaceAll, expectedDigest }) {
-      const result = await applyClientTextMutation({
-        targetFile: path,
-        expectedDigest,
-        fileSystem: {
-          stat,
-          readFileBytes,
-          writeFileIfUnchanged:
-            expectedDigest === undefined
-              ? writeFileIfUnchanged
-              : async (target, expected, replacement) => {
-                  const committed = await fileManager.workbenchFiles.writeFileChecked({
-                    path: absolute(target),
-                    data: replacement,
-                    preconditions: [{ path: absolute(target), expected }],
-                  });
-                  if (committed.status === 'conflict') {
-                    throw Object.assign(
-                      new Error('Reviewed bytes changed before commit. Read and review the file again.'),
-                      { code: rpcClientErrorCode.editConflict },
-                    );
-                  }
-                  return { status: 'committed', committedBytes: new Uint8Array(committed.content) };
-                },
-        },
-        plan: createExactReplacementPlan({ oldString, newString, replaceAll, expectedDigest }),
-      });
+      /* One transaction under the path's claim, as in the provider adapter (`provider-file-system.ts`): the read,
+       * the plan and the commit are one step to every writer on this queue, and the compare-and-swap inside stays as
+       * the fence against writers the queue cannot see. */
+      const transaction = async () =>
+        applyClientTextMutation({
+          targetFile: path,
+          expectedDigest,
+          fileSystem: {
+            stat,
+            readFileBytes,
+            writeFileIfUnchanged:
+              expectedDigest === undefined
+                ? writeFileIfUnchanged
+                : async (target, expected, replacement) => {
+                    const committed = await fileManager.workbenchFiles.writeFileChecked({
+                      path: absolute(target),
+                      data: replacement,
+                      preconditions: [{ path: absolute(target), expected }],
+                    });
+                    if (committed.status === 'conflict') {
+                      throw Object.assign(
+                        new Error('Reviewed bytes changed before commit. Read and review the file again.'),
+                        { code: rpcClientErrorCode.editConflict },
+                      );
+                    }
+                    return { status: 'committed', committedBytes: new Uint8Array(committed.content) };
+                  },
+          },
+          plan: createExactReplacementPlan({ oldString, newString, replaceAll, expectedDigest }),
+        });
+      const result = await mutationQueue.queueFor(path, transaction);
       if (!result.ok) {
         throw Object.assign(new Error(result.message), { code: result.errorCode });
       }
@@ -509,9 +519,10 @@ function viewerVerdict(cadSnapshot: SnapshotFrom<typeof cadMachine>, targetFile:
   const ready =
     evaluation?.success === true &&
     (evaluation.views.length === 0 || cadSnapshot.context.latestRenderingOutcome === 'success');
+  const kernelIssues = cadSnapshot.context.kernelIssues.get(targetFile) ?? [];
   return {
-    status: ready ? 'ready' : 'error',
-    kernelIssues: cadSnapshot.context.kernelIssues.get(targetFile) ?? [],
+    status: evaluateModelStatus({ rendered: ready, issues: kernelIssues }),
+    kernelIssues,
     ...(sourceRevision ? { sourceRevision } : {}),
   };
 }
@@ -521,9 +532,10 @@ function optionedVerdict(cadSnapshot: SnapshotFrom<typeof cadMachine>, optioned:
   const { evaluation } = cadSnapshot.context;
   const sourceRevision = optioned.sourceRevision ?? evaluation?.sourceRevision;
   const tessellation = optioned.success ? optioned.artifact.tessellation : undefined;
+  const kernelIssues = [...(evaluation?.issues ?? []), ...optioned.issues];
   return {
-    status: evaluation?.success === true && optioned.success ? 'ready' : 'error',
-    kernelIssues: [...(evaluation?.issues ?? []), ...optioned.issues],
+    status: evaluateModelStatus({ rendered: evaluation?.success === true && optioned.success, issues: kernelIssues }),
+    kernelIssues,
     ...(sourceRevision ? { sourceRevision } : {}),
     ...(tessellation === undefined ? {} : { tessellation }),
   };

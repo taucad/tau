@@ -308,9 +308,13 @@ const describeEvent = (event: SentEvent): string => {
   }
 };
 
-/** The ordered trace from call `from` on; pass a previous trace's length to read only what came after it. */
+/**
+ * The ordered presentation trace from call `from` on; pass a previous trace's length to read only what came after it.
+ * The first-frame mark (`gltfFirstFrame`) is the open's, not the protocol's, and is read on its own.
+ */
 const trace = (from = 0): string[] =>
   sentEvents()
+    .filter((event) => event.type !== 'gltfFirstFrame')
     .slice(from)
     .map((event) => describeEvent(event));
 
@@ -398,6 +402,14 @@ describe('GltfMesh presentation protocol', () => {
 
       renderFrame();
       expect(trace(3)).toEqual(['gltfPresentationMeasured 1:a presented']);
+      /* STO-25 E0: the model's first frame is sent once, at the moment it was submitted. */
+      const firstFrames = mocks.graphicsActor.send.mock.calls.flatMap(([event]) =>
+        (event as { type: string }).type === 'gltfFirstFrame' ? [event as { type: string; at: unknown }] : [],
+      );
+      expect(firstFrames).toHaveLength(1);
+      expect(typeof firstFrames[0]?.at).toBe('number');
+      renderFrame();
+      expect(sentEvents().filter((event) => event.type === 'gltfFirstFrame')).toHaveLength(1);
       const [telemetry] = measuredTelemetry();
       expect(telemetry).toMatchObject({
         backend: 'webgl',

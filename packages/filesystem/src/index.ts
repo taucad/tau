@@ -69,6 +69,11 @@ export type {
   ProjectDiscoveryIssue,
   ResolvedProjectManifest,
   ProjectRouteVerification,
+  ProjectAbsence,
+  VerifyAbsentLane,
+  ProjectDirectoryProbe,
+  ProjectDirectoryProbeRequest,
+  ProjectProbeLocation,
   ProjectDiscoveryResult,
   ProjectRootDiscoveryStatus,
   ResolvedDiscoveryRoot,
@@ -79,9 +84,12 @@ export type {
  * hand back are exported. */
 export type { BulkMoveEdit, BulkMoveResult } from '#mutation-pipeline.js';
 export type { PrivateStore, RootedFileSystem, RootedPorcelain } from '#rooted-views.js';
+export type { FlaggedPath, MeasuredFile, TrustAnswer, TrustedEntry, UntrustReason } from '#backend/trust-rule.js';
+export type { AnsweredRow, RowIds } from '#backend/trust-table.js';
 
 export { ProviderRegistry } from '#provider-registry.js';
-export type { ProviderRegistryOptions } from '#provider-registry.js';
+export type { ProviderLane, ProviderRegistryOptions } from '#provider-registry.js';
+export type { IoLane } from '#io-scheduler.js';
 
 export { resolveStorageRootKey } from '#storage-root-key.js';
 export type { StorageRootIdentity } from '#storage-root-key.js';
@@ -126,15 +134,28 @@ export { ResourceQueue } from '#resource-queue.js';
 export type { ResourceQueueClaim } from '#resource-queue.js';
 export {
   createWorkerTimings,
+  formatMeasureBreakdown,
   formatWorkerTimingSummary,
+  forwardWorkerTimings,
+  isWorkerTimingsMessage,
+  receiveWorkerTimings,
+  recordWorkerTimings,
+  summarizeMeasures,
   workerTimingCounters,
   workerTimingGauges,
+  workerTimingMeasurePrefix,
   workerTimingSpans,
   workerTimings,
+  workerTimingsMessageType,
 } from '#worker-timings.js';
 export type {
+  MeasureBreakdownRow,
+  TimedEntry,
   WorkerTimingCounter,
   WorkerTimingCounterSummary,
+  WorkerTimingListener,
+  WorkerTimingMeasureDetail,
+  WorkerTimingsMessage,
   WorkerTimingGauge,
   WorkerTimingSpan,
   WorkerTimingSpanSummary,
@@ -190,7 +211,13 @@ export {
 } from '#content-metadata.js';
 export type { ContentFactsSource, MeasuredContentFacts } from '#content-metadata.js';
 
-export { MountTable, homeRootUnavailableCode, rootDeadlineCode, rootStateForError } from '#mount-table.js';
+export {
+  MountTable,
+  homeRootUnavailableCode,
+  rootDeadlineCode,
+  rootHostGoneCode,
+  rootStateForError,
+} from '#mount-table.js';
 export type {
   MountConfig,
   MountConfigCommon,
@@ -199,6 +226,7 @@ export type {
   MountResolution,
   CheckoutRootConfig,
   ProjectRootConfig,
+  ProjectRouteKeys,
   ProjectRootConfiguration,
   ProjectRootConfigurationResult,
   RootState,
@@ -208,6 +236,7 @@ export type {
   CommitPendingProjectDirectoryResult,
   PermanentDeleteProjectDirectoryInput,
   PermanentDeleteProjectDirectoryResult,
+  PermanentDeleteRemaining,
   ProjectLocator,
   StorageRootConfig,
   WorkspaceScope,

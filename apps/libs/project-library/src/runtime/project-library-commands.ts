@@ -8,6 +8,7 @@
  * runtime built the library with instead of the components' hooks (row L7). `useProjectManager()` keeps its shape: its
  * commands are wrappers over these.
  */
+import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import type { PartialDeep } from 'type-fest';
 import deepmerge from 'deepmerge';
 import { projectIdSchema, projectToManifest, readProjectManifestBytes, serializeProjectManifest } from '@taucad/types';
@@ -15,7 +16,7 @@ import type { Project, ProjectManifest, ProjectManifestReadResult } from '@tauca
 import { idPrefix } from '@taucad/types/constants';
 import type { KernelProvider } from '@taucad/runtime';
 import type { KernelConfiguration } from '@taucad/types/constants';
-import type { ProjectDiscoveryResult, ProjectLocator, StorageRootConfig } from '@taucad/filesystem';
+import type { ProjectLocator, ProjectProbeLocation, StorageRootConfig } from '@taucad/filesystem';
 import type { CadAgentExecution, Chat, MyUIMessage } from '@taucad/chat';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
 import { generatePrefixedId } from '@taucad/utils/id';
@@ -45,6 +46,8 @@ import { directorySlug, homeWorkspaceSlug } from '@taucad/files-ui/utils/project
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
 import { withNamedLock } from '@taucad/ui-core/lib/named-lock';
 import type { PendingProjectOperation, PendingProjectStorage } from '#types/pending-project-operation.types.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeKeysOf } from '#types/project-library.types.js';
 import {
   allocateProjectBasePath,
   composerAttachmentsOf,
@@ -55,9 +58,12 @@ import {
   rememberChatPlacement,
   resolveWorkspaceForWrite,
   routeBindsLocator,
+  isProbeNotServed,
+  pendingDeleteExclusions,
+  routeLocatorOf,
   writeProjectLibraryFile,
 } from '#runtime/project-library-storage.js';
-import type { PersistentStorageRoot } from '#runtime/project-library-storage.js';
+import type { CommitOutcome, PersistentStorageRoot, ProjectOccurrence } from '#runtime/project-library-storage.js';
 import type {
   InitialEditorState,
   ProjectLibraryFileManager,
@@ -71,6 +77,16 @@ import { loadCode } from '@taucad/ui-core/lib/code-loading';
 const copySuffix = ' (Copy)';
 
 /** A draft attachment an initial message carries, already stored in its source directory. @public */
+
+/**
+ * What a permanent delete came to (FW3): `deleted`, or `cancelled` when the journal had waived the Trash for another
+ * copy and, under the lock of the removal, none held the id or the one that would could not be read. A cancelled delete
+ * removed nothing; `cancellation.unavailable` names the folder of a copy that could not be read.
+ *
+ * @public
+ */
+export type PermanentDeleteOutcome = Readonly<{ status: 'deleted' }> | Extract<CommitOutcome, { status: 'cancelled' }>;
+
 export type InitialMessageAttachment = Omit<StoredAttachmentRef, 'byteLength'>;
 
 /**
@@ -317,26 +333,29 @@ export type ProjectCommandsHost<
   chatStore: () => ChatStorage | undefined;
   readChats: <Value>(
     operation: (source: ChatStorage) => Promise<Value>,
-    projectId: string | undefined,
+    workingCopyId: WorkingCopyId | undefined,
     options: Readonly<{ retry: boolean }>,
   ) => Promise<Value>;
   readiedWorker: () => Promise<ObjectStore>;
   whenDiscoveryReady: () => Promise<void>;
   whenReplaysDrained: () => Promise<void>;
-  discover: () => Promise<ProjectDiscoveryResult>;
+  /** A pass's listing; `reuse` accepts the current pass's when its epoch is still current. */
+  discover: (options?: Readonly<{ reuse?: boolean }>) => Promise<LibraryDiscoveryResult>;
   beginMutation: (
     projectId: string,
     options: Readonly<{ gated: boolean }>,
   ) => Promise<
     Readonly<{
       journaled: (operation: PendingProjectOperation) => void;
-      apply: (operation: PendingProjectOperation, worker: ObjectStore) => Promise<void>;
+      apply: (operation: PendingProjectOperation, worker: ObjectStore) => Promise<CommitOutcome>;
       abandon: () => void;
     }>
   >;
   replayForPerson: (operation: PendingProjectOperation) => Promise<boolean>;
   invalidateProjectListing: () => Promise<unknown>;
   invalidateListing: () => void;
+  /** A library row moved and nothing on disk did: the listing is enriched again from the current pass, with no scan. */
+  refreshListingRows: () => Promise<void>;
   noteLibraryChanged: () => void;
   sessions: () => ProjectLibrarySessions | undefined;
   chatSessions: () => ProjectLibraryChatSessions<Projection> | undefined;
@@ -344,6 +363,8 @@ export type ProjectCommandsHost<
   invalidateProject: (projectId: string) => void;
   /** A project is gone for good: its own queries are dropped. */
   forgetProject: (projectId: string) => void;
+  /** The journal rows this tab saw fail, which a delete does not leave out of its proof (review N2). */
+  failedDeletes: () => ReadonlySet<string>;
 }>;
 
 /** The operation field naming where a created chat's attachments are copied from, when not Home. */
@@ -532,6 +553,22 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       return current;
     }
     await this.#host.whenReplaysDrained();
+    /* The route's read failed. Its known locations are read under the project's locks (`locationsOf` and the route's
+     * directory, fast-path FW3): what they hold now is evidence for the index, so the pass below re-reads only them and
+     * rebinds the route to a copy that holds the id. */
+    const configured = await getProjectFileSystemConfig(projectId);
+    /* An authority from before FW3 does not serve the probe; its pass reads storage as before (review m3, N3). */
+    try {
+      await fileManager.client.probeProjectDirectories({
+        projectId: projectIdSchema.parse(projectId),
+        locators: configured === undefined || configured.backend === 'memory' ? [] : [routeLocatorOf(configured)],
+        known: true,
+      });
+    } catch (error) {
+      if (!isProbeNotServed(error)) {
+        throw error;
+      }
+    }
     await this.#host.discover();
     return read();
   };
@@ -655,7 +692,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (chatStore === undefined) {
       throw new Error('The project library has no chat store before its binding');
     }
-    const sourceChats = await chatStore.getChatsForResource(projectId);
+    /* The chats of the copy being duplicated: its row's key, the migrated key of its project id until W7. */
+    const sourceChats = await chatStore.getChatsForResource(routeKeysOf(projectId).routeId);
     /* A copy journals a row for its fresh id, which no row can hold (rule 4). */
     const mutation = await this.#host.beginMutation(targetId, { gated: false });
     const operation = await worker
@@ -675,7 +713,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     await mutation.apply(operation, worker);
     /* D19: a copy has no remote of its own, so it backs up by default too. */
     this.#host.services.cloudIntent.set(targetId, 'default');
-    void this.#host.invalidateProjectListing();
+    /* The settled row moved the epoch and owes the pass that lists the copy (fast-path blueprint FW1). */
     return {
       ...operation.manifest,
       id: operation.projectId,
@@ -694,13 +732,13 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     const worker = await this.#host.readiedWorker();
     const trashed = await worker.trashProject(projectId);
     if (trashed?.deletedAt === undefined) {
-      this.#projectChanged(projectId);
+      this.#rowChanged(projectId);
       return false;
     }
     const fileManager = await this.#host.facade();
     await writeProjectLibraryFile(fileManager.recordFiles, projectId, { deletedAt: trashed.deletedAt });
     this.#host.noteLibraryChanged();
-    this.#projectChanged(projectId);
+    this.#rowChanged(projectId);
     return true;
   };
 
@@ -715,13 +753,13 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     const worker = await this.#host.readiedWorker();
     const restored = await worker.restoreProject(projectId);
     if (!restored) {
-      this.#projectChanged(projectId);
+      this.#rowChanged(projectId);
       return false;
     }
     const fileManager = await this.#host.facade();
     await writeProjectLibraryFile(fileManager.recordFiles, projectId, {});
     this.#host.noteLibraryChanged();
-    this.#projectChanged(projectId);
+    this.#rowChanged(projectId);
     return true;
   };
 
@@ -732,8 +770,13 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    *
    * @param projectId - The project.
    * @param locator - The copy to delete. While another directory carries the id, the project need not be in the Trash.
+   * @returns `deleted`, or `cancelled` when the authority found no other copy holding the id once the journal had waived
+   *   the Trash for one (FW3, the operator's "cancel and say so"): nothing was removed and the project stays as it was.
    */
-  public readonly permanentlyDeleteProject = async (projectId: string, locator?: ProjectLocator): Promise<void> => {
+  public readonly permanentlyDeleteProject = async (
+    projectId: string,
+    locator?: ProjectLocator,
+  ): Promise<PermanentDeleteOutcome> => {
     await this.#host.whenDiscoveryReady();
     const worker = await this.#host.readiedWorker();
     /* Rule 4: a row this tab replays for the project settles first, so the locator is read after it. */
@@ -743,9 +786,11 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     try {
       const target = await this.#discoverPermanentDeleteStorage(projectId, locator);
       survives = target.survives;
+      /* The journal names the route beside the project (project identity W2): a cancelled delete finds its row by it. */
+      const { routeId } = routeKeysOf(projectId);
       const operationId = await (survives
-        ? worker.beginPermanentDeleteProject(projectId, target.storage, { copy: true })
-        : worker.beginPermanentDeleteProject(projectId, target.storage));
+        ? worker.beginPermanentDeleteProject(projectId, target.storage, { routeId, copy: true })
+        : worker.beginPermanentDeleteProject(projectId, target.storage, { routeId }));
       const pendingOperations = await worker.getPendingProjectOperations();
       operation = pendingOperations.find((candidate) => candidate.operationId === operationId);
       if (!operation) {
@@ -756,20 +801,27 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       throw error;
     }
     mutation.journaled(operation);
-    await mutation.apply(operation, worker);
+    const committed = await mutation.apply(operation, worker);
+    if (committed.status === 'cancelled') {
+      /* Nothing was removed: the project, its state and its route stay, and its queries are read again. */
+      this.#host.invalidateProject(projectId);
+      return committed;
+    }
     this.#host.noteLibraryChanged();
-    void this.#host.invalidateProjectListing();
+    /* The settled row moved the epoch and owes the pass that drops the card (fast-path blueprint FW1). */
     if (survives) {
       // Another copy keeps the project: its queries are read again, from the copy the route binds now.
       this.#host.invalidateProject(projectId);
     } else {
       this.#host.forgetProject(projectId);
     }
+    return { status: 'deleted' };
   };
 
   /**
    * Give an `adoption-required` directory an identity so it becomes a real project (R11): the id its route last bound
-   * when no other directory claims it, otherwise a fresh one.
+   * when no other directory carries it, otherwise a fresh one. The authority decides, under that id's project lock and
+   * from storage (`verifyAbsent`), never from a listing (fast-path FW2, index-contract review A1).
    *
    * @param locator - The directory.
    * @returns The adopted project.
@@ -777,14 +829,13 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   public readonly adoptProject = async (locator: ProjectLocator): Promise<Project> => {
     await this.#host.whenDiscoveryReady();
     // The route that last bound this directory keys its chats, library row and
-    // editor state: restore that id unless another directory now claims it (R6).
-    const [configs, discovery] = await Promise.all([getAllProjectFileSystemConfigs(), this.#host.discover()]);
+    // editor state: the authority restores that id unless another directory now carries it (R6).
+    const configs = await getAllProjectFileSystemConfigs();
     const remembered = configs.find((config) => routeBindsLocator(config, locator))?.projectId;
-    const claimed = discovery.entries.some((entry) => 'projectId' in entry && entry.projectId === remembered);
     const fileManager = await this.#host.facade();
     const manifest = await fileManager.client.adoptProjectDirectory(
       locator,
-      remembered === undefined || claimed ? undefined : { id: remembered },
+      remembered === undefined ? undefined : { id: projectIdSchema.parse(remembered) },
     );
     // The next discovery pass reconciles the route config from the manifest
     // now on disk, so nothing else has to be written here.
@@ -823,7 +874,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (selectProjectLive(this.#sessions().getSnapshot(), projectId)) {
       throw new Error('Close this project before deleting it.');
     }
-    const chats = await this.#storedChatsOf(projectId);
+    const { routeId } = routeKeysOf(projectId);
+    const chats = await this.#storedChatsOf(routeId);
     if (chats.length === 0) {
       return { lost: () => false, release: () => undefined };
     }
@@ -835,7 +887,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       projectId,
       chats,
       readLog: async (chatId) =>
-        this.#host.readChats(async (source) => source.readChatLog(chatId, projectId), projectId, { retry: false }),
+        this.#host.readChats(async (source) => source.readChatLog(routeId, chatId), routeId, { retry: false }),
     });
   };
 
@@ -861,10 +913,11 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     });
   };
 
-  async #storedChatsOf(projectId: string): Promise<readonly Chat[]> {
+  /** Every chat one working copy stores, archived ones included. */
+  async #storedChatsOf(workingCopyId: WorkingCopyId): Promise<readonly Chat[]> {
     return this.#host.readChats(
-      async (source) => source.getChatsForResource(projectId, { includeDeleted: true }),
-      projectId,
+      async (source) => source.getChatsForResource(workingCopyId, { includeDeleted: true }),
+      workingCopyId,
       /* The person's read is not asked again when its records are replaced, as the hook's own read was not. */
       { retry: false },
     );
@@ -872,7 +925,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
 
   async #verifyLiveProjectQuiescent(projectId: string): Promise<void> {
     const chatSessions = this.#chatSessions();
-    const chats = await this.#storedChatsOf(projectId);
+    const chats = await this.#storedChatsOf(routeKeysOf(projectId).routeId);
     const observed = new Set(chatSessions.observedChatIdsOf(projectId));
     if (
       chats.some((chat: Chat) => {
@@ -910,6 +963,15 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     this.#host.invalidateProject(projectId);
   }
 
+  /**
+   * Only the project's library row moved (the Trash): the listing is enriched again from the current pass, with no
+   * scan, and the project's own queries are read again (fast-path blueprint FW1).
+   */
+  #rowChanged(projectId: string): void {
+    void this.#host.refreshListingRows();
+    this.#host.invalidateProject(projectId);
+  }
+
   async #importStagingOwners(): Promise<string[]> {
     const worker = await this.#host.readiedWorker();
     const operations = await worker.getPendingProjectOperations();
@@ -919,10 +981,22 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   }
 
   /**
-   * Find the one directory a permanent delete removes, in a pass whose roots are all observed: the copy at `locator`,
-   * or with none the copy the route binds, or the only copy. The directory must still carry the project id; the
-   * authority checks that once more under the project and physical locks before it deletes. `survives` says another
-   * directory carried the id too.
+   * Find the one directory a permanent delete removes, and whether another copy proves that it need not be in the
+   * Trash (fast-path FW3, steps 2 and 3): target, probe, then a root-status check.
+   *
+   * - Target: the copy at `locator`, or with none the copy the route binds, or the only copy, from the current pass
+   *   (`discover` with `reuse`, no scan). The authority checks once more, under the project and physical locks, that it
+   *   still carries the id before it removes anything.
+   * - Probe: every other known location of the id, the pass's copies and the route's directory together with the
+   *   authority's own (`known`), each read now under the project's locks. `survives` is true only when one of them
+   *   holds the id. The pass is the discovery index, which nominates and never proves; `vacant` and `unknown` prove
+   *   nothing, and the delete stays a sole copy's, which asks for the Trash.
+   * - Root status: with no copy proven, a root the pass could not observe may hold one, so the delete is refused as
+   *   today. With a copy proven, an unrelated folder that is away is no reason to refuse.
+   *
+   * The proof is the authority's read now; the journal is written after it. The authority proves a surviving copy again
+   * under `project:<id>` before it removes the target and refuses when none holds the id (`copy-unproven`), so another
+   * tab's delete of that copy in between cannot leave the id with none (copy proof held through the journal).
    */
   async #discoverPermanentDeleteStorage(
     projectId: string,
@@ -933,12 +1007,65 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       throw new Error(`Project locator unavailable: ${projectId}`);
     }
     const fileManager = await this.#host.facade();
-    const discovery = await fileManager.client.listProjectManifests();
+    const pass = await this.#host.discover({ reuse: true });
+    const target = this.#permanentDeleteTarget({ projectId, locator, configured }, pass);
+    const routed = configured === undefined || configured.backend === 'memory' ? undefined : routeLocatorOf(configured);
+    /* A copy another delete is removing proves nothing (review M2); an authority from before FW3 refuses the probe,
+     * which proves nothing either, so the Trash check applies (review m3). */
+    const exclude = await pendingDeleteExclusions(await this.#host.readiedWorker(), {
+      failed: this.#host.failedDeletes(),
+    });
+    let locations: readonly ProjectProbeLocation[] = [];
+    try {
+      ({ locations } = await fileManager.client.probeProjectDirectories({
+        projectId: projectIdSchema.parse(projectId),
+        locators: [
+          ...projectOccurrences(pass, projectId).map((occurrence) => occurrence.locator),
+          ...(routed === undefined ? [] : [routed]),
+        ],
+        known: true,
+        except: { storageRootKey: target.locator.storageRootKey, relativeDirectory: target.locator.relativeDirectory },
+        ...(exclude.length === 0 ? {} : { exclude }),
+      }));
+    } catch (error) {
+      /* Only an authority from before FW3, which does not serve the probe, proves nothing here (review N3). */
+      if (!isProbeNotServed(error)) {
+        throw error;
+      }
+    }
+    const survives = locations.some(
+      ({ locator: other, status }) =>
+        status === 'held' &&
+        (other.storageRootKey !== target.locator.storageRootKey ||
+          other.relativeDirectory !== target.locator.relativeDirectory),
+    );
+    if (!survives && pass.roots.some((root) => root.status === 'inaccessible')) {
+      throw new Error(`Project storage is not completely observable: ${projectId}`);
+    }
+    return { storage: locatorToPendingStorage(target.locator), survives };
+  }
+
+  /**
+   * The occurrence a permanent delete targets in `discovery`, once its root is observed: the copy at `locator`, the
+   * copy the route binds, or the only copy.
+   */
+  #permanentDeleteTarget(
+    {
+      projectId,
+      locator,
+      configured,
+    }: Readonly<{
+      projectId: string;
+      locator: ProjectLocator | undefined;
+      configured: Awaited<ReturnType<typeof getProjectFileSystemConfig>>;
+    }>,
+    discovery: LibraryDiscoveryResult,
+  ): ProjectOccurrence {
     const targetRoot =
       locator?.storageRootKey ??
       (configured === undefined || configured.backend === 'memory' ? undefined : persistentStorageRootKey(configured));
     const targetRootStatus = discovery.roots.find((root) => persistentStorageRootKey(root.root) === targetRoot);
-    if (targetRootStatus?.status !== 'complete' || discovery.roots.some((root) => root.status === 'inaccessible')) {
+    if (targetRootStatus?.status !== 'complete') {
       throw new Error(`Project storage is not completely observable: ${projectId}`);
     }
     const occurrences = projectOccurrences(discovery, projectId);
@@ -958,7 +1085,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
           : `This folder no longer holds the project: ${projectId}`,
       );
     }
-    return { storage: locatorToPendingStorage(target.locator), survives: occurrences.length > 1 };
+    return target;
   }
 
   /**
@@ -978,10 +1105,11 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (config === undefined || !(await isOrphanedProjectRoute(config, fileManager.scopedStorage))) {
       return;
     }
-    /* A discovered identity naming the project elsewhere is not an orphan:
-     * releasing its route would let this import create a second copy. */
-    const { entries } = await this.#host.discover();
-    if (entries.some((entry) => 'projectId' in entry && entry.projectId === projectId)) {
+    /* An identity naming the project elsewhere is not an orphan: releasing its route would let this import create a
+     * second copy. Storage proves it, every directory read under the project's lock; a root that is not available, or
+     * a read that failed, keeps the refusal (fast-path FW2, index-contract review A1). */
+    const absence = await fileManager.client.verifyAbsent(projectIdSchema.parse(projectId));
+    if (absence.status !== 'absent') {
       return;
     }
     await worker.deleteProjectResources(projectId);

@@ -79,7 +79,8 @@ describe('OPFSProvider lifecycle', () => {
 
   it('should sweep a dead owner, keep one that started while the sweep asked for locks, and keep an import staging', async () => {
     const root = createMockRootHandle() as unknown as FileSystemDirectoryHandle;
-    const staging = await root.getDirectoryHandle('.tau-staging', { create: true });
+    const tau = await root.getDirectoryHandle('.tau', { create: true });
+    const staging = await tau.getDirectoryHandle('staging', { create: true });
     await staging.getDirectoryHandle('dead-owner', { create: true });
     /* An import's staging is its journal, not a dead writer's leftovers (D12). */
     await staging.getDirectoryHandle('import-req_abc', { create: true });
@@ -283,6 +284,7 @@ describe('OPFS rename via native move', () => {
     await provider.initialize();
     await provider.writeFile('dir/a.tau-staged.1.tmp', 'staged bytes');
     acquired.length = 0;
+    moved.length = 0;
 
     await provider.rename('dir/a.tau-staged.1.tmp', 'dir/a.ts');
 
@@ -297,6 +299,7 @@ describe('OPFS rename via native move', () => {
     const provider = new OPFSProvider();
     await provider.initialize();
     await provider.writeFile('source.txt', 'payload');
+    moved.length = 0;
 
     await provider.rename('source.txt', 'new/nested/target.txt');
 
@@ -311,6 +314,7 @@ describe('OPFS rename via native move', () => {
     await provider.initialize();
     await provider.writeFile('source.txt', 'source');
     await provider.writeFile('target.txt', 'target');
+    moved.length = 0;
 
     await expect(provider.rename('source.txt', 'target.txt')).rejects.toMatchObject({ code: 'EEXIST' });
 
@@ -583,6 +587,45 @@ describe('OPFS uncommitted create changesets', () => {
     await expect(provider.exists('src/torn.ts')).resolves.toBe(false);
     expect(onRecovered).toHaveBeenCalledWith(['src/torn.ts']);
     expect(records.size).toBe(0);
+  });
+
+  it('should leave a crashed create whose token another writer holds, and its record, for a later start, never waiting', async () => {
+    const { root } = stubRoot();
+    const directory = await root.getDirectoryHandle('src', { create: true });
+    await directory.getFileHandle('torn.ts', { create: true });
+    const { store, records } = memoryStore([deadRecord([{ path: 'src/torn.ts', size: 12 }])]);
+    const asked: Array<{ name: string; ifAvailable: boolean }> = [];
+    vi.stubGlobal('navigator', {
+      storage: { getDirectory: vi.fn().mockResolvedValue(root) },
+      locks: {
+        /* The path's token is held by a live writer: a request that would queue for it never settles. */
+        request: async (
+          name: string,
+          options: LockOptions,
+          callback: LockGrantedCallback<unknown>,
+        ): Promise<unknown> => {
+          asked.push({ name, ifAvailable: options.ifAvailable === true });
+          if (name.endsWith(':src/torn.ts')) {
+            return options.ifAvailable === true
+              ? callback(null)
+              : new Promise<never>(() => {
+                  // Queued behind the holder.
+                });
+          }
+          return callback({ name, mode: options.mode ?? 'exclusive' });
+        },
+        query: async () => ({ held: [], pending: [] }),
+      },
+    });
+
+    await new OPFSProvider({ uncommitted: store }).initialize();
+
+    await expect(root.getDirectoryHandle('src')).resolves.toBeDefined();
+    await expect(directory.getFileHandle('torn.ts')).resolves.toBeDefined();
+    expect(records.size).toBe(1);
+    expect(asked.filter(({ name }) => name.endsWith(':src/torn.ts'))).toEqual([
+      expect.objectContaining({ ifAvailable: true }),
+    ]);
   });
 
   it('should keep a recorded file that holds bytes, one edited after the crash, and one never created', async () => {

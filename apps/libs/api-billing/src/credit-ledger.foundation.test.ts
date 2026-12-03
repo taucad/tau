@@ -1495,6 +1495,51 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     });
   });
 
+  it('should charge a step the person stopped for what it used, capped at the authorization (D-3)', async () => {
+    const fixture = await createFixture({ promoAtoms: 0n, planAtoms: 0n, purchasedAtoms: 10n });
+    const settle = async (attemptKey: string, quantity: bigint, terminalReason: string) => {
+      const admitted = await firstLedger.admitOperation(admission(fixture, attemptKey, 3n));
+      if (admitted.status !== 'admitted') {
+        throw new Error(`${attemptKey} was not admitted`);
+      }
+      await firstLedger.markDispatchIntent(admitted.operationId, admitted.generation);
+      const evidence: Parameters<typeof firstLedger.terminalizeOperation>[0]['evidence'] = {
+        kind: 'absorbed_unknown',
+        executionStatus: 'cancelled',
+        usageOccurredAt: new Date(),
+        meterItems: [{ dimension: 'uncached_input', tier: null, quantity }],
+        normalizationEvidence: {
+          version: 'provider-usage-v1',
+          terminalReason,
+          fields: { relayedOutputCharacters: '40', estimatedOutputTokens: '10' },
+        },
+      };
+      const receipt = await firstLedger.terminalizeOperation({
+        operationId: admitted.operationId,
+        accountId: fixture.accountId,
+        requestDigest: `sha256:${attemptKey}`,
+        expectedGeneration: admitted.generation,
+        evidence,
+        resolvedAt: new Date(),
+      });
+      const [stored] = await firstDatabase
+        .select()
+        .from(creditOperation)
+        .where(eq(creditOperation.id, admitted.operationId));
+      return { receipt, stored };
+    };
+
+    const stopped = await settle('stop-used', 2n, 'client_abort');
+    expect(stopped.receipt).toMatchObject({ customerState: 'settled', chargedAtoms: 2n });
+    expect(stopped.stored).toMatchObject({ customerState: 'settled', meteringStatus: 'partial', chargedAtoms: 2n });
+
+    const capped = await settle('stop-capped', 50n, 'client_abort');
+    expect(capped.receipt).toMatchObject({ customerState: 'settled', chargedAtoms: 3n });
+
+    const deadline = await settle('stop-deadline', 2n, 'deadline');
+    expect(deadline.receipt).toMatchObject({ customerState: 'absorbed', chargedAtoms: 0n });
+  });
+
   it('should claim lost acknowledgements once and fence the prior generation', async () => {
     const fixture = await createFixture({
       promoAtoms: 0n,
@@ -1989,7 +2034,7 @@ it('should reject expired supplier rates using database admission time despite a
   request.invocation.supplierRatesValidUntil = '2021-01-01T00:00:00.000Z';
   const processClock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2020-01-01T00:00:00.000Z'));
   try {
-    expect(await firstLedger.admitOperation(request)).toEqual({ status: 'denied', reason: 'policy_unavailable' });
+    expect(await firstLedger.admitOperation(request)).toEqual({ status: 'denied', reason: 'route_rates_expired' });
   } finally {
     processClock.mockRestore();
   }
@@ -2837,7 +2882,7 @@ describe('admission without supplier state', () => {
 describe('post-hoc supplier metering', () => {
   const resolver = new CodeOwnedBillableModelQualificationResolver({
     adapters: new Map(
-      ['anthropic-claude-haiku-5.5', 'openai-gpt-5.6-luna', 'google-gemini-4-hydrogen', 'together-glm-5.3'].map(
+      ['anthropic-claude-haiku-5.5', 'openai-gpt-6-luna', 'google-gemini-4-hydrogen', 'together-glm-5.3'].map(
         (routeId) => [
           routeId,
           {
@@ -2930,12 +2975,12 @@ describe('post-hoc supplier metering', () => {
       supplierCostPicoUsd: 357_500_000n,
     },
     {
-      // The base tier of a tiered route: $0.20, $0.02, $0.25 (30m write) and $1.20 per million.
-      routeId: 'openai-gpt-5.6-luna',
+      // The base tier of a tiered route: $0.10, $0.01, $0.125 (30m write) and $0.50 per million.
+      routeId: 'openai-gpt-6-luna',
       providerWire: 'openai-responses',
       body: { input: 'hello', max_output_tokens: 500 },
       cacheWriteTier: '30m',
-      supplierCostPicoUsd: 795_000_000n,
+      supplierCostPicoUsd: 357_500_000n,
     },
     {
       // $1.50, $0.075 and $7.50 per million; no cache write meter.

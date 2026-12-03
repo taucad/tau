@@ -122,12 +122,12 @@ describe('sidebar search trigger', () => {
       act(() => {
         close.focus();
       });
-      expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Close sidebar/);
+      expect(await screen.findByRole('tooltip')).toMatchTextContent(/^Close sidebar/);
       act(() => {
         controls[2]!.focus();
       });
       await waitFor(() => {
-        expect(screen.getByRole('tooltip')).toHaveTextContent(/^Search/);
+        expect(screen.getByRole('tooltip')).toMatchTextContent(/^Search/);
       });
       expect(controls).toEqual([close, within(header).getByRole('link', { name: 'Home' }), search]);
       // The icon-lg size: a 40px header target, matching the 40px close and Home controls beside it.
@@ -215,7 +215,8 @@ describe('sidebar search trigger', () => {
       expect(within(header).queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
       expect(row).toHaveTextContent('Search');
       expect(row).toHaveClass('max-md:hidden');
-      expect(within(row).getByText('Ctrl+K')).toHaveClass('pointer-coarse:hidden');
+      /* The chip carries both platforms' labels; the label is its child (`KeyShortcut`'s `combination`). */
+      expect(within(row).getByText('Ctrl+K').parentElement).toHaveClass('pointer-coarse:hidden');
 
       await userEvent.click(row);
 

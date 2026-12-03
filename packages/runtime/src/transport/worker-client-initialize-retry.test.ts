@@ -260,14 +260,16 @@ describe('worker transport initialize filesystem bridge retries', () => {
     expect(retried.value?.memoryHandle?.computeStorePort === minted[1]!.runtime).toBe(true);
     expect(transferablesOf(1).includes(minted[1]!.runtime)).toBe(true);
     await web.close();
+    // A ready worker drains before it is terminated (D9).
+    expect(mocks.channel.call.mock.calls[2]?.[0]).toBe('dispose');
 
     const { workerCtor } = createNodeWorkerCtor();
     const node = nodeWorkerClient({ url: new URL('about:blank'), workerCtor, compute: { mode: 'durable', store } });
     mocks.channel.call.mockResolvedValueOnce({});
     await node.initialize(initializePayload);
-    const nodePayload = mocks.channel.call.mock.calls[2]?.[1] as InitializeCallPayload;
+    const nodePayload = mocks.channel.call.mock.calls[3]?.[1] as InitializeCallPayload;
     expect(nodePayload.value?.memoryHandle?.computeStorePort === minted[2]!.runtime).toBe(true);
-    expect(transferablesOf(2).includes(minted[2]!.runtime)).toBe(true);
+    expect(transferablesOf(3).includes(minted[2]!.runtime)).toBe(true);
     await node.close();
     expect(minted).toHaveLength(3);
   });

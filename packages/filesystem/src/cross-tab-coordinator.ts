@@ -11,10 +11,15 @@
 import { randomUuid } from '@taucad/utils/id';
 import { z } from 'zod';
 import { assertRootedPath, resolveAuthorityPath } from '@taucad/utils/path';
-import { projectRoute } from '#project-routes.js';
 import { workerTimings } from '#worker-timings.js';
+import { foldedToken, pathTokenFold } from '#backend/trust-table.js';
 
 const lockPrefix = 'tau-fs-write:';
+/**
+ * Folded path tokens (STO-25 E1a, registration): their own prefix, so a folded token never has an exact token's name.
+ * For an all-lower-case path the two would otherwise be one name, and Web Locks are not re-entrant.
+ */
+const foldedLockPrefix = 'tau-fs-path-fold:';
 const channelName = 'tau-fs-changes';
 
 const canonicalAuthorityPathSchema = z.string().refine((value) => {
@@ -46,6 +51,12 @@ const changeNoticeSchema = z.object({
   tabId: z.string().min(1),
   seq: z.number().int().nonnegative(),
   changes: z.array(changeNotificationSchema).min(1).max(maximumNoticeChanges),
+  /*
+   * The committed root version (E1b, rulings 8, 16 and 17); absent from older tabs, and on a notice spanning roots. A
+   * malformed one makes the notice unversioned rather than dropping it: the receiver then measures.
+   */
+  // oxlint-disable-next-line promise/prefer-await-to-then, unicorn/prefer-top-level-await -- zod's `.catch` is a schema fallback, not a promise.
+  version: z.number().int().nonnegative().optional().catch(undefined),
 });
 
 /** Cloneable canonical physical authority identity. @public */
@@ -70,6 +81,11 @@ export type ChangeNotice = Readonly<{
   changes: readonly ChangeNotification[];
   /** Set by the receiver when notices from this tab were lost before this one. */
   gap?: boolean;
+  /**
+   * The root version the changeset committed (E1b, rulings 8, 16 and 17), set only when it touched exactly one root.
+   * Absent from older tabs and on a notice that spans roots: the receiver treats it as unversioned and measures.
+   */
+  version?: number;
 }>;
 
 /**
@@ -104,6 +120,56 @@ export const normalizeLockClaims = (claims: ReadonlyArray<string | LockClaim>): 
 };
 
 /**
+ * The Web Lock names of a lock set, in the order every tab takes them. Where registration chose a folded key, the
+ * folded tokens first, sorted by folded name, then the exact tokens in the old order: one total order for every tab,
+ * and an older tab that locks the exact token still excluded.
+ */
+const lockNames = (paths: ReadonlyArray<string | LockClaim>): Array<LockClaim & { name: string }> => {
+  const exact = normalizeLockClaims(paths);
+  const fold = pathTokenFold();
+  const folded =
+    fold === undefined
+      ? []
+      : normalizeLockClaims(exact.map(({ token, shared }) => ({ token: foldedToken(fold, token), shared })));
+  return [
+    ...folded.map((claim) => ({ ...claim, name: `${foldedLockPrefix}${claim.token}` })),
+    ...exact.map((claim) => ({ ...claim, name: `${lockPrefix}${claim.token}` })),
+  ];
+};
+
+/**
+ * Take a lock set only if every lock in it is free now, never queueing for one (recovery and the staging sweep, STO-25
+ * E1a): run `operation` under it, or answer `undefined` at once when any lock is held. Without Web Locks nothing can
+ * be held, so `operation` runs.
+ *
+ * @param paths - Logical and physical resource tokens (exclusive) or claims.
+ * @param operation - Body executed under all selected locks.
+ * @returns The operation's result, or `undefined` when a lock was held.
+ * @internal
+ */
+export const withCrossTabLocksIfAvailable = async <T>(
+  paths: ReadonlyArray<string | LockClaim>,
+  operation: () => Promise<T>,
+): Promise<T | undefined> => {
+  if (typeof navigator === 'undefined' || !('locks' in navigator)) {
+    return operation();
+  }
+  const sorted = lockNames(paths);
+  const acquire = async (index: number): Promise<T | undefined> => {
+    const claim = sorted[index];
+    if (claim === undefined) {
+      return operation();
+    }
+    return navigator.locks.request(
+      claim.name,
+      { mode: claim.shared === true ? 'shared' : 'exclusive', ifAvailable: true },
+      async (lock) => (lock === null ? undefined : acquire(index + 1)),
+    );
+  };
+  return acquire(0);
+};
+
+/**
  * Acquire the ordered mutation locks without owning a notification channel.
  *
  * Every request after the first is issued synchronously inside the previous
@@ -121,7 +187,7 @@ export const withCrossTabLocks = async <T>(
   if (typeof navigator === 'undefined' || !('locks' in navigator)) {
     return operation();
   }
-  const sorted = normalizeLockClaims(paths);
+  const sorted = lockNames(paths);
   workerTimings.count('locks.set');
   workerTimings.count('locks.token', sorted.length);
   /* Each request is issued from inside the previous one's callback. Chromium
@@ -135,7 +201,7 @@ export const withCrossTabLocks = async <T>(
     }
     let requesting = true;
     const granted = navigator.locks.request(
-      `${lockPrefix}${claim.token}`,
+      claim.name,
       { mode: claim.shared === true ? 'shared' : 'exclusive' },
       async () => {
         const links = requesting ? synchronousLinks + 1 : 0;
@@ -265,14 +331,18 @@ export class CrossTabCoordinator {
    * Publish every fact one committed changeset produced, as one notice.
    *
    * @param changes - The changeset's facts, in entry order.
+   * @param options - The root version the changeset committed, given only when it touched exactly one root (E1b,
+   *   rulings 16 and 17); every notice of the changeset carries it.
    */
-  public notifyChanges(changes: readonly ChangeNotification[]): void {
+  public notifyChanges(changes: readonly ChangeNotification[], options?: Readonly<{ version?: number }>): void {
+    const version = options?.version;
     for (let start = 0; start < changes.length; start += maximumNoticeChanges) {
       this._seq += 1;
       const notice: ChangeNotice = {
         tabId: this._tabId,
         seq: this._seq,
         changes: changes.slice(start, start + maximumNoticeChanges),
+        ...(version === undefined ? {} : { version }),
       };
       try {
         this._channel?.postMessage(notice);
@@ -290,11 +360,11 @@ export class CrossTabCoordinator {
   /**
    * Notify sibling tabs before a project route becomes unavailable.
    *
-   * @param projectId - Logical project identity being revoked.
+   * @param route - The route being revoked, `/projects/<routeId>`: one working copy's, not every copy of its project.
    * @param authority - Canonical physical provider and base-path identity.
    */
-  public notifyProjectUnavailable(projectId: string, authority: PhysicalAuthority): void {
-    this.notifyChanges([{ type: 'project-unavailable', path: projectRoute(projectId), authority }]);
+  public notifyProjectUnavailable(route: string, authority: PhysicalAuthority): void {
+    this.notifyChanges([{ type: 'project-unavailable', path: route, authority }]);
   }
 
   /**

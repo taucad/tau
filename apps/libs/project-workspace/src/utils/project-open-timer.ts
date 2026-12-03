@@ -1,7 +1,10 @@
 import type { LfsTransport, RevisionStatusProjection } from '@taucad/revisions';
 
-/** Which moment of an open a mark times (STO-25). @public */
-export type ProjectOpenPhase = 'first_view' | 'fully_fetched';
+/**
+ * Which moment of an open a mark times (STO-25): `first_view` and `model_rendered` are the page's open marks (E0,
+ * `projectOpenMarkPhases` in `@taucad/ui-core`), `fully_fetched` every large object local. @public
+ */
+export type ProjectOpenPhase = 'first_view' | 'model_rendered' | 'fully_fetched';
 
 /** Whether the open fetched any large object from the network. @public */
 export type ProjectOpenCache = 'cold' | 'warm';
@@ -12,8 +15,16 @@ export type ProjectOpenMark = Readonly<{
   cache: ProjectOpenCache;
   /** On a cold mark, the transport of the open's latest network fetch, when one reported it (`tau.lfs.transport`). */
   transport?: LfsTransport;
-  /** From the timer's creation. Milliseconds. */
+  /**
+   * `first_view` and `model_rendered`: from the open's start on the page (the click, or navigation start), as the page
+   * measured it. `fully_fetched`: from the timer's creation. Milliseconds.
+   */
   durationMilliseconds: number;
+  /**
+   * A page mark held until the cache was known: how long after it was reached it was sent, in milliseconds. A host
+   * that sums spans over the mark's window adds it, so the window starts at the open's start. Absent when sent at once.
+   */
+  heldMilliseconds?: number;
 }>;
 
 /** One project's open, timed once. @public */
@@ -26,37 +37,34 @@ export type ProjectOpenTimer = Readonly<{
    */
   fetchedFromNetwork: (transport?: LfsTransport) => void;
   /**
-   * The project's first view is on screen; the first call counts. During a Tau Cloud open the page says so when its
-   * route shows the tree, editor and composer; otherwise the applied checkout stands for it. The mark is timed now and
-   * sent once the open's cache is known: at once when a network fetch is already known, otherwise at the next
-   * `fetchedFromNetwork`, `cacheKnown` or `fullyFetched`.
+   * The page reached the open's first view, the later of composer usable and canvas; the first call counts. Sent once
+   * the open's cache is known: at once when it already is, otherwise at the next `fetchedFromNetwork`, `cacheKnown` or
+   * `fullyFetched`.
+   *
+   * @param durationMilliseconds - From the open's start on the page, as the page measured it.
    */
-  firstView: () => void;
-  /** Whether the open fetched from the network is known (its checkout is applied): a first view held for it is sent. */
+  firstView: (durationMilliseconds: number) => void;
+  /** The page rendered the open's model; the first call counts, sent as `firstView` is. */
+  modelRendered: (durationMilliseconds: number) => void;
+  /** Whether the open fetched from the network is known (its checkout is applied): a mark held for it is sent. */
   cacheKnown: () => void;
-  /** Every large object of the checkout is in the local store; the first call after `firstView` counts. */
+  /** Every large object of the checkout is in the local store; the first call counts. */
   fullyFetched: () => void;
 }>;
 
 /**
- * Time one hosted project's open, from its revision root opening (STO-25).
+ * Time one hosted project's open (STO-25, WP9: a budget names what it measures).
  *
- * `first_view` is the project's first view on screen, timed then: during a Tau
- * Cloud open, the moment the page's route shows the file tree, editor and
- * composer (the page says so); otherwise, or when the page never says, the
- * applied checkout (the repository checked out, the definition before STO-25
- * SP6). `fully_fetched` is every large object local, so the viewer can render,
- * and is sent when the background fill completes. `cache` is cold when any
- * large object of the open came from the network. During a Tau Cloud open the
- * first view shows while the apply still writes, before the open can know
- * whether it fetched, so its mark waits for that word (a fetch, or the applied
- * checkout) and keeps the time it was shown.
+ * `first_view` is the later of composer usable and canvas, and `model_rendered` the model's first rendering, each as
+ * the page measured it from the open's start (the Open click, or navigation start on a reload), so the telemetry is
+ * the harness's mark (`projectOpenMarkPhases`). Only the page says them: the applied checkout is no first view.
+ * `fully_fetched` is every large object local, timed from the project's root opening, and is sent when the background
+ * fill completes. `cache` is cold when any large object of the open came from the network; a page mark reached
+ * before the open can know that waits for it (a fetch, or the applied checkout) and keeps the time it was reached.
  *
- * Opens that send nothing: a fill that fails, or a root released before its
- * fill completes, sends no `fully_fetched`. An open that fails or is released
- * after its first view showed but before its cache is known sends no
- * `first_view` either: the wire's `cache` is `cold` or `warm` only, and an
- * unknown cache must not be reported as either.
+ * Opens that send nothing: a fill that fails, or a root released before its fill completes, sends no `fully_fetched`.
+ * An open that fails or is released before its cache is known sends no page mark either: the wire's `cache` is `cold`
+ * or `warm` only, and an unknown cache must not be reported as either.
  *
  * @param options - The clock, and where each mark goes.
  * @returns The timer.
@@ -68,47 +76,62 @@ export const createProjectOpenTimer = (
   const now = options.now ?? Date.now;
   const startedAt = now();
   let cold = false;
-  /* When the first view showed, from the timer's creation; `undefined` until it has. */
-  let viewedAfter: number | undefined;
-  let viewSent = false;
+  let isCacheKnown = false;
   let fetched = false;
   let transport: LfsTransport | undefined;
-  const mark = (phase: ProjectOpenPhase, durationMilliseconds: number): void => {
+  /* Each page mark's duration once reached, and whether it was sent. */
+  const held = new Map<
+    'first_view' | 'model_rendered',
+    Readonly<{ durationMilliseconds: number; reachedAt: number; sent: boolean }>
+  >();
+  const mark = (phase: ProjectOpenPhase, durationMilliseconds: number, heldMilliseconds = 0): void => {
     options.report({
       phase,
       cache: cold ? 'cold' : 'warm',
       ...(cold && transport !== undefined ? { transport } : {}),
       durationMilliseconds,
+      ...(heldMilliseconds > 0 ? { heldMilliseconds } : {}),
     });
   };
-  /* The held first view goes out once the cache is known, with the time it was shown. */
-  const sendView = (): void => {
-    if (viewedAfter !== undefined && !viewSent) {
-      viewSent = true;
-      mark('first_view', viewedAfter);
+  /* Held page marks go out once the cache is known, in the order they were reached, with the time each was reached. */
+  const sendHeld = (): void => {
+    if (!isCacheKnown) {
+      return;
+    }
+    for (const [phase, entry] of held) {
+      if (!entry.sent) {
+        held.set(phase, { ...entry, sent: true });
+        mark(phase, entry.durationMilliseconds, Math.max(0, now() - entry.reachedAt));
+      }
     }
   };
+  const knowCache = (): void => {
+    isCacheKnown = true;
+    sendHeld();
+  };
+  const reached =
+    (phase: 'first_view' | 'model_rendered') =>
+    (durationMilliseconds: number): void => {
+      if (!held.has(phase)) {
+        held.set(phase, { durationMilliseconds: Math.max(0, durationMilliseconds), reachedAt: now(), sent: false });
+        sendHeld();
+      }
+    };
   return Object.freeze({
     fetchedFromNetwork: (served?: LfsTransport) => {
       if (!fetched) {
         cold = true;
         transport = served ?? transport;
-        sendView();
+        knowCache();
       }
     },
-    firstView: () => {
-      if (viewedAfter === undefined) {
-        viewedAfter = Math.max(0, now() - startedAt);
-        if (cold) {
-          sendView();
-        }
-      }
-    },
-    cacheKnown: sendView,
+    firstView: reached('first_view'),
+    modelRendered: reached('model_rendered'),
+    cacheKnown: knowCache,
     fullyFetched: () => {
-      if (viewedAfter !== undefined && !fetched) {
+      if (!fetched) {
         /* Every object is local: whatever the open fetched is known. */
-        sendView();
+        knowCache();
         fetched = true;
         mark('fully_fetched', Math.max(0, now() - startedAt));
       }
@@ -131,11 +154,11 @@ export const isHostedCheckoutApplied = (status: Pick<RevisionStatusProjection, '
 /**
  * Mark an open's boundaries from one status its root published.
  *
- * The applied checkout is a first view when the page has not said one showed earlier ({@link ProjectOpenTimer}'s
- * `firstView`), and it is where the cache is known: the large objects are filled after the apply ("open the UI,
- * model waits"), and the status carries `largeObjects` until the last placeholder is written — published before the
- * checkout reads as applied — so an applied checkout without it is `fully_fetched`. A checkout that opened with
- * objects still to download is a cold open.
+ * The applied checkout is where the cache is known (it is no first view: the page says that,
+ * {@link ProjectOpenTimer}'s `firstView`): the large objects are filled after the apply ("open the UI, model waits"),
+ * and the status carries `largeObjects` until the last placeholder is written — published before the checkout reads
+ * as applied — so an applied checkout without it is `fully_fetched`. A checkout that opened with objects still to
+ * download is a cold open.
  *
  * @param timer - The project's open timer.
  * @param status - A status the project's root published.
@@ -151,7 +174,6 @@ export const markProjectOpen = (
   if (!isHostedCheckoutApplied(status)) {
     return;
   }
-  timer.firstView();
   timer.cacheKnown();
   if (status.largeObjects === undefined) {
     timer.fullyFetched();

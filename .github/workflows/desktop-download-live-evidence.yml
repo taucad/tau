@@ -2,9 +2,9 @@
 # Google Chrome on a native Apple silicon runner, screenshot it, record every visible Mac button label and link, click
 # the Apple silicon and Intel buttons and qualify the files the browser actually saved against the published
 # `latest/installers.json`: byte count, SHA-256, `hdiutil verify`, Gatekeeper's primary-signature assessment,
-# `stapler validate`, and `codesign --verify` on the mounted app. Quarantine is recorded and never removed. The ZIP
-# alternatives and both Mac updater feeds are fetched in full and hashed. `expect: zip` records today's archive-first
-# page as a baseline. It reads public URLs only: no environment, no secrets, and it changes nothing it observes.
+# `stapler validate`, and `codesign --verify` on the mounted app. Quarantine is recorded and never removed. Both Mac
+# updater feeds are fetched in full and hashed. It reads public URLs only: no environment, no secrets, and it changes
+# nothing it observes.
 name: Desktop download live evidence
 
 on:
@@ -14,19 +14,6 @@ on:
         description: Download page to open in a real browser
         required: true
         default: https://taucad.dev/download/
-      expect:
-        description: Format every Mac button must offer (dmg after the catalog cutover, zip for the current baseline)
-        required: true
-        type: choice
-        default: dmg
-        options:
-          - dmg
-          - zip
-      inject_catalog_404:
-        description: 'Staging drill: inject a browser-only catalog 404 (requires expect=zip)'
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -37,7 +24,7 @@ concurrency:
 
 jobs:
   evidence:
-    name: Download evidence (${{ inputs.expect }}, ${{ inputs.page_url }})
+    name: Download evidence (${{ inputs.page_url }})
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -64,8 +51,6 @@ jobs:
         env:
           CHROME_CHANNEL: chrome
           PAGE_URL: ${{ inputs.page_url }}
-          EXPECT: ${{ inputs.expect }}
-          INJECT_CATALOG_404: ${{ inputs.inject_catalog_404 }}
           EVIDENCE_DIR: ${{ runner.temp }}/desktop-download-live-evidence
         run: |
           set -o pipefail
@@ -80,8 +65,6 @@ jobs:
             echo
             if [ -f "$summary" ]; then
               jq -r '"- Page: \(.pageUrl) (expect \(.expect))\n- Captured: \(.capturedAt)\n- Catalog: \(.catalog.status) \(.catalog.tag // "none") \(.catalog.sha256 // "")\n- Passed: \(.passed)"' "$summary"
-              echo
-              jq -r 'if .failureInjection then "- Failure injection: \(.failureInjection.kind) (\(.failureInjection.scope)); \(.failureInjection.requests | length) intercepted requests" else "- Failure injection: none" end' "$summary"
               echo
               echo '| Button | Label | Link |'
               echo '| --- | --- | --- |'

@@ -1,5 +1,5 @@
 /** Prepare current checkout bytes without exposing prerelease declarations to observers. */
-import { convertLegacyProjectManifestBytes, serializeProjectManifest } from '@taucad/project-core';
+import { convertLegacyProjectManifestBytes, projectIdSchema, serializeProjectManifest } from '@taucad/project-core';
 import {
   createProjectIdentityActor,
   parseProjectIdentityBytes,
@@ -72,8 +72,13 @@ export const prepareProjectManifest = async (
       throw error;
     }
   };
+  /* The identity machine takes a parsed project id; one that does not parse is the conflict its refusal would be. */
+  const preferredProjectId = projectIdSchema.safeParse(input.projectId);
+  if (!preferredProjectId.success) {
+    throw new RevisionPortError('CHECKOUT_CONFLICT', 'Project identity could not be preserved before materialization.');
+  }
   const identity = createProjectIdentityActor({
-    input: { locationKey: 'current-checkout', mode: 'ensure', preferredProjectId: input.projectId },
+    input: { locationKey: 'current-checkout', mode: 'ensure', preferredProjectId: preferredProjectId.data },
     actors: {
       readIdentity: createAsyncLogic<ProjectIdentityRecord | undefined, ProjectIdentityLocation>({
         run: async () => readIdentity(),

@@ -3,7 +3,7 @@ title: 'Context Engineering Policy'
 description: 'Comprehensive guide to optimizing system prompts, tool definitions, and context pipelines for LLM agents. Covers foundational principles, placement framework, cache economics, compaction safety, subagent criteria, untrusted content, and eval discipline.'
 status: active
 created: '2026-03-09'
-updated: '2026-11-10'
+updated: '2026-11-27'
 related:
   - docs/policy/agent-observability-policy.md
   - docs/policy/filesystem-context-policy.md
@@ -124,6 +124,8 @@ Decide where content lives by how it is consumed. A permanent prompt slot is ear
 | Mechanics of one tool                                                     | Tool description                        | With the toolbelt                      |
 
 Skill tier budgets (`claude-docs-2025-skill-authoring-best-practices`, `agentskills-2025-specification`): frontmatter `name` ≤64 chars and `description` ≤1024 chars are the only always-loaded parts; keep the SKILL.md body under 500 lines and split overflow into separate reference files loaded on demand.
+
+Skills Tau ships or writes into a project follow the Agent Skills specification as written (`agentskills-2025-specification`): the frontmatter carries only `name`, `description`, `license`, `compatibility`, `metadata` and `allowed-tools`, `name` equals the skill's directory, and `description` says both what the skill does and when to use it. Tau's own keys (`source`, `version`, `enabled`) are strings under `metadata`, never top-level fields. Read leniently, as the specification's client guide asks: load a skill that departs from the specification and record how (`validateSkillFrontmatter` in `libs/agent-tools/src/skills/skill-metadata.ts`); skip one only when its YAML cannot be parsed or it lacks a name or a description. Leave a skill whose `metadata.enabled` is `"false"` out of the catalog the model sees.
 
 **Provenance caution**: 26.1% of community-contributed skills contain vulnerabilities, and skills bundling executable scripts are 2.12× more likely to be vulnerable than instruction-only skills (`agent-skills-2026-survey`). Audit third-party skills before install; prefer instruction-only skills unless a script is essential.
 
@@ -514,19 +516,21 @@ When reviewing prompts or tool descriptions:
 
 House budgets (calibrated July 2026 against measured Tau prompts and the reference corpus; no primary source prescribes a universal total — these are ours, enforced by telemetry):
 
-| Component                                                               | Target                                  | Rationale                                                                                   |
-| ----------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Role definition                                                         | <100 tokens                             | One paragraph establishes persona                                                           |
-| Per-tool description                                                    | <150 words                              | Purpose + when + key behavior                                                               |
-| Workflow section                                                        | <300 tokens                             | References tools, doesn't re-explain                                                        |
-| Error handling                                                          | <100 tokens                             | Trust model capability                                                                      |
-| **Behavioral core (all instruction sections)**                          | **≤3,000 tokens**                       | Instructions the model must follow every request                                            |
-| **Domain reference in-prompt (canonical example + kernel cheat-sheet)** | **≤1,500 tokens**                       | The one example + curated API surface (Part 2 §4)                                           |
-| **Total static prompt**                                                 | **≤4,500 tokens**                       | Sum of the two pools; everything else moves per the placement framework                     |
-| Tool definitions (provider-facing belt)                                 | <10% of the smallest supported window   | Claude Code's threshold for deferring definitions (`claude-code-docs-2026-mcp-tool-search`) |
-| Skill metadata (always-on)                                              | name ≤64 chars, description ≤1024 chars | The only always-loaded skill content                                                        |
-| SKILL.md body                                                           | <500 lines                              | Split overflow into reference files                                                         |
-| Memory index (always-on)                                                | ≤200 lines / 25KB                       | Index + topic files; deterministic for cache hits (`claude-code-docs-2026-memory`)          |
+| Component                                                               | Target                                      | Rationale                                                                                   |
+| ----------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Role definition                                                         | <100 tokens                                 | One paragraph establishes persona                                                           |
+| Per-tool description                                                    | <150 words                                  | Purpose + when + key behavior                                                               |
+| Workflow section                                                        | <300 tokens                                 | References tools, doesn't re-explain                                                        |
+| Error handling                                                          | <100 tokens                                 | Trust model capability                                                                      |
+| **Behavioral core (all instruction sections)**                          | **≤3,000 tokens**                           | Instructions the model must follow every request                                            |
+| **Domain reference in-prompt (canonical example + kernel cheat-sheet)** | **≤1,500 tokens**                           | The one example + curated API surface (Part 2 §4)                                           |
+| **Total static prompt**                                                 | **≤4,500 tokens**                           | Sum of the two pools; everything else moves per the placement framework                     |
+| Tool definitions (provider-facing belt)                                 | <10% of the smallest supported window       | Claude Code's threshold for deferring definitions (`claude-code-docs-2026-mcp-tool-search`) |
+| Skill metadata (always-on)                                              | name ≤64 chars, description ≤1024 chars     | The only always-loaded skill content                                                        |
+| SKILL.md body                                                           | <500 lines                                  | Split overflow into reference files                                                         |
+| Project `AGENTS.md` (per-request memory)                                | ≤32 KiB (32,768 bytes) UTF-8, no line limit | Tau's bound, sized to match Codex's project-instruction limit (see below)                   |
+
+**Project `AGENTS.md`**: the client reads the project's root `AGENTS.md` into the turn's memory message and keeps it whole up to 32,768 bytes of UTF-8 (`contextMemoryMaxBytes` in `libs/chat/src/schemas/context-payload.schema.ts`), however many lines it has. Past the cap it keeps the head, cuts on a character boundary and adds one notice line naming the bytes kept; the request schema admits the cap plus 256 code units for that notice. The bound is Tau's own, sized to match Codex's project-instruction limit so the same file reads whole in both (ruling U9 and Finding 17 in `docs/research/project-agent-files-standard-paths.md`). The message is per-request and uncached; at the cap Tau estimates it at about 8,000 tokens a turn (≈ bytes / 4), a cost accepted under U9. It does not count toward the core or static pools.
 
 **Enforcement**: the two pool budgets (≤3,000 core, ≤4,500 static) regress in `libs/chat/src/prompts/cad-agent.prompt.test.ts`. The per-section rows and the tool-definition share are targets without a test: the per-section telemetry test on `onSectionResolved` is SP-11 in `docs/research/harness-system-prompt-rewrite-spec.md` and has not landed. Budget exceptions require an EVAL changelog entry with benchmark evidence (Part 11).
 

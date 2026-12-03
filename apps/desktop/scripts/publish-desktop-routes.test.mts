@@ -16,6 +16,8 @@ import {
   admitDesktopRoutePromotion,
   assertCompletedDesktopPromotion,
   completeDesktopPromotion,
+  desktopRouteCacheControl,
+  desktopRouteContentType,
   mirrorDesktopRouteFile,
   readCompletedPlatformCatalog,
   verifyDesktopRouteFiles,
@@ -163,6 +165,24 @@ const run = async (): Promise<void> => {
     assertCompletedDesktopPromotion(store, manifest, { lane: 'linux', recover: async () => undefined }),
     /pointer differs/u,
   );
+  // The APT source file changes on key rotation, so it is never cached, and a browser shows it as text.
+  for (const key of ['apt/tau.sources', 'apt/tau-staging.sources']) {
+    assert.equal(desktopRouteCacheControl(key), 'no-store');
+    assert.equal(desktopRouteContentType(key), 'text/plain; charset=utf-8');
+  }
+  assert.equal(desktopRouteCacheControl('apt/dists/stable/InRelease'), 'no-store');
+  assert.equal(desktopRouteCacheControl('latest/installers.json'), 'no-store');
+  for (const key of [
+    'apt/pool/main/t/tau/1.0.0/tau_1.0.0_amd64.deb',
+    'apt/dists/stable/main/binary-amd64/by-hash/SHA256/' + 'a'.repeat(64),
+    'apt/snapshots/' + 'a'.repeat(64) + '/InRelease',
+    'apt/snapshots/' + 'a'.repeat(64) + '/tau.sources',
+    `releases/${tag}/desktop-artifacts.json`,
+  ]) {
+    assert.equal(desktopRouteCacheControl(key), 'public, max-age=31536000, immutable', key);
+  }
+  assert.equal(desktopRouteContentType('latest/installers.json'), 'application/json');
+  assert.equal(desktopRouteContentType('apt/dists/stable/InRelease'), 'application/octet-stream');
   console.log('Publication immutable retry, interruption and completion readback checks passed');
   console.log('Per-platform lane intent, completion and composed catalog fragment checks passed');
 };

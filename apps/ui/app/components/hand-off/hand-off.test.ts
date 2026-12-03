@@ -3,8 +3,10 @@ import {
   captureHandOff,
   handOffScript,
   inputAcceptedMarkName,
+  handOffSendAttribute,
   installHandOffTracker,
   isHandOffComposing,
+  queuedSendEventName,
   recordInputAccepted,
   resetInputAcceptedForTest,
 } from '#components/hand-off/hand-off.js';
@@ -37,18 +39,31 @@ const createTracked = (options: HandOffOptions): HandOffElement => {
 type Step =
   | { readonly kind: 'type'; readonly text: string }
   | { readonly kind: 'compose'; readonly phase: 'start' | 'end' }
-  | { readonly kind: 'key'; readonly init: KeyboardEventInit };
+  | { readonly kind: 'key'; readonly init: KeyboardEventInit }
+  /* A tap or click on the Send of the box the input is in. */
+  | { readonly kind: 'send' };
 
 /** Apply native-looking events; a key the page did not prevent inserts nothing here, which is all the tracker reads. */
 const play = (input: HTMLTextAreaElement, steps: readonly Step[]): void => {
   for (const step of steps) {
-    if (step.kind === 'type') {
-      input.value += step.text;
-      input.dispatchEvent(new InputEvent('input', { bubbles: true, data: step.text }));
-    } else if (step.kind === 'compose') {
-      input.dispatchEvent(new CompositionEvent(step.phase === 'start' ? 'compositionstart' : 'compositionend'));
-    } else {
-      input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...step.init }));
+    switch (step.kind) {
+      case 'type': {
+        input.value += step.text;
+        input.dispatchEvent(new InputEvent('input', { bubbles: true, data: step.text }));
+        break;
+      }
+      case 'compose': {
+        input.dispatchEvent(new CompositionEvent(step.phase === 'start' ? 'compositionstart' : 'compositionend'));
+        break;
+      }
+      case 'send': {
+        input.closest('[data-hand-off-box]')?.querySelector<HTMLElement>(`[${handOffSendAttribute}]`)?.click();
+        break;
+      }
+      case 'key': {
+        input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...step.init }));
+        break;
+      }
     }
   }
 };
@@ -476,8 +491,6 @@ describe('hand-off contract (P4)', () => {
  * stored draft as prefilled text, never as an edit. Literal attributes: the rows read the served DOM.
  */
 describe('hand-off queued send and stored draft (A15d, C10)', () => {
-  const status = 'Send queued. Press Escape to cancel.';
-
   beforeEach(async () => {
     await nextFrame();
     stubPointer(false);
@@ -490,6 +503,15 @@ describe('hand-off queued send and stored draft (A15d, C10)', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
+
+  /** The box's Send, after the input as the composer's bar draws it. */
+  const sendButton = (): HTMLButtonElement => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Send');
+    button.setAttribute(handOffSendAttribute, '');
+    return button;
+  };
 
   /** A box with its status slot around a served input and its script, as the served page has it. */
   const serveInBox = (attributes: readonly string[] = []): { box: HTMLElement; input: HandOffElement } => {
@@ -505,7 +527,7 @@ describe('hand-off queued send and stored draft (A15d, C10)', () => {
     const script = document.createElement('script');
     script.textContent = handOffScript('previous-sibling', { queueSubmit: true });
     host.append(input, script);
-    box.append(statusSlot, host);
+    box.append(statusSlot, host, sendButton());
     document.body.append(box);
     return { box, input: input as HandOffElement };
   };
@@ -516,7 +538,7 @@ describe('hand-off queued send and stored draft (A15d, C10)', () => {
     const statusSlot = document.createElement('span');
     statusSlot.dataset['slot'] = 'queued-send-status';
     const input = document.createElement('textarea') as HandOffElement;
-    box.append(statusSlot, input);
+    box.append(statusSlot, input, sendButton());
     document.body.append(box);
     installHandOffTracker(input, { queueSubmit: true });
     return { box, input };
@@ -534,20 +556,28 @@ describe('hand-off queued send and stored draft (A15d, C10)', () => {
     expect(Object.hasOwn(box.dataset, 'earlyText')).toBe(true);
     play(input, [{ kind: 'key', init: { key: 'Enter' } }]);
     expect(Object.hasOwn(box.dataset, 'queuedSend')).toBe(true);
-    expect(statusOf(box)).toBe(status);
+    /* The operator's ruling (2026-11-27): a queued send is not said while a project opens; Send's pending state and
+     * the box's mark show it. Only its cancellation is said. */
+    expect(statusOf(box)).toBe('');
     expect(captureHandOff(input).submitQueued).toBe(true);
 
+    /* Staging re-check 4: an emptied region says nothing, so Escape says the cancellation once. */
     play(input, [{ kind: 'key', init: { key: 'Escape' } }]);
     expect(Object.hasOwn(box.dataset, 'queuedSend')).toBe(false);
-    expect(statusOf(box)).toBe('');
+    expect(statusOf(box)).toBe('Send cancelled.');
     expect(captureHandOff(input).submitQueued).toBe(false);
     expect(input.value).toBe('Make a bracket.');
+    /* A second Escape has nothing to cancel and says nothing new. */
+    play(input, [{ kind: 'key', init: { key: 'Escape' } }]);
+    expect(statusOf(box)).toBe('Send cancelled.');
 
     play(input, [
       { kind: 'key', init: { key: 'Enter' } },
       { kind: 'type', text: ' Twice' },
     ]);
     expect(Object.hasOwn(box.dataset, 'queuedSend')).toBe(false);
+    /* The next typing clears the words, so they do not stick. */
+    expect(statusOf(box)).toBe('');
     expect(captureHandOff(input).submitQueued).toBe(false);
   });
 
@@ -566,6 +596,130 @@ describe('hand-off queued send and stored draft (A15d, C10)', () => {
     play(served, steps);
     play(tracked, steps);
     expect(served.tauHandOff?.submitQueued).toBe(false);
+    expect(tracked.tauHandOff).toEqual(served.tauHandOff);
+  });
+
+  /* Operator decision 2026-12-02 (Brain `research/cloud-open-loading-states.md`, item 4): on a phone return is a line
+   * break (Q15), so the placeholder's Send is the only way to send; a tap on it queues as Enter does on a desktop. */
+  it.each([
+    { name: 'the served script', make: serveInBox },
+    { name: 'the tracker', make: trackInBox },
+  ])("should queue a send on a tap on the box's Send under a coarse pointer, from $name, as Enter does", ({ make }) => {
+    stubPointer(true);
+    const { box, input } = make();
+    const queued = vi.fn();
+    input.addEventListener(queuedSendEventName, queued);
+    const send = box.querySelector(`[${handOffSendAttribute}]`)!;
+    expect(send.getAttribute('aria-disabled'), 'Send has nothing to send').toBe('true');
+    play(input, [{ kind: 'send' }]);
+    expect(Object.hasOwn(box.dataset, 'queuedSend'), 'a tap with nothing typed queues nothing').toBe(false);
+    expect(queued).not.toHaveBeenCalled();
+
+    play(input, [{ kind: 'type', text: 'Make a bracket.' }]);
+    expect(send.getAttribute('aria-disabled')).toBe('false');
+    play(input, [{ kind: 'send' }]);
+    expect(Object.hasOwn(box.dataset, 'queuedSend')).toBe(true);
+    expect(statusOf(box)).toBe('');
+    expect(captureHandOff(input).submitQueued).toBe(true);
+    expect(input.value).toBe('Make a bracket.');
+    expect(queued).toHaveBeenCalledOnce();
+
+    /* The same cancel rules: Escape says so once, and an edit cancels it. */
+    play(input, [{ kind: 'key', init: { key: 'Escape' } }]);
+    expect(Object.hasOwn(box.dataset, 'queuedSend')).toBe(false);
+    expect(statusOf(box)).toBe('Send cancelled.');
+    expect(captureHandOff(input).submitQueued).toBe(false);
+    play(input, [{ kind: 'send' }, { kind: 'type', text: ' Twice' }]);
+    expect(captureHandOff(input).submitQueued).toBe(false);
+    expect(statusOf(box)).toBe('');
+  });
+
+  /* Send activated from the keyboard keeps focus: Escape there, still in the box, cancels as it does in the input. */
+  it.each([
+    { name: 'the served script', make: serveInBox },
+    { name: 'the tracker', make: trackInBox },
+  ])('should cancel a queued send on Escape while Send has focus, from $name, leaving focus on Send', ({ make }) => {
+    const { box, input } = make();
+    const send = box.querySelector<HTMLButtonElement>(`[${handOffSendAttribute}]`)!;
+    play(input, [{ kind: 'type', text: 'Make a bracket.' }]);
+    send.focus();
+    send.click();
+    expect(captureHandOff(input).submitQueued).toBe(true);
+
+    send.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(Object.hasOwn(box.dataset, 'queuedSend')).toBe(false);
+    expect(statusOf(box)).toBe('Send cancelled.');
+    expect(captureHandOff(input).submitQueued).toBe(false);
+    expect(document.activeElement).toBe(send);
+    expect(input.value).toBe('Make a bracket.');
+  });
+
+  it('should leave a queued send alone on Escape outside its box', () => {
+    const { box, input } = trackInBox();
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    play(input, [{ kind: 'type', text: 'Make a bracket.' }, { kind: 'send' }]);
+    outside.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(Object.hasOwn(box.dataset, 'queuedSend')).toBe(true);
+    expect(captureHandOff(input).submitQueued).toBe(true);
+  });
+
+  /* A removed box must not stay reachable from the document: one shared listener serves every input. */
+  it('should add at most one document listener for any number of inputs, served or tracked', () => {
+    const added = vi.spyOn(document, 'addEventListener');
+    serveInBox();
+    serveInBox();
+    trackInBox();
+    trackInBox();
+    const types = added.mock.calls.map(([type]) => type).filter((type) => type !== 'DOMContentLoaded');
+    expect(types.filter((type) => type === 'click').length).toBeLessThanOrEqual(1);
+    expect(types.filter((type) => type === 'keydown').length).toBeLessThanOrEqual(1);
+  });
+
+  it.each([
+    { name: 'the served script', make: serveInBox },
+    { name: 'the tracker', make: trackInBox },
+  ])('should follow an input from $name into another box: only its new box’s Send queues it', ({ make }) => {
+    const first = make();
+    const second = trackInBox();
+    const moved = first.input;
+    second.input.remove();
+    second.box.append(moved);
+    play(moved, [{ kind: 'type', text: 'Make a bracket.' }]);
+    first.box.querySelector<HTMLElement>(`[${handOffSendAttribute}]`)?.click();
+    expect(captureHandOff(moved).submitQueued).toBe(false);
+    second.box.querySelector<HTMLElement>(`[${handOffSendAttribute}]`)?.click();
+    expect(captureHandOff(moved).submitQueued).toBe(true);
+    expect(Object.hasOwn(second.box.dataset, 'queuedSend')).toBe(true);
+    expect(Object.hasOwn(first.box.dataset, 'queuedSend')).toBe(false);
+  });
+
+  it("should queue only the input in the tapped Send's own box", () => {
+    const served = serveInBox();
+    const tracked = trackInBox();
+    play(served.input, [{ kind: 'type', text: 'served' }]);
+    play(tracked.input, [{ kind: 'type', text: 'tracked' }, { kind: 'send' }]);
+    expect(captureHandOff(tracked.input).submitQueued).toBe(true);
+    expect(captureHandOff(served.input).submitQueued).toBe(false);
+  });
+
+  it.each<{ readonly name: string; readonly steps: readonly Step[] }>([
+    { name: 'Send after text', steps: [{ kind: 'type', text: 'Make a bracket.' }, { kind: 'send' }] },
+    {
+      name: 'Escape after Send',
+      steps: [{ kind: 'type', text: 'Make a bracket.' }, { kind: 'send' }, { kind: 'key', init: { key: 'Escape' } }],
+    },
+    {
+      name: 'an edit after Send',
+      steps: [{ kind: 'type', text: 'Make a bracket.' }, { kind: 'send' }, { kind: 'type', text: ' Twice' }],
+    },
+    { name: 'Send with nothing typed', steps: [{ kind: 'send' }] },
+  ])('should record the same state from both spellings for $name, in a box', ({ steps }) => {
+    stubPointer(true);
+    const served = serveInBox().input;
+    const tracked = trackInBox().input;
+    play(served, steps);
+    play(tracked, steps);
     expect(tracked.tauHandOff).toEqual(served.tauHandOff);
   });
 
@@ -619,7 +773,7 @@ describe('hand-off queued send and stored draft (A15d, C10)', () => {
     input.dispatchEvent(enter);
     expect(enter.defaultPrevented).toBe(true);
     expect(Object.hasOwn(box.dataset, 'queuedSend')).toBe(true);
-    expect(statusOf(box)).toBe(status);
+    expect(statusOf(box)).toBe('');
     expect(captureHandOff(input)).toMatchObject({ submitQueued: true, prefilled: true, edited: false });
 
     play(input, [{ kind: 'key', init: { key: 'Escape' } }]);

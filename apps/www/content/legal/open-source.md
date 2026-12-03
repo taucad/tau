@@ -57,7 +57,7 @@ HEIC images are HEVC-coded. This notice concerns copyright only; it grants no pa
 
 ## Third-Party Packages
 
-The web and desktop apps include the following 997 packages, with the license each declares.
+The web and desktop apps include the following 993 packages, with the license each declares.
 Their copyright notices and full license texts ship inside each package and are available from its source.
 
 | Package | Version | License |
@@ -150,6 +150,7 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@img/colour](https://github.com/lovell/colour) | 1.1.0 | MIT |
 | [@img/sharp-{platform}](https://github.com/lovell/sharp) | 0.35.5 | Apache-2.0 |
 | [@img/sharp-libvips-{platform}](https://github.com/lovell/sharp-libvips) | 1.3.4 | LGPL-3.0-or-later |
+| @isaacs/nonrecursive-glob-match | 1.1.0 | BlueOak-1.0.0 |
 | [@jridgewell/resolve-uri](https://github.com/jridgewell/resolve-uri) | 3.1.2 | MIT |
 | [@jridgewell/sourcemap-codec](https://github.com/jridgewell/sourcemaps) | 1.6.0 | MIT |
 | [@jridgewell/trace-mapping](https://github.com/jridgewell/sourcemaps) | 0.3.31 | MIT |
@@ -184,7 +185,7 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@noble/ciphers](https://github.com/paulmillr/noble-ciphers) | 2.4.0 | MIT |
 | [@noble/hashes](https://github.com/paulmillr/noble-hashes) | 2.4.0 | MIT |
 | [@nodable/entities](https://github.com/nodable/val-parsers) | 3.1.0 | MIT |
-| [@nx/devkit](https://github.com/nrwl/nx) | 22.7.12 | MIT |
+| [@nx/devkit](https://github.com/nrwl/nx) | 24.1.0 | MIT |
 | [@openai/codex](https://github.com/openai/codex) | 0.148.0 | Apache-2.0 |
 | [@opentelemetry/api](https://github.com/open-telemetry/opentelemetry-js) | 1.9.1 | Apache-2.0 |
 | [@opentelemetry/api-logs](https://github.com/open-telemetry/opentelemetry-js) | 0.220.0 | Apache-2.0 |
@@ -315,9 +316,9 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@taucad/kcl-wasm-lib](https://github.com/taucad/modeling-app) | 0.1.192 | MIT |
 | [@taulabs/openrscad-engine](https://github.com/taucad/openrscad) | 0.11.0-beta.5 | Apache-2.0 OR MIT |
 | [@taulabs/openrscad-engine-{platform}](https://github.com/taucad/openrscad) | 0.11.0-beta.5 | Apache-2.0 OR MIT |
-| [@taulabs/replicad](https://github.com/taucad/replicad) | 1.2.1-beta.1 | MIT |
-| [@taulabs/replicad-opencascadejs](https://github.com/taucad/replicad) | 1.2.1-beta.0 | MIT |
-| [@taulabs/three-viewport-gizmo](https://github.com/taucad/three-viewport-gizmo) | 3.0.0-beta.6 | MIT |
+| [@taulabs/replicad](https://github.com/taucad/replicad) | 1.2.1-taulabs.0 | MIT |
+| [@taulabs/replicad-opencascadejs](https://github.com/taucad/replicad) | 1.2.1-taulabs.0 | MIT |
+| [@taulabs/three-viewport-gizmo](https://github.com/taucad/three-viewport-gizmo) | 3.0.0 | MIT |
 | [@tiptap/core](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |
 | [@tiptap/extension-bubble-menu](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |
 | [@tiptap/extension-floating-menu](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |
@@ -351,7 +352,6 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@types/ms](https://github.com/DefinitelyTyped/DefinitelyTyped) | 2.1.0 | MIT |
 | [@types/ndarray](https://github.com/DefinitelyTyped/DefinitelyTyped) | 1.1.0 | MIT |
 | [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped) | 24.0.15 | MIT |
-| [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped) | 26.6.5 | MIT |
 | [@types/offscreencanvas](https://github.com/DefinitelyTyped/DefinitelyTyped) | 2019.7.3 | MIT |
 | [@types/opentype.js](https://github.com/DefinitelyTyped/DefinitelyTyped) | 1.3.10 | MIT |
 | [@types/readable-stream](https://github.com/DefinitelyTyped/DefinitelyTyped) | 4.0.25 | MIT |
@@ -372,7 +372,6 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@vscode/l10n](https://github.com/Microsoft/vscode-l10n) | 0.0.18 | MIT |
 | [@x0k/json-schema-merge](https://github.com/x0k/json-schema-merge) | 1.1.0 | MIT |
 | [@xstate/react](https://github.com/statelyai/xstate) | 7.0.0-alpha.3 | MIT |
-| [@zkochan/js-yaml](https://github.com/nodeca/js-yaml) | 0.0.7 | MIT |
 | [abort-controller](https://github.com/mysticatea/abort-controller) | 3.0.0 | MIT |
 | [accepts](https://github.com/jshttp/accepts) | 2.0.0 | MIT |
 | [acorn](https://github.com/acornjs/acorn) | 8.19.0 | MIT |
@@ -383,7 +382,6 @@ Their copyright notices and full license texts ship inside each package and are 
 | [ajv](https://github.com/ajv-validator/ajv) | 8.20.0 | MIT |
 | [ajv-formats](https://github.com/ajv-validator/ajv-formats) | 2.1.1 | MIT |
 | [ajv-formats](https://github.com/ajv-validator/ajv-formats) | 3.0.1 | MIT |
-| [ansi-colors](https://github.com/doowb/ansi-colors) | 4.1.3 | MIT |
 | [ansi-escapes](https://github.com/sindresorhus/ansi-escapes) | 7.3.0 | MIT |
 | [ansi-regex](https://github.com/chalk/ansi-regex) | 6.4.0 | MIT |
 | [ansi-styles](https://github.com/chalk/ansi-styles) | 6.2.3 | MIT |
@@ -524,7 +522,6 @@ Their copyright notices and full license texts ship inside each package and are 
 | [emoji-regex](https://github.com/mathiasbynens/emoji-regex) | 10.6.0 | MIT |
 | [encodeurl](https://github.com/pillarjs/encodeurl) | 2.0.0 | MIT |
 | [end-of-stream](https://github.com/mafintosh/end-of-stream) | 1.4.5 | MIT |
-| [enquirer](https://github.com/enquirer/enquirer) | 2.3.6 | MIT |
 | [entities](https://github.com/fb55/entities) | 6.0.1 | BSD-2-Clause |
 | [environment](https://github.com/sindresorhus/environment) | 1.1.0 | MIT |
 | [es-cookie](https://github.com/theodorejb/es-cookie) | 1.5.0 | MIT |
@@ -763,8 +760,8 @@ Their copyright notices and full license texts ship inside each package and are 
 | [mime-types](https://github.com/jshttp/mime-types) | 3.0.2 | MIT |
 | [mimic-fn](https://github.com/sindresorhus/mimic-fn) | 2.1.0 | MIT |
 | [mimic-response](https://github.com/sindresorhus/mimic-response) | 3.1.0 | MIT |
-| [minimatch](https://github.com/isaacs/minimatch) | 10.2.5 | BlueOak-1.0.0 |
 | [minimatch](https://github.com/isaacs/minimatch) | 10.2.6 | BlueOak-1.0.0 |
+| [minimatch](https://github.com/isaacs/minimatch) | 11.0.8 | BlueOak-1.0.0 |
 | [minimist](https://github.com/minimistjs/minimist) | 1.2.8 | MIT |
 | [minimisted](https://github.com/kt3k/minimisted) | 2.0.1 | MIT |
 | [module-details-from-path](https://github.com/watson/module-details-from-path) | 1.0.4 | MIT |
@@ -815,7 +812,7 @@ Their copyright notices and full license texts ship inside each package and are 
 | [path-key](https://github.com/sindresorhus/path-key) | 3.1.1 | MIT |
 | [path-to-regexp](https://github.com/pillarjs/path-to-regexp) | 8.4.2 | MIT |
 | [picomatch](https://github.com/micromatch/picomatch) | 4.0.7 | MIT |
-| [picovoxel](https://github.com/taucad/picovoxel) | 0.3.0 | Apache-2.0 |
+| [picovoxel](https://github.com/taucad/picovoxel) | 0.4.0 | Apache-2.0 |
 | [pify](https://github.com/sindresorhus/pify) | 4.0.1 | MIT |
 | [pino-abstract-transport](https://github.com/pinojs/pino-abstract-transport) | 3.0.0 | MIT |
 | [pino-pretty](https://github.com/pinojs/pino-pretty) | 13.2.0 | MIT |
@@ -990,7 +987,6 @@ Their copyright notices and full license texts ship inside each package and are 
 | [uint8array-extras](https://github.com/sindresorhus/uint8array-extras) | 1.6.0 | MIT |
 | [undici](https://github.com/nodejs/undici) | 6.29.0 | MIT |
 | [undici-types](https://github.com/nodejs/undici) | 7.8.0 | MIT |
-| [undici-types](https://github.com/nodejs/undici) | 8.9.0 | MIT |
 | [unified](https://github.com/unifiedjs/unified) | 11.0.5 | MIT |
 | [uniq](https://github.com/mikolalysenko/uniq) | 1.0.1 | MIT |
 | [unist-util-find-after](https://github.com/syntax-tree/unist-util-find-after) | 5.0.0 | MIT |

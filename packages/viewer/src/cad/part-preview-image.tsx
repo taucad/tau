@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Maximize2 } from 'lucide-react';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Loader } from '@taucad/ui/components/loader';
 import { cn } from '@taucad/ui/utils/cn';
 
@@ -111,12 +112,11 @@ export function PartPreviewFrame({
     );
   }
   return (
-    <button
-      type='button'
+    <ButtonBase
       tabIndex={tabIndex}
       aria-label={`Preview ${name}`}
       aria-busy={preview.status === 'pending' || undefined}
-      className={cn(frameClassName, 'group/preview focus-visible:focus-outline')}
+      className={cn(frameClassName, 'group/preview')}
       onClick={(event) => {
         event.stopPropagation();
         onOpen(event.currentTarget);
@@ -129,6 +129,6 @@ export function PartPreviewFrame({
       >
         <Maximize2 className='size-3' />
       </span>
-    </button>
+    </ButtonBase>
   );
 }

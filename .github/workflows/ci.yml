@@ -90,8 +90,14 @@ jobs:
       desktop-projects: ${{ steps.plan.outputs.desktop-projects }}
       shell: ${{ steps.plan.outputs.shell }}
       shell-projects: ${{ steps.plan.outputs.shell-projects }}
+      windows-unit: ${{ steps.plan.outputs.windows-unit }}
+      windows-unit-rows: ${{ steps.plan.outputs.windows-unit-rows }}
       e2e-queue: ${{ steps.plan.outputs.e2e-queue }}
       e2e-queue-suites: ${{ steps.plan.outputs.e2e-queue-suites }}
+      e2e-queue-early: ${{ steps.plan.outputs.e2e-queue-early }}
+      e2e-queue-early-suites: ${{ steps.plan.outputs.e2e-queue-early-suites }}
+      e2e-shadow: ${{ steps.plan.outputs.e2e-shadow }}
+      e2e-shadow-suites: ${{ steps.plan.outputs.e2e-shadow-suites }}
       pkgcheck: ${{ steps.plan.outputs.pkgcheck }}
       pkgcheck-shards: ${{ steps.plan.outputs.pkgcheck-shards }}
       node-floor: ${{ steps.plan.outputs.node-floor }}
@@ -175,6 +181,11 @@ jobs:
           # is affected. That target's `dependsOn` lists the project's end-to-end suites that passed five consecutive
           # e2e-nightly runs (two before 2026-11-17, when merge-queue defect MQ-3 raised the bar); `e2e-queue-suites`
           # names one row per suite, and e2e-nightly.yml leaves them out.
+          # Shadow rows (`e2e-shadow`, operator ruling Q1, CI flake quarantine blueprint FQ-13): a project with a
+          # `test:e2e:shadow` target is affected. Its `dependsOn` lists the suites on probation for `test:e2e:queue`;
+          # `e2e-shadow-suites` names one row per suite, in the merge queue and on a push to `main` the queue did not
+          # prove, never on a pull request, and no row is required. A project whose `test:e2e:shadow` names a
+          # `metadata.lane` keeps its rows only when that lane is selected or the entry touches the project (DC-27).
           # `pr` is a lane's pull-request rule; without it a pull request runs the lane as the queue does.
           # "queue": the lane runs in the merge queue only. "touched": a pull request runs the lane only
           # for the selected projects that own a file of its own diff (Nx's file-to-project map: the
@@ -211,7 +222,9 @@ jobs:
              "viewer-parity": {"targets": ["test:viewer-parity"], "pr": "paths", "queue": "never"},
              "desktop": {"tags": ["ci:desktop"]},
              "shell": {"tags": ["ci:shell"], "pr": "queue", "queue": "any-touched"},
+             "windows-unit": {"tags": ["ci:windows-unit"], "pr": "touched"},
              "e2e-queue": {"targets": ["test:e2e:queue"], "pr": "touched"},
+             "e2e-shadow": {"targets": ["test:e2e:shadow"], "pr": "queue"},
              "compute-qualify": {"targets": ["compute-qualify-ci"]},
              "node-floor": {"tags": ["type:package"], "targets": ["test"], "pr": "touched"}}
           QUEUE_HUBS: '["agent-host", "host"]'
@@ -225,13 +238,15 @@ jobs:
           # quarantined from the test lanes, and it is affected by most of the workspace, so the selector's project is
           # kept only when a project the qualification measures is affected (COMPUTE_QUALIFY_LANE_PROJECTS) or a file it
           # reads outside the graph changed (COMPUTE_QUALIFY_LANE_PATHS: the harness and the pinned example models).
-          COMPUTE_QUALIFY_LANE_PROJECTS: '["replicad", "runtime", "middleware", "occt-core", "esbuild"]'
+          COMPUTE_QUALIFY_LANE_PROJECTS: '["replicad", "picovoxel", "runtime", "middleware", "occt-core", "esbuild"]'
           COMPUTE_QUALIFY_LANE_PATHS: >-
             ["apps/runtime-e2e/src/compute-baseline",
              "apps/runtime-e2e/project.json",
              "libs/tau-examples/src/kernels/replicad/gridfinity-box",
              "libs/tau-examples/src/kernels/replicad/six-axis-arm",
-             "libs/tau-examples/src/kernels/replicad/spur-gearbox"]
+             "libs/tau-examples/src/kernels/replicad/spur-gearbox",
+             "libs/tau-examples/src/kernels/picovoxel/sphere-minus-beams",
+             "libs/tau-examples/src/kernels/picovoxel/lead-screw-stage"]
           NATIVE_DARWIN_LANE_PATHS: >-
             [".github/workflows/native-darwin.yml",
              "scripts/src/check-standalone-project.ts",
@@ -385,6 +400,23 @@ jobs:
             jq -r --argjson selectors "$LANE_SELECTORS" \
               'to_entries[] | select($selectors[.key].queue == "never") | "Merge queue (never) \(.key): \(.value | tojson)"' <<< "$lanes"
           fi
+          # A project whose `test:e2e:shadow` or `test:e2e:queue` names a `metadata.lane` (CI decomposition DC-27:
+          # desktop-e2e, `desktop`) keeps those rows only when that lane selected a project or the entry changes a file
+          # the project owns, not whenever the project is affected: desktop-e2e depends on ui-e2e, so a `ui` change alone
+          # affects it. DC-27's desktop rows are selected by `tag:ci:desktop` as shadow rows and once they gate alike.
+          lanes=$(printf '%s\n' "$entry_files" \
+            | jq -cRn --argjson lanes "$lanes" --argjson selectors "$LANE_SELECTORS" \
+                --slurpfile graph "$RUNNER_TEMP/graph.json" "$owner_def"'
+              ([inputs | select(. != "") | owner]) as $touched
+              | $graph[0].graph.nodes as $nodes
+              | reduce ({"e2e-queue": "test:e2e:queue", "e2e-shadow": "test:e2e:shadow"} | to_entries[]) as $rows ($lanes;
+                  .[$rows.key] |= map(. as $project
+                    | $nodes[$project].data.targets[$rows.value].metadata.lane as $lane
+                    | if $lane == null then $project
+                      elif ($lane | type) != "string" or $selectors[$lane] == null then
+                        error("\($project):\($rows.value) names lane \($lane | tojson), which is not a lane of this plan")
+                      elif ($lanes[$lane] // []) != [] or ($touched | index([$project])) != null then $project
+                      else empty end))')
           jq -r 'to_entries[] | "Affected \(.key): \(.value | tojson)"' <<< "$lanes"
           # What `nx affected` selected, for `lanes.json` below.
           selected=$lanes
@@ -436,7 +468,21 @@ jobs:
           desktop_projects=$(jq -c '.desktop' <<< "$lanes")
           shell=$(flag shell)
           shell_projects=$(jq -c '.shell' <<< "$lanes")
-          e2e_queue=$(flag e2e-queue)
+          windows_unit=$(flag windows-unit)
+          # Windows unit rows (`windows-unit`): one per selected project's `test`, a project with `test:shard-<n>`
+          # targets as one row per shard instead (CI decomposition P-E C, the 240 s rule), so `revisions`, at
+          # 23.8 min the longest gating job as one row, runs as its three shards. The shards partition its files
+          # (packages/revisions/test-shards.test.ts). `windows-unit.yml` deals a dispatch or labelled run alike.
+          windows_unit_rows=$(jq -c --argjson projects "$(jq -c '."windows-unit"' <<< "$lanes")" '
+            .graph.nodes as $nodes
+            | [$projects[] as $project
+               | ([$nodes[$project].data.targets // {} | keys[] | select(test("^test:shard-[1-9][0-9]*$"))]
+                  | sort_by(ltrimstr("test:shard-") | tonumber)) as $shards
+               | if ($shards | length) > 0
+                 then ($shards | length) as $count | $shards[]
+                   | {task: "\($project):\(.)", label: "\($project) \(ltrimstr("test:shard-"))/\($count)"}
+                 else {task: "\($project):test", label: $project} end]' "$RUNNER_TEMP/graph.json")
+          echo "Windows unit rows: $windows_unit_rows"
           # One row per ratcheted suite of the selected projects: each entry of a project's `test:e2e:queue`
           # `dependsOn` is a target of that project, run unsharded (an `e2e-chat-logs` merge of shards is the
           # nightly's alone), so anything else fails the plan rather than drop a suite.
@@ -449,6 +495,36 @@ jobs:
                   elif ($targets[.].metadata.shards // 1) > 1 then
                     error("\($project):\(.) declares shards; the e2e-queue lane runs a suite as one job")
                   else {project: $project, target: ., label: "\($project) \(.)", slug: ("\($project)-\(.)" | gsub(":"; "-"))} end]' <<< "$lanes")
+          # A suite whose `metadata.queueBuild` is false restores neither bundle `queue-builds` writes (its task graph and
+          # commands hold no `ui:build` or `ui:build:serve`), so its row runs in `e2e-queue-early`, which starts when this
+          # plan ends instead of after `queue-builds` (about 3 min later); every other row stays in `e2e-queue`. The two
+          # lists partition the suites, and `scripts/src/end-to-end-ratchet.test.ts` pins that no early suite builds a bundle.
+          e2e_queue_early_suites=$(jq -c --slurpfile graph "$RUNNER_TEMP/graph.json" '
+            $graph[0].graph.nodes as $nodes
+            | map(select($nodes[.project].data.targets[.target].metadata.queueBuild == false))' <<< "$e2e_queue_suites")
+          e2e_queue_suites=$(jq -c --slurpfile graph "$RUNNER_TEMP/graph.json" '
+            $graph[0].graph.nodes as $nodes
+            | map(select($nodes[.project].data.targets[.target].metadata.queueBuild != false))' <<< "$e2e_queue_suites")
+          # One row per shadow suite of the selected projects, checked as the ratchet's rows are, and never a suite its
+          # project also lists in `test:e2e:queue` (a suite gates or is on probation, never both). `browsers` is what the
+          # row installs: the suite's `metadata.browsers`, else all three, as an `e2e-queue` row.
+          e2e_shadow_suites=$(jq -c --slurpfile graph "$RUNNER_TEMP/graph.json" '
+            $graph[0].graph.nodes as $nodes
+            | [."e2e-shadow"[] as $project | $nodes[$project].data.targets as $targets
+                | $targets["test:e2e:shadow"].dependsOn // [] | .[]
+                | if type != "string" or ($targets[.] == null) then
+                    error("\($project):test:e2e:shadow depends on \(tojson), which is not a target of \($project)")
+                  elif (. as $suite | $targets["test:e2e:queue"].dependsOn // [] | index([$suite])) != null then
+                    error("\($project):\(.) is in both test:e2e:shadow and test:e2e:queue")
+                  elif ($targets[.].metadata.shards // 1) > 1 then
+                    error("\($project):\(.) declares shards; the e2e-shadow lane runs a suite as one job")
+                  else {project: $project, target: ., label: "\($project) \(.)", slug: ("\($project)-\(.)" | gsub(":"; "-")),
+                    browsers: ($targets[.].metadata.browsers // ["chromium", "firefox", "webkit"] | join(" "))} end]' <<< "$lanes")
+          # A project whose rows were all promoted keeps an empty `test:e2e:shadow`: the lane runs only when a row is left,
+          # since an empty matrix fails the job. The same holds for the ratchet's rows.
+          e2e_shadow=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$e2e_shadow_suites")
+          e2e_queue=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$e2e_queue_suites")
+          e2e_queue_early=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$e2e_queue_early_suites")
           # Package checks (`pkgcheck`): every affected project with a `pkgcheck`, `audit-public-surface` or
           # `readme-quickstart` target, under no pull-request or merge-queue rule (as the lane ran them before it
           # waited for this plan), dealt by measured seconds into one shard per 600 s, at most four. A push that
@@ -498,8 +574,14 @@ jobs:
             echo "desktop-projects=$desktop_projects"
             echo "shell=$shell"
             echo "shell-projects=$shell_projects"
+            echo "windows-unit=$windows_unit"
+            echo "windows-unit-rows=$windows_unit_rows"
             echo "e2e-queue=$e2e_queue"
             echo "e2e-queue-suites=$e2e_queue_suites"
+            echo "e2e-queue-early=$e2e_queue_early"
+            echo "e2e-queue-early-suites=$e2e_queue_early_suites"
+            echo "e2e-shadow=$e2e_shadow"
+            echo "e2e-shadow-suites=$e2e_shadow_suites"
             echo "pkgcheck=$(if [ "$pkgcheck_shards" = '[]' ]; then echo false; else echo true; fi)"
             echo "pkgcheck-shards=$pkgcheck_shards"
             echo "node-floor=$(if [ "$node_floor_shards" = '[]' ]; then echo false; else echo true; fi)"
@@ -997,7 +1079,7 @@ jobs:
           # this order: the hash does not see whether a dependency was built.
           deps=$(jq -r --arg built "$built" '
             ($built | split(",")) as $mine
-            | [$mine[] as $p | .tasks.dependencies["\($p):pkgcheck"][]? | select(endswith(":build"))
+            | [$mine[] as $p | .tasks.dependencies["\($p):pkgcheck"][]?.id | select(endswith(":build"))
                | split(":")[0] | select(IN($mine[]) | not)]
             | unique | join(",")' "$graph")
           if [ -n "$deps" ]; then
@@ -1106,6 +1188,19 @@ jobs:
       - name: Check workspace root hygiene
         if: always()
         run: pnpm nx run scripts:validate-workspace-root
+
+      # The rows `@taucad/vitest-ci` wrote for the floor's tests, kept so a pass that took a retry (an RT-3 failure
+      # here) shows the first line of each failed attempt's error, which the streamed log never prints. Named outside
+      # `test-outcomes-*` on purpose: the run's retried-pass budget (RT-4, `gate`) counts the test lanes' rows, and the
+      # floor reruns packages those lanes already count.
+      - name: Upload test outcomes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: node-floor-outcomes-${{ matrix.shard.shard }}
+          path: out/test-results/*/*.outcomes.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
 
   browser:
     name: Browser, accessibility and Lighthouse
@@ -1326,6 +1421,28 @@ jobs:
     secrets:
       NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN: ${{ secrets.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN }}
 
+  # The Windows unit rows (`windows-unit.yml`, Windows desktop production readiness R2): the `test` target of
+  # each affected `tag:ci:windows-unit` project on `windows-2025`, one job per project, or per `test:shard-<n>`
+  # target of a project that declares them (the plan's `windows-unit-rows`). A pull request runs the
+  # projects that own a file of its diff (`pr: touched`); the merge queue runs every affected one, so a change
+  # that reaches a tagged project only through a dependency is caught before it lands. Hosted Windows runners
+  # only, never macOS. A push to `main` reuses the queue verdict. The required check waits for it. Each row uploads
+  # its outcome rows as `test-outcomes-windows-<row>` for the flake ledger; the run budget below does not count them.
+  windows-unit:
+    name: Windows unit
+    needs: [plan]
+    if: needs.plan.outputs.windows-unit == 'true'
+    permissions: # The called workflow's plan job declares these
+      contents: 'read'
+      actions: 'read'
+      pull-requests: 'read'
+    uses: ./.github/workflows/windows-unit.yml
+    with:
+      ref: ${{ github.sha }}
+      rows: ${{ needs.plan.outputs.windows-unit-rows }}
+    secrets:
+      NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN: ${{ secrets.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN }}
+
   # The formal nightly tiers (`formal-nightly.yml`: mutants, fresh-seed differentials and simulations, nightly
   # configs), in the merge queue only, one job per affected `formal:nightly` project and target, each with
   # its own 120-minute budget. The seed source is the queue commit's sha, so each landing explores a fresh
@@ -1408,17 +1525,17 @@ jobs:
     # `queue-builds` (above) only to start after it, never for its result.
     needs: [plan, queue-builds]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.e2e-queue == 'true' }}
-    permissions:
+    permissions: &e2e-queue-permissions
       contents: 'read'
       actions: 'read'
     strategy:
       fail-fast: ${{ github.event_name == 'merge_group' }} # Merge queue: a failed row cancels its siblings (see `fail-fast-*`)
       matrix:
         suite: ${{ fromJSON(needs.plan.outputs.e2e-queue-suites) }}
-    env:
-      # The suites that open no chat, so capture no chat log for the empty-capture rule to find: e2e-nightly.yml's list.
-      SUITES_WITHOUT_CHAT: '["test:e2e:non-isolated", "test:e2e:deploy-skew", "test:e2e:service-worker", "test:e2e:filesystem-scenarios", "test:e2e:adaptive"]'
-    steps:
+    # The suites that open no chat, so capture no chat log for the empty-capture rule to find: e2e-nightly.yml's list.
+    env: &e2e-queue-env
+      SUITES_WITHOUT_CHAT: '["test:e2e:non-isolated", "test:e2e:deploy-skew", "test:e2e:service-worker", "test:e2e:filesystem-scenarios", "test:e2e:adaptive", "test:e2e:journey-project-5", "test:e2e:journey-project-6", "test:e2e:journey-viewer-6", "test:e2e:journey-viewer-7", "test:e2e:journey-viewer-8", "test:e2e:onboarding", "test:e2e:project-quit", "test:e2e:sync-refusals"]'
+    steps: &e2e-queue-steps
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
@@ -1498,6 +1615,7 @@ jobs:
           name: e2e-queue-diagnostics-${{ matrix.suite.slug }}
           path: |
             out/test-results/vitest-browser
+            out/test-results/desktop-e2e
             out/test-results/filesystem-scenarios
             out/test-results/chat-logs
             out/reports/formal
@@ -1514,6 +1632,175 @@ jobs:
           path: out/test-results/*/*.outcomes.jsonl
           if-no-files-found: ignore
           retention-days: 30
+
+  # The ratchet's rows that restore no `queue-builds` bundle (`metadata.queueBuild: false`, the plan's
+  # `e2e-queue-early-suites`): the same job as an `e2e-queue` row, under the same name, so a row keeps its name, its
+  # ledger history and its artifacts, but it needs only the plan. Waiting for `queue-builds` started these rows about
+  # 3 min late for nothing: `ui test:e2e`, the row that most often ended last before the required gate (22 of 72
+  # green merge-group runs from 2026-11-30T18:00Z), restores no bundle. The required gate needs both jobs.
+  e2e-queue-early:
+    name: Browser end-to-end (${{ matrix.suite.label }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    needs: [plan]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.e2e-queue-early == 'true' }}
+    permissions: *e2e-queue-permissions
+    strategy:
+      fail-fast: ${{ github.event_name == 'merge_group' }} # Merge queue: a failed row cancels its siblings (see `fail-fast-*`)
+      matrix:
+        suite: ${{ fromJSON(needs.plan.outputs.e2e-queue-early-suites) }}
+    env: *e2e-queue-env
+    steps: *e2e-queue-steps
+
+  # Shadow rows (operator ruling Q1, option C; CI decomposition global review ruling 8; CI flake quarantine blueprint
+  # FQ-13, "Probation and quarantine are one mechanism"): a suite on probation for the end-to-end ratchet. A project
+  # lists it in its `test:e2e:shadow` target's `dependsOn`, and the plan turns each into one row here, set up as an
+  # `e2e-queue` row is (after `queue-builds`, with only the browsers the suite's `metadata.browsers` names), whenever its
+  # project is affected, in the merge queue and on a push to `main` the queue did not prove; never on a pull request.
+  # No row gates anything: the required gate does not need this job, no `Fail fast` job watches it, a failed row cancels
+  # no sibling, and `continue-on-error` keeps a failure out of the run's conclusion, the colour of `main` that
+  # `main-ci-success` reads. The suite step continues on error too, so the job ends green and the queue-health report
+  # sees no failed lane; the row's result is in its job summary and a warning, and its count is the flake ledger's,
+  # from the `test-outcomes-shadow-*` artifact. An invalidated merge group's run is cancelled with its rows (the queue's
+  # own cancel-stale), and a row that was cancelled leaves its count as it was. A merged group's run is left to finish
+  # its rows (`merge-queue-sweep.yml`), so a row slower than the gate still counts. At 100 consecutive passing runs
+  # `shadow-row-promotion.yml` proposes moving the suite to `test:e2e:queue`.
+  # The desktop-e2e rows (DC-27) need nothing more than the nightly's desktop-e2e job had: the unpackaged Electron shell
+  # under the same xvfb, the sandbox step's uv for the Build123d wheels, the API env file and the runner's Docker for
+  # the services their command starts; their diagnostics are `out/test-results/desktop-e2e`.
+  e2e-shadow:
+    name: Shadow end-to-end (${{ matrix.suite.label }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    # `queue-builds` only to start after it, never for its result, as `e2e-queue`.
+    needs: [plan, queue-builds]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.e2e-shadow == 'true' }}
+    continue-on-error: true
+    permissions:
+      contents: 'read'
+      actions: 'read'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.plan.outputs.e2e-shadow-suites) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Setup Nx Environment
+        uses: ./.github/actions/setup-nx
+        with:
+          save-pnpm-store: 'false'
+
+      # Global review ruling 5: a row installs only the browsers its suite's Vitest instances launch.
+      - name: Install browsers for Vitest Browser (system dependencies)
+        uses: ./.github/actions/apt-install
+        with:
+          playwright-browsers: ${{ matrix.suite.browsers }}
+      - name: Install browsers for Vitest Browser
+        env:
+          BROWSERS: ${{ matrix.suite.browsers }}
+        run: |
+          read -r -a browsers <<< "$BROWSERS"
+          ./.github/actions/apt-install/infra-retry.sh playwright-install pnpm exec playwright install "${browsers[@]}"
+
+      - name: Install Pandoc for reference conversion
+        run: |
+          ./.github/actions/apt-install/download.sh pandoc-download \
+            https://github.com/jgm/pandoc/releases/download/3.12/pandoc-3.12-1-amd64.deb \
+            "$RUNNER_TEMP/pandoc.deb" sha256:91903ff19f1b1d4db4129797c7e18f71212990d7394fcff1787719aebf04e372
+          sudo dpkg -i "$RUNNER_TEMP/pandoc.deb"
+
+      - name: Setup Linux sandbox prerequisites
+        uses: ./.github/actions/setup-linux-sandbox
+
+      - name: Install a software Vulkan driver for native rendering
+        uses: ./.github/actions/apt-install
+        with:
+          packages: mesa-vulkan-drivers
+      - name: Select the software Vulkan driver
+        run: echo 'VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json' >> "$GITHUB_ENV"
+
+      - name: Prepare API env file
+        run: cp apps/api/.env.example apps/api/.env
+
+      # The `e2e-queue` row's command, so a promoted suite runs as it ran here.
+      - name: Run the end-to-end suite
+        id: suite
+        continue-on-error: true
+        timeout-minutes: 60
+        env:
+          TAU_E2E_WEBGPU_PROFILE: software
+          PROJECT: ${{ matrix.suite.project }}
+          TARGET: ${{ matrix.suite.target }}
+        run: xvfb-run --auto-servernum pnpm nx run-many -t "$TARGET" --projects "$PROJECT" --parallel=1 --outputStyle=stream
+
+      # Field trace validation, as an `e2e-queue` row does, over whatever chat logs the suite captured. A suite that
+      # captured none is named in the summary: it joins `SUITES_WITHOUT_CHAT` when it is promoted.
+      - name: Setup formal toolchains
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/setup-formal
+        with:
+          tools: tlc
+
+      - name: Validate captured chat logs
+        id: chat-logs
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          PROJECT: ${{ matrix.suite.project }}
+        run: |
+          if find "out/test-results/chat-logs/$PROJECT" -name '*.jsonl' -print -quit 2> /dev/null | grep -q .; then
+            pnpm nx run-many -t formal:logs --projects "$PROJECT"
+          else
+            echo "captured=none" >> "$GITHUB_OUTPUT"
+            echo "The suite captured no chat log."
+          fi
+
+      - name: Check workspace root hygiene
+        if: always()
+        run: pnpm nx run scripts:validate-workspace-root
+
+      - name: Upload Vitest Browser diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-shadow-diagnostics-${{ matrix.suite.slug }}
+          path: |
+            out/test-results/vitest-browser
+            out/test-results/desktop-e2e
+            out/test-results/chat-logs
+            out/reports/formal
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # FQ-1 and FQ-13: the rows `@taucad/vitest-ci` wrote, which the flake ledger counts against the shadow bar. The
+      # `shadow` prefix keeps them out of the required gate's retried-pass budget; the ledger reads every
+      # `test-outcomes-*` artifact.
+      - name: Upload test outcomes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-outcomes-shadow-${{ matrix.suite.slug }}
+          path: out/test-results/*/*.outcomes.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Report the shadow row
+        if: always()
+        env:
+          LABEL: ${{ matrix.suite.label }}
+          SUITE: ${{ steps.suite.outcome }}
+          CHAT_LOGS: ${{ steps.chat-logs.outcome }}
+          CAPTURED: ${{ steps.chat-logs.outputs.captured }}
+        run: |
+          {
+            echo "### Shadow row $LABEL: suite $SUITE (not required)"
+            echo "Chat log validation: $CHAT_LOGS${CAPTURED:+ (captured none)}. The flake ledger counts this row's runs against the 100-run bar."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$SUITE" != success ] || [ "$CHAT_LOGS" = failure ]; then
+            echo "::warning title=Shadow row::$LABEL: suite $SUITE, chat log validation $CHAT_LOGS. A shadow row gates nothing; a failed test resets its count."
+          fi
 
   # Compute reuse qualification (audit R5): the cheap subset of the Replicad qualification matrix, run whenever the
   # plan's input check selects it. It asserts reuse-off GLB hashes, byte parity with reuse on across cache histories,
@@ -1555,7 +1842,7 @@ jobs:
 
   # The required check. It passes only when the plan and every affected lane passed, and every
   # lane the plan selects too when this run needed it (every package-check shard, browser, GeoSpec example
-  # contracts, CLI end-to-end, the end-to-end ratchet, compute reuse qualification, native hosts, viewer parity, formal, API tests, billing
+  # contracts, CLI end-to-end, the end-to-end ratchet, compute reuse qualification, native hosts, viewer parity, Windows unit, formal, API tests, billing
   # contracts, the Node 24 floor shards, and the shell rows and formal nightly tiers in the merge queue): a skip of a lane the plan selected
   # fails it. Viewer parity is planned on pull requests and pushes only (VP-1), so on a pull request that touches
   # its inputs this check, which the queue's auto-merge waits for, holds the pull request until parity passes. It
@@ -1587,8 +1874,10 @@ jobs:
         api,
         billing-e2e,
         shell,
+        windows-unit,
         formal-nightly,
         e2e-queue,
+        e2e-queue-early,
         compute-qualify,
         node-floor,
         burn-in,
@@ -1622,10 +1911,14 @@ jobs:
           BILLING_RESULT: ${{ needs.billing-e2e.result }}
           SHELL_REQUIRED: ${{ needs.plan.outputs.shell }}
           SHELL_RESULT: ${{ needs.shell.result }}
+          WINDOWS_UNIT_REQUIRED: ${{ needs.plan.outputs.windows-unit }}
+          WINDOWS_UNIT_RESULT: ${{ needs.windows-unit.result }}
           FORMAL_NIGHTLY_REQUIRED: ${{ needs.plan.outputs.formal-nightly }}
           FORMAL_NIGHTLY_RESULT: ${{ needs.formal-nightly.result }}
           E2E_QUEUE_REQUIRED: ${{ needs.plan.outputs.e2e-queue }}
           E2E_QUEUE_RESULT: ${{ needs.e2e-queue.result }}
+          E2E_QUEUE_EARLY_REQUIRED: ${{ needs.plan.outputs.e2e-queue-early }}
+          E2E_QUEUE_EARLY_RESULT: ${{ needs.e2e-queue-early.result }}
           COMPUTE_QUALIFY_REQUIRED: ${{ needs.plan.outputs.compute-qualify }}
           COMPUTE_QUALIFY_RESULT: ${{ needs.compute-qualify.result }}
           NODE_FLOOR_REQUIRED: ${{ needs.plan.outputs.node-floor }}
@@ -1657,8 +1950,10 @@ jobs:
           if [ "$API_REQUIRED" = true ]; then test "$API_RESULT" = success; fi
           if [ "$BILLING_REQUIRED" = true ]; then test "$BILLING_RESULT" = success; fi
           if [ "$SHELL_REQUIRED" = true ] && [ "$EVENT" = merge_group ]; then test "$SHELL_RESULT" = success; fi
+          if [ "$WINDOWS_UNIT_REQUIRED" = true ]; then test "$WINDOWS_UNIT_RESULT" = success; fi
           if [ "$FORMAL_NIGHTLY_REQUIRED" = true ] && [ "$EVENT" = merge_group ]; then test "$FORMAL_NIGHTLY_RESULT" = success; fi
           if [ "$E2E_QUEUE_REQUIRED" = true ]; then test "$E2E_QUEUE_RESULT" = success; fi
+          if [ "$E2E_QUEUE_EARLY_REQUIRED" = true ]; then test "$E2E_QUEUE_EARLY_RESULT" = success; fi
           if [ "$COMPUTE_QUALIFY_REQUIRED" = true ]; then test "$COMPUTE_QUALIFY_RESULT" = success; fi
           if [ "$NODE_FLOOR_REQUIRED" = true ]; then test "$NODE_FLOOR_RESULT" = success; fi
           if [ "$BURN_IN_REQUIRED" = true ]; then test "$BURN_IN_RESULT" = success; fi
@@ -1667,7 +1962,11 @@ jobs:
       # fail it. Each task's `@taucad/vitest-ci` reporter caps its own (three) and fails a retried pass in a file
       # the change touches; only this gate sees the whole run, so it counts the `flaky` rows of every lane's
       # `test-outcomes-*` artifact. Rows a cache replay restored carry the id of the run that executed them and
-      # were counted there, so only this run's rows count.
+      # were counted there, so only this run's rows count. A shadow row's (`test-outcomes-shadow-*`) never count: it gates
+      # nothing, and its retried passes are the flake ledger's to count. Nor do the Windows unit rows'
+      # (`test-outcomes-windows-*`, `windows-unit.yml`), for the reason the Node floor's are named outside the pattern:
+      # they rerun projects the test lanes already count, so one flaky test would count twice; each Windows task keeps
+      # its own cap of three and RT-3, and the ledger counts its retried passes under the `win32-x64` variant.
       - name: Download test outcomes
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -1680,6 +1979,7 @@ jobs:
           set -euo pipefail
           dir="$RUNNER_TEMP/test-outcomes"
           retried="$RUNNER_TEMP/retried-passes.json"
+          rm -rf "$dir"/test-outcomes-shadow-* "$dir"/test-outcomes-windows-*
           if [ -d "$dir" ]; then
             find "$dir" -name '*.outcomes.jsonl' -print0 | xargs -0 -r cat \
               | jq -s --argjson run "$GITHUB_RUN_ID" \
@@ -1849,6 +2149,15 @@ jobs:
     permissions: *fail-fast-permissions
     steps: *fail-fast-steps
 
+  fail-fast-windows-unit:
+    name: Fail fast (windows-unit)
+    needs: [windows-unit]
+    if: ${{ failure() && github.event_name == 'merge_group' && needs.windows-unit.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: *fail-fast-permissions
+    steps: *fail-fast-steps
+
   fail-fast-formal-nightly:
     name: Fail fast (formal-nightly)
     needs: [formal-nightly]
@@ -1862,6 +2171,15 @@ jobs:
     name: Fail fast (e2e-queue)
     needs: [e2e-queue]
     if: ${{ failure() && github.event_name == 'merge_group' && needs.e2e-queue.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: *fail-fast-permissions
+    steps: *fail-fast-steps
+
+  fail-fast-e2e-queue-early:
+    name: Fail fast (e2e-queue-early)
+    needs: [e2e-queue-early]
+    if: ${{ failure() && github.event_name == 'merge_group' && needs.e2e-queue-early.result == 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: *fail-fast-permissions
@@ -2326,6 +2644,23 @@ jobs:
           echo "::error::/health/live did not respond with 200 within 60s"
           docker logs tau-api-smoke || true
           exit 1
+
+      # The built image, not the source tests, decides which copy of each package the bundle loads: on 2026-11-27
+      # staging answered 500 on every `/oauth2/*` route because the bundle inlined `@better-auth/oauth-provider` and
+      # resolved its `zod` to the app's older copy. A signed-out Tau Desktop authorization must reach the sign-in page.
+      - name: Answer a Tau Desktop authorization
+        run: |
+          challenge=$(printf 'smoke-verifier-0123456789-0123456789-abcdef' | openssl dgst -sha256 -binary | basenc --base64url | tr -d '=')
+          location=$(curl --silent --max-time 5 --output /dev/null --write-out '%{http_code} %{redirect_url}' \
+            "http://localhost:3000/v1/auth/oauth2/authorize?response_type=code&client_id=tau-desktop&redirect_uri=http%3A%2F%2F127.0.0.1%3A53682%2Fcb%2Fsmoke0123456789abcdefghij&scope=openid+profile+email+offline_access&state=smoke-state-0123456789abcdef&code_challenge=${challenge}&code_challenge_method=S256&prompt=consent")
+          case "$location" in
+            "302 http://localhost/auth/sign-in?"*) echo "Authorization reached the sign-in page" ;;
+            *)
+              echo "::error::Tau Desktop authorization answered '${location%% *}' instead of a redirect to the sign-in page"
+              docker logs tau-api-smoke 2>&1 | tail -50 || true
+              exit 1
+              ;;
+          esac
 
       - name: Cleanup
         if: always()

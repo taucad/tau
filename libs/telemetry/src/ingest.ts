@@ -431,10 +431,20 @@ export const workerTimingSpanNames = [
   'capture.tree',
   'apply.hold',
   'records.project',
+  'import.keep',
+  'import.index',
+  'import.refs',
+  'open.afterImport',
+  'apply.capture',
+  'apply.build',
+  'apply.prepare',
 ] as const;
 
-/** Total milliseconds per worker span over the entry's window; a span that never ran is absent. */
-const workerSpanTotalsSchema = z.strictObject({
+/**
+ * Total milliseconds per worker span over the entry's window; a span that never ran is absent. A span name this API
+ * does not know is dropped rather than refused, so a page that times a newer span still reports the rest.
+ */
+const workerSpanTotalsSchema = z.object({
   'lfs.store': z.number().nonnegative().optional(),
   'fence.wait': z.number().nonnegative().optional(),
   'fence.held': z.number().nonnegative().optional(),
@@ -444,6 +454,13 @@ const workerSpanTotalsSchema = z.strictObject({
   'capture.tree': z.number().nonnegative().optional(),
   'apply.hold': z.number().nonnegative().optional(),
   'records.project': z.number().nonnegative().optional(),
+  'import.keep': z.number().nonnegative().optional(),
+  'import.index': z.number().nonnegative().optional(),
+  'import.refs': z.number().nonnegative().optional(),
+  'open.afterImport': z.number().nonnegative().optional(),
+  'apply.capture': z.number().nonnegative().optional(),
+  'apply.build': z.number().nonnegative().optional(),
+  'apply.prepare': z.number().nonnegative().optional(),
 });
 
 /** One client tree read that fetched large objects from the remote; `duration` is its large-object phase. */
@@ -464,14 +481,15 @@ const lfsFetchEntrySchema = z.object({
 });
 
 /**
- * One phase of a hosted project's open in the browser; `duration` runs from the project's root opening.
- * Two words only: no project, path or object id.
+ * One phase of a hosted project's open in the browser. `first_view` (the later of composer usable and canvas) and
+ * `model_rendered` run from the open's start on the page, the Open click or navigation start (STO-25 E0, WP9);
+ * `fully_fetched` runs from the project's root opening. Two words only: no project, path or object id.
  */
 const projectOpenEntrySchema = z.object({
   name: z.literal(IngestEntryName.PROJECT_OPEN),
   duration: z.number().nonnegative(),
   detail: z.object({
-    phase: z.enum(['first_view', 'fully_fetched']),
+    phase: z.enum(['first_view', 'model_rendered', 'fully_fetched']),
     cache: z.enum(['cold', 'warm']),
     /** On a cold open, the transport of its latest network fetch; absent on a warm open and from older clients. */
     transport: z.enum(lfsTransports).optional(),

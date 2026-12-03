@@ -1,4 +1,10 @@
-import type { AuthorityCheckedFileWrite, CheckedFileWriteResult, FileWritePrecondition, FileStat } from '@taucad/types';
+import type {
+  AuthorityCheckedFileWrite,
+  CheckedFileWriteResult,
+  FileWritePrecondition,
+  FileStat,
+  ProjectId,
+} from '@taucad/types';
 import type { ContentExportFilter } from '@taucad/filesystem/content-ops';
 import type {
   FileTreeNode,
@@ -9,10 +15,14 @@ import type {
   WorkspaceMutationError,
   WorkspaceScope,
   ProjectRootConfiguration,
+  ProjectRouteKeys,
   ProjectRootConfigurationResult,
   RootStatus,
   ProjectDiscoveryResult,
   ProjectRouteVerification,
+  ProjectAbsence,
+  ProjectDirectoryProbe,
+  ProjectDirectoryProbeRequest,
   ResolvedProjectManifest,
   CommitPendingProjectDirectoryInput,
   CommitPendingProjectDirectoryResult,
@@ -84,6 +94,8 @@ export type WorkspaceAuthorityClient = Pick<
   | 'recheckRoots'
   | 'listProjectManifests'
   | 'verifyProjectRoute'
+  | 'verifyAbsent'
+  | 'probeProjectDirectories'
   | 'commitPendingProjectDirectory'
   | 'adoptProjectDirectory'
   | 'permanentlyDeleteProjectDirectory'
@@ -215,14 +227,30 @@ export type FileSystemClient = {
   recheckRoots(storageRootKeys?: string[]): Promise<RootStatus[]>;
   /** Discover content-addressed projects by scanning configured physical roots. */
   listProjectManifests(): Promise<ProjectDiscoveryResult>;
-  /** Verify the exact installed binding without discovery or repair. */
-  verifyProjectRoute(input: { projectId: string }): Promise<ProjectRouteVerification>;
+  /**
+   * Verify the exact installed binding without discovery or repair: the route at `/projects/<routeId>`, whose directory
+   * must hold `projectId` (project identity blueprint W2).
+   */
+  verifyProjectRoute(input: ProjectRouteKeys): Promise<ProjectRouteVerification>;
+  /**
+   * Prove from storage whether any configured root still carries an id; the discovery index is never asked. A caller
+   * nobody waits on (the orphan sweep) passes `lane: 'background'` (fast path FW4).
+   */
+  verifyAbsent(projectId: ProjectId, options?: Readonly<{ lane?: 'sweep' | 'background' }>): Promise<ProjectAbsence>;
+  /**
+   * Read known locations of an id under its locks (fast-path FW3): the given locators and the discovery index's, each
+   * `held`, `vacant` or `unknown`; with `root`, that root's child names listed afresh. Only `held` proves a copy.
+   */
+  probeProjectDirectories(request: ProjectDirectoryProbeRequest): Promise<ProjectDirectoryProbe>;
   /** Commit one durable journal snapshot as an identity-safe manifest-last project directory. */
   commitPendingProjectDirectory(
     input: CommitPendingProjectDirectoryInput,
   ): Promise<CommitPendingProjectDirectoryResult>;
   /** Give an `adoption-required` project directory an identity: `id` restores its route's previous one (R11). */
-  adoptProjectDirectory(locator: ProjectLocator, options?: { readonly id?: string }): Promise<ResolvedProjectManifest>;
+  adoptProjectDirectory(
+    locator: ProjectLocator,
+    options?: { readonly id?: ProjectId },
+  ): Promise<ResolvedProjectManifest>;
   /** Permanently remove one exact physical project after verifying its generated identity. */
   permanentlyDeleteProjectDirectory(
     input: PermanentDeleteProjectDirectoryInput,

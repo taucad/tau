@@ -5,6 +5,7 @@
  *
  * Only `node:` modules, so a workflow can run it from a sparse checkout without installing the workspace.
  */
+import process from 'node:process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { splitWindow } from '#ci-queue-health.js';
@@ -16,6 +17,37 @@ const rateReserve = 50;
 export const retries = 6;
 /** The longest wait a `retry-after` header may ask for before the request is given up. */
 const maximumRetryAfterSeconds = 120;
+
+/**
+ * The workflow token's account. It wrote every flake marker before `tau-flake-bot` existed, and still writes them
+ * when the App's secrets are absent (the fallback path of `flake-ledger.yml`).
+ */
+export const workflowTokenLogin = 'github-actions[bot]';
+/** The `tau-flake-bot` App's account, unless the repository variable `FLAKE_BOT_LOGIN` names another. */
+export const defaultFlakeBotLogin = 'tau-flake-bot[bot]';
+/** An App's bot account: `<app-slug>[bot]`. A person's login cannot hold brackets, so no person matches it. */
+const botLogin = /^[a-z\d][a-z\d-]*\[bot\]$/iu;
+
+/**
+ * The accounts whose issue comments may carry the flake automation's markers: the flake bot (`FLAKE_BOT_LOGIN`, by
+ * default `tau-flake-bot[bot]`) and the workflow token's account. Any other author, another App's bot included, is
+ * ignored, so no comment can pose as the automation's record (taucad/tau#2878). A `FLAKE_BOT_LOGIN` that is not a bot
+ * login throws: it would admit a person.
+ */
+export const markerAuthors = (flakeBotLogin = process.env['FLAKE_BOT_LOGIN']): ReadonlySet<string> => {
+  const given = flakeBotLogin?.trim() ?? '';
+  const login = given === '' ? defaultFlakeBotLogin : given;
+  if (!botLogin.test(login)) {
+    throw new Error(`FLAKE_BOT_LOGIN must be an App's bot login (<app-slug>[bot]), not ${JSON.stringify(login)}`);
+  }
+  return new Set([login, workflowTokenLogin]);
+};
+
+/** Whether a comment's author may write the automation's markers; a deleted account has no `user`. */
+export const isMarkerAuthor = (
+  user: { readonly login?: string | undefined } | undefined,
+  authors: ReadonlySet<string>,
+): boolean => typeof user?.login === 'string' && authors.has(user.login);
 
 /** A GitHub API error with its status, so a caller can tell a missing ref (404) or a conflict (409, 422) apart. */
 export class GitHubError extends Error {
@@ -39,8 +71,8 @@ export type Client = {
   readonly getText: (path: string, accept?: string) => Promise<string>;
   /** A binary body: an artifact's zip, which the API redirects to a signed URL. */
   readonly getBytes: (path: string) => Promise<Uint8Array<ArrayBuffer>>;
-  /** A `POST`, `PATCH` or `PUT` with a JSON body; no retry, since a write may have landed before the error. */
-  readonly send: <T>(method: 'POST' | 'PATCH' | 'PUT', path: string, body: unknown) => Promise<T>;
+  /** A `POST`, `PATCH`, `PUT` or `DELETE` with a JSON body; no retry, since a write may have landed before the error. */
+  readonly send: <T>(method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body: unknown) => Promise<T>;
   /** Requests this run may still make. */
   readonly budget: () => number;
 };
@@ -109,7 +141,7 @@ export const client = (options: {
       const response = await request(path);
       return new Uint8Array(await response.arrayBuffer());
     },
-    async send<T>(method: 'POST' | 'PATCH' | 'PUT', path: string, body: unknown): Promise<T> {
+    async send<T>(method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body: unknown): Promise<T> {
       made += 1;
       const response = await fetch(`${api}${path}`, {
         method,
@@ -121,7 +153,8 @@ export const client = (options: {
         const detail = await response.text().catch(() => '');
         throw new GitHubError(`${method} ${path}`, response.status, detail.slice(0, 200));
       }
-      return (await response.json()) as T;
+      // A DELETE may answer 204 with no body.
+      return (response.status === 204 ? undefined : await response.json()) as T;
     },
   };
 };
@@ -130,18 +163,19 @@ export const client = (options: {
 const searchLimit = 1000;
 export type RunQuery = {
   readonly workflow: string;
-  readonly event: string;
+  /** `merge_group`, say; every event when unset. */
+  readonly event?: string | undefined;
   readonly from: string;
   readonly to: string;
   /** `completed`, say; every status when unset. */
   readonly status?: string | undefined;
 };
 
-/** Every run of a workflow for one event created in the window, splitting the window past the search limit. */
+/** Every run of a workflow (of one event, when set) created in the window, splitting the window past the search limit. */
 export const listRuns = async (github: Client, query: RunQuery): Promise<WorkflowRun[]> => {
   const { workflow, event, status, ...window } = query;
-  const filter = status ? `&status=${encodeURIComponent(status)}` : '';
-  const base = `/repos/${github.repository}/actions/workflows/${encodeURIComponent(workflow)}/runs?event=${encodeURIComponent(event)}${filter}&created=${window.from}..${window.to}&per_page=100`;
+  const filter = `${event ? `&event=${encodeURIComponent(event)}` : ''}${status ? `&status=${encodeURIComponent(status)}` : ''}`;
+  const base = `/repos/${github.repository}/actions/workflows/${encodeURIComponent(workflow)}/runs?created=${window.from}..${window.to}${filter}&per_page=100`;
   const first = await github.get<{
     total_count: number;
     workflow_runs: WorkflowRun[];

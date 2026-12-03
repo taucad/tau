@@ -7,6 +7,7 @@ import type * as FileSystemBridgeModule from '@taucad/fs-bridge';
 import type { ComputeBinding, ComputeStoreControl } from '@taucad/runtime';
 import { fromComputeStoreChannel } from '@taucad/runtime/host';
 import { safeDispose } from '@taucad/utils/dispose';
+import { receiveWorkerTimings } from '@taucad/filesystem';
 import { createFileManagerWorker } from '#machines/file-manager-worker.js';
 import { reportWorkerFailures } from '#lib/worker-error-reporting.js';
 import { faultMessage, reportAppRuntimeFault } from '#runtime/app-runtime-faults.js';
@@ -27,7 +28,7 @@ import {
 } from '#lib/file-service-reports.js';
 import type { FileServiceErrorClass, FileServiceErrorPhase } from '#lib/file-service-reports.js';
 import { readRootConfiguration } from '#runtime/root-configuration.js';
-import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
+import { nodeHost } from '@taucad/files-ui/filesystem/node-host';
 import { fileManagerWorkerName } from '@taucad/files-ui/machines/file-manager-worker-name';
 import type { ProjectRootConfigurationDegraded, WorkspaceRootSkip } from '@taucad/files-ui/filesystem/handle-store';
 import { eventSchemas, fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
@@ -156,7 +157,12 @@ type FileManagerContext = {
   worker: Worker | undefined;
   proxy: FileManagerWorkerProxy | undefined;
   bridgeDispose?: () => void;
-  openFileSystemBridge?: (root: string, consumer: RootedBridgeConsumer) => FileSystemBridgeConnection;
+  /** Open a rooted connection; `lane: 'background'` ranks its reads behind every interactive call (FW4). */
+  openFileSystemBridge?: (
+    root: string,
+    consumer: RootedBridgeConsumer,
+    options?: Readonly<{ lane?: 'interactive' | 'background' }>,
+  ) => FileSystemBridgeConnection;
   openComputeBinding?: (projectId: string) => { compute: ComputeBinding; dispose: () => void };
   openComputeStorePort?: (projectId: string) => MessagePort;
   computeControl?: ReturnType<typeof computeOpeners>['computeControl'];
@@ -294,7 +300,11 @@ type WorkerConnectedEvent = {
   worker: Worker;
   proxy: FileManagerWorkerProxy;
   bridgeDispose: () => void;
-  openFileSystemBridge: (root: string, consumer: RootedBridgeConsumer) => FileSystemBridgeConnection;
+  openFileSystemBridge: (
+    root: string,
+    consumer: RootedBridgeConsumer,
+    options?: Readonly<{ lane?: 'interactive' | 'background' }>,
+  ) => FileSystemBridgeConnection;
   openComputeBinding: (projectId: string) => { compute: ComputeBinding; dispose: () => void };
   openComputeStorePort: (projectId: string) => MessagePort;
   computeControl: ReturnType<typeof computeOpeners>['computeControl'];
@@ -435,20 +445,27 @@ const connectWorkerActor = fromSafeAsync<WorkerConnectedEvent, { context: FileMa
         createFileManagerWorker({ name: fileManagerWorkerName(homeBackend, { safeMode: context.safeMode }) }),
         'file-manager',
       );
-      // A node-backed Home needs its provider host before the worker can mount
-      // `/`, so the brokered port is handed over immediately after construction
-      // and the worker's module evaluation waits on it. One port per concern:
-      // the runtime's kernel port is brokered separately.
-      const bridge = homeBackend === 'node' ? desktopBridge() : undefined;
-      if (bridge) {
+      // Tau #2014: the worker posts the spans it records; the page writes them as `tau.worker.*` measures on its own
+      // timeline, where a measuring session reads them. They stop with the worker, which is never reused.
+      receiveWorkerTimings(worker, 'file-manager');
+      // The worker builds its node filesystem channel on the port of the node
+      // host this page has: the desktop shell's services utility, or the
+      // daemon that served the page. One port per concern: the runtime's
+      // kernel port is brokered separately.
+      const host = nodeHost();
+      if (host) {
+        const { homeRoot } = host.nodeFs;
         const deliverNodeFsPort = async (target: Worker): Promise<void> => {
-          const nodeFsPort = await bridge.nodeFs.connect();
-          target.postMessage({ type: 'nodeFsPort', port: nodeFsPort, homeRoot: bridge.nodeFs.homeRoot }, [nodeFsPort]);
+          const nodeFsPort = await host.nodeFs.connect();
+          target.postMessage(
+            { type: 'nodeFsPort', port: nodeFsPort, ...(homeRoot === undefined ? {} : { homeRoot }) },
+            [nodeFsPort],
+          );
         };
-        // The services utility can die; main forks a fresh one on the next
-        // `connect()`. The worker asks for a replacement once its channel
-        // closes, so a host crash costs a resync instead of wedging the
-        // filesystem for the rest of the session.
+        // The host can die: the services utility crashes, the daemon's socket
+        // closes. The next `connect()` reaches a fresh one. The worker asks
+        // for a replacement once its channel closes, so a host crash costs a
+        // resync instead of wedging the filesystem for the rest of the session.
         const nodeWorker = worker;
         // A refused replacement is answered too, so the worker can settle and ask again.
         const replaceNodeFsPort = async (): Promise<void> => {
@@ -461,7 +478,7 @@ const connectWorkerActor = fromSafeAsync<WorkerConnectedEvent, { context: FileMa
                 message: error instanceof Error ? error.message : String(error),
               });
             } catch {
-              // The worker may already be disposed while the desktop is closing.
+              // The worker may already be disposed while the page is closing.
             }
           }
         };
@@ -470,12 +487,23 @@ const connectWorkerActor = fromSafeAsync<WorkerConnectedEvent, { context: FileMa
             void replaceNodeFsPort();
           }
         });
-        await deliverNodeFsPort(nodeWorker).catch((error: unknown) => {
-          safeDispose(() => {
-            nodeWorker.terminate();
+        if (homeBackend === 'node') {
+          // A node-backed Home cannot mount `/` without its provider host, so
+          // the port is handed over right after construction, the worker's
+          // module evaluation waits on it, and a refusal fails the start.
+          await deliverNodeFsPort(nodeWorker).catch((error: unknown) => {
+            safeDispose(() => {
+              nodeWorker.terminate();
+            });
+            throw noteFailure(error, { code: 'SERVICES_UNAVAILABLE' });
           });
-          throw noteFailure(error, { code: 'SERVICES_UNAVAILABLE' });
-        });
+        } else {
+          // Home is in browser storage and opens without the host. The first
+          // node mount waits for a delivered port and never asks for it, so one
+          // is handed over now; a refusal is answered as any refused
+          // replacement is, and the worker asks again when a mount needs it.
+          void replaceNodeFsPort();
+        }
       }
     }
 
@@ -584,8 +612,12 @@ const connectWorkerActor = fromSafeAsync<WorkerConnectedEvent, { context: FileMa
         class: 'authored',
       });
     }
-    const openBridge = (root: string, consumer: RootedBridgeConsumer): FileSystemBridgeConnection =>
-      openFileSystemBridge(worker, { root, consumer });
+    const openBridge = (
+      root: string,
+      consumer: RootedBridgeConsumer,
+      options?: Readonly<{ lane?: 'interactive' | 'background' }>,
+    ): FileSystemBridgeConnection =>
+      openFileSystemBridge(worker, { root, consumer, ...(options?.lane === undefined ? {} : { lane: options.lane }) });
     worker.postMessage({ type: 'computeStoreAdmission', projectId: context.projectId });
     const { openComputeBinding, openComputeStorePort, computeControl, openRevisionSessionPort } = computeOpeners(
       worker,
@@ -839,6 +871,11 @@ const initializeServicesActor = fromSafeAsync<
 });
 // oxlint-enable complexity
 
+/** The first wait before dialling a daemon that went away again; each later one doubles it. Milliseconds. */
+const daemonRedialFirstMilliseconds = 250;
+/** The longest wait between two dials of a daemon that went away. Milliseconds. */
+const daemonRedialLongestMilliseconds = 2000;
+
 /**
  * Fails when the worker behind this connection dies (G2c-2).
  *
@@ -852,8 +889,51 @@ const watchProxyClosedActor = fromSafeAsync<
   void,
   { proxy: FileManagerContext['proxy']; worker?: FileManagerContext['worker'] }
 >(async ({ input, signal }) => {
+  const host = nodeHost();
+  /* A page `tau serve` served lives on its daemon. When the daemon goes away the worker's channel closes and it asks
+   * for another port; once the daemon accepts a files connection again, the worker is restarted, so every project's
+   * file manager is rebuilt on the folder the daemon serves now rather than on mounts of the one that went away
+   * (served-folder TS-2). Its port requests while the daemon is down are not the services utility failing. */
+  const daemonReturned = new Promise<'nodeHostReturned'>((resolve) => {
+    if (host?.kind !== 'origin') {
+      return;
+    }
+    let waiting = false;
+    const waitForDaemon = async (): Promise<void> => {
+      for (let attempt = 0; !signal.aborted; attempt += 1) {
+        try {
+          // oxlint-disable-next-line no-await-in-loop -- one dial at a time until the daemon answers, by design.
+          const probe = await host.nodeFs.connect();
+          probe.close();
+          resolve('nodeHostReturned');
+          return;
+        } catch {
+          // oxlint-disable-next-line no-await-in-loop -- each wait follows the previous refusal, by design.
+          await new Promise<void>((_resolve) => {
+            setTimeout(
+              _resolve,
+              Math.min(daemonRedialFirstMilliseconds * 2 ** attempt, daemonRedialLongestMilliseconds),
+            );
+          });
+        }
+      }
+    };
+    const onMessage = (event: MessageEvent<{ type?: string } | undefined>): void => {
+      if (event.data?.type === 'nodeFsPortRequest' && !waiting) {
+        waiting = true;
+        void waitForDaemon();
+      }
+    };
+    input.worker?.addEventListener('message', onMessage);
+    signal.addEventListener('abort', () => {
+      input.worker?.removeEventListener('message', onMessage);
+    });
+  });
   /* The worker gives up on the services utility after its backoff (B7): that is this service stopping too. */
   const servicesUnavailable = new Promise<'servicesUnavailable'>((resolve) => {
+    if (host?.kind === 'origin') {
+      return;
+    }
     const onMessage = (event: MessageEvent<{ type?: string } | undefined>): void => {
       if (event.data?.type === 'nodeFsUnavailable') {
         resolve('servicesUnavailable');
@@ -864,9 +944,12 @@ const watchProxyClosedActor = fromSafeAsync<
       input.worker?.removeEventListener('message', onMessage);
     });
   });
-  const ended = await Promise.race([input.proxy?.closed, servicesUnavailable]);
+  const ended = await Promise.race([input.proxy?.closed, servicesUnavailable, daemonReturned]);
   if (ended === 'servicesUnavailable') {
     throw Object.assign(new Error('The services utility did not start.'), { code: 'SERVICES_UNAVAILABLE' });
+  }
+  if (ended === 'nodeHostReturned') {
+    throw Object.assign(new Error('The Tau host that served this page restarted.'), { code: 'NODE_HOST_RESTARTED' });
   }
   throw new Error('The file service for this project stopped.');
 });

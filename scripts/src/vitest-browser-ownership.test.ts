@@ -15,6 +15,7 @@ const repositoryFiles = (): readonly string[] => {
     cwd: root,
     encoding: 'utf8',
     env: gitEnvironment,
+    maxBuffer: 64 * 1024 * 1024,
   })
     .split('\0')
     .filter(
@@ -130,6 +131,7 @@ describe('Vitest Browser test-runner ownership', () => {
       'apps/desktop-e2e/src/desktop-build123d.spec.ts',
       'apps/desktop-e2e/src/desktop-chat-acp.spec.ts',
       'apps/desktop-e2e/src/desktop-chat-in-project.spec.ts',
+      'apps/desktop-e2e/src/desktop-chat-reattach.spec.ts',
       'apps/desktop-e2e/src/desktop-community-preview.spec.ts',
       'apps/desktop-e2e/src/desktop-converter.spec.ts',
       'apps/desktop-e2e/src/desktop-ephemeral-isolation.spec.ts',
@@ -245,7 +247,6 @@ describe('Vitest Browser test-runner ownership', () => {
     // The flake reproduction workflow installs the engines the target under stress selects (FQ-7).
     // The apt-install action installs the browsers' system dependencies those workflows used to fetch with
     // `--with-deps`, and its pinning test drives it (APT-1).
-    // The real-GPU viewer smoke's guest installs the Chromium its Browser Mode targets run in on the disposable GPU host.
     expect(installFiles.sort()).toEqual(
       [
         '.agents/skills/create-repo/templates/ci.yml',
@@ -268,7 +269,6 @@ describe('Vitest Browser test-runner ownership', () => {
         '.github/workflows/ui-asset-integrity.yml',
         '.github/workflows/viewer-parity.yml',
         'scripts/spikes/native-deps/linux/s31/run.ts',
-        'apps/desktop/scripts/hosted-linux-gpu-smoke-guest.sh',
         'apps/desktop/scripts/hosted-linux-qualification-guest.sh',
         'apps/docs/project.json',
         'apps/ui/scripts/check-asset-integrity.mts',
@@ -299,14 +299,23 @@ describe('Vitest Browser test-runner ownership', () => {
     }
   });
 
+  it('keeps substring locator matching in every Playwright provider config', () => {
+    // Vitest 5 made Browser Mode locators exact by default. Every provider config opts out until each project adopts
+    // strict matching on its own; configs that merge a provider config inherit the setting.
+    const configs = vitestPlaywrightConfigs();
+    expect(configs.length).toBeGreaterThan(0);
+    const missing = configs.filter(([, source]) => !/\n\s*locators: \{ exact: false \},\n/u.test(source));
+    expect(missing.map(([path]) => path)).toEqual([]);
+  });
+
   it('locks the Vitest family to one patched release', () => {
     const catalog = readFileSync(resolve(root, 'pnpm-workspace.yaml'), 'utf8');
     const lockfile = readFileSync(resolve(root, 'pnpm-lock.yaml'), 'utf8');
     const catalogEntries = [
-      "  '@vitest/browser-playwright': 4.1.11",
-      "  '@vitest/coverage-v8': 4.1.11",
-      "  '@vitest/ui': 4.1.11",
-      '  vitest: 4.1.11',
+      "  '@vitest/browser-playwright': 5.1.2",
+      "  '@vitest/coverage-v8': 5.1.2",
+      "  '@vitest/ui': 5.1.2",
+      '  vitest: 5.1.2',
     ];
     const lockedVersions = [
       ...lockfile.matchAll(/^\s{2}'?(?:@vitest\/(?:browser-playwright|coverage-v8|ui)|vitest)@([^':(]+)'?:$/gmu),
@@ -315,7 +324,7 @@ describe('Vitest Browser test-runner ownership', () => {
     for (const entry of catalogEntries) {
       expect(catalog).toContain(entry);
     }
-    expect(new Set(lockedVersions)).toEqual(new Set(['4.1.11']));
+    expect(new Set(lockedVersions)).toEqual(new Set(['5.1.2']));
   });
 
   it('launches every Vitest Playwright Chromium instance through managed full Chromium', () => {
@@ -345,6 +354,7 @@ describe('Vitest Browser test-runner ownership', () => {
         'apps/ui/app/components/terminal/terminal-renderer.vitest.browser.config.ts',
         'apps/ui/app/hooks/attachment-image.vitest.browser.config.ts',
         'apps/ui/app/machines/project-open.vitest.browser.config.ts',
+        'apps/ui/app/offline/precache-cache-lock.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-history.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-print.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-viewer.vitest.browser.config.ts',

@@ -10,6 +10,13 @@ import { FileTreeService } from '@taucad/fs-client/file-tree-service';
 import { WorkerChangeChannel } from '@taucad/fs-client/worker-change-channel';
 import { fileManagerMachine } from '#machines/file-manager.machine.js';
 import { rootHash } from '#lib/file-service-reports.js';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
+
+/** A route at its project id's migrated key, as every route is until working copies are minted (project identity W2). */
+const routeKeysFor = (projectId: string) => {
+  const parsed = projectIdSchema.parse(projectId);
+  return { routeId: migratedWorkingCopyId(parsed), projectId: parsed };
+};
 
 const uiReports = vi.hoisted(() => ({ calls: [] as Array<{ error: unknown; details: unknown }> }));
 vi.mock('#lib/error-reporting.js', async (importOriginal) => ({
@@ -197,6 +204,17 @@ vi.mock('@taucad/files-ui/filesystem/desktop-bridge', () => ({
   nodeHomeRoot: () => '/userData/home',
 }));
 
+/* The origin daemon as the page's node host; unset, the host is the desktop shell's when that is present. */
+let mockOriginNodeHost: { kind: 'origin'; nodeFs: { connect: () => Promise<MessagePort> } } | undefined;
+vi.mock('@taucad/files-ui/filesystem/node-host', () => ({
+  /* A served page is one whose node host is the origin daemon. */
+  isServedPage: () => mockOriginNodeHost !== undefined,
+  nodeHost: () => {
+    const bridge = mockDesktopBridge as { nodeFs: unknown } | undefined;
+    return mockOriginNodeHost ?? (bridge ? { kind: 'desktop', nodeFs: bridge.nodeFs } : undefined);
+  },
+}));
+
 vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   getProjectRootConfigs: async () => mockGetProjectRootConfigs(),
   readProjectRootConfigs: async () => ({
@@ -251,6 +269,7 @@ describe('fileManagerMachine', () => {
     /* No dependency mount in this harness: the OPFS mount is the worker's. */
     mockWorkspaceStat.mockRejectedValue(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }));
     mockDesktopBridge = undefined;
+    mockOriginNodeHost = undefined;
     mockNodeFsConnect.mockClear();
   });
 
@@ -367,6 +386,80 @@ describe('fileManagerMachine', () => {
     await vi.waitFor(() => {
       expect(mockNodeFsConnect).toHaveBeenCalledTimes(3);
       expect(worker.postMessage.mock.calls.filter(([message]) => message?.type === 'nodeFsPort')).toHaveLength(2);
+    });
+    actor.stop();
+  });
+
+  /* TS-2: a page its daemon served keeps Home in browser storage and still has a node host. The worker's first
+   * node mount waits for a delivered port and never asks for it, so the port is handed over at construction. */
+  it('hands the worker the origin daemon’s port, with no Home root, when Home is in browser storage', async () => {
+    mockGetHomeStorageBackend.mockResolvedValue('indexeddb');
+    mockOriginNodeHost = { kind: 'origin', nodeFs: { connect: mockNodeFsConnect } };
+    const actor = createActor(fileManagerMachine, { input: { rootDirectory: '/', shouldInitializeOnStart: true } });
+    actor.start();
+    await vi.waitFor(() => {
+      expect(actor.getSnapshot().value).toBe('ready');
+    });
+    const worker = workerTestState.instances[0]!;
+    const portPosts = () => worker.postMessage.mock.calls.filter(([message]) => message?.type === 'nodeFsPort');
+    await vi.waitFor(() => {
+      expect(portPosts()).toHaveLength(1);
+    });
+    expect(portPosts()[0]![0]).not.toHaveProperty('homeRoot');
+
+    /* A socket close is a new port request, as a services utility restart is on desktop. */
+    worker.dispatchEvent(Object.assign(new Event('message'), { data: { type: 'nodeFsPortRequest' } }));
+    await vi.waitFor(() => {
+      expect(portPosts()).toHaveLength(2);
+    });
+    actor.stop();
+  });
+
+  it('restarts the worker once the daemon that served the page accepts a files connection again (served-folder TS-2)', async () => {
+    mockGetHomeStorageBackend.mockResolvedValue('indexeddb');
+    mockOriginNodeHost = { kind: 'origin', nodeFs: { connect: mockNodeFsConnect } };
+    const actor = createActor(fileManagerMachine, { input: { rootDirectory: '/', shouldInitializeOnStart: true } });
+    actor.start();
+    await vi.waitFor(() => {
+      expect(actor.getSnapshot().value).toBe('ready');
+    });
+    const worker = workerTestState.instances[0]!;
+    await vi.waitFor(() => {
+      expect(mockNodeFsConnect).toHaveBeenCalledOnce();
+    });
+
+    /* The daemon went away: the worker's channel closed and it asks for a port while the daemon still refuses. */
+    mockNodeFsConnect.mockRejectedValueOnce(new Error('The Tau host refused its files connection.'));
+    mockNodeFsConnect.mockRejectedValueOnce(new Error('The Tau host refused its files connection.'));
+    worker.dispatchEvent(Object.assign(new Event('message'), { data: { type: 'nodeFsPortRequest' } }));
+
+    await vi.waitFor(
+      () => {
+        expect(workerTestState.instances).toHaveLength(2);
+        expect(actor.getSnapshot().value).toBe('ready');
+      },
+      { timeout: 10_000 },
+    );
+    expect(worker.terminate).toHaveBeenCalled();
+    expect(actor.getSnapshot().context.error).toBeUndefined();
+    actor.stop();
+  }, 15_000);
+
+  it('starts with Home in browser storage when the origin daemon refuses its files connection', async () => {
+    mockGetHomeStorageBackend.mockResolvedValue('indexeddb');
+    mockOriginNodeHost = { kind: 'origin', nodeFs: { connect: mockNodeFsConnect } };
+    mockNodeFsConnect.mockRejectedValueOnce(new Error('The Tau host refused its files connection.'));
+    const actor = createActor(fileManagerMachine, { input: { rootDirectory: '/', shouldInitializeOnStart: true } });
+    actor.start();
+    await vi.waitFor(() => {
+      expect(actor.getSnapshot().value).toBe('ready');
+    });
+    const worker = workerTestState.instances[0]!;
+    await vi.waitFor(() => {
+      expect(worker.postMessage).toHaveBeenCalledWith({
+        type: 'nodeFsPortError',
+        message: 'The Tau host refused its files connection.',
+      });
     });
     actor.stop();
   });
@@ -749,6 +842,13 @@ describe('fileManagerMachine', () => {
       root: '/projects/project-a',
       consumer: 'working-copy',
     });
+    /* A connection that declares the background lane says so in its envelope (FW4); one that does not, says nothing. */
+    actor.getSnapshot().context.openFileSystemBridge?.('/projects/project-a', 'working-copy', { lane: 'background' });
+    expect(mockOpenFileSystemBridge).toHaveBeenLastCalledWith(expect.anything(), {
+      root: '/projects/project-a',
+      consumer: 'working-copy',
+      lane: 'background',
+    });
     expect(workerTestState.instances[0]?.postMessage).toHaveBeenCalledWith(
       // oxlint-disable-next-line typescript/no-unsafe-assignment -- Vitest's asymmetric matcher is intentionally untyped.
       expect.objectContaining({ type: 'computeStoreConnect', projectId: 'project-a' }),
@@ -947,11 +1047,7 @@ describe('fileManagerMachine', () => {
     it('should configure the complete persisted route set before services initialize', async () => {
       const configuration: ProjectRootConfiguration = {
         projects: [
-          {
-            projectId: 'test-id',
-            backend: 'indexeddb',
-            providerBasePath: 'test-id',
-          },
+          { ...routeKeysFor('proj_test00000000000000000'), backend: 'indexeddb', providerBasePath: 'test-id' },
         ],
         roots: [{ backend: 'indexeddb' }],
       };
@@ -2462,8 +2558,13 @@ describe('fileManagerMachine', () => {
       mockGetProjectRootConfigs.mockResolvedValue({
         roots: [{ backend: 'indexeddb' }, { backend: 'webaccess', workspaceId: 'wsp_1', directoryHandle: handle }],
         projects: [
-          { projectId: 'proj_home', backend: 'indexeddb', providerBasePath: 'home-project' },
-          { projectId: 'proj_ws', backend: 'webaccess', workspaceId: 'wsp_1', providerBasePath: 'ws-project' },
+          { ...routeKeysFor('proj_home00000000000000000'), backend: 'indexeddb', providerBasePath: 'home-project' },
+          {
+            ...routeKeysFor('proj_ws0000000000000000000'),
+            backend: 'webaccess',
+            workspaceId: 'wsp_1',
+            providerBasePath: 'ws-project',
+          },
         ],
       });
       const actor = createActor(fileManagerMachine, {
@@ -2476,7 +2577,9 @@ describe('fileManagerMachine', () => {
 
       expect(mockConfigureProjectRoots).toHaveBeenCalledWith({
         roots: [{ backend: 'indexeddb' }],
-        projects: [{ projectId: 'proj_home', backend: 'indexeddb', providerBasePath: 'home-project' }],
+        projects: [
+          { ...routeKeysFor('proj_home00000000000000000'), backend: 'indexeddb', providerBasePath: 'home-project' },
+        ],
       });
       actor.stop();
     });

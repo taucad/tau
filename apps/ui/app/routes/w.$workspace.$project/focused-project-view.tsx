@@ -34,6 +34,8 @@ import { WorkbenchCheckoutRoot } from '#routes/w.$workspace.$project/workbench-c
 import { RevisionOutcomes } from '#routes/w.$workspace.$project/revision-outcomes.js';
 import { RevisionSaveShortcut } from '#routes/w.$workspace.$project/revision-save-shortcut.js';
 import { ProjectCommandPaletteItems } from '#routes/w.$workspace.$project/project-command-items.js';
+import { ProjectOpenMarks } from '#routes/w.$workspace.$project/project-sync-placeholder.js';
+import { projectOpenStartContext, useProjectOpenStart } from '#hooks/use-project-open-mark.js';
 
 /**
  * The palette registration of the focused project's items: one view is mounted at a time. The palette lists deeper
@@ -61,38 +63,44 @@ export function FocusedProjectView({
   const runtimeRef = useSelector(session, (snapshot) =>
     snapshot === undefined ? undefined : selectProjectSessionRuntime(snapshot),
   );
+  /* STO-25 E0: only the focused project's view measures its open's marks. */
+  const openStart = useProjectOpenStart();
   return (
-    <SessionFileManagerProvider
-      fileManagerRef={fileManagerRef}
-      projectId={projectId}
-      rootDirectory={`/projects/${projectId}`}
-      isView
-    >
-      <WebglContextTrackerProvider>
-        <SessionProjectProvider projectId={projectId} runtimeRef={runtimeRef}>
-          <RevisionSaveShortcut />
-          <EditorDocumentSessionProvider>
-            <ChatWorkspaceAuthorityProvider>
-              <ProjectWorkspaceProvider>
-                <WorkbenchRecordHost />
-                <ProjectShareRouteIntent />
-                <ProjectPrintRouteIntent />
-                <RevisionRestore />
-                {/* WP10: the backup funnel's product events, under product telemetry consent (A4). */}
-                <RevisionBackupEvents />
-                {/* AC14: *Ask chat to resolve* seeds one chat, bound to the conflict its turn is being started for. */}
-                <RevisionConflictChat />
-                {/* S27: the workbench follows the selected checkout's route. */}
-                <WorkbenchCheckoutRoot />
-                {/* A4: the two outcomes that record no revision are not silent. */}
-                <RevisionOutcomes />
-                <ProjectCommandPaletteItems paletteId={focusedProjectPaletteId} />
-                {children}
-              </ProjectWorkspaceProvider>
-            </ChatWorkspaceAuthorityProvider>
-          </EditorDocumentSessionProvider>
-        </SessionProjectProvider>
-      </WebglContextTrackerProvider>
-    </SessionFileManagerProvider>
+    <projectOpenStartContext.Provider value={openStart}>
+      <SessionFileManagerProvider
+        fileManagerRef={fileManagerRef}
+        projectId={projectId}
+        rootDirectory={`/projects/${projectId}`}
+        isView
+      >
+        <WebglContextTrackerProvider>
+          <SessionProjectProvider projectId={projectId} runtimeRef={runtimeRef}>
+            <RevisionSaveShortcut />
+            <EditorDocumentSessionProvider>
+              <ChatWorkspaceAuthorityProvider>
+                <ProjectWorkspaceProvider>
+                  <WorkbenchRecordHost />
+                  <ProjectShareRouteIntent />
+                  <ProjectPrintRouteIntent />
+                  <RevisionRestore />
+                  {/* WP10: the backup funnel's product events, under product telemetry consent (A4). */}
+                  <RevisionBackupEvents />
+                  {/* AC14: *Ask chat to resolve* seeds one chat, bound to the conflict its turn is being started for. */}
+                  <RevisionConflictChat />
+                  {/* S27: the workbench follows the selected checkout's route. */}
+                  <WorkbenchCheckoutRoot />
+                  {/* A4: the two outcomes that record no revision are not silent. */}
+                  <RevisionOutcomes />
+                  {/* STO-25 E0: the open's marks, from the focused project's open start. */}
+                  <ProjectOpenMarks />
+                  <ProjectCommandPaletteItems paletteId={focusedProjectPaletteId} />
+                  {children}
+                </ProjectWorkspaceProvider>
+              </ChatWorkspaceAuthorityProvider>
+            </EditorDocumentSessionProvider>
+          </SessionProjectProvider>
+        </WebglContextTrackerProvider>
+      </SessionFileManagerProvider>
+    </projectOpenStartContext.Provider>
   );
 }

@@ -467,6 +467,48 @@ describe('geospec-runner.worker', () => {
     await expect(describeKernelEvidence(asRuntime(failing), '/main.ts')).resolves.toBeUndefined();
   });
 
+  it('should report each start phase it finishes before it answers initialized', async () => {
+    let messageListener: WorkerMessageListener | undefined;
+    vi.stubGlobal(
+      'addEventListener',
+      vi.fn((type: string, listener: WorkerMessageListener) => {
+        if (type === 'message') {
+          messageListener = listener;
+        }
+      }),
+    );
+    const postMessage = vi.fn<(message: GeoSpecRunnerWorkerResponse) => void>();
+    vi.stubGlobal('postMessage', postMessage);
+    vi.stubGlobal('close', vi.fn());
+    workerMocks.createFileSystemBridgeProxy.mockReturnValue(workerMocks.fsProxy);
+    workerMocks.fromFsLike.mockReturnValue({ kind: 'runtime-fs' });
+    workerMocks.createDefaultKernelOptions.mockImplementation((options: unknown) => ({ options }));
+    workerMocks.createRuntimeClient.mockReturnValue(workerMocks.runtimeClient);
+
+    await import('#workers/geospec-runner.worker.js');
+    messageListener?.({
+      data: {
+        type: 'initialize',
+        requestId: 'phase-initialize',
+        sessionId: 'phase-session',
+        runtimeConfig: defaultRuntimeConfig,
+        fileSystemPort: new MessageChannel().port1,
+      },
+    } as MessageEvent<GeoSpecRunnerWorkerRequest>);
+    await vi.waitFor(() => {
+      expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'initialized' }));
+    });
+
+    const posted = postMessage.mock.calls.map(([message]) => message);
+    expect(posted.every((message) => !('requestId' in message) || message.requestId === 'phase-initialize')).toBe(true);
+    const phases = posted.flatMap((message) => (message.type === 'start-phase' ? [message.phase] : []));
+    // `modules` and `runtime` run side by side, so only their place between `filesystem` and `engine` is fixed.
+    expect(phases.slice(0, 2)).toEqual(['implementation', 'filesystem']);
+    expect(new Set(phases.slice(2, 4))).toEqual(new Set(['modules', 'runtime']));
+    expect(phases.slice(4)).toEqual(['engine']);
+    expect(posted.at(-1)).toEqual({ type: 'initialized', requestId: 'phase-initialize', sessionId: 'phase-session' });
+  });
+
   it('should run tests with a worker-owned runtime client and bridged project filesystem', async () => {
     let messageListener: ((event: MessageEvent<GeoSpecRunnerWorkerRequest>) => void) | undefined;
     const addEventListener = vi.fn(
@@ -968,7 +1010,7 @@ describe('geospec-runner.worker', () => {
     expect(workerMocks.fromFsLike).not.toHaveBeenCalled();
     expect(workerMocks.createRuntimeClient).not.toHaveBeenCalled();
     expect(nativeMocks.createNativeGeoSpecRunner).not.toHaveBeenCalled();
-    expect(postMessage.mock.calls[0]?.[0].message).not.toContain(['Port at index 0', ' is already neutered'].join(''));
+    expect(JSON.stringify(postMessage.mock.calls)).not.toContain(['Port at index 0', ' is already neutered'].join(''));
   });
 
   it('should preserve each runtime failure without memoizing authored source loads', async () => {

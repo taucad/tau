@@ -25,6 +25,7 @@ import type { ChatRunHarness } from '#host/chat-run.fixture.js';
 import type { ChatRunRow, ChatRunOutcomeEvent } from '#host/chat-run-events.js';
 import { chatRunState, emptyChatLedger } from '#log/chat-ledger.js';
 import type { ChatLedger } from '#log/chat-ledger.js';
+import type { RunLifecycleEvent } from '#log/event-types.js';
 import type { TurnAttemptKey, TurnPlacementPort } from '#waist/ports.js';
 
 type Context = Readonly<{
@@ -427,6 +428,25 @@ describe('chatRun races (W7.r1)', () => {
     expect(harness.actor.getSnapshot().value).toEqual({ idle: 'free' });
   });
 
+  /* NoPendingAfterEnd (ChatRunSlot.tla): the driver ends before the request's batch commits (a slow flush, #2398).
+   * The ending still resolves the request its rows ordered, so no approval outlives its run. */
+  it('should resolve a request whose batch has not committed when the external run ends', async () => {
+    const harness = createChatRunHarness();
+    await toRunning(harness, 'external');
+    await harness.drive({ type: 'approvalRequested', interruptId: 'interrupt-1', request: { prompt: 'May I?' } });
+    await harness.report('failed');
+    await harness.commit();
+    await harness.commit();
+
+    const interrupts = harness.log.rows.filter((event) => event.type === 'interrupt.recorded');
+    expect(interrupts.map((event) => [event.interruptId, event.phase])).toEqual([
+      ['interrupt-1', 'requested'],
+      ['interrupt-1', 'resolved'],
+    ]);
+    expect(Object.keys(harness.log.ledger().runs['run-1']?.pendingInterrupts ?? {})).toEqual([]);
+    expect(harness.actor.getSnapshot().value).toEqual({ idle: 'free' });
+  });
+
   // P3: without placement, a resume opens attempt 2, so the first driver's late report ends nothing.
   it('should drop a stale driver report after a resume without placement', async () => {
     const clock = new StepClock();
@@ -446,6 +466,201 @@ describe('chatRun races (W7.r1)', () => {
 
     expect(harness.actor.getSnapshot().value).toEqual({ running: 'tau' });
     expect(harness.log.ledger().runs['run-1']).toMatchObject({ attempt: 2, lifecycle: 'running' });
+  });
+});
+
+/* A cancel's `cancelled` row says whether the turn was kept, taken back, or neither (`retainsTurn`, `cancel.withdraw`). */
+describe('chatRun cancelled rows: kept, withdrawn or plain', () => {
+  const withdraw = (commandId: string) =>
+    ({ type: 'cancel', commandId, payload: { chatId, runId: 'run-1', withdraw: true } }) as const;
+  const committedTurn: ChatRunRow = row({
+    type: 'turn.history-projection-committed',
+    retainedMessageIds: [],
+    message: { id: 'turn-run-1', role: 'user', content: 'Hello.' },
+    context: { version: 1, systemPrompt: '', initialMessages: [], postCompactionMessages: [] },
+  });
+  const toRunning = async (harness: ChatRunHarness, kind: 'tau' | 'external' = 'tau'): Promise<void> => {
+    await harness.open();
+    await harness.send(commands.start('cmd-start'));
+    await harness.admit(kind);
+    await harness.commit();
+    await harness.commit();
+  };
+  const cancelledDetail = (harness: ChatRunHarness): unknown =>
+    harness.log.rows
+      .filter((event): event is RunLifecycleEvent => event.type === 'run.lifecycle')
+      .findLast((event) => event.state === 'cancelled')?.detail;
+  const stopped = { code: 'USER_STOPPED', message: 'You stopped this turn. Resume to continue it.' };
+  const withdrawn = { code: 'TURN_WITHDRAWN', message: 'You took this request back.' };
+
+  it('should write USER_STOPPED for a kept turn even when the cancel takes the request back', async () => {
+    const harness = createChatRunHarness();
+    await toRunning(harness);
+    await harness.driverWrites([committedTurn]);
+    await harness.send(withdraw('c1'));
+    await harness.report('aborted');
+    await harness.commit();
+
+    expect(cancelledDetail(harness)).toEqual(stopped);
+    expect(harness.log.ledger().runs['run-1']).toMatchObject({ lifecycle: 'cancelled', failure: stopped });
+  });
+
+  it('should write TURN_WITHDRAWN when the request is taken back before the turn is kept', async () => {
+    const harness = createChatRunHarness();
+    await toRunning(harness);
+    await harness.send(withdraw('c1'));
+    await harness.report('aborted');
+    await harness.commit();
+
+    expect(cancelledDetail(harness)).toEqual(withdrawn);
+    expect(harness.log.ledger().runs['run-1']).toMatchObject({ lifecycle: 'cancelled', failure: withdrawn });
+  });
+
+  it('should write TURN_WITHDRAWN for a withdrawing cancel held until the attempt launches', async () => {
+    const harness = createChatRunHarness();
+    await harness.open();
+    await harness.send(commands.start('cmd-start'));
+    await harness.send(withdraw('c1'));
+    await harness.admit();
+    await harness.commit();
+    await harness.commit();
+
+    expect(harness.log.rows.findLast((event) => event.type === 'run.lifecycle')).toMatchObject({
+      state: 'cancelled',
+      executed: false,
+      detail: withdrawn,
+    });
+  });
+
+  it('should write no detail for an unkept turn when the cancel does not take the request back', async () => {
+    const harness = createChatRunHarness();
+    await toRunning(harness);
+    await harness.send(commands.cancel('c1'));
+    await harness.report('aborted');
+    await harness.commit();
+
+    expect(harness.log.rows.findLast((event) => event.type === 'run.lifecycle')).toMatchObject({ state: 'cancelled' });
+    expect(cancelledDetail(harness)).toBeUndefined();
+  });
+
+  it('should write TURN_WITHDRAWN for an external turn committed but never prompted', async () => {
+    const harness = createChatRunHarness();
+    await toRunning(harness, 'external');
+    await harness.driverWrites([externalMarker]);
+    await harness.send(withdraw('c1'));
+    await harness.report('aborted');
+    await harness.commit();
+
+    expect(harness.log.ledger().runs['run-1']).toMatchObject({ committed: true, kind: 'external' });
+    expect(cancelledDetail(harness)).toEqual(withdrawn);
+  });
+
+  it('should write TURN_WITHDRAWN when a paused, unkept turn is taken back', async () => {
+    const clock = new StepClock();
+    const harness = createChatRunHarness({ clock });
+    await toRunning(harness);
+    await harness.send(commands.interrupt('i1'));
+    await clock.advanceAsync(30_000);
+    await harness.commit();
+    expect(harness.actor.getSnapshot().value).toEqual({ idle: 'paused' });
+
+    await harness.send(withdraw('c1'));
+    await harness.commit();
+
+    expect(cancelledDetail(harness)).toEqual(withdrawn);
+  });
+
+  /* Send now ends the run so the person's next message takes over: the handoff is never a Stop, whatever was kept. */
+  const supersede = (commandId: string) =>
+    ({ type: 'cancel', commandId, payload: { chatId, runId: 'run-1', supersede: true } }) as const;
+  const superseded = { code: 'TURN_SUPERSEDED', message: 'Your next message took over this turn.' };
+
+  it('should write TURN_SUPERSEDED, not USER_STOPPED, when Send now ends a kept turn', async () => {
+    const harness = createChatRunHarness();
+    await toRunning(harness);
+    await harness.driverWrites([committedTurn]);
+    await harness.send(supersede('c1'));
+    await harness.report('aborted');
+    await harness.commit();
+
+    expect(cancelledDetail(harness)).toEqual(superseded);
+    expect(harness.log.ledger().runs['run-1']).toMatchObject({ lifecycle: 'cancelled', failure: superseded });
+  });
+
+  it('should write TURN_SUPERSEDED when Send now ends a turn not kept yet', async () => {
+    const harness = createChatRunHarness();
+    await toRunning(harness);
+    await harness.send(supersede('c1'));
+    await harness.report('aborted');
+    await harness.commit();
+
+    expect(cancelledDetail(harness)).toEqual(superseded);
+  });
+
+  it('should write TURN_SUPERSEDED for a superseding cancel held until the attempt launches', async () => {
+    const harness = createChatRunHarness();
+    await harness.open();
+    await harness.send(commands.start('cmd-start'));
+    await harness.send(supersede('c1'));
+    await harness.admit();
+    await harness.commit();
+    await harness.commit();
+
+    expect(harness.log.rows.findLast((event) => event.type === 'run.lifecycle')).toMatchObject({
+      state: 'cancelled',
+      executed: false,
+      detail: superseded,
+    });
+  });
+
+  it('should write TURN_SUPERSEDED when Send now ends a paused, kept turn', async () => {
+    const clock = new StepClock();
+    const harness = createChatRunHarness({ clock });
+    await toRunning(harness);
+    await harness.driverWrites([committedTurn]);
+    await harness.send(commands.interrupt('i1'));
+    await clock.advanceAsync(30_000);
+    await harness.commit();
+    expect(harness.actor.getSnapshot().value).toEqual({ idle: 'paused' });
+
+    await harness.send(supersede('c1'));
+    await harness.commit();
+
+    expect(cancelledDetail(harness)).toEqual(superseded);
+  });
+
+  /* The paused cancel reads the ending's rule: an external turn committed but never prompted is not kept there either. */
+  it.each([
+    { name: 'a plain cancel', prompted: false, cancel: commands.cancel('c1'), detail: undefined },
+    { name: 'a withdrawing cancel', prompted: false, cancel: withdraw('c1'), detail: withdrawn },
+    { name: 'a plain cancel', prompted: true, cancel: commands.cancel('c1'), detail: stopped },
+  ])('should keep a paused external turn only once prompted ($name, prompted $prompted)', async (example) => {
+    const { prompted, cancel, detail } = example;
+    const marker = row({
+      type: 'message.appended',
+      message: {
+        id: 'turn-1',
+        role: 'user',
+        content: 'Hello.',
+        metadata: { tauInternal: { kind: 'external-agent', ...(prompted ? { acpPromptedRequestId: 'run-1:1' } : {}) } },
+      },
+    });
+    const ledger = ledgerOf([marker, admitted, runningRow, requested, row(lifecycle('paused'))]);
+    expect(ledger.runs['run-1']).toMatchObject({ kind: 'external', committed: true, lifecycle: 'paused' });
+    /* A paused external run is abandoned when a log opens (`isOrphaned`), so its paused rest is set by hand. */
+    const harness = createChatRunHarness();
+    await harness.open();
+    const paused = chatRunMachine.resolveState({
+      value: { idle: 'paused' },
+      context: { ...harness.actor.getSnapshot().context, ledger },
+    });
+
+    const effects = transition(chatRunMachine, paused, cancel)[1] as ReadonlyArray<
+      Readonly<{ type: string; args?: ReadonlyArray<Readonly<{ rows?: readonly ChatRunRow[] }>> }>
+    >;
+    const rows = effects.find((effect) => effect.type === 'appendRows')?.args?.[0]?.rows ?? [];
+
+    expect(rows.at(-1)?.body).toEqual(lifecycle('cancelled', detail === undefined ? {} : { detail }));
   });
 });
 

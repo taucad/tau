@@ -46,7 +46,6 @@ import { createLeaseTable } from '#runtime/leases.js';
 import type { LeaseEntry, LeaseStore } from '#runtime/leases.js';
 import { createRootQueryClient } from '#runtime/root-query-client.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
-import { chatSdkSource } from '@taucad/chat-ui/services/chat-sdk-loader';
 import type { LiveProjectSessions } from '#services/chat-session-store.js';
 import { selectLibraryRevision } from '@taucad/project-library/runtime/project-library';
 import { ProjectLibrary } from '#runtime/project-library.js';
@@ -89,6 +88,7 @@ import { createDeploymentOwner, initialDeploymentMode } from '#cloud/deployment-
 import type { DeploymentModeSnapshot } from '#cloud/deployment-mode.types.js';
 import { setReportedDeploymentMode } from '#lib/sentry-context.lib.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { chatRecordDependencies } from '#services/chat-record-dependencies.js';
 
 /** The app runtime root actor. @public */
 export type AppRuntime = Actor<typeof appRuntimeMachine>;
@@ -231,8 +231,6 @@ const createChatSessions = (
     focusedProject,
     /* A7c: and every live project's session from the registry, so a run reports to the project that ran it (R2). */
     projectSessions,
-    /* PL1: each chat's AI SDK `Chat` loads on demand, by the chat's one dynamic import (D5's function form). */
-    chatSdk: chatSdkSource,
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.inspect === undefined ? {} : { inspect: options.inspect }),
     ...(options.onRejectedEvent === undefined
@@ -241,15 +239,10 @@ const createChatSessions = (
         : {}
       : { onRejectedEvent: options.onRejectedEvent }),
     dependencies: {
-      getChat: library.getChat,
-      patchChat: library.patchChat,
-      adoptLegacyChatPlacement: library.adoptLegacyChatPlacement,
+      ...chatRecordDependencies(library),
       isPlacementOnThisDevice,
       isPlacementOnThisDeviceNow,
       onPlacementReachabilityChanged,
-      touchChatRecency: library.touchChatRecency,
-      consumeChatStartupRequest: library.consumeChatStartupRequest,
-      commitCancelledDraftRestore: library.commitCancelledDraftRestore,
       /* The project's revision client, wherever its revisions run: this tab's worker or the desktop host. */
       /* Round 27: and it answers whether this device can pull the chat, as its placement's pull does. */
       pullRemote: async (projectId, chatId) => (await peekRevisionClient(projectId)?.pullRemote(chatId)) ?? true,
@@ -367,6 +360,8 @@ const createSessionRuntimeOpener = (
       return openSessionProjectRuntime(input, {
         library: ports.projectLibrary,
         chatSessions: ports.chatSessions,
+        /* E2d: the chat store's outbox, for the input lane (`admissionOrder` flag). */
+        outbox: { chats: ports.chatSessions },
         queryClient: ports.queryClient,
         choices: choicesNow,
         awaitServices: async (fileManager, gone) =>

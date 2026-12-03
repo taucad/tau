@@ -6,6 +6,7 @@
     "types": ["node", "vitest", "vitest/browser", "@vitest/browser-playwright"],
     "paths": {
       "#*": ["./src/*"],
+      "#filesystem-testing/instrumented-writes.js": ["../../packages/filesystem/src/testing/instrumented-writes.ts"],
       "#components/geometry/debug/workspace-renderer-diagnostics.js": [
         "../ui/app/components/geometry/debug/workspace-renderer-diagnostics.ts"
       ],
@@ -19,6 +20,7 @@
     "scripts/**/*.mts",
     "global-setup.ts",
     "production-server.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "vitest.node.config.ts"
   ]
 }

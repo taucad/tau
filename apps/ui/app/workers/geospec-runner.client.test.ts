@@ -215,10 +215,10 @@ describe('createGeoSpecWorkerRpcClient', () => {
     await client.close();
   });
 
-  it("should bound a started call by startup, the host's longest run budget and the abort grace", () => {
+  it("should bound a started call by two startups, the host's longest run budget and the abort grace", () => {
     // No outer RPC budget bounds a browser-placed test_model call, so the client's own bound is the only one.
-    expect(geoSpecClientWorstCaseTimeout()).toBe(10_000 + geoSpecDefaultMaxRunBudget + 5000);
-    expect(geoSpecClientWorstCaseTimeout(3_600_000)).toBe(10_000 + 3_600_000 + 5000);
+    expect(geoSpecClientWorstCaseTimeout()).toBe(2 * 30_000 + geoSpecDefaultMaxRunBudget + 5000);
+    expect(geoSpecClientWorstCaseTimeout(3_600_000)).toBe(2 * 30_000 + 3_600_000 + 5000);
   });
 
   it('should refuse a call above the host maxima before starting a worker, and accept a host that raised them', async () => {
@@ -843,31 +843,239 @@ describe('createGeoSpecWorkerRpcClient', () => {
     expect(geoSpecWorker.terminate).toHaveBeenCalledTimes(1);
   });
 
-  it('should fail runTests when worker initialization times out', async () => {
-    vi.useFakeTimers();
-    try {
-      const fileManagerWorker = new FakeFileManagerWorker();
-      const geoSpecWorker = new FakeGeoSpecWorker();
-      geoSpecWorker.autoInitialize = false;
+  describe('runner start', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const silentWorker = (): FakeGeoSpecWorker => {
+      const silent = new FakeGeoSpecWorker();
+      silent.autoInitialize = false;
+      return silent;
+    };
+
+    const clientOver = (workers: readonly FakeGeoSpecWorker[]) => {
+      const createWorker = vi.fn<() => Worker>();
+      for (const each of workers) {
+        createWorker.mockReturnValueOnce(each as unknown as Worker);
+      }
       const client = createGeoSpecWorkerRpcClient({
-        openFileSystemBridge: createOpenFileSystemBridge(fileManagerWorker),
+        openFileSystemBridge: createOpenFileSystemBridge(new FakeFileManagerWorker()),
         runtimeConfig,
         initTimeout: 50,
-        createWorker: () => geoSpecWorker as unknown as Worker,
+        createWorker,
       });
+      return { client, createWorker };
+    };
 
-      const runPromise = client.runTests({ files: ['main.geospec.ts'] });
+    it('should start a second worker inside the same call when the first start times out', async () => {
+      vi.useFakeTimers();
+      const first = silentWorker();
+      const second = new FakeGeoSpecWorker();
+      const { client, createWorker } = clientOver([first, second]);
+
+      const run = client.runTests({ files: ['main.geospec.ts'] });
       await vi.advanceTimersByTimeAsync(51);
 
-      await expect(runPromise).resolves.toEqual({
+      await expect(run).resolves.toEqual(expect.objectContaining({ success: true, passed: 1, total: 1 }));
+      expect(first.terminate).toHaveBeenCalledOnce();
+      expect(createWorker).toHaveBeenCalledTimes(2);
+      expect(second.postMessage.mock.calls.filter((call) => call[0].type === 'run')).toHaveLength(1);
+      await client.close();
+    });
+
+    it('should answer one non-retryable OPERATION_TIMEOUT when both starts time out', async () => {
+      vi.useFakeTimers();
+      const first = silentWorker();
+      const second = silentWorker();
+      const { client, createWorker } = clientOver([first, second]);
+
+      const run = client.runTests({ files: ['main.geospec.ts'] });
+      await vi.advanceTimersByTimeAsync(51);
+      await vi.advanceTimersByTimeAsync(51);
+      const result = await run;
+
+      expect(result).toEqual({
+        success: false,
+        errorCode: 'OPERATION_TIMEOUT',
+        message: expect.stringContaining('GeoSpec worker initialization timed out after 50ms') as unknown as string,
+      });
+      expect(result).not.toHaveProperty('retryable');
+      const { message } = result as { message: string };
+      expect(message).toContain('No test was run');
+      expect(message).toContain('host fault');
+      expect(message).toContain('again in this turn will not help');
+      expect(createWorker).toHaveBeenCalledTimes(2);
+      expect(first.terminate).toHaveBeenCalledOnce();
+      expect(second.terminate).toHaveBeenCalledOnce();
+    });
+
+    it('should name the last start phase the worker reached in the timeout message', async () => {
+      vi.useFakeTimers();
+      const stalled = (): FakeGeoSpecWorker => {
+        const worker = silentWorker();
+        worker.postMessage.mockImplementation((message: GeoSpecRunnerWorkerRequest) => {
+          if (message.type === 'initialize') {
+            queueMicrotask(() => {
+              worker.emitMessage({ type: 'start-phase', requestId: message.requestId, phase: 'entry' });
+              worker.emitMessage({ type: 'start-phase', requestId: message.requestId, phase: 'implementation' });
+            });
+          }
+        });
+        return worker;
+      };
+      const { client } = clientOver([stalled(), stalled()]);
+
+      const run = client.runTests({ files: ['main.geospec.ts'] });
+      await vi.advanceTimersByTimeAsync(51);
+      await vi.advanceTimersByTimeAsync(51);
+
+      await expect(run).resolves.toEqual(
+        expect.objectContaining({
+          errorCode: 'OPERATION_TIMEOUT',
+          message: expect.stringMatching(
+            /last start phase reached: implementation \(entry \d+ ms, implementation \d+ ms\)/u,
+          ) as unknown as string,
+        }),
+      );
+    });
+
+    it('should say that no phase was reached when the worker never answered', async () => {
+      vi.useFakeTimers();
+      const { client } = clientOver([silentWorker(), silentWorker()]);
+
+      const run = client.runTests({ files: ['main.geospec.ts'] });
+      await vi.advanceTimersByTimeAsync(51);
+      await vi.advanceTimersByTimeAsync(51);
+
+      await expect(run).resolves.toEqual(
+        expect.objectContaining({
+          message: expect.stringContaining('the worker script never answered') as unknown as string,
+        }),
+      );
+    });
+
+    it('should keep the error code of a start that failed without timing out, after one retry', async () => {
+      const failing = (): FakeGeoSpecWorker => {
+        const worker = silentWorker();
+        worker.postMessage.mockImplementation((message: GeoSpecRunnerWorkerRequest) => {
+          if (message.type === 'initialize') {
+            queueMicrotask(() => {
+              worker.emitMessage({
+                type: 'error',
+                requestId: message.requestId,
+                message: 'GeoSpec worker failed to load: boom',
+              });
+            });
+          }
+        });
+        return worker;
+      };
+      const { client, createWorker } = clientOver([failing(), failing()]);
+
+      const result = await client.runTests({ files: ['main.geospec.ts'] });
+
+      expect(result).toEqual({
         success: false,
         errorCode: 'UNKNOWN',
-        message: 'GeoSpec worker initialization timed out after 50ms.',
+        message: expect.stringContaining('GeoSpec worker failed to load: boom') as unknown as string,
       });
-      expect(geoSpecWorker.terminate).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-    }
+      expect((result as { message: string }).message).toContain('again in this turn will not help');
+      expect(createWorker).toHaveBeenCalledTimes(2);
+    });
+
+    it('should settle as cancelled when the call is aborted during the retry', async () => {
+      vi.useFakeTimers();
+      const first = silentWorker();
+      const second = silentWorker();
+      const { client, createWorker } = clientOver([first, second]);
+      const controller = new AbortController();
+
+      const run = client.runTests({ files: ['main.geospec.ts'] }, { signal: controller.signal });
+      await vi.advanceTimersByTimeAsync(51);
+      expect(createWorker).toHaveBeenCalledTimes(2);
+      controller.abort();
+
+      await expect(run).resolves.toEqual({
+        success: false,
+        errorCode: 'UNKNOWN',
+        message: 'GeoSpec request cancelled.',
+      });
+      await client.close();
+    });
+
+    it('should not retry a start that failed because the client closed', async () => {
+      const first = silentWorker();
+      const { client, createWorker } = clientOver([first]);
+
+      const run = client.runTests({ files: ['main.geospec.ts'] });
+      await vi.waitFor(() => {
+        expect(first.postMessage).toHaveBeenCalled();
+      });
+      await client.close();
+
+      await expect(run).resolves.toEqual({
+        success: false,
+        errorCode: 'UNKNOWN',
+        message: 'GeoSpec worker client closed.',
+      });
+      expect(createWorker).toHaveBeenCalledOnce();
+    });
+
+    it('should serve the first run from a warmed worker without a start inside the call', async () => {
+      vi.useFakeTimers();
+      const warmed = new FakeGeoSpecWorker();
+      const { client, createWorker } = clientOver([warmed]);
+
+      client.warm();
+      client.warm();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(warmed.postMessage.mock.calls.map((call) => call[0].type)).toEqual(['initialize']);
+
+      await expect(client.runTests({ files: ['main.geospec.ts'] })).resolves.toEqual(
+        expect.objectContaining({ success: true }),
+      );
+      expect(createWorker).toHaveBeenCalledOnce();
+      expect(warmed.postMessage.mock.calls.map((call) => call[0].type)).toEqual(['initialize', 'run']);
+      await client.close();
+    });
+
+    it('should release a warmed worker that no run used once the idle window passes', async () => {
+      vi.useFakeTimers();
+      const warmed = new FakeGeoSpecWorker();
+      const { client } = clientOver([warmed]);
+
+      client.warm();
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(warmed.terminate).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2);
+
+      expect(warmed.terminate).toHaveBeenCalledOnce();
+      await client.close();
+    });
+
+    it('should swallow a warm-up that fails and still retry inside the next call', async () => {
+      vi.useFakeTimers();
+      const { client, createWorker } = clientOver([silentWorker(), silentWorker(), new FakeGeoSpecWorker()]);
+
+      client.warm();
+      await vi.advanceTimersByTimeAsync(51);
+      const run = client.runTests({ files: ['main.geospec.ts'] });
+      await vi.advanceTimersByTimeAsync(51);
+
+      await expect(run).resolves.toEqual(expect.objectContaining({ success: true }));
+      expect(createWorker).toHaveBeenCalledTimes(3);
+      await client.close();
+    });
+
+    it('should do nothing when warmed after close', async () => {
+      const { client, createWorker } = clientOver([]);
+      await client.close();
+
+      client.warm();
+
+      expect(createWorker).not.toHaveBeenCalled();
+    });
   });
 
   describe('idle lifetime', () => {

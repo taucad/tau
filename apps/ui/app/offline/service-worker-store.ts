@@ -18,7 +18,8 @@
  * - **The build floor** a page handed the worker is kept in a cache of its own ({@link storeBuildFloor}), so a worker
  *   started later knows it without the network (FP2).
  */
-import { isQuotaError } from '#offline/service-worker-routing.js';
+import { answerVersionState, isQuotaError } from '#offline/service-worker-routing.js';
+import type { VersionStateAnswer } from '#offline/pwa-messages.js';
 
 /** A cache as the store uses it. */
 export type StoreCache = Pick<Cache, 'keys' | 'match' | 'put' | 'delete'>;
@@ -51,10 +52,53 @@ export const readStoredUrls = async (caches: readonly StoreCache[]): Promise<Set
 };
 
 /**
+ * The worker's answer to the version-state question (R7), read from its precache as it is now: a file deleted since
+ * the in-memory index loaded counts as missing, and the index is not consulted, so the answer never waits for it.
+ *
+ * @param precache - The worker's precache, or `undefined` when it does not exist (deleted, or never created).
+ * @param cacheKeys - The cache key of every entry of the worker's precache list.
+ * @param buildId - The worker's own build.
+ * @returns The answer to post on the asking page's port.
+ */
+export const readVersionState = async (
+  precache: StoreCache | undefined,
+  cacheKeys: Iterable<string>,
+  buildId: number,
+): Promise<VersionStateAnswer> =>
+  answerVersionState(cacheKeys, await readStoredUrls(precache === undefined ? [] : [precache]), buildId);
+
+/**
+ * A hashed file's copy in the HTTP cache, read without a network request, or `undefined` on a miss.
+ *
+ * @param fetchFile - The network.
+ * @param url - The file.
+ * @returns The cached 200, or `undefined`.
+ */
+const fromHttpCache = async (
+  fetchFile: (request: Request) => Promise<Response>,
+  url: URL,
+): Promise<Response | undefined> => {
+  try {
+    const response = await fetchFile(
+      new Request(url, { credentials: 'omit', mode: 'same-origin', cache: 'only-if-cached' }),
+    );
+    return response.status === 200 ? response : undefined;
+  } catch {
+    // A miss is a network error: the file is fetched past the HTTP cache instead.
+    return undefined;
+  }
+};
+
+/**
  * Install the precache: fetch and store every entry not already stored under its key, without ever failing on one.
  *
- * Documents (revisioned) bypass the HTTP cache; hashed files may come from it. No credentials: a hashed file asked for
- * with another deploy's skew protection cookie would be answered by that deploy, which may not have it.
+ * The worker never writes the HTTP cache, so it never holds an entry the page waits on: Chromium lets one request write
+ * an entry, and a page request for the same URL waits up to 20 s for the writer's headers (Brain
+ * `research/first-visit-precache-open-stall.md`, R1). A hashed file is read from the HTTP cache only
+ * (`only-if-cached`), so one the page already loaded costs no download, and a miss is fetched with `no-store`. A
+ * document (revisioned) is always fetched with `no-store`: it must be this deploy's, and `reload` would write the
+ * entry. No credentials: a hashed file asked for with another deploy's skew protection cookie would be answered by
+ * that deploy, which may not have it.
  *
  * @param input - The entries, what is already stored, the network, and the precache.
  * @returns What was stored and what failed. Never rejects.
@@ -75,12 +119,10 @@ export const installPrecache = async (
         return { url: item.url, key: item.cacheKey };
       }
       try {
-        const response = await input.fetchFile(
-          new Request(new URL(item.url, input.origin), {
-            credentials: 'omit',
-            cache: item.revisioned ? 'reload' : 'default',
-          }),
-        );
+        const url = new URL(item.url, input.origin);
+        const response =
+          (item.revisioned ? undefined : await fromHttpCache(input.fetchFile, url)) ??
+          (await input.fetchFile(new Request(url, { credentials: 'omit', cache: 'no-store' })));
         if (response.status !== 200 || response.redirected) {
           return { url: item.url, reason: `answered ${String(response.status)}` };
         }

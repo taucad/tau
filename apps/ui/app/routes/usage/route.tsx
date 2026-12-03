@@ -1,6 +1,6 @@
 import { useDeploymentMode, useRetryDeploymentMode } from '#cloud/use-deployment-mode.js';
 import { PageNotFound } from '#components/page-not-found.js';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MetaFunction } from 'react-router';
 import { PageHeader } from '#components/layout/page-header.js';
 import { PageContent } from '#components/layout/page-content.js';
@@ -24,7 +24,6 @@ import type { WireUsageSnapshot } from '@taucad/billing';
 import { UsageBarChart } from '@taucad/billing-ui/components/usage/charts/usage-bar-chart';
 import { UsageLineChart } from '@taucad/billing-ui/components/usage/charts/usage-line-chart';
 import { UsagePieChart } from '@taucad/billing-ui/components/usage/charts/usage-pie-chart';
-import { ReservedTable } from '@taucad/billing-ui/components/usage/reserved-table';
 import { UsageSummaryCards } from '@taucad/billing-ui/components/usage/usage-summary-cards';
 import { UsageTable } from '@taucad/billing-ui/components/usage/usage-table';
 import {
@@ -34,6 +33,8 @@ import {
 } from '@taucad/billing-ui/components/usage/use-usage-filters';
 import { useCloudProjects } from '#hooks/use-cloud-projects.js';
 import { useProjectManager } from '#hooks/use-project-manager.js';
+import { useProjects } from '#hooks/use-projects.js';
+import type { ChatRecordsReader } from '@taucad/billing-ui/components/usage/use-chat-name';
 import type { ProjectNames } from '@taucad/billing-ui/components/usage/activity-names';
 import {
   useBillingRevisionMinimum,
@@ -198,8 +199,37 @@ function UsageContent(): React.JSX.Element {
     return asking && !isFailed ? 'asking' : 'unavailable';
   }, [projects, isSettled, isFailed, asking]);
   const options = usageFilterOptions(snapshot, filters, projectNames);
-  /* Passed down, not called: the table reads a project's chats only for the row a reader opens. */
+  /*
+   * Passed down, not called: the table reads a project's chats only for the row a reader opens. A receipt names the
+   * project, never a working copy (usage is the project's, audit row 26), so it reads every copy of that project this
+   * device lists: a lookup by project id over the rows, not a search for a chat id.
+   */
   const { getChatRecordsForResource } = useProjectManager();
+  /* The listing the library already holds (its one cached query, every scope): opening a row runs no discovery pass. */
+  const { projects: listedCopies, isListed, error: listingError } = useProjects({ scope: 'all' });
+  /*
+   * A row opened before the listing has answered waits for it: reading no copy would answer "not on this device", which
+   * the name's query keeps. A failed listing answers too, with the copies it has (none), so a read never waits for ever.
+   */
+  const listing = useRef<{ copies: typeof listedCopies; answered: PromiseWithResolvers<void> }>({
+    copies: listedCopies,
+    answered: Promise.withResolvers<void>(),
+  });
+  useEffect(() => {
+    listing.current.copies = listedCopies;
+    if (isListed || listingError !== undefined) {
+      listing.current.answered.resolve();
+    }
+  }, [isListed, listedCopies, listingError]);
+  const readProjectChatRecords = useCallback<ChatRecordsReader>(
+    async (projectId, readOptions) => {
+      await listing.current.answered.promise;
+      const copies = listing.current.copies.filter((copy) => copy.projectId === projectId);
+      const perCopy = await Promise.all(copies.map(async (copy) => getChatRecordsForResource(copy.id, readOptions)));
+      return perCopy.flat();
+    },
+    [getChatRecordsForResource],
+  );
 
   return (
     <PageContent className='space-y-6'>
@@ -262,8 +292,6 @@ function UsageContent(): React.JSX.Element {
 
           <UsageSummaryCards snapshot={snapshot} balance={balance} />
 
-          <ReservedTable />
-
           <div className='grid gap-4 lg:grid-cols-2'>
             <UsageLineChart days={snapshot.days?.items ?? []} description='Credits per day' />
             <UsageBarChart models={snapshot.models?.items ?? []} description='Top models by credits' />
@@ -283,7 +311,7 @@ function UsageContent(): React.JSX.Element {
             description='Select an action to see its credit explanation'
             openEventId={openEventId}
             onOpenEventChange={setOpenEventId}
-            getChatRecordsForResource={getChatRecordsForResource}
+            getChatRecordsForResource={readProjectChatRecords}
           />
         </>
       ) : undefined}

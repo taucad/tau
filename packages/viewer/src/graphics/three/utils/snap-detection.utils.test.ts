@@ -270,6 +270,26 @@ describe('mesh measurement features', () => {
     expect(targets[0]).toMatchObject({ featureId: 'topology:part-a:face:7', occurrenceId: 'part-a', kind: 'face' });
   });
 
+  it('should give a point on a section cap its body and no face', () => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2));
+    const graph = getMeshMeasurementFeatures(mesh);
+    const options = {
+      mesh,
+      camera: camera(),
+      canvas,
+      mousePos: new THREE.Vector2(),
+      snapDistancePx: 10,
+      surfaceHit: new THREE.Vector3(0, 0, 0),
+      capBodyFaceIndex: 4,
+    };
+    const points = findMeasurementTargets(graph, { ...options, filter: 'point' });
+    expect(points.find((target) => target.kind === 'surface')).toMatchObject({
+      label: 'Section cap point',
+      featureId: 'body:0',
+    });
+    expect(findMeasurementTargets(graph, { ...options, filter: 'face' })).toEqual([]);
+  });
+
   it('should prefer a nearby feature over the zero-distance surface fallback', () => {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
     const targets = findMeasurementTargets(getMeshMeasurementFeatures(mesh), {

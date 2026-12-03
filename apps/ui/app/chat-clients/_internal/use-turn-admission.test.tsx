@@ -4,6 +4,9 @@ import { renderHook } from '@testing-library/react';
 import type { CadAgentExecution } from '@taucad/chat';
 import type { ModelCatalog } from '@taucad/chat-ui/utils/new-chat-execution';
 import { useTurnAdmission } from '#chat-clients/_internal/use-turn-admission.js';
+import { publishIdentityState } from '#lib/identity-answer.js';
+import { parseAdmissionFailureForPersistence } from '@taucad/chat-ui/utils/error.utils';
+import { cardOf } from '@taucad/chat-ui/utils/chat-error-card';
 
 const harness = vi.hoisted(() => {
   const state: { catalog: ModelCatalog } = { catalog: { status: 'loading' } };
@@ -17,6 +20,7 @@ const harness = vi.hoisted(() => {
     clientListeners: new Set<() => void>(),
     creditPreflight: vi.fn(),
     awaitAvailability: vi.fn(async () => ({ status: 'available', durability: 'exclusive-append' })),
+    assertOriginServesProject: vi.fn(async (_projectId: string): Promise<void> => undefined),
   });
 });
 
@@ -59,6 +63,7 @@ vi.mock('@taucad/revisions-ui/services/revision-client-registry', () => {
 });
 vi.mock('#lib/agent-host-placement.js', () => ({
   daemonPlacementOf: (execution: { hostId?: string }) => execution.hostId,
+  assertOriginServesProject: harness.assertOriginServesProject,
   /* The web build: an external agent pinned to Tau Desktop has nowhere to run here. */
   unplaceableExecutionReason: (execution: { kind: string; hostId?: string }) =>
     execution.kind === 'acp' && execution.hostId === 'desktop' ? 'Codex runs in the Tau desktop app.' : undefined,
@@ -100,6 +105,7 @@ beforeEach(() => {
   harness.syncState = 'pending';
   harness.canOpen = true;
   harness.hasClient = true;
+  publishIdentityState('unknown');
 });
 
 describe('useTurnAdmission', () => {
@@ -123,7 +129,7 @@ describe('useTurnAdmission', () => {
 
     harness.cloudOpenPending = false;
     notify(harness.intentListeners);
-    await expect(admitted).resolves.toEqual({ hostId: expect.any(String) as unknown as string });
+    await expect(admitted).resolves.toEqual({ hostId: expect.any(String) as string });
     expect(listening()).toBe(0);
   });
 
@@ -177,6 +183,36 @@ describe('useTurnAdmission', () => {
     await expect(admit({ kind: 'acp', hostId: 'origin', agentId: 'codex' })).resolves.toEqual({ hostId: 'origin' });
   });
 
+  it.each([
+    ['a Tau turn', { kind: 'tau', model: 'anthropic-claude-opus-4.8', hostId: 'origin' }],
+    ['an external agent', { kind: 'acp', hostId: 'origin', agentId: 'claude' }],
+  ] as const)(
+    'should refuse %s placed on the daemon that served the page when the project is not its folder',
+    async (_, execution) => {
+      harness.catalog = { status: 'loaded', models: [row('anthropic-claude-opus-4.8')] };
+      const refusal = Object.assign(new Error('This Tau host works in /served/lamp.'), {
+        code: 'ORIGIN_SERVES_ANOTHER_FOLDER',
+      });
+      harness.assertOriginServesProject.mockRejectedValueOnce(refusal);
+
+      await expect(admit(execution)).rejects.toBe(refusal);
+      expect(harness.assertOriginServesProject).toHaveBeenCalledWith('proj_1');
+      /* Refused before the host is waited for and before anything is dispatched to it. */
+      expect(harness.awaitAvailability).not.toHaveBeenCalled();
+    },
+  );
+
+  it('should compare folders for the daemon that served the page only', async () => {
+    harness.catalog = { status: 'loaded', models: [row('anthropic-claude-opus-4.8')] };
+
+    await admit(opus);
+    await admit({ ...opus, hostId: 'machine_1' });
+    expect(harness.assertOriginServesProject).not.toHaveBeenCalled();
+
+    await admit({ ...opus, hostId: 'origin' });
+    expect(harness.assertOriginServesProject).toHaveBeenCalledTimes(1);
+  });
+
   it('should refuse a Tau turn with a readable reason when the model catalog cannot be reached', async () => {
     harness.catalog = { status: 'unavailable' };
     await expect(admit(opus)).rejects.toMatchObject({
@@ -196,7 +232,7 @@ describe('useTurnAdmission', () => {
 
   it('should admit a Tau turn once the awaited catalog offers its model', async () => {
     harness.catalog = { status: 'loaded', models: [row('anthropic-claude-opus-4.8')] };
-    await expect(admit(opus)).resolves.toEqual({ hostId: expect.any(String) as unknown as string });
+    await expect(admit(opus)).resolves.toEqual({ hostId: expect.any(String) as string });
     expect(harness.creditPreflight).toHaveBeenCalledWith('anthropic-claude-opus-4.8', 'anthropic-claude-opus-4.8');
   });
 
@@ -212,5 +248,57 @@ describe('useTurnAdmission', () => {
     });
     expect(harness.awaitAvailability).not.toHaveBeenCalled();
     expect(harness.creditPreflight).not.toHaveBeenCalled();
+  });
+
+  /* Launch audit N-5: the gateway was the first to ask for a session, seconds after the page had started the run and
+   * drawn it as working. */
+  describe('a Tau turn this document would host for a signed-out person', () => {
+    beforeEach(() => {
+      harness.catalog = { status: 'loaded', models: [row('anthropic-claude-opus-4.8')] };
+    });
+
+    it('should refuse it with the gateway’s own sign-in refusal, before the credit check', async () => {
+      publishIdentityState('signed-out');
+
+      const refusal = await admit(opus).catch((error: unknown) => error);
+
+      expect(refusal).toBeInstanceOf(Error);
+      const parsed = parseAdmissionFailureForPersistence(refusal as Error);
+      expect(parsed).toMatchObject({
+        code: 'UNAUTHENTICATED',
+        httpStatus: 401,
+        message: 'Sign in to use anthropic-claude-opus-4.8.',
+      });
+      expect(cardOf(parsed.code, parsed.category).category).toBe('auth');
+      expect(harness.creditPreflight).not.toHaveBeenCalled();
+    });
+
+    it('should read who is signed in when the turn is admitted, not when it was asked for', async () => {
+      harness.cloudOpenPending = true;
+      const admitted = admit(opus);
+      await Promise.resolve();
+
+      publishIdentityState('signed-out');
+      harness.cloudOpenPending = false;
+      notify(harness.intentListeners);
+
+      await expect(admitted).rejects.toThrow('UNAUTHENTICATED');
+    });
+
+    it.each(['verified', 'unverified', 'unknown'] as const)(
+      'should leave a turn to the gateway while the identity is %s',
+      async (state) => {
+        publishIdentityState(state);
+
+        await expect(admit(opus)).resolves.toEqual({ hostId: expect.any(String) as string });
+        expect(harness.creditPreflight).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('should not ask an external agent’s turn for a Tau session', async () => {
+      publishIdentityState('signed-out');
+
+      await expect(admit({ kind: 'acp', hostId: 'origin', agentId: 'codex' })).resolves.toEqual({ hostId: 'origin' });
+    });
   });
 });

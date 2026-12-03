@@ -24,6 +24,7 @@ import type {
 } from '@taucad/types/desktop-terminal';
 import { Button } from '@taucad/ui/components/button';
 import { Input } from '@taucad/ui/components/input';
+import { Label } from '@taucad/ui/components/label';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import {
   ContextMenu,
@@ -190,7 +191,9 @@ function TerminalAccessForm({
         onSubmit(parsed.data);
       }}
     >
-      <label htmlFor={`${id}-read`}>Folders to read</label>
+      <Label htmlFor={`${id}-read`} className='leading-[inherit] font-normal'>
+        Folders to read
+      </Label>
       <Input
         ref={inputRef}
         id={`${id}-read`}
@@ -201,7 +204,9 @@ function TerminalAccessForm({
           setRead(event.target.value);
         }}
       />
-      <label htmlFor={`${id}-write`}>Folders to write</label>
+      <Label htmlFor={`${id}-write`} className='leading-[inherit] font-normal'>
+        Folders to write
+      </Label>
       <Input
         id={`${id}-write`}
         value={write}
@@ -209,7 +214,9 @@ function TerminalAccessForm({
           setWrite(event.target.value);
         }}
       />
-      <label htmlFor={`${id}-domains`}>Hosts to reach</label>
+      <Label htmlFor={`${id}-domains`} className='leading-[inherit] font-normal'>
+        Hosts to reach
+      </Label>
       <Input
         id={`${id}-domains`}
         value={domains}

@@ -1,4 +1,5 @@
 import { useModelAvailability } from '#hooks/use-project-availability.js';
+import { useMainViewerOpenMarks } from '#hooks/use-project-open-mark.js';
 import {
   ViewerWaitStatus,
   isRunningViewerWait,
@@ -7,6 +8,7 @@ import {
 import { isModelFilesWait } from '#routes/w.$workspace.$project/project-sync-placeholder.js';
 import type { ViewerWait } from '#routes/w.$workspace.$project/viewer-wait-status.js';
 import { interactiveViewContent } from '#lib/interactive-view-content.js';
+import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
 import type { AppCapabilitiesManifest } from '#types/runtime-client.alias.js';
 import { useSelector } from '@xstate/react';
 import { memo, useEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -58,6 +60,7 @@ import {
 } from '#machines/cad.machine.js';
 import { useViewerPartMenu } from '@taucad/workbench-panes/component-menu/use-viewer-part-menu';
 import type { ViewerPartMenuDecorator } from '@taucad/workbench-panes/component-menu/use-viewer-part-menu';
+import { ViewerCommentHeads, ViewerComments } from '#components/comments/viewer-comments.js';
 import { ViewerStage } from '@taucad/workbench-panes/shell/viewer-stage';
 import type { ViewerStageStatus } from '@taucad/workbench-panes/shell/viewer-stage';
 import { ExactMeasurementProvider } from '@taucad/viewer/graphics/three/react/exact-measurement';
@@ -127,7 +130,14 @@ function usePaneRuntimeView({
   const subscriptionKey = `${document?.id ?? ''}:${requestedId ?? ''}:${optionsKey}:${instance ?? ''}:${includeEdges}`;
   // The offered view, its MIME type and the kernel are unknown until the document first evaluates, so a view opened
   // earlier would be closed and reopened under its real key as soon as the evaluation lands.
-  const evaluated = evaluation !== undefined;
+  // The unit keeps its last evaluation across a park, so a reopened document starts with its predecessor's: the view
+  // waits for the document's own evaluation (the one that arrives after it opened) instead of opening on a stale one.
+  const [evaluationOwner, setEvaluationOwner] = useState({ evaluation, documentId: document?.id });
+  if (evaluationOwner.evaluation !== evaluation) {
+    setEvaluationOwner({ evaluation, documentId: document?.id });
+  }
+  const evaluationDocumentId = evaluationOwner.evaluation === evaluation ? evaluationOwner.documentId : document?.id;
+  const evaluated = evaluation !== undefined && evaluationDocumentId === document?.id;
 
   useEffect(() => {
     if (!document || !evaluated || Boolean(unavailable) || isEmpty) {
@@ -226,11 +236,52 @@ function usePaneRuntimeView({
     subscriptionKey,
   ]);
 
+  /* What a capture reads when it starts or wakes: the pane's current key, and whether it can have a view at all. A
+   * pane whose unit is reopening its document (a resume after a park, as when the phone layout takes the viewer over)
+   * has neither a document nor an active view yet, and a capture waits for them rather than failing. */
+  const captureState = useRef({ key: '', blocked: true, opening: false });
+  const captureWaiters = useRef(new Set<() => void>());
+  // After the view effect above, so a capture woken here finds the view this commit opened.
+  useEffect(() => {
+    captureState.current = {
+      key: subscriptionKey,
+      blocked: Boolean(unavailable) || isEmpty || viewError?.key === subscriptionKey,
+      opening: !document || !evaluated || activeView.current?.key !== subscriptionKey,
+    };
+    for (const wake of captureWaiters.current) {
+      wake();
+    }
+  });
+
   const captureRendering = useCallback(async (): Promise<Rendering> => {
-    const active = activeView.current;
-    if (!active || active.key !== subscriptionKey || Boolean(unavailable) || isEmpty) {
+    const deadline = AbortSignal.timeout(defaultOperationTimeout);
+    let { current } = activeView;
+    while (!current || current.key !== captureState.current.key) {
+      if (deadline.aborted) {
+        throw new Error('The selected view did not open in time for capture.');
+      }
+      if (captureState.current.blocked || !captureState.current.opening) {
+        throw new Error('The selected view is unavailable for capture.');
+      }
+      const { promise, resolve, reject } = Promise.withResolvers<void>();
+      const fail = (): void => {
+        reject(new Error('The selected view did not open in time for capture.'));
+      };
+      captureWaiters.current.add(resolve);
+      deadline.addEventListener('abort', fail, { once: true });
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- Each wake re-reads the pane, which a render has just changed.
+        await promise;
+      } finally {
+        captureWaiters.current.delete(resolve);
+        deadline.removeEventListener('abort', fail);
+      }
+      current = activeView.current;
+    }
+    if (captureState.current.blocked) {
       throw new Error('The selected view is unavailable for capture.');
     }
+    const active = current;
     const assertActive = (): void => {
       if (active.closed || activeView.current !== active) {
         throw new Error('The selected view changed during capture.');
@@ -249,7 +300,7 @@ function usePaneRuntimeView({
       }
       return outcome.rendering;
     }
-  }, [subscriptionKey, unavailable, isEmpty]);
+  }, []);
 
   return {
     captureRendering,
@@ -368,7 +419,11 @@ function useViewerEntryAbsence({
   isDirectory: boolean;
   isMissing: boolean;
   isFilesWait: boolean;
-}>): Readonly<{ absence: ViewerEntryAbsence; renderedPath: string; followTarget: string | undefined }> {
+}>): Readonly<{
+  absence: ViewerEntryAbsence;
+  renderedPath: string;
+  followTarget: string | undefined;
+}> {
   const [followedMain, setFollowedMain] = useState(mainEntryPath);
   const [settled, setSettled] = useState<Readonly<{ entryPath: string | undefined; absence: ViewerEntryAbsence }>>();
   const renderedPath = entryPath ?? '';
@@ -393,7 +448,13 @@ function useViewerEntryAbsence({
       followTarget,
     };
   }
-  const absence = settledAbsence({ entryPath, mainEntryPath, hasWaited, isDirectory, isMissing });
+  const absence = settledAbsence({
+    entryPath,
+    mainEntryPath,
+    hasWaited,
+    isDirectory,
+    isMissing,
+  });
   if (settled === undefined || settled.entryPath !== entryPath || settled.absence !== absence) {
     setSettled({ entryPath, absence });
   }
@@ -425,6 +486,25 @@ function useViewerWaitStage(
     isGraphicsStarting: !hasGraphics && !hasWaitStage,
   };
 }
+
+/**
+ * Whether a viewer is the project's main viewer: the editor's view of the main entry, rendering it.
+ *
+ * @param viewer - The viewer's profile, why it renders no entry (if it renders none), the entry it renders and the
+ *   project's main entry.
+ * @returns `true` for the main viewer.
+ */
+const isMainViewer = ({
+  profile,
+  absence,
+  renderedPath,
+  mainEntryPath,
+}: Readonly<{
+  profile: 'editor' | 'shared';
+  absence: string | undefined;
+  renderedPath: string;
+  mainEntryPath: string | undefined;
+}>): boolean => profile === 'editor' && absence === undefined && renderedPath !== '' && renderedPath === mainEntryPath;
 
 const ChatViewerContent = memo(function ({
   viewId,
@@ -503,6 +583,8 @@ const ChatViewerContent = memo(function ({
     isMissing,
     isFilesWait,
   });
+  /* STO-25 E0: the open's canvas and model marks come from the project's main viewer alone. */
+  useMainViewerOpenMarks(graphicsActor, isMainViewer({ profile, absence, renderedPath, mainEntryPath }));
 
   useEffect(() => {
     if (!graphicsActor || absence === undefined) {
@@ -786,11 +868,19 @@ const ViewerContent = memo(function ({
   // graphics yet shows none (`undefined`).
   const enableLines = useOptionalGraphicsSelector((state) => state.context.enableLines, undefined);
   useEffect(() => {
-    cadRef?.send({ type: 'setViewerEdges', viewerId: viewId, shown: enableLines });
+    cadRef?.send({
+      type: 'setViewerEdges',
+      viewerId: viewId,
+      shown: enableLines,
+    });
   }, [cadRef, viewId, enableLines]);
   useEffect(
     () => () => {
-      cadRef?.send({ type: 'setViewerEdges', viewerId: viewId, shown: undefined });
+      cadRef?.send({
+        type: 'setViewerEdges',
+        viewerId: viewId,
+        shown: undefined,
+      });
     },
     [cadRef, viewId],
   );
@@ -811,7 +901,10 @@ const ViewerContent = memo(function ({
   const savedOptions = selectedState?.options;
   useEffect(() => {
     if (liveOptions !== undefined && offeredViewId !== undefined) {
-      settleLiveViewOptions(viewId, liveOptions, { viewId: offeredViewId, options: savedOptions ?? {} });
+      settleLiveViewOptions(viewId, liveOptions, {
+        viewId: offeredViewId,
+        options: savedOptions ?? {},
+      });
     }
   }, [viewId, offeredViewId, savedOptions, liveOptions]);
   const localInstance = useLocalInstanceChoice(viewId);
@@ -844,6 +937,13 @@ const ViewerContent = memo(function ({
       ? undefined
       : (paneRendering ?? (selectedKernelView ? undefined : defaultRendering));
   const knownArtifact = rendering?.success ? asKnownArtifact(rendering.artifact) : undefined;
+  /* The renderings this pane last sent to the viewer, newest first. A pin's picture is drawn from the one its pick
+   * was made on, as the thumbnail draws the GLB the unit already holds: no wait on a newer build, which may fail. */
+  const sentRenderings = useRef<ReadonlyArray<Extract<Rendering, { success: true }>>>([]);
+  const heldRendering = useCallback(
+    (geometryKey: string): Rendering | undefined => sentRenderings.current.find((held) => held.hash === geometryKey),
+    [],
+  );
   const emptyModel = useMemo(
     () =>
       (evaluation?.success === true && evaluation.views.length === 0) ||
@@ -901,6 +1001,9 @@ const ViewerContent = memo(function ({
         hash: rendering.hash,
         sourceFile: rendering.sourceRevision?.entry ?? entryPath,
       });
+      // The viewer presents a new model a moment after it is sent, so the one it may still show is kept beside it.
+      const sent = rendering;
+      sentRenderings.current = [sent, ...sentRenderings.current.filter((held) => held.hash !== sent.hash)].slice(0, 2);
     }
   }, [rendering, emptyModel, entryPath, graphicsActor]);
 
@@ -1081,151 +1184,165 @@ const ViewerContent = memo(function ({
   }, [closePartMenu, isGeometryUnitClosed]);
 
   return (
-    <ViewerStage
-      graphicsRef={graphicsActor}
-      regionId={`viewport-gizmo-container-${viewId}`}
-      data-testid='chat-viewer-layout'
-      partMenu={graphicsActor === undefined ? undefined : partMenu}
-      decoratePartMenu={decoratePartMenu}
-      isModelShown={!isGeometryUnitClosed && Boolean(artifact && presentedArtifact)}
-      status={stageStatus(waitFailure, overlayFailureMessage)}
-      /* The canvas is still to come once a wait ends before the project is loaded here and the graphics arrive. */
-      isWaiting={isRunningViewerWait(wait) || (wait === undefined && graphicsActor === undefined)}
-      statusExtra={
-        <>
-          <StageWaitStatus wait={wait} />
-          {unavailable && profile !== 'editor' ? (
-            <div role='alert' className='rounded-md border border-border bg-background/95 p-3 text-sm shadow-sm'>
-              <p>{unavailable}</p>
-              <Button size='sm' variant='outline' className='mt-2' onClick={restoreDefaultView}>
-                Use default view
-              </Button>
-            </div>
-          ) : null}
-        </>
-      }
-      onKeyDown={(event) => {
-        if (
-          event.altKey ||
-          event.ctrlKey ||
-          event.metaKey ||
-          event.nativeEvent.isComposing ||
-          evaluation?.success !== true ||
-          evaluation.views.length < 2
-        ) {
-          return;
+    <ViewerComments
+      isOffered={profile === 'editor'}
+      heldRendering={heldRendering}
+      entryPath={entryPath}
+      kernelView={offeredViewId}
+      instance={localForView && !localExpired ? localForView.instanceId : selectedState?.authoredInstance}
+      captureRendering={captureRendering}
+    >
+      <ViewerStage
+        graphicsRef={graphicsActor}
+        regionId={`viewport-gizmo-container-${viewId}`}
+        data-testid='chat-viewer-layout'
+        partMenu={graphicsActor === undefined ? undefined : partMenu}
+        decoratePartMenu={decoratePartMenu}
+        isModelShown={!isGeometryUnitClosed && Boolean(artifact && presentedArtifact)}
+        status={stageStatus(waitFailure, overlayFailureMessage)}
+        /* The canvas is still to come once a wait ends before the project is loaded here and the graphics arrive. */
+        isWaiting={isRunningViewerWait(wait) || (wait === undefined && graphicsActor === undefined)}
+        statusExtra={
+          <>
+            <StageWaitStatus wait={wait} />
+            {unavailable && profile !== 'editor' ? (
+              <div role='alert' className='rounded-md border border-border bg-background/95 p-3 text-sm shadow-sm'>
+                <p>{unavailable}</p>
+                <Button size='sm' variant='outline' className='mt-2' onClick={restoreDefaultView}>
+                  Use default view
+                </Button>
+              </div>
+            ) : null}
+          </>
         }
-        const { target } = event;
-        if (
-          !(target instanceof HTMLElement) ||
-          target.isContentEditable ||
-          target.closest('input, textarea, select, [contenteditable], [role="textbox"], .cm-editor')
-        ) {
-          return;
-        }
-        const index = Number(event.key) - 1;
-        const next = Number.isInteger(index) && index >= 0 && index < 3 ? evaluation.views[index] : undefined;
-        if (!next) {
-          return;
-        }
-        event.preventDefault();
-        setLocalInstanceChoice(viewId, undefined);
-        void viewCommands.edit(viewId, (current) => ({
-          ...(current ?? newViewRecord(entryPath)),
-          selectedKernelView: next.id,
-        }));
-      }}
-      /* The canvas stays while the unit is closed or not created yet, so a unit that follows the files (an entry other
+        onKeyDown={(event) => {
+          if (
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.nativeEvent.isComposing ||
+            evaluation?.success !== true ||
+            evaluation.views.length < 2
+          ) {
+            return;
+          }
+          const { target } = event;
+          if (
+            !(target instanceof HTMLElement) ||
+            target.isContentEditable ||
+            target.closest('input, textarea, select, [contenteditable], [role="textbox"], .cm-editor')
+          ) {
+            return;
+          }
+          const index = Number(event.key) - 1;
+          const next = Number.isInteger(index) && index >= 0 && index < 3 ? evaluation.views[index] : undefined;
+          if (!next) {
+            return;
+          }
+          event.preventDefault();
+          setLocalInstanceChoice(viewId, undefined);
+          void viewCommands.edit(viewId, (current) => ({
+            ...(current ?? newViewRecord(entryPath)),
+            selectedKernelView: next.id,
+          }));
+        }}
+        /* The canvas stays while the unit is closed or not created yet, so a unit that follows the files (an entry other
          than main gets its unit only once they settle) draws into the same canvas (A15e; C11). While the project is
          still opening the stage draws no canvas, so no camera move is written into a checkout not landed yet; nor does it
          before the view's graphics arrive. */
-      renderCanvas={({ eventSource, gizmoContainer, onComponentSecondaryPointerCandidate }) =>
-        isProjectOpening || graphicsActor === undefined ? null : (
-          <CadViewer
-            enableZoom
-            enablePan
-            secondaryMouseButtonMode='camera-pan'
-            enableGizmo={enableGizmo}
-            enableGrid={enableGrid}
-            enableAxes={enableAxes}
-            enableSurfaces={enableSurfaces}
-            enableLines={enableLines}
-            enableMatcap={enableMatcap}
-            upDirection={upDirection}
-            artifact={artifact ? presentedArtifact : undefined}
-            artifactHash={presentedArtifactKey}
-            sourceFile={presentedSourceFile}
-            // Keep R3F on default offsetX/Y compute; eventPrefix='client'
-            // is window-relative and mis-rays docked panels.
-            eventSource={eventSource}
-            gizmoContainer={gizmoContainer}
-            onModelComponentSecondaryPointerCandidate={onComponentSecondaryPointerCandidate}
-            cameraInput={cameraInput}
-            gizmoStyle={gizmoStyle}
-          />
-        )
-      }
-      /* Bottom controls: the bar is centred on the last line and grows upward as tools start. In the editor it starts
+        renderCanvas={({ eventSource, gizmoContainer, onComponentSecondaryPointerCandidate }) =>
+          isProjectOpening || graphicsActor === undefined ? null : (
+            <CadViewer
+              enableZoom
+              enablePan
+              secondaryMouseButtonMode='camera-pan'
+              enableGizmo={enableGizmo}
+              enableGrid={enableGrid}
+              enableAxes={enableAxes}
+              enableSurfaces={enableSurfaces}
+              enableLines={enableLines}
+              enableMatcap={enableMatcap}
+              upDirection={upDirection}
+              artifact={artifact ? presentedArtifact : undefined}
+              artifactHash={presentedArtifactKey}
+              sourceFile={presentedSourceFile}
+              // Keep R3F on default offsetX/Y compute; eventPrefix='client'
+              // is window-relative and mis-rays docked panels.
+              eventSource={eventSource}
+              gizmoContainer={gizmoContainer}
+              onModelComponentSecondaryPointerCandidate={onComponentSecondaryPointerCandidate}
+              cameraInput={cameraInput}
+              gizmoStyle={gizmoStyle}
+            />
+          )
+        }
+        /* Bottom controls: the bar is centred on the last line and grows upward as tools start. In the editor it starts
          with the view menus and the build status, and the issues list unfolds above its controls. Capability-gated mobile AR shares the controls row. In a pane narrower than the bar, the
          bar starts at the left edge, keeping the grid readout and Section in view. */
-      controls={
-        graphicsActor === undefined ? undefined : profile === 'editor' ? (
-          <ViewerIssues
-            entryPath={entryPath}
-            notice={
-              unavailable
-                ? {
-                    message: unavailable,
-                    actionLabel: 'Use default view',
-                    onAct: restoreDefaultView,
+        controls={
+          graphicsActor === undefined ? undefined : profile === 'editor' ? (
+            <ViewerIssues
+              entryPath={entryPath}
+              notice={
+                unavailable
+                  ? {
+                      message: unavailable,
+                      actionLabel: 'Use default view',
+                      onAct: restoreDefaultView,
+                    }
+                  : undefined
+              }
+            >
+              {({ segment, list }) => (
+                <ChatViewerControls
+                  mobileAction={<ArButton artifact={artifact} />}
+                  captureRendering={captureRendering}
+                  kernelSettings={
+                    cadRef ? (
+                      <ViewerKernelSettings viewId={viewId} entryPath={entryPath} cadActor={cadRef} />
+                    ) : undefined
                   }
-                : undefined
-            }
-          >
-            {({ segment, list }) => (
-              <ChatViewerControls
-                mobileAction={<ArButton artifact={artifact} />}
-                captureRendering={captureRendering}
-                kernelSettings={
-                  cadRef ? <ViewerKernelSettings viewId={viewId} entryPath={entryPath} cadActor={cadRef} /> : undefined
-                }
-                leading={
-                  <>
-                    {cadRef ? <ViewerProjectionPicker viewId={viewId} entryPath={entryPath} cadActor={cadRef} /> : null}
-                    {segment}
-                  </>
-                }
-                aboveControls={list}
-                viewFields={viewFields}
-              />
-            )}
-          </ViewerIssues>
-        ) : (
-          <ChatViewerControls
-            mobileAction={<ArButton artifact={artifact} />}
-            shouldEnableCapture={false}
-            captureRendering={captureRendering}
-          />
-        )
-      }
-    >
-      {!artifact && !overlayFailureMessage ? <GeometryStatus isEmpty={emptyModel} /> : null}
-      {/* Reopen-renderer overlay — shown when the geometry unit was closed */}
-      {isGeometryUnitClosed && (
-        <div className='pointer-events-none absolute inset-0 z-20 flex items-center justify-center'>
-          <Button
-            type='button'
-            variant='outline'
-            size='sm'
-            className='pointer-events-auto shadow-lg'
-            onClick={handleReopenRenderer}
-          >
-            <PlayCircle />
-            Reopen renderer
-          </Button>
-        </div>
-      )}
-    </ViewerStage>
+                  leading={
+                    <>
+                      {cadRef ? (
+                        <ViewerProjectionPicker viewId={viewId} entryPath={entryPath} cadActor={cadRef} />
+                      ) : null}
+                      {segment}
+                    </>
+                  }
+                  aboveControls={list}
+                  viewFields={viewFields}
+                />
+              )}
+            </ViewerIssues>
+          ) : (
+            <ChatViewerControls
+              mobileAction={<ArButton artifact={artifact} />}
+              shouldEnableCapture={false}
+              captureRendering={captureRendering}
+            />
+          )
+        }
+      >
+        {!artifact && !overlayFailureMessage ? <GeometryStatus isEmpty={emptyModel} /> : null}
+        {/* Reopen-renderer overlay — shown when the geometry unit was closed */}
+        {isGeometryUnitClosed && (
+          <div className='pointer-events-none absolute inset-0 z-20 flex items-center justify-center'>
+            <Button
+              type='button'
+              variant='outline'
+              size='sm'
+              className='pointer-events-auto shadow-lg'
+              onClick={handleReopenRenderer}
+            >
+              <PlayCircle />
+              Reopen renderer
+            </Button>
+          </div>
+        )}
+        <ViewerCommentHeads />
+      </ViewerStage>
+    </ViewerComments>
   );
 });
 

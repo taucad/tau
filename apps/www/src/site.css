@@ -370,19 +370,11 @@ main > .band:not(.band ~ .band)::before {
   fill: currentColor;
   flex: none;
 }
-.download-options {
-  display: grid;
-  gap: calc(var(--spacing) * 4);
-}
 .download-title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-}
-.download-actions .fine,
-.download-options .fine {
-  margin-top: 0;
 }
 .out {
   font-size: 0.85em;
@@ -1422,6 +1414,17 @@ main > .band:not(.band ~ .band)::before {
 .download-grid .download-title .text-link {
   margin-top: 0;
 }
+/* A quiet variant under a platform's entry, such as the Intel Mac beta: one small line, not a peer download. */
+.download-grid .download-variant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.375rem;
+}
+.download-grid .download-variant .text-link {
+  margin-top: 0;
+  min-height: 1.5rem;
+}
 .download-grid [data-detected] .kicker::after {
   content: '· Your device';
 }
@@ -2005,5 +2008,184 @@ main > .band:not(.band ~ .band)::before {
 }
 .installer-guide-body .text-link {
   white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The download page (docs/research/artifacts/desktop-download-page/canvas/target.css). */
+/* Hero: the visitor's one action, its facts line and any quiet second choice, stacked. */
+.download-hero {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  min-width: 0;
+}
+.download-hero .fine,
+.download-list .fine {
+  margin-top: 0;
+}
+.download-hero .download-variant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.375rem;
+}
+.download-hero .download-variant .text-link {
+  min-height: 1.5rem;
+}
+.download-problem {
+  font-size: var(--small);
+  font-weight: 500;
+}
+
+/* Commands to paste: the agent prompt field's surface, several lines tall. */
+.command {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+}
+.command-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--small);
+  font-weight: 500;
+}
+.command-field {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 0.5rem;
+  max-width: 100%;
+  padding: 0.5rem 0.25rem 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--muted);
+}
+.command-field pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-x: auto;
+  font: 400 0.75rem / 1.7 var(--font-mono);
+  color: var(--foreground);
+}
+.command-field code {
+  font: inherit;
+}
+.command-field > button,
+.command-field-slot {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+/* Numbered steps: mono numerals in the kicker's voice, one short sentence each. */
+.install-steps {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  counter-reset: step;
+}
+.install-steps li {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  counter-increment: step;
+}
+.install-steps li::before {
+  content: counter(step);
+  font: 500 var(--kicker) / 2.1 var(--font-mono);
+  color: var(--muted-foreground);
+}
+.install-notes {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1.5rem 0 0;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  font-size: var(--fine);
+  color: var(--muted-foreground);
+}
+.install-notes dt {
+  font-weight: 500;
+  color: var(--foreground);
+}
+.install-notes dd {
+  margin: 0;
+}
+
+/* The platform list: one entry per platform, in a column at every width. */
+.download-list {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 0.5rem;
+}
+.download-list > li {
+  display: grid;
+  justify-items: start;
+}
+.download-grid .download-list .download-title {
+  margin-top: 0;
+}
+.download-grid .download-list .text-link {
+  margin-top: 0;
+}
+.download-list .download-help {
+  max-width: 34em;
+  margin-top: 0.375rem;
+}
+.download-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin-top: 1rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+/* The bottom section: one disclosure per platform, small headings inside. */
+.installer-guide summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.installer-guide summary::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--fast);
+}
+.installer-guide details[open] > summary::before {
+  transform: rotate(45deg);
+}
+.installer-guide summary::-webkit-details-marker {
+  display: none;
+}
+.installer-guide-body section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  min-width: 0;
+}
+.installer-guide-body h3 {
+  font-size: var(--small);
+  font-weight: 550;
+  letter-spacing: 0;
+  line-height: 1.5;
+}
+.installer-guide-body p,
+.installer-guide-body .install-steps {
+  font-size: var(--small);
+}
+.installer-guide-body .install-steps {
+  margin-top: 0;
+  gap: 0.375rem;
+}
+.digest {
+  font: 400 0.75rem / 1.6 var(--font-mono);
+  color: var(--foreground);
   overflow-wrap: anywhere;
 }

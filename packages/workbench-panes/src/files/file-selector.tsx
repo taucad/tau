@@ -283,36 +283,38 @@ function FileBreadcrumbs({
   return (
     <div className='flex items-center text-sm'>
       <Scroller className='mx-1 flex flex-1 snap-x snap-mandatory [scrollbar-width:none] items-center gap-0.5 overflow-x-auto overscroll-x-none [&::-webkit-scrollbar]:hidden'>
-        <button
-          type='button'
+        <Button
+          variant='ghost'
+          size='xs'
           className={cn(
-            'my-1 shrink-0 snap-start rounded-xs px-1 py-0.5 hover:bg-muted',
-            currentPath === '' ? 'font-medium text-foreground' : 'text-muted-foreground',
+            'my-1 shrink-0 snap-start rounded-xs',
+            currentPath === '' ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
           )}
           onClick={() => {
             onNavigate('');
           }}
         >
           {rootLabel}
-        </button>
+        </Button>
         {crumbs.map((crumb, index) => {
           const isLast = index === crumbs.length - 1;
           return (
             <div key={crumb.path} className='my-1 flex shrink-0 snap-start items-center gap-0.5'>
               <ChevronRight className='size-3 text-muted-foreground' />
-              <button
+              <Button
                 ref={isLast ? currentCrumbRef : undefined}
-                type='button'
+                variant='ghost'
+                size='xs'
                 className={cn(
-                  'max-w-32 shrink-0 truncate rounded-xs px-1 py-0.5 hover:bg-muted',
-                  isLast ? 'font-medium text-foreground' : 'text-muted-foreground',
+                  'max-w-32 shrink-0 rounded-xs',
+                  isLast ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
                 )}
                 onClick={() => {
                   onNavigate(crumb.path);
                 }}
               >
-                {crumb.name}
-              </button>
+                <span className='truncate'>{crumb.name}</span>
+              </Button>
             </div>
           );
         })}

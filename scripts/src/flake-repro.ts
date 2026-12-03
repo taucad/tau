@@ -3,7 +3,7 @@
  * Flake reproduction under stress: the pure half of `flake-repro.yml` (`flake-repro-cli.ts` does the IO).
  *
  * Brain `research/ci-flake-quarantine-blueprint.md`, D7 and work package FQ-7. The flake agent dispatches the
- * workflow with one test's identity (project, target, file, full test name) and a list of modes; each mode runs the
+ * workflow with one test's identity (project, target, file, test name) and a list of modes; each mode runs the
  * test in fresh Vitest processes with no retry and records failures over attempts. The report is the agent's only
  * accepted proof: a fix is verified by the mode that reproduced, with n straight passes where (1 − k/m)ⁿ ≤ 1 % and
  * n ≥ 100 ({@link proofRuns}).
@@ -174,21 +174,42 @@ export const proofRuns = (k: number, m: number): number | undefined => {
 // ---------------------------------------------------------------------------------------------------------------
 // Attempt plans.
 
-/** A test's identity: the Nx project and target that run it, its file (workspace-relative) and full name. */
+/** A test's identity: the Nx project and target that run it, its file (workspace-relative) and test name. */
 export type Identity = {
   readonly project: string;
   readonly target: string;
   readonly file: string;
-  /** Vitest's full name: the describe titles and the test title joined by spaces. */
+  /** The test's name: the describe titles and the test title joined by {@link nameSeparator}. */
   readonly test: string;
 };
+
+/**
+ * What joins the describe titles and the test title in a test's name: the form Vitest 5 matches `--testNamePattern`
+ * against, and the form of the outcome rows and the flake ledger. The `json` reporter's `fullName` joins them by
+ * spaces instead, so reports are read through {@link testName}.
+ */
+export const nameSeparator = ' > ';
+
+/** A test's name in a Vitest report: its describe titles and its title, joined by {@link nameSeparator}. */
+export const testName = ({
+  ancestorTitles,
+  title,
+}: {
+  readonly ancestorTitles: readonly string[];
+  readonly title: string;
+}): string => [...ancestorTitles, title].join(nameSeparator);
 
 /** Escape a string for use inside a regular expression. */
 export const escapeRegExp = (text: string): string => text.replaceAll(/[\\^$.*+?()[\]{}|/-]/gu, String.raw`\$&`);
 
-/** A `--testNamePattern` that matches exactly the given full names. */
-export const namePattern = (names: readonly string[]): string =>
-  `^(?:${names.map((name) => escapeRegExp(name)).join('|')})$`;
+/**
+ * A `--testNamePattern` that matches exactly the given test names. Vitest before 5 matches the pattern against the
+ * titles joined by spaces, so for an older `vitestMajor` (a ref from before the upgrade) the names are rejoined.
+ */
+export const namePattern = (names: readonly string[], vitestMajor: number): string => {
+  const matched = vitestMajor < 5 ? names.map((name) => name.split(nameSeparator).join(' ')) : names;
+  return `^(?:${matched.map((name) => escapeRegExp(name)).join('|')})$`;
+};
 
 /** What the run knows about the machine and the options the variants read. */
 export type PlanOptions = {
@@ -197,6 +218,8 @@ export type PlanOptions = {
   /** Absolute path of the test file (Vitest matches it exactly). */
   readonly file: string;
   readonly test: string;
+  /** The major version of the Vitest that runs the attempts, which decides the `--testNamePattern` form. */
+  readonly vitestMajor: number;
   /** Concurrent processes for `parallel` (at least 2). */
   readonly copies: number;
   /** The libfaketime shared object, when installed; `clock:year-end` and `clock:dst` need it. */
@@ -250,7 +273,7 @@ const springForward = (year: number): string => {
 /** The arguments, env and wrapper of attempt `index` (0-based) of a variant. */
 export const attemptPlan = ({ mode, variant }: Variant, index: number, options: PlanOptions): AttemptPlan => {
   const seed = options.seed + index;
-  const alone = [options.file, '--testNamePattern', namePattern([options.test])];
+  const alone = [options.file, '--testNamePattern', namePattern([options.test], options.vitestMajor)];
   const plan: AttemptPlan = {
     seed,
     args: alone,
@@ -346,8 +369,13 @@ if (typeof original === 'function') {
 export type VitestJsonReport = {
   readonly testResults?: ReadonlyArray<{
     readonly name: string;
+    /** `failed` when the file itself failed (it did not load, or a hook threw). */
+    readonly status?: string;
+    /** The file's own error, when it failed before its tests ran. */
+    readonly message?: string;
     readonly assertionResults?: ReadonlyArray<{
-      readonly fullName: string;
+      readonly ancestorTitles: readonly string[];
+      readonly title: string;
       readonly status: string;
       /** `null` in Vitest's output when there is none; read only through optional chaining. */
       readonly failureMessages?: readonly string[];
@@ -374,7 +402,7 @@ export const testOutcome = (
   }
   const result = report.testResults
     ?.find((entry) => entry.name === file)
-    ?.assertionResults?.find((entry) => entry.fullName === test);
+    ?.assertionResults?.find((entry) => testName(entry) === test);
   if (result?.status === 'passed') {
     return { outcome: 'passed' };
   }
@@ -385,7 +413,35 @@ export const testOutcome = (
   return { outcome: 'missing' };
 };
 
-/** The other tests of the file (by full name) and the other files a report ran: a polluter's candidates. */
+/**
+ * Why a report does not list the target test as run: the test names the file does contain (by {@link testName},
+ * whatever their status), the target's own status when it is listed but did not run, and the file's own error.
+ * `listed` is false when the file is not in the report at all.
+ */
+export type MissingDiagnosis = {
+  readonly listed: boolean;
+  readonly contains: readonly string[];
+  readonly status?: string;
+  readonly fileMessage?: string;
+};
+
+/** The {@link MissingDiagnosis} of a report that does not list `test` as passed or failed. */
+export const diagnoseMissing = (report: VitestJsonReport | undefined, file: string, test: string): MissingDiagnosis => {
+  const entry = report?.testResults?.find((result) => result.name === file);
+  if (!entry) {
+    return { listed: false, contains: [] };
+  }
+  const results = entry.assertionResults ?? [];
+  const status = results.find((result) => testName(result) === test)?.status;
+  return {
+    listed: true,
+    contains: results.map((result) => testName(result)),
+    ...(status === undefined ? {} : { status }),
+    ...(entry.message ? { fileMessage: entry.message.slice(0, 1000) } : {}),
+  };
+};
+
+/** The other tests of the file (by {@link testName}) and the other files a report ran: a polluter's candidates. */
 export const pollutionUnits = (
   report: VitestJsonReport | undefined,
   { file, test, scope }: { readonly file: string; readonly test: string; readonly scope: 'file' | 'project' },
@@ -395,8 +451,8 @@ export const pollutionUnits = (
     return results.map((entry) => entry.name).filter((name) => name !== file);
   }
   return (results.find((entry) => entry.name === file)?.assertionResults ?? [])
-    .filter((entry) => entry.fullName !== test && (entry.status === 'passed' || entry.status === 'failed'))
-    .map((entry) => entry.fullName);
+    .filter((entry) => testName(entry) !== test && (entry.status === 'passed' || entry.status === 'failed'))
+    .map((entry) => testName(entry));
 };
 
 /** A failing attempt counts against the test: a failed assertion, a crash or a timeout. */
@@ -475,6 +531,8 @@ export type Attempt = {
   readonly message?: string;
   /** Workspace-relative path of the attempt's log. */
   readonly log?: string;
+  /** Why the report did not list the test, for a `missing` attempt. */
+  readonly missing?: MissingDiagnosis;
 };
 
 export type Row = Variant & {
@@ -501,7 +559,10 @@ export type Row = Variant & {
 const quantile = (sorted: readonly number[], q: number): number =>
   sorted.length === 0 ? 0 : (sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)] ?? 0);
 
-/** A report row from a variant's attempts. `missing` attempts are not counted: they did not run the test. */
+/**
+ * A report row from a variant's attempts. `missing` attempts are not counted: they did not run the test. They stay
+ * in `outcomes`, and {@link judge} makes any of them an `invalid` report.
+ */
 export const summarizeRow = (
   variant: Variant,
   attempts: readonly Attempt[],
@@ -544,6 +605,80 @@ export const summarizeRow = (
   };
 };
 
+/**
+ * - `reproduced`: a counted attempt failed.
+ * - `not-reproduced`: every variant that could run counted attempts, and none failed.
+ * - `invalid`: the report is not evidence either way: an attempt did not run the test (`missing`, a wrong identity
+ *   such as titles joined by spaces instead of {@link nameSeparator}), or a variant that could run counted no attempt.
+ */
+export type Verdict = 'reproduced' | 'not-reproduced' | 'invalid';
+
+/** Why a report is `invalid`. */
+export type Invalidity = {
+  /** One line: `test not found`, or the variants that counted nothing. */
+  readonly reason: string;
+  /** The test name the attempts looked for. */
+  readonly searched: string;
+  /** The first variant whose attempt did not run the test. */
+  readonly variant?: string;
+  readonly attempt?: number;
+  /** That attempt's log, workspace-relative. */
+  readonly log?: string;
+  readonly diagnosis?: MissingDiagnosis;
+};
+
+/** The first `missing` attempt of a run, with the variant it belongs to. */
+export type MissingAttempt = Pick<Attempt, 'index' | 'log' | 'missing'> & { readonly variant: Variant };
+
+/**
+ * The report's verdict. `invalid` wins over everything: a `missing` attempt in any variant, or a variant that could
+ * run (not {@link Row.unavailable}) with no counted attempt, or no variant able to run at all. A false
+ * `not-reproduced` sends a real flake down the unreproduced route, so a report that measured nothing must say so.
+ */
+export const judge = (
+  rows: readonly Row[],
+  { test, missing }: { readonly test: string; readonly missing?: MissingAttempt },
+): { readonly verdict: Verdict; readonly invalid?: Invalidity } => {
+  const runnable = rows.filter((row) => !row.unavailable);
+  if (missing) {
+    return {
+      verdict: 'invalid',
+      invalid: {
+        reason: missing.missing?.status ? `test did not run (status \`${missing.missing.status}\`)` : 'test not found',
+        searched: test,
+        variant: variantKey(missing.variant),
+        attempt: missing.index,
+        ...(missing.log === undefined ? {} : { log: missing.log }),
+        ...(missing.missing === undefined ? {} : { diagnosis: missing.missing }),
+      },
+    };
+  }
+  const missingRow = runnable.find((row) => (row.outcomes.missing ?? 0) > 0);
+  if (missingRow) {
+    return {
+      verdict: 'invalid',
+      invalid: { reason: 'test not found', searched: test, variant: variantKey(missingRow) },
+    };
+  }
+  const empty = runnable.filter((row) => row.attempts === 0);
+  if (runnable.length === 0 || empty.length > 0) {
+    return {
+      verdict: 'invalid',
+      invalid: {
+        reason:
+          runnable.length === 0
+            ? 'no variant could run on this machine'
+            : `no counted attempt in ${empty.map((row) => `\`${variantKey(row)}\``).join(', ')}`,
+        searched: test,
+      },
+    };
+  }
+  return { verdict: rows.some((row) => row.failures > 0) ? 'reproduced' : 'not-reproduced' };
+};
+
+/** A process exit code for a verdict: 1 for `invalid`, so the dispatched run is red; 0 otherwise. */
+export const exitCodeFor = (verdict: Verdict): number => (verdict === 'invalid' ? 1 : 0);
+
 export type Report = {
   readonly schema: 'flake-repro/1';
   readonly identity: Identity;
@@ -558,9 +693,57 @@ export type Report = {
   readonly launcher: { readonly cwd: string; readonly command: readonly string[]; readonly prepare: readonly string[] };
   readonly environment: Readonly<Record<string, string | number | undefined>>;
   readonly rows: readonly Row[];
-  /** `reproduced` when any row has a failure; the agent reads the rows, not only this. */
-  readonly verdict: 'reproduced' | 'not-reproduced';
+  /** {@link judge}'s verdict; the agent reads the rows, not only this. */
+  readonly verdict: Verdict;
+  /** Why the verdict is `invalid`; absent otherwise. */
+  readonly invalid?: Invalidity;
   readonly truncated: boolean;
+};
+
+/** How many of a file's test names the summary lists before it cuts the list short. */
+const listedNames = 50;
+
+/** The summary's account of an `invalid` report: what was searched for, and what the file holds. */
+const invalidLines = (report: Report): string[] => {
+  const { invalid, identity } = report;
+  if (!invalid) {
+    return [];
+  }
+  const lines = [
+    `**This report is not evidence: ${invalid.reason}.** It searched \`${identity.file}\` for the test ${JSON.stringify(invalid.searched)} (describe titles and the test title joined by ${JSON.stringify(nameSeparator)}).`,
+  ];
+  if (invalid.variant !== undefined) {
+    lines.push(
+      '',
+      `First seen in \`${invalid.variant}\`${invalid.attempt === undefined ? '' : ` attempt #${invalid.attempt}`}${invalid.log === undefined ? '' : ` (log \`${invalid.log}\`)`}.`,
+    );
+  }
+  const { diagnosis } = invalid;
+  if (diagnosis && !diagnosis.listed) {
+    lines.push('', "The file is not in Vitest's report: the command's filters excluded it, or it failed to load.");
+  } else if (diagnosis) {
+    const shown = diagnosis.contains.slice(0, listedNames);
+    lines.push(
+      '',
+      diagnosis.contains.length === 0
+        ? 'The file contains no test Vitest listed.'
+        : `The file contains ${diagnosis.contains.length} tests:`,
+      ...(diagnosis.contains.length === 0 ? [] : ['']),
+      ...shown.map((name) => `- ${JSON.stringify(name)}`),
+      ...(diagnosis.contains.length > shown.length ? [`- … ${diagnosis.contains.length - shown.length} more`] : []),
+    );
+    if (diagnosis.fileMessage !== undefined) {
+      lines.push('', `The file's own error: ${JSON.stringify(diagnosis.fileMessage)}`);
+    }
+  }
+  return [...lines, ''];
+};
+
+const heading = (report: Report): string => {
+  if (report.verdict === 'invalid') {
+    return `invalid: ${report.invalid?.reason ?? 'test not found'}`;
+  }
+  return report.verdict === 'reproduced' ? 'reproduced' : 'not reproduced';
 };
 
 const percent = (value: number): string => `${(value * 100).toFixed(1)} %`;
@@ -569,10 +752,11 @@ const percent = (value: number): string => `${(value * 100).toFixed(1)} %`;
 export const renderSummary = (report: Report): string => {
   const { identity } = report;
   const lines = [
-    `## Flake reproduction: ${report.verdict === 'reproduced' ? 'reproduced' : 'not reproduced'}`,
+    `## Flake reproduction: ${heading(report)}`,
     '',
     `\`${identity.project}:${identity.target}\` · \`${identity.file}\` · ${JSON.stringify(identity.test)}`,
     '',
+    ...invalidLines(report),
     `Ref \`${report.ref ?? 'HEAD'}\` (${report.sha?.slice(0, 12) ?? 'unknown'}), seed ${report.seed}, ${report.attemptsPerVariant} attempts per variant, ${report.minutes.toFixed(1)} min${report.truncated ? ', **cut short by the minute budget**' : ''}.`,
     '',
     '| Mode | Failures / attempts | Rate | 95 % Wilson | 95 % exact | Passes to prove a fix | Median / p90 s | Failing seeds |',
@@ -676,6 +860,8 @@ export const admit = (runs: readonly GateRun[], self: number, now: Date): GateDe
 /** The parts of `nx show project --json` this script reads. */
 export type ProjectTarget = {
   readonly executor?: string;
+  /** `browsers`: the Playwright browsers the target's Vitest instances launch, for a command that names none. */
+  readonly metadata?: { readonly browsers?: readonly string[] };
   readonly options?: {
     readonly cwd?: string;
     readonly command?: string;
@@ -831,9 +1017,13 @@ export const dotenvFiles = (target: string): string[] => [
 
 const browsers = new Set(['chromium', 'firefox', 'webkit']);
 
-/** The Playwright browsers a launcher's `--project` flags select, which the run installs before its attempts. */
-export const browsersFor = (launcher: Pick<Launcher, 'args'>): string[] =>
-  launcher.args.flatMap((token, index) => {
+/**
+ * The Playwright browsers the run installs before its attempts: those a launcher's `--project` flags select or, when
+ * its command selects none and so runs every browser instance of its config (the e2e journey rows), the browsers the
+ * target declares in `metadata.browsers`, which its CI row installs too.
+ */
+export const browsersFor = (launcher: Pick<Launcher, 'args'>, declared: readonly string[] = []): string[] => {
+  const selected = launcher.args.flatMap((token, index) => {
     const value = token.startsWith('--project=')
       ? token.slice('--project='.length)
       : token === '--project'
@@ -841,3 +1031,5 @@ export const browsersFor = (launcher: Pick<Launcher, 'args'>): string[] =>
         : undefined;
     return value !== undefined && browsers.has(value) ? [value] : [];
   });
+  return selected.length > 0 ? selected : declared.filter((name) => browsers.has(name));
+};

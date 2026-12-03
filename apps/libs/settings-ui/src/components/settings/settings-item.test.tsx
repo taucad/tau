@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { Switch } from '@taucad/ui/components/switch';
 import { describe, expect, it } from 'vitest';
 import { createSettingsCatalogue } from '#components/settings/settings-catalogue.js';
-import { SettingsRow, SettingsSectionsProvider } from '#components/settings/settings-item.js';
+import { SettingsGroup, SettingsRow, SettingsSectionsProvider } from '#components/settings/settings-item.js';
 
 describe('SettingsRow', () => {
   it('should mark a registered setting as a search destination named by its catalogue label', () => {
@@ -35,5 +36,47 @@ describe('SettingsRow', () => {
       </SettingsSectionsProvider>,
     );
     expect(screen.getByRole('region', { name: 'Grid snap' })).toBeInTheDocument();
+  });
+});
+
+describe('SettingsRow htmlFor', () => {
+  it('should make the title and description the control label, so either one toggles it', () => {
+    render(
+      <SettingsRow
+        htmlFor='autosave'
+        title='Autosave'
+        description='Save every change as you type.'
+        control={<Switch id='autosave' />}
+      />,
+    );
+
+    const control = screen.getByRole('switch', { name: /Autosave/u });
+
+    expect(control).not.toBeChecked();
+    fireEvent.click(screen.getByText('Save every change as you type.'));
+    expect(control).toBeChecked();
+    fireEvent.click(screen.getByText('Autosave'));
+    expect(control).not.toBeChecked();
+    expect(screen.getByText('Autosave')).toHaveClass('cursor-action');
+    expect(screen.getByText('Save every change as you type.')).toHaveClass('cursor-action');
+  });
+
+  it('should keep the text plain without htmlFor', () => {
+    render(<SettingsRow title='Theme' description='How Tau looks.' />);
+
+    expect(screen.getByText('Theme').closest('label')).toBeNull();
+    expect(screen.getByText('How Tau looks.').closest('label')).toBeNull();
+  });
+});
+
+describe('SettingsInfo', () => {
+  it('should be a named, focusable button beside the group heading', () => {
+    render(
+      <SettingsGroup title='Storage' info='Where your projects are kept.'>
+        <SettingsRow title='Browser storage' />
+      </SettingsGroup>,
+    );
+
+    expect(screen.getByRole('button', { name: 'About storage' })).toHaveAttribute('type', 'button');
   });
 });

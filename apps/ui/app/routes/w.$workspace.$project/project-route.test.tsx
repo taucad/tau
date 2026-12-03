@@ -27,6 +27,7 @@ import { useProjectRouteState } from '#routes/w.$workspace.$project/project-rout
 import type * as ProjectWorkspaceWarmupModule from '#lib/project-workspace-warmup.js';
 import type * as FocusedProjectViewModule from '#routes/w.$workspace.$project/focused-project-view.js';
 import type * as ProjectSyncPlaceholderModule from '#routes/w.$workspace.$project/project-sync-placeholder.js';
+import type * as ProjectOpenMarkModule from '#hooks/use-project-open-mark.js';
 
 /*
  * A6d: each session's `project` child builds its runtime; a stand-in records what the session handed it: the chat
@@ -158,8 +159,15 @@ const { retainBrowserAgentHostProject, noteBrowserRunRated } = vi.hoisted(() => 
     browserHostLeaseReleases.push(release);
     return release;
   }),
-  noteBrowserRunRated: vi.fn(async (_rating: unknown) => undefined),
+  noteBrowserRunRated: vi.fn(async (_rating: unknown): Promise<'held' | 'pending'> => 'held'),
 }));
+/* The project's rating delivery, as the connector publishes it to the chat store's ratings (D11). */
+const publishRatingDelivery = vi.fn(
+  (_projectId: string, _deliver: (rating: Readonly<Record<string, unknown>>) => Promise<readonly string[]>) => ({
+    redeliver: async () => undefined,
+    withdraw: () => undefined,
+  }),
+);
 const daemonClientTransports: unknown[] = [];
 const cancelProjectedRun = vi.fn(async (): Promise<'stopped' | 'continuing'> => 'stopped');
 const storedHostSettings = new Map<
@@ -182,6 +190,7 @@ const chatSessionStore = {
   publishProjectHostConnector,
   getChatHostSettings: async (chatId: string) => storedHostSettings.get(chatId),
   cancelProjectedRun,
+  ratings: { publishDelivery: publishRatingDelivery },
 };
 /* A7b: each session publishes its project's host connector from its own `hostConnector` child, over the file manager
  * its `fileManager` child opened. A row that sets `fileManagerReady` opens one with a worker and the bridge the
@@ -357,6 +366,12 @@ vi.mock('#routes/w.$workspace.$project/focused-project-view.js', async (importOr
     ),
   };
 });
+/* The open start reads the router's location, which this suite does not render; the open marks are measured elsewhere
+ * (`use-project-open-mark.test.tsx`). */
+vi.mock('#hooks/use-project-open-mark.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof ProjectOpenMarkModule>()),
+  useProjectOpenStart: () => undefined,
+}));
 /* The session's focus as its subtree shows it: the binding announces sync for the focused project only. */
 vi.mock('#routes/w.$workspace.$project/project-sync-placeholder.js', async (importOriginal) => ({
   ...(await importOriginal<typeof ProjectSyncPlaceholderModule>()),
@@ -723,6 +738,7 @@ beforeEach(() => {
   revisionStatus.mockReset();
   publishProjectHostConnector.mockClear();
   noteBrowserRunRated.mockReset();
+  publishRatingDelivery.mockClear();
   desktopShellBridge = undefined;
   connectorReleases.length = 0;
   browserClientOptions.length = 0;
@@ -888,20 +904,20 @@ describe('project route session identity', () => {
   it('sends a rating to the browser host and the desktop host, and loses neither to the other’s failure', async () => {
     fileManagerReady = true;
     getProjectRouteAccess.mockImplementation(async (id) => ready(id));
-    const desktopRated = vi.fn(async (_rating: unknown) => undefined);
+    const desktopRated = vi.fn(async (_rating: unknown): Promise<'held' | 'pending'> => 'held');
     desktopShellBridge = { agentHost: { rated: desktopRated } };
     renderRouteProvider();
     await screen.findAllByTestId('project-session');
     await waitFor(() => {
-      expect(publishProjectHostConnector).toHaveBeenCalled();
+      expect(publishRatingDelivery).toHaveBeenCalled();
     });
-    const extras = publishProjectHostConnector.mock.calls[0]?.[2] as unknown as {
-      rated: (rating: Readonly<Record<string, unknown>>) => Promise<void>;
-    };
+    const [projectId, deliver] = publishRatingDelivery.mock.calls[0]!;
+    expect(projectId).toBe(projectA);
     const rating = { chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1 } as const;
     noteBrowserRunRated.mockRejectedValueOnce(new Error('no browser host'));
 
-    await extras.rated(rating);
+    /* D11: each host's answer, a failure as `pending`, so the rating is delivered again. */
+    await expect(deliver(rating)).resolves.toEqual(['pending', 'held']);
 
     expect(noteBrowserRunRated).toHaveBeenCalledExactlyOnceWith({ projectId: projectA, ...rating });
     expect(desktopRated).toHaveBeenCalledExactlyOnceWith({ projectId: projectA, ...rating });
@@ -1466,10 +1482,13 @@ describe('project route session identity', () => {
 
 /** Every route state the gate published, in render order. */
 const publishedKinds: string[] = [];
+/** The same, as the values themselves, for their identity. */
+const publishedStates: Array<ProjectRouteState | undefined> = [];
 
 function RouteStateProbe(): React.JSX.Element {
   const state: ProjectRouteState | undefined = useProjectRouteState();
   publishedKinds.push(state?.kind ?? 'none');
+  publishedStates.push(state);
   return <span data-testid='route-state'>{state?.kind ?? 'none'}</span>;
 }
 
@@ -1966,9 +1985,24 @@ describe('A0.2 the same project keeps its editor (I20, D7)', () => {
     expect(providerRequestsOf(projectA).at(-1)).toMatchObject({ requestedChatId: 'chat-2' });
     expect(editorMarker).toEqual({ mounts: 1, unmounts: 0 });
     expect(noticeKinds).toEqual([]);
-    expect(publishedKinds.length).toBeGreaterThan(0);
+    /* The gate keeps one state value while it says the same (U2), so the probe may not render again: read the DOM. */
+    expect(screen.getByTestId('route-state')).toHaveTextContent('editor');
     expect(publishedKinds.filter((kind) => kind !== 'editor')).toEqual([]);
     expect(getProjectRouteAccess).toHaveBeenCalledTimes(1);
+  });
+
+  it('should publish one route state value while the chat in the URL changes and the state does not (U2)', async () => {
+    renderHost('/w/ws/alpha?chat=chat-1');
+    await flushTasks();
+    const editor = publishedStates.at(-1);
+    expect(editor).toMatchObject({ kind: 'editor', projectId: projectA });
+    publishedStates.length = 0;
+
+    await navigateTo('/w/ws/alpha?chat=chat-2');
+
+    expect(providerRequestsOf(projectA).at(-1)).toMatchObject({ requestedChatId: 'chat-2' });
+    expect(screen.getByTestId('route-state')).toHaveTextContent('editor');
+    expect(publishedStates.filter((state) => state !== editor)).toEqual([]);
   });
 
   it("should keep one editor mount and render no notice when the editor's focused chat replaces the URL", async () => {
@@ -1992,7 +2026,8 @@ describe('A0.2 the same project keeps its editor (I20, D7)', () => {
     expect(providerRequestsOf(projectA).at(-1)).toMatchObject({ requestedChatId: 'chat-3' });
     expect(editorMarker).toEqual({ mounts: 1, unmounts: 0 });
     expect(noticeKinds).toEqual([]);
-    expect(publishedKinds.length).toBeGreaterThan(0);
+    /* The gate keeps one state value while it says the same (U2), so the probe may not render again: read the DOM. */
+    expect(screen.getByTestId('route-state')).toHaveTextContent('editor');
     expect(publishedKinds.filter((kind) => kind !== 'editor')).toEqual([]);
   });
 });

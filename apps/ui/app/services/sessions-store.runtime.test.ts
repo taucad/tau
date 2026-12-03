@@ -3,10 +3,9 @@
  *
  * The session's `project` child builds the project runtime once its `fileManager` child has opened the file manager,
  * through the opener the app runtime composes (a dynamic import there). It hands the runtime the open request's native
- * kernel id and chat, reports the runtime region from the runtime's facts, says when the chat session is ready and
- * which chat the editor focused, forwards each later chat request, rebuilds when the device's choices select another
+ * kernel id and chat, reports the runtime region from the runtime's facts, says which chat the editor focused, forwards each later chat request, rebuilds when the device's choices select another
  * kernel and stops the runtime with the session. On `main` the child was a relay that waited for the React subtree to
- * report the runtime region, `chatReady` was a constant `true`, and nothing was built: every row below fails there.
+ * report the runtime region, and nothing was built: every row below fails there.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StepClock, flush } from '@taucad/xstate-testing/clock';
@@ -95,7 +94,7 @@ const harness = (facts: Partial<SessionRuntimeFacts> = {}, clock?: StepClock, wi
 const sessionOf = (registry: Harness['registry']) => registry.getSnapshot().context.refs[projectId];
 
 const open = async (registry: Harness['registry'], request?: ProjectSessionOpenRequest): Promise<void> => {
-  registry.send({ type: 'open', projectId, ...(request === undefined ? {} : { request }) });
+  registry.send({ type: 'open', projectId, request: request ?? { workspace: '' } });
   await flush();
 };
 
@@ -143,18 +142,6 @@ describe('the session builds its project runtime as a child (A6d)', () => {
     opener.built[0]?.set({ kernelRefusal: undefined });
     await flush();
     expect(sessionOf(registry)?.getSnapshot().context.failures).toEqual({});
-  });
-
-  it('M2: should report the chat session ready only once the editor has left ensuring the focused chat', async () => {
-    const { registry, opener } = harness({ chatReady: false });
-    await open(registry);
-
-    expect(registry.getSnapshot().context.status[projectId]).toMatchObject({ state: 'live', chatReady: false });
-
-    opener.built[0]?.set({ chatReady: true });
-    await flush();
-
-    expect(registry.getSnapshot().context.status[projectId]).toMatchObject({ chatReady: true });
   });
 
   it("should hand each later chat request to the runtime's editor, once per change (S12)", async () => {

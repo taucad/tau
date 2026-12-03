@@ -13,6 +13,7 @@ export default defineConfig({
     include: ['apps/libs/lsp/src/typescript-worker/typescript-worker.browser.test.ts'],
     testTimeout: 30_000,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       screenshotDirectory: fileURLToPath(new URL('../../../../../out/test-results/typescript-worker', import.meta.url)),

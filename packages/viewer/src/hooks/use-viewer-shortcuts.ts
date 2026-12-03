@@ -6,6 +6,7 @@ import { useActorRef } from '@xstate/react';
 import { createCallbackLogic } from 'xstate';
 import type { ActorRefFrom, Subscription } from 'xstate';
 import { useGraphics } from '#hooks/use-graphics.jsx';
+import { useCommentPins } from '#cad/comment-pins.jsx';
 import type {
   GraphicsContext,
   GraphicsEvent,
@@ -31,6 +32,7 @@ const ownKeysSelector =
 const fitViewKey: KeyCombination = { key: 'f' };
 const sectionKey: KeyCombination = { key: 's' };
 const measureKey: KeyCombination = { key: 'm' };
+const commentKey: KeyCombination = { key: 'c' };
 const gridKey: KeyCombination = { key: 'g' };
 const projectionKey: KeyCombination = { key: 'p' };
 const escapeKey: KeyCombination = { key: 'Escape' };
@@ -78,6 +80,9 @@ const outcomePhrases: Readonly<Record<ViewerShortcutOutcome, string>> = {
   measureOn: 'Measure on',
   measureOff: 'Measure off',
   measureNeedsModel: 'A model is required for measurement',
+  commentOn: 'Comment on',
+  commentOff: 'Comment off',
+  commentNeedsModel: 'A model is required for comments',
   gridShown: 'Grid shown',
   gridHidden: 'Grid hidden',
   perspective: 'Perspective',
@@ -376,6 +381,7 @@ export type ViewerShortcutKeys = Readonly<{
   fitView: string;
   section: string;
   measure: string;
+  comment: string;
   navigation: Readonly<Record<ViewerNavigationKey, string>>;
 }>;
 
@@ -404,10 +410,11 @@ const useNavigationKeybinding = (
 };
 
 /**
- * The viewer's shortcuts: F fits the view, S and M toggle Section and Measure, G the grid, and P switches between
- * orthographic and the last perspective field of view. Escape cancels a half-placed measurement, then stops Measure,
- * then stops Section; Delete and Backspace remove the cut of the chip holding focus, else the selected cut. S, M and
- * P are off for 2D geometry. Each shortcut passes a short phrase for its result to `announce`, which the bar speaks.
+ * The viewer's shortcuts: F fits the view, S, M and C toggle Section, Measure and Comment, G the grid, and P switches
+ * between orthographic and the last perspective field of view. C exists only where a host gives the viewer its comment
+ * pins, as the Comment tool does. Escape cancels a half-placed measurement, then stops Comment, then Measure, then
+ * Section; Delete and Backspace remove the cut of the chip holding focus, else the selected cut. S, M, C and P are off
+ * for 2D geometry. Each shortcut passes a short phrase for its result to `announce`, which the bar speaks.
  *
  * Each key is an intent sent to graphics through the bar's keyboard adapter; graphics decides what it does. A key
  * claims its event only when graphics would act on it, so Escape, Delete and Backspace pass through otherwise.
@@ -435,6 +442,8 @@ export const useViewerShortcuts = (
   const isNavigationEnabled = options.navigation === true;
   const graphicsRef = useGraphics();
   const viewFields = useViewerViewFields();
+  // The Comment tool, and so C, exists only where a host gives the viewer its pins.
+  const hasCommentTool = useCommentPins() !== undefined;
   const announceRef = useRef(announce);
   useLayoutEffect(() => {
     announceRef.current = announce;
@@ -471,6 +480,7 @@ export const useViewerShortcuts = (
       options: {
         ignoreInputs: true,
         enabled: () =>
+          (shortcut !== 'comment' || hasCommentTool) &&
           isViewerKeyTarget(barRef.current ?? undefined) &&
           selectShortcutApplies(graphicsRef, { type: 'viewerShortcutPressed', pressId: '', ...factsFor(shortcut) }),
       },
@@ -479,12 +489,13 @@ export const useViewerShortcuts = (
       fitView: binding('fitView'),
       section: binding('section'),
       measure: binding('measure'),
+      comment: binding('comment'),
       grid: binding('grid'),
       projection: binding('projection'),
       escape: binding('escape'),
       removeCut: binding('removeCut'),
     };
-  }, [adapterRef, barRef, graphicsRef, viewFields]);
+  }, [adapterRef, barRef, graphicsRef, hasCommentTool, viewFields]);
 
   const { formattedKeyCombination: fitView } = useKeybinding(
     fitViewKey,
@@ -500,6 +511,11 @@ export const useViewerShortcuts = (
     measureKey,
     bindings.measure.press,
     bindings.measure.options,
+  );
+  const { formattedKeyCombination: comment } = useKeybinding(
+    commentKey,
+    bindings.comment.press,
+    bindings.comment.options,
   );
   useKeybinding(gridKey, bindings.grid.press, bindings.grid.options);
   useKeybinding(projectionKey, bindings.projection.press, bindings.projection.options);
@@ -544,5 +560,8 @@ export const useViewerShortcuts = (
     () => ({ orbitLeft, orbitRight, orbitUp, orbitDown, panLeft, panRight, panUp, panDown, zoomIn, zoomOut }),
     [orbitDown, orbitLeft, orbitRight, orbitUp, panDown, panLeft, panRight, panUp, zoomIn, zoomOut],
   );
-  return useMemo(() => ({ fitView, section, measure, navigation }), [fitView, measure, navigation, section]);
+  return useMemo(
+    () => ({ fitView, section, measure, comment, navigation }),
+    [comment, fitView, measure, navigation, section],
+  );
 };

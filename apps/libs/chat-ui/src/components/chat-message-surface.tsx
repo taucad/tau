@@ -12,9 +12,11 @@ export function ChatMessageSurface({
     <div
       {...props}
       className={cn(
-        'flex flex-col gap-0 min-w-0',
-        isUser &&
-          'relative z-10 cursor-action rounded-lg border bg-background px-3 outline-none hover:border-foreground/20 focus-visible:focus-outline',
+        'flex flex-col min-w-0',
+        // A request's sections (pictures, words, comments) sit 12px apart; an answer's parts own their spacing.
+        isUser
+          ? 'relative z-10 gap-3 cursor-action rounded-lg border bg-background px-3 outline-none hover:border-foreground/20 focus-visible:focus-outline'
+          : 'gap-0',
         isUser && chatUserMessagePaddingClassName,
         className,
       )}

@@ -8,7 +8,7 @@ import { directoryConcurrency } from '#concurrency.js';
 import { lineCountByteCap } from '#content-metadata.js';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import type { ProviderRegistry } from '#provider-registry.js';
-import type { FileSystemProvider } from '#types.js';
+import type { DirectoryStatRow, FileSystemProvider } from '#types.js';
 import { createWorkspaceFileService } from '#testing/workspace-service-harness.js';
 import { ProjectIndex, timestampGranularityMilliseconds } from '#project-index/project-index.js';
 import type { ObservedRow } from '#project-index/project-index.js';
@@ -17,6 +17,8 @@ import { importFactsFreshMilliseconds } from '#importer/facts.js';
 import { parseIndexSnapshot, readIndexSnapshot, snapshotPath } from '#project-index/index-snapshot.js';
 import { tauPathPolicy } from '#path-registry.js';
 import type { WorkspaceFileService } from '#workspace-file-service.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 const file = (path: string, size: number, mtimeMs: number): ObservedRow => ({ path, kind: 'file', size, mtimeMs });
 const directory = (path: string): ObservedRow => ({ path, kind: 'dir', size: 0, mtimeMs: 0 });
@@ -199,6 +201,151 @@ describe('ProjectIndex', () => {
   });
 
   describe('observation merge (D5)', () => {
+    it('should keep a path unknown when an external fact lands while a listing of it is in flight (E1b-2P)', () => {
+      const index = observed([file('a.ts', 4, 1000)]);
+      index.recordFacts('a.ts', { contentKind: 'text', lineCount: 1 }, { size: 4, mtimeMs: 1000, observedAt: 10_000 });
+      const start = index.beginObservation();
+      /* Another tab rewrote it at the same size and mtime after the listing read it. */
+      index.invalidate('a.ts');
+      index.completeObservation(start, '', [file('a.ts', 4, 1000)]);
+
+      expect(index.stalePaths).toEqual(['a.ts']);
+      expect(index.settled('a.ts')).toBe(false);
+      expect(index.trusted('a.ts')).toBe(false);
+    });
+
+    it('should still place what a scan listed at a path an external fact named during it (E1b-2P)', () => {
+      const index = new ProjectIndex({ trustworthyMtime: true });
+      const start = index.beginObservation();
+      index.invalidate('src/new.ts');
+      index.completeObservation(start, '', [file('a.ts', 1, 1), directory('src'), file('src/new.ts', 2, 2)]);
+
+      expect(index.isComplete).toBe(true);
+      expect(paths(index.statTree(''))).toEqual(['a.ts', 'src/new.ts']);
+      expect(index.stalePaths).toEqual(['src/new.ts']);
+    });
+
+    it('should still place a whole scan when an external fact named the root during it (E1b-2P)', () => {
+      const index = new ProjectIndex({ trustworthyMtime: true });
+      const start = index.beginObservation();
+      index.invalidate('');
+      index.completeObservation(start, '', [file('a.ts', 1, 1), file('b.ts', 2, 2)]);
+
+      expect(index.isComplete).toBe(true);
+      expect(paths(index.statTree(''))).toEqual(['a.ts', 'b.ts']);
+      expect(index.stalePaths).toEqual(['']);
+    });
+
+    it('should add a file another tab created, noticed while a compare listing it is in flight (E1b-2P)', () => {
+      const index = observed([file('a.ts', 1, 1)]);
+      const start = index.beginObservation();
+      index.invalidate('c.ts');
+      index.completeObservation(start, '', [file('a.ts', 1, 1), file('c.ts', 3, 3)]);
+      const path = index.beginObservation();
+      index.invalidate('c.ts');
+      index.completePathObservation(path, 'c.ts', file('c.ts', 3, 3));
+
+      expect(paths(index.statTree(''))).toEqual(['a.ts', 'c.ts']);
+      expect(index.entry('c.ts')).toMatchObject({ size: 3, mtimeMs: 3 });
+    });
+
+    it('should drop every stamp once no observation is in flight (E1b-2P)', () => {
+      const index = observed([file('a.ts', 1, 1)]);
+      const stamps = (): number => {
+        const held = index as unknown as Readonly<{
+          _touched: ReadonlyMap<string, number>;
+          _invalidated: ReadonlyMap<string, number>;
+        }>;
+        return held._touched.size + held._invalidated.size;
+      };
+      let previous = index.beginObservation();
+      for (let round = 0; round < 5; round += 1) {
+        const next = index.beginObservation();
+        index.recordFile(`f${String(round)}.ts`, { size: 1 });
+        index.invalidate(`g${String(round)}.ts`);
+        index.completeObservation(previous, '', [file('a.ts', 1, 1)]);
+        previous = next;
+      }
+
+      /* Kept while observations overlap: one per path changed or noticed meanwhile, as on main. */
+      expect(stamps()).toBe(10);
+      index.completeObservation(previous, '', [file('a.ts', 1, 1)]);
+      expect(stamps()).toBe(0);
+    });
+
+    it('should merge an older-begun listing’s row under a directory a later stat found (E1b-2P)', () => {
+      const index = observed([directory('d'), file('d/f', 1, 1)]);
+      const walk = index.beginObservation();
+      const stat = index.beginObservation();
+      index.completePathObservation(stat, 'd', directory('d'));
+      index.completeObservation(walk, '', [directory('d'), file('d/f', 8, 2)]);
+
+      expect(index.entry('d/f')).toMatchObject({ size: 8, mtimeMs: 2 });
+    });
+
+    it('should remove a directory an older-begun listing no longer has, whatever a later stat found under it (E1b-2P)', () => {
+      const index = observed([directory('d'), file('d/f', 1, 1)]);
+      const older = index.beginObservation();
+      const later = index.beginObservation();
+      index.completePathObservation(later, 'd/f', undefined);
+      index.completeObservation(older, '', []);
+
+      expect(index.entry('d')).toBeUndefined();
+    });
+
+    it('should settle `observed` once the observations in flight at the call end, not later ones (E1b-2P)', async () => {
+      const index = observed([file('a.ts', 1, 1)]);
+      const first = index.beginObservation();
+      const steps: string[] = [];
+      const observing = (async () => {
+        await index.observed();
+        steps.push('observed');
+      })();
+      /* Begun after the call: not waited for. */
+      index.beginObservation();
+      /* A turn of the event loop: still waiting for the first. */
+      await new Promise<void>((resolve) => {
+        setImmediate(resolve);
+      });
+      steps.push('first ends');
+      index.completeObservation(first, '', [file('a.ts', 1, 1)]);
+      await observing;
+
+      expect(steps).toEqual(['first ends', 'observed']);
+    });
+
+    it('should let a walk begun after a measure’s stat merge over what the measure recorded (E1b-2P)', () => {
+      const index = observed([file('a', 4, 50)]);
+      /* A local write, its mtime still pending; a measure stats it at mtime 100, then a walk begins. */
+      index.recordFile('a', { size: 4 });
+      const walk = index.beginObservation();
+      index.recordFacts('a', { contentKind: 'text' }, { size: 4, mtimeMs: 100, observedAt: 100 });
+      index.completeObservation(walk, '', [file('a', 4, 200)]);
+
+      expect(index.entry('a')).toMatchObject({ size: 4, mtimeMs: 200 });
+      expect(index.factsFor('a')).toBeUndefined();
+    });
+
+    it('should let a listing in flight merge a path whose pending mark ended meanwhile (E1b-2P)', () => {
+      const index = observed([file('a', 4, 1)]);
+      index.markPending('a', { oid: 'f'.repeat(64), size: 1234 });
+      const walk = index.beginObservation();
+      index.declarePending(new Map(), { paths: ['a'] });
+      index.completeObservation(walk, '', [file('a', 4, 2)]);
+
+      expect(index.entry('a')).toMatchObject({ size: 4, mtimeMs: 2 });
+    });
+
+    it('should let a later-begun observation merging last replace an older one’s listing', () => {
+      const index = observed([file('a.ts', 4, 1000)]);
+      const older = index.beginObservation();
+      const later = index.beginObservation();
+      index.completeObservation(older, '', [file('a.ts', 4, 1000)]);
+      index.completeObservation(later, '', [file('a.ts', 8, 2000)]);
+
+      expect(index.entry('a.ts')).toMatchObject({ size: 8, mtimeMs: 2000 });
+    });
+
     it('should keep a write recorded during a scan and the rest of the scan', () => {
       const index = new ProjectIndex();
       const start = index.beginObservation();
@@ -496,6 +643,94 @@ describe('ProjectIndexes', () => {
     expect(reads()).toBe(0);
   });
 
+  it('should record no facts, and keep the entry, when it changed while the measure read (E1b-2P)', async () => {
+    const { provider } = await durableRoot();
+    await provider.writeFile('project/a.ts', 'aaaa');
+    const indexes = indexesOver(provider);
+    const index = await indexes.ready('/p');
+    const read = MemoryProvider.prototype.readFile.bind(provider);
+    const reading = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    vi.spyOn(provider, 'readFile').mockImplementation((async (path: string, ...rest: ['utf8']) => {
+      const bytes = await read(path, ...rest);
+      if (path === 'project/a.ts') {
+        reading.resolve();
+        await release.promise;
+      }
+      return bytes;
+    }) as FileSystemProvider['readFile']);
+    /* The measure stats a.ts at 4 bytes and reads them; meanwhile a compare finds it rewritten at 8. */
+    const measuring = indexes.facts('/p', ['a.ts'], { digests: ['blobOid'] });
+    await reading.promise;
+    await provider.writeFile('project/a.ts', 'aaaaaaaa');
+    await indexes.compare('/p');
+    release.resolve();
+    await measuring;
+
+    expect(index.entry('a.ts')).toMatchObject({ size: 8 });
+    expect(index.factsFor('a.ts')).toBeUndefined();
+  });
+
+  it('should record no facts over a pending mtime a merge adopted while the measure read (E1b-2P)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_000_000);
+    const { provider } = await durableRoot();
+    await provider.writeFile('project/a.ts', 'aaaa');
+    const indexes = indexesOver(provider);
+    const index = await indexes.ready('/p');
+    /* A local write the index knows by size, its mtime still pending. */
+    vi.setSystemTime(1_000_500);
+    index.recordFile('a.ts', { size: 4 });
+    const read = MemoryProvider.prototype.readFile.bind(provider);
+    const reading = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    vi.spyOn(provider, 'readFile').mockImplementation((async (path: string, ...rest: ['utf8']) => {
+      const bytes = await read(path, ...rest);
+      if (path === 'project/a.ts') {
+        reading.resolve();
+        await release.promise;
+      }
+      return bytes;
+    }) as FileSystemProvider['readFile']);
+    const measuring = indexes.facts('/p', ['a.ts'], { digests: ['blobOid'] });
+    await reading.promise;
+    /* A same-size rewrite no mark records; a compare adopts its mtime, which keeps the generation. */
+    vi.setSystemTime(1_001_000);
+    await provider.writeFile('project/a.ts', 'bbbb');
+    const { generation } = index.entry('a.ts')!;
+    await indexes.compare('/p');
+    expect(index.entry('a.ts')).toMatchObject({ size: 4, mtimeMs: 1_001_000, generation });
+    release.resolve();
+    await measuring;
+    vi.useRealTimers();
+
+    expect(index.entry('a.ts')).toMatchObject({ size: 4, mtimeMs: 1_001_000 });
+    expect(index.factsFor('a.ts')).toBeUndefined();
+  });
+
+  it('should keep a path unknown, not remove it, when its re-stat fails other than absent (E1b-2P)', async () => {
+    const { provider } = await durableRoot();
+    await provider.writeFile('project/a.ts', 'aaaa');
+    const indexes = indexesOver(provider);
+    const index = await indexes.ready('/p');
+    index.invalidate('a.ts');
+    const stat = MemoryProvider.prototype.stat.bind(provider);
+    const failures: string[] = [];
+    vi.spyOn(provider, 'stat').mockImplementation(async (path) => {
+      if (path === 'project/a.ts' && failures.length === 0) {
+        failures.push(path);
+        throw new DOMException('busy', 'NotReadableError');
+      }
+      return stat(path);
+    });
+
+    await indexes.ready('/p');
+
+    expect(failures).toEqual(['project/a.ts']);
+    expect(index.entry('a.ts')).toMatchObject({ size: 4 });
+    expect(index.stalePaths).toEqual(['a.ts']);
+  });
+
   it('should answer lazy facts once, within the byte cap, and cache them by (size, mtime)', async () => {
     const { provider, reads } = await durableRoot();
     await provider.writeFile('project/small.ts', 'one\ntwo');
@@ -786,6 +1021,36 @@ describe('ProjectIndexes', () => {
 
     expect(tauListings).not.toHaveBeenCalled();
     expect(pickedListings).toHaveBeenCalled();
+  });
+
+  /* Fast path FW4: nobody waits on a poll's compare call by call, so it lists through the root's background view. */
+  it('should list a poll’s compare through the background view, and a cut’s through the provider', async () => {
+    const { provider } = await durableRoot();
+    Object.defineProperty(provider, 'capabilities', { value: { ...provider.capabilities, externallyEdited: true } });
+    const backgroundListings: string[] = [];
+    const listInBackground = async (path: string): Promise<DirectoryStatRow[]> => {
+      backgroundListings.push(path);
+      return provider.readdirWithStats(path);
+    };
+    const background = new Proxy(provider, {
+      get: (target, property) =>
+        property === 'readdirWithStats' ? listInBackground : (Reflect.get(target, property) as unknown),
+    });
+    const indexes = new ProjectIndexes({
+      resolve: () => ({ provider, background: () => background, path: 'project' }),
+      persistDelayMilliseconds: 60_000,
+    });
+    await indexes.ready('/picked');
+    const interactiveListings = vi.spyOn(provider, 'readdirWithStats');
+
+    await indexes.compareExternallyEdited();
+    expect(backgroundListings).toEqual(['project']);
+    expect(interactiveListings).toHaveBeenCalledTimes(1);
+
+    interactiveListings.mockClear();
+    await indexes.compare('/picked');
+    expect(backgroundListings).toEqual(['project']);
+    expect(interactiveListings).toHaveBeenCalledTimes(1);
   });
 
   /* W3 a3: no caller waits behind a snapshot write another holder has started. */
@@ -1223,10 +1488,17 @@ describe('WorkspaceFileService', () => {
     });
 
     it('should discard a cold scan when its captured mount is replaced', async () => {
-      const projectId = 'proj_coldcoldcoldcoldcoldc';
+      const projectId = projectIdSchema.parse('proj_coldcoldcoldcoldcoldc');
       const root = `/projects/${projectId}`;
       await service.configureProjectRoots({
-        projects: [{ projectId, backend: 'memory', storageRootKey: 'memory:project:old', providerBasePath: projectId }],
+        projects: [
+          {
+            ...migratedRouteKeys(projectId),
+            backend: 'memory',
+            storageRootKey: 'memory:project:old',
+            providerBasePath: projectId,
+          },
+        ],
         roots: [],
       });
       const oldRoot = service.createRootedFileSystem(root);
@@ -1250,7 +1522,14 @@ describe('WorkspaceFileService', () => {
       const pending = oldRoot.statTree!('');
       await scanned.promise;
       await service.configureProjectRoots({
-        projects: [{ projectId, backend: 'memory', storageRootKey: 'memory:project:new', providerBasePath: projectId }],
+        projects: [
+          {
+            ...migratedRouteKeys(projectId),
+            backend: 'memory',
+            storageRootKey: 'memory:project:new',
+            providerBasePath: projectId,
+          },
+        ],
         roots: [],
       });
       const replacement = service.createRootedFileSystem(root);

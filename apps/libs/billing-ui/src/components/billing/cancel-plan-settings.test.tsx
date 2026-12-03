@@ -17,7 +17,7 @@ const binding = { apiBaseUrl: 'https://api.tau.new', environment: 'development',
 
 describe('CancelPlanSettings', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
 
   it('says the plan is kept until the end of the billing period', () => {
@@ -86,9 +86,43 @@ describe('CancelPlanSettings', () => {
     expect(followPaymentRedirect).not.toHaveBeenCalled();
   });
 
+  it('frees Cancel plan when the billing session changes while the cancellation page is on its way', async () => {
+    let answer: (action: unknown) => void = () => undefined;
+    createPortalAction.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const view = render(<CancelPlanSettings binding={binding} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel plan' }));
+    view.rerender(<CancelPlanSettings binding={{ ...binding, environment: 'staging' }} />);
+    await act(async () => {
+      answer({ state: 'redirect_required', redirectUrl: 'https://billing.stripe.com/p/session/1' });
+    });
+    // The answer belonged to the earlier session: it is not followed, and the button is the new session's to use.
+    expect(followPaymentRedirect).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Cancel plan' })).toBeEnabled();
+  });
+
   it('waits for the billing session before offering cancellation', () => {
     render(<CancelPlanSettings binding={undefined} />);
 
     expect(screen.getByRole('button', { name: 'Cancel plan' })).toBeDisabled();
+  });
+
+  it('disables Cancel plan offline and names the line that says why', async () => {
+    render(
+      <>
+        <p id='offline-line'>You’re offline. This setting needs a connection. Go online to change it.</p>
+        <CancelPlanSettings binding={binding} offlineDescribedBy='offline-line' />
+      </>,
+    );
+    const cancel = screen.getByRole('button', { name: 'Cancel plan' });
+    expect(cancel).toBeDisabled();
+    expect(cancel).toHaveAccessibleDescription(
+      'You’re offline. This setting needs a connection. Go online to change it.',
+    );
+    await userEvent.click(cancel);
+    expect(createPortalAction).not.toHaveBeenCalled();
   });
 });

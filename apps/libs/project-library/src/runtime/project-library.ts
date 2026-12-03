@@ -28,13 +28,15 @@
  * clearing and the commands' services. The app binds them once, in `apps/ui/app/runtime/project-library.ts`, and fixes
  * the worker, facade and projection types this class is generic over.
  */
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import { createActor, waitFor } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, AnyActorRef, SnapshotFrom } from 'xstate';
 import type { QueryClient } from '@tanstack/react-query';
 import { Topic } from '@taucad/events';
 import type { CadAgentExecution, Chat, TauAgentHostId } from '@taucad/chat';
 import type { ChatRecord } from '@taucad/chat/schemas';
-import type { ProjectDiscoveryResult, ProjectLocator } from '@taucad/filesystem';
+import type { ProjectLocator } from '@taucad/filesystem';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 import type { EditorState, EditorStateInput } from '@taucad/ui-core/types/editor.types';
 import { readLocalProjectOpenPerformance } from '@taucad/ui-core/lib/project-open-performance';
@@ -67,8 +69,14 @@ import type { LibraryRecoveryActor, ReplayOutcome } from '#machines/library-reco
 import { createLibraryAccess } from '#machines/library-access.machine.js';
 import type { AccessAnswer, LibraryAccessActor } from '#machines/library-access.machine.js';
 import type { ProjectLibraryState } from '#types/project-library.types.js';
+import { projectLibraryEntryToListItem, routeKeysOf } from '#types/project-library.types.js';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ChatStorage, CommitCancelledDraftRestoreInput } from '#types/chat-storage.types.js';
-import type { PendingProjectOperation, PendingProjectRecovery } from '#types/pending-project-operation.types.js';
+import type {
+  PendingProjectOperation,
+  PendingProjectRecovery,
+  SoleCopyCancellation,
+} from '#types/pending-project-operation.types.js';
 import {
   applyDiscovery,
   buildDiscoveryOnlyListing,
@@ -77,6 +85,7 @@ import {
   commitPendingProjectOperation,
   ensureProjectLibraryState,
   planDiscovery,
+  rememberedAbsenceProofs,
   presentWorkspaceRows,
   readProjectLibraryStateFromDisk,
   recoveryRowOf,
@@ -84,7 +93,7 @@ import {
   replayOutcomeOf,
   scanDiscovery,
 } from '#runtime/project-library-storage.js';
-import type { DiscoveryScan, ProjectListing } from '#runtime/project-library-storage.js';
+import type { CommitOutcome, DiscoveryScan, ProjectListing } from '#runtime/project-library-storage.js';
 import type { ProjectLibraryRootFacade, ProjectLibraryWorker } from '#types/project-library-io.types.js';
 import {
   createDiscoveryObservation,
@@ -125,7 +134,13 @@ export type ProjectLibraryServices<
     buildSkew: Readonly<{ isSuperseded: () => boolean; subscribe: (listener: () => void) => () => void }>;
     /** The chat store over the facade's record client, which lists the projects the library knows. */
     createChatStore: (
-      options: Readonly<{ client: Facade['recordFiles']; projectIds: () => Promise<readonly string[]> }>,
+      options: Readonly<{
+        client: Facade['recordFiles'];
+        /** The same records in the background lane, for the all-chats reads (FW4). */
+        backgroundClient?: Facade['recordFiles'];
+        /** Every working copy the listing holds, with the project it holds: the all-chats reads list each. */
+        workingCopies: () => Promise<ReadonlyArray<Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId }>>>;
+      }>,
     ) => ChatStorage;
     /** Drop the project listing an earlier build kept outside the library. */
     clearLegacyListing: () => void;
@@ -170,20 +185,40 @@ export type ProjectLibraryObservable<T> = Readonly<{
   subscribe: (listener: () => void) => () => void;
 }>;
 
-/** The chat-record ports the chat store and the project runtime call. @public */
+/**
+ * The chat-record ports the chat store and the project runtime call. Each names the working copy that holds the chat
+ * (project identity blueprint, audit row 24). @public
+ */
 export type ProjectLibraryChatPorts = Readonly<{
-  getChat: (chatId: string, projectId?: string) => Promise<Chat | undefined>;
-  patchChat: <K extends keyof Chat>(chatId: string, key: K, value: Chat[K]) => Promise<Chat | undefined>;
-  adoptLegacyChatPlacement: (
+  getChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<Chat | undefined>;
+  // oxlint-disable-next-line eslint/max-params -- a chat's key is its working copy and its id (audit row 24); the field write adds the field and its value.
+  patchChat: <K extends keyof Chat>(
+    workingCopyId: WorkingCopyId,
     chatId: string,
-    projectId: string | undefined,
+    key: K,
+    value: Chat[K],
+  ) => Promise<Chat | undefined>;
+  adoptLegacyChatPlacement: (
+    workingCopyId: WorkingCopyId,
+    chatId: string,
     accept: (hostId: TauAgentHostId) => Promise<boolean>,
   ) => Promise<TauAgentHostId | undefined>;
-  touchChatRecency: (chatId: string, requestedAt: number) => Promise<Chat | undefined>;
-  consumeChatStartupRequest: (chatId: string, requestId: string) => Promise<Chat | undefined>;
-  commitCancelledDraftRestore: (chatId: string, input: CommitCancelledDraftRestoreInput) => Promise<Chat | undefined>;
-  getChatRecordsForResource: (resourceId: string, options?: { includeDeleted?: boolean }) => Promise<ChatRecord[]>;
-  createNavigationRepairChat: (resourceId: string) => Promise<Chat>;
+  touchChatRecency: (workingCopyId: WorkingCopyId, chatId: string, requestedAt: number) => Promise<Chat | undefined>;
+  consumeChatStartupRequest: (
+    workingCopyId: WorkingCopyId,
+    chatId: string,
+    requestId: string,
+  ) => Promise<Chat | undefined>;
+  commitCancelledDraftRestore: (
+    workingCopyId: WorkingCopyId,
+    chatId: string,
+    input: CommitCancelledDraftRestoreInput,
+  ) => Promise<Chat | undefined>;
+  getChatRecordsForResource: (
+    workingCopyId: WorkingCopyId,
+    options?: { includeDeleted?: boolean },
+  ) => Promise<ChatRecord[]>;
+  createNavigationRepairChat: (workingCopyId: WorkingCopyId, projectId: ProjectId) => Promise<Chat>;
 }>;
 
 /** The root file facade as the library reads it: its value now, and its changes (A4b). @public */
@@ -203,6 +238,11 @@ export type ProjectLibrarySnapshot = Readonly<{
   workspaceConnection: WorkspaceConnectionState;
   /** The rows this tab holds: waiting, replaying or failed (DF11). */
   recoveries: readonly PendingProjectRecovery[];
+  /**
+   * Permanent deletes a replay cancelled because no other copy holds the id (FW3, "cancel and say so"), until the
+   * person dismisses them. A delete the person is waiting on is told to its caller instead.
+   */
+  cancelledDeletes: readonly SoleCopyCancellation[];
   /** Moves whenever a project moves in or out of the Trash (`libraryChanged`). */
   revision: number;
   /** The manifest watch's last error; absent when healthy. */
@@ -226,8 +266,11 @@ export type WorkspaceConnectionRef = Actor<typeof workspaceConnectionMachine>;
 export type LibraryMutation<ObjectStore extends ProjectLibraryWorker = ProjectLibraryWorker> = Readonly<{
   /** The mutation wrote its journal row: the row is held, and quarantined, until it settles. */
   journaled: (operation: PendingProjectOperation) => void;
-  /** Commit the journaled operation; the row settles recovered, or failed with its reason (and the error is thrown). */
-  apply: (operation: PendingProjectOperation, worker?: ObjectStore) => Promise<void>;
+  /**
+   * Commit the journaled operation; the row settles recovered, cancelled (FW3: a permanent delete that removed nothing
+   * because no other copy holds the id), or failed with its reason (and the error is thrown).
+   */
+  apply: (operation: PendingProjectOperation, worker?: ObjectStore) => Promise<CommitOutcome>;
   /** The mutation wrote no row. */
   abandon: () => void;
 }>;
@@ -248,6 +291,10 @@ export const selectLibraryWorkspaceConnection = (snapshot: ProjectLibrarySnapsho
   snapshot.workspaceConnection;
 
 /** The rows this tab holds. @public */
+/** The permanent deletes a replay cancelled, until the person dismisses them (FW3). @public */
+export const selectLibraryCancelledDeletes = (snapshot: ProjectLibrarySnapshot): readonly SoleCopyCancellation[] =>
+  snapshot.cancelledDeletes;
+
 export const selectLibraryRecoveries = (snapshot: ProjectLibrarySnapshot): readonly PendingProjectRecovery[] =>
   snapshot.recoveries;
 
@@ -369,6 +416,12 @@ export class ProjectLibrary<
   readonly #bound = Promise.withResolvers<void>();
   /** Counts record replacements, so a read can tell the records it ran on were replaced while it ran. */
   #replacements = 0;
+  /** The orphan sweep's proofs from storage, remembered while the listing does not change (review M4). */
+  readonly #absenceProofs = rememberedAbsenceProofs(async (projectId) => {
+    const fileManager = await this.#facade();
+    /* Nobody waits on the orphan sweep: its identity sweep runs in the background lane (FW4). */
+    return fileManager.client.verifyAbsent(projectIdSchema.parse(projectId), { lane: 'background' });
+  });
   /** The chat store and its read owner over the facade's record client. */
   #records: LibraryRecords<ChatStorage> | undefined;
   readonly #changed = new Topic<void>({ name: 'project-library' });
@@ -382,6 +435,8 @@ export class ProjectLibrary<
   readonly #subscriptions: Array<() => void> = [];
   /** Request ids for the machines' questions; they count from 0 in each life of the tab. */
   #requests = 0;
+  /** Counts `refreshListingRows` calls, so only the latest one publishes the listing it built. */
+  #listingPublications = 0;
   /** What each scan read, by its pass's epoch, until that pass plans its writes. */
   readonly #scans = new Map<number, DiscoveryScan>();
   /*
@@ -481,6 +536,7 @@ export class ProjectLibrary<
                 quarantinedLocators: scan?.quarantinedLocators ?? new Map(),
               },
               async () => this.getReadiedWorker(),
+              this.#absenceProofs,
             );
             this.#syncWriteStop();
             return planned;
@@ -540,7 +596,7 @@ export class ProjectLibrary<
       ports: {
         verifyProjectRoute: async ({ projectId }) => {
           const fileManager = await this.#facade();
-          const verification = await fileManager.client.verifyProjectRoute({ projectId });
+          const verification = await fileManager.client.verifyProjectRoute(routeKeysOf(projectId));
           return verification.status === 'verified'
             ? { status: 'verified', project: { ...verification.project.manifest, id: verification.project.projectId } }
             : { status: verification.status };
@@ -560,6 +616,7 @@ export class ProjectLibrary<
       isLoading: isLoadingOf(this.projectManager.getSnapshot()),
       workspaceConnection: selectWorkspaceConnectionState(this.workspaceConnection.getSnapshot()),
       recoveries: [],
+      cancelledDeletes: [],
       revision: 0,
       discoveryObservationError: undefined,
       metadataObservationError: undefined,
@@ -612,8 +669,8 @@ export class ProjectLibrary<
       readiedWorker: async () => this.getReadiedWorker(),
       whenDiscoveryReady: async () => this.whenDiscoveryReady(),
       whenReplaysDrained: async () => this.whenReplaysDrained(),
-      discover: async () => {
-        const { result } = await this.discover();
+      discover: async (discoverOptions) => {
+        const { result } = await this.discover(discoverOptions);
         return result;
       },
       beginMutation: async (projectId, mutationOptions) => this.beginMutation(projectId, mutationOptions),
@@ -622,6 +679,7 @@ export class ProjectLibrary<
       invalidateListing: () => {
         this.invalidateListing();
       },
+      refreshListingRows: async () => this.refreshListingRows(),
       noteLibraryChanged: () => {
         this.noteLibraryChanged();
       },
@@ -633,6 +691,7 @@ export class ProjectLibrary<
       forgetProject: (projectId) => {
         this.forgetProject(projectId);
       },
+      failedDeletes: () => this.#failedDeletes(),
     });
     this.workspaceCommands = new WorkspaceCommands({
       workspaceConnection: this.workspaceConnection,
@@ -650,6 +709,7 @@ export class ProjectLibrary<
       invalidateProject: (projectId) => {
         this.invalidateProject(projectId);
       },
+      failedDeletes: () => this.#failedDeletes(),
       telemetry: workspaceTelemetry,
     });
     this.listingQuery = {
@@ -718,6 +778,18 @@ export class ProjectLibrary<
   /** The snapshot React reads, stable until it changes. */
   public readonly getSnapshot = (): ProjectLibrarySnapshot => this.#snapshot;
 
+  /**
+   * The person has read a cancelled delete's notice (FW3).
+   *
+   * @param operationId - The cancelled delete's operation.
+   */
+  public readonly dismissCancelledDelete = (operationId: string): void => {
+    const cancelledDeletes = this.#snapshot.cancelledDeletes.filter((known) => known.operationId !== operationId);
+    if (cancelledDeletes.length !== this.#snapshot.cancelledDeletes.length) {
+      this.#publish({ ...this.#snapshot, cancelledDeletes });
+    }
+  };
+
   /** Listen for `libraryChanged{revision}`: a project moved in or out of the Trash. @returns The unsubscribe. */
   public readonly onLibraryChanged = (listener: (event: LibraryChanged) => void): (() => void) =>
     this.#libraryChanged.subscribe(listener);
@@ -757,82 +829,93 @@ export class ProjectLibrary<
 
   /**
    * A chat-record read that waits for the metadata observation. A read its provider's release failed is asked again of
-   * the records that serve next, unless `retry` is `false`: the provider's own reads end with it.
+   * the records that serve next, unless `retry` is `false`: the provider's own reads end with it. A read of one
+   * working copy's chats waits for that copy's metadata observation, a mounted reader's watch (FW6).
    */
   public readonly readChats = async <Value>(
     operation: (source: ChatStorage) => Promise<Value>,
-    projectId?: string,
+    workingCopyId?: WorkingCopyId,
     { retry = true }: Readonly<{ retry?: boolean }> = {},
   ): Promise<Value> => {
     if (!retry) {
       // Admitted now, on the records that serve now: a replacement that follows does not ask it again.
-      return (this.#records ?? (await this.#currentRecords())).readOwner.read(operation, projectId);
+      return (this.#records ?? (await this.#currentRecords())).readOwner.read(operation, workingCopyId);
     }
-    return this.#read(async ({ readOwner }) => readOwner.read(operation, projectId));
+    return this.#read(async ({ readOwner }) => readOwner.read(operation, workingCopyId));
   };
 
-  public readonly getChat: ProjectLibraryChatPorts['getChat'] = async (chatId, projectId) =>
-    this.readChats(async (source) => source.getChat(chatId, projectId), projectId);
+  public readonly getChat: ProjectLibraryChatPorts['getChat'] = async (workingCopyId, chatId) =>
+    this.readChats(async (source) => source.getChat(workingCopyId, chatId), workingCopyId);
 
   public readonly getChatRecordsForResource: ProjectLibraryChatPorts['getChatRecordsForResource'] = async (
-    resourceId,
+    workingCopyId,
     options,
-  ) => this.readChats(async (source) => source.getChatRecordsForResource(resourceId, options), resourceId);
+  ) => this.readChats(async (source) => source.getChatRecordsForResource(workingCopyId, options), workingCopyId);
 
-  public readonly patchChat: ProjectLibraryChatPorts['patchChat'] = async (chatId, key, value) => {
+  // oxlint-disable-next-line eslint/max-params -- a chat's key is its working copy and its id (audit row 24); the field write adds the field and its value.
+  public readonly patchChat: ProjectLibraryChatPorts['patchChat'] = async (workingCopyId, chatId, key, value) => {
     const { chatStore } = await this.#currentRecords();
-    const result = await chatStore.patchChat(chatId, key, value);
+    const result = await chatStore.patchChat(workingCopyId, chatId, key, value);
     if (result) {
-      this.invalidateChatQueries(result.resourceId, chatId);
+      this.invalidateChatQueries(workingCopyId, chatId);
     }
     return result;
   };
 
   public readonly adoptLegacyChatPlacement: ProjectLibraryChatPorts['adoptLegacyChatPlacement'] = async (
+    workingCopyId,
     chatId,
-    projectId,
     accept,
   ) => {
     const { chatStore } = await this.#currentRecords();
-    return chatStore.adoptLegacyChatPlacement?.(chatId, projectId, accept);
+    return chatStore.adoptLegacyChatPlacement?.(workingCopyId, chatId, accept);
   };
 
-  public readonly touchChatRecency: ProjectLibraryChatPorts['touchChatRecency'] = async (chatId, requestedAt) => {
+  public readonly touchChatRecency: ProjectLibraryChatPorts['touchChatRecency'] = async (
+    workingCopyId,
+    chatId,
+    requestedAt,
+  ) => {
     const { chatStore } = await this.#currentRecords();
-    const result = await chatStore.touchChatRecency(chatId, requestedAt);
+    const result = await chatStore.touchChatRecency(workingCopyId, chatId, requestedAt);
     if (!result) {
       return undefined;
     }
-    this.invalidateChatQueries(result.resourceId, chatId);
-    await this.touchProject(result.resourceId, getChatRecencyAt(result));
-    this.invalidateListing();
+    this.invalidateChatQueries(workingCopyId, chatId);
+    /* The library row of the copy that holds the chat (audit row 14 keys it by working copy in W5). */
+    await this.touchProject(workingCopyId, getChatRecencyAt(result));
+    /* Only the project's library row moved: nothing on disk changed under the listing, so no epoch moves. */
+    void this.refreshListingRows();
     return result;
   };
 
   public readonly consumeChatStartupRequest: ProjectLibraryChatPorts['consumeChatStartupRequest'] = async (
+    workingCopyId,
     chatId,
     requestId,
   ) => {
     const { chatStore } = await this.#currentRecords();
-    return chatStore.consumeChatStartupRequest(chatId, requestId);
+    return chatStore.consumeChatStartupRequest(workingCopyId, chatId, requestId);
   };
 
   public readonly commitCancelledDraftRestore: ProjectLibraryChatPorts['commitCancelledDraftRestore'] = async (
+    workingCopyId,
     chatId,
     input,
   ) => {
     const { chatStore } = await this.#currentRecords();
-    return chatStore.commitCancelledDraftRestore(chatId, input);
+    return chatStore.commitCancelledDraftRestore(workingCopyId, chatId, input);
   };
 
   public readonly createNavigationRepairChat: ProjectLibraryChatPorts['createNavigationRepairChat'] = async (
-    resourceId,
+    workingCopyId,
+    projectId,
   ) => {
     const { chatStore } = await this.#currentRecords();
-    return chatStore.createNavigationRepairChat(resourceId);
+    return chatStore.createNavigationRepairChat(workingCopyId, projectId);
   };
 
-  /** A chat changed: refetch its queries and the listings that show it. */
+  /** A chat of one working copy changed: refetch its queries and the listings that show it. */
   public readonly invalidateChatQueries = (resourceId: string, chatId: string): void => {
     void this.queryClient.invalidateQueries({ queryKey: ['chats', resourceId] });
     void this.queryClient.invalidateQueries({ queryKey: ['all-chats'] });
@@ -893,6 +976,34 @@ export class ProjectLibrary<
   public readonly invalidateChatListing = async (projectId: string): Promise<unknown> =>
     this.queryClient.invalidateQueries({ queryKey: ['chats', projectId] });
 
+  /**
+   * A library row moved and nothing on disk did (a project went in or out of the Trash, its activity moved): the
+   * listing is enriched again from the current pass and written while that pass's epoch is still current, as a
+   * workspace catalog is published (fast-path blueprint FW1). No epoch moves and no scan runs. With no current pass, one
+   * is owed already, and the listing is refetched to take it; so is one whose rows could not be read. It never rejects.
+   */
+  public readonly refreshListingRows = async (): Promise<void> => {
+    this.#listingPublications += 1;
+    const publication = this.#listingPublications;
+    const { snapshot } = this.discovery.getSnapshot().context;
+    if (snapshot === undefined || !selectEpochCurrent(this.discovery.getSnapshot(), snapshot.epoch)) {
+      await this.invalidateProjectListing();
+      return;
+    }
+    let listing: ProjectListing;
+    try {
+      listing = await this.#buildListing(snapshot.result);
+    } catch {
+      /* The listing query reads the rows again, and reports a failure where the listing is shown. */
+      await this.invalidateProjectListing();
+      return;
+    }
+    /* A later call read the rows after this one did: its listing is the newer, whichever finishes first. */
+    if (publication === this.#listingPublications && selectEpochCurrent(this.discovery.getSnapshot(), snapshot.epoch)) {
+      this.queryClient.setQueryData(['projects'], listing);
+    }
+  };
+
   /** Storage changed under the listing: the epoch moves, the last listing is dropped and the listing refetches. */
   public readonly invalidateListing = (): void => {
     this.discovery.send({ type: 'invalidated' });
@@ -938,7 +1049,7 @@ export class ProjectLibrary<
    */
   public readonly discover = async (
     options?: Readonly<{ reuse?: boolean }>,
-  ): Promise<Readonly<{ epoch: number; result: ProjectDiscoveryResult }>> =>
+  ): Promise<Readonly<{ epoch: number; result: LibraryDiscoveryResult }>> =>
     this.#requestPass({ reuse: options?.reuse ?? false });
 
   /** The listing the library shows: a current pass, enriched, read again whenever the epoch moved under it. */
@@ -1078,7 +1189,11 @@ export class ProjectLibrary<
       apply: async (operation, worker) => {
         let outcome: ReplayOutcome = { status: 'recovered' };
         try {
-          await this.#commit(operation, worker);
+          const committed = await this.#commit(operation, worker);
+          if (committed.status === 'cancelled') {
+            outcome = committed;
+          }
+          return committed;
         } catch (error) {
           outcome = replayOutcomeOf(error);
           throw error;
@@ -1157,8 +1272,14 @@ export class ProjectLibrary<
     if (recordsChanged) {
       const chatStore = this.#services.createChatStore({
         client: fileManager.recordFiles,
-        projectIds: async () =>
-          (this.queryClient.getQueryData<ProjectListing>(['projects'])?.projects ?? []).map((entry) => entry.projectId),
+        ...(fileManager.backgroundRecordFiles === undefined
+          ? {}
+          : { backgroundClient: fileManager.backgroundRecordFiles }),
+        workingCopies: async () =>
+          (this.queryClient.getQueryData<ProjectListing>(['projects'])?.projects ?? []).map((entry) => {
+            const { id, projectId } = projectLibraryEntryToListItem(entry);
+            return { workingCopyId: id, projectId };
+          }),
       });
       this.#records = { chatStore, readOwner: createMetadataReadOwner(chatStore) };
       /* Reads the old records served are disposed with them: each is asked again of the new ones. */
@@ -1217,6 +1338,19 @@ export class ProjectLibrary<
     recovery.on('rowStarted', (event) => {
       access.send({ type: 'recoveryStarted', projectId: event.projectId });
     });
+    /* FW3: a replay cancelled a delete; nobody is waiting on it, so the notice waits where recoveries surface. A
+     * mutation's own cancel is told to its caller. */
+    recovery.on('rowCancelled', (event) => {
+      if (event.via !== 'mutation') {
+        this.#publish({
+          ...this.#snapshot,
+          cancelledDeletes: [
+            ...this.#snapshot.cancelledDeletes.filter((known) => known.operationId !== event.operationId),
+            event.cancellation,
+          ],
+        });
+      }
+    });
     // A row settled or was discarded: storage may have changed, so the listing owes a pass (the model's `Bump`).
     recovery.on('rowSettled', () => {
       this.invalidateListing();
@@ -1240,6 +1374,13 @@ export class ProjectLibrary<
     }
     this.#recoveryStarted = true;
     this.recovery.start();
+  }
+
+  /** The journal rows this tab saw fail (review N2): a delete does not leave their directories out of its proof. */
+  #failedDeletes(): ReadonlySet<string> {
+    return new Set(
+      this.#snapshot.recoveries.flatMap((recovery) => (recovery.status === 'failed' ? [recovery.operationId] : [])),
+    );
   }
 
   #recoveries(): readonly PendingProjectRecovery[] {
@@ -1302,7 +1443,7 @@ export class ProjectLibrary<
     reuse,
     signal,
   }: Readonly<{ reuse: boolean; signal?: AbortSignal }>): Promise<
-    Readonly<{ epoch: number; result: ProjectDiscoveryResult; cached: boolean }>
+    Readonly<{ epoch: number; result: LibraryDiscoveryResult; cached: boolean }>
   > {
     signal?.throwIfAborted();
     const requestId = this.#nextRequestId('pass');
@@ -1419,7 +1560,10 @@ export class ProjectLibrary<
       }
     }
     try {
-      await this.#commit(operation);
+      const committed = await this.#commit(operation);
+      if (committed.status === 'cancelled') {
+        return committed;
+      }
       /* XD2: a replayed creation keeps its first chat's placement on this device, as the first attempt would have. */
       if (operation.kind === 'create' && operation.chat !== undefined) {
         const fileManager = await this.#facade();
@@ -1436,15 +1580,19 @@ export class ProjectLibrary<
   }
 
   /** Commit an operation between passes: a pass in flight ends first, and the commit's own pass after it. */
-  async #commit(operation: PendingProjectOperation, supplied?: ObjectStore): Promise<void> {
+  async #commit(operation: PendingProjectOperation, supplied?: ObjectStore): Promise<CommitOutcome> {
     await this.#passSettled();
     const [fileManager, worker, { chatStore }] = await Promise.all([
       this.#facade(),
       supplied ?? this.getReadiedWorker(),
       this.#currentRecords(),
     ]);
-    await commitPendingProjectOperation({ fileManager, worker, chatStore, queryClient: this.queryClient }, operation);
+    const committed = await commitPendingProjectOperation(
+      { fileManager, worker, chatStore, queryClient: this.queryClient, failedOperationIds: this.#failedDeletes() },
+      operation,
+    );
     await this.#passSettled();
+    return committed;
   }
 
   /** The listing through the library: its journal, its discovery pass and its rows. */
@@ -1506,7 +1654,7 @@ export class ProjectLibrary<
    */
   async #routeAccessWithoutLibrary(projectId: string): Promise<ProjectRouteAccess> {
     const fileManager = await this.#facade();
-    const verification = await fileManager.client.verifyProjectRoute({ projectId });
+    const verification = await fileManager.client.verifyProjectRoute(routeKeysOf(projectId));
     if (verification.status !== 'verified') {
       return { status: 'unavailable' };
     }
@@ -1515,9 +1663,13 @@ export class ProjectLibrary<
     return state.deletedAt === undefined ? { status: 'ready', project } : { status: 'trashed', project };
   }
 
-  async #buildListing(discovery: ProjectDiscoveryResult): Promise<ProjectListing> {
+  async #buildListing(discovery: LibraryDiscoveryResult): Promise<ProjectListing> {
     const [fileManager, worker] = await Promise.all([this.#facade(), this.getReadiedWorker()]);
-    return buildProjectListing({ recordFiles: fileManager.recordFiles, worker }, discovery, () => this.#recoveries());
+    return buildProjectListing(
+      { recordFiles: fileManager.recordFiles, backgroundRecordFiles: fileManager.backgroundRecordFiles, worker },
+      discovery,
+      () => this.#recoveries(),
+    );
   }
 
   async #registerWorkspace(selection: DirectoryPick, signal: AbortSignal) {

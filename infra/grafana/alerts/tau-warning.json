@@ -582,6 +582,40 @@
       }
     },
     {
+      "uid": "billing-case-unattributed",
+      "title": "P1: Financial Case Without an Account",
+      "condition": "case_unattributed",
+      "data": [
+        {
+          "refId": "case_unattributed",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "prometheus",
+          "model": {
+            "expr": "max by (app, kind) (tau_billing_open_financial_cases{app=~\".*\",service_name=\"tau-api\",attributed=\"false\",kind!~\"tax_registration_review|supplier_.+\"}) > 0",
+            "intervalMs": 15000,
+            "maxDataPoints": 20,
+            "refId": "case_unattributed"
+          }
+        }
+      ],
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "for": "0s",
+      "annotations": {
+        "runbook_url": "docs/handbooks/cloud/operate/refunds-and-financial-cases.md",
+        "summary": "Tier U (billing unattributed case reopen blueprint D7, amending collection gate D5): an open financial case names no Tau account, usually foreign cash (a payment with no Tau customer) or a Stripe read that could not attribute it. No customer is refused anything, so it is a warning, not a page: operator work for business hours, raised at the first evaluation after the hourly gauge write. Run the billing lifecycle `list-cases` with `attributed: false`, then close each row with `resolve-case` (`resolved` for foreign cash); an operator-resolved row stays resolved unless its Stripe source changes. In staging, foreign cash means a test-mode key or drill was used outside staging. tax_registration_review and supplier_* cases never name an account, so they are left to billing-books-overdue-24h (and billing-supplier-invoice-mismatch) instead. Grouped by Fly `app` and case kind."
+      },
+      "labels": {
+        "severity": "warning",
+        "service": "tau-api",
+        "component": "billing"
+      }
+    },
+    {
       "uid": "billing-books-overdue-24h",
       "title": "P1: Bookkeeping Case Open for More Than 24 h",
       "condition": "books_overdue",
@@ -607,13 +641,47 @@
       "for": "0s",
       "annotations": {
         "runbook_url": "docs/handbooks/cloud/operate/refunds-and-financial-cases.md",
-        "summary": "Tier T3, daily digest (repeat_interval 24h): one of Tau's bookkeeping cases (gross_fee_net_mismatch, refund_unresolved, dispute_balance_transaction, tax_registration_review or a supplier_* kind), attributed or not, has been open for more than 24 h. No customer is refused anything. Run the billing lifecycle `list-cases` and work each row by its owner, next step and deadline. An unattributed row also pages as billing-case-unattributed; billing-supplier-invoice-mismatch still warns on its own. Grouped by Fly `app` and case kind."
+        "summary": "Tier T3, daily digest (repeat_interval 24h): one of Tau's bookkeeping cases (gross_fee_net_mismatch, refund_unresolved, dispute_balance_transaction, tax_registration_review or a supplier_* kind), attributed or not, has been open for more than 24 h. No customer is refused anything. Run the billing lifecycle `list-cases` and work each row by its owner, next step and deadline. An unattributed row also warns as billing-case-unattributed; billing-supplier-invoice-mismatch still warns on its own. Grouped by Fly `app` and case kind."
       },
       "labels": {
         "severity": "warning",
         "service": "tau-api",
         "component": "billing",
         "repeat_interval": "24h"
+      }
+    },
+    {
+      "uid": "billing-stripe-source-attention",
+      "title": "P1: Stripe Webhook Source Stopped Without Settling",
+      "condition": "source_attention",
+      "data": [
+        {
+          "refId": "source_attention",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "prometheus",
+          "model": {
+            "expr": "max by (app, source_type, outcome) (tau_billing_stripe_source_attention{app=~\".*\",service_name=\"tau-api\"}) > 0",
+            "intervalMs": 15000,
+            "maxDataPoints": 20,
+            "refId": "source_attention"
+          }
+        }
+      ],
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "for": "0s",
+      "annotations": {
+        "runbook_url": "docs/handbooks/cloud/operate/stripe-catalog-and-webhooks.md",
+        "summary": "A Stripe webhook source stopped in attention: its reconciliation kept waiting (outcome waiting) or failing (error) for 72 h after its oldest undelivered event, the window Stripe itself retries a live delivery, or it found something only a person can decide (attention), such as a paid invoice that does not match its offer. It is no longer retried or read from Stripe; a new event for the object revives it. No customer is refused anything, so it is a warning, not a page, raised at the first evaluation after the hourly gauge write. Run the billing lifecycle `list-stripe-sources` with state attention, read each row's outcome, Stripe status and evidence, then `requeue-stripe-source` once its cause is fixed or `dispose-stripe-source` with a reason when nothing is owed (an unowned object no environment will bind). Grouped by Fly `app`, source type and outcome."
+      },
+      "labels": {
+        "severity": "warning",
+        "service": "tau-api",
+        "component": "billing"
       }
     },
     {
@@ -1695,6 +1763,158 @@
       }
     },
     {
+      "uid": "chat-gateway-server-refusal",
+      "title": "P1: Model Gateway Refused With a Server Error",
+      "condition": "gateway_5xx_threshold",
+      "data": [
+        {
+          "refId": "gateway_5xx_logs",
+          "queryType": "range",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "loki",
+          "model": {
+            "expr": "sum by (type) (count_over_time({service_name=\"tau-api\"} | event_provider=\"app\" |= \"Model gateway refusal\" | json status=\"gatewayRefusal.status\", type=\"gatewayRefusal.type\" | status >= 500 [5m]))",
+            "intervalMs": 15000,
+            "maxDataPoints": 43200,
+            "queryType": "range",
+            "refId": "gateway_5xx_logs"
+          }
+        },
+        {
+          "refId": "gateway_5xx_reduce",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "type": "reduce",
+            "reducer": "last",
+            "expression": "gateway_5xx_logs",
+            "refId": "gateway_5xx_reduce"
+          }
+        },
+        {
+          "refId": "gateway_5xx_threshold",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "type": "threshold",
+            "expression": "gateway_5xx_reduce",
+            "conditions": [
+              {
+                "type": "query",
+                "evaluator": {
+                  "type": "gt",
+                  "params": [0]
+                },
+                "operator": {
+                  "type": "and"
+                }
+              }
+            ],
+            "refId": "gateway_5xx_threshold"
+          }
+        }
+      ],
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "for": "0s",
+      "annotations": {
+        "runbook_url": "docs/handbooks/cloud/playbooks/chat-llm-failing.md",
+        "summary": "The API logged `Model gateway refusal` with status 500 or above in the last 5 min, by refusal type: a model step was refused for a reason on Tau's side, not the customer's. It covers an expired or missing route tariff, a supplier key that is refused or out of credit, and a supplier outage. Credit refusals (402), sign-in refusals (401) and rate limits (429) are excluded because they are normal. Read `gatewayRefusal.type` on the line, then follow the playbook for that code. One event alerts because production makes only a few model calls a day."
+      },
+      "labels": {
+        "severity": "warning",
+        "service": "tau-api",
+        "component": "gateway"
+      }
+    },
+    {
+      "uid": "chat-exception-server-error",
+      "title": "P1: Chat Request Failed With a Server Error",
+      "condition": "chat_exception_threshold",
+      "data": [
+        {
+          "refId": "chat_exception_logs",
+          "queryType": "range",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "loki",
+          "model": {
+            "expr": "sum(count_over_time({service_name=\"tau-api\"} | event_provider=\"app\" |= \"Chat exception: \" [5m]))",
+            "intervalMs": 15000,
+            "maxDataPoints": 43200,
+            "queryType": "range",
+            "refId": "chat_exception_logs"
+          }
+        },
+        {
+          "refId": "chat_exception_reduce",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "type": "reduce",
+            "reducer": "last",
+            "expression": "chat_exception_logs",
+            "refId": "chat_exception_reduce"
+          }
+        },
+        {
+          "refId": "chat_exception_threshold",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "type": "threshold",
+            "expression": "chat_exception_reduce",
+            "conditions": [
+              {
+                "type": "query",
+                "evaluator": {
+                  "type": "gt",
+                  "params": [0]
+                },
+                "operator": {
+                  "type": "and"
+                }
+              }
+            ],
+            "refId": "chat_exception_threshold"
+          }
+        }
+      ],
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "for": "0s",
+      "annotations": {
+        "runbook_url": "docs/handbooks/cloud/playbooks/chat-llm-failing.md",
+        "summary": "The API logged `Chat exception:` in the last 5 min: `ChatExceptionFilter` answered a chat request (`/v1/chat`) with a 500 or above that was not a typed model refusal, so the person saw a server error. Read the error and stack on the line. Model gateway refusals are logged separately as `Chat model refusal` and do not fire this rule."
+      },
+      "labels": {
+        "severity": "warning",
+        "service": "tau-api",
+        "component": "chat"
+      }
+    },
+    {
       "uid": "api-email-complaint",
       "title": "P1: Email Marked as Spam",
       "condition": "email_complaint_threshold",
@@ -2144,6 +2364,42 @@
         "severity": "warning",
         "service": "tau-api",
         "component": "agent"
+      }
+    },
+    {
+      "uid": "outside-probe-certificate-expiring",
+      "title": "P1: Tau Certificate Expires Within 14 Days",
+      "condition": "cert_expiring",
+      "data": [
+        {
+          "refId": "cert_expiring",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "synthetic-monitoring",
+          "model": {
+            "instant": true,
+            "range": false,
+            "expr": "min by (job) (probe_ssl_earliest_cert_expiry{app=~\".*\",probe_group=\"outside\"}) - time() < bool 1209600",
+            "intervalMs": 60000,
+            "maxDataPoints": 20,
+            "refId": "cert_expiring"
+          }
+        }
+      ],
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "for": "1h",
+      "annotations": {
+        "summary": "The TLS certificate an outside synthetic check saw expires in under 14 days. Netlify and Cloudflare renew on their own, so a renewal has stalled. The job label names the check.",
+        "runbook_url": "docs/handbooks/cloud/playbooks/dns-tls.md"
+      },
+      "labels": {
+        "severity": "warning",
+        "service": "tau-api",
+        "component": "outside-probe"
       }
     }
   ]

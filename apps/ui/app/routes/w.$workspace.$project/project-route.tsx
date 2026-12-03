@@ -1,4 +1,4 @@
-import { createContext, Suspense, use, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, Suspense, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { useSelector } from '@xstate/react';
 import type { Handle } from '#types/matches.types.js';
 import { SharedWorkerGate } from '#hooks/use-file-manager.js';
@@ -16,11 +16,16 @@ import {
 } from '#routes/w.$workspace.$project/project-route-intent.js';
 import type { ProjectRouteIntentRoute } from '#routes/w.$workspace.$project/project-route-intent.js';
 import { useFocus, useLiveProjectIds, useSessions } from '#hooks/use-sessions.js';
-import { selectFocusTarget, selectProjectRouteState } from '#machines/focus.route-state.js';
+import {
+  sameFocusTarget,
+  sameProjectRouteState,
+  selectFocusTarget,
+  selectProjectRouteState,
+} from '#machines/focus.route-state.js';
 import type { CommittedProjectRoute, FocusRegistryView } from '#machines/focus.route-state.js';
 import type { FocusRouteCommand } from '#machines/focus.machine.js';
 import type { SessionsMachineContext } from '#machines/sessions.machine.js';
-import { loadProjectWorkspace } from '#lib/project-workspace-warmup.js';
+import { useProjectWorkspace } from '#lib/project-workspace-warmup.js';
 import { projectOpenCopy } from '#lib/project-open-copy.js';
 
 /*
@@ -28,11 +33,17 @@ import { projectOpenCopy } from '#lib/project-open-copy.js';
  * needs — three.js and the chat surface — is behind this boundary, which mounts only once a
  * project is live. Project links warm it on navigation intent.
  */
-function LiveProjectSessions(props: React.ComponentProps<typeof LiveProjectSessionsComponent>): React.JSX.Element {
+function LiveProjectSessions(props: React.ComponentProps<typeof LiveProjectSessionsComponent>): React.ReactNode {
   /* `use`, not `lazy`: a chunk that already arrived (warmed by the route below or by a project link)
    * renders in this pass. `lazy` suspends on its first render however settled its import is, and the
    * fallback it commits holds the reveal for React's 300 ms fallback throttle. */
-  const { LiveProjectSessions: Sessions } = use(loadProjectWorkspace());
+  const workspace = useProjectWorkspace();
+  /* A failed import draws nothing and is not imported again by a render: the route shows the open's failure, whose
+   * action reloads (staging QA 2026-11-27). */
+  if (workspace === undefined) {
+    return null;
+  }
+  const { LiveProjectSessions: Sessions } = workspace;
   return <Sessions {...props} />;
 }
 
@@ -65,16 +76,20 @@ export function ProjectRouteGate({
 }): React.ReactNode {
   const { focus } = useFocus();
   const sessions = useSessions();
-  const focusSnapshot = useSelector(focus, (snapshot) => snapshot);
   const registry = useSelector(sessions, (snapshot) => selectFocusRegistryView(snapshot.context), sameRegistryView);
   const liveProjectIds = useLiveProjectIds();
 
   /*
    * W1/W2: one derived state, published once. The shell renders for every state; the route component below the
-   * outlet picks between the editor and a notice.
+   * outlet picks between the editor and a notice. It is a context value, so it keeps its identity while focus moves
+   * under an unchanged state (U2).
    */
-  const state = selectProjectRouteState(focusSnapshot, registry, committed);
-  const { target, retained, moving } = selectFocusTarget(focusSnapshot);
+  const state = useSelector(
+    focus,
+    (snapshot) => selectProjectRouteState(snapshot, registry, committed),
+    sameProjectRouteState,
+  );
+  const { target, retained, moving } = useSelector(focus, selectFocusTarget, sameFocusTarget);
   /* Memoised because it is a context value: a new identity on every render would re-render every notice. */
   const handleRetryLoad = useCallback((): void => {
     focus.send({ type: 'retry' });

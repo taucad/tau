@@ -35,8 +35,13 @@ export type LeadershipHost = Readonly<{
   dropView: (chatId: string) => Promise<void>;
   /** Name the epoch the chat's next incarnation claims at (D5). */
   assume: (chatId: string, epoch: number) => void;
-  /** Open the chat's M1 incarnation, which abandons a driverless run and reconciles before it serves (RH-R9). */
-  claim: (chatId: string) => Promise<void>;
+  /**
+   * Open the chat's M1 incarnation, which abandons a driverless run and reconciles before it serves (RH-R9). Resolves
+   * with the refusal's code when the claim was refused, so the binding retries or lets go (HA4); `undefined` once open.
+   */
+  claim: (chatId: string) => Promise<string | undefined>;
+  /** A binding's claim retry for the chat ended without a relinquish (Node): its next refusal is reported again. */
+  claimEnded: (chatId: string) => void;
   /** Stop the chat's M1 and close its writer, which frees the binding's lock (RH-R8). */
   relinquish: (chatId: string) => Promise<void>;
   /** Run a command in this process at the epoch this worker leads (a claim's write, or another tab's forward). */
@@ -65,6 +70,12 @@ export type LeadershipPort = Readonly<{
   ) => Promise<CommandAnswer>;
   read: (input: ReadInput, local: () => Promise<ReadAnswer>) => Promise<ReadAnswer>;
   role: (chatId: string) => Readonly<{ role: 'leader' | 'follower' | 'none'; epoch: number }>;
+  /**
+   * Whether this process may open the chat's writer now. A binding whose writer is the chat's lock opens it only while
+   * its leadership holds the chat (the browser: M2's `readView`, until its relinquish), so nothing else that reaches
+   * for the log takes the lock where no relinquish frees it. Node leads every chat it opens.
+   */
+  opensWriter: (chatId: string) => boolean;
   /** A read-only view of whether this process can route a cancel to a live compatible holder. */
   stoppability: (chatId: string) => 'stoppable' | 'other-build' | 'background-window';
   /** A term's first append is its claim. */
@@ -405,6 +416,22 @@ const fencePurged = (binding: ChatStoreBinding): ChatStoreBinding => {
           await refuse(chatId);
           return log.append(event);
         },
+        ...(log.appendMany === undefined
+          ? {}
+          : {
+              appendMany: async (events: Parameters<NonNullable<typeof log.appendMany>>[0]) => {
+                await refuse(chatId);
+                return log.appendMany!(events);
+              },
+            }),
+        ...(log.appendOrdered === undefined
+          ? {}
+          : {
+              appendOrdered: async (events: Parameters<NonNullable<typeof log.appendOrdered>>[0]) => {
+                await refuse(chatId);
+                return log.appendOrdered!(events);
+              },
+            }),
       };
     },
   };

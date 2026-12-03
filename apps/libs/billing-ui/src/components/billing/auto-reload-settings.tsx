@@ -108,10 +108,17 @@ const offDescription = 'Buy credits automatically when your balance runs low, so
 /** Auto-reload: what it does, the limits the customer agrees to, and the controls to turn it on and off. */
 export function AutoReloadSettings({
   binding,
+  offlineDescribedBy,
 }: {
   /** Carries the account subject once known, so the consent read is the entry `useAutoReloadEnabled` shares. */
   readonly binding: PaymentActionBinding | undefined;
+  /**
+   * Set while the page is offline: the `aria-describedby` value naming the line that says why, which every action here
+   * that would send a request carries while it is disabled. What the card already shows stays on it.
+   */
+  readonly offlineDescribedBy?: string;
 }): React.JSX.Element {
+  const isOffline = offlineDescribedBy !== undefined;
   const financial = useFinancialSession();
   const queryClient = useQueryClient();
   const { isResolved, paymentCollectionAvailable } = useEntitlements();
@@ -170,9 +177,9 @@ export function AutoReloadSettings({
         );
       }
     } finally {
-      if (guard.isCurrent()) {
-        setBusy(false);
-      }
+      // Only one step runs at a time (busy disables the others), so its end frees the card even after the billing
+      // environment changed under it: the aborted step's busy state is not the new environment's.
+      setBusy(false);
     }
   };
 
@@ -223,14 +230,16 @@ export function AutoReloadSettings({
       }
     });
   };
-  const reviewDisabled = busy || !binding || !isResolved || !paymentCollectionAvailable;
+  // Every control here sends a request: offline it waits for the network and names the line that says why.
+  const stepDisabled = busy || isOffline;
+  const reviewDisabled = stepDisabled || !binding || !isResolved || !paymentCollectionAvailable;
   const reviewButton = (label: string, variant: 'default' | 'outline' = 'outline'): React.JSX.Element => (
-    <Button variant={variant} disabled={reviewDisabled} onClick={review}>
+    <Button variant={variant} disabled={reviewDisabled} aria-describedby={offlineDescribedBy} onClick={review}>
       {label}
     </Button>
   );
   const turnOffButton = (label: string): React.JSX.Element => (
-    <Button variant='outline' disabled={busy} onClick={turnOff}>
+    <Button variant='outline' disabled={stepDisabled} aria-describedby={offlineDescribedBy} onClick={turnOff}>
       {label}
     </Button>
   );
@@ -252,7 +261,12 @@ export function AutoReloadSettings({
             title='Couldn’t load auto-reload'
             description='Your setting hasn’t changed.'
             control={
-              <Button variant='outline' onClick={() => void reload.refetch()}>
+              <Button
+                variant='outline'
+                disabled={isOffline}
+                aria-describedby={offlineDescribedBy}
+                onClick={() => void reload.refetch()}
+              >
                 Try again
               </Button>
             }
@@ -288,7 +302,8 @@ export function AutoReloadSettings({
           <div className='flex flex-wrap justify-end gap-2'>
             {consent.state === 'revoked' ? undefined : turnOffButton('Cancel')}
             <Button
-              disabled={busy}
+              disabled={stepDisabled}
+              aria-describedby={offlineDescribedBy}
               onClick={() =>
                 void run(async () => {
                   const token = financial.capture();
@@ -332,7 +347,8 @@ export function AutoReloadSettings({
             {turnOffButton('Cancel setup')}
             {canContinueSetup ? (
               <Button
-                disabled={busy}
+                disabled={stepDisabled}
+                aria-describedby={offlineDescribedBy}
                 onClick={() => {
                   if (action.state === 'redirect_required') {
                     followPaymentRedirect(action);

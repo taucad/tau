@@ -9,15 +9,16 @@ import {
   FolderArchive,
   FolderOpen,
   House,
-  EllipsisVertical,
   Plus,
   RefreshCw,
   Unplug,
 } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import type { LucideIcon } from 'lucide-react';
 import type { FileSystemBackend } from '@taucad/types';
 import { ExternalLink } from '@taucad/editor-ui/components/external-link';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Loader } from '@taucad/ui/components/loader';
 import { Tree, Folder, File } from '@taucad/files-ui/components/magicui/file-tree';
@@ -168,7 +169,7 @@ function FileActions({
               event.stopPropagation();
             }}
           >
-            <EllipsisVertical className='size-4' />
+            <MoreIcon className='size-4' />
           </Button>
         </TooltipTrigger>
       </ComboBoxResponsive>
@@ -221,7 +222,7 @@ function FolderActions({
               event.stopPropagation();
             }}
           >
-            <EllipsisVertical className='size-4' />
+            <MoreIcon className='size-4' />
           </Button>
         </TooltipTrigger>
       </ComboBoxResponsive>
@@ -1029,15 +1030,14 @@ function ResolvedFilesRoute({ homeBackend }: { readonly homeBackend: HomeStorage
               ) : undefined}
 
               {!isConnectionActive && connectionState.phase !== 'failed' ? (
-                <button
-                  type='button'
+                <ButtonBase
                   className='flex min-h-0 flex-col items-center justify-center gap-2 rounded-lg border border-dashed bg-muted/30 p-4 text-sm text-muted-foreground transition-colors hover:bg-muted/50'
                   onClick={handleAddWorkspace}
                 >
                   <Plus className='size-5' />
                   <span className='font-medium'>Add Workspace</span>
                   <span className='text-xs'>Connect another folder on your computer</span>
-                </button>
+                </ButtonBase>
               ) : undefined}
             </>
           )

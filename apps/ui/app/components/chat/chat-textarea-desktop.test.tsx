@@ -6,8 +6,10 @@ import userEvent from '@testing-library/user-event';
 import type { captureDictation } from '#components/dictation/dictation-capture.js';
 import type { transcribeDictation } from '#components/dictation/dictation-client.js';
 import type { AcpSessionData } from '@taucad/chat';
+import type { CadReference } from '@taucad/chat/references';
 import type { EarlyChatInput } from '#components/chat/chat-early-input.js';
 import type { PaintedSendVerdict } from '#components/chat/chat-textarea-desktop.js';
+import { settleQueuedSend } from '#lib/queued-send-outcome.js';
 import { kernelConfigurations } from '@taucad/types/constants';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { ChatComposerContextValue } from '#hooks/active-chat-provider.js';
@@ -86,8 +88,13 @@ vi.mock('#components/chat/chat-agent-sheet.js', async (importOriginal) => ({
   ),
 }));
 
-vi.mock('#components/chat/chat-kernel-selector.js', () => ({
-  KernelPreferenceSelector: ({ children }: { readonly children: React.ReactNode }) => <div>{children}</div>,
+/* The + menu has its own tests (`chat-add-menu.test.tsx`); here it is the bar's first control. */
+vi.mock('#components/chat/chat-add-menu.js', () => ({
+  ChatAddMenu: () => (
+    <button type='button' aria-label='Add'>
+      +
+    </button>
+  ),
 }));
 
 vi.mock('@taucad/ui-kit/icons/svg-icon', () => ({
@@ -179,15 +186,12 @@ describe('ChatTextareaBar', () => {
     placements.current = [];
   });
 
-  it('lays out +, the kernel, the agent trigger and Send — no branch, balance or Tau mode (D6, Q11, Q16)', () => {
+  it('lays out +, the agent trigger and Send — no branch, balance, kernel or Tau mode (D6, Q11, Q16)', () => {
     const { container } = renderBar();
 
     const left = container.querySelector('[data-slot=composer-left]')!;
     const right = container.querySelector('[data-slot=composer-right]')!;
-    expect([...left.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Add',
-      'Kernel: Manifold',
-    ]);
+    expect([...left.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))).toEqual(['Add']);
     expect([...right.querySelectorAll('button')].map((button) => button.textContent || button.ariaLabel)).toEqual([
       'Agent and model',
       'Send',
@@ -195,37 +199,6 @@ describe('ChatTextareaBar', () => {
     expect(screen.queryByRole('button', { name: /branch/iu })).toBeNull();
     expect(screen.queryByRole('button', { name: /credits/iu })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Mode/u })).toBeNull();
-  });
-
-  it('lets the kernel label leave first when the bar needs the room', () => {
-    renderBar();
-
-    const kernel = screen.getByRole('button', { name: 'Kernel: Manifold' });
-    expect(kernel.querySelector('span:not([data-testid])')!.className).toContain('group-data-[hide-kernel]/bar:hidden');
-  });
-
-  it('offers attaching and adding context from one + (F10)', async () => {
-    const handleFileSelect = vi.fn();
-    const handleAtButtonClick = vi.fn();
-    renderBar({ handleFileSelect, handleAtButtonClick });
-
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-      'Attach image or PDF',
-      'Add context@',
-    ]);
-    await userEvent.click(screen.getByRole('menuitem', { name: /Add context/u }));
-    expect(handleAtButtonClick).toHaveBeenCalledOnce();
-  });
-
-  it('keeps the attach item, disabled with its reason, for a model that cannot read files (F14)', async () => {
-    renderBar({ attachmentInputSupported: false, enableContextActions: false });
-
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-    const attach = screen.getByRole('menuitem', { name: /Attach image or PDF/u });
-    expect(attach).toHaveAttribute('aria-disabled', 'true');
-    expect(attach).toHaveTextContent("This model can't read images or PDFs");
-    expect(screen.queryByRole('menuitem', { name: /Add context/u })).toBeNull();
   });
 
   it('gives Send its refusal while staying focusable (F14)', () => {
@@ -378,10 +351,17 @@ describe('ChatTextareaDesktop draft rehydration', () => {
     acpSessionData: AcpSessionData,
     options: {
       canResume?: boolean;
-      handleSubmit?: (text?: string) => Promise<void>;
+      hasCommentWords?: boolean;
+      handleSubmit?: (
+        text?: string,
+        references?: readonly CadReference[],
+        options?: Readonly<{ signal?: AbortSignal }>,
+      ) => Promise<void>;
       useTauSkills?: boolean;
       status?: 'ready' | 'submitted' | 'streaming';
       isSubmitting?: boolean;
+      /** Read at each render, as the composer's submit hook would flip it while its submit is in flight. */
+      submitting?: { current: boolean };
       handleCancelClick?: () => void;
       mode?: 'main' | 'edit';
       enableAutoFocus?: boolean;
@@ -410,8 +390,9 @@ describe('ChatTextareaDesktop draft rehydration', () => {
           enableMobileCollapse={options.enableMobileCollapse}
           isFocused={options.isFocused}
           dragKind={undefined}
-          isSubmitting={options.isSubmitting ?? false}
+          isSubmitting={options.submitting?.current ?? options.isSubmitting ?? false}
           isAttaching={false}
+          hasCommentWords={options.hasCommentWords}
           canResume={canResume}
           inputText={text}
           attachments={[]}
@@ -772,6 +753,156 @@ describe('ChatTextareaDesktop draft rehydration', () => {
     });
   });
 
+  /* One editor serves every chat, so its undo history has to end where the draft it edits ends. */
+  describe('undo after the composer moves to another chat', () => {
+    const editorOf = (container: HTMLElement): Editor => {
+      const editor = container.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror')?.editor;
+      expect(editor).toBeDefined();
+      return editor!;
+    };
+    const settle = async (): Promise<void> => {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    };
+    /* The history plugin groups steps made within 500 ms; a chat switch comes long after the last keystroke. */
+    const later = (): void => {
+      vi.setSystemTime(Date.now() + 2000);
+    };
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      draftOwner.current = { chat: 'one' };
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      draftOwner.current = undefined;
+    });
+
+    it("should not bring the previous chat's draft back over this chat's", async () => {
+      const setDraftText = vi.fn<(text: string) => void>();
+      const view = renderComposer('', codexSession, { setDraftText });
+      const editor = editorOf(view.container);
+      act(() => {
+        editor.commands.insertContent('A plan for chat one');
+      });
+      view.rerenderWith(codexSession, 'A plan for chat one');
+      await settle();
+      setDraftText.mockClear();
+      later();
+
+      draftOwner.current = { chat: 'two' };
+      view.rerenderWith(codexSession, 'The other chat draft.');
+      await settle();
+      later();
+      act(() => {
+        editor.commands.undo();
+      });
+
+      expect(editor.getText()).toBe('The other chat draft.');
+      expect(setDraftText).not.toHaveBeenCalled();
+    });
+
+    it("should not bring the previous chat's draft into an empty chat", async () => {
+      const setDraftText = vi.fn<(text: string) => void>();
+      const view = renderComposer('', codexSession, { setDraftText });
+      const editor = editorOf(view.container);
+      act(() => {
+        editor.commands.insertContent('A plan for chat one');
+      });
+      view.rerenderWith(codexSession, 'A plan for chat one');
+      await settle();
+      setDraftText.mockClear();
+      later();
+
+      draftOwner.current = { chat: 'two' };
+      view.rerenderWith(codexSession, '');
+      await settle();
+      later();
+      act(() => {
+        editor.commands.undo();
+      });
+
+      expect(editor.getText()).toBe('');
+      expect(setDraftText).not.toHaveBeenCalled();
+    });
+
+    it('should not bring back text the person deleted in the previous chat when both drafts are empty', async () => {
+      const setDraftText = vi.fn<(text: string) => void>();
+      const view = renderComposer('', codexSession, { setDraftText });
+      const editor = editorOf(view.container);
+      act(() => {
+        editor.commands.insertContent('A plan for chat one');
+      });
+      later();
+      act(() => {
+        editor.commands.clearContent(true);
+      });
+      view.rerenderWith(codexSession, '');
+      await settle();
+      setDraftText.mockClear();
+      later();
+
+      draftOwner.current = { chat: 'two' };
+      view.rerenderWith(codexSession, '');
+      await settle();
+      later();
+      act(() => {
+        editor.commands.undo();
+      });
+
+      expect(editor.getText()).toBe('');
+      expect(setDraftText).not.toHaveBeenCalled();
+    });
+
+    /* The chat moved to can report its draft after the switch: empty first, then the text its draft restores. */
+    it('should not undo a draft that arrives after the switch back to empty', async () => {
+      const setDraftText = vi.fn<(text: string) => void>();
+      const view = renderComposer('', codexSession, { setDraftText });
+      const editor = editorOf(view.container);
+      act(() => {
+        editor.commands.insertContent('A plan for chat one');
+      });
+      view.rerenderWith(codexSession, 'A plan for chat one');
+      await settle();
+      later();
+
+      draftOwner.current = { chat: 'two' };
+      view.rerenderWith(codexSession, '');
+      await settle();
+      later();
+      view.rerenderWith(codexSession, 'The restored draft.');
+      await settle();
+      setDraftText.mockClear();
+      later();
+      act(() => {
+        editor.commands.undo();
+      });
+
+      expect(editor.getText()).toBe('The restored draft.');
+      expect(setDraftText).not.toHaveBeenCalled();
+    });
+
+    it('should still undo an edit made in the chat the composer moved to', async () => {
+      const view = renderComposer('', codexSession);
+      const editor = editorOf(view.container);
+      draftOwner.current = { chat: 'two' };
+      view.rerenderWith(codexSession, 'The other chat draft.');
+      await settle();
+      later();
+      act(() => {
+        editor.commands.focus('end');
+        editor.commands.insertContent(' More.');
+      });
+      expect(editor.getText()).toBe('The other chat draft. More.');
+
+      act(() => {
+        editor.commands.undo();
+      });
+
+      expect(editor.getText()).toBe('The other chat draft.');
+    });
+  });
+
   it('should not draw a focus outline when the native input was not focused', () => {
     renderComposer('', codexSession, {
       earlyInput: {
@@ -852,7 +983,9 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       await waitFor(() => {
         expect(view.container.querySelector('[data-queued-send]')).not.toBeNull();
       });
-      expect(screen.getByRole('status')).toHaveTextContent('Send queued. Press Escape to cancel.');
+      /* Staging QA 2026-11-27 (recheck 3): the served input already said the queued send; adopting it says nothing
+       * again. Send's pending state still shows it. */
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
       await act(async () => {
         await Promise.resolve();
       });
@@ -993,6 +1126,203 @@ describe('ChatTextareaDesktop draft rehydration', () => {
     view.rerenderWith(codexSession, 'Make a bracket.', false);
     await Promise.resolve();
     expect(handleSubmit).not.toHaveBeenCalled();
+  });
+
+  /* Staging re-check 4: Escape emptied the status, and an emptied region says nothing. It says the cancellation once,
+   * and the next edit clears it. */
+  it('should say a queued send cancelled on Escape, and clear the words on the next edit', async () => {
+    const view = renderComposer('Make a bracket.', codexSession, {
+      earlyInput: queuedEarlyInput,
+      handleSubmit: vi.fn(asyncNoop),
+      isSubmitDisabled: true,
+    });
+    const box = await waitFor(() => {
+      const queued = view.container.querySelector('[data-queued-send]');
+      expect(queued).not.toBeNull();
+      return queued!;
+    });
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+    fireEvent.keyDown(box, { key: 'Escape' });
+
+    expect(screen.getByRole('status')).toHaveTextContent('Send cancelled.');
+    const editor = view.container.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror')?.editor;
+    act(() => {
+      editor!.commands.insertContent(' Twice');
+    });
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  /* Staging re-check 5: the adopted queued send was replayed as the composer mounted, and its send waited about 2.5 s
+   * on the opening project; Escape found no queued send to cancel, and the send went out. The send the composer
+   * replays stays the person's to cancel until it has been handed to the chat. */
+  it('should cancel an adopted queued send whose replay is still on its way, keep the draft and say so', async () => {
+    const handed = Promise.withResolvers<void>();
+    const handleSubmit = vi.fn(
+      async (_text?: string, _references?: readonly CadReference[], _options?: Readonly<{ signal?: AbortSignal }>) =>
+        handed.promise,
+    );
+    const view = renderComposer('Make a bracket.', codexSession, { earlyInput: queuedEarlyInput, handleSubmit });
+    await waitFor(() => {
+      expect(handleSubmit).toHaveBeenCalledOnce();
+    });
+    const box = view.container.querySelector('[data-queued-send]');
+    expect(box).not.toBeNull();
+
+    fireEvent.keyDown(box!, { key: 'Escape' });
+
+    const signal = handleSubmit.mock.calls[0]?.[2]?.signal;
+    expect(signal?.aborted).toBe(true);
+    /* The chat decides (staging re-check 7): until it has, the send stays shown as queued and nothing is said. */
+    expect(view.container.querySelector('[data-queued-send]')).not.toBeNull();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    await act(async () => {
+      settleQueuedSend(signal, 'cancelled');
+      handed.resolve();
+      await handed.promise;
+    });
+    expect(view.container.querySelector('[data-queued-send]')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Send cancelled.');
+    const editor = view.container.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror')?.editor;
+    expect(editor!.getText()).toBe('Make a bracket.');
+    expect(handleSubmit).toHaveBeenCalledOnce();
+  });
+
+  /* Staging re-check 7: under load the chat had already taken the send when Escape came, and the page said "Send
+   * cancelled." and then sent it. A send the chat reports as gone is never called cancelled. */
+  it('should say nothing for a send the chat reports as already gone', async () => {
+    const handed = Promise.withResolvers<void>();
+    const handleSubmit = vi.fn(
+      async (_text?: string, _references?: readonly CadReference[], _options?: Readonly<{ signal?: AbortSignal }>) =>
+        handed.promise,
+    );
+    const view = renderComposer('Make a bracket.', codexSession, { earlyInput: queuedEarlyInput, handleSubmit });
+    await waitFor(() => {
+      expect(handleSubmit).toHaveBeenCalledOnce();
+    });
+    const box = view.container.querySelector('[data-queued-send]')!;
+    const signal = handleSubmit.mock.calls[0]?.[2]?.signal;
+
+    fireEvent.keyDown(box, { key: 'Escape' });
+    await act(async () => {
+      settleQueuedSend(signal, 'sent');
+      handed.resolve();
+      await handed.promise;
+    });
+
+    expect(view.container.querySelector('[data-queued-send]')).toBeNull();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  /* Staging re-check 6: the replay's submit locked the editor (`isSubmitting`) as it adopted the focused input, so it
+   * mounted non-editable, focus fell to the page, a click left it there and Escape reached nothing; the send went out
+   * and keys typed meanwhile were lost. The replayed send leaves the editor editable and focused. */
+  describe('a queued send replayed while the submit is in flight', () => {
+    const renderReplaying = () => {
+      const submitting = { current: false };
+      const handed = Promise.withResolvers<void>();
+      const setDraftText = vi.fn();
+      const handleSubmit = vi.fn(
+        async (
+          _text?: string,
+          _references?: readonly CadReference[],
+          _options?: Readonly<{ signal?: AbortSignal }>,
+        ) => {
+          submitting.current = true;
+          return handed.promise;
+        },
+      );
+      const view = renderComposer('Make a bracket.', codexSession, {
+        earlyInput: queuedEarlyInput,
+        handleSubmit,
+        submitting,
+        setDraftText,
+      });
+      return { view, handed, handleSubmit, setDraftText };
+    };
+    const editorOf = (view: ReturnType<typeof renderComposer>) =>
+      view.container.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror')!;
+
+    it('should keep the adopted focus in an editable editor, and cancel the send on Escape', async () => {
+      const { view, handed, handleSubmit } = renderReplaying();
+      await waitFor(() => {
+        expect(handleSubmit).toHaveBeenCalledOnce();
+      });
+      view.rerenderWith(codexSession, 'Make a bracket.');
+
+      const editor = editorOf(view);
+      expect(editor).toHaveAttribute('contenteditable', 'true');
+      expect(document.activeElement).toBe(editor);
+
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+
+      const signal = handleSubmit.mock.calls[0]?.[2]?.signal;
+      expect(signal?.aborted).toBe(true);
+      await act(async () => {
+        settleQueuedSend(signal, 'cancelled');
+        handed.resolve();
+        await handed.promise;
+      });
+      expect(screen.getByRole('status')).toHaveTextContent('Send cancelled.');
+      expect(view.container.querySelector('[data-queued-send]')).toBeNull();
+      expect(handleSubmit).toHaveBeenCalledOnce();
+      expect(editor.editor!.getText()).toBe('Make a bracket.');
+      view.unmount();
+    });
+
+    it('should take keys typed meanwhile into the draft, cancelling the send as an edit does', async () => {
+      const { view, handed, handleSubmit, setDraftText } = renderReplaying();
+      await waitFor(() => {
+        expect(handleSubmit).toHaveBeenCalledOnce();
+      });
+      view.rerenderWith(codexSession, 'Make a bracket.');
+
+      act(() => {
+        editorOf(view).editor!.commands.insertContent(' Twice');
+      });
+
+      expect(setDraftText).toHaveBeenLastCalledWith('Make a bracket. Twice');
+      const signal = handleSubmit.mock.calls[0]?.[2]?.signal;
+      expect(signal?.aborted).toBe(true);
+      /* Queued until the chat settles it (staging re-check 7: the mark went while the send still went out). */
+      expect(view.container.querySelector('[data-queued-send]')).not.toBeNull();
+      await act(async () => {
+        settleQueuedSend(signal, 'cancelled');
+        handed.resolve();
+        await handed.promise;
+      });
+      expect(view.container.querySelector('[data-queued-send]')).toBeNull();
+      /* An edit's cancellation is not said, as in the native input. */
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      view.unmount();
+    });
+  });
+
+  /* Whatever locks the editor at adoption (Home's long submit), the adopted focus stays in the composer, where Escape
+   * still cancels the queued send. */
+  it('should hand focus to the composer box when the editor is locked at adoption, and cancel on Escape there', async () => {
+    const handleSubmit = vi.fn(asyncNoop);
+    const view = renderComposer('Make a bracket.', codexSession, {
+      earlyInput: queuedEarlyInput,
+      handleSubmit,
+      isSubmitting: true,
+    });
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-queued-send]')).not.toBeNull();
+    });
+    const box = view.container.querySelector<HTMLElement>('[data-queued-send]')!;
+    expect(view.container.querySelector('.ProseMirror')).toHaveAttribute('contenteditable', 'false');
+    /* A browser drops focus from an element that stops being editable (jsdom keeps it): the box takes it, as a click on
+     * the locked editor also gives it. */
+    expect(document.activeElement).toBe(box);
+    expect(box).toHaveAttribute('tabindex', '-1');
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+
+    expect(screen.getByRole('status')).toHaveTextContent('Send cancelled.');
+    expect(view.container.querySelector('[data-queued-send]')).toBeNull();
+    expect(handleSubmit).not.toHaveBeenCalled();
+    view.unmount();
   });
 
   it('should not send for an early input that queued none', async () => {
@@ -1362,8 +1692,8 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       expect(submit).not.toHaveBeenCalled();
     });
 
+    /* Add's tooltip is the + menu's (`chat-add-menu.test.tsx`). */
     it.each([
-      ['Add', 'ready'],
       ['Dictate', 'ready'],
       ['Send', 'ready'],
       ['Stop', 'streaming'],
@@ -1394,19 +1724,20 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       renderComposer('', codexSession, { enableMobileCollapse: true });
       const bar = document.querySelector('[data-slot=composer-bar]')!;
 
-      // A 28px control plus 6px each side is 40px; 12px apart, neighbouring hit areas meet.
+      // A filled 36px control plus 2px each side is 40px; 8px apart, neighbouring hit areas never meet.
       expect(bar).toHaveClass(
         'pointer-coarse:[&_button]:relative',
         'pointer-coarse:[&_button]:after:absolute',
-        'pointer-coarse:[&_button]:after:-inset-1.5',
-        'pointer-coarse:gap-3',
+        'pointer-coarse:[&_button]:after:-inset-0.5',
+        'pointer-coarse:gap-2',
       );
       for (const cluster of bar.querySelectorAll('[data-slot=composer-left], [data-slot=composer-right]')) {
-        expect(cluster).toHaveClass('pointer-coarse:gap-3');
+        expect(cluster).toHaveClass('pointer-coarse:gap-2');
       }
+      expect(screen.getByRole('button', { name: 'Send' })).toHaveClass('pointer-coarse:h-9', 'pointer-coarse:min-w-9');
       // Every touch rule is coarse-only, so a desktop pointer keeps the bar it had.
       const touchOnly = [bar, ...bar.querySelectorAll('[data-slot^=composer-]')].flatMap((element) =>
-        [...element.classList].filter((name) => name.includes('gap-3') || name.includes('after:')),
+        [...element.classList].filter((name) => name.endsWith(':gap-2') || name.includes('after:')),
       );
       expect(touchOnly.every((name) => name.startsWith('pointer-coarse:'))).toBe(true);
     });
@@ -1626,6 +1957,22 @@ describe('ChatTextareaDesktop draft rehydration', () => {
     },
   );
 
+  it('should send a draft that holds only a comment, from Send and from Enter', async () => {
+    const submit = vi.fn().mockResolvedValue(undefined);
+    renderComposer('', codexSession, { handleSubmit: submit, hasCommentWords: true });
+    const send = await screen.findByRole('button', { name: 'Send' });
+    expect(send).toHaveAttribute('aria-disabled', 'false');
+    await userEvent.click(send);
+    await waitFor(() => {
+      expect(submit).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('should refuse an empty draft with no comment words', async () => {
+    renderComposer('', codexSession, { hasCommentWords: false });
+    expect(await screen.findByRole('button', { name: 'Send' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
   it('should place the microphone beside Send and send the final transcript exactly once after recording', async () => {
     const createRange = document.createRange.bind(document);
     vi.spyOn(document, 'createRange').mockImplementation(() =>
@@ -1732,7 +2079,7 @@ describe('composer bar measurement lifecycle', () => {
         return 0;
       }
       const bar = this.closest('[data-slot=composer-bar]')!;
-      reads.push(['kernel', 'mode', 'level'].filter((label) => bar.hasAttribute(`data-hide-${label}`)).join(','));
+      reads.push(['mode', 'level'].filter((label) => bar.hasAttribute(`data-hide-${label}`)).join(','));
       return requiredWidth;
     });
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
@@ -1740,7 +2087,7 @@ describe('composer bar measurement lifecycle', () => {
         return 0;
       }
       const bar = this.closest('[data-slot=composer-bar]')!;
-      return width + ['kernel', 'mode', 'level'].filter((label) => bar.hasAttribute(`data-hide-${label}`)).length * 30;
+      return width + ['mode', 'level'].filter((label) => bar.hasAttribute(`data-hide-${label}`)).length * 30;
     });
   });
 
@@ -1773,7 +2120,7 @@ describe('composer bar measurement lifecycle', () => {
   it('should fit labels in order and restore them when widened', () => {
     const { container } = renderBar();
     const bar = container.querySelector<HTMLElement>('[data-slot=composer-bar]')!;
-    expect(reads.slice(0, 3)).toEqual(['', 'kernel', 'kernel,mode']);
+    expect(reads.slice(0, 3)).toEqual(['', 'mode', 'mode,level']);
     act(() => {
       notify(bar);
     });
@@ -1781,7 +2128,6 @@ describe('composer bar measurement lifecycle', () => {
     act(() => {
       notify(bar);
     });
-    expect(Object.hasOwn(bar.dataset, 'hideKernel')).toBe(false);
     expect(Object.hasOwn(bar.dataset, 'hideMode')).toBe(false);
     expect(Object.hasOwn(bar.dataset, 'hideLevel')).toBe(false);
   });
@@ -1790,9 +2136,9 @@ describe('composer bar measurement lifecycle', () => {
     triggerName.slot = 'trigger-model-placeholder';
     const { container } = renderBar();
     const bar = container.querySelector<HTMLElement>('[data-slot=composer-bar]')!;
-    expect(reads.slice(0, 3)).toEqual(['', 'kernel', 'kernel,mode']);
-    expect(Object.hasOwn(bar.dataset, 'hideKernel')).toBe(true);
+    expect(reads.slice(0, 3)).toEqual(['', 'mode', 'mode,level']);
     expect(Object.hasOwn(bar.dataset, 'hideMode')).toBe(true);
+    expect(Object.hasOwn(bar.dataset, 'hideLevel')).toBe(true);
   });
 
   it('should refit genuine height and live font changes even when width is unchanged', async () => {
@@ -1813,11 +2159,11 @@ describe('composer bar measurement lifecycle', () => {
       fonts.resolve(document.fonts);
       await fonts.promise;
     });
-    expect(reads).toEqual(['', 'kernel', 'kernel,mode', 'kernel,mode,level']);
+    expect(reads).toEqual(['', 'mode', 'mode,level']);
     expect(Object.hasOwn(bar.dataset, 'hideLevel')).toBe(true);
   });
 
-  it.each(['model', 'kernel', 'mode'])('should refit a changed %s label without a resize', async (label) => {
+  it.each(['model', 'mode'])('should refit a changed %s label without a resize', async (label) => {
     execution.current = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
     const { container } = renderBar({ acpSessionData: codexSession });
     const bar = container.querySelector<HTMLElement>('[data-slot=composer-bar]')!;
@@ -1829,9 +2175,7 @@ describe('composer bar measurement lifecycle', () => {
     const target =
       label === 'model'
         ? bar.querySelector('[data-slot=trigger-model]')
-        : label === 'kernel'
-          ? screen.getByRole('button', { name: 'Kernel: Manifold' })
-          : screen.getByRole('button', { name: 'Mode: Ask for approval' });
+        : screen.getByRole('button', { name: 'Mode: Ask for approval' });
     if (!target) {
       throw new Error('The actual composer label is missing.');
     }

@@ -166,6 +166,8 @@ export const createCheckoutRoutes = (options: {
     projectId,
     root: (id) => {
       const prefix = `/checkouts/${id}`;
+      /* W4 obligation: the project's route is found at its project id, which is its route id only while every route id
+       * is its project id's migrated key. W4 starts the revision worker with the working-copy key and looks it up here. */
       const project = mountTable.getExactMount(`/projects/${projectId}`);
       if (project === undefined) {
         throw new Error(`Project ${projectId} has no route, so its checkouts have nowhere to live.`);
@@ -386,8 +388,6 @@ export type WorkerProjectRevisionsOptions = Readonly<{
   completeChanges?: boolean;
   /** Timers and time for this project's revision tree (MC-R4); tests pass a `StepClock`. */
   clock?: ActorOptions<AnyActorLogic>['clock'];
-  /** The least time between one checkout's published mints (D11); the revisions default when left out. */
-  mintFloor?: number;
   /** The tree's inspector; development passes the console inspector, tests the harness. */
   inspect?: ActorOptions<AnyActorLogic>['inspect'];
   /**
@@ -782,7 +782,6 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     port: withCommitAuthor(options.port, (who) => (who.id === person?.id ? commitAuthor : undefined)),
     projectId,
     ...(options.clock === undefined ? {} : { clock: options.clock }),
-    ...(options.mintFloor === undefined ? {} : { mintFloor: options.mintFloor }),
     ...(options.inspect === undefined ? {} : { inspect: options.inspect }),
     /* Only a feed that sees every write lets a cut skip the files it did not name (E1). */
     completeChanges: options.completeChanges === true && options.observe !== undefined,
@@ -1018,21 +1017,22 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         failedTreeWrites.delete(status.checkoutId);
       }
     }
+    const treeWriteFailed =
+      (status.checkoutId !== undefined && failedTreeWrites.has(status.checkoutId)) ||
+      (status.checkoutRoot !== undefined && failing.has(status.checkoutRoot));
     readiness = settleReadiness(
       readiness,
       readinessOf(
         {
           ...merged,
           entryClosureLanded: entryClosureLanded(status.checkoutRoot),
-          treeWriteFailed:
-            (status.checkoutId !== undefined && failedTreeWrites.has(status.checkoutId)) ||
-            (status.checkoutRoot !== undefined && failing.has(status.checkoutRoot)),
+          treeWriteFailed,
         },
         status.checkoutId !== undefined && largeObjectsTold.has(status.checkoutId),
         status.checkoutId === undefined ? 0 : (treeWrites.get(status.checkoutId) ?? 0),
       ),
     );
-    return { ...merged, readiness: readiness.state };
+    return { ...merged, readiness: readiness.state, ...(treeWriteFailed ? { treeWriteFailed } : {}) };
   };
   let published: RevisionStatusProjection = statusOf(actor.getSnapshot());
   const republish = (): void => {
@@ -2090,8 +2090,13 @@ export type WorkerRevisionRegistryOptions = Readonly<{
   released?: (projectId: string) => void;
   /** Told each status one project's root publishes, from its first, for the host's open telemetry (STO-25). */
   observeStatus?: (projectId: string, status: RevisionStatusProjection) => void;
-  /** Told when a page says a project's Tau Cloud open shows its first view, for the host's open telemetry (STO-25). */
-  firstViewShown?: (projectId: string) => void;
+  /**
+   * Told when a page says a project's open reached its first view (STO-25 E0), for the host's open telemetry: the
+   * milliseconds from the open's start (the click, or navigation start) as the page's timeline measured them.
+   */
+  firstViewShown?: (projectId: string, durationMilliseconds: number) => void;
+  /** Told when a page says a project's open rendered its model (STO-25 E0), as {@link firstViewShown}. */
+  modelRendered?: (projectId: string, durationMilliseconds: number) => void;
   /** One rooted provider per checkout route. */
   filesystem: (root: string) => RootedFileSystem | Promise<RootedFileSystem>;
   /**
@@ -2126,8 +2131,6 @@ export type WorkerRevisionRegistryOptions = Readonly<{
   ) => PlacementSessionHandle;
   /** Timers and time for every revision tree this worker opens (MC-R4). */
   clock?: ActorOptions<AnyActorLogic>['clock'];
-  /** The least time between one checkout's published mints in every tree (D11); the revisions default when left out. */
-  mintFloor?: number;
   /** The trees' inspector; development passes the console inspector, tests the harness. */
   inspect?: ActorOptions<AnyActorLogic>['inspect'];
 }>;
@@ -2338,7 +2341,6 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
         observe: options.observe,
         ...(options.completeChanges === undefined ? {} : { completeChanges: options.completeChanges }),
         ...(options.clock === undefined ? {} : { clock: options.clock }),
-        ...(options.mintFloor === undefined ? {} : { mintFloor: options.mintFloor }),
         ...(options.inspect === undefined ? {} : { inspect: options.inspect }),
         /* The same fact the credential frame carries, read per use: a page that
          * signs in after the project opened publishes without reopening it. */
@@ -2592,10 +2594,12 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
           }
           return;
         }
-        if (data.command === 'firstViewShown') {
-          /* What the page shows, like focus: a reader shows nothing. */
-          if (!reader) {
-            options.firstViewShown?.(projectId);
+        if (data.command === 'firstViewShown' || data.command === 'modelRendered') {
+          /* What the page shows, like focus: a reader shows nothing. A duration that is not one is no mark. */
+          const { durationMilliseconds } = data;
+          if (!reader && Number.isFinite(durationMilliseconds) && durationMilliseconds >= 0) {
+            const reached = data.command === 'firstViewShown' ? options.firstViewShown : options.modelRendered;
+            reached?.(projectId, durationMilliseconds);
           }
           return;
         }

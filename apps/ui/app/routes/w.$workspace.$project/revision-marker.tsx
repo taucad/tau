@@ -9,19 +9,10 @@
  * with the chat marker so a person reaches the same verbs from either place.
  */
 import { useContext, useEffect, useId, useRef, useState } from 'react';
-import {
-  Bot,
-  ChevronDown,
-  EllipsisVertical,
-  GitBranch,
-  GitCompare,
-  GitMerge,
-  Pencil,
-  RotateCcw,
-  Tag,
-  TriangleAlert,
-} from 'lucide-react';
+import { Bot, ChevronDown, GitBranch, GitCompare, GitMerge, Pencil, RotateCcw, Tag, TriangleAlert } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import {
   DropdownMenu,
@@ -281,8 +272,7 @@ function FileList({
         >
           <li className='flex flex-col'>
             <CollapsibleTrigger asChild>
-              <button
-                type='button'
+              <ButtonBase
                 aria-label={
                   compareAgainst === 'checkout'
                     ? `Compare ${change.path} with the current file`
@@ -299,7 +289,7 @@ function FileList({
                   aria-hidden
                   className='size-3 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/file:rotate-180 motion-reduce:transition-none'
                 />
-              </button>
+              </ButtonBase>
             </CollapsibleTrigger>
             <CollapsibleContent className={disclosureMotion}>
               <FileComparison
@@ -314,17 +304,19 @@ function FileList({
       ])}
       {changes.length > initialFileRows ? (
         <li>
-          <button
+          <Button
             type='button'
+            variant='ghost'
+            size='xs'
             aria-expanded={isExpanded}
-            className='flex min-h-6 w-full cursor-action items-center justify-center px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:focus-outline motion-reduce:transition-none'
+            className='w-full rounded-none font-normal text-muted-foreground hover:bg-accent hover:text-foreground motion-reduce:transition-none dark:hover:bg-accent'
             onClick={() => {
               setIsExpanded((expanded) => !expanded);
               setComparing(undefined);
             }}
           >
             {isExpanded ? 'Show fewer' : `Show all ${String(changes.length)} files`}
-          </button>
+          </Button>
         </li>
       ) : null}
     </ul>
@@ -551,7 +543,7 @@ export function RevisionMenu({
         anchor={
           <DropdownMenuTrigger asChild>
             <Button ref={moreRef} size='icon-xs' variant='outline' aria-label='More'>
-              <EllipsisVertical aria-hidden />
+              <MoreIcon aria-hidden />
             </Button>
           </DropdownMenuTrigger>
         }
@@ -849,7 +841,7 @@ export function RevisionRow({
     >
       <li className='flex flex-col'>
         <CollapsibleTrigger asChild>
-          <button
+          <ButtonBase
             ref={buttonRef}
             type='button'
             data-revision-row={revision.revisionId}
@@ -936,7 +928,7 @@ export function RevisionRow({
                 />
               </span>
             </span>
-          </button>
+          </ButtonBase>
         </CollapsibleTrigger>
         <CollapsibleContent className={disclosureMotion}>
           <div

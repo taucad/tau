@@ -4,7 +4,12 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 /* oxlint-disable no-restricted-imports -- Adjacent script owners provide the authenticated snapshot and publication contracts. */
-import { desktopAptSnapshotPrefix, readDesktopAptSnapshot } from './desktop-apt-publication.mjs';
+import {
+  desktopAptSnapshotPrefix,
+  desktopAptSourcesName,
+  readDesktopAptSnapshot,
+  writeDesktopAptSources,
+} from './desktop-apt-publication.mjs';
 import type { DesktopAptTransport } from './desktop-apt-publication.mjs';
 import type { LinuxAptPublicationObject, LinuxAptRepositoryInventory } from './linux-apt-repository.mjs';
 /* oxlint-enable no-restricted-imports */
@@ -140,13 +145,21 @@ export const renewDesktopApt = async (options: {
     signedInventory: await bytes(join(outputDirectory, inventoryPath)),
     signature: await bytes(join(outputDirectory, signaturePath)),
   });
+  // A renewal after a key rotation must also carry the new key to visitors who install from the source file.
+  await writeDesktopAptSources(options);
   const publication = await Promise.all(
-    [`${prefix}/InRelease`, inventoryPath, signaturePath, releasePath, `${releasePath}.gpg`, pointerPath].map(
-      async (path) => {
-        const data = await bytes(join(outputDirectory, path));
-        return { path, size: data.byteLength, sha256: hash(data), immutable: path.startsWith('snapshots/') };
-      },
-    ),
+    [
+      `${prefix}/InRelease`,
+      inventoryPath,
+      signaturePath,
+      desktopAptSourcesName(options.channel),
+      releasePath,
+      `${releasePath}.gpg`,
+      pointerPath,
+    ].map(async (path) => {
+      const data = await bytes(join(outputDirectory, path));
+      return { path, size: data.byteLength, sha256: hash(data), immutable: path.startsWith('snapshots/') };
+    }),
   );
   return {
     inventory,

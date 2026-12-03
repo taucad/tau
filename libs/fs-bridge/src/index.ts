@@ -45,6 +45,7 @@ export {
   maxGrepContext,
   maxGrepLineCharacters,
   maxGrepResults,
+  maxReadChildrenNames,
   maxReadManyPaths,
   maxReadRangeBytes,
   fileSystemBridgeSchemas,
@@ -76,6 +77,8 @@ export type {
   IndexChangedSinceOptions,
   LongCall,
   LongCallProgress,
+  ReadChildrenOptions,
+  ReadChildrenRow,
   ReadManyResult,
 } from '#filesystem-bridge-protocol.js';
 

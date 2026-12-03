@@ -180,6 +180,9 @@ const config: KnipConfig = {
         // Imported by the source-consumed `api-observability`, `api-email` and `api-object-storage` libraries
         // the server bundle inlines; they stay external, so `pnpm deploy` must install them beside the app.
         '@aws-sdk/s3-request-presigner',
+        // Imported by the source-consumed `api-auth`; external so it loads its own zod 4.6 (an inlined copy took the
+        // app's 4.4 and every `/oauth2/*` route answered 500 on staging, 2026-11-27).
+        '@better-auth/oauth-provider',
         '@pyroscope/nodejs',
         '@sentry/node',
         'react-email',
@@ -318,11 +321,15 @@ const config: KnipConfig = {
       entry: [
         // `runner.ts` spawns `run-arm.mts` behind the `hooks.mjs` loader, which registers `hook-impl.mjs`.
         'src/compute-baseline/harness/{run-arm.mts,hooks.mjs,hook-impl.mjs}',
+        // The qualification driver and test spawn `qualify-arm.mts` by path; its abort scenario starts `qualify-worker.mts`.
+        'src/compute-baseline/harness/{qualify-arm.mts,qualify-worker.mts}',
         // Child processes the two-process tests start by path.
         'src/fixtures/{parameter-set-close,websocket-api-server}.ts',
         // Workers the benchmark scripts fork by path.
         'scripts/benchmark-bundler-{product-worker,worker}.mts',
       ],
+      // Model sources the qualification copies into a scratch project for a kernel to bundle; nothing imports them.
+      ignore: ['src/compute-baseline/harness/fixtures/**'],
     },
     'apps/ui': {
       entry: [
@@ -353,6 +360,8 @@ const config: KnipConfig = {
         'app/components/project-library/project-cloud-delete.vitest.browser.config.ts',
         // The project-open browser suite selects this nested config with --config.
         'app/machines/project-open.vitest.browser.config.ts',
+        // The precache cache-lock browser suite registers this file as its service worker, by URL.
+        'app/offline/precache-cache-lock.worker.browser.test.ts',
       ],
       ignore: ['public/**'],
       // The desktop and serve builds are separate React Router apps (`build:desktop`,

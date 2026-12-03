@@ -46,8 +46,6 @@ const wrappedRoutes = [
   '/import',
   '/invitations/e2e-invitation-token',
   '/welcome',
-  '/loader',
-  '/loader/glass',
   '/github/complete',
   '/no-such-page',
 ] as const;

@@ -19,6 +19,12 @@ export const viewportRenderTiers = {
    * sort is front-to-back by centroid, which flips as the camera moves.
    */
   modelEmphasisEdge: 10_020,
+  /**
+   * Marks placed on the model, such as comment pins. They stand off the surface and do not write
+   * depth, so they must draw after every edge tier, emphasis included, or a crossing edge paints
+   * over them. Below the section controls, which are interactive and stay on top.
+   */
+  modelAnnotation: 15_000,
   sectionControlBody: 20_000,
   sectionControlLabel: 20_010,
   viewportGizmo: 30_000,

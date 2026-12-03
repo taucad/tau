@@ -256,6 +256,22 @@ export class MetricsService {
     unit: TauMetrics.billingOpenFinancialCaseAge.unit,
   });
 
+  public readonly billingStripeSourceAttention = this.apiMeter.createGauge(
+    TauMetrics.billingStripeSourceAttention.name,
+    {
+      description: TauMetrics.billingStripeSourceAttention.description,
+      unit: TauMetrics.billingStripeSourceAttention.unit,
+    },
+  );
+
+  public readonly billingStripeSourceAttentionAge = this.apiMeter.createGauge(
+    TauMetrics.billingStripeSourceAttentionAge.name,
+    {
+      description: TauMetrics.billingStripeSourceAttentionAge.description,
+      unit: TauMetrics.billingStripeSourceAttentionAge.unit,
+    },
+  );
+
   public readonly billingFundedOperationRecoveries = this.apiMeter.createCounter(
     TauMetrics.billingFundedOperationRecoveries.name,
     {
@@ -298,6 +314,14 @@ export class MetricsService {
     {
       description: TauMetrics.billingFundedOperationTerminals.description,
       unit: TauMetrics.billingFundedOperationTerminals.unit,
+    },
+  );
+
+  public readonly billingFundedOperationAboveHold = this.apiMeter.createCounter(
+    TauMetrics.billingFundedOperationAboveHold.name,
+    {
+      description: TauMetrics.billingFundedOperationAboveHold.description,
+      unit: TauMetrics.billingFundedOperationAboveHold.unit,
     },
   );
 

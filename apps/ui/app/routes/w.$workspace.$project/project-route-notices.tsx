@@ -22,6 +22,7 @@ import {
   Trash2,
   TriangleAlert,
   Unplug,
+  WifiOff,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
@@ -35,6 +36,9 @@ import { SidebarTrigger } from '#components/ui/sidebar.js';
 import { toast } from '@taucad/ui/components/sonner';
 import { useProjectManager } from '#hooks/use-project-manager.js';
 import { useFocus, useSessions } from '#hooks/use-sessions.js';
+import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
+import { projectFilesCopy, projectSessionFailedCopy, projectSessionOfflineCopy } from '#lib/project-open-copy.js';
+import { useTauCloudIntent } from '#hooks/use-cloud-projects.js';
 import type { SessionsActorRef } from '#machines/sessions.machine.js';
 import { projectSessionIdleWindowMilliseconds } from '#machines/project-session.machine.js';
 import type { ProjectSessionActorRef, ProjectSessionCloseReason } from '#machines/project-session.machine.js';
@@ -44,7 +48,15 @@ import { WorkspaceOpening } from '#routes/w.$workspace.$project/workspace-frame.
 import type { PendingProjectRecoveryReason } from '@taucad/project-library/types/pending-project-operation.types';
 
 /** Every verb a notice may offer. Closed on purpose: the table cannot invent an effect. @public */
-export type NoticeActionRun = 'reopen' | 'restore' | 'retry' | 'back' | 'projects' | 'trash-view' | 'desktop';
+export type NoticeActionRun =
+  | 'reopen'
+  | 'restore'
+  | 'retry'
+  | 'reload'
+  | 'back'
+  | 'projects'
+  | 'trash-view'
+  | 'desktop';
 
 /** One button in a notice's action row. Exactly one row member is primary. @public */
 export type ProjectRouteNoticeAction = Readonly<{
@@ -126,12 +138,15 @@ const recoveryFailure: Record<
  *
  * @param state - What the route is showing.
  * @param idleWindowMilliseconds - The registry's idle window, for the closed-on-idle line.
+ * @param connection - What names why an open failed: whether the page reads offline, and whether the project's files
+ *   are still owed to this device (its cloud intent is `open`).
  * @returns The notice to render, or undefined for the editor, which is not a notice.
  * @public
  */
 export const describeProjectRouteNotice = (
   state: ProjectRouteState,
   idleWindowMilliseconds: number = projectSessionIdleWindowMilliseconds,
+  { isOffline = false, isCloudPending = false }: Readonly<{ isOffline?: boolean; isCloudPending?: boolean }> = {},
 ): ProjectRouteNoticeSpec | undefined => {
   switch (state.kind) {
     case 'editor': {
@@ -148,6 +163,26 @@ export const describeProjectRouteNotice = (
         title: 'Project closed',
         description: closedDescription(state.reason, idleWindowMilliseconds),
         actions: [{ label: 'Reopen project', run: 'reopen', isPrimary: true }],
+      };
+    }
+    case 'session-failed': {
+      /* Nobody closed this project: its open failed. The open's own words, offline or not, said once by this region
+       * with its one action (Progressive Loading Policy rules 19, 21 and 22). The action reloads: code that failed to
+       * load stays failed for the page's life, so a reopen in place cannot finish the open (`code-loading.ts`).
+       * Offline the reload shows this notice again from the offline shell; online it opens the project. Online, the
+       * session's own failure is no download (its regions are local startup, `project-session.machine.ts`), so it
+       * never says the files' "download didn't finish". Offline, only a project whose files are still owed is "not on
+       * this device yet"; one whose files are here failed for a cause that may be local, so it says the open failed and
+       * that the page is offline. */
+      const offlineCopy = isCloudPending ? projectFilesCopy('offline', undefined) : projectSessionOfflineCopy;
+      const [title, description] = isOffline ? offlineCopy : projectSessionFailedCopy;
+      return {
+        icon: isOffline ? WifiOff : TriangleAlert,
+        tone: 'neutral',
+        live: 'alert',
+        title,
+        description,
+        actions: [{ label: 'Try again', run: 'reload', icon: RefreshCw, isPrimary: true }],
       };
     }
     case 'trashed': {
@@ -308,6 +343,10 @@ export const useProjectRouteNoticeActions = (projectId: string | undefined): ((r
           retry();
           return;
         }
+        case 'reload': {
+          globalThis.location.reload();
+          return;
+        }
         case 'back': {
           void navigate(-1);
           return;
@@ -353,8 +392,15 @@ const noticeHeading = (state: ProjectRouteState): string => {
 export const ProjectRouteNotice = ({ state }: { readonly state: ProjectRouteState }): React.JSX.Element | undefined => {
   const sessions = useSessions();
   const isMobile = useIsMobile();
-  const runAction = useProjectRouteNoticeActions('projectId' in state ? state.projectId : undefined);
-  const spec = describeProjectRouteNotice(state, sessions.getSnapshot().context.idleWindowMilliseconds);
+  const projectId = 'projectId' in state ? state.projectId : undefined;
+  const runAction = useProjectRouteNoticeActions(projectId);
+  const isOnline = useNetworkConnectivity();
+  /* The files are still owed to this device: the same signal the status control reads (`project-navigation.tsx`). */
+  const isCloudPending = useTauCloudIntent(projectId ?? '') === 'open';
+  const spec = describeProjectRouteNotice(state, sessions.getSnapshot().context.idleWindowMilliseconds, {
+    isOffline: !isOnline,
+    isCloudPending,
+  });
 
   if (spec === undefined) {
     return undefined;

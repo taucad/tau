@@ -239,6 +239,16 @@ describe('runtime.late, runtime.viewer and telemetry.delivery', () => {
     ).toBeDefined();
   });
 
+  it('should strip a viewer field it does not know instead of refusing the entry', () => {
+    const viewer = {
+      name: RuntimeEntryName.VIEWER,
+      duration: 0,
+      detail: { event: 'download', backend: 'webgl', rasterizer: 'unknown', route: 'browser', release, format: 'stl' },
+    };
+    const parsed = parseRuntimeEntry({ ...viewer, detail: { ...viewer.detail, adapterTier: 'future' } });
+    expect(parsed).toEqual(viewer);
+  });
+
   it('should admit a runtime.kill entry and refuse free text in it', () => {
     const kill = {
       name: RuntimeEntryName.KILL,

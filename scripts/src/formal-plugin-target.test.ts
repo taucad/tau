@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { CreateNodesContextV2 } from '@nx/devkit';
+import type { CreateNodesContext } from '@nx/devkit';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- the Nx plugin under test is workspace tooling, not a project
-import { createNodesV2, specDirectories } from '../../tools/formal.plugin.js';
+import { createNodes, specDirectories } from '../../tools/formal.plugin.js';
 
 /**
  * The formal plugin infers `formal:tla` and `formal:lean` from the spec directories
@@ -39,8 +39,8 @@ const inferredTargets = async (files: string[]): Promise<Record<string, string[]
   const context = {
     workspaceRoot,
     nxJsonConfiguration: {},
-  } as unknown as CreateNodesContextV2;
-  const results = await createNodesV2[1](files, {}, context);
+  } as unknown as CreateNodesContext;
+  const results = await createNodes[1](files, {}, context);
   const targets: Record<string, string[]> = {};
   for (const [, result] of results) {
     for (const [root, project] of Object.entries(result.projects ?? {})) {
@@ -205,9 +205,9 @@ describe('formal plugin targets', () => {
     const context = {
       workspaceRoot,
       nxJsonConfiguration: {},
-    } as unknown as CreateNodesContextV2;
+    } as unknown as CreateNodesContext;
 
-    const results = await createNodesV2[1](files, {}, context);
+    const results = await createNodes[1](files, {}, context);
     const alpha = results.find(([file]) => file === 'packages/f/specs/alpha/expected.json')?.[1].projects?.[
       'packages/f'
     ]?.targets;
@@ -253,9 +253,9 @@ describe('formal plugin targets', () => {
     const context = {
       workspaceRoot,
       nxJsonConfiguration: {},
-    } as unknown as CreateNodesContextV2;
+    } as unknown as CreateNodesContext;
 
-    const results = await createNodesV2[1](files, {}, context);
+    const results = await createNodes[1](files, {}, context);
 
     expect(results).toEqual([
       ['packages/e/specs/expected.json', { projects: { 'packages/e': { targets: { 'formal:tla': {} } } } }],
@@ -268,6 +268,7 @@ const trackedSpecFiles = (): string[] =>
   execFileSync('git', ['ls-files', '-z'], {
     cwd: repositoryRoot,
     encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
   })
     .split('\0')
     .filter((file) => {
@@ -304,8 +305,8 @@ describe('tracked formal spec directories', () => {
     const context = {
       workspaceRoot: repositoryRoot,
       nxJsonConfiguration: {},
-    } as unknown as CreateNodesContextV2;
-    const results = await createNodesV2[1](files, {}, context);
+    } as unknown as CreateNodesContext;
+    const results = await createNodes[1](files, {}, context);
     const matched = new Set(results.map(([file]) => file));
 
     expect(files.filter((file) => file.endsWith('/expected.json') && !matched.has(file))).toEqual([]);
@@ -317,8 +318,8 @@ describe('tracked formal spec directories', () => {
     const context = {
       workspaceRoot: repositoryRoot,
       nxJsonConfiguration: {},
-    } as unknown as CreateNodesContextV2;
-    const results = await createNodesV2[1](files, {}, context);
+    } as unknown as CreateNodesContext;
+    const results = await createNodes[1](files, {}, context);
     const names = new Map(
       [...new Set(results.flatMap(([, result]) => Object.keys(result.projects ?? {})))].map((root) => [
         root,

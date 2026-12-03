@@ -1,10 +1,11 @@
 import { Heading } from '@taucad/ui/components/heading';
 import { createContext, useContext, useId } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
-import { Info } from 'lucide-react';
 import { Card } from '@taucad/ui/components/card';
+import { InfoTooltip } from '@taucad/ui/components/info-tooltip';
+import { Label } from '@taucad/ui/components/label';
 import { Skeleton } from '@taucad/ui/components/skeleton';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@taucad/ui/components/tooltip';
+import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { cn } from '@taucad/ui/utils/cn';
 import type { SettingId, SettingsSectionDefinition } from '#components/settings/settings-catalogue.js';
 import { createSettingsCatalogue } from '#components/settings/settings-catalogue.js';
@@ -128,20 +129,13 @@ export function SettingsInfo({
   return (
     // Its own provider, so the row renders the same inside or outside the app shell.
     <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type='button'
-            aria-label={`About ${label.toLowerCase()}`}
-            className='inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:focus-outline'
-          >
-            <Info className='size-3.5' />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side='bottom' className='max-w-80 space-y-1.5 p-3 text-left'>
-          {children}
-        </TooltipContent>
-      </Tooltip>
+      <InfoTooltip
+        label={`About ${label.toLowerCase()}`}
+        side='bottom'
+        contentClassName='max-w-80 space-y-1.5 p-3 text-left'
+      >
+        {children}
+      </InfoTooltip>
     </TooltipProvider>
   );
 }
@@ -158,12 +152,19 @@ type SettingsRowProps = {
   readonly control?: ReactNode;
   /** Content under the title, such as a status line or an inline list. */
   readonly children?: ReactNode;
+  /**
+   * The id of the control the row's text labels. The title and description then render as its `Label`, so clicking
+   * either one focuses or toggles the control: a whole switch row is its target, not the bare switch.
+   */
+  readonly htmlFor?: string;
   readonly className?: string;
 };
 
 /**
  * One setting: a title and a short description on the left, its control on the right. When the row is too narrow for
  * both, the control wraps under the text.
+ *
+ * Pass `htmlFor` with the control's id to make the title and description its label.
  *
  * @param props - The setting's copy and control.
  * @returns The row, wrapped as a search destination when `settingId` is given.
@@ -175,6 +176,7 @@ export function SettingsRow({
   info,
   control,
   children,
+  htmlFor,
   className,
 }: SettingsRowProps): React.JSX.Element | undefined {
   const id = useId();
@@ -192,7 +194,13 @@ export function SettingsRow({
         <div className='flex min-w-0 flex-1 basis-48 flex-col gap-0.5'>
           <div className='flex items-center gap-1.5 text-sm font-medium'>
             <span id={`${id}-title`} className='flex min-w-0 items-center gap-2'>
-              {title}
+              {htmlFor === undefined ? (
+                title
+              ) : (
+                <Label htmlFor={htmlFor} className='cursor-action leading-[inherit]'>
+                  {title}
+                </Label>
+              )}
             </span>
             {info === undefined || typeof title !== 'string' ? undefined : (
               <SettingsInfo label={title}>{info}</SettingsInfo>
@@ -200,7 +208,13 @@ export function SettingsRow({
           </div>
           {description === undefined ? undefined : (
             <div id={`${id}-description`} className='text-xs text-muted-foreground'>
-              {description}
+              {htmlFor === undefined ? (
+                description
+              ) : (
+                <Label htmlFor={htmlFor} className='block cursor-action text-xs leading-[inherit] font-normal'>
+                  {description}
+                </Label>
+              )}
             </div>
           )}
         </div>

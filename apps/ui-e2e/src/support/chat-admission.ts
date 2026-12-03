@@ -8,6 +8,7 @@
  * Finding 10; T5 defect 4).
  */
 import { expect } from 'vitest';
+import { parseEventLog } from '@taucad/agent-host';
 import type { RefusalCode } from '@taucad/agent-host/wire';
 import { page as selectors } from 'vitest/browser';
 import * as target from '#support/external-target.js';
@@ -38,6 +39,9 @@ export const reply = (text: string, extra: Partial<GatewayScriptTurn> = {}): Gat
   ...extra,
 });
 
+/** The two-turn script most rows open with: a plain reply per turn. */
+export const twoTurnScript = [reply('Reply one.'), reply('Reply two.')];
+
 /**
  * Every record of one chat's durable log, oldest first.
  *
@@ -46,10 +50,8 @@ export const reply = (text: string, extra: Partial<GatewayScriptTurn> = {}): Gat
  */
 export const chatLog = async (chatId: string): Promise<readonly LogRecord[]> => {
   const text = await readHomeGlobText(`/*/.tau/chats/${chatId}/events.jsonl`);
-  return (text ?? '')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as LogRecord);
+  /* Parsed as the host parses it: a compact row (WP-17) is restored from the rows before it. */
+  return parseEventLog(text ?? '') as unknown as readonly LogRecord[];
 };
 
 /**
@@ -154,6 +156,22 @@ export const gatewayRequestCount = async (): Promise<number> => {
 export const gatewayAsksByTurn = async (): Promise<ReadonlyArray<{ readonly turn: string; readonly asks: number }>> => {
   const { turns } = await target.readAgentHostGatewayState();
   return turns.map(({ turn, asks }) => ({ turn, asks }));
+};
+
+/**
+ * One fresh provider ask per turn, read once the last reply is on screen.
+ *
+ * A cumulative `>=` poll returned the instant the expected call landed and the
+ * length read that followed it could not see a call already in flight — the row
+ * passed while the product asked three times (T5 M1/M4/M11). A per-turn ask
+ * count names *which* turn was charged twice, which is the fact the contract is
+ * about: one ask per attempt, and a turn with two attempts is asked twice.
+ *
+ * @param asks - Each turn's text and how many asks it expects, in the order the turns were first asked.
+ * @returns Nothing.
+ */
+export const expectAsksByTurn = async (asks: ReadonlyArray<readonly [string, number]>): Promise<void> => {
+  expect(await gatewayAsksByTurn()).toEqual(asks.map(([turn, count]) => ({ turn, asks: count })));
 };
 
 /**
@@ -293,8 +311,17 @@ export const tryAgain = async (): Promise<void> => {
 /** The sentence Tau's gateway refuses a paused route with; the card must never show it (IS3). */
 export const routePausedGatewaySentence = "This model route is paused by Tau's operators.";
 
-/** The paused-route card, found by its page-owned heading (W6). */
-export const routePausedCard = selectors.getByRole('alert').filter({ hasText: 'This model is paused' });
+/** The paused-route card's page-owned heading (W6). */
+export const routePausedTitle = 'This model is paused';
+
+/**
+ * The paused-route card, a group labelled by its heading: under the chat's one failure announcement
+ * (`ChatErrorAnnouncement`, #3008) a card is no longer an alert itself.
+ */
+export const routePausedCard = selectors.getByRole('group', { name: routePausedTitle, exact: true });
+
+/** The chat's one failure announcement while it says the paused route: its live region holds the card's heading alone. */
+export const routePausedAnnouncement = selectors.getByRole('alert').filter({ hasText: routePausedTitle });
 
 /** The error card's model switch, which opens the composer's own picker. */
 export const switchModelAction = selectors.getByRole('button', { name: 'Switch model', exact: true });

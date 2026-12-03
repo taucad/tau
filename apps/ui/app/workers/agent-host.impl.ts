@@ -70,10 +70,11 @@ import {
 import { createGeoSpecWorkerRpcClient } from '#workers/geospec-runner.client.js';
 import { createIdleRuntimeClient } from '#workers/idle-runtime-client.js';
 import { createWorkerEvidence } from '@taucad/agent-host-ui/workers/agent-host-evidence';
-import type { HostEvidence, RunRating } from '@taucad/agent-observability/host-evidence';
+import type { HostEvidence, RatingAnswer, RunRating } from '@taucad/agent-observability/host-evidence';
 import { readBuildRelease, unknownBuildRelease } from '#lib/build-identity.js';
 import { forwardOperations } from '#telemetry/worker-forwarding.js';
 import type { ForwardEntry, WorkerTelemetry } from '#telemetry/worker-forwarding.js';
+import type { ForwardedClaimRefusal } from '#lib/chat-read-reporting.js';
 import type { IdleRuntimeClient } from '#workers/idle-runtime-client.js';
 import { systemSkillsOverlay } from '@taucad/agent-host-ui/workers/system-skills-overlay';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
@@ -128,8 +129,11 @@ export type BrowserProjectHost = Readonly<{
   stoppability: (chatId: string) => ReturnType<AgentLauncher['stoppability']>;
   /** The page showed a live run's model text at `at`; reported with the run's summaries, when they are allowed (T10). */
   presented: (chatId: string, runId: string, at: number) => void;
-  /** The account rated a run; reported only on the feedback plane, when ratings are allowed (T12). */
-  rated: (rating: RunRating) => void;
+  /**
+   * The account rated a run; reported at once, only on the feedback plane, when ratings are allowed (T12). Answers
+   * `held` once settled; a host with no evidence (no signed-in account) has nothing to report it under (D11).
+   */
+  rated: (rating: RunRating) => Promise<RatingAnswer>;
   /** Serve one stream; closing it only detaches (D17). */
   connect: (port: MessagePort) => void;
   /** Swap in fresh bridges, as after a file-manager restart; the launcher and its runs stay (RV1-F1). */
@@ -260,6 +264,63 @@ const revisionsRetireBound = 30_000;
  * restart.
  */
 const agentRuntimeIdleTimeout = 120_000;
+
+/**
+ * The agent's runtime client for one project host. A machines-enabled host keeps its runtime resident, since a machine
+ * connection is a stateful session. Otherwise the runtime, a second full copy of the editor's kernels, lives only while
+ * agent tools use it (B-07), except that it starts when a composer takes focus or a turn is admitted, and a started one
+ * stays while the tab, and so the project's chat, is visible (WP-12 step 7, HP-15).
+ *
+ * @param options - Whether the runtime is resident, its factory, and the worker's page facts.
+ * @returns The client, the resident runtime when there is one, a warm-up for an admitted turn, and the stop that ends
+ *   them.
+ */
+const agentRuntimeClientFor = (options: {
+  readonly isResident: boolean;
+  readonly create: () => AppRuntimeClient;
+  readonly worker: Pick<ResidentWorkerContext, 'visibility' | 'composerFocus'>;
+}): Readonly<{
+  client: IdleRuntimeClient | AppRuntimeClient;
+  /** The resident runtime, whose machines the tools reach; none for an idle one. */
+  resident?: AppRuntimeClient;
+  warm: () => void;
+  stop: () => void;
+}> => {
+  const { create, worker } = options;
+  if (options.isResident) {
+    const client = create();
+    return {
+      client,
+      resident: client,
+      warm: () => undefined,
+      stop: () => {
+        client.terminate();
+      },
+    };
+  }
+  const client = createIdleRuntimeClient({
+    create,
+    idleTimeout: agentRuntimeIdleTimeout,
+    visible: worker.visibility.visible(),
+  });
+  const stopVisible = worker.visibility.subscribe((visible) => {
+    client.setVisible(visible);
+  });
+  const stopFocus = worker.composerFocus?.subscribe(() => {
+    client.warm();
+  });
+  return {
+    client,
+    warm: () => {
+      client.warm();
+    },
+    stop: () => {
+      stopVisible();
+      stopFocus?.();
+      client.terminate();
+    },
+  };
+};
 
 const createProjectFileSystemProxy = async (port: MessagePort): Promise<ProjectFileSystemBridge> => {
   const { createTransferredFileSystemBridgeProxy } = await loadCode(async () => {
@@ -657,13 +718,18 @@ const createRuntimeRpcClients = (options: {
   });
 };
 
-/** The project's own OPFS directory, when its log takes the exclusive sync handle (RH-S7's OPFS leg). */
-const opfsProjectDirectory = async (providerBasePath: string): Promise<FileSystemDirectoryHandle> => {
+/**
+ * The project's OPFS `.tau/chats` directory, when its log takes the exclusive sync handle (RH-S7's OPFS leg). The agent
+ * host is handed this directory, not the project's, so it writes only chat records outside the write seam (STO-25 E1a).
+ */
+const opfsChatsDirectory = async (providerBasePath: string): Promise<FileSystemDirectoryHandle> => {
   try {
     const root = await navigator.storage.getDirectory();
-    return await root.getDirectoryHandle(requireStoragePathSegment(providerBasePath, 'providerBasePath'), {
+    const project = await root.getDirectoryHandle(requireStoragePathSegment(providerBasePath, 'providerBasePath'), {
       create: false,
     });
+    const state = await project.getDirectoryHandle('.tau', { create: true });
+    return await state.getDirectoryHandle('chats', { create: true });
   } catch (error) {
     throw Object.assign(new Error('Project event storage is not writable.'), {
       code: 'STORAGE_NOT_WRITABLE',
@@ -711,6 +777,18 @@ export const closeParameterActors = async (actors: ReadonlyMap<string, Parameter
   );
   return results.flatMap((result) => (result.status === 'rejected' ? [result.reason as unknown] : []));
 };
+
+/**
+ * A rating's answer from a host composed with no evidence (chat reconnect D11): `held` when the page knew nobody is
+ * signed in, so there is nothing to report it under; `pending` when it could not read the session, so the page
+ * delivers it again to a host composed once the session is read.
+ *
+ * @param provide - The provide message's session facts.
+ * @returns The answer.
+ * @public
+ */
+export const ratingAnswerWithoutEvidence = (provide: Readonly<{ sessionUnread?: true | undefined }>): RatingAnswer =>
+  provide.sessionUnread === true ? 'pending' : 'held';
 
 /**
  * Open one project host from the ports and defaults the page provided (RH-S8, RH-S12). A failure part way closes
@@ -849,14 +927,17 @@ const composeProjectHost = async (
     }
     return created;
   };
-  /* A machine connection is a stateful session, so a machines-enabled host keeps its runtime resident. Otherwise
-   * the runtime, a second full copy of the editor's kernels, lives only while agent tools use it (B-07). */
-  const residentRuntime = provide.machinesEnabled === true ? createAgentRuntime() : undefined;
-  const runtimeClient: IdleRuntimeClient | AppRuntimeClient =
-    residentRuntime ?? createIdleRuntimeClient({ create: createAgentRuntime, idleTimeout: agentRuntimeIdleTimeout });
-  opened(() => {
-    runtimeClient.terminate();
+  const {
+    client: runtimeClient,
+    resident: residentRuntime,
+    warm: warmRuntime,
+    stop: stopRuntime,
+  } = agentRuntimeClientFor({
+    isResident: provide.machinesEnabled === true,
+    create: createAgentRuntime,
+    worker,
   });
+  opened(stopRuntime);
   // Lazy: the headless-image graph eagerly resolves the resvg wasm URL at
   // module load, which only the full app build serves.
   const headlessImageModule = await loadCode(async () => import('#services/headless-image.service.js'));
@@ -1065,7 +1146,7 @@ const composeProjectHost = async (
   let cachedSkills: Awaited<ReturnType<SkillResolver['getPromptSkillListing']>> = [];
   const opfs =
     storageBackend === 'opfs' && durability === 'exclusive-append'
-      ? await opfsProjectDirectory(provide.projectStorage.providerBasePath)
+      ? await opfsChatsDirectory(provide.projectStorage.providerBasePath)
       : undefined;
   const gatewayOptions = {
     baseUrl: provide.gatewayBaseUrl,
@@ -1082,9 +1163,32 @@ const composeProjectHost = async (
   /* T10: agent-observability summaries, composed once the launcher whose rows it reads exists. */
   let evidence: HostEvidence | undefined;
   const launcher: AgentLauncher = createAgentLauncher({
-    admitting: () => !draining,
+    admitting: () => {
+      /* A turn being admitted warms the runtime its first tool call uses (WP-12 step 7), and the GeoSpec runner, whose
+       * start (its own worker, runtime client and engine) otherwise sits inside the turn's first `test_model` and has
+       * run past its bound there (GS-1). The registry lists `test_model` whatever the chat's testing switch says, so
+       * every admitted turn may call it; a runner no test uses is released after its idle window. */
+      if (!draining) {
+        warmRuntime();
+        geoSpecClient.warm();
+      }
+      return !draining;
+    },
     onChatQuiescent: (chatId, quiescent) => {
       evidence?.onChatQuiescent(chatId, quiescent);
+    },
+    /* HA4 (HA0's `claim.refused`): kept as local lifecycle evidence, and reported by the page's chat-read sink. */
+    onClaimRefused: (chatId, code) => {
+      recordChannelDiagnostic({
+        event: 'claim.refused',
+        tabId: worker.tabId,
+        hostId: provide.hostId,
+        projectId: provide.projectId,
+        visible: worker.visibility.visible(),
+        code,
+      });
+      const refusal: ForwardedClaimRefusal = { kind: 'claim.refused', chatId, code };
+      worker.forwardTelemetry?.(refusal as unknown as Parameters<ForwardEntry>[0]);
     },
     chats: createBrowserChatStore({
       projectId: provide.authority.projectId,
@@ -1112,7 +1216,7 @@ const composeProjectHost = async (
               },
               durability,
             }
-          : { kind: 'opfs', directory: opfs },
+          : { kind: 'opfs', chats: opfs },
       /* A peer's append storm on this log arrives once per committed changeset (D6, D23). */
       observeLog: createRootedLogObserver(projectRoot),
       visibility: worker.visibility,
@@ -1159,7 +1263,7 @@ const composeProjectHost = async (
       principal: provide.principal,
       projectId: provide.authority.projectId,
       hostBuild: hostBuildOf(provide.release),
-      readEvents: async (input) => launcher.host.readEvents(input),
+      readEvents: async (input) => launcher.readEvents(input),
     });
     opened(() => evidence?.close());
   }
@@ -1174,9 +1278,7 @@ const composeProjectHost = async (
     presented: (chatId, runId, at) => {
       evidence?.onPresented(chatId, runId, at);
     },
-    rated: (rating) => {
-      evidence?.onRated(rating);
-    },
+    rated: async (rating) => (evidence === undefined ? ratingAnswerWithoutEvidence(provide) : evidence.rate(rating)),
     connect: (port) => {
       const channel = serveAgentChannel(port, launcher, {
         build: agentHostWorkerBuild,
@@ -1294,7 +1396,8 @@ const composeProjectHost = async (
       imageService.dispose();
       revisionsSlot?.close();
       placement.close();
-      runtimeClient.terminate();
+      /* Its visibility and composer-focus subscriptions too, not only the runtime. */
+      stopRuntime();
       computeConnection?.dispose();
       fileSystemSlot.close();
       projectRootSlot.close();

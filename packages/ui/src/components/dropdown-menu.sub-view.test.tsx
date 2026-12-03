@@ -61,7 +61,7 @@ describe('DropdownMenuSub as a sub-view', () => {
     expect(screen.getAllByRole('menu')).toHaveLength(1);
     expect(within(menu).queryByRole('menuitem', { name: 'Rename' })).not.toBeInTheDocument();
     const back = within(menu).getByRole('menuitem', { name: 'Back to Options' });
-    expect(back).toHaveTextContent(/^Back$/u);
+    expect(back).toMatchTextContent(/^Back$/u);
     expect(within(menu).getByRole('group', { name: 'Quick export' })).toBeVisible();
     await waitFor(() => {
       expect(within(menu).getByRole('menuitem', { name: 'STL' })).toHaveFocus();
@@ -105,7 +105,7 @@ describe('DropdownMenuSub as a sub-view', () => {
     await user.click(within(menu).getByRole('menuitem', { name: /Format/u }));
 
     const back = within(menu).getByRole('menuitem', { name: 'Back to Quick export' });
-    expect(back).toHaveTextContent(/^Back$/u);
+    expect(back).toMatchTextContent(/^Back$/u);
     expect(within(menu).getByRole('group', { name: 'Format' })).toBeVisible();
     expect(within(menu).queryByRole('menuitem', { name: 'STL' })).not.toBeInTheDocument();
     await waitFor(() => {

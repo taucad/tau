@@ -8,6 +8,8 @@ export type {
   ProjectionBatch,
 } from '#log/projection-facts.js';
 export { foldProjectionFacts } from '#log/chat-ledger.js';
+export { createReplayFacts, isBytePrefix } from '#launchers/replay-view.js';
+export type { ReplayFacts } from '#launchers/replay-view.js';
 export type { FoldProjectionFactsInput } from '#log/chat-ledger.js';
 export { EventLogError } from '#log/event-log-error.js';
 export { parseEventLog, serializeLogEvent } from '#log/serialization.js';
@@ -51,7 +53,13 @@ export {
 } from '#log/event-schema.js';
 export { createAgentSession, createTransportStreamFunction, requestedMaxTokens } from '#harness/session.js';
 export { createTauAgentHost, pausedRunHoldMilliseconds, runHeartbeatMilliseconds } from '#host/tau-agent-host.js';
-export { isResumableRun, isResumableRunFailure, isUserStoppedRun } from '#log/resumable.js';
+export {
+  isResumableRun,
+  isResumableRunFailure,
+  isUserStoppedRun,
+  turnSupersededCode,
+  turnWithdrawnCode,
+} from '#log/resumable.js';
 export {
   emptyChatLedger,
   foldChatLedger,
@@ -98,7 +106,7 @@ export type { PrefixBreakCause, PrefixStamp } from '#log/prefix-stamp.js';
 export { composeModelCallMiddleware } from '#harness/model-call-middleware.js';
 export { normalizeLatexDelimiters, trimToolResultContext } from '#harness/cad-middleware.js';
 export { HostCompactionError } from '#harness/compaction.js';
-export { defaultSafeguardThresholds, summarizeToolEvents } from '#harness/safeguards.js';
+export { defaultSafeguardThresholds, pollingToolNames, summarizeToolEvents } from '#harness/safeguards.js';
 export { canonicalJson } from '#log/canonical-json.js';
 export { normalizeToolInput, tauToolKinds, toPiToolContent } from '#harness/tools.js';
 export type { EventLogErrorCode } from '#log/event-log-error.js';
@@ -159,6 +167,7 @@ export type {
   HostToolApprovalAnswer,
   HostToolApprovalRecord,
   HostToolDefinition,
+  HostToolExecutionMode,
   HostToolInvocation,
   HostToolResultBudget,
   HostToolResult,
@@ -206,6 +215,7 @@ export type { AttachmentReader, DocumentBlockBuilder, MaterializedAttachments } 
 export type {
   ExternalAgentLogEvent,
   ExternalAgentPort,
+  ExternalAgentPrewarm,
   ExternalAgentTurn,
   ExternalRunKind,
   ExternalSessionState,

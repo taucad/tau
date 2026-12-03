@@ -62,9 +62,7 @@ export type SessionsProjectStatus = Readonly<{
   pushed: boolean;
   /** Refs this device has not had acknowledged — quit's `Backing up n`. */
   pending: number;
-  /** The session's chat session is ready (focus's `opening` join). `true` until A6d makes it real. */
-  chatReady: boolean;
-  /** The session's first file check (the same join). `settled` until A14 makes it real. */
+  /** The session's first file check (A14), which gives the viewer stage's wait the open's words. */
   availability: ProjectSessionAvailability;
 }>;
 
@@ -73,7 +71,7 @@ export type SessionsProjectStatus = Readonly<{
  *
  * @public
  */
-export type SessionsPendingOpen = Readonly<{ projectId: string; request: ProjectSessionOpenRequest | undefined }>;
+export type SessionsPendingOpen = Readonly<{ projectId: string; request: ProjectSessionOpenRequest }>;
 
 /** Why a project is no longer live, for the row that shows the reason. @public */
 export type SessionsClosedRecord = Readonly<{ reason: ProjectSessionCloseReason; at: number }>;
@@ -130,11 +128,11 @@ export type SessionsMachineContext = Readonly<{
 
 /** Events accepted by sessionsMachine. @public */
 export type SessionsMachineEvent =
-  /** `request` is optional until A10: the sidebar and the notice send bare opens until A5b. */
+  /** Every open carries its request: focus is the only outside sender (D7, A5b), and A10 made the field required. */
   | {
       readonly type: 'open';
       readonly projectId: string;
-      readonly request?: ProjectSessionOpenRequest;
+      readonly request: ProjectSessionOpenRequest;
       readonly reason?: string;
     }
   | { readonly type: 'close'; readonly projectId: string; readonly reason: ProjectSessionCloseReason }
@@ -162,7 +160,6 @@ export type SessionsMachineEvent =
       readonly dirty: boolean;
       readonly pushed: boolean;
       readonly pending?: number;
-      readonly chatReady?: boolean;
       readonly availability?: ProjectSessionAvailability;
     }
   | { readonly type: 'sessionClosed'; readonly projectId: string; readonly reason: ProjectSessionCloseReason }
@@ -219,6 +216,21 @@ export type SessionsMachineEmitted =
 
 /** The app's sessions registry actor. @public */
 export type SessionsActorRef = ActorRefFrom<typeof sessionsMachine>;
+
+/* Every field of an entry, so a field added to `SessionsProjectStatus` cannot be left out of the comparison. */
+const projectStatusFields = {
+  state: true,
+  runs: true,
+  dirty: true,
+  pushed: true,
+  pending: true,
+  availability: true,
+} as const satisfies Record<keyof SessionsProjectStatus, true>;
+const projectStatusKeys = Object.keys(projectStatusFields) as ReadonlyArray<keyof SessionsProjectStatus>;
+
+/** Whether a report repeats the entry: equality over every field (U2). */
+const sameProjectStatus = (entry: SessionsProjectStatus | undefined, reported: SessionsProjectStatus): boolean =>
+  entry !== undefined && projectStatusKeys.every((key) => entry[key] === reported[key]);
 
 const statusOf = (context: SessionsMachineContext, projectId: string): SessionsProjectStatus | undefined =>
   context.status[projectId];
@@ -304,10 +316,10 @@ const touchProject = (context: SessionsMachineContext, projectId: string): Parti
  * The model drops a request whose epoch is not the library's (`RegistryChecksEpoch`). The registry's copy of that
  * epoch arrives by event and can lag, so when the two differ, or the registry has heard of none, it cannot know the
  * request is current, and it fails safe: it drops the open and says so, and focus re-sends from its fresh answer
- * (`liveness-registry-epoch`). An open whose request names no epoch (a bare open, until A5b) resumes as today.
+ * (`liveness-registry-epoch`). An open whose request names no epoch resumes as it came.
  */
 const staleEpochOf = (context: SessionsMachineContext, pending: SessionsPendingOpen): number | undefined => {
-  const epoch = pending.request?.epoch;
+  const { epoch } = pending.request;
   return epoch !== undefined && epoch !== context.libraryEpoch ? epoch : undefined;
 };
 
@@ -391,21 +403,21 @@ export const sessionsMachine = setup({
           suggestions: Object.keys(context.refs),
         });
       }
+      const reported: SessionsProjectStatus = {
+        state: event.state,
+        runs: event.runs,
+        dirty: event.dirty,
+        pushed: event.pushed,
+        pending: event.pending ?? 0,
+        availability: event.availability ?? 'settled',
+      };
       return {
         context: {
           pendingOpen: reopenRetained ? undefined : context.pendingOpen,
-          status: {
-            ...context.status,
-            [event.projectId]: {
-              state: event.state,
-              runs: event.runs,
-              dirty: event.dirty,
-              pushed: event.pushed,
-              pending: event.pending ?? 0,
-              chatReady: event.chatReady ?? true,
-              availability: event.availability ?? 'settled',
-            },
-          },
+          /* A report of the facts the entry already has keeps the entry and the map (U2): readers select by identity. */
+          status: sameProjectStatus(context.status[event.projectId], reported)
+            ? context.status
+            : { ...context.status, [event.projectId]: reported },
           /* R6: a refusal is about the facts at the time, not about the project.
            * The run settled, the tree was saved, the push landed — the reason is
            * gone, so the row stops saying it and the next `idleExpired` decides
@@ -481,7 +493,7 @@ export const sessionsMachine = setup({
             /* A request's chat reaches the session beside the touch (R3-F1), a request with none too: the route then
              * names no chat, and the session answers with the one its editor shows (A6d, I2). */
             const ref = context.refs[event.projectId];
-            if (ref !== undefined && event.request !== undefined) {
+            if (ref !== undefined) {
               enq.sendTo(ref, {
                 type: 'chatRequested',
                 chatId: event.request.chatId,

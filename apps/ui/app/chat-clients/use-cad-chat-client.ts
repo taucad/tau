@@ -1,4 +1,8 @@
 import type { CadReference } from '@taucad/chat/references';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { emptyAnnotations } from '@taucad/chat/annotations';
+import type { MessageAnnotations } from '@taucad/chat/annotations';
+import type { AnnotatedSend } from '#components/comments/prepare-annotated-send.js';
 import { useCallback, useEffect, useRef } from 'react';
 import type { ChatStatus } from 'ai';
 import type { CadAgentConfigInput, MyUIMessage } from '@taucad/chat';
@@ -9,6 +13,7 @@ import { useActiveChatSession } from '#hooks/active-chat-provider.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { attachmentSendBlockReason, buildUserMessage } from '#utils/chat.utils.js';
 import type { StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils';
+import type { RefusedGesture } from '#utils/run-auto-resume-plan.js';
 import { useModels } from '#hooks/use-models.js';
 import { useTurnAdmission } from '#chat-clients/_internal/use-turn-admission.js';
 
@@ -26,6 +31,10 @@ export type CadChatSubmitInput = {
   readonly attachments?: readonly StoredAttachmentRef[];
   /** The composer chips' structured geometry references (blueprint D6). */
   readonly references?: readonly CadReference[];
+  /** The draft's comments and annotated pictures; images with pins or marks are flattened before sending. */
+  readonly annotations?: MessageAnnotations;
+  /** Aborts the send until the chat has taken it: nothing is queued once it has aborted. */
+  readonly signal?: AbortSignal;
 };
 
 /**
@@ -85,6 +94,13 @@ export type CadChatClient = {
 /** Stable, so a retried send replaces its toast instead of stacking another. */
 const promotionToastId = 'chat-attachment-promotion';
 
+/** What a message without annotations is sent with: its attachments as they are. */
+const plainSend = (input: CadChatSubmitInput): AnnotatedSend => ({
+  attachments: input.attachments ?? [],
+  annotations: undefined,
+  originals: [],
+});
+
 /**
  * Profile-scoped chat client for the CAD agent.
  *
@@ -133,7 +149,11 @@ export const useCadChatClient = (): CadChatClient => {
    * leaves the draft as it is and sends nothing.
    */
   const withAttachments = useCallback(
-    async (attachments: readonly StoredAttachmentRef[], send: () => void | Promise<void>): Promise<void> => {
+    async (
+      gesture: Extract<RefusedGesture, 'send' | 'edit'>,
+      attachments: readonly StoredAttachmentRef[],
+      send: () => void | Promise<void>,
+    ): Promise<void> => {
       if (agent.execution.kind === 'tau' && attachments.length > 0) {
         const resolved = resolveModelRef.current(agent.execution.model);
         const blocked = attachmentSendBlockReason(attachments, {
@@ -141,7 +161,7 @@ export const useCadChatClient = (): CadChatClient => {
           support: resolved.model?.support,
         });
         if (blocked !== undefined) {
-          surfaceDispatchFailure(new Error(blocked));
+          surfaceDispatchFailure(new Error(blocked), gesture);
           return;
         }
       }
@@ -167,32 +187,85 @@ export const useCadChatClient = (): CadChatClient => {
     [activeChatId, agent.execution, store, surfaceDispatchFailure],
   );
 
+  /**
+   * What a message is sent with: its commented images flattened into new attachments, their originals kept beside
+   * them.
+   *
+   * @returns `undefined` when the images could not be drawn; the person was told and nothing is sent.
+   */
+  const prepareSend = useCallback(
+    async (input: CadChatSubmitInput): Promise<AnnotatedSend | undefined> => {
+      const plain = plainSend(input);
+      if (input.annotations === undefined) {
+        return plain;
+      }
+      try {
+        // Loaded when a message first carries comments, so the composer's first paint does not pay for the painter.
+        const { sendAnnotated } = await loadCode(async () => import('#components/comments/annotated-send.js'));
+        return await sendAnnotated({
+          attachments: plain.attachments,
+          annotations: input.annotations,
+          store: store.draftAttachmentBytes(activeChatId),
+        });
+      } catch (error) {
+        console.error('[useCadChatClient] annotated images could not be prepared', error);
+        toast.error("Your comments couldn't be drawn on their images, so the message wasn't sent.", {
+          id: promotionToastId,
+        });
+        return undefined;
+      }
+    },
+    [activeChatId, store],
+  );
+
   const submit = useCallback(
     async (input: CadChatSubmitInput): Promise<void> => {
       const queueIntent = store.captureMessageQueueIntent(activeChatId);
-      const userMessage = buildUserMessage(input);
-      await withAttachments(input.attachments ?? [], async () =>
+      // A message without annotations takes no step, and no tick, before it is sent.
+      const send = input.annotations === undefined ? plainSend(input) : await prepareSend(input);
+      if (send === undefined || input.signal?.aborted === true) {
+        return;
+      }
+      const attachments = input.attachments === undefined ? undefined : send.attachments;
+      const userMessage = buildUserMessage({
+        text: input.text,
+        ...(attachments === undefined ? {} : { attachments }),
+        ...(input.references === undefined ? {} : { references: input.references }),
+        ...(send.annotations === undefined ? {} : { annotations: send.annotations }),
+      });
+      // The untouched originals are kept with the chat beside what is sent, so an edit can start from them again.
+      await withAttachments('send', [...send.attachments, ...send.originals], async () =>
         actions.sendMessage(userMessage, {
           execution: agent.execution,
           queueIntent,
-          ...(input.attachments === undefined ? {} : { attachments: input.attachments }),
+          ...(attachments === undefined ? {} : { attachments }),
+          ...(input.signal === undefined ? {} : { signal: input.signal }),
         }),
       );
     },
-    [actions, activeChatId, agent.execution, store, withAttachments],
+    [actions, activeChatId, agent.execution, prepareSend, store, withAttachments],
   );
 
   const edit = useCallback(
     (messageId: string, input: CadChatSubmitInput) => {
       // async-iife: bootstrap — the edit composer closes at once; failures surface on the banner or a toast.
-      void withAttachments(input.attachments ?? [], () => {
-        actions.editMessage(messageId, input.text, {
-          ...(input.attachments === undefined ? {} : { attachments: input.attachments }),
-          ...(input.references === undefined ? {} : { references: input.references }),
+      void (async () => {
+        const send = input.annotations === undefined ? plainSend(input) : await prepareSend(input);
+        if (send === undefined) {
+          return;
+        }
+        // The originals stay with the chat beside the edited message, as a send's do.
+        await withAttachments('edit', [...send.attachments, ...send.originals], () => {
+          actions.editMessage(messageId, input.text, {
+            ...(input.attachments === undefined ? {} : { attachments: send.attachments }),
+            ...(input.references === undefined ? {} : { references: input.references }),
+            // An edit that names its comments replaces the message's, so an empty record clears them.
+            ...(input.annotations === undefined ? {} : { annotations: send.annotations ?? emptyAnnotations }),
+          });
         });
-      });
+      })();
     },
-    [actions, withAttachments],
+    [actions, prepareSend, withAttachments],
   );
 
   const respondToToolApproval = useCallback(

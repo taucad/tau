@@ -7,26 +7,29 @@
  * `gate` validates the dispatch and admits it: fewer than three earlier runs of the workflow still going, and under
  * 3,000 runner-minutes of it in seven days. It appends the week's minutes to the job summary.
  *
- * `browsers` writes the Playwright browsers the target's Vitest command selects (`--project chromium`) to
- * `GITHUB_OUTPUT`, so the workflow installs them and their system dependencies (through `apt-install`) before `run`.
+ * `browsers` writes the Playwright browsers the target's Vitest command selects (`--project chromium`), or else the
+ * ones the target declares in `metadata.browsers`, to `GITHUB_OUTPUT`, so the workflow installs them and their system
+ * dependencies (through `apt-install`) before `run`.
  *
  * `run` resolves the target's Vitest command from `nx show project`, builds the target's task dependencies once
  * (`nx run <dependency>`) and runs its other commands (a UI build), then runs the test in each variant of each mode
  * in fresh Vitest processes (`--retry=0`, the `json` reporter), dealing attempts round-robin across the variants
  * until each has `--attempts` or the deadline passes. A `shuffle` variant that failed is bisected to its polluter.
  * Writes `<out>/report.json`, one log and one Vitest report per attempt under `<out>/attempts/`, and the Markdown
- * summary to `--summary`.
+ * summary to `--summary`. The verdict is `invalid` when an attempt did not run the test (a wrong `--test`, such as
+ * titles joined by spaces) or a variant that could run counted no attempt; the report is still written, the summary
+ * names the test searched for and the tests the file contains, and the exit code is 1.
  *
  * Usage:
  *   node scripts/src/flake-repro-cli.ts gate --modes repeat --attempts 20 --minutes 60 [--summary <file>]
  *   node scripts/src/flake-repro-cli.ts browsers --project <p> --target <t> --file <path> --test <name> [--command-index <n>]
- *   node scripts/src/flake-repro-cli.ts run --project <p> --target <t> --file <path> --test <full name>
+ *   node scripts/src/flake-repro-cli.ts run --project <p> --target <t> --file <path> --test <name, titles joined by ' > '>
  *     [--modes repeat,shuffle] [--attempts 20] [--seed 1] [--command-index <n>] [--deadline <epoch s>]
  *     [--out out/flake-repro] [--summary <file>] [--attempt-timeout 900] [--copies <n>] [--heap-mb 384]
  *     [--net-latency-ms 300] [--probe-seeds 6] [--ref <ref>] [--sha <sha>]
  * Env (gate): GITHUB_TOKEN (`actions: read`), GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_API_URL.
- * Exit codes: 0 report written, or admitted; 1 the run failed (no such test, an unsupported target, an API failure);
- * 2 usage; 3 not admitted.
+ * Exit codes: 0 report written, or admitted; 1 the run failed (an `invalid` report, written: no such test or nothing
+ * counted; an unsupported target; an API failure); 2 usage; 3 not admitted.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
@@ -42,9 +45,12 @@ import {
   admit,
   attemptPlan,
   browsersFor,
+  diagnoseMissing,
   dotenvFiles,
+  exitCodeFor,
   findPolluter,
   isFailure,
+  judge,
   limits,
   namePattern,
   netPreloadSource,
@@ -63,6 +69,8 @@ import type {
   GateRun,
   Identity,
   Launcher,
+  MissingAttempt,
+  MissingDiagnosis,
   Outcome,
   PlanOptions,
   PolluterSearch,
@@ -150,7 +158,7 @@ const runProcess = async (
   context: RunContext,
   plan: AttemptPlan,
   name: string,
-): Promise<{ outcome: Outcome; message?: string; log: string }> => {
+): Promise<{ outcome: Outcome; message?: string; log: string; missing?: MissingDiagnosis }> => {
   const reportPath = resolve(context.out, 'attempts', `${name}.json`);
   const logPath = resolve(context.out, 'attempts', `${name}.log`);
   await rm(reportPath, { force: true });
@@ -198,7 +206,10 @@ const runProcess = async (
   } catch {
     report = undefined;
   }
-  return { ...testOutcome(report, context.identity.file, context.identity.test), log: logRelative };
+  const result = testOutcome(report, context.identity.file, context.identity.test);
+  return result.outcome === 'missing'
+    ? { ...result, log: logRelative, missing: diagnoseMissing(report, context.identity.file, context.identity.test) }
+    : { ...result, log: logRelative };
 };
 
 /** Run one attempt (all its copies) and record it. */
@@ -224,6 +235,7 @@ export const runAttempt = async (
       durationMs: Date.now() - started,
       ...(chosen?.message === undefined ? {} : { message: chosen.message }),
       ...(chosen?.log === undefined ? {} : { log: chosen.log }),
+      ...(chosen?.missing === undefined ? {} : { missing: chosen.missing }),
     };
   } finally {
     stop?.();
@@ -247,7 +259,13 @@ const searchPolluter = async (
     variant,
     failing,
     probeSeeds,
-  }: { readonly variant: Variant; readonly failing: Attempt; readonly probeSeeds: number },
+    vitestMajor,
+  }: {
+    readonly variant: Variant;
+    readonly failing: Attempt;
+    readonly probeSeeds: number;
+    readonly vitestMajor: number;
+  },
 ): Promise<PolluterSearch> => {
   const scope = variant.variant === 'project' ? 'project' : 'file';
   const units = pollutionUnits(await attemptReport(context.out, variant, failing.index), {
@@ -265,7 +283,12 @@ const searchPolluter = async (
       const shuffle = ['--sequence.shuffle', `--sequence.seed=${seed}`];
       const args =
         scope === 'file'
-          ? [context.identity.file, '--testNamePattern', namePattern([...set, context.identity.test]), ...shuffle]
+          ? [
+              context.identity.file,
+              '--testNamePattern',
+              namePattern([...set, context.identity.test], vitestMajor),
+              ...shuffle,
+            ]
           : ['--no-file-parallelism', ...set, context.identity.file, ...shuffle];
       const plan: AttemptPlan = {
         seed,
@@ -286,7 +309,20 @@ const searchPolluter = async (
   });
 };
 
-/** Run every variant round-robin until each has its attempts or the deadline passes, then search for polluters. */
+/** A `missing` attempt as {@link judge} reads it. */
+const missingAttempt = (variant: Variant, { index, log, missing }: Attempt): MissingAttempt => ({
+  variant,
+  index,
+  ...(log === undefined ? {} : { log }),
+  ...(missing === undefined ? {} : { missing }),
+});
+
+/**
+ * Run every variant round-robin until each has its attempts or the deadline passes, then search for polluters.
+ * `missing` is the first attempt whose report did not list the test as run. When that is the first attempt of a
+ * variant the identity is wrong for it, so no further attempt starts and no polluter is searched: the caller still
+ * writes the report, which {@link judge} makes `invalid`.
+ */
 export const reproduce = async (
   context: RunContext,
   run: {
@@ -295,7 +331,7 @@ export const reproduce = async (
     readonly options: PlanOptions & { readonly probeSeeds: number };
     readonly log?: (line: string) => void;
   },
-): Promise<{ rows: Row[]; truncated: boolean }> => {
+): Promise<{ rows: Row[]; truncated: boolean; missing?: MissingAttempt }> => {
   const { variants, attempts, options } = run;
   const log =
     run.log ??
@@ -313,6 +349,7 @@ export const reproduce = async (
     runnable.map((variant) => ({ variant, index })),
   ).flat();
   let truncated = false;
+  let missing: MissingAttempt | undefined;
   for (const { variant, index } of schedule) {
     if (Date.now() >= context.deadline) {
       truncated = true;
@@ -324,10 +361,14 @@ export const reproduce = async (
     log(
       `→ ${variantKey(variant)} #${index} seed ${attempt.seed}: ${attempt.outcome} (${(attempt.durationMs / 1000).toFixed(1)} s)`,
     );
-    if (index === 0 && attempt.outcome === 'missing' && variant.mode === 'repeat') {
-      throw new Error(
-        `${context.identity.file} has no test named ${JSON.stringify(context.identity.test)} (see ${attempt.log ?? 'the log'})`,
-      );
+    if (attempt.outcome === 'missing') {
+      missing ??= missingAttempt(variant, attempt);
+      if (index === 0) {
+        log(
+          `✗ ${variantKey(variant)}: ${context.identity.file} ran no test named ${JSON.stringify(context.identity.test)} (see ${attempt.log ?? 'the log'}); stopping`,
+        );
+        break;
+      }
     }
   }
   const rows: Row[] = [];
@@ -336,10 +377,15 @@ export const reproduce = async (
     const done = recorded.get(variantKey(variant)) ?? [];
     let polluter: PolluterSearch | undefined;
     const failing = done.find((attempt) => isFailure(attempt.outcome));
-    if (variant.mode === 'shuffle' && failing) {
+    if (variant.mode === 'shuffle' && failing && !missing) {
       log(`→ ${variantKey(variant)}: searching for the polluter from seed ${failing.seed}`);
       // oxlint-disable-next-line no-await-in-loop -- one search at a time, for the same reason as the attempts
-      polluter = await searchPolluter(context, { variant, failing, probeSeeds: options.probeSeeds });
+      polluter = await searchPolluter(context, {
+        variant,
+        failing,
+        probeSeeds: options.probeSeeds,
+        vitestMajor: options.vitestMajor,
+      });
       log(`✓ polluter: ${polluter.polluter ?? `not isolated (${polluter.note ?? ''})`}`);
     }
     rows.push(
@@ -350,7 +396,42 @@ export const reproduce = async (
       }),
     );
   }
-  return { rows, truncated };
+  return missing === undefined ? { rows, truncated } : { rows, truncated, missing };
+};
+
+/**
+ * Write `<out>/report.json` and the summary (to `summary` when given, and stdout), then return the exit code: 1 for
+ * an `invalid` report, after it is written so the workflow still uploads it.
+ */
+export const writeReport = async (
+  report: Report,
+  {
+    out,
+    summary,
+    print = (line, stream) => {
+      (stream === 'stderr' ? console.error : console.log)(line);
+    },
+  }: {
+    readonly out: string;
+    readonly summary?: string;
+    /** Where the summary and the error annotation go; the console by default. */
+    readonly print?: (line: string, stream: 'stdout' | 'stderr') => void;
+  },
+): Promise<number> => {
+  await mkdir(out, { recursive: true });
+  await writeFile(resolve(out, 'report.json'), `${JSON.stringify(report, undefined, 2)}\n`);
+  const text = renderSummary(report);
+  if (summary) {
+    await appendFile(summary, text);
+  }
+  print(text, 'stdout');
+  if (report.verdict === 'invalid') {
+    print(
+      `::error title=Flake reproduction invalid::${report.invalid?.reason ?? 'invalid'}; see the job summary`,
+      'stderr',
+    );
+  }
+  return exitCodeFor(report.verdict);
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -417,9 +498,9 @@ export const prepare = ({
 }): void => {
   pnpm(['nx', 'run', `${identity.project}:${identity.target}`, `--graph=${graphPath}`], root, true);
   const graph = JSON.parse(readFileSync(graphPath, 'utf8')) as {
-    tasks?: { dependencies?: Record<string, string[]> };
+    tasks?: { dependencies?: Record<string, Array<{ id: string }>> };
   };
-  for (const task of graph.tasks?.dependencies?.[`${identity.project}:${identity.target}`] ?? []) {
+  for (const { id: task } of graph.tasks?.dependencies?.[`${identity.project}:${identity.target}`] ?? []) {
     console.log(`→ prepare: nx run ${task}`);
     pnpm(['nx', 'run', task, '--outputStyle=static'], root, false);
   }
@@ -440,15 +521,18 @@ const faketimeLibraries = [
 
 const onPath = (command: string): boolean => spawnSync('sh', ['-c', `command -v ${command}`]).status === 0;
 
-const environment = (root: string): Record<string, string | number | undefined> => {
-  let vitest: string | undefined;
+/** The installed Vitest's version at this ref, or undefined when it cannot be read. */
+const vitestVersion = (root: string): string | undefined => {
   try {
-    vitest = (
-      JSON.parse(readFileSync(resolve(root, 'node_modules/vitest/package.json'), 'utf8')) as { version: string }
-    ).version;
+    return (JSON.parse(readFileSync(resolve(root, 'node_modules/vitest/package.json'), 'utf8')) as { version: string })
+      .version;
   } catch {
-    vitest = undefined;
+    return undefined;
   }
+};
+
+const environment = (root: string): Record<string, string | number | undefined> => {
+  const vitest = vitestVersion(root);
   return {
     os: `${os.platform()} ${os.release()}`,
     arch: os.arch(),
@@ -467,7 +551,14 @@ const environment = (root: string): Record<string, string | number | undefined> 
 /** The identity, the target's project root and its launcher, from the options and `nx show project`. */
 const resolveTarget = (
   values: Record<string, string | undefined>,
-): { root: string; identity: Identity; file: string; projectRoot: string; launcher: Launcher } => {
+): {
+  root: string;
+  identity: Identity;
+  file: string;
+  projectRoot: string;
+  launcher: Launcher;
+  declaredBrowsers: readonly string[];
+} => {
   const root = process.cwd();
   const required = (name: string): string => {
     const value = values[name];
@@ -509,12 +600,13 @@ const resolveTarget = (
     file: identity.file,
     ...(commandIndex === undefined ? {} : { commandIndex }),
   });
-  return { root, identity, file, projectRoot, launcher };
+  return { root, identity, file, projectRoot, launcher, declaredBrowsers: target.metadata?.browsers ?? [] };
 };
 
 /** `browsers`: the Playwright browsers the target selects, as `browsers=<list>` in `GITHUB_OUTPUT` (or stdout). */
 const browsersCommand = async (values: Record<string, string | undefined>): Promise<number> => {
-  const line = `browsers=${browsersFor(resolveTarget(values).launcher).join(' ')}\n`;
+  const { launcher, declaredBrowsers } = resolveTarget(values);
+  const line = `browsers=${browsersFor(launcher, declaredBrowsers).join(' ')}\n`;
   const output = process.env['GITHUB_OUTPUT'];
   if (output) {
     await appendFile(output, line);
@@ -543,6 +635,8 @@ const runCommand = async (values: Record<string, string | undefined>): Promise<n
     seed,
     file,
     test: identity.test,
+    // An unreadable version is taken as current: the harness runs refs from before the upgrade, never after it.
+    vitestMajor: Number.parseInt(vitestVersion(root) ?? '5', 10),
     copies: integer(values['copies'], {
       name: 'copies',
       minimum: 2,
@@ -574,7 +668,8 @@ const runCommand = async (values: Record<string, string | undefined>): Promise<n
     attemptTimeout:
       integer(values['attempt-timeout'], { name: 'attempt-timeout', minimum: 10, maximum: 7200, fallback: 900 }) * 1000,
   };
-  const { rows, truncated } = await reproduce(context, { variants, attempts, options });
+  const { rows, truncated, missing } = await reproduce(context, { variants, attempts, options });
+  const { verdict, invalid } = judge(rows, { test: identity.test, ...(missing === undefined ? {} : { missing }) });
   const finishedAt = new Date();
   const report: Report = {
     schema: 'flake-repro/1',
@@ -593,16 +688,11 @@ const runCommand = async (values: Record<string, string | undefined>): Promise<n
     },
     environment: environment(root),
     rows,
-    verdict: rows.some((row) => row.failures > 0) ? 'reproduced' : 'not-reproduced',
+    verdict,
+    ...(invalid === undefined ? {} : { invalid }),
     truncated,
   };
-  await writeFile(resolve(out, 'report.json'), `${JSON.stringify(report, undefined, 2)}\n`);
-  const summary = renderSummary(report);
-  if (values['summary']) {
-    await appendFile(values['summary'], summary);
-  }
-  console.log(summary);
-  return 0;
+  return writeReport(report, { out, ...(values['summary'] ? { summary: values['summary'] } : {}) });
 };
 
 // ---------------------------------------------------------------------------------------------------------------

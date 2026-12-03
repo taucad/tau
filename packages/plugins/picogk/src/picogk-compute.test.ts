@@ -484,6 +484,55 @@ describe('PicoGK worker request directory ownership', () => {
     expect(new Uint8Array(await readFile(join(root, 'scene.bin')))).toEqual(new Uint8Array([3, 1, 4]));
     transport.dispose();
   });
+  it('should preload durable store entries that carry requiredContent as exact worker records', async () => {
+    const root = await temporary(),
+      transport = createComputeWorkerTransport(options),
+      fixture = capabilityFixture(),
+      record = await makeRecord();
+    // The shape a durable engine's `get` returns (sqlite and indexeddb attach the storage closure).
+    const stored: ComputeStoreEntry = {
+      action: record.action,
+      actionDigest: record.actionDigest,
+      contentDigest: record.contentDigest,
+      mediaType: record.mediaType,
+      bytes: record.bytes,
+      requiredContent: [asset],
+      determinism: record.determinism,
+    };
+    expect(await transport.resident.importEntries({ entries: [stored], signal })).toEqual({
+      imported: [record.actionDigest],
+      omitted: [],
+    });
+    const job = await transport.open({ compute: fixture.compute, sessionRoot: root, signal });
+    if (!job) {
+      throw new Error('Missing job');
+    }
+    const preload = JSON.parse(await readFile(job.request.preloadManifest, 'utf8')) as {
+      records: Array<Record<string, unknown>>;
+    };
+    // The worker's reader requires exactly these record fields (ComputeWorkerSession.cs `Fields`).
+    expect(preload.records.map((entry) => Object.keys(entry).toSorted())).toEqual([
+      [
+        'action',
+        'actionDigest',
+        'canonicalAction',
+        'computeDuration',
+        'contentDigest',
+        'determinism',
+        'filename',
+        'mediaType',
+        'nativeBytes',
+        'size',
+      ],
+    ]);
+    const filename = String(preload.records[0]?.['filename']);
+    expect(new Uint8Array(await readFile(join(job.request.preloadManifest, '..', filename)))).toEqual(record.bytes);
+    const receipt = await job.delivered(undefined);
+    expect(receipt.omission).toBeUndefined();
+    fixture.settle();
+    await receipt.settled;
+    transport.dispose();
+  });
   it('should publish validated bytes after delivery, omit corrupt optional results and clean cancelled requests', async () => {
     const root = await temporary(),
       transport = createComputeWorkerTransport(options),

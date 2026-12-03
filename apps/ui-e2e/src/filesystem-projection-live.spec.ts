@@ -121,6 +121,11 @@ test('renders distinct held current-turn chunks and qualifies actual delivery wi
   await sendDraft('Verify the current projection.');
   await target.waitForAgentHostGatewayGate({ kind: 'stream' });
   try {
+    /* A thought rests closed while it streams, and only the reader opens it (d582eaf3bf, #2816): its body is not in
+     * the page until then. The row opens it the way a person does, then reads the held chunk inside. */
+    const thought = selectors.getByRole('button', { name: 'Thinking…', exact: true });
+    await target.expectVisible(thought, 30_000);
+    await target.click(thought);
     await target.expectVisible(selectors.getByText('Projection reasoning alpha.', { exact: true }), 30_000);
   } catch (error) {
     const diagnostics = await target.commands.uiCaptureTargetDiagnostics();
@@ -402,26 +407,36 @@ test('diagnoses actual 1000 turn cold projection, warm switch and held stream be
   expect(historyChat).toBeDefined();
   await sendDraft('Canonical projection benchmark prompt.');
   await expectLogInvariant(templateChat!, { runs: 1, settlements: ['turn.finalized'] });
-  const fixture = createProjectionHistory(await projectionLog(templateChat!), 1000);
-  const fixtureDigest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(fixture.text));
+  const template = await projectionLog(templateChat!);
+  // Released once written: the ~134 MB history must not stay in the tester page for the rest of the row.
+  let history: ReturnType<typeof createProjectionHistory> | undefined = createProjectionHistory(template, 1000);
+  const fixture = { turns: history.turns, rows: history.rows, bytes: history.bytes, messages: history.messages };
+  const sha256 = async (text: string): Promise<string> =>
+    [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))]
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('');
+  // Bounded evidence: the expanded history (~134 MB) and its benchmark closure (~179 MB) are a pure function of
+  // this seed (`createProjectionHistory` and `createProjectionBenchmarkFixture`), so the row records the seed and
+  // the expanded bytes' digest instead of shipping both copies through the Vitest node process.
+  const seedClosure = JSON.stringify(await exportProjectionProjectClosure(await projectionProject()));
+  await target.writeArtifact('projection-diagnostic-1000-seed-closure.json', seedClosure);
   await target.writeArtifact(
     'projection-diagnostic-1000-transfer-size.json',
     JSON.stringify({
       turns: fixture.turns,
       rows: fixture.rows,
       rawJsonlBytes: fixture.bytes,
-      serializedJsonStringBytes: new TextEncoder().encode(JSON.stringify(fixture.text)).length,
-      sha256: [...new Uint8Array(fixtureDigest)].map((byte) => byte.toString(16).padStart(2, '0')).join(''),
-      chunkBytes: 65_536,
+      sha256: await sha256(history.text),
+      templateChatId: templateChat,
+      templateSha256: await sha256(template),
+      seedClosure: 'projection-diagnostic-1000-seed-closure.json',
+      seedClosureSha256: await sha256(seedClosure),
+      reproduce:
+        'createProjectionHistory(<templateChatId events.jsonl from seedClosure>, turns) yields sha256; createProjectionBenchmarkFixture(seedClosure, templateChatId, history) yields the benchmark closure.',
     }),
   );
-  await target.writeArtifact('projection-diagnostic-1000-events.jsonl', fixture.text);
-  const producerClosure = await exportProjectionProjectClosure(await projectionProject());
-  await target.writeArtifact(
-    'projection-diagnostic-1000-closure.json',
-    JSON.stringify(await createProjectionBenchmarkFixture(producerClosure, templateChat!, fixture)),
-  );
-  await replaceProjectionLog(historyChat!, fixture.text);
+  await replaceProjectionLog(historyChat!, history.text);
+  history = undefined;
   const start = await target.evaluate(() => performance.now());
   await switchToChat('Second chat');
   try {

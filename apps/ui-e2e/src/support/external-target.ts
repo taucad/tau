@@ -224,6 +224,8 @@ declare module 'vitest' {
     crossOriginIsolation: boolean;
     /** DP18: the exact STL and GLB of `picovoxel.sphere-minus-beams` every host exports (tau-examples `exact-pins.json`). */
     picovoxelExactPins: Readonly<Record<'stl' | 'glb', { readonly sha256: string; readonly bytes: number }>>;
+    /** BP-0: per PicoVoxel model and reuse-off edit step, the `lane:main+kernel` calls of each delivered build (runtime-e2e pins). */
+    picovoxelReuseOffCalls: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
     /**
      * T15: the prepared PicoGK browser bundle the UI build embedded, and a sample of its files as
      * its own manifest records them; undefined when no bundle was staged for this run.
@@ -333,6 +335,7 @@ export type UiBrowserCommands = {
   uiMouseUp(options?: { readonly button?: 'left' | 'middle' | 'right' }, surface?: TargetSurface): Promise<void>;
   uiNavigateTarget(path: string, surface?: TargetSurface): Promise<Readonly<Record<string, string>>>;
   uiOpenSecondaryTarget(path: string): Promise<void>;
+  uiOpenIsolatedSecondaryTarget(url: string): Promise<void>;
   uiOpenTarget(options?: {
     readonly deviceScaleFactor?: number;
     /** A phone's touch input: `(pointer: coarse)` matches and taps work. */
@@ -395,6 +398,7 @@ export type UiBrowserCommands = {
   uiStartLinkedGithubFixture(): Promise<TargetLinkedGithub>;
   uiStartTauServeFixture(options?: { readonly externalAgents?: boolean | 'codex' }): Promise<TargetTauServeFixture>;
   uiStopTauServeFixture(): Promise<void>;
+  uiRestartTauServeFixture(): Promise<void>;
   uiReleaseTauServeGateway(): Promise<void>;
   uiIsTauServeGatewayHeld(): Promise<boolean>;
   uiReadTauServeFile(relativePath: string): Promise<string | undefined>;
@@ -556,6 +560,8 @@ export const sampleCameraDuringClick = <Camera>(selector: TargetSelector, frameC
   server.commands.uiSampleCameraDuringClick(selectorFor(selector), frameCount) as Promise<Camera[]>;
 export const openSecondary = (path: string): Promise<void> => server.commands.uiOpenSecondaryTarget(path);
 export const closeSecondary = (): Promise<void> => server.commands.uiCloseSecondaryTarget();
+/** Open `url` on a secondary page in a cold browser context of its own; close it with {@link closeSecondary}. */
+export const openIsolatedSecondary = (url: string): Promise<void> => server.commands.uiOpenIsolatedSecondaryTarget(url);
 /** Install or read bounded catch-up flow evidence from page-visible resident agent-host workers. */
 export const workerCatchUpFlow = (
   install: boolean,
@@ -761,37 +767,44 @@ export const rendererGeneration = async (): Promise<number> => (await presentedR
  * Every mounted viewport has presented and framed its geometry. Each bridge answers for its own canvas incarnation, so
  * a bridge whose canvas has not presented yet keeps the wait open.
  */
-export const expectGeometryFramed = async (): Promise<void> => {
+export const expectGeometryFramed = async (surface?: TargetSurface): Promise<void> => {
   try {
     await expect
       .poll(
         async () =>
-          evaluate(async () => {
-            const bridges = globalThis.__TAU_SECTION_VIEW_TEST_BRIDGES__;
-            if (!bridges || bridges.length === 0) {
-              return false;
-            }
-            // A bridge whose canvas has not presented keeps the wait open; one that never will answers `undefined`.
-            const presented = await Promise.race([
-              Promise.all(bridges.map(async (bridge) => bridge.whenPresented())),
-              new Promise<undefined>((resolve) => {
-                setTimeout(resolve, 1000);
-              }),
-            ]);
-            return Boolean(presented?.every(Boolean)) && bridges.every((bridge) => bridge.isGeometryFramed());
-          }),
+          evaluate(
+            async () => {
+              const bridges = globalThis.__TAU_SECTION_VIEW_TEST_BRIDGES__;
+              if (!bridges || bridges.length === 0) {
+                return false;
+              }
+              // A bridge whose canvas has not presented keeps the wait open; one that never will answers `undefined`.
+              const presented = await Promise.race([
+                Promise.all(bridges.map(async (bridge) => bridge.whenPresented())),
+                new Promise<undefined>((resolve) => {
+                  setTimeout(resolve, 1000);
+                }),
+              ]);
+              return Boolean(presented?.every(Boolean)) && bridges.every((bridge) => bridge.isGeometryFramed());
+            },
+            undefined,
+            surface,
+          ),
         { timeout: 60_000 },
       )
       .toBe(true);
   } catch (error) {
     const [diagnostics, targetEvents] = await Promise.all([
-      evaluate(() =>
-        globalThis.__TAU_SECTION_VIEW_TEST_BRIDGES__?.map((bridge) => ({
-          actorError: bridge.getCamera().actorError,
-          actorStatus: bridge.getCamera().actorStatus,
-          backend: bridge.getGraphicsBackend(),
-          isGeometryFramed: bridge.isGeometryFramed(),
-        })),
+      evaluate(
+        () =>
+          globalThis.__TAU_SECTION_VIEW_TEST_BRIDGES__?.map((bridge) => ({
+            actorError: bridge.getCamera().actorError,
+            actorStatus: bridge.getCamera().actorStatus,
+            backend: bridge.getGraphicsBackend(),
+            isGeometryFramed: bridge.isGeometryFramed(),
+          })),
+        undefined,
+        surface,
       ),
       events(),
     ]);
@@ -807,6 +820,7 @@ export const startTauServeFixture = (
   options: { readonly externalAgents?: boolean | 'codex' } = {},
 ): Promise<TargetTauServeFixture> => server.commands.uiStartTauServeFixture(options);
 export const stopTauServeFixture = (): Promise<void> => server.commands.uiStopTauServeFixture();
+export const restartTauServeFixture = (): Promise<void> => server.commands.uiRestartTauServeFixture();
 export const releaseTauServeGateway = (): Promise<void> => server.commands.uiReleaseTauServeGateway();
 export const isTauServeGatewayHeld = (): Promise<boolean> => server.commands.uiIsTauServeGatewayHeld();
 export const readTauServeFile = (relativePath: string): Promise<string | undefined> =>

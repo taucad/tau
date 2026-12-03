@@ -135,7 +135,7 @@ describe('chatTurnRequestSchema JSON Schema contract (R13)', () => {
               "properties": {
                 "memory": {
                   "additionalProperties": {
-                    "maxLength": 25256,
+                    "maxLength": 33024,
                     "type": "string",
                   },
                   "propertyNames": {
@@ -149,6 +149,12 @@ describe('chatTurnRequestSchema JSON Schema contract (R13)', () => {
                     "properties": {
                       "description": {
                         "type": "string",
+                      },
+                      "diagnostics": {
+                        "items": {
+                          "type": "string",
+                        },
+                        "type": "array",
                       },
                       "enabled": {
                         "type": "boolean",
@@ -466,6 +472,10 @@ describe('chatTurnRequestSchema JSON Schema contract (R13)', () => {
                   },
                   "type": "array",
                 },
+                "fileTreeComplete": {
+                  "const": true,
+                  "type": "boolean",
+                },
                 "fileTreeOmitted": {
                   "exclusiveMinimum": 0,
                   "maximum": 9007199254740991,
@@ -589,6 +599,10 @@ describe('chatTurnRequestSchema JSON Schema contract (R13)', () => {
                     "guidance",
                   ],
                   "type": "object",
+                },
+                "manifest": {
+                  "maxLength": 2048,
+                  "type": "string",
                 },
                 "openFiles": {
                   "items": {

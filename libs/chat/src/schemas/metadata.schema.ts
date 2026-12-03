@@ -12,6 +12,7 @@ import { fileDigestSchema, refusalReasons } from '#schemas/tools/arrange-workben
 import { messageStatuses, snapshotKernelUnavailableReason } from '#constants/message.constants.js';
 import { binaryFileContentMetadataSchema, textFileContentMetadataSchema } from '#schemas/file-metadata.schema.js';
 import { cadReferencesSchema } from '#references/cad-reference.schema.js';
+import { messageAnnotationsSchema } from '#annotations/annotations.schema.js';
 import { kernelPreferences, kernelProviders } from '@taucad/types/constants';
 
 /**
@@ -52,6 +53,14 @@ const fileReferenceSchema = z.union([
 export const maxSnapshotFileTreeEntries = 500;
 
 /**
+ * The largest `tau.json` a snapshot's `manifest` carries, in UTF-8 bytes (SN-1). A larger manifest is left for the
+ * agent to read.
+ *
+ * @public
+ */
+export const maxSnapshotManifestBytes = 2048;
+
+/**
  * The snapshot's `kernel` object (automatic kernel selection blueprint D4, AKS-7): what an external agent needs to
  * choose or keep a kernel. The snapshot reaches the vendor of an ACP agent, so an unavailable kernel carries only the
  * neutral reason and the object names no plan.
@@ -88,6 +97,17 @@ export const snapshotSchema = z.object({
   fileTree: z.array(fileTreeEntrySchema).optional(),
   /** How many files the bound left out of `fileTree`; absent when it lists them all. */
   fileTreeOmitted: z.number().int().positive().optional(),
+  /**
+   * Present, and `true`, only when `fileTree` is every file of the project: the bound cut none and the producer had
+   * read every project directory. The page reads directories as they are opened, so a tree with no omission count
+   * can still be partial; a snapshot without this mark, which is every older client's, is read as partial.
+   */
+  fileTreeComplete: z.literal(true).optional(),
+  /**
+   * The project manifest `tau.json` as its text, when it is at most {@link maxSnapshotManifestBytes} and valid
+   * UTF-8 (SN-1). The producer bounds it in bytes; a string of that many bytes has at most that many characters.
+   */
+  manifest: z.string().max(maxSnapshotManifestBytes).optional(),
   /** The file currently being rendered by the CAD engine */
   activeFile: z
     .union([
@@ -165,4 +185,11 @@ export const messageMetadataSchema = z.object({
   status: z.enum(messageStatuses).optional(),
   /** The structured geometry references a user message carries; its text holds each one's `@cad[...]` token. */
   references: cadReferencesSchema.optional(),
+  /**
+   * The numbered comments and annotated images a user message carries (comment pins and image mark up). A record this
+   * build cannot read is dropped with the rest of the message kept, so a newer writer never costs an older reader the
+   * message.
+   */
+  // oxlint-disable-next-line promise/prefer-await-to-then, unicorn/prefer-top-level-await -- zod's `.catch` is a schema fallback, not a promise.
+  annotations: messageAnnotationsSchema.optional().catch(undefined),
 });

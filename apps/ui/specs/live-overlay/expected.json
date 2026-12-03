@@ -21,6 +21,184 @@
       "kind": "defect",
       "ref": "After the rejected stream, later tool results are folded but never presented, so their calls spin until the step ends",
       "fixedBy": "fix(ui): Keep a live reasoning block open across durable tool results"
+    },
+    "LiveOverlay.today-OneLiveWakePerFrame.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OneLiveWakePerFrame"
+      },
+      "kind": "defect",
+      "ref": "Without the frame clock the store wakes projection readers on every live event, so a burst of port messages queued behind a busy main thread wakes them several times in one frame",
+      "fixedBy": "perf(ui): Publish live chat changes once per animation frame (WP-06)"
+    },
+    "LiveResume.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Chat reconnect charter D5 to D7, I5 to I7: every rule on, the checkpoint fold under programme control's ruling of 2026-12-02 (FoldSparesAnchored), the subscriber on a relaying worker, holders that appear, change, leave or are replaced by this worker, no fence, one subscription (two in target-wide)"
+    },
+    "LiveResume.target-wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "target with two subscriptions (the page detaches and attaches again), the checkpoint fold under the ruling, a relaying worker, no fence; every property including Converges (about 145 s wall, 160 s CPU at W1b round 2)"
+    },
+    "LiveResume.target-long.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "target at three units of content (the spec plan's length), the checkpoint fold under the ruling, one subscription on a relaying worker, no fence; every property including Converges (about 90 s wall, 130 s CPU at W1b round 2)"
+    },
+    "LiveResume.target-direct.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Chat reconnect charter D5 and D6, I5 to I7: every rule on, the checkpoint fold under programme control's ruling of 2026-12-02 (FoldSparesAnchored), the subscriber on the writer's own worker, one live generation, one unit of content per block (two in target-direct-wide)"
+    },
+    "LiveResume.today-Converges.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Converges"
+      },
+      "kind": "defect",
+      "ref": "#2297 and runs F1, G1, G2: the host keeps no tail, so the parked step's text never reaches a late subscriber",
+      "fixedBy": "W2 (chat reconnect charter): the host's live tail"
+    },
+    "LiveResume.today-ShownIsPrefix.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShownIsPrefix"
+      },
+      "kind": "defect",
+      "ref": "Run F1 after release: a late subscriber's first delta has no start and no offset, and the page presents it as the block's beginning",
+      "fixedBy": "W4 (chat reconnect charter): anchored presentation"
+    },
+    "LiveResume.tail-only-ShownIsPrefix.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShownIsPrefix"
+      },
+      "kind": "witness",
+      "ref": "The tail alone does not make the page safe: past the cap a delta still arrives unanchored"
+    },
+    "LiveResume.relay-Converges.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Converges"
+      },
+      "kind": "defect",
+      "ref": "Run G1: a page that joins a relaying worker mid-step never has the block's beginning",
+      "fixedBy": "W3 (chat reconnect charter): the relay's tail sync"
+    },
+    "LiveResume.message-retire-Converges.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Converges"
+      },
+      "kind": "witness",
+      "ref": "Review round 1, defect 1: retiring a message's blocks on one durable row loses a block that is still open"
+    },
+    "LiveResume.no-flush-ShownIsPrefix.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShownIsPrefix"
+      },
+      "kind": "witness",
+      "ref": "Review round 1, defect 2, and round 2, defect 10: an lt that overtakes buffered native deltas appends them again"
+    },
+    "LiveResume.kept-tail-TailOnlyAtWriter.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "TailOnlyAtWriter"
+      },
+      "kind": "witness",
+      "ref": "Review round 2, defect 11: a tail that outlives its writer"
+    },
+    "LiveResume.refed-ShownIsPrefix.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShownIsPrefix"
+      },
+      "kind": "witness",
+      "ref": "Review round 3, defect 3: a tail dropped at a fence and rebuilt from later deltas tells a late subscriber that a suffix starts at 0"
+    },
+    "LiveResume.overflow.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "A dropped tail degrades to nothing more until the block ends, never to wrong text, and to one resubscription per block, never a chain (one unit of content per block)"
+    },
+    "LiveResume.export.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The labelled graph export (graphs.LiveResume): one block of two units, a direct subscriber, two subscriptions, the checkpoint fold under the ruling, no handover"
+    },
+    "LiveResume.target-handover.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Chat reconnect charter D5 and D6, I5 and I7: every rule on, the checkpoint fold under the ruling, the writer's own worker, with fences and new generations, one block of three units and two changes of generation (the spec plan's three units with fences; two blocks in target-handover-wide); safety only"
+    },
+    "LiveResume.target-direct-wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "target-direct's safety properties at two blocks of two units, the checkpoint fold under the ruling, one live generation (about 120 s wall, 155 s CPU at W1b round 2). Two blocks of two units with fences do not finish within the 900 s nightly watchdog (about 980 s CPU when it fires)"
+    },
+    "LiveResume.target-handover-wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "target-handover's safety properties at two blocks of one unit each, the checkpoint fold under the ruling, with fences and new generations (about 90 s wall, 120 s CPU at W1b round 2)"
+    },
+    "LiveResume.relay-fence-ShownIsPrefix.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShownIsPrefix"
+      },
+      "kind": "defect",
+      "ref": "Found by W1b: a subscriber registered before the holder was heard asks it on the first heartbeat and discards frames until the lt; when the holder's generation was fenced, or its tail dropped at the cap, the lt holds nothing of a block the page already anchored, and the block's next delta lands at the wrong position. Chat reconnect charter D7 as ruled by programme control on 2026-12-02 (C15): on its lt the subscriber un-anchors every block it anchored from relayed frames that the lt's tail does not hold",
+      "fixedBy": "W3 (chat reconnect charter): the relay's tail sync with D7's un-anchoring on lt"
+    },
+    "LiveResume.checkpoint-fold-ShownIsPrefix.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShownIsPrefix"
+      },
+      "kind": "defect",
+      "ref": "Found by W1b: the checkpoint fold as the spec plan specified it before programme control's ruling of 2026-12-02 (FoldSparesAnchored = FALSE) raises the block to the row's content and counts it anchored while a native delta the row already holds is still on the wire; the projection appends that delta at the block's end, past what the host produced. Under the ruling the fold leaves an anchored block alone and shows an unanchored one the row's content as a durable view until a tail entry's delta at 0 replaces it (FoldSparesAnchored = TRUE in the targets)",
+      "fixedBy": "W4"
+    },
+    "LiveResume.reask-NoResyncLoop.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoResyncLoop"
+      },
+      "kind": "witness",
+      "ref": "W1b review, defect 2: a relaying worker that asks the holder again on every live frame sends more asks than holders it heard"
+    },
+    "LiveResumeRelayGraph.export.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The relay graph export (graphs.LiveResumeRelayGraph): one block of one unit, one subscription on a relaying worker that may hear the holder late, every rule on, the checkpoint fold under the ruling, no change of holder, no fence; without Lost, Unsubscribe, Finalise and RunEnds, which the first export takes, so the graph stays under 1 MB"
+    },
+    "LiveResume.relay-nosync-NoGivingUpWithATail.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoGivingUpWithATail"
+      },
+      "kind": "witness",
+      "ref": "W1b review round 2: relay-Converges' knobs (a relaying worker that does not ask the holder) as an invariant: a subscriber registered at once withholds the relayed deltas, spends its one resubscription, and the block waits for its end while the holder's tail holds it"
+    },
+    "LiveResume.no-cap-TailBounded.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "TailBounded"
+      },
+      "kind": "witness",
+      "ref": "W1b review round 2: a writer that keeps its tail growing past the cap (DropAtCap = FALSE) breaks I7"
+    }
+  },
+  "graphs": {
+    "LiveResume": {
+      "config": "LiveResume.export.cfg",
+      "phase": "sub"
+    },
+    "LiveResumeRelayGraph": {
+      "config": "LiveResumeRelayGraph.export.cfg",
+      "phase": "sub"
     }
   }
 }

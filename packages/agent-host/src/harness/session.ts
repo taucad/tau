@@ -55,7 +55,7 @@ import {
 } from '#harness/cad-middleware.js';
 import { omitAttachments, planAttachmentOmissions } from '#transport/document-payload.js';
 import type { ClientContext, RecentSkillsPort } from '#harness/cad-middleware.js';
-import { installCompaction, isCompactionSummaryRow } from '#harness/compaction.js';
+import { installCompaction, isCompactionSummaryRow, isPersonsContextMessage } from '#harness/compaction.js';
 import type { CompactionOutcome, CompactionSummarizer } from '#harness/compaction.js';
 import { agentHistory } from '#harness/agent-context.js';
 import { composeModelCallMiddleware } from '#harness/model-call-middleware.js';
@@ -77,7 +77,8 @@ import {
   transportFailureOfRun,
 } from '#harness/session-record.js';
 import type { AttachmentReader, MessageIdentities, SessionLogEvent, SessionRecord } from '#harness/session-record.js';
-import { applyHostToolResult, createAgentTools, normalizeToolInput } from '#harness/tools.js';
+import { createToolCallGate } from '#harness/tool-call-gate.js';
+import { applyHostToolResult, createAgentTools, normalizeToolInput, toPiToolContent } from '#harness/tools.js';
 import type { HostToolExecutionDetails, ToolResultSubstituter } from '#harness/tools.js';
 import { createInterruptRecoveryMessage } from '#harness/interrupt-recovery.js';
 import { createEventLogRecentSkills } from '#harness/recent-skills.js';
@@ -86,6 +87,7 @@ import { createToolResultBatchBudget } from '#harness/tool-result-budget.js';
 import { createOutputLimitRecoveryMessage } from '#harness/output-limit-recovery.js';
 import { codedFailureDetail as codedFailure } from '#harness/coded-failure.js';
 import { emptyChatLedger, foldChatLedger, isForeignInvocation, unresolvedInvocations } from '#log/chat-ledger.js';
+import type { ChatLedger } from '#log/chat-ledger.js';
 import { turnLabelsOf } from '#harness/turn-labels.js';
 import { snapshotKernel } from '#log/snapshot-kernel.js';
 import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
@@ -439,7 +441,7 @@ type CreateTransportStreamOptions = {
   /** The chat's committed turns (I2): each context rides before its user message, frozen (I1). */
   readonly committedTurns?: (() => Promise<readonly CommittedTurnContext[]>) | undefined;
   readonly systemPromptBlocks?: (() => TurnContextSnapshot['systemPromptBlocks']) | undefined;
-  readonly onLiveDelta?: ((event: AgentLiveEventPayload) => void | Promise<void>) | undefined;
+  readonly onLiveDelta?: ((event: AgentLiveEventPayload) => void) | undefined;
   readonly prestartTool?:
     // eslint-disable-next-line max-params -- The hook mirrors Pi's streamed tool-call lifecycle.
     | ((
@@ -467,6 +469,8 @@ type CreateTransportStreamOptions = {
   readonly kernel?: (() => string | undefined) | undefined;
   /** E9: the longest silence between transport events before the call fails `MODEL_STREAM_STALLED`. */
   readonly stallBound?: StreamStallBound | undefined;
+  /** WP-10 step B: resolves once every row written so far is durable; the request is sent only after it. */
+  readonly durable?: (() => Promise<void>) | undefined;
 };
 
 /** The timers a stall bound runs on: an actor's clock, so the incarnation's (or a `StepClock`) fits. @public */
@@ -746,6 +750,13 @@ export const createTransportStreamFunction =
       let terminalReason: StopReason | undefined;
       let transportMetadata: ProviderMessageMetadata | undefined;
       let invocationMetadata: ProviderMessageMetadata | undefined;
+      /*
+       * WP-10 step A item 3: the attempt's `model.invocation-bound` row, queued in order when the gateway answers and
+       * awaited before the attempt's message settles, not before the body's first read. The ledger needs only prepared
+       * before bound (`chat-ledger.ts`, `reducer.ts`); a crash before it lands leaves a prepared attempt, which the next
+       * generation step resolves by its deterministic key, as it resolves any attempt whose reply was lost.
+       */
+      let bound: Promise<Error | undefined> | undefined;
       let usageSettled = false;
       const reasoningTimings = new Map<number, { startedAtMs: number; endedAt?: number }>();
       output.push({ type: 'start', partial });
@@ -785,13 +796,13 @@ export const createTransportStreamFunction =
         partial = { ...partial, content };
       };
 
-      const closeLegacyActive = async (): Promise<void> => {
+      const closeLegacyActive = (): void => {
         if (!legacyActive) {
           return;
         }
         const block = partial.content[legacyActive.index];
         if (legacyActive.kind === 'text' && block?.type === 'text') {
-          await options.onLiveDelta?.({
+          options.onLiveDelta?.({
             type: 'text-end',
             messageId,
             contentIndex: legacyActive.index,
@@ -805,7 +816,7 @@ export const createTransportStreamFunction =
           });
         } else if (legacyActive.kind === 'thinking' && block?.type === 'thinking') {
           const timestamp = endReasoning(legacyActive.index);
-          await options.onLiveDelta?.({
+          options.onLiveDelta?.({
             type: 'thinking-end',
             messageId,
             contentIndex: legacyActive.index,
@@ -845,6 +856,10 @@ export const createTransportStreamFunction =
         const kernel = options.kernel?.();
         signal.throwIfAborted();
         const documents = options.documents?.();
+        /* WP-10 step B, the dispatch barrier: the prepared row, and every row before it, is durable before the request
+         * leaves (ChatRunSlot.tla `dispatch`; without it a crash can lose a sent attempt's record). */
+        await options.durable?.();
+        signal.throwIfAborted();
         /* The transport's own signal: pi's abort reaches it, and so does the stall bound's. */
         const request = new AbortController();
         const forward = (): void => {
@@ -863,7 +878,8 @@ export const createTransportStreamFunction =
                   invocationMetadata = {
                     tauInternal: { kind: 'billing-invocation', attemptId, operationId: binding.operationId },
                   };
-                  await options.bindInvocation?.(attemptId, invocationMetadata);
+                  /* Its failure is read below, after the stream, so it never goes unhandled meanwhile. */
+                  bound = failureOf(options.bindInvocation?.(attemptId, invocationMetadata));
                 },
               }
             : {}),
@@ -900,7 +916,7 @@ export const createTransportStreamFunction =
           }
           if (event.type === 'text-start') {
             updateBlock(event.contentIndex, { type: 'text', text: '' });
-            await options.onLiveDelta?.({
+            options.onLiveDelta?.({
               type: 'text-start',
               messageId,
               contentIndex: event.contentIndex,
@@ -914,14 +930,14 @@ export const createTransportStreamFunction =
               if (legacyActive?.kind === 'text') {
                 index = legacyActive.index;
               } else {
-                await closeLegacyActive();
+                closeLegacyActive();
                 index = partial.content.length;
                 legacyActive = { kind: 'text', index };
               }
             }
             if (partial.content[index]?.type !== 'text') {
               updateBlock(index, { type: 'text', text: '' });
-              await options.onLiveDelta?.({ type: 'text-start', messageId, contentIndex: index });
+              options.onLiveDelta?.({ type: 'text-start', messageId, contentIndex: index });
               output.push({ type: 'text_start', contentIndex: index, partial });
             }
             const block = partial.content[index];
@@ -930,7 +946,7 @@ export const createTransportStreamFunction =
                 ...block,
                 text: block.text + event.text,
               });
-              await options.onLiveDelta?.({
+              options.onLiveDelta?.({
                 type: 'text-delta',
                 messageId,
                 contentIndex: index,
@@ -951,7 +967,7 @@ export const createTransportStreamFunction =
               throw new Error(`Model transport ended missing text block ${event.contentIndex}.`);
             }
             updateBlock(event.contentIndex, { ...block, text: event.content });
-            await options.onLiveDelta?.({
+            options.onLiveDelta?.({
               type: 'text-end',
               messageId,
               contentIndex: event.contentIndex,
@@ -968,7 +984,7 @@ export const createTransportStreamFunction =
           if (event.type === 'thinking-start') {
             updateBlock(event.contentIndex, { type: 'thinking', thinking: '' });
             const timestamp = startReasoning(event.contentIndex);
-            await options.onLiveDelta?.({
+            options.onLiveDelta?.({
               type: 'thinking-start',
               messageId,
               contentIndex: event.contentIndex,
@@ -983,7 +999,7 @@ export const createTransportStreamFunction =
               if (legacyActive?.kind === 'thinking') {
                 index = legacyActive.index;
               } else {
-                await closeLegacyActive();
+                closeLegacyActive();
                 index = partial.content.length;
                 legacyActive = { kind: 'thinking', index };
               }
@@ -994,7 +1010,7 @@ export const createTransportStreamFunction =
                 thinking: '',
               });
               const timestamp = startReasoning(index);
-              await options.onLiveDelta?.({ type: 'thinking-start', messageId, contentIndex: index, timestamp });
+              options.onLiveDelta?.({ type: 'thinking-start', messageId, contentIndex: index, timestamp });
               output.push({
                 type: 'thinking_start',
                 contentIndex: index,
@@ -1007,7 +1023,7 @@ export const createTransportStreamFunction =
                 ...block,
                 thinking: block.thinking + event.text,
               });
-              await options.onLiveDelta?.({
+              options.onLiveDelta?.({
                 type: 'thinking-delta',
                 messageId,
                 contentIndex: index,
@@ -1029,7 +1045,7 @@ export const createTransportStreamFunction =
             }
             updateBlock(event.contentIndex, { ...block, thinking: event.content });
             const timestamp = endReasoning(event.contentIndex);
-            await options.onLiveDelta?.({
+            options.onLiveDelta?.({
               type: 'thinking-end',
               messageId,
               contentIndex: event.contentIndex,
@@ -1069,7 +1085,7 @@ export const createTransportStreamFunction =
                 arguments: {},
               };
               updateBlock(contentIndex, block);
-              await options.onLiveDelta?.({
+              options.onLiveDelta?.({
                 type: 'tool-input-start',
                 messageId,
                 contentIndex,
@@ -1079,7 +1095,7 @@ export const createTransportStreamFunction =
               output.push({ type: 'toolcall_start', contentIndex, partial });
             }
             if (event.type === 'tool-input-delta') {
-              await options.onLiveDelta?.({
+              options.onLiveDelta?.({
                 type: 'tool-input-delta',
                 messageId,
                 contentIndex,
@@ -1097,7 +1113,7 @@ export const createTransportStreamFunction =
             continue;
           }
           if (event.type === 'tool-input') {
-            await closeLegacyActive();
+            closeLegacyActive();
             const existingIndex = partial.content.findIndex(
               (block) => block.type === 'toolCall' && block.id === event.toolCallId,
             );
@@ -1112,7 +1128,7 @@ export const createTransportStreamFunction =
             };
             if (existing?.type !== 'toolCall') {
               updateBlock(contentIndex, { ...toolCall, arguments: {} });
-              await options.onLiveDelta?.({
+              options.onLiveDelta?.({
                 type: 'tool-input-start',
                 messageId,
                 contentIndex,
@@ -1121,7 +1137,7 @@ export const createTransportStreamFunction =
               });
               output.push({ type: 'toolcall_start', contentIndex, partial });
               const delta = JSON.stringify(event.input);
-              await options.onLiveDelta?.({
+              options.onLiveDelta?.({
                 type: 'tool-input-delta',
                 messageId,
                 contentIndex,
@@ -1132,7 +1148,7 @@ export const createTransportStreamFunction =
               output.push({ type: 'toolcall_delta', contentIndex, delta, partial });
             }
             updateBlock(contentIndex, toolCall);
-            await options.onLiveDelta?.({
+            options.onLiveDelta?.({
               type: 'tool-input-end',
               messageId,
               contentIndex,
@@ -1154,8 +1170,12 @@ export const createTransportStreamFunction =
             usageSettled = true;
             continue;
           }
-          await closeLegacyActive();
+          closeLegacyActive();
           terminalReason = event.stopReason;
+        }
+        const unbound = await bound;
+        if (unbound !== undefined) {
+          throw unbound;
         }
         if (terminalReason === undefined) {
           throw new Error('Model transport ended without a completed event.');
@@ -1198,7 +1218,9 @@ export const createTransportStreamFunction =
         if (invocationMetadata) {
           transportMetadata = { ...transportMetadata, ...invocationMetadata };
         }
-        await closeLegacyActive();
+        /* The bound row lands before the failed attempt's message does; the stream's own failure is the one told. */
+        await bound;
+        closeLegacyActive();
         const reason = signal.aborted ? 'aborted' : 'error';
         const diagnostic = createTransportFailureDiagnostic(error, Date.now());
         const failure: AssistantMessage = {
@@ -1226,6 +1248,21 @@ export const createTransportStreamFunction =
     return output;
   };
 
+/**
+ * What a pending write failed with, if it failed, as a promise that never rejects.
+ *
+ * @param pending - The write.
+ * @returns Its failure, or `undefined` once it landed.
+ */
+const failureOf = async (pending: Promise<void> | undefined): Promise<Error | undefined> => {
+  try {
+    await pending;
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error));
+  }
+};
+
 const asMiddleware =
   (wrap: (base: StreamFn) => StreamFn): ModelCallMiddleware =>
   async (request, next) =>
@@ -1248,6 +1285,7 @@ const compactionModelsWithTransport = (options: {
   readonly runAttemptId?: CreateTransportStreamOptions['runAttemptId'];
   readonly bindInvocation?: CreateTransportStreamOptions['bindInvocation'];
   readonly kernel?: CreateTransportStreamOptions['kernel'];
+  readonly durable?: CreateTransportStreamOptions['durable'];
   /** The session's side table, so a summarised document keeps its name (P32). */
   readonly documents: () => ReadonlyMap<string, MaterializedDocument>;
 }): Models => {
@@ -1267,6 +1305,9 @@ const compactionModelsWithTransport = (options: {
         signal.throwIfAborted();
         const documents = options.documents();
         const kernel = options.kernel?.();
+        /* The dispatch barrier, as for a generation call. */
+        await options.durable?.();
+        signal.throwIfAborted();
         const stream = options.transport.stream({
           attemptId,
           ...(options.chatId === undefined ? {} : { chatId: options.chatId }),
@@ -1408,6 +1449,18 @@ export type CreateAgentSessionOptions = {
    * is correct only while it is the log's one writer.
    */
   readonly appendEvent?: ((event: SessionLogEvent) => Promise<void>) | undefined;
+  /** The owner's writer for rows that go together, with `appendEvent` (WP-10): one write and one flush. */
+  readonly appendEvents?: ((events: readonly SessionLogEvent[]) => Promise<void>) | undefined;
+  /**
+   * WP-10 step B: resolves once every row the owner's writer took is durable, where that writer answers before (its rows'
+   * order fixed). A model request, a tool's start and the attempt's outcome each wait for it; a rejection fails them.
+   */
+  readonly durable?: (() => Promise<void>) | undefined;
+  /**
+   * WP-11: the owner's incrementally folded ledger of this chat, with every row its writer took. Given, a step reads it
+   * instead of folding the log from empty; the fold is a left fold, so both are the same ledger (`replayLog_append`).
+   */
+  readonly ledger?: (() => Promise<ChatLedger>) | undefined;
   readonly clientContext?: ClientContext | undefined;
   readonly recentSkills?: RecentSkillsPort | undefined;
   readonly substituteToolResult?: ToolResultSubstituter | undefined;
@@ -1587,6 +1640,7 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     createId,
     now: () => now().toISOString(),
     ...(options.appendEvent ? { append: options.appendEvent } : {}),
+    ...(options.appendEvents ? { appendAll: options.appendEvents } : {}),
     ...(writeChatAttachment === undefined
       ? {}
       : {
@@ -1696,8 +1750,13 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
   );
   const safeguards = createAgentSafeguards({
     thresholds: options.safeguardThresholds,
+    isPersonsMessage: (message) => isPersonsContextMessage(message, record.messages),
     recordOutcome: options.onSafeguardOutcome,
-    firedSignatures: initialEvents.flatMap((event) => (event.type === 'safeguard.recorded' ? [event.safeguardId] : [])),
+    nudgeSignatureOf: (message) => {
+      const internal = record.messages.metadata(message)?.tauInternal;
+      const anchorId = internal?.['anchorId'];
+      return internal?.['kind'] === 'safeguard' && typeof anchorId === 'string' ? anchorId : undefined;
+    },
     record: async (decision, reminder) => {
       if (decision.kind === 'terminate') {
         await record.append({
@@ -1711,7 +1770,9 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
       if (reminder?.role !== 'user') {
         throw new TypeError('A safeguard nudge must commit the exact user reminder it delivers.');
       }
-      const id = `tau:safeguard:${decision.signature}`;
+      /* A signature is reminded once per window, not once per chat: a later turn that repeats the loop is reminded
+       * again, so the reminder's id is its own, and the signature stays its anchor. */
+      const id = `tau:safeguard:${decision.signature}:${createId()}`;
       const metadata = {
         tauInternal: {
           kind: 'safeguard',
@@ -1783,6 +1844,56 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     runId: options.runId,
     substitute: options.substituteToolResult,
   });
+  /* One response's calls give the results of running them one at a time in the order written; two overlap only when
+   * both are `shared` (`tool-call-gate.ts`). One gate for the run: a response's calls have all settled before the
+   * next response's are admitted. */
+  const toolCalls = createToolCallGate();
+  /**
+   * Admit one call to the run's gate and run it when every earlier call it may not overlap has settled.
+   *
+   * The call's place is taken synchronously, before the first `await`: both callers reach this in the order the
+   * model wrote the calls (the stream loop awaits each prestart in turn, and pi invokes the wrappers below in one
+   * synchronous pass), and that is the whole of what orders them. So nothing may be awaited before `admit`. The
+   * durability wait belongs inside the admitted operation for the same reason: awaited first, a later call's wait
+   * could finish before an earlier call's and overtake it.
+   *
+   * A stop that arrives while the call still waits withdraws it: the tool never runs, and the call is answered as
+   * not applied, once, like any other result.
+   */
+  // eslint-disable-next-line max-params -- mirrors the four values of pi's tool invocation it wraps.
+  const admitToolCall = async (
+    tool: (typeof baseTools)[number],
+    toolCallId: string,
+    input: Parameters<(typeof baseTools)[number]['execute']>[1],
+    signal: AbortSignal | undefined,
+    onUpdate: Parameters<(typeof baseTools)[number]['execute']>[3],
+  ): Promise<AgentToolResult<HostToolExecutionDetails>> => {
+    const call = { started: false };
+    try {
+      return await toolCalls.admit(
+        tool.gateMode,
+        async () => {
+          call.started = true;
+          /* WP-10 step B: the call's rows are durable before the tool acts. */
+          await options.durable?.();
+          return tool.execute(toolCallId, input, signal, onUpdate);
+        },
+        signal,
+      );
+    } catch (error) {
+      if (call.started || signal?.aborted !== true) {
+        throw error;
+      }
+      const result = {
+        content: {
+          errorCode: 'USER_INTERRUPTED',
+          message: 'Stopped before this call started. It was not applied.',
+        },
+        isError: true,
+      };
+      return { content: toPiToolContent(result.content), details: { ...result, substituted: false } };
+    }
+  };
   const tools: typeof baseTools = baseTools.map((tool) => ({
     ...tool,
     // eslint-disable-next-line max-params -- Pi's AgentTool contract supplies these four invocation values.
@@ -1796,7 +1907,8 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
         }
         return settled.value;
       }
-      return tool.execute(toolCallId, input, signal, onUpdate);
+      /* Nothing is awaited before this: see `admitToolCall`. */
+      return admitToolCall(tool, toolCallId, input, signal, onUpdate);
     },
   }));
 
@@ -1851,6 +1963,11 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
       prestartedToolResults.delete(toolCallId);
     }
   };
+  /** The chat's ledger after this session's own rows: the owner's (WP-11), else folded from the log. */
+  const ledgerNow = async (): Promise<ChatLedger> => {
+    const events = await record.events();
+    return options.ledger === undefined ? foldChatLedger(emptyChatLedger, events) : options.ledger();
+  };
   const bindInvocation = async (attemptId: string, metadata: ProviderMessageMetadata): Promise<void> => {
     const binding = metadata.tauInternal;
     if (binding?.['kind'] !== 'billing-invocation' || binding['attemptId'] !== attemptId) {
@@ -1860,15 +1977,13 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     if (typeof operationId !== 'string') {
       throw new TypeError('Tau gateway returned malformed invocation metadata.');
     }
-    const currentEvents = await record.events();
-    const prior = currentEvents.find(
-      (event) =>
-        event.runId === options.runId && event.type === 'model.invocation-bound' && event.attemptId === attemptId,
-    );
-    if (prior?.type === 'model.invocation-bound' && prior.operationId !== operationId) {
+    /* The ledger keeps the first binding of a prepared attempt, as the first bound row of this run's attempt id. */
+    const ledger = await ledgerNow();
+    const bound = ledger.invocations[attemptId]?.operationId;
+    if (bound !== undefined && bound !== operationId) {
       throw new Error(`Model invocation ${attemptId} has a conflicting operation binding.`);
     }
-    if (!prior) {
+    if (bound === undefined) {
       /* Bind is the only producer, and it always says `pending`; older readers still read the field (GI-R6). */
       await record.append({ type: 'model.invocation-bound', attemptId, operationId, status: 'pending' });
     }
@@ -1892,7 +2007,7 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     /* One compaction's summarizer calls are closed together by its `history.compacted` row: only a generation call
      * waits on the attempts before it (the gate's PrepareOnlyWhenResolved). */
     if (purpose === 'generation') {
-      const ledger = foldChatLedger(emptyChatLedger, await record.events());
+      const ledger = await ledgerNow();
       const unresolved = unresolvedInvocations(ledger);
       /* Every attempt is checked before any is recorded: another account's attempt leaves the log untouched (RV5-F2). */
       const foreign = unresolved.find((attemptId) => isForeignInvocation(ledger.invocations[attemptId]!, principal));
@@ -1969,6 +2084,7 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     documents: () => documents,
     runAttemptId,
     ...(options.modelTransport.funding.type === 'funded' ? { prepareInvocation, bindInvocation } : {}),
+    durable: options.durable,
     committedContext: () => committedContext,
     committedTurns: async () => committedTurnContexts(await record.rows()),
     turnLabels,
@@ -1980,8 +2096,18 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
         return;
       }
       const tool = baseTools.find((candidate) => candidate.name === toolCall.name);
-      /* A sequential tool waits for its batch's turn (EQ6): nothing starts it early. */
-      if (!tool || tool.executionMode === 'sequential') {
+      /* A `sequential` tool puts something in front of the person or acts outside the project, so it does not start
+       * while the response is still arriving, and neither does a tool that declares nothing: it is started when pi
+       * runs the batch, after the message has ended. */
+      if (!tool || tool.gateMode === 'sequential') {
+        return;
+      }
+      /* Early admission never skips a call. A call written after one that was not started early is not started
+       * early either: it would take its place at the gate ahead of the call it follows. */
+      const followsHeldCall = partial.content
+        .slice(0, contentIndex)
+        .some((block) => block.type === 'toolCall' && !prestartedToolResults.has(block.id));
+      if (followsHeldCall) {
         return;
       }
       let input: Parameters<typeof tool.execute>[1];
@@ -2009,12 +2135,6 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
           tauInternal: { kind: 'stream-checkpoint', ...provider.metadata?.tauInternal, streamState: 'checkpoint' },
         },
       };
-      await record.append(
-        committedMessageIds.has(messageId)
-          ? { type: 'message.envelope-replaced', messageId, replacement: assistant }
-          : { type: 'message.appended', message: assistant },
-      );
-      committedMessageIds.add(messageId);
       const inputId = toolInputIds.get(toolCall.id) ?? createId();
       toolInputIds.set(toolCall.id, inputId);
       const inputMessage = toolInputToProvider({
@@ -2023,16 +2143,25 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
         toolName: toolCall.name,
         input: normalizeToolInput(toolCall.name, input),
       });
-      await record.append(
+      /* The checkpoint and the tool's input are one batch: one write and one flush before the tool starts (HP-14). */
+      await record.appendAll([
+        committedMessageIds.has(messageId)
+          ? { type: 'message.envelope-replaced', messageId, replacement: assistant }
+          : { type: 'message.appended', message: assistant },
         committedMessageIds.has(inputId)
           ? { type: 'message.envelope-replaced', messageId: inputId, replacement: inputMessage }
           : { type: 'message.appended', message: inputMessage },
-      );
+      ]);
+      committedMessageIds.add(messageId);
       committedMessageIds.add(inputId);
+      /* The call is admitted here, synchronously with the task below being created: after its input validated and
+       * its rows were appended, so neither early return above leaves the gate held, and before anything else is
+       * awaited, so a later call cannot take its place first. */
       // async-iife: bootstrap -- eager dispatch must settle without an unhandled rejection before Pi awaits it.
       const result = (async (): Promise<PrestartedToolResult> => {
         try {
-          const value = await tool.execute(
+          const value = await admitToolCall(
+            tool,
             toolCall.id,
             input,
             signal,
@@ -2061,13 +2190,16 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
       })();
       prestartedToolResults.set(toolCall.id, { toolName: toolCall.name, result });
     },
+    /* Handed over synchronously, never awaited per delta: the launcher conflates it (WP-08). */
     onLiveDelta: options.onLiveEvent
-      ? async (event) =>
-          options.onLiveEvent?.({
+      ? (event) => {
+          // async-iife: bootstrap -- a live subscriber is a preview and never paces the model stream.
+          void options.onLiveEvent?.({
             ...event,
             chatId: options.chatId,
             runId: options.runId,
-          })
+          });
+        }
       : undefined,
   });
   const agent = new Agent({
@@ -2121,12 +2253,26 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
           runAttemptId,
           ...(options.modelTransport.funding.type === 'funded' ? { prepareInvocation, bindInvocation } : {}),
           kernel: runKernel,
+          durable: options.durable,
         }),
     settleDiscardedToolCalls: settlePrestartedTools,
     onCompaction: options.onCompaction,
     now: () => now().getTime(),
   });
-  const continueWithoutPreparation = agent.continue.bind(agent);
+  let abortRequested = false;
+  /* Read through a call: an abort lands while the turn awaits, which narrowing cannot see. */
+  const wasAbortRequested = (): boolean => abortRequested;
+  const startLoop = agent.continue.bind(agent);
+  /* Pi runs its loop under an abort controller it makes when the loop starts, so a Stop that landed before then has
+   * nothing of pi's to abort: the loop would start regardless, send its request and run every tool the model called
+   * (launch audit C-3). Every start of the loop passes this one check, in the tick pi registers its run; a Stop after
+   * it reaches pi's controller. */
+  const continueWithoutPreparation = async (): Promise<void> => {
+    if (wasAbortRequested()) {
+      return;
+    }
+    await startLoop();
+  };
   /* A nudge the safeguards append joins the run's live context, not only the one request that first carried it:
    * the next request then reproduces this one byte for byte (I1) without waiting for the between-turn projection
    * to read the nudge back from the log, and pi's own state agrees with that log. */
@@ -2155,9 +2301,6 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
 
   let state: RunLifecycleState = 'admitted';
   let turnId = initialHistory.findLast((message) => message.role === 'user')?.id ?? options.runId;
-  let abortRequested = false;
-  /* Read through a call: an abort lands while the turn awaits, which narrowing cannot see. */
-  const wasAbortRequested = (): boolean => abortRequested;
   let ran = false;
   let lastFinal: AgentMessage | undefined;
   const runAbortController = new AbortController();
@@ -2187,6 +2330,14 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
     ) {
       /* Pi's abort result is provisional while the already-dispatched tool still owns the real result. */
       return;
+    }
+    if (event.type === 'turn_end') {
+      /* The batch is over, and whatever pi appends next belongs to a later step. A tool the stream dispatched that
+       * pi then never ran (the run was stopped between the reply that made the call and its batch, where pi answers
+       * the first call with a provisional result and skips the rest) records its own result now, directly after its
+       * call. Left to the end of the loop it landed after the assistant row the stopped run writes next, and every
+       * later request carried two results for the one call. */
+      await settlePrestartedTools();
     }
     await appendAgentEvent({ event, record, toolInputIds, toolOutputs, committedMessageIds, createId });
     if (event.type === 'agent_end') {
@@ -2284,6 +2435,14 @@ export const createAgentSession = async (options: CreateAgentSessionOptions): Pr
       }
     } catch (error) {
       outcome = abortRequested ? aborted() : { outcome: 'failed', failure: codedFailure(error) };
+    }
+    /* WP-10 step B: the attempt's rows are durable before its outcome is told; if they cannot be, it did not complete. */
+    try {
+      await options.durable?.();
+    } catch (error) {
+      if (outcome.outcome === 'completed') {
+        outcome = { outcome: 'failed', failure: codedFailure(error) };
+      }
     }
     state = outcome.outcome === 'completed' ? 'completed' : outcome.outcome === 'failed' ? 'failed' : 'cancelled';
     return outcome;

@@ -14,7 +14,8 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 import { messageRole, toolName } from '@taucad/chat/constants';
 import { providerPermissionResolutionSchema } from '@taucad/agent-host/wire';
 import type { MyMessagePart, ToolInvocation, UsageData } from '@taucad/chat';
@@ -48,6 +49,7 @@ import { ChatMessageRating } from '#routes/w.$workspace.$project/chat-message-ra
 import { ChatMessageToolUseSkill } from '#routes/w.$workspace.$project/chat-message-tool-use-skill.js';
 import { ChatMessageText } from '#routes/w.$workspace.$project/chat-message-text.js';
 import { ChatMessageMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
+import { Checkbox } from '@taucad/ui/components/checkbox';
 import { CopyButton } from '@taucad/ui/components/copy-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { formatAbsoluteTime, formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
@@ -85,12 +87,38 @@ import {
   sanitizeAgentPath,
   sanitizeAgentText,
 } from '#routes/w.$workspace.$project/chat-message-tool-external.js';
+import { annotationsOf, emptyAnnotations } from '@taucad/chat/annotations';
+import type { MessageAnnotations } from '@taucad/chat/annotations';
 import { ChatMessageFileAttachments } from '#routes/w.$workspace.$project/chat-message-file.js';
 import { useChatAttachmentDirectories } from '#components/chat/attachment-preview.js';
 import { FileLink } from '@taucad/files-ui/components/files/file-link';
 import { isSafeRelativePath } from '@taucad/utils/path';
 import { isRecord } from '@taucad/utils/schema';
 import { CadReferenceChip } from '@taucad/chat-ui/components/cad-reference-chip';
+
+/* Loaded when a sent message first shows comments: most messages carry none. */
+const MessageCommentList = lazyCode(async () => {
+  const module = await import('#components/comments/comment-list.js');
+  return { default: module.MessageCommentList };
+});
+
+/** A sent message's comments, on their own surface under its words or, with none, under its pictures. */
+function SentComments({
+  messageId,
+  annotations,
+}: {
+  readonly messageId: string;
+  readonly annotations: MessageAnnotations | undefined;
+}): React.JSX.Element | undefined {
+  if (!annotations || annotations.comments.length === 0) {
+    return undefined;
+  }
+  return (
+    <Suspense fallback={null}>
+      <MessageCommentList messageId={messageId} annotations={annotations} />
+    </Suspense>
+  );
+}
 
 function segmentKey(segment: ReturnType<typeof parseInlineReferences>[number], index: number): string {
   if (segment.type === 'atReference') {
@@ -160,10 +188,9 @@ function ChatMessageAcpPlan({
               key={`${entry.content}-${String(index)}`}
               className='flex items-start gap-2 text-xs text-muted-foreground'
             >
-              <input
-                type='checkbox'
+              <Checkbox
                 checked={entry.status === 'completed'}
-                readOnly
+                aria-readonly
                 tabIndex={-1}
                 aria-label={`${sanitizeAgentText(entry.content, 500)} (${entry.status.replace('_', ' ')})`}
                 className='mt-0.5 size-3.5 shrink-0 rounded-sm'
@@ -959,7 +986,16 @@ export const ChatMessage = memo(function ({
   const [isEditing, setIsEditing] = useState(false);
 
   const isUser = message?.role === messageRole.user;
+  /* A request still on its way to the host is not a turn yet: there is nothing to edit until the host has it. */
+  const isDeparting = useChatSelector((state) => state.departingMessageId === messageId);
+  const isEditable = isUser && !isDeparting;
   const isCollapsedUserMessage = isUser && !isEditing;
+  const sentAnnotations = useMemo(
+    () => (isUser ? annotationsOf(displayMessage?.metadata) : undefined),
+    [displayMessage?.metadata, isUser],
+  );
+  // Pictures and comments follow a request's words, so its words are never clipped to a preview that would hide them.
+  const showsWholeRequest = fileParts.length > 0 || (sentAnnotations?.comments.length ?? 0) > 0;
 
   const collapsedUserRows = useMemo(() => {
     if (!isCollapsedUserMessage || !displayMessage) {
@@ -967,8 +1003,8 @@ export const ChatMessage = memo(function ({
     }
 
     const rows: string[] = [];
-    const rowLimit = fileParts.length > 0 ? Number.POSITIVE_INFINITY : userMessageCollapseRowThreshold;
-    let remaining = fileParts.length > 0 ? Number.POSITIVE_INFINITY : userMessagePreviewCharacterLimit;
+    const rowLimit = showsWholeRequest ? Number.POSITIVE_INFINITY : userMessageCollapseRowThreshold;
+    let remaining = showsWholeRequest ? Number.POSITIVE_INFINITY : userMessagePreviewCharacterLimit;
     for (const part of displayMessage.parts) {
       if (part.type !== 'text' || remaining === 0 || rows.length > rowLimit) {
         continue;
@@ -985,8 +1021,13 @@ export const ChatMessage = memo(function ({
       }
     }
 
+    // Pictures or comments alone (a comment-only request) have no words, so no empty row under them.
+    if (showsWholeRequest && rows.every((row) => row === '')) {
+      return [];
+    }
+
     return rows.length > 0 ? rows.slice(0, rowLimit + 1) : [''];
-  }, [displayMessage, fileParts.length, isCollapsedUserMessage]);
+  }, [displayMessage, isCollapsedUserMessage, showsWholeRequest]);
 
   const collapsedUserCharacterCount = useMemo(() => {
     if (!isCollapsedUserMessage || !displayMessage) {
@@ -1007,7 +1048,7 @@ export const ChatMessage = memo(function ({
     isCollapsedUserMessage &&
     (collapsedUserRows.length > userMessageCollapseRowThreshold ||
       collapsedUserCharacterCount > userMessageCollapseCharacterThreshold);
-  const shouldRenderCollapsedUserRows = shouldCollapseUserMessage && fileParts.length === 0;
+  const shouldRenderCollapsedUserRows = shouldCollapseUserMessage && !showsWholeRequest;
 
   const inlineParts = displayMessage?.parts ?? [];
 
@@ -1029,7 +1070,7 @@ export const ChatMessage = memo(function ({
   }
 
   const toggleEdit = (): void => {
-    if (!isUser) {
+    if (!isEditable) {
       return;
     }
 
@@ -1107,6 +1148,8 @@ export const ChatMessage = memo(function ({
                   text: event.content,
                   attachments: event.attachments,
                   ...(event.references === undefined ? {} : { references: event.references }),
+                  // Always named, so comments the edit removed leave the message.
+                  annotations: event.annotations ?? emptyAnnotations,
                 });
                 exitEditMode();
                 setIsEditing(false);
@@ -1129,22 +1172,25 @@ export const ChatMessage = memo(function ({
                 shouldRenderCollapsedUserRows && 'max-h-60.5 overflow-hidden',
                 fileParts.length > 0 && 'pt-3',
               )}
-              role={isUser ? 'button' : undefined}
-              tabIndex={isUser ? 0 : undefined}
-              onClick={isUser ? handleEditClick : undefined}
-              onKeyDown={isUser ? handleEditKeyDown : undefined}
+              role={isEditable ? 'button' : undefined}
+              tabIndex={isEditable ? 0 : undefined}
+              onClick={isEditable ? handleEditClick : undefined}
+              onKeyDown={isEditable ? handleEditKeyDown : undefined}
             >
               {fileParts.length > 0 ? (
                 <ChatMessageFileAttachments parts={fileParts} directory={attachmentDirectories?.transcript} />
               ) : null}
+              {/* A request reads pictures, words, then the comments on them, as the composer drafted it. */}
               {isUser ? (
-                <div className={chatInputTextClassName}>
-                  {collapsedUserRowsWithStableKeys.map(({ keyPrefix, row }) => (
-                    <p key={`${keyPrefix}:${row.slice(0, 120)}`} className='min-h-5'>
-                      <TextWithAtReferences text={row} />
-                    </p>
-                  ))}
-                </div>
+                collapsedUserRowsWithStableKeys.length > 0 ? (
+                  <div className={chatInputTextClassName}>
+                    {collapsedUserRowsWithStableKeys.map(({ keyPrefix, row }) => (
+                      <p key={`${keyPrefix}:${row.slice(0, 120)}`} className='min-h-5'>
+                        <TextWithAtReferences text={row} />
+                      </p>
+                    ))}
+                  </div>
+                ) : null
               ) : (
                 <AssistantParts
                   parts={inlineParts}
@@ -1154,6 +1200,7 @@ export const ChatMessage = memo(function ({
                   endedAt={displayMessage.metadata?.endedAt ?? undefined}
                 />
               )}
+              {isUser ? <SentComments messageId={messageId} annotations={sentAnnotations} /> : null}
             </ChatMessageSurface>
           </When>
           {footer}

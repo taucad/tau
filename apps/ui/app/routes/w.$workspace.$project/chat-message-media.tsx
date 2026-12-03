@@ -10,12 +10,14 @@
 
 import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { cn } from '@taucad/ui/utils/cn';
 import {
   AttachmentFileChip,
   AttachmentImage,
   useChatAttachmentDirectories,
 } from '#components/chat/attachment-preview.js';
+import { useMarkUpCopy } from '#components/comments/copy-to-markup.js';
 import { ImageCarouselDialog } from '#components/ui/image-carousel-dialog.js';
 import { useProject } from '#hooks/use-project.js';
 import { useAttachmentSource } from '@taucad/chat-ui/hooks/use-attachment-source';
@@ -82,6 +84,19 @@ function ChatMediaImage({
 }): ReactNode {
   const project = useProject({ enableNoContext: true });
   const [isPreviewOpen, setPreviewOpen] = useState(false);
+  const closePreview = useCallback((): void => {
+    setPreviewOpen(false);
+  }, []);
+  const { markUp, markup, endMarkUp } = useMarkUpCopy(closePreview);
+  const changePreviewOpen = useCallback(
+    (isOpen: boolean): void => {
+      setPreviewOpen(isOpen);
+      if (!isOpen) {
+        endMarkUp();
+      }
+    },
+    [endMarkUp],
+  );
   const [isUnavailable, setUnavailable] = useState(false);
   const path = chatAttachmentProjectPath(directory, media.url);
   const markUnavailable = useCallback(() => {
@@ -94,11 +109,10 @@ function ChatMediaImage({
 
   return (
     <>
-      <button
-        type='button'
+      <ButtonBase
         aria-label={`Open ${alt}`}
         className={cn(
-          'block w-fit max-w-full cursor-zoom-in overflow-hidden rounded-xl border bg-background outline-none hover:border-primary focus-visible:focus-outline',
+          'block w-fit max-w-full cursor-zoom-in overflow-hidden rounded-xl border bg-background hover:border-primary',
           className,
         )}
         onClick={(event) => {
@@ -124,7 +138,7 @@ function ChatMediaImage({
           className='block max-h-96 w-auto max-w-full object-contain'
           onUnavailable={markUnavailable}
         />
-      </button>
+      </ButtonBase>
       {path === undefined || !project ? (
         <ImageCarouselDialog
           directory={directory}
@@ -140,7 +154,15 @@ function ChatMediaImage({
               downloadName: media.filename,
             },
           ]}
-          onOpenChange={setPreviewOpen}
+          onOpenChange={changePreviewOpen}
+          {...(markup ? { markup } : {})}
+          {...(markUp
+            ? {
+                onMarkUp(image: { readonly src: string; readonly mediaType: string }) {
+                  void markUp(image);
+                },
+              }
+            : {})}
         />
       ) : null}
     </>

@@ -180,7 +180,7 @@ try {
   await serial(
     [
       // A Mac has no archive fallback: without a qualified catalog its direct link keeps pointing at the list.
-      { platform: 'MacIntel', label: 'Mac', direct: 'Choose your download', href: '#downloads' },
+      { platform: 'MacIntel', label: 'Mac', direct: 'Choose your platform', href: '#downloads' },
       {
         platform: 'Win32',
         label: 'Windows',
@@ -233,8 +233,8 @@ try {
       const primaryDownload = downloadPage.locator('[data-host-download="direct"]');
       await primaryDownload.filter({ hasText: direct }).waitFor();
       assert.equal(await primaryDownload.getAttribute('href'), href);
-      // Mac entries are unlisted until a qualified catalog publishes their DMG.
-      assert.equal(await downloadPage.locator('[data-mac-route]:visible').count(), 0);
+      // A Mac has no file link until a qualified catalog publishes its DMG.
+      assert.equal(await downloadPage.locator('a[data-download-platform="mac"]').count(), 0);
       await assertDownloadIcons();
       await primaryDownload.hover();
       await primaryDownload.focus();
@@ -270,15 +270,16 @@ try {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Inspect both SSR archive links in this one browser document.
     assert.equal(await nojsPage.locator(`#downloads a[href="https://downloads.tau.new/latest/${file}"]`).count(), 1);
   }
-  // A Mac has no qualified archive fallback: without the catalog the only Mac file is the Intel beta ZIP.
+  // A Mac has no qualified archive fallback: without the catalog the only Mac file is the Intel beta DMG line.
   assert.equal(await nojsPage.locator('a[href*="Tau-macos"]').count(), 1);
   assert.equal(
     await nojsPage
-      .locator('[data-beta-route="macIntel"] a[href="https://downloads.tau.new/latest/Tau-macos-x64.zip"]')
+      .locator('[data-beta-route="macIntel"] a[href="https://downloads.tau.new/latest/Tau-macos-x64.dmg"]')
+      .filter({ hasText: 'Download the Intel beta DMG' })
       .count(),
     1,
   );
-  assert.equal(await nojsPage.locator('[data-mac-route]:visible').count(), 0);
+  assert.equal(await nojsPage.locator('a[data-download-platform="mac"]').count(), 0);
   await nojsPage.goto(origin + '/privacy/');
   assert.equal(await nojsPage.getByRole('button', { name: 'Reset analytics preference' }).isDisabled(), true);
   await nojs.close();

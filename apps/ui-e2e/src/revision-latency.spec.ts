@@ -59,6 +59,7 @@ import {
   visibleRevisionsPanel,
 } from '#support/revision-session.js';
 import * as target from '#support/external-target.js';
+import { expectWithinBudget, openSpanWindow, readSpanBreakdown } from '#support/span-breakdown.js';
 
 /*
  * The baseline OQ5 asks the first run to record, measured 2026-09-16 on an Apple
@@ -80,28 +81,25 @@ import * as target from '#support/external-target.js';
  * `savedBudgetMilliseconds` and `historyBudgetMilliseconds` keep the real numbers
  * and every artifact carries them beside the reading.
  *
- * **What B1 actually costs, measured rather than supposed.** This file's first
- * version guessed the cause was the cut hashing the fixture's 5 MiB export. It
- * is not: an A/B over the fixture's own parameters puts the warm save at 442 ms
- * with `binaryMib=5` and 444 ms with `binaryMib=0` — the export is worth **2 ms**
- * — while a sweep over the file count reads 295 / 611 / 1,437 ms at 25 / 100 /
- * 400 bulk files. B1 is linear in the number of versioned *files*, at about 3 ms
- * each under load, and the tree hash it was blamed on costs 1.2 ms for the whole
- * tree (C48's `blobOid` and `cleanedTrees` memoization both work). The cost is
- * one whole-tree **capture** per save: `captureRevisionTree` walks the project
- * and reads every versioned file, and that walk is what a save pays for.
- * Raising the file count is therefore the way to reproduce a B1 regression, and
- * shrinking the export is not a fix.
+ * **What B1 costs now.** The table above was read when every save paid one
+ * whole-tree capture: B1 was linear in the number of versioned files, about 3 ms
+ * each under load, and the 5 MiB export was worth 2 ms of it. That is no longer
+ * the save path. The checkout hands its cut the paths written since the last
+ * cut (`changedPaths` in `checkout.machine.ts`), the cut captures only those
+ * (`captureOpened(..., { changed: { paths } })` in `revision-effects.ts`), and
+ * rule 20's cost table holds a one-file save to one blob plus that path's tree
+ * objects. The loaded baseline below, 61.5 ms at 1 000 files, was read on that
+ * path.
  *
- * The walk used to `stat` every child to learn its kind, and OPFS `stat` reads a
- * text file whole to count its lines — two reads per file. It now takes kinds
- * from the rooted view's `readdirEntries` (lane H): zero `stat` calls, the same
- * tree ids, and a warm save of 339 ms against 440 ms in 32 interleaved pairs
- * at load 17–31 (24 of 32 pairs favour it).
- *
- * Owner of the residual: `packages/revisions/src/algorithms/revision-capture.ts`. Meeting
- * 100 ms still needs a capture that does not re-read unchanged files, not a
- * faster digest — `crypto.subtle` (C53) was measured and declined on this evidence.
+ * **Nothing paces a save's mint** (D11 as amended, Tau Brain
+ * `research/revisions-save-model-mint-floor-review.md`): pushes are debounced
+ * by `sync.machine.ts`, mints are not. A floor between mints held the checkout
+ * dirty after each published mint, so a warm save made inside it read
+ * *Unsaved changes* until the floor passed, which is what B1 then measured.
+ * Each warm sample therefore records `sinceLastMint`, the page-clock gap from
+ * the frame after the previous save said *Saved* to this save's keydown: a
+ * reading taken well inside one second of the previous mint is the case a
+ * floor would break.
  */
 /*
  * The gates (revisions charter EQ12, D11, I13).
@@ -230,6 +228,16 @@ const median = (samples: readonly number[]): number => {
  * @returns Milliseconds from the trigger to the frame after the surface changed.
  */
 const readPageClock = async (): Promise<number> => {
+  const { duration } = await readPageClockMarks();
+  return duration;
+};
+
+/**
+ * Finish a page-clock reading, keeping its two marks on the page's clock.
+ *
+ * @returns The trigger's `timeStamp`, the painted frame's time, and the gap between them.
+ */
+const readPageClockMarks = async (): Promise<Readonly<{ startAt: number; paintedAt: number; duration: number }>> => {
   await target.waitFor(
     () =>
       (globalThis as unknown as { __tauPageClock?: { paintedAt?: number } }).__tauPageClock?.paintedAt !== undefined,
@@ -240,8 +248,28 @@ const readPageClock = async (): Promise<number> => {
     const { startAt = Number.NaN, paintedAt = Number.NaN } = (
       globalThis as unknown as { __tauPageClock: { startAt?: number; paintedAt?: number } }
     ).__tauPageClock;
-    return paintedAt - startAt;
+    return { startAt, paintedAt, duration: paintedAt - startAt };
   });
+};
+
+/**
+ * Close the docked History pane through its own Workbench tab.
+ *
+ * Desktop History has been a Workbench Dockview pane since ca3a79e1f6 ("Replace
+ * desktop panes with Workbench Dockview"), which dropped the floating panel and
+ * its *Close* button; only the phone sheet still has one. The header chip only
+ * opens the pane (`openPanel('revisions')`), so the dock's tab close is the one
+ * real close, and it unmounts the pane.
+ */
+const closeHistory = async (): Promise<void> => {
+  const tab = selectors.getByCss('.dv-tab[data-tab-panel-id="workbench:revisions"]');
+  await target.hover(tab);
+  await target.click(tab.getByCss('.dv-default-tab-action'), { force: true });
+  await target.expectCount(tab, 0, 15_000);
+  /* Closed means unmounted: a pane kept in the DOM would hand the next
+   * reading a row that is already there. */
+  await target.expectCount(selectors.getByCss('[data-slot="revisions-panel-body"]'), 0, 15_000);
+  await expect.poll(async () => target.getAttribute(revisionChip(), 'aria-pressed')).toBe('false');
 };
 
 /**
@@ -254,8 +282,7 @@ const readPageClock = async (): Promise<number> => {
 const forkBranchHere = async (name: string): Promise<void> => {
   await target.click(revisionChip());
   await createBranchHere(name);
-  await target.click(selectors.getByRole('button', { name: 'Close History' }));
-  await target.expectHidden(selectors.getByCss(visibleRevisionsPanel), 15_000);
+  await closeHistory();
   /* Focus, not a click: sixty saves in, the typed line has scrolled the editor
    * sideways and the lines' centre sits under the gutter. The caret stays put. */
   await target.focus(selectors.getByCss('.cm-editor .cm-content[contenteditable="true"]').last());
@@ -279,9 +306,13 @@ test('records how long *Saved* takes after Mod+S in a project with bulk in it (B
   await target.keyboardPress(shortcut);
   await awaitSaved(180_000);
   const coldHarnessDuration = performance.now() - coldStartedAt;
-  const coldDuration = await readPageClock();
+  const cold = await readPageClockMarks();
+  const coldDuration = cold.duration;
 
-  const warmSamples: Array<Readonly<{ page: number; harness: number }>> = [];
+  /* `sinceLastMint`: the page-clock gap from the frame after the previous save said Saved to this keydown. */
+  const warmSamples: Array<Readonly<{ page: number; harness: number; sinceLastMint: number }>> = [];
+  const warmWindow = await openSpanWindow();
+  let lastSavedAt = cold.paintedAt;
   for (let sample = 0; sample < warmSaves; sample += 1) {
     await editSource();
     await armPageClock('saved');
@@ -289,7 +320,9 @@ test('records how long *Saved* takes after Mod+S in a project with bulk in it (B
     await target.keyboardPress(shortcut);
     await awaitSaved();
     const harness = performance.now() - warmStartedAt;
-    warmSamples.push({ page: await readPageClock(), harness });
+    const marks = await readPageClockMarks();
+    warmSamples.push({ page: marks.duration, harness, sinceLastMint: marks.startAt - lastSavedAt });
+    lastSavedAt = marks.paintedAt;
   }
   const warmDuration = median(warmSamples.map((sample) => sample.page));
   const harnessDuration = median(warmSamples.map((sample) => sample.harness));
@@ -307,13 +340,16 @@ test('records how long *Saved* takes after Mod+S in a project with bulk in it (B
         harnessDuration,
         budgetMilliseconds: savedBudgetMilliseconds,
         loadedBaselineMilliseconds: savedLoadedBaselineMilliseconds,
+        warmSpans: await readSpanBreakdown(warmWindow),
       },
       undefined,
       2,
     ),
   );
-  expect(warmDuration).toBeLessThanOrEqual(savedBudgetMilliseconds);
-  expect(warmDuration).toBeLessThan(savedLoadedBaselineMilliseconds * ceilingOverLoadedBaseline);
+  await expectWithinBudget(warmWindow, () => {
+    expect(warmDuration).toBeLessThanOrEqual(savedBudgetMilliseconds);
+    expect(warmDuration).toBeLessThan(savedLoadedBaselineMilliseconds * ceilingOverLoadedBaseline);
+  });
 });
 
 test('records how long the History region takes to open at D11 (B4)', async () => {
@@ -357,6 +393,7 @@ test('records how long the History region takes to open at D11 (B4)', async () =
     const harness = performance.now() - openedAt;
     return { page: await readPageClock(), harness };
   };
+  const openWindow = await openSpanWindow();
   const firstOpen = await openHistory();
   /* The header chip's menu lists every branch to switch to (C2, D3); the Branches card is gone. */
   await target.click(branchChip());
@@ -366,10 +403,7 @@ test('records how long the History region takes to open at D11 (B4)', async () =
   await target.expectCount(selectors.getByRole('menu'), 0, 15_000);
   const openSamples: Array<Readonly<{ page: number; harness: number }>> = [];
   for (let sample = 0; sample < reopens; sample += 1) {
-    await target.click(selectors.getByRole('button', { name: 'Close History' }));
-    /* Closed means unmounted: a pane kept in the DOM would hand the next
-     * reading a row that is already there. */
-    await target.expectCount(selectors.getByCss('[data-slot="revisions-panel-body"]'), 0, 15_000);
+    await closeHistory();
     openSamples.push(await openHistory());
   }
   const openDuration = median(openSamples.map((sample) => sample.page));
@@ -391,6 +425,7 @@ test('records how long the History region takes to open at D11 (B4)', async () =
         harnessDuration,
         budgetMilliseconds: historyBudgetMilliseconds,
         loadedBaselineMilliseconds: historyLoadedBaselineMilliseconds,
+        openSpans: await readSpanBreakdown(openWindow),
       },
       undefined,
       2,
@@ -399,6 +434,8 @@ test('records how long the History region takes to open at D11 (B4)', async () =
   /* Short of D11 is a failed fixture, never a reading at a smaller one. */
   expect(depth).toBe(depthTarget);
   expect(branchRows).toBe(branchTarget);
-  expect(openDuration).toBeLessThanOrEqual(historyBudgetMilliseconds);
-  expect(openDuration).toBeLessThan(historyLoadedBaselineMilliseconds * ceilingOverLoadedBaseline);
+  await expectWithinBudget(openWindow, () => {
+    expect(openDuration).toBeLessThanOrEqual(historyBudgetMilliseconds);
+    expect(openDuration).toBeLessThan(historyLoadedBaselineMilliseconds * ceilingOverLoadedBaseline);
+  });
 });

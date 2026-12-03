@@ -224,9 +224,10 @@ describe('OpenCascade ocTracing summary', () => {
       'TopLoc_Location.calls': 4,
       'total.calls': 17,
     });
+    // The build's open-solid check runs after run-main flushes, so its two explorers land in the render's summary.
     expect(summaries.map((entry) => entry.detail)).toEqual([
       expect.objectContaining({ 'BRepPrimAPI_MakeCylinder.calls': 1, 'total.calls': 1 }),
-      meshed,
+      expect.objectContaining({ 'BRepMesh_IncrementalMesh.calls': 1, 'TopExp_Explorer.calls': 2, 'total.calls': 19 }),
       meshed,
     ]);
   });

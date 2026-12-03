@@ -2,7 +2,7 @@
  * ChatSessionStore
  *
  * Vanilla, dual-lifetime store that owns the long-lived per-chat objects:
- * the AI SDK `Chat` instance, the `chatPersistenceMachine` actor, and the
+ * the chat's log projection and session actor, the `chatPersistenceMachine` actor, and the
  * `draftMachine` actor. React components subscribe but never own — every
  * lifetime survives subtree unmount/remount cycles, eliminating the class of
  * "headless component reuse" races that plagued the prior `<ChatInstance>`
@@ -12,8 +12,8 @@
  * Lifetime ownership:
  * - `acquire(chatId, projectId)` / `release(chatId)` track React views only; the
  *   caller names the chat's project (PV-S4).
- * - An active projection watch retains the session independently of a view,
- *   so navigation cannot stop its SDK transcript consumer.
+ * - An active run retains the session independently of a view, so navigation
+ *   cannot release a run this session dispatched.
  * - A session is disposed only when its final view and active run are both
  *   released.
  *
@@ -43,11 +43,17 @@ import { idPrefix } from '@taucad/types/constants';
 import { chatRecordsPath } from '@taucad/revisions';
 import { getErrno } from '@taucad/utils/error';
 import { sendHostCommand } from '#chat-clients/_internal/host-command.js';
+import { releaseFirstTurnBackup } from '#lib/first-turn-backup-gate.js';
+import type { CommandRefusal } from '#chat-clients/_internal/host-command.js';
 import { isUnownedChatObservation } from '@taucad/ui-core/lib/chat-observation-guard';
 import { isWorkerCodeLoadFailure } from '@taucad/ui-core/lib/worker-factory';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import type { MachineActors } from '@taucad/ui-core/lib/xstate.lib';
 import { waitUnlessGone } from '@taucad/ui-core/lib/xstate.lib';
 import { daemonPlacementOf } from '#lib/agent-host-placement.js';
+import { chatReadReporter } from '#lib/chat-read-reporting.js';
+import { settleQueuedSend } from '#lib/queued-send-outcome.js';
+import type { QueuedSendOutcome } from '#lib/queued-send-outcome.js';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
 import type {
   ChatRequest,
@@ -69,24 +75,31 @@ import type { ComposerRecordRef } from '@taucad/chat-ui/hooks/composer-record';
 import { composerRecordPaths, createComposerRecordStore } from '@taucad/chat-ui/db/composer-record-store';
 import { readChatPlacementsShared, writeChatPlacement } from '@taucad/chat-ui/db/chat-placements';
 import type { ComposerRecord, ComposerRecordClient } from '@taucad/chat-ui/db/composer-record-store';
-import { chatPlacementOf, portableExecutionOf, withChatPlacement } from '@taucad/chat-ui/utils/chat-execution';
+import {
+  chatPlacementOf,
+  isDeviceRelativeHostId,
+  portableExecutionOf,
+  withChatPlacement,
+} from '@taucad/chat-ui/utils/chat-execution';
 import { createChatAttachmentStore } from '@taucad/chat-ui/db/attachment-store';
-import { attachmentReferenceOf } from '@taucad/chat-ui/utils/attachment.utils';
+import { attachmentReferencesOf } from '@taucad/chat-ui/utils/message-attachments';
 import type { StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils';
+import type { DraftAttachmentBytes } from '#components/comments/prepare-annotated-send.js';
 import { deferredRecordStore, referencedAttachments, removeRecord } from '#services/chat-session-store-composer.js';
 import type { ComposerBinding, UnreadRecord } from '#services/chat-session-store-composer.js';
 import { resizeImageActor } from '#hooks/attachment-image.actor.js';
 import { clearLedger } from '@taucad/chat-ui/services/rpc-ledger';
 import { parseErrorForPersistence } from '@taucad/chat-ui/utils/error.utils';
-import { buildEditedUserMessage } from '#utils/chat.utils.js';
-import { BrowserPlacementChatTransport } from '@taucad/chat-ui/chat-clients/_internal/browser-agent-host-transport';
+import { waitLineOf } from '@taucad/chat-ui/utils/chat-error-card';
+import { buildEditedUserMessage, buildUserMessage, composeDraftText } from '#utils/chat.utils.js';
 import { hostAttachment } from '#chat-clients/_internal/host-attachment.js';
+import type { HostAttachmentStatus } from '#chat-clients/_internal/host-attachment.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { chatTurnAdmission, chatTurnAdmit, clearChatTurnServices } from '#chat-clients/_internal/chat-host-binding.js';
 import type { CommitCancelledDraftRestoreInput } from '@taucad/project-library/types/chat-storage.types';
 import { ENV } from '#environment.config.js';
 import { subscribeRunElsewhere } from '#hooks/run-elsewhere-clock.js';
-import { autoResumePlanOf, autoResumeStillAnswers } from '#utils/run-auto-resume-plan.js';
+import { autoResumePlanOf, autoResumeStillAnswers, commandRefusalOf } from '#utils/run-auto-resume-plan.js';
 import type { AutoResumePlan } from '#utils/run-auto-resume-plan.js';
 import {
   canAutoResumeModelPending,
@@ -109,8 +122,7 @@ import {
   selectTranscript,
   selectTranscriptSource,
   selectToolsInFlight,
-  materializeTranscript,
-  chunksSince,
+  isRetractedRun,
 } from '#machines/chat-projection.logic.js';
 import type {
   ChatProjection,
@@ -120,7 +132,9 @@ import type {
 } from '#machines/chat-projection.logic.js';
 import { chatPulledAtFileName, pulledQuietOf, runHeartbeatMilliseconds, segmentDeviceIdOf } from '@taucad/agent-host';
 import type { AgentLiveEvent, RowKey } from '@taucad/agent-host';
-import type { HostCommand } from '@taucad/agent-host/wire';
+import { refusalOf } from '@taucad/agent-host/wire';
+import type { CommandAnswer, HostCommand } from '@taucad/agent-host/wire';
+import type { OwnSegmentSource, OwnSegmentVerdict } from '#services/chat-own-segment-source.js';
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import {
   composerTraysOf,
@@ -129,42 +143,32 @@ import {
 } from '@taucad/chat-ui/services/chat-composer-trays';
 import type { ComposerTray } from '@taucad/chat-ui/services/chat-composer-trays';
 import { createChatMessageQueueStore, chatMessageQueuePath } from '@taucad/chat-ui/db/chat-message-queue-store';
+import {
+  createPendingSendsStore,
+  movePendingSends,
+  outboxTab,
+  pendingSendsPath,
+  whenOutboxTabGone,
+} from '@taucad/chat-ui/db/pending-sends';
 import type {
   ChatMessageQueueIntent,
+  ChatMessageQueueRecord,
   ChatMessageQueueStore,
+  QueuedChatMessage,
+  QueuedStartCommand,
   QueueLock,
 } from '@taucad/chat-ui/db/chat-message-queue-store';
 import { createChatMessageQueueActor } from '@taucad/chat-ui/machines/chat-message-queue.machine';
+import { isAfterRunUnseen, selectDepartingSend, selectOutboxGate } from '#services/outbox-gate.js';
+import type { OutboxGate, OutboxReadiness } from '#services/outbox-gate.js';
 import type { ChatMessageQueueActor, QueueAdvanceResult } from '@taucad/chat-ui/machines/chat-message-queue.machine';
 import { commandInvocation } from '@taucad/chat-ui/utils/at-reference.utils';
-import {
-  isTransientPresentationFailure,
-  logFacts,
-  presentationErrorFacts,
-  warnPresentation,
-} from '#services/chat-presentation-diagnostics.js';
-import { chatSdkSource } from '@taucad/chat-ui/services/chat-sdk-loader';
-import type { ChatSdkSource } from '@taucad/chat-ui/services/chat-sdk-loader';
-import { DeferredChat } from '#services/deferred-chat.js';
-import type { ChatView } from '#services/deferred-chat.js';
+import { logFacts, presentationErrorFacts } from '#services/chat-presentation-diagnostics.js';
 import { selectVisibleChatStatus } from '#services/chat-visible-status.js';
+import { ChatRatings } from '#services/chat-rating.js';
+import { withChatRatingLock } from '@taucad/chat-ui/db/chat-rating-store';
 
 /** Retries of a transiently failed watch or transcript before it is latched as failed, per run. */
-const presentationRetryLimit = 3;
-/** The first presentation retry's delay, doubling for each later one (250, 500, 1000 ms). Milliseconds. */
-const presentationRetryDelay = 250;
-
-/** Framing can exist even when no assistant content reached the person. */
-const nonOutputChunkTypes: ReadonlySet<string> = new Set([
-  'start',
-  'start-step',
-  'finish-step',
-  'finish',
-  'abort',
-  'message-metadata',
-  'data-acp-session',
-  'data-acp-activity',
-]);
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -186,12 +190,23 @@ export const isDocumentActive = (): boolean =>
   typeof document === 'undefined' || (document.visibilityState === 'visible' && document.hasFocus());
 
 /**
- * What asked a chat's run to stop. The host records every renderer cancel as `USER_STOPPED`, so the origin is
- * logged beside the cancel's command id: the one way to tell which gesture a ledger's stop row came from.
+ * What asked a chat's run to stop. The host records a cancel as `USER_STOPPED` when the turn was kept, and as
+ * `TURN_WITHDRAWN` when the person's own Stop took back a turn not kept yet; the origin is logged beside the cancel's
+ * command id, the one way to tell which gesture a ledger's stop row came from.
  *
  * @public
  */
-export type StopOrigin = 'stop-button' | 'stop-shortcut' | 'close-chat' | 'new-turn' | 'project-close';
+export type StopOrigin =
+  | 'stop-button'
+  | 'stop-shortcut'
+  | 'close-chat'
+  | 'new-turn'
+  | 'project-close'
+  /* The composer cancelled a send it replays (Escape or an edit) after the send reached the outbox. */
+  | 'composer-cancel';
+
+/** What a send taken back becomes: offered back to the composer (Stop), or dropped, since the composer holds it. */
+type WithdrawalDisposition = 'offer' | 'drop';
 
 /* Renderer console reaches the desktop log, where it lines up with the ledger's cancel row by command id. */
 const logStop = (command: HostCommand, origin: StopOrigin | undefined): void => {
@@ -202,8 +217,12 @@ const logStop = (command: HostCommand, origin: StopOrigin | undefined): void => 
   });
 };
 
-export type ChatSessionDeps = {
-  getChat: (chatId: string, projectId?: string) => Promise<ChatEntity | undefined>;
+/**
+ * The chat-record writes of one working copy: what {@link ChatSessionDeps.chatRecordsOf} returns for a project route.
+ *
+ * @public
+ */
+export type ChatRecordWrites = {
   patchChat: <K extends keyof ChatEntity>(
     chatId: string,
     key: K,
@@ -215,6 +234,17 @@ export type ChatSessionDeps = {
     chatId: string,
     input: CommitCancelledDraftRestoreInput,
   ) => Promise<ChatEntity | undefined>;
+};
+
+/*
+ * Every chat-record port names the project route its chat's session was opened under: the working copy that holds the
+ * chat (project identity blueprint, audit row 24). A chat is never looked up by its id alone, so a read that names no
+ * project reads nothing.
+ */
+export type ChatSessionDeps = {
+  getChat: (chatId: string, projectId?: string) => Promise<ChatEntity | undefined>;
+  /** The record writes of the working copy a project route names. */
+  chatRecordsOf: (projectId: string) => ChatRecordWrites;
   /**
    * The worker filesystem client. It reaches the Home workspace's
    * `/.tau/composers` records and each project's `.tau/chats` attachments from
@@ -282,8 +312,6 @@ const placeChat = (chat: ChatEntity, placement: TauAgentHostId | undefined): Cha
 
 export type ChatSession = {
   readonly chatId: string;
-  /** The chat's AI SDK `Chat`, which loads on demand behind an ordered event queue (PL1). */
-  readonly chat: ChatView;
   readonly persistenceActorRef: Actor<typeof chatPersistenceMachine>;
   readonly draftActorRef: Actor<typeof draftMachine>;
   /**
@@ -293,7 +321,11 @@ export type ChatSession = {
    */
   readonly composerRecordRef: ComposerRecordRef;
   readonly messageQueueRef: ChatMessageQueueActor;
-  /** Coherent visible transcript; the SDK array may be reconstructing a cumulative stream. */
+  /**
+   * The displayed transcript: the fold of the chat's log, with the accepted gesture and the unsent seed (T2). While a
+   * D-UI-10 announcement is pending it is the transcript last announced, so a reader woken by another topic (the
+   * projection's) sees it change at most every 50 ms.
+   */
   readonly messages: readonly MyUIMessage[];
   /**
    * The transcript's load state (I21): `loaded` with the turns it shows, `empty` only once its load has settled with
@@ -308,7 +340,7 @@ export type ChatSession = {
   /**
    * This chat's state in the agent-state vocabulary (D32, S45).
    *
-   * The store keeps the AI SDK `Chat`, its transport and its persistence; the
+   * The store keeps the chat's projection and its persistence; the
    * machine is the one derivation of what the person is told — every row of
    * the architecture's agent-state table is one of its states. The sidebar
    * (W20) and the Agents pane read this, never the flags behind it.
@@ -419,31 +451,6 @@ export const presentMessages = (
   };
 };
 
-/** Compare mutable SDK values against retained snapshots without changing equal renderer parts. */
-const equalPartValue = (left: unknown, right: unknown): boolean => {
-  if (Object.is(left, right)) {
-    return true;
-  }
-  if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') {
-    return false;
-  }
-  if (Array.isArray(left) || Array.isArray(right)) {
-    return (
-      Array.isArray(left) &&
-      Array.isArray(right) &&
-      left.length === right.length &&
-      left.every((value, index) => equalPartValue(value, right[index]))
-    );
-  }
-  const first = left as Record<string, unknown>;
-  const second = right as Record<string, unknown>;
-  const keys = Object.keys(first);
-  return (
-    keys.length === Object.keys(second).length &&
-    keys.every((key) => Object.hasOwn(second, key) && equalPartValue(first[key], second[key]))
-  );
-};
-
 export type ChatHistoricalUsage = Readonly<{
   operationIds: readonly string[];
   lastActivityAt: number;
@@ -468,6 +475,94 @@ const inactiveProjectionLimit = 4;
 const inactiveProjectionWeightLimit = 16 * 1024 * 1024;
 /** Milliseconds between chat message notifications while a stream writes (D-UI-10). */
 const chatMessagesThrottle = 50;
+/** How long a hidden document waits to publish live-only changes, which no animation frame would publish. */
+const hiddenLiveInterval = 1000;
+/** One frame's wait where there are no animation frames at all (a test document, a server render). */
+const frameInterval = 16;
+
+/** The next animation frame while the document is visible; a timer while it is hidden or has no frames. */
+const nextFrame = (callback: () => void): (() => void) => {
+  const hidden = (globalThis.document as Document | undefined)?.visibilityState === 'hidden';
+  if (hidden || typeof requestAnimationFrame === 'undefined') {
+    const timer = setTimeout(callback, hidden ? hiddenLiveInterval : frameInterval);
+    return () => {
+      clearTimeout(timer);
+    };
+  }
+  const handle = requestAnimationFrame(callback);
+  return () => {
+    cancelAnimationFrame(handle);
+  };
+};
+
+/** Whether a projection snapshot differs from the last published one only in its live preview. */
+const changesOnlyLive = (previous: ChatProjection, next: ChatProjection): boolean => {
+  if (previous.live === next.live) {
+    return false;
+  }
+  for (const key of Object.keys(next) as Array<keyof ChatProjection>) {
+    if (key !== 'live' && previous[key] !== next[key]) {
+      return false;
+    }
+  }
+  for (const key of Object.keys(previous) as Array<keyof ChatProjection>) {
+    if (key !== 'live' && !(key in next)) {
+      return false;
+    }
+  }
+  return true;
+};
+/** How often, and from how long a first wait, a taken-back request asks the outbox again before the person is told. */
+const takeBackRetries = 3;
+const takeBackRetryDelay = 250;
+/** A send the host refused with an owner wait is sent again after 250 ms, doubling to 30 s (RH-R17, PERF-5). */
+const hostWaitFirstDelay = 250;
+const hostWaitLongestDelay = 30_000;
+
+/**
+ * HA-I8: how long a transient cause must hold before the chat says "Reconnecting…" (Rule 17). A debounce on the cause
+ * facts, never a silence detector. Milliseconds.
+ */
+export const reconnectingCueMilliseconds = 2000;
+
+/**
+ * A local chat's lost live overlay is dialled again on an own read no sooner than this after its loss, doubling per
+ * loss to {@link overlayRedialLongestMilliseconds}; a subscription resets it. Milliseconds.
+ */
+export const overlayRedialFirstMilliseconds = 250;
+export const overlayRedialLongestMilliseconds = 30_000;
+/** A subscription that held this long resets the overlay's redial backoff; one dropped sooner keeps backing off. */
+export const overlayHeldMilliseconds = 2000;
+
+/**
+ * HA-I4: how long a queued command may wait on a `wait` code before that code's line shows; it stays queued after.
+ * ponytail: one value, as the still-closing bound that `WRITER_LOCKED` waits on (`closingWait`) is ten seconds too.
+ * Milliseconds.
+ */
+export const outboxWaitLineMilliseconds = 10_000;
+
+/**
+ * HA-I4: the queued command's outcome by the retry class of the code it met. Any host answer ends a command, except a
+ * `wait` code's, which keeps it queued to be sent again by its id. A connection that failed past the command's bound
+ * lost the answer: that is `wait` too, and the log's `applied[commandId]` resolves it on the next pass.
+ *
+ * @param commandId - The command.
+ * @param outcome - Its answer, or what its send threw.
+ * @returns The refusal to wait on, or `undefined` when the outcome ends the command (a throw that is not a wait
+ *   rethrows at the caller).
+ */
+const outboxWaitOf = (
+  commandId: string,
+  outcome: CommandAnswer | { readonly thrown: unknown },
+): CommandRefusal | undefined => {
+  if (!('thrown' in outcome)) {
+    return outcome.status === 'refused' && refusalOf(outcome.code).retry === 'wait' ? outcome : undefined;
+  }
+  const code = getErrno(outcome.thrown);
+  return code !== undefined && refusalOf(code).retry === 'wait'
+    ? { commandId, generation: 0, status: 'refused', effect: 'unknown', code, message: String(outcome.thrown) }
+    : undefined;
+};
 
 /** Approximate retained representation weight, bounded at retirement rather than during streaming. */
 const projectionWeight = (projection: ChatProjection): number => {
@@ -538,35 +633,6 @@ const usageOf = (messages: readonly MyUIMessage[]): ChatHistoricalUsage => {
   };
 };
 
-/** Compare a reconstructing SDK prefix without requiring its transient part state to have settled. */
-const includesPresentedPrefix = (
-  messages: readonly MyUIMessage[],
-  prefix: readonly MyUIMessage[],
-  offset: number,
-): boolean =>
-  prefix.every((message, index) => {
-    const next = messages[offset + index];
-    if (next === message) {
-      return true;
-    }
-    return (
-      next?.id === message.id &&
-      message.parts.every((part, partIndex) => {
-        const candidate = next.parts[partIndex];
-        if (candidate?.type !== part.type) {
-          return false;
-        }
-        if (
-          (part.type === 'text' || part.type === 'reasoning') &&
-          (candidate.type === 'text' || candidate.type === 'reasoning')
-        ) {
-          return candidate.text.startsWith(part.text);
-        }
-        return equalPartValue(candidate, part);
-      })
-    );
-  });
-
 const emptyMessagePresentation: MessagePresentation = {
   messagesById: new Map(),
   order: Object.freeze([]),
@@ -607,6 +673,7 @@ function editedMessage(original: MyUIMessage, request: Extract<ChatRequest, { ki
     text: request.content,
     ...(request.attachments === undefined ? {} : { attachments: request.attachments }),
     ...(request.references === undefined ? {} : { references: request.references }),
+    ...(request.annotations === undefined ? {} : { annotations: request.annotations }),
   });
 }
 
@@ -630,9 +697,24 @@ const transcriptOf = (session: Pick<InternalSession, 'messages' | 'transcriptSet
 type InternalSession = ChatSession & {
   readonly messageQueueStore: ChatMessageQueueStore;
   readonly messageQueueObservation: ObservationService<void>;
+  /**
+   * The outbox entry leaving for a turn of its own: nothing runs ahead of it, so the thread shows it as sent and the
+   * queue strip leaves it out ({@link selectDepartingSend}).
+   */
+  departing: QueuedChatMessage | undefined;
+  /** The transcript with {@link InternalSession.departing} appended, kept while neither changes. */
+  departingView:
+    | Readonly<{ base: readonly MyUIMessage[]; message: MyUIMessage; messages: readonly MyUIMessage[] }>
+    | undefined;
+  /** The outbox's record as this page last read it: the gate reads its handover receipt. */
+  outboxRecord: ChatMessageQueueRecord | undefined;
+  /**
+   * A departing send the host accepted. The accepted gesture shows it until the log has its run; it is still
+   * *departing* (the cue reads it as starting, and it cannot be edited) only until the log has its request (`logged`),
+   * and a Stop aims at its run until that run ends.
+   */
+  handedOff: Readonly<{ message: MyUIMessage; runId: string; logged?: true }> | undefined;
   dispatchTask: Promise<void> | undefined;
-  /** One SDK stream slot per chat; an armed watch cannot belong to a different chat. */
-  readonly transport: BrowserPlacementChatTransport<MyUIMessage>;
   /** The chat's machine as the root this store started; `stateActorRef` is the same actor. */
   readonly chatRoot: Actor<typeof chatSessionMachine>;
   /** React/view consumers currently observing this session. */
@@ -647,6 +729,8 @@ type InternalSession = ChatSession & {
   seedRemoteReadVersion: number | undefined;
   /** A fresh check found no local log bytes, whose empty host read otherwise parks. */
   seedLocalLogEmpty: boolean;
+  /** A composer pick held while an own run is unsettled (HA-I7); the queue waits for it, not for the settlement. */
+  deferredPick?: symbol | undefined;
   seedLocalLogCheck: Promise<Uint8Array<ArrayBuffer>> | undefined;
   /** The retained session owns one lease on the shared local/foreign log observation. */
   observationRelease: (() => void) | undefined;
@@ -656,19 +740,8 @@ type InternalSession = ChatSession & {
   activeCommand: HostCommand | undefined;
   commandAbort: AbortController | undefined;
   watchedRunId: string | undefined;
-  /** Bounded derived presentation retained only while the same source replays its cumulative prefix. */
-  presentationHold:
-    | Readonly<{
-        messages: readonly MyUIMessage[];
-        prefixOffset: number;
-        prefix: readonly MyUIMessage[];
-        runId: string;
-        segmentId: string | undefined;
-        streamVersion: number;
-        sourceGeneration: string | undefined;
-      }>
-    | undefined;
-  materializeVersion: number;
+  /** The attempt a dispatched Resume continues: its run awaits a later one, or this one running again. */
+  resumedAttempt: number | undefined;
   /**
    * The displayed source (T2): this device's views and overlay as of the last projection caught up with its read
    * answered, and other devices' views as of their last completed scan. Each advances on its own authority.
@@ -684,34 +757,39 @@ type InternalSession = ChatSession & {
     messages: readonly MyUIMessage[];
   }>;
   acceptedGesture: AcceptedGesture | undefined;
-  /** The transcript last announced, and the D-UI-10 throttle that announces the next. */
+  /** The transcript last announced, the one subscribers last heard, and the D-UI-10 throttle that announces the next. */
   announcedMessages: readonly MyUIMessage[];
+  publishedMessages: readonly MyUIMessage[];
   announceTimer: ReturnType<typeof setTimeout> | undefined;
   announcePending: boolean;
-  transcriptMaterialization: Promise<void> | undefined;
-  /** A materialization of the log applied (or failed) for this session: an empty transcript is now settled (I21). */
+  /** The log's transcript shown with authority (or its read failed) for this session: an empty one is settled (I21). */
   transcriptSettled: boolean;
   /** An empty transcript applied while the scan of other devices' history was pending; it settles once that scan has. */
   transcriptAwaitsForeignScan: boolean;
   /** {@link ChatSession.rememberedComposerTrays}: this device's memory until the transcript settles. */
   composerTrays: readonly ComposerTray[];
-  recoveredRunId: string | undefined;
-  blockedPresentationRunId: string | undefined;
-  /** Transient watch or transcript failures retried for {@link InternalSession.presentationRetryRunId}. */
-  presentationRetries: number;
-  presentationRetryRunId: string | undefined;
-  presentationRetry: ReturnType<typeof setTimeout> | undefined;
-  recoveringPresentation: boolean;
-  failedTranscriptProjection: ChatProjection | undefined;
-  transcriptSource: ChatProjection | undefined;
-  transcriptSourceVersion: number;
   commandInFlight: boolean;
-  stopRequested: boolean;
-  /** What asked for the pending stop; logged with the cancel it sends. */
-  stopOrigin: StopOrigin | undefined;
-  /** A storage invalidation waits for host settlement, independently of SDK reattachment readiness. */
+  /** The Stop this page is carrying out, until nothing is left to wait for ({@link PendingStop}). */
+  stop: PendingStop | undefined;
+  /** The gate the outbox last waited on, for its diagnostic (logged once per change). */
+  queueHold: string | undefined;
+  /** A storage invalidation waits for host settlement. */
   refreshDeferred: boolean;
-  restoredStoppedRunId: string | undefined;
+  /**
+   * The run this page asked its host to take back (`cancel.withdraw`). Its request comes back to this composer when the
+   * log shows the host took it back (`TURN_WITHDRAWN`), however the Stop itself settled meanwhile: the keyed cancel may
+   * land after this page let go of it.
+   */
+  takeBackRunId: string | undefined;
+  /** The stopped or refused send being offered back to the composer: it is no longer queued, so the strip omits it. */
+  offering: string | undefined;
+  /** The prepared send the host last refused with an owner wait, sent again by its key once its backoff runs out. */
+  hostWait: HostWait | undefined;
+  /**
+   * R1 (HA-I4): the queued entry whose command was prepared for another placement than the one this page reaches now,
+   * so it is never replayed here; it waits for the person's Remove or *Send here instead*.
+   */
+  pinnedElsewhere?: Readonly<{ queueId: string; placement: string }>;
   /** The live run this page saw before it had model text, so its first text can be timed (T10). */
   presentationWatch: string | undefined;
   /** The newest live run whose first model text this page has timed, or found already showing (T10). */
@@ -763,6 +841,113 @@ type ChatSessionLivenessDebugGlobal = typeof globalThis & {
  */
 const composedText = (message: MyUIMessage): string => message.parts.find((part) => part.type === 'text')?.text ?? '';
 
+/**
+ * What a message says and carries, comparable whatever order its parts were built in. The text is taken in its composed
+ * form, so a draft built from the editor's raw text compares equal to the message sent from it.
+ */
+const compositionOf = (message: MyUIMessage): string =>
+  JSON.stringify([
+    composeDraftText(composedText(message)),
+    message.parts.flatMap((part) => (part.type === 'file' ? [part.url] : [])),
+  ]);
+
+/**
+ * Whether the composer still holds exactly what a sent message took out of it.
+ *
+ * The draft is the editor's raw text and the message is the composed one, so the two are compared in the composed
+ * form. Comparing them raw left every draft with a trailing newline or space in the composer after it was queued, where
+ * a second Enter sent it again.
+ */
+const draftIsOf = (draftText: string, message: MyUIMessage): boolean =>
+  composeDraftText(draftText) === composedText(message);
+
+/**
+ * Park a send after the person's Stop: it leaves only by their Send now. A steer it carried was this send's own way out
+ * and is spent, so the gate never reads it as Send now.
+ *
+ * @param item - The outbox entry.
+ * @returns The entry, held.
+ */
+const parkSend = (item: QueuedChatMessage): QueuedChatMessage => {
+  const { steer: _spent, ...rest } = item;
+  return { ...rest, held: true };
+};
+
+/** A send taken back before any host applied its command: the command is dropped, and a later send mints its own. */
+const unprepared = (item: QueuedChatMessage): QueuedChatMessage => {
+  const { command: _refused, commandPlacement: _placement, ...rest } = item;
+  return rest;
+};
+
+/**
+ * A prepared send the chat's host refused with an owner wait (PERF-5): nothing was applied, its command stays in the
+ * outbox, and it is sent again by the same key once `due`.
+ */
+type HostWait = Readonly<{
+  queueId: string;
+  commandId: string;
+  runId: string;
+  /** Refusals of this command in a row, which set the next backoff. */
+  attempt: number;
+  /** The backoff ran out, so the outbox may send it again. */
+  due: boolean;
+  /** What the chat says while the send waits, once it has waited {@link outboxWaitLineMilliseconds} (HA-I4). */
+  sentence: string;
+  lineShown: boolean;
+  /** Its code has no line of its own (a transport or handoff code, or a lost answer): a "Reconnecting…" cause. */
+  cue: boolean;
+  timer: ReturnType<typeof setTimeout>;
+  /** Shows a lined code's line at the bound; kept across this command's re-sends. */
+  line: ReturnType<typeof setTimeout> | undefined;
+}>;
+
+/**
+ * What a send that waits for its host reads as (PERF-5): a `wait` code with a line of its own in the HA5 code table
+ * (`waitLineOf`) says that line after {@link outboxWaitLineMilliseconds}, and never "Reconnecting…". Every other `wait`
+ * code (the transport and handoff codes) and an answer lost past its bound show no line: the cue applies (HA-I8).
+ */
+const hostWaitSentence = (refusal: CommandRefusal): string | undefined => waitLineOf(refusal.code);
+
+/** R1's fact: a remote placement's read was lost or refused and has not attached since (its retries included), outside R6. */
+const unreadable = (observed: ObservedChat): boolean =>
+  observed.ownStart === undefined && observed.residual === undefined && observed.status !== 'attached';
+
+/** A host's refusal as a thrown error that keeps its code, so its card (`cardOf`) words it with its action (HA5 I1). */
+const refusalError = (answer: Readonly<{ code: string; message: string }>): Error =>
+  Object.assign(new Error(answer.message), { code: answer.code });
+
+/**
+ * A Stop this page is carrying out, from the press until nothing is left to wait for. One value, so letting go of it
+ * (`#releaseStop`) clears every part at once and no part outlives the Stop.
+ */
+type PendingStop = Readonly<{
+  /** The gesture that pressed it, logged with the cancel; only the person's own Stop takes a send back. */
+  origin: StopOrigin;
+  /**
+   * The departing send being taken back before the host has it: nothing delivers it while its removal waits for the
+   * delivery lock.
+   */
+  withdrawing: string | undefined;
+  /**
+   * The run this Stop must end once the log has it: a send taken back, prepared or handed over when Stop was pressed,
+   * or the command then in flight. Otherwise the log's current run when the cancel goes out.
+   */
+  target: string | undefined;
+  /** The run whose cancel was sent, so a reattach or a log update never sends it twice. */
+  sent: string | undefined;
+  /** The cancel command this Stop sent: its answer settles this Stop and never a later one for the same run. */
+  cancelId: string | undefined;
+}>;
+
+/** The run whose cancel the session's Stop has sent, read afresh: an awaited answer may find the Stop let go. */
+const sentCancel = (session: Pick<InternalSession, 'stop'>): string | undefined => session.stop?.cancelId;
+
+/** Whether the composer holds nothing the person wrote, so a returned send may take it. */
+const isComposerEmpty = (session: Pick<InternalSession, 'draftActorRef'>): boolean => {
+  const draft = session.draftActorRef.getSnapshot().context;
+  return draft.draftText === '' && draft.draftAttachments.length === 0;
+};
+
 /** Two log rows are the same row (EQ3: no ordering across devices is needed). */
 const sameRowKey = (left: RowKey, right: RowKey): boolean =>
   left.leaderEpoch === right.leaderEpoch && left.sequence === right.sequence;
@@ -774,17 +959,31 @@ const isLive = (snapshot: ReturnType<ChatSessionActorRef['getSnapshot']>): boole
   (snapshot.matches({ run: 'stopped' }) && snapshot.context.turn !== undefined);
 
 /**
- * Whether a run's end is this chat's to show: the machine is still showing it live, as the run its turn placed or the
- * run it presents. An idle chat is shown no history, a turn is never ended by an earlier run's row (W0.2), and an end
- * is never shown twice, which would settle a turn twice.
+ * Whether the end of the log's current run is this chat's to show: the machine is still showing a run live, and its
+ * turn placed this run, it presents this run, or it holds no turn and is not admitting a gesture of its own. Such a
+ * machine only observes the log, so whatever run it shows, the log's current run having ended means none is open
+ * (A-1): a read can fold a run's `running` and its end together, end a run that never ran, or end a later run after
+ * the one the machine presents. While this page admits its own gesture, that admission's answer moves the machine.
+ * An idle chat is shown no history, a turn is never ended by an earlier run's row (W0.2), and an end is never shown
+ * twice, which would settle a turn twice.
  */
 const endsHere = (snapshot: ReturnType<ChatSessionActorRef['getSnapshot']>, runId: string): boolean => {
   const { turn, activeRunId } = snapshot.context;
-  return isLive(snapshot) && (turn?.runId === runId || (activeRunId === runId && snapshot.matches({ run: 'running' })));
+  const observesOnly = turn === undefined && !snapshot.matches({ run: { queued: 'admitting' } });
+  return (
+    isLive(snapshot) &&
+    (observesOnly || turn?.runId === runId || (activeRunId === runId && snapshot.matches({ run: 'running' })))
+  );
 };
 
 /** The two phases that OPEN a run and keep its project busy (I24); every other phase settles one. */
 const opensRun = (phase: ProjectedRunPhase): boolean => phase === 'admitted' || phase === 'running';
+
+/** How long a lost or refused host read may last before HA0 reports what it leaves the person with. Milliseconds. */
+export const chatReadLossBoundMilliseconds = 10_000;
+
+/** The connection failures `sendHostCommand` retries; one thrown past its bound leaves a command's effect unknown. */
+const peerLossCodes: ReadonlySet<string> = new Set(['PEER_UNRESPONSIVE', 'PEER_GONE', 'PEER_CLOSED', 'CHANNEL_CLOSED']);
 const retainsLiveRun = (phase: ProjectedRunPhase): boolean => opensRun(phase) || phase === 'paused';
 
 /* The `revision` region's three facts, as the project's route last reported them. */
@@ -806,10 +1005,10 @@ export type ChatSessionStoreOptions = Pick<ActorOptions<AnyActorLogic>, 'clock' 
   Readonly<{
     chatSession?: typeof chatSessionMachine;
     /**
-     * Where each session's AI SDK `Chat` loads from (PL1): the app runtime composes the loader beside the session
-     * loaders (D5). The chat's one source by default.
+     * Schedules the frame that publishes live-only projection changes (WP-06 frame clock, `LiveOverlay.tla`
+     * `FrameClock`); returns a cancel. Defaults to the next animation frame, or a 1 s timer while the document is hidden.
      */
-    chatSdk?: ChatSdkSource;
+    frame?: (callback: () => void) => () => void;
     /**
      * The closures the store calls, given at construction (A2): the app runtime passes the project library's ports.
      * Without them the store's defaults throw until `setDependencies`.
@@ -862,14 +1061,96 @@ type ObservedChat = {
   attachment?: Actor<typeof hostAttachment>;
   /** Placement of that live connection, not the chat's desired execution. */
   placement?: { hostId: ReturnType<typeof daemonPlacementOf> };
+  /** That live connection's client, which commands borrow while it is attached (WP-12 step 6, HP-06). */
+  client?: ConnectedHostClient;
+  /**
+   * Settles once that attachment's connect has answered, or the attachment is stopped first (#2297). Until then its
+   * placement is unknown, not different: a placement change waits for it before it moves the reader.
+   */
+  connecting?: Readonly<{ settled: Promise<void>; settle: () => void }>;
+  /**
+   * The host read's verified state, for a placement whose files this device does not hold (residual R1; HA3 rewrites
+   * it). A local placement has none (HA2): its read is the own source's ({@link ObservedChat.ownCurrent}), and its
+   * host carries only the live overlay ({@link ObservedChat.subscribed}).
+   */
   status: 'unknown' | 'attached' | 'lost' | 'refused';
-  retry?: ReturnType<typeof setTimeout>;
-  attempts: number;
+  /**
+   * The remote read's last loss was residual R6 (a revoked or no longer paired computer), until a read attaches again.
+   * The attachment keeps retrying it (D17 lives there since HA3); this is only what the chat can say.
+   */
+  residual?: 'R6';
+  /**
+   * A local placement's live overlay is subscribed (`true`), or was and is now waiting (`false`); `undefined` before
+   * its first subscription. The next own read past {@link ObservedChat.overlayRedialAt} starts a waiting one again.
+   */
+  subscribed?: boolean;
+  /**
+   * Losses of the overlay since a subscription last held {@link overlayHeldMilliseconds}, and the monotonic time before
+   * which it is not dialled again; `subscribedAt` is when the current subscription began.
+   */
+  overlayLosses?: number;
+  subscribedAt?: number;
+  overlayRedialAt?: number;
+  /** The overlay's last loss was a coded terminal cause, not a transient one: no "Reconnecting…" over it (HA-I8). */
+  overlayTerminal?: boolean;
+  /** HA-I8's cause facts have held since this timer started; at {@link reconnectingCueMilliseconds} the cue shows. */
+  cueTimer?: ReturnType<typeof setTimeout>;
+  /** R1 holds once a remote read has stayed lost or refused for {@link reconnectingCueMilliseconds} (HA5 I6). */
+  unreachable?: boolean;
+  unreachableTimer?: ReturnType<typeof setTimeout>;
+  cue?: boolean;
+  /** Armed by a loss that is not a leadership handoff; reports it if it outlasts {@link chatReadLossBoundMilliseconds}. */
+  lossReport?: ReturnType<typeof setTimeout>;
   /**
    * The agent host's code failed to load past the page's worker bound when this chat's read last met it (FP10). It
    * stays failed for the page's life, so the chat shows it whenever its session can ({@link ChatSessionStore}).
    */
   hostLoadFailure?: unknown;
+  /** Whether this device reads the chat's own segment from the file (HA1): decided by the source's first pass. */
+  local?: Promise<boolean>;
+  /** The own segment source, while the chat is local. */
+  source?: OwnSegmentSource;
+  /** The source's last pass held the file: read authority that no host loss takes away (HA-I2). */
+  ownCurrent?: boolean;
+  /**
+   * The projection's reset the own source last published into as `current`: the chat counts as read while the
+   * projection keeps that reset. A transient `missing` or `not-a-chat` keeps it; only `deleted` or a stop clears it.
+   */
+  ownResetVersion?: number;
+  /** Live (re)subscriptions on a local placement, and the one the settler last sent `attach` for (HA-I5). */
+  subscriptions?: number;
+  settledFor?: number;
+  /** The watch on the chat's own files that wakes the source when another tab or app writes them (HA-I1). */
+  ownWatch?: ObservationWatch;
+  /** When the own watch was last registered: a watch that closes is registered again at most once a poll. */
+  ownWatchAt?: number;
+  /** The own source start in flight or running: a newer start or a stop replaces it, and an older one stands down. */
+  ownStart?: symbol;
+  /** Settles the pending start's locality as not local when it is stopped before its first verdict. */
+  ownDecide?: (local: boolean) => void;
+  /** A restart (a pick) of a chat whose own run was unsettled: it stays unsettled until the new start decides. */
+  ownHeldUnsettled?: boolean;
+  /** The own source's last pass found this device's saved log missing under rows it had shown (R8). */
+  ownMissing?: boolean;
+};
+
+/**
+ * Wait until the chat's log attachment knows where it is connected, or has none (#2297). A connect that answers or
+ * fails, or an attachment stopped first, settles the wait, and a later attachment is waited for in turn.
+ *
+ * @param current - Reads the chat's observation now; it may be replaced while this waits.
+ * @param signal - Abandons the wait once the attachment it waits for settles.
+ * @returns Once no attachment is still connecting.
+ */
+const waitForAttachmentPlacement = async (
+  current: () => ObservedChat | undefined,
+  signal: AbortSignal,
+): Promise<void> => {
+  for (let observed = current(); observed?.connecting !== undefined; observed = current()) {
+    // oxlint-disable-next-line no-await-in-loop -- each wait is for the attachment current after the one before it.
+    await observed.connecting.settled;
+    signal.throwIfAborted();
+  }
 };
 
 /** The run IDs a Close prompt can truthfully promise to stop, and the work it cannot. @public */
@@ -886,21 +1167,30 @@ export type ProjectClosePlan = Readonly<{
   >;
 }>;
 
+/**
+ * How a connect routes: by the chat's stored records (HA-I7), or to this build's own host (`inPage`, HA-I5's stale-run
+ * `attach`).
+ *
+ * @public
+ */
+export type HostRoute = Readonly<{ inPage?: true }>;
+
+/** One connection a project's connector opened for a chat. */
+type ConnectedHostClient = Pick<AgentHostClient, 'read' | 'catchUp' | 'subscribe' | 'hostCommand' | 'close'> & {
+  placement?: { hostId: ReturnType<typeof daemonPlacementOf> };
+};
+
 type ProjectHostConnector = Readonly<{
-  connect: (chatId: string) => Promise<
-    Pick<AgentHostClient, 'read' | 'catchUp' | 'subscribe' | 'hostCommand' | 'close'> & {
-      placement?: { hostId: ReturnType<typeof daemonPlacementOf> };
-    }
-  >;
+  connect: (chatId: string, route?: HostRoute) => Promise<ConnectedHostClient>;
+  /**
+   * Where `connect` would dial for this chat now, or `undefined` when it would refuse. A command borrows the chat's
+   * attachment only when this names the attachment's host; without it every command dials its own connection.
+   */
+  placement?: (chatId: string) => Promise<{ hostId: ReturnType<typeof daemonPlacementOf> } | undefined>;
   stoppability?: (chatId: string) => Promise<'stoppable' | 'other-build' | 'background-window'>;
   /** The page showed a live run's model text at `at` (T10); best effort, and only the project's host reports it. */
   presented?: (chatId: string, runId: string, at: number) => Promise<void>;
-  /** The account rated an ended run at `at` (T12); best effort, and only the project's host reports it. */
-  rated?: (rating: RunRating) => Promise<void>;
 }>;
-
-/** The account's rating of one ended run, on the page's clock (T12). @public */
-export type RunRating = Readonly<{ chatId: string; runId: string; value: 'positive' | 'negative'; at: number }>;
 
 /** A client that may say when a file last changed on this device (the worker filesystem's metadata-only stat). */
 type SegmentStatClient = Readonly<{
@@ -965,11 +1255,25 @@ const spendAutoResume = (plan: AutoResumePlan, now: number): boolean => {
 };
 
 export class ChatSessionStore {
+  /**
+   * This device's ratings (T12, chat reconnect D11): the record on the Home filesystem and its delivery to each
+   * project's hosts, owned by `chat-rating.ts`. The store keeps nothing of a rating; it only reaches the client.
+   */
+  public readonly ratings = new ChatRatings({
+    client: () => this.#deps.client,
+    lock: async (name, task) => (this.#deps.queueLock ?? withChatRatingLock)(name, task),
+  });
+  /*
+   * Keyed by chat id alone, device-wide: a chat is open or observed in one project route at a time, and that route names
+   * the working copy its records are read from. Two copies of one project hold the same chat ids, so W5 must key these
+   * by (workingCopyId, chatId) (project identity blueprint, audit row 22). Until then every lookup by chat id alone,
+   * `removeChat`'s included (the sidebar's delete stops a chat's session by its id), may reach another copy's session.
+   */
   readonly #sessions = new Map<string, InternalSession>();
   readonly #observed = new Map<string, ObservedChat>();
   readonly #projectHostConnectors = new Map<string, ProjectHostConnector>();
-  /** The rating this page gave each run, by chat and run; a run is rated once, as its host reports it. */
-  readonly #ratings = new Map<string, RunRating['value']>();
+  /** Attachment clients a command failed on; commands dial their own connection instead (WP-12 step 6). */
+  readonly #retiredCommandClients = new WeakSet<ConnectedHostClient>();
   readonly #remoteReadVersions = new Map<string, number>();
   readonly #remoteReadCompletedVersions = new Map<string, number>();
   /** The scan version that last ended, read or failed: an empty transcript waits for it (I21). */
@@ -981,7 +1285,6 @@ export class ChatSessionStore {
   readonly #projectRunKeys = new Map<string, string>();
   readonly #projectRunVersions = new Map<string, number>();
   readonly #chatSessionLogic: typeof chatSessionMachine;
-  readonly #chatSdk: ChatSdkSource;
   readonly #rootOptions: Pick<ActorOptions<AnyActorLogic>, 'clock' | 'inspect' | 'onRejectedEvent'>;
   /** The last revision facts each project reported, replayed to a chat root created after them. */
   readonly #revisionFacts = new Map<string, ChatRevisionFacts>();
@@ -1004,14 +1307,25 @@ export class ChatSessionStore {
   readonly #composerDrains = new Map<string, Promise<void>>();
   /** Live owners pin projections; a bounded inactive cache preserves recent warm navigation. */
   readonly #projections = new Map<string, Actor<typeof chatProjectionLogic>>();
+  /** The pending frame of each chat whose projection holds a live-only change not yet published (WP-06). */
+  readonly #projectionFrames = new Map<string, () => void>();
+  readonly #frame: (callback: () => void) => () => void;
   readonly #inactiveProjections = new Map<
     string,
     { projectId: string; actor: Actor<typeof chatProjectionLogic>; weight: number }
   >();
   readonly #deletedProjections = new WeakSet<Actor<typeof chatProjectionLogic>>();
-  /** A read answer, not the projection's initially empty cursor, proves this chat's log was checked. */
+  /**
+   * A remote placement's host read answer, not the projection's initially empty cursor, proves this chat's log was
+   * checked. A local placement's proof is its own source's file read ({@link ChatSessionStore.#logRead}).
+   */
   readonly #answeredLogReads = new Set<string>();
-  /** Chats this tab created empty and has not acquired yet: their transcript is settled `empty` at once (I21). */
+  /** Chats whose HA-I5 stale-run `attach` to this build's own host is in flight: one at a time. */
+  readonly #inPageAttaching = new Set<string>();
+  /**
+   * Chats this tab created empty whose log has not answered yet: a session for one, the first or one re-created after a
+   * dispose, starts with its transcript settled `empty` (I21).
+   */
   readonly #createdEmpty = new Set<string>();
   /** Display eligibility for the existing validated projection; never command or read authority. */
   readonly #validatedDisplays = new WeakMap<
@@ -1029,6 +1343,8 @@ export class ChatSessionStore {
   /** Any chat's unread answer may have moved (PV-S8). */
   readonly #unreadTopic = new Topic<void>({ name: 'ChatSessionStore.unread' });
   readonly #chatTopics = new Map<string, Topic<void>>();
+  /** Per-chat listeners told when a stopped send's message is back in the composer. */
+  readonly #draftReturnTopics = new Map<string, Topic<void>>();
   readonly #messagePresentations = new Map<string, CachedMessagePresentation>();
   readonly #historicalUsage = new Map<string, Readonly<{ projection: ChatProjection; result: ChatHistoricalUsage }>>();
   #foreignReadsActive = 0;
@@ -1053,17 +1369,8 @@ export class ChatSessionStore {
     async getChat() {
       throw new Error('ChatSessionStore: getChat not provided');
     },
-    async patchChat() {
-      throw new Error('ChatSessionStore: patchChat not provided');
-    },
-    async touchChatRecency() {
-      throw new Error('ChatSessionStore: touchChatRecency not provided');
-    },
-    async consumeChatStartupRequest() {
-      throw new Error('ChatSessionStore: consumeChatStartupRequest not provided');
-    },
-    async commitCancelledDraftRestore() {
-      throw new Error('ChatSessionStore: commitCancelledDraftRestore not provided');
+    chatRecordsOf() {
+      throw new Error('ChatSessionStore: chatRecordsOf not provided');
     },
     client: {
       readFile: missingClient,
@@ -1076,16 +1383,8 @@ export class ChatSessionStore {
   };
 
   public constructor(options: ChatSessionStoreOptions = {}) {
-    const {
-      chatSession,
-      dependencies,
-      files,
-      focusedProject,
-      projectSessions,
-      chatSdk = chatSdkSource,
-      ...rootOptions
-    } = options;
-    this.#chatSdk = chatSdk;
+    const { chatSession, dependencies, files, focusedProject, frame, projectSessions, ...rootOptions } = options;
+    this.#frame = frame ?? nextFrame;
     if (dependencies !== undefined) {
       this.#deps = { ...this.#deps, ...dependencies };
     }
@@ -1132,7 +1431,7 @@ export class ChatSessionStore {
       });
     }
     // E2E reads the same owner that drives the sidebar. Keeping this bridge
-    // debug-only makes a liveness failure report the store's SDK/cache facts
+    // debug-only makes a liveness failure report the store's cache facts
     // and the project actors' run sets instead of guessing from labels.
     if (Reflect.has(globalThis, 'window') && ENV.TAU_DEBUG) {
       (globalThis as ChatSessionLivenessDebugGlobal).__TAU_CHAT_SESSION_LIVENESS__ = () => this.getLivenessSnapshot();
@@ -1207,6 +1506,13 @@ export class ChatSessionStore {
         for (const [chatId, chat] of this.#sessions) {
           this.#startRemoteObservation(chatId, chat.projectId);
         }
+        /* The own watch follows the same capability incarnation (HA-I1). */
+        for (const [chatId, chat] of this.#observed) {
+          if (chat.source !== undefined) {
+            this.#watchOwnFiles(chatId, chat);
+            chat.source.wake();
+          }
+        }
       });
     }
   }
@@ -1222,7 +1528,7 @@ export class ChatSessionStore {
     if (existing !== undefined && existing.projectId !== projectId) {
       throw new Error(`Chat ${chatId} is already observed in project ${existing.projectId}.`);
     }
-    const observed: ObservedChat = existing ?? { projectId, refs: 0, attempts: 0, status: 'unknown' };
+    const observed: ObservedChat = existing ?? { projectId, refs: 0, status: 'unknown' };
     observed.refs += 1;
     if (existing === undefined) {
       this.#observed.set(chatId, observed);
@@ -1230,6 +1536,7 @@ export class ChatSessionStore {
       if (!this.#startRemoteObservation(chatId, projectId)) {
         void this.#refreshRemoteSegmentsSafely(chatId, projectId);
       }
+      observed.local = this.#startOwnSource(chatId, observed);
       this.#startObservedAttachment(chatId, observed);
       this.#notifyMembership();
     }
@@ -1239,7 +1546,10 @@ export class ChatSessionStore {
         return;
       }
       this.#stopObservedAttachment(chatId, observed);
+      this.#stopOwnSource(observed);
       this.#observed.delete(chatId);
+      clearTimeout(observed.cueTimer);
+      clearTimeout(observed.unreachableTimer);
       this.#stopRemoteObservationIfUnused(chatId);
       if (!this.#sessions.has(chatId)) {
         this.#historicalUsage.delete(chatId);
@@ -1284,7 +1594,7 @@ export class ChatSessionStore {
   public publishProjectHostConnector(
     projectId: string,
     connect: ProjectHostConnector['connect'],
-    extras: Pick<ProjectHostConnector, 'stoppability' | 'presented' | 'rated'> = {},
+    extras: Pick<ProjectHostConnector, 'placement' | 'stoppability' | 'presented'> = {},
   ): () => void {
     const connector = { connect, ...extras };
     this.#projectHostConnectors.set(projectId, connector);
@@ -1296,12 +1606,20 @@ export class ChatSessionStore {
       }
       this.#stopObservedAttachment(chatId, observed);
       this.#projectionTopics.get(chatId)?.emit();
-      observed.attempts = 0;
       this.#startObservedAttachment(chatId, observed);
     }
     for (const session of this.#sessions.values()) {
       if (session.projectId === projectId) {
         this.startPendingSeed(session.chatId);
+        /* A Stop pressed while no host was attached owes its cancel; one already sent is not sent again. */
+        if (
+          session.stop !== undefined &&
+          session.stop.sent === undefined &&
+          session.stop.withdrawing === undefined &&
+          !session.commandInFlight
+        ) {
+          void this.#cancelSessionRun(session);
+        }
       }
     }
     return () => {
@@ -1342,76 +1660,37 @@ export class ChatSessionStore {
    */
   public async getChatHostSettings(
     chatId: string,
+    route?: HostRoute,
   ): Promise<Pick<ChatEntity, 'activeExecution' | 'activeKernel' | 'kernelPreference'> | undefined> {
+    /* HA-I5's stale-run `attach` goes to this build's own host, whatever the records say. */
+    const inPage = route?.inPage === true;
     const session = this.#sessions.get(chatId);
+    /* The project it is open or observed in names the chat's working copy; with neither, nothing is read. */
     const projectId = session?.projectId ?? this.#observed.get(chatId)?.projectId;
+    if (projectId === undefined) {
+      return undefined;
+    }
     const chat = await this.#deps.getChat(chatId, projectId);
     if (chat === undefined) {
       return undefined;
     }
-    /* An open session's placement is the newest: its composer record write may not have landed yet. */
+    /* An open session's placement is the newest: its composer record write may not have landed yet. While an own run
+     * is unsettled the pick is deferred (HA-I7), so the stored records still name the run's executor. */
     const live = session?.persistenceActorRef.getSnapshot().context;
-    const placement =
-      live?.activeChatId === chatId && !live.isLoadingChat && live.loadError === undefined
+    const placement = inPage
+      ? undefined
+      : live?.activeChatId === chatId &&
+          !live.isLoadingChat &&
+          live.loadError === undefined &&
+          !this.#ownRunUnsettled(chatId)
         ? chatPlacementOf(live.activeExecution)
-        : await this.#storedPlacement(chat.resourceId, chatId);
+        : /* This device's placement is its working copy's composer record: the route, never the record's project (I3). */
+          await this.#storedPlacement(projectId, chatId);
     return {
       activeExecution: withChatPlacement(chat.activeExecution, placement),
       activeKernel: chat.activeKernel,
       kernelPreference: chat.kernelPreference,
     };
-  }
-
-  /**
-   * The ended run that answered a turn, which the account may rate (T12): the turn's last run that ended and whose
-   * current attempt appended its end. A live, unread or legacy run that names no turn is not ratable.
-   *
-   * @param chatId - The chat.
-   * @param turnId - The turn's user-message id.
-   * @returns The run id, or `undefined`.
-   * @public
-   */
-  public ratableRun(chatId: string, turnId: string): string | undefined {
-    const projection = this.#projectionContext(chatId);
-    if (projection === undefined || !selectCaughtUp(projection)) {
-      return undefined;
-    }
-    /* The turn's newest run, as a regenerated turn's earlier run stays in the ledger; an open one is not yet rated. */
-    const [runId, run] = Object.entries(projection.ledger.runs).findLast(([, entry]) => entry.turnId === turnId) ?? [
-      undefined,
-      undefined,
-    ];
-    /* A native pause also ends its attempt, but the run resumes: only an ended lifecycle closes the reply. */
-    const ended = run?.lifecycle === 'completed' || run?.lifecycle === 'failed' || run?.lifecycle === 'cancelled';
-    return ended && (run.appendState === 'terminal' || run.appendState === 'settled') ? runId : undefined;
-  }
-
-  /** The rating this page gave a run, if any. @public */
-  public ratingOf(chatId: string, runId: string): RunRating['value'] | undefined {
-    return this.#ratings.get(`${chatId}\u0000${runId}`);
-  }
-
-  /**
-   * Rate an ended run once (T12). The first rating stands, as the host reports only the first; whether it is recorded
-   * at all is the host's to decide from the account's feedback grant.
-   *
-   * @param chatId - The chat.
-   * @param runId - The run, from {@link ChatSessionStore.ratableRun}.
-   * @param value - The rating.
-   * @returns The rating that stands.
-   * @public
-   */
-  public rateRun(chatId: string, runId: string, value: RunRating['value']): RunRating['value'] {
-    const key = `${chatId}\u0000${runId}`;
-    const standing = this.#ratings.get(key);
-    if (standing !== undefined) {
-      return standing;
-    }
-    this.#ratings.set(key, value);
-    const projectId = this.#sessions.get(chatId)?.projectId ?? this.#observed.get(chatId)?.projectId;
-    const rated = projectId === undefined ? undefined : this.#projectHostConnectors.get(projectId)?.rated;
-    void rated?.({ chatId, runId, value, at: Date.now() });
-    return value;
   }
 
   /** Cancel the log's current run, including an unopened listed chat; no SDK session is acquired. @public */
@@ -1438,7 +1717,7 @@ export class ChatSessionStore {
       payload: { chatId, runId: run.runId },
     };
     logStop(command, 'project-close');
-    const answer = await sendHostCommand(async () => connector.connect(chatId), command);
+    const answer = await this.#sendHostCommand(async () => this.#connectForCommand(chatId, connector), command);
     if (answer.status === 'refused') {
       if (
         answer.code === 'LEADER_VERSION_MISMATCH' ||
@@ -1447,7 +1726,7 @@ export class ChatSessionStore {
       ) {
         return 'continuing';
       }
-      throw new Error(`Host cancel refused ${answer.code}: ${answer.message}`);
+      throw refusalError(answer);
     }
     return 'stopped';
   }
@@ -1476,7 +1755,7 @@ export class ChatSessionStore {
     if (connector === undefined) {
       return false;
     }
-    const answer = await sendHostCommand(async () => connector.connect(chatId), {
+    const answer = await this.#sendHostCommand(async () => this.#connectForCommand(chatId, connector), {
       type: 'steer',
       commandId: generatePrefixedId(idPrefix.request),
       payload: { chatId, runId: run.runId, message },
@@ -1507,7 +1786,7 @@ export class ChatSessionStore {
     if (connector === undefined) {
       throw new Error(`Chat ${chatId} has no live host connector.`);
     }
-    const answer = await sendHostCommand(async () => connector.connect(chatId), {
+    const answer = await this.#sendHostCommand(async () => this.#connectForCommand(chatId, connector), {
       type: 'resolve-interrupt',
       commandId: generatePrefixedId(idPrefix.request),
       payload: {
@@ -1520,19 +1799,19 @@ export class ChatSessionStore {
       },
     });
     if (answer.status === 'refused') {
-      throw new Error(`Host approval refused ${answer.code}: ${answer.message}`);
+      throw refusalError(answer);
     }
     if (answer.effect !== 'durable') {
       return false;
     }
     if (decision.approved && run.kind === 'tau') {
-      const resumed = await sendHostCommand(async () => connector.connect(chatId), {
+      const resumed = await this.#sendHostCommand(async () => this.#connectForCommand(chatId, connector), {
         type: 'resume',
         commandId: generatePrefixedId(idPrefix.request),
         payload: { chatId, runId: run.runId },
       });
       if (resumed.status === 'refused' && resumed.code !== 'INTERRUPT_PENDING') {
-        throw new Error(`Host resume refused ${resumed.code}: ${resumed.message}`);
+        throw refusalError(resumed);
       }
     }
     return true;
@@ -1619,23 +1898,29 @@ export class ChatSessionStore {
       projection !== undefined &&
       selectCaughtUp(projection) &&
       !retainsLiveRun(selectRunPhase(projection)) &&
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- SDK callbacks can mutate status while the storage await is pending.
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- A dispatch can change status while the storage await is pending.
       session.status === 'ready' &&
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- Admission can begin while the storage await is pending.
       !session.commandInFlight
     ) {
-      session.transcriptMaterialization = this.#applyProjectedTranscript(
-        session,
-        projection,
-        ++session.materializeVersion,
-      );
-      await session.transcriptMaterialization;
+      this.#presentTranscript(session, projection);
     }
   }
 
   /** Record one accepted user action independently of transcript persistence. */
   public async touchChatRecency(chatId: string, requestedAt: number): Promise<ChatEntity | undefined> {
-    return this.#deps.touchChatRecency(chatId, requestedAt);
+    /* The recency of the chat in the working copy it is open or observed in; with neither, there is none to touch. */
+    const projectId = this.#sessions.get(chatId)?.projectId ?? this.#observed.get(chatId)?.projectId;
+    if (projectId === undefined) {
+      return undefined;
+    }
+    /* Its callers touch it and move on (a taken gesture, a resume): a write that fails is reported, never unhandled. */
+    try {
+      return await this.#deps.chatRecordsOf(projectId).touchChatRecency(chatId, requestedAt);
+    } catch (error) {
+      console.warn('[ChatSessionStore] chat recency could not be recorded', chatId, error);
+      return undefined;
+    }
   }
 
   /**
@@ -1713,17 +1998,6 @@ export class ChatSessionStore {
           ...presentationErrorFacts(error),
         });
       }
-      return;
-    }
-    // Observe the existing owner, never start a competing materialization/version producer.
-    let pending = session.transcriptMaterialization;
-    while (!signal.aborted && this.#sessions.get(chatId) === session && pending !== undefined) {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Follow the task that superseded this materialization, never parallel producers.
-      await pending;
-      if (pending === session.transcriptMaterialization) {
-        return;
-      }
-      pending = session.transcriptMaterialization;
     }
   }
 
@@ -1747,15 +2021,17 @@ export class ChatSessionStore {
     return this.#sessions.get(chatId);
   }
 
-  /** Replace the SDK transcript after invalidating indexes that may include a changed middle message. */
-  public replaceMessages(chatId: string, messages: MyUIMessage[]): void {
+  /**
+   * The chat's transcript as the fold has it now, ahead of the throttled `messages` subscribers see (D-UI-10). For a
+   * gesture's admission and checks, which must not act on a transcript up to one throttle window old.
+   *
+   * @param chatId - A chat with a live session.
+   * @returns Its folded transcript, or none without a session.
+   * @public
+   */
+  public getCurrentTranscript(chatId: string): readonly MyUIMessage[] {
     const session = this.#sessions.get(chatId);
-    if (session === undefined) {
-      return;
-    }
-    session.presentationHold = undefined;
-    this.#messagePresentations.delete(chatId);
-    session.chat.messages = messages;
+    return session === undefined ? [] : this.#displayedTranscript(session);
   }
 
   /** Stable structural and command selections, rebuilt from message identity: any message the fold changed is new. */
@@ -1833,7 +2109,8 @@ export class ChatSessionStore {
     ) {
       this.#answeredLogReads.add(chatId);
       const observed = this.#observed.get(chatId);
-      if (observed !== undefined) {
+      /* A local placement keeps no attachment state (HA2): its read is the own source's. */
+      if (observed !== undefined && observed.ownStart === undefined) {
         observed.status = 'attached';
       }
     } else if (answer.status === 'refused') {
@@ -1848,16 +2125,20 @@ export class ChatSessionStore {
         session.seedLocalLogCheck = undefined;
       }
       const observed = this.#observed.get(chatId);
-      if (observed !== undefined) {
+      if (observed !== undefined && observed.ownStart === undefined) {
         observed.status = answer.reason === 'unreadable' ? 'refused' : 'lost';
       }
-      if (answer.reason === 'unreadable' && session !== undefined) {
-        // Nothing answers a refused read: its load has settled, and a later reattach does not unsettle it.
+      if (answer.reason === 'unreadable' && session !== undefined && observed?.ownStart === undefined) {
+        // Nothing answers a refused read: its load has settled, and a later reattach does not unsettle it. A local
+        // placement has no such latch (HA2): its own source reads the file again on the next wake.
         this.#latchUnreadTranscript(session);
+        this.#releaseRefusedRun(session);
       }
     }
-    this.#projectionOf(chatId).send({ type: 'batch', answer });
+    this.#foldHostAnswer(chatId, answer);
     this.#latchIfForeignScanLost(chatId);
+    /* R1's hold follows the read's status even when the answer leaves the projection as it was (HA5 I6). */
+    this.#refreshReconnecting(chatId);
     // A verified empty batch can leave the reducer unchanged while establishing read authority.
     if (answer.status === 'batch' && answer.events.length === 0) {
       this.#syncProjection(chatId, 'none');
@@ -1871,20 +2152,77 @@ export class ChatSessionStore {
     this.#projectionOf(chatId).send({ type: 'live', event });
   }
 
-  /** The current read-only host attachment's verified state, never a run lifecycle. @public */
+  /**
+   * Whether this page has read the chat's log, never a run lifecycle. A local placement keeps no attachment state
+   * (HA2): it reads `attached` once its own source read the file (HA-I1), and `unknown` before; only a remote
+   * placement's host read is ever `lost` or `refused`. ponytail: kept for its readers outside the store, which ask only
+   * whether the log was read; it goes with them.
+   *
+   * @public
+   */
   public getAttachmentStatus(chatId: string): ObservedChat['status'] {
-    return this.#observed.get(chatId)?.status ?? 'unknown';
+    const observed = this.#observed.get(chatId);
+    if (observed?.ownStart !== undefined) {
+      return this.#logRead(chatId) ? 'attached' : 'unknown';
+    }
+    return observed?.status ?? 'unknown';
   }
 
   /**
-   * The host whose log this chat is attached to now: where its runs ran and its refusals came from, whatever the
-   * composer is set to since. `undefined` while unattached or attached to this page's own host.
+   * Residual R6 on a remote placement: its computer was revoked (4003) or is no longer paired (`HOST_NOT_PAIRED`),
+   * so only pairing it again lets the chat go on. Held from that loss until a read attaches; the read keeps retrying.
+   *
+   * @public
+   */
+  public getRemoteResidual(chatId: string): 'R6' | undefined {
+    return this.#observed.get(chatId)?.residual;
+  }
+
+  /**
+   * Residual R1: the computer a remote placement's latest turns are on, while this device cannot read them (its read
+   * was lost or refused). `undefined` for a local placement, before a first read, while attached, and under R6.
+   *
+   * @param chatId - The chat.
+   * @returns The computer (its host id when the connection named one), or `undefined`.
+   * @public
+   */
+  public getUnreachableComputer(chatId: string): Readonly<{ hostId: TauAgentHostId | undefined }> | undefined {
+    const observed = this.#observed.get(chatId);
+    return observed?.unreachable === true && unreadable(observed) ? { hostId: observed.placement?.hostId } : undefined;
+  }
+
+  /**
+   * Residual R8: this device's saved log of a chat it had shown is missing while its record is present (HA-I3a).
+   *
+   * @param chatId - The chat.
+   * @returns `R8`, or `undefined`.
+   * @public
+   */
+  public getOwnResidual(chatId: string): 'R8' | undefined {
+    return this.#observed.get(chatId)?.ownMissing === true ? 'R8' : undefined;
+  }
+
+  /**
+   * Whether this device reads the chat from its own files (HA-I1), so reading it needs no other computer.
+   *
+   * @param chatId - The chat.
+   * @returns `true` for a local placement's own source.
+   * @public
+   */
+  public readsLocally(chatId: string): boolean {
+    return this.#observed.get(chatId)?.ownStart !== undefined;
+  }
+
+  /**
+   * The host this chat's connection reaches: where its runs ran and its refusals came from, whatever the composer is
+   * set to since, as the stored records route it (HA-I7). `undefined` before a connection, while a remote read is not
+   * attached, or on this page's own host. ponytail: approvals and cancels route through the connector by those records,
+   * not by this; it stays for its reader outside the store.
    *
    * @public
    */
   public getAttachedHostId(chatId: string): TauAgentHostId | undefined {
-    const observed = this.#observed.get(chatId);
-    return observed?.status === 'attached' ? observed.placement?.hostId : undefined;
+    return this.#connectedPlacement(chatId)?.hostId;
   }
 
   /** Exact usage can be read only after both the host log and foreign segments reached this projection. */
@@ -1892,7 +2230,7 @@ export class ChatSessionStore {
     const projection = this.#projectionContext(chatId);
     return (
       this.#observed.get(chatId)?.projectId === projectId &&
-      this.#answeredLogReads.has(chatId) &&
+      this.#logRead(chatId) &&
       this.#remoteReadCompletedVersions.get(chatId) === this.#remoteReadVersions.get(chatId) &&
       projection !== undefined &&
       selectCaughtUp(projection)
@@ -1932,9 +2270,15 @@ export class ChatSessionStore {
    *
    * @param chatId - The chat the person acted on.
    * @param gesture - What they did.
+   * @param options - `signal` aborts a send until it is in the chat's queue: once aborted, it is not queued, or is
+   *   taken out again under the queue's lock before anything is woken to deliver it, and the draft is left as it is.
    * @public
    */
-  public async requestTurn(chatId: string, gesture: ChatTurnGesture): Promise<void> {
+  public async requestTurn(
+    chatId: string,
+    gesture: ChatTurnGesture,
+    options?: Readonly<{ signal?: AbortSignal }>,
+  ): Promise<void> {
     const session = this.#sessions.get(chatId);
     if (!session) {
       return;
@@ -1952,16 +2296,49 @@ export class ChatSessionStore {
       ...(afterTerminalRunId === undefined ? {} : { afterTerminalRunId }),
       ...(execution === undefined ? {} : { execution }),
     };
-    await session.messageQueueStore.update((record) => {
+    /* Read anew at each step: the person can cancel while any of the awaits below is pending. */
+    const isCancelled = (): boolean => options?.signal?.aborted === true;
+    if (isCancelled()) {
+      settleQueuedSend(options?.signal, 'cancelled');
+      return;
+    }
+    /* Set by the write when it queued this send (a holder: the write's callback runs inside the await). */
+    const queuedHere = { value: false };
+    let record = await session.messageQueueStore.update((current) => {
       if (this.#sessions.get(chatId) !== session || session.messageQueueRef.getSnapshot().status !== 'active') {
         throw new Error('This chat is no longer open. Your message has not been sent.');
       }
-      return record.items.some((entry) => entry.id === item.id)
-        ? record
-        : { ...record, items: [...record.items, item] };
+      /* Under the queue's lock: a send cancelled while it waited for the lock is never queued. */
+      if (isCancelled() || current.items.some((entry) => entry.id === item.id)) {
+        return current;
+      }
+      queuedHere.value = true;
+      return { ...current, items: [...current.items, item] };
     });
+    if (isCancelled()) {
+      if (!queuedHere.value) {
+        settleQueuedSend(options?.signal, 'cancelled');
+        return;
+      }
+      /* Cancelled after its write. The write is the outbox's as soon as it lands (its watcher wakes delivery before this
+       * await returns), so the entry is taken back as Stop takes back a send no host has been handed, or under the
+       * delivery lock while it is still unsent; a plain removal raced a delivery already under way (staging
+       * re-check 7). Past that, it went: the page never says it was cancelled. */
+      this.#loadOutbox(session, record);
+      const outcome = await this.#takeBackWrittenSend(session, item.id);
+      settleQueuedSend(options?.signal, outcome);
+      if (outcome === 'cancelled') {
+        return;
+      }
+      record = session.outboxRecord ?? record;
+    } else {
+      /* Past here a cancel no longer reaches the send. */
+      settleQueuedSend(options?.signal, 'sent');
+    }
+    /* The thread or the strip shows it from the write on, even while a delivery elsewhere holds the outbox. */
+    this.#loadOutbox(session, record);
     const draft = session.draftActorRef.getSnapshot().context;
-    if (draft.draftText === '' || draft.draftText === composedText(gesture.message)) {
+    if (draft.draftText === '' || draftIsOf(draft.draftText, gesture.message)) {
       session.draftActorRef.send({ type: 'clearDraft' });
       try {
         await this.releaseDraftAttachments(chatId);
@@ -1970,6 +2347,128 @@ export class ChatSessionStore {
       }
     }
     session.messageQueueRef.send({ type: 'retry' });
+  }
+
+  /**
+   * STO-25 E2d: the outbox a Send made before the chat binds goes to: the route's chat's queue when the route names
+   * one, else the project's pending record (`pending-sends.ts`). The input lane reaches it only through here, so its
+   * chunk holds no part of the outbox.
+   *
+   * @param projectId - The project.
+   * @param chatId - The route's chat, if it names one.
+   * @returns The record's store and path.
+   * @public
+   */
+  public earlyOutbox(
+    projectId: string,
+    chatId: string | undefined,
+  ): Readonly<{ store: ChatMessageQueueStore; path: string }> {
+    const { client, queueLock } = this.#deps;
+    return chatId === undefined
+      ? { store: createPendingSendsStore(client, projectId, queueLock), path: pendingSendsPath(projectId) }
+      : {
+          store: createChatMessageQueueStore(client, chatMessageQueuePath(projectId, chatId), queueLock),
+          path: chatMessageQueuePath(projectId, chatId),
+        };
+  }
+
+  /**
+   * STO-25 E2d: write a Send made before the chat binds to its early outbox ({@link earlyOutbox}), as a new message with
+   * its own request id, the id its start command will carry.
+   *
+   * @param projectId - The project.
+   * @param chatId - The route's chat, if it names one.
+   * @param text - What the person sent.
+   * @returns The record after the write.
+   * @public
+   */
+  public async queueEarlySend(
+    projectId: string,
+    chatId: string | undefined,
+    text: string,
+  ): Promise<ChatMessageQueueRecord> {
+    const message = buildUserMessage({ text });
+    return this.earlyOutbox(projectId, chatId).store.enqueue({
+      id: message.id,
+      requestId: generatePrefixedId(idPrefix.request),
+      message,
+      /* The pending record names the sending tab: another open tab's chat never takes it. */
+      ...(chatId === undefined ? { tab: outboxTab() } : {}),
+    });
+  }
+
+  /**
+   * STO-25 E2d: watch an early outbox's record ({@link earlyOutbox}), across tabs.
+   *
+   * @param path - The record's path.
+   * @param listener - Told of each change.
+   * @returns The disposal, or `undefined` without a watch.
+   * @public
+   */
+  public watchEarlyOutbox(path: string, listener: () => void): (() => void) | undefined {
+    const watch = this.#deps.watchRecordFile?.(path, listener);
+    return watch === undefined
+      ? undefined
+      : () => {
+          watch.dispose();
+        };
+  }
+
+  /**
+   * STO-25 E2d: move the project's pending record into the chat `focusedChat` bound (`movePendingSends`), skipping what
+   * the chat's ledger already applied when its projection has caught up, and wake that chat's outbox.
+   *
+   * @param projectId - The project.
+   * @param chatId - The chat `focusedChat` bound.
+   * @returns Whether anything was stamped for this chat.
+   * @public
+   */
+  public async movePendingSends(projectId: string, chatId: string): Promise<boolean> {
+    const projection = this.#projectionContext(chatId);
+    const ledger = projection !== undefined && selectCaughtUp(projection) ? projection.ledger : undefined;
+    const { client, queueLock } = this.#deps;
+    const moved = await movePendingSends(client, {
+      projectId,
+      chatId,
+      ...(queueLock === undefined ? {} : { lock: queueLock }),
+      ...(ledger === undefined ? {} : { isApplied: (id: string) => ledger.applied[id] !== undefined }),
+      tab: outboxTab(),
+    });
+    if (moved !== undefined) {
+      this.refreshMessageQueue(chatId);
+    }
+    return moved !== undefined;
+  }
+
+  /**
+   * STO-25 E2d: the other tabs whose unstamped Sends wait in the project's pending record: this tab's move takes them
+   * only once each tab is gone ({@link whenSendTabGone}).
+   *
+   * @param projectId - The project.
+   * @returns Their tab ids, each once.
+   * @public
+   */
+  public async pendingSendTabs(projectId: string): Promise<readonly string[]> {
+    const own = outboxTab();
+    const { items } = await this.earlyOutbox(projectId, undefined).store.read();
+    return [
+      ...new Set(
+        items.flatMap((item) =>
+          item.movingTo === undefined && item.tab !== undefined && item.tab !== own ? [item.tab] : [],
+        ),
+      ),
+    ];
+  }
+
+  /**
+   * STO-25 E2d: settle once a tab is gone (its tab lock is released); the grant is the event, no timer.
+   *
+   * @param tab - The tab, as a pending Send names it.
+   * @returns When it is gone.
+   * @public
+   */
+  public async whenSendTabGone(tab: string): Promise<void> {
+    await whenOutboxTabGone(tab);
   }
 
   /** Wake the durable outbox after admission or host history becomes available. */
@@ -2012,6 +2511,75 @@ export class ChatSessionStore {
     session.messageQueueRef.send({ type: 'retry' });
   }
 
+  /**
+   * Residual R1's *Send here instead* (HA-I4, AR3-9): the chat runs on this device's own Tau from now on, and the
+   * entry is sent here as a new command. Its prepared command, if any, may already have reached the computer it was
+   * pinned to, and that log is not this one, so the entry takes a new id rather than replaying the old one.
+   *
+   * @param chatId - The chat.
+   * @param id - The queued entry.
+   * @param execution - This device's own execution for the chat.
+   * @public
+   */
+  public async sendQueuedMessageHere(chatId: string, id: string, execution: CadAgentExecution): Promise<void> {
+    const session = this.#sessions.get(chatId);
+    if (session === undefined) {
+      return;
+    }
+    session.persistenceActorRef.send({ type: 'setActiveExecution', execution });
+    const record = await session.messageQueueStore.exclusive(async () =>
+      session.messageQueueStore.update((current) => ({
+        ...current,
+        items: current.items.map((item) =>
+          item.id === id ? { ...unprepared(item), requestId: generatePrefixedId(idPrefix.request), execution } : item,
+        ),
+      })),
+    );
+    this.#loadOutbox(session, record);
+    session.messageQueueRef.send({ type: 'retry' });
+  }
+
+  /**
+   * Residual R1's *Remove*: the entry leaves the outbox, prepared or not. A prepared one was pinned to a computer this
+   * page cannot reach, so nothing here is sending it; whether that computer applied it is that computer's log's.
+   *
+   * @param chatId - The chat.
+   * @param id - The queued entry.
+   * @public
+   */
+  public async discardQueuedMessage(chatId: string, id: string): Promise<void> {
+    const session = this.#sessions.get(chatId);
+    if (session === undefined) {
+      return;
+    }
+    const record = await session.messageQueueStore.exclusive(async () =>
+      session.messageQueueStore.update((current) => ({
+        ...current,
+        items: current.items.filter((item) => item.id !== id),
+      })),
+    );
+    this.#loadOutbox(session, record);
+    session.messageQueueRef.send({ type: 'retry' });
+  }
+
+  /**
+   * Residual R1 for a queued entry (HA-I4): the entry prepared for another placement than the one this page reaches,
+   * with that placement's host id (`undefined` when the placement is not a computer this page can name).
+   *
+   * @param chatId - The chat.
+   * @returns The entry and its computer, or `undefined`.
+   * @public
+   */
+  public pinnedElsewhereOf(chatId: string): Readonly<{ queueId: string; hostId: string | undefined }> | undefined {
+    const pinned = this.#sessions.get(chatId)?.pinnedElsewhere;
+    return pinned === undefined
+      ? undefined
+      : {
+          queueId: pinned.queueId,
+          hostId: pinned.placement.startsWith('host:') ? pinned.placement.slice('host:'.length) : undefined,
+        };
+  }
+
   /** Move one unsent entry before another, or to the end, preserving its identity. */
   public async moveQueuedMessage(chatId: string, id: string, beforeId: string | undefined): Promise<void> {
     const session = this.#sessions.get(chatId);
@@ -2044,9 +2612,11 @@ export class ChatSessionStore {
                   steer: {
                     type: 'cancel',
                     commandId: generatePrefixedId(idPrefix.request),
+                    /* Send now hands the turn to this message: the host records a handoff, never the person's Stop. */
                     payload: {
                       chatId,
                       runId: run?.runId ?? entry.requestId,
+                      supersede: true,
                     },
                   },
                 }
@@ -2070,7 +2640,7 @@ export class ChatSessionStore {
       return;
     }
     const observed = this.#observed.get(chatId);
-    if (observed?.status === 'lost' && observed.hostLoadFailure !== undefined) {
+    if (observed?.hostLoadFailure !== undefined) {
       /* The read this seed waits for met an agent host this page can never load, before this session could say so. */
       void this.#showHostLoadFailure(session, observed.hostLoadFailure);
       return;
@@ -2086,24 +2656,21 @@ export class ChatSessionStore {
     ) {
       return;
     }
-    if (selectTranscriptSource(projection).some((view) => view.user !== undefined)) {
+    if (selectTranscriptSource(projection, { withRetracted: true }).some((view) => view.user !== undefined)) {
       const { seedRequestId } = session;
-      const seedMessageId = session.seedMessage?.id;
       session.pendingSeedGesture = undefined;
       session.seedRequestId = undefined;
       session.seedMessage = undefined;
-      this.#messagePresentations.delete(session.chatId);
-      session.chat.messages = session.chat.messages.filter((message) => message.id !== seedMessageId);
       if (seedRequestId !== undefined) {
-        void this.#clearAcceptedSeed(chatId, seedRequestId);
+        void this.#clearAcceptedSeed(chatId, session.projectId, seedRequestId);
       }
-      this.#materializeProjectedTranscript(session, projection);
+      this.#presentTranscript(session, projection);
       return;
     }
     if (chatTurnAdmit(chatId) === undefined || this.#projectHostConnectors.get(session.projectId) === undefined) {
       return;
     }
-    if (!this.#answeredLogReads.has(chatId) && !session.seedLocalLogEmpty) {
+    if (!this.#logRead(chatId) && !session.seedLocalLogEmpty) {
       const attachment = this.#observed.get(chatId)?.attachment;
       if (attachment !== undefined && session.seedLocalLogCheck === undefined) {
         const path = `/projects/${session.projectId}/${chatRecordsPath(chatId)}/events.jsonl`;
@@ -2215,11 +2782,61 @@ export class ChatSessionStore {
   }
 
   /**
+   * The id of the send the thread shows as leaving for its own turn, which the queue strip leaves out
+   * ({@link selectDepartingSend}), until the log has its request. Changes notify {@link ChatSessionStore.subscribeChat}.
+   *
+   * @param chatId - The chat.
+   * @returns The departing message's id, or `undefined` when nothing is leaving.
+   * @public
+   */
+  public departingSendOf(chatId: string): string | undefined {
+    const session = this.#sessions.get(chatId);
+    const handedOff = session?.handedOff;
+    return session?.departing?.id ?? (handedOff?.logged === true ? undefined : handedOff?.message.id);
+  }
+  /**
+   * The id of the send the queue strip leaves out: the departing send ({@link ChatSessionStore.departingSendOf}), or a
+   * stopped or refused send on its way back to the composer. Changes notify {@link ChatSessionStore.subscribeChat}.
+   *
+   * @param chatId - The chat.
+   * @returns The entry's id, or `undefined`.
+   * @public
+   */
+  public unqueuedSendOf(chatId: string): string | undefined {
+    const session = this.#sessions.get(chatId);
+    return this.departingSendOf(chatId) ?? session?.stop?.withdrawing ?? session?.offering;
+  }
+
+  /**
+   * What the chat says while a send waits for its host (PERF-5): queued, why, and when it goes.
+   *
+   * @param chatId - The chat.
+   * @returns The sentence, or `undefined` when no send waits.
+   * @public
+   */
+  public hostWaitOf(chatId: string): string | undefined {
+    const wait = this.#sessions.get(chatId)?.hostWait;
+    return wait?.lineShown === true ? wait.sentence : undefined;
+  }
+
+  /**
+   * Hear each time a stopped send's message is put back in this chat's composer, so the composer can take focus.
+   *
+   * @param chatId - The chat.
+   * @param listener - Called after the composer holds the message again.
+   * @returns The unsubscribe.
+   * @public
+   */
+  public subscribeDraftReturned(chatId: string, listener: () => void): () => void {
+    return this.#addPerChatListener({ bucket: this.#draftReturnTopics, namePrefix: 'draftReturned', chatId, listener });
+  }
+
+  /**
    * Stop this chat's run, through the one dispatcher that owns it (P63).
    *
    * *Stop* in the sidebar and *Stop* in the composer use the same projected run
    * identity and send a keyed host cancel. The host log confirms its outcome;
-   * stopping a local SDK watch alone never settles the run.
+   * nothing local settles the run.
    *
    * @param chatId - The chat whose run should stop.
    * @param origin - The gesture that asked, logged with the cancel.
@@ -2230,10 +2847,42 @@ export class ChatSessionStore {
     if (session === undefined) {
       return;
     }
-    session.stopRequested = true;
-    session.stopOrigin = origin;
+    /* A take-back already under way finishes as it started: a second Stop, or closing the chat, adds nothing to it. */
+    if (session.stop?.withdrawing !== undefined) {
+      return;
+    }
+    /* Only the person's own Stop takes a send back; closing a chat or a project, or a new turn, lets it go out. */
+    const personal = origin === 'stop-button' || origin === 'stop-shortcut';
+    if (personal && !session.commandInFlight) {
+      const withdrawal = this.#withdrawDepartingSend(session, origin);
+      if (withdrawal !== undefined) {
+        void withdrawal;
+        return;
+      }
+    }
+    /* A send its host refused with a wait never ran: Stop takes it back between its re-sends. */
+    if (personal && !session.commandInFlight && session.hostWait !== undefined) {
+      void this.#takeBackWaitingSend(session, origin);
+      return;
+    }
+    /* The run to end: the command awaiting its host answer, or a send prepared or handed over but not yet a live run
+     * here. Otherwise the log's current run. */
+    const { activeCommand, departing, handedOff } = session;
+    const target = session.commandInFlight
+      ? activeCommand?.type === 'start' || activeCommand?.type === 'resume'
+        ? activeCommand.payload.runId
+        : undefined
+      : departing?.command === undefined
+        ? handedOff?.runId
+        : departing.requestId;
+    session.stop = {
+      origin,
+      withdrawing: undefined,
+      target: target ?? session.stop?.target,
+      sent: session.stop?.sent,
+      cancelId: session.stop?.cancelId,
+    };
     this.#chatTopics.get(chatId)?.emit();
-    void session.chat.stop();
     if (!session.commandInFlight) {
       void this.#cancelSessionRun(session);
     }
@@ -2252,9 +2901,21 @@ export class ChatSessionStore {
     return selectVisibleChatStatus(this.#projectionContext(chatId), session !== undefined && this.#awaitsRun(session));
   }
 
+  /**
+   * Whether the chat says "Reconnecting…" (HA-I8, Rule 17): a transient cause has held for
+   * {@link reconnectingCueMilliseconds}. Never in a `paused` phase, and never for an idle chat or a healthy run.
+   *
+   * @param chatId - The chat.
+   * @returns Whether the cue shows.
+   * @public
+   */
+  public isReconnecting(chatId: string): boolean {
+    return this.#observed.get(chatId)?.cue === true;
+  }
+
   /** A user Stop is awaiting its host-confirmed terminal row. @public */
   public isStopping(chatId: string): boolean {
-    return this.#sessions.get(chatId)?.stopRequested ?? false;
+    return this.#sessions.get(chatId)?.stop !== undefined;
   }
 
   /**
@@ -2442,6 +3103,33 @@ export class ChatSessionStore {
   }
 
   /**
+   * The bytes behind a chat's draft attachments: what a send reads an annotated image from and stores its flattened
+   * copy into, beside the draft's record.
+   *
+   * @param chatId - The chat about to send.
+   * @returns The draft's attachment bytes.
+   * @throws When the chat has no active session.
+   * @public
+   */
+  public draftAttachmentBytes(chatId: string): DraftAttachmentBytes {
+    const session = this.#sessions.get(chatId);
+    if (session === undefined) {
+      throw new Error(`ChatSessionStore: cannot read attachments of inactive chat ${chatId}`);
+    }
+    return {
+      async read(attachment) {
+        const { record, chatAttachments } = await session.composer;
+        // An edit's originals were promoted with the message they were sent in, so they live with the chat.
+        return (await record.attachments.read(attachment)) ?? chatAttachments.read(attachment);
+      },
+      async put(bytes, mediaType, filename) {
+        const { record } = await session.composer;
+        return record.attachments.put(bytes, mediaType, filename);
+      },
+    };
+  }
+
+  /**
    * Unlink the draft-stage bytes nothing in the composer references any more,
    * once a send has cleared the draft (D11, "Send").
    *
@@ -2496,13 +3184,81 @@ export class ChatSessionStore {
     }
   }
 
+  /**
+   * The connection one command attempt goes out on (WP-12 step 6, HP-06). While the chat's attachment is attached on
+   * the host `connect` would dial now, the command borrows that attachment's client: its channel already re-sends an
+   * unanswered command by its key, so a borrowed send is the same keyed send without a second connection's settings
+   * read, roots sync, capability probe and hello. The borrowed close does nothing; the attachment owns the client.
+   * Any failure on a borrowed client retires it for commands, so the retry in {@link sendHostCommand} dials afresh.
+   * Otherwise, or when the connector cannot say where it would dial, the command dials its own connection as before.
+   *
+   * @param chatId - The chat the command is for.
+   * @param connector - The chat's project connector.
+   * @returns A client whose `close` the caller calls, as it would a dialled one.
+   */
+  async #connectForCommand(chatId: string, connector: ProjectHostConnector): Promise<ConnectedHostClient> {
+    const observed = this.#observed.get(chatId);
+    const client = observed?.client;
+    if (
+      observed === undefined ||
+      client === undefined ||
+      connector.placement === undefined ||
+      !this.#lendsCommands(observed, client, connector)
+    ) {
+      return connector.connect(chatId);
+    }
+    const wanted = await connector.placement(chatId);
+    /* Read again: the attachment may have moved or dropped while the placement was read. */
+    if (
+      wanted === undefined ||
+      !this.#lendsCommands(observed, client, connector) ||
+      wanted.hostId !== observed.placement?.hostId
+    ) {
+      return connector.connect(chatId);
+    }
+    const retired = this.#retiredCommandClients;
+    return {
+      ...client,
+      placement: observed.placement,
+      hostCommand: async (command) => {
+        try {
+          return await client.hostCommand(command);
+        } catch (error) {
+          retired.add(client);
+          /* The attachment closed its client under this command: nothing was answered, so the key is sent again on a
+           * connection of its own, as after any closed channel. */
+          if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'CLIENT_CLOSED') {
+            throw Object.assign(new Error('The chat attachment closed under a command.', { cause: error }), {
+              code: 'CHANNEL_CLOSED',
+            });
+          }
+          throw error;
+        }
+      },
+      close: async () => undefined,
+    };
+  }
+
+  /**
+   * Whether `client` is still the attached connection of `observed`, on `connector`, and no command failed on it. A
+   * local placement keeps no attachment status (HA2): its connection is attached while its live overlay is subscribed.
+   */
+  #lendsCommands(observed: ObservedChat, client: ConnectedHostClient, connector: ProjectHostConnector): boolean {
+    return (
+      observed.client === client &&
+      (observed.ownStart === undefined ? observed.status === 'attached' : observed.subscribed === true) &&
+      !this.#retiredCommandClients.has(client) &&
+      this.#projectHostConnectors.get(observed.projectId) === connector
+    );
+  }
+
   /** Pin a prepared message before transmission so a lost acknowledgement cannot replay on another host. */
   async #connectQueuedCommand(
     session: InternalSession,
     connector: ProjectHostConnector,
     { queueId, signal }: { queueId: string; signal: AbortSignal },
   ): ReturnType<ProjectHostConnector['connect']> {
-    const client = await connector.connect(session.chatId);
+    const client = await this.#connectForCommand(session.chatId, connector);
     try {
       signal.throwIfAborted();
       const destination = connectionPlacement(client.placement);
@@ -2512,9 +3268,9 @@ export class ChatSessionStore {
           throw new Error('Queued message is no longer awaiting delivery.');
         }
         if (item.commandPlacement !== undefined && item.commandPlacement !== destination) {
-          throw new Error(
-            'This message may already have been sent on another host. Return to its original host to confirm delivery.',
-          );
+          /* R1 (HA-I4): the person removes it or sends it here under a new id; it is never replayed elsewhere. */
+          this.#pinElsewhere(session, { queueId, placement: item.commandPlacement });
+          throw new Error("The latest turns are on another computer. They'll appear here when it's back online.");
         }
         if (destination === undefined || item.commandPlacement === destination) {
           return record;
@@ -2543,99 +3299,175 @@ export class ChatSessionStore {
     return session.messageQueueStore.exclusive(async () => {
       let record = await session.messageQueueStore.read();
       signal.throwIfAborted();
-      session.messageQueueRef.send({ type: 'loaded', items: record.items });
       const projection = this.#projectionContext(session.chatId);
-      const connector = this.#projectHostConnectors.get(session.projectId);
       if (projection === undefined || projection.fault !== undefined || !selectCaughtUp(projection)) {
-        return { items: record.items, status: 'waiting' };
+        this.#loadOutbox(session, record, false);
+        return this.#holdQueue(session, record.items, 'log-not-caught-up');
       }
-      const observation = this.#observed.get(session.chatId);
-      const placement = observation?.status === 'attached' ? observation.placement : undefined;
-      const observedPlacement = connectionPlacement(placement);
+      const observedPlacement = connectionPlacement(this.#connectedPlacement(session.chatId));
       for (const entry of record.items) {
         if (entry.command !== undefined && projection.ledger.applied[entry.command.commandId] !== undefined) {
           // oxlint-disable-next-line no-await-in-loop -- each acknowledgement reads the preceding durable queue state.
           record = await session.messageQueueStore.acknowledge(entry.id, entry.command.commandId, observedPlacement);
+        } else if (
+          entry.command === undefined &&
+          entry.steer === undefined &&
+          projection.ledger.applied[entry.requestId] !== undefined
+        ) {
+          /* STO-25 E2d: an unprepared send whose start (its id is the request id) the log already applied, from another
+           * tab or before a crash, ends here; delivering it again would start a second turn. */
+          // oxlint-disable-next-line no-await-in-loop -- each removal reads the preceding durable queue state.
+          record = await session.messageQueueStore.update((current) => ({
+            ...current,
+            items: current.items.filter((item) => item.id !== entry.id),
+          }));
         }
       }
-      if (!canDeliver) {
-        return { items: record.items, status: 'waiting' };
+      /* Loaded after the acknowledgements, so a command the log already applied is never drawn twice. */
+      this.#loadOutbox(session, record, false);
+      const connector = this.#projectHostConnectors.get(session.projectId);
+      const gate = this.#outboxGate(session, record, {
+        deliverable: canDeliver,
+        host: connector !== undefined,
+        turnHost: chatTurnAdmit(session.chatId) !== undefined,
+        commandInFlight: session.commandInFlight,
+        admitting: this.#isAdmittingTurn(session),
+        chatLoading: session.persistenceActorRef.getSnapshot().context.isLoadingChat,
+        hostWaiting: session.hostWait !== undefined && !session.hostWait.due,
+      });
+      /* The gate names why it holds (`no-host` included) before a missing host is read as nothing to do. */
+      if (gate.kind === 'hold') {
+        return this.#holdQueue(session, record.items, gate.reason);
       }
-      const item =
-        record.items.find((entry) => entry.command !== undefined || entry.steer !== undefined) ?? record.items[0];
-      if (
-        item === undefined ||
-        connector === undefined ||
-        chatTurnAdmit(session.chatId) === undefined ||
-        session.commandInFlight ||
-        this.#isAdmittingTurn(session) ||
-        session.persistenceActorRef.getSnapshot().context.isLoadingChat
-      ) {
-        return { items: record.items, status: 'waiting' };
+      /* HA-I7: a pick held for an unsettled own run is applied, writes and mark, before the head may leave (AR5-4). */
+      if (session.deferredPick !== undefined) {
+        return this.#holdQueue(session, record.items, 'pick-deferred');
       }
-      const run = selectCurrentRun(projection);
-      const phase = selectRunPhase(projection);
-      if (item.command !== undefined) {
-        if (run !== undefined && run.runId !== item.command.payload.runId && retainsLiveRun(phase)) {
-          return { items: record.items, status: 'waiting' };
-        }
+      if (gate.kind === 'empty' || connector === undefined) {
+        return this.#holdQueue(session, record.items, 'empty');
+      }
+      const { item } = gate;
+      if (gate.kind === 'replay' && item.command !== undefined) {
+        session.queueHold = undefined;
         session.messageQueueRef.send({ type: 'loaded', items: record.items, sendingId: item.id });
         let acceptingPlacement: string | undefined;
-        const answer = await sendHostCommand(
-          async () => {
-            const client = await this.#connectQueuedCommand(session, connector, { queueId: item.id, signal });
-            acceptingPlacement = connectionPlacement(client.placement);
-            return client;
-          },
-          item.command,
-          { signal },
-        );
-        if (answer.status === 'refused') {
-          throw new Error(`Delivery could not be confirmed: ${answer.message}`);
+        const { commandId } = item.command;
+        const unknownEffect = (tags: Readonly<Record<string, string>>): void => {
+          chatReadReporter.report('outbox.unknown-effect', { chatId: session.chatId, occurrence: commandId, tags });
+        };
+        try {
+          let answer: Awaited<ReturnType<typeof sendHostCommand>>;
+          try {
+            answer = await this.#sendHostCommand(
+              async () => {
+                const client = await this.#connectQueuedCommand(session, connector, { queueId: item.id, signal });
+                acceptingPlacement = connectionPlacement(client.placement);
+                return client;
+              },
+              item.command,
+              { signal },
+            );
+          } catch (error) {
+            /* U21: the connection kept failing past the command's bound, so whether it was applied is unknown. */
+            const code = getErrno(error);
+            if (code !== undefined && peerLossCodes.has(code)) {
+              unknownEffect({ reason: 'peer-lost', code });
+            }
+            const lost = outboxWaitOf(commandId, { thrown: error });
+            if (lost === undefined) {
+              throw error;
+            }
+            answer = lost;
+          }
+          if (answer.status === 'refused' && answer.effect === 'unknown') {
+            /* U8: the bounded re-send ran out with the effect still unknown. */
+            unknownEffect({ reason: 'unknown-effect', code: answer.code });
+          }
+          /* HA-I4: a `wait` keeps the item to send again by its id; its effect, if unknown, is the log's to resolve. */
+          const wait = outboxWaitOf(commandId, answer);
+          if (wait !== undefined) {
+            this.#holdForHost(session, { queueId: item.id, command: item.command, refusal: wait });
+            return this.#holdQueue(session, record.items, 'host-wait');
+          }
+          /* `never`, `resume` and `reauth` end the item with the code's card. */
+          if (answer.status === 'refused') {
+            /* HA5 (I1): the chat's card words the code with its action; the strip says only that it was not sent. */
+            const parsed = parseErrorForPersistence(refusalError(answer));
+            session.persistenceActorRef.send({
+              type: 'setPersistedError',
+              /* NEW-1: stamped with where the log stood, so only a later run retires it, not the run before it. */
+              error: commandRefusalOf(parsed, {
+                requestId: commandId,
+                runId: item.command.payload.runId,
+                commandType: item.command.type,
+                kind: 'send',
+                projection: this.#projectionContext(session.chatId),
+              }),
+            });
+            throw Object.assign(new Error('Your message wasn’t sent.'), { code: answer.code });
+          }
+          if (answer.effect !== 'durable') {
+            /* HA-I4 (HA4, `QueuePlacement`'s `AnswerNoop`): applied with nothing to do. The item ends with no receipt and
+             * no run, so it is never sent again and nothing waits on it. Review N1: when the answer names the run live
+             * (`details.state`), a Stop pressed meanwhile is that run's to end, so it is sent rather than let go. */
+            const { runId } = item.command.payload;
+            if (session.stop?.target === runId) {
+              const { state } = answer.details;
+              if (state === 'admitted' || state === 'running') {
+                void this.#cancelSessionRun(session, runId);
+              } else {
+                this.#releaseStop(session);
+              }
+            }
+            this.#endHostWait(session);
+            const after = await session.messageQueueStore.end(item.id, commandId);
+            this.#loadOutbox(session, after, false);
+            return { items: after.items, status: 'changed' };
+          }
+        } catch (error) {
+          /* No run started, so a Stop waiting for this replay's run has nothing to wait for. */
+          if (session.stop?.target === item.command.payload.runId) {
+            this.#releaseStop(session);
+          }
+          throw error;
         }
-        if (answer.effect !== 'durable') {
-          throw new Error('Message saved. The host has not confirmed durable acceptance.');
+        if (session.departing?.id === item.id) {
+          /* Accepted: the thread keeps the request through the accepted gesture until its run folds, as a dispatch
+           * does, so it never leaves both the thread and the strip while its turn starts. */
+          session.acceptedGesture = {
+            runId: item.command.payload.runId,
+            request: { kind: 'send', message: item.message, queueId: item.id },
+          };
+          this.#presentTranscript(session, this.#projectionContext(session.chatId));
         }
+        this.#endHostWait(session);
         const after = await session.messageQueueStore.acknowledge(item.id, item.command.commandId, acceptingPlacement);
+        this.#handOff(session, { queueId: item.id, message: item.message, runId: item.command.payload.runId });
+        this.#loadOutbox(session, after, false);
         return { items: after.items, status: 'changed' };
       }
-      {
-        if (
-          record.afterRunId !== undefined &&
-          projection.ledger.runs[record.afterRunId] === undefined &&
-          (record.afterPlacement === undefined ||
-            observedPlacement === undefined ||
-            record.afterPlacement === observedPlacement) &&
-          !(
-            record.afterPlacement === undefined &&
-            observedPlacement !== undefined &&
-            record.rebasedPlacement === observedPlacement
-          )
-        ) {
-          return { items: record.items, status: 'waiting' };
-        }
-        if (isLive(session.stateActorRef.getSnapshot()) && !retainsLiveRun(phase)) {
-          return { items: record.items, status: 'waiting' };
-        }
-        const steering = item.steer;
-        if (steering !== undefined && retainsLiveRun(phase) && run?.runId === steering.payload.runId) {
+      if (gate.kind === 'steer' && item.steer !== undefined) {
+        signal.throwIfAborted();
+        const { steer } = item;
+        const connect = async (): Promise<ConnectedHostClient> => this.#connectForCommand(session.chatId, connector);
+        let answer = await this.#sendHostCommand(connect, steer, { signal });
+        if (answer.status === 'refused' && answer.code === 'COMMAND_UNREADABLE' && 'supersede' in steer.payload) {
+          /* A host older than `supersede` refuses the field and applies nothing: the same cancel without it still
+           * hands over, though that host records the old run as a Stop. */
           signal.throwIfAborted();
-          const answer = await sendHostCommand(async () => connector.connect(session.chatId), steering, { signal });
-          if (answer.status === 'refused') {
-            throw new Error(`Could not steer: ${answer.message}`);
-          }
-          return { items: record.items, status: 'waiting' };
+          answer = await this.#sendHostCommand(
+            connect,
+            { ...steer, payload: { chatId: steer.payload.chatId, runId: steer.payload.runId } },
+            { signal },
+          );
         }
-        const authorizedTerminal =
-          (phase === 'cancelled' || phase === 'failed') && item.afterTerminalRunId === run?.runId;
-        if (
-          run !== undefined &&
-          (retainsLiveRun(phase) || (phase !== 'completed' && item.steer === undefined && !authorizedTerminal))
-        ) {
-          return { items: record.items, status: 'waiting' };
+        if (answer.status === 'refused') {
+          throw new Error(`Could not steer: ${answer.message}`);
         }
+        return this.#holdQueue(session, record.items, 'steered');
       }
       signal.throwIfAborted();
+      session.queueHold = undefined;
       session.messageQueueRef.send({ type: 'loaded', items: record.items, sendingId: item.id });
       session.dispatchTask = undefined;
       await this.#requestTurn(
@@ -2649,8 +3481,27 @@ export class ChatSessionStore {
         },
         false,
       );
+      if (session.stop?.withdrawing === item.id) {
+        /* A Stop during admission took it back: it is held under this lock once this advance lets go. */
+        return { items: record.items, status: 'waiting' };
+      }
+      if (
+        this.#currentDispatch(session) === undefined &&
+        session.stateActorRef.getSnapshot().matches({ run: 'failed' })
+      ) {
+        return this.#refuseQueuedSend(session, item);
+      }
       await this.#currentDispatch(session);
       const after = await session.messageQueueStore.read();
+      this.#loadOutbox(session, after, false);
+      if (session.hostWait?.queueId === item.id) {
+        return this.#holdQueue(session, after.items, 'host-wait');
+      }
+      const unpinned = after.items.find((entry) => entry.id === item.id);
+      if (unpinned !== undefined && unpinned.command === undefined) {
+        /* The host refused it and applied nothing (H-1): a refused send, as an admission refusal is. */
+        return this.#refuseQueuedSend(session, unpinned);
+      }
       return after.items.some((entry) => entry.id === item.id)
         ? {
             items: after.items,
@@ -2659,6 +3510,254 @@ export class ChatSessionStore {
           }
         : { items: after.items, status: 'changed' };
     });
+  }
+
+  /** Record (or clear) the queued message the store holds because its computer cannot be reached (R1). */
+  #pinElsewhere(session: InternalSession, pinned: InternalSession['pinnedElsewhere']): void {
+    if (
+      session.pinnedElsewhere?.queueId === pinned?.queueId &&
+      session.pinnedElsewhere?.placement === pinned?.placement
+    ) {
+      return;
+    }
+    session.pinnedElsewhere = pinned;
+    this.#projectionTopics.get(session.chatId)?.emit();
+    this.#chatTopics.get(session.chatId)?.emit();
+  }
+
+  /**
+   * The outbox as this page just read it: the strip's rows and the record the gate reads its receipt from.
+   *
+   * @param session - The chat.
+   * @param record - The outbox as read.
+   * @param keepSending - Whether the entry this page is delivering stays marked as sending while it is still queued.
+   * Only the advance itself, which decides what is sending, passes `false`.
+   */
+  #loadOutbox(session: InternalSession, record: ChatMessageQueueRecord, keepSending = true): void {
+    session.outboxRecord = record;
+    const pinned = session.pinnedElsewhere;
+    if (
+      pinned !== undefined &&
+      !record.items.some((entry) => entry.id === pinned.queueId && entry.commandPlacement === pinned.placement)
+    ) {
+      /* Removed, sent here under a new id, or delivered where it was pinned: nothing is pinned elsewhere now. */
+      this.#pinElsewhere(session, undefined);
+    }
+    const wait = session.hostWait;
+    if (
+      wait !== undefined &&
+      !record.items.some((entry) => entry.id === wait.queueId && entry.command?.commandId === wait.commandId)
+    ) {
+      /* Delivered, acknowledged or taken back elsewhere: nothing is left to send again. */
+      this.#endHostWait(session);
+    }
+    const { sendingId } = session.messageQueueRef.getSnapshot().context;
+    const sending =
+      keepSending && sendingId !== undefined && record.items.some((entry) => entry.id === sendingId)
+        ? { sendingId }
+        : {};
+    session.messageQueueRef.send({ type: 'loaded', items: record.items, ...sending });
+  }
+
+  /**
+   * The outbox's gate for this chat ({@link selectOutboxGate}).
+   *
+   * @param session - The chat.
+   * @param record - The outbox's record.
+   * @param readiness - This page's readiness to deliver, or `undefined` to ask only whether work is ahead of the head.
+   * @returns The gate.
+   */
+  #outboxGate(
+    session: InternalSession,
+    record: Pick<ChatMessageQueueRecord, 'items' | 'afterRunId' | 'afterPlacement' | 'rebasedPlacement'>,
+    readiness: OutboxReadiness | undefined,
+  ): OutboxGate {
+    const projection = this.#projectionContext(session.chatId);
+    const known = projection !== undefined && projection.fault === undefined && selectCaughtUp(projection);
+    const caught = known ? projection : undefined;
+    const run = caught === undefined ? undefined : selectCurrentRun(caught);
+    const observedPlacement = connectionPlacement(this.#connectedPlacement(session.chatId));
+    return selectOutboxGate({
+      items: record.items,
+      caughtUp: caught !== undefined,
+      readiness,
+      live: isLive(session.stateActorRef.getSnapshot()),
+      run: caught === undefined || run === undefined ? undefined : { runId: run.runId, phase: selectRunPhase(caught) },
+      afterRunUnseen: caught !== undefined && isAfterRunUnseen(record, caught.ledger, observedPlacement),
+      withdrawing: session.stop?.withdrawing,
+    });
+  }
+
+  /**
+   * The outbox waits: log once per change which gate holds its head, so a queue that waits with nothing visibly
+   * running names its reason in the console and in replays.
+   */
+  #holdQueue(session: InternalSession, items: readonly QueuedChatMessage[], reason: string): QueueAdvanceResult {
+    const hold = items.length === 0 ? undefined : reason;
+    if (hold !== undefined && hold !== session.queueHold) {
+      const projection = this.#projectionContext(session.chatId);
+      const run = projection === undefined ? undefined : selectCurrentRun(projection);
+      logFacts('info', '[ChatSessionStore] queue held', {
+        chatId: session.chatId,
+        reason: hold,
+        queued: items.length,
+        runId: run?.runId,
+        phase: projection === undefined ? undefined : selectRunPhase(projection),
+        machine: session.stateActorRef.getSnapshot().value,
+      });
+    }
+    session.queueHold = hold;
+    return { items, status: 'waiting' };
+  }
+
+  /**
+   * The host refused a prepared send with an owner wait (PERF-5, RH-R17): its writer is a paused tab, is changing
+   * hands, or its host is closing. Nothing was applied, so the outbox keeps the command and sends it again by its key,
+   * 250 ms later and doubling to 30 s, for as long as the wait lasts. Meanwhile the chat reads as queued, says why,
+   * and offers Stop, which takes the send back ({@link ChatSessionStore.#takeBackWaitingSend}).
+   */
+  #holdForHost(
+    session: InternalSession,
+    { queueId, command, refusal }: Readonly<{ queueId: string; command: QueuedStartCommand; refusal: CommandRefusal }>,
+  ): void {
+    const previous = session.hostWait;
+    const same = previous?.commandId === command.commandId ? previous : undefined;
+    const attempt = same === undefined ? 0 : same.attempt + 1;
+    clearTimeout(previous?.timer);
+    if (same === undefined) {
+      clearTimeout(previous?.line);
+    }
+    const timer = setTimeout(
+      () => {
+        this.#hostWaitRanOut(session, timer);
+      },
+      Math.min(hostWaitFirstDelay * 2 ** attempt, hostWaitLongestDelay),
+    );
+    const sentence = hostWaitSentence(refusal);
+    const lined = sentence !== undefined;
+    if (!lined) {
+      clearTimeout(same?.line);
+    }
+    const line = lined
+      ? (same?.line ??
+        setTimeout(() => {
+          const current = session.hostWait;
+          if (this.#sessions.get(session.chatId) === session && current !== undefined && current.line === line) {
+            session.hostWait = { ...current, lineShown: true };
+            this.#chatTopics.get(session.chatId)?.emit();
+          }
+        }, outboxWaitLineMilliseconds))
+      : undefined;
+    session.hostWait = {
+      queueId,
+      commandId: command.commandId,
+      runId: command.payload.runId,
+      attempt,
+      due: false,
+      sentence: sentence ?? '',
+      lineShown: lined && (same?.lineShown ?? false),
+      cue: !lined,
+      timer,
+      line,
+    };
+    this.#refreshReconnecting(session.chatId);
+    if (previous?.commandId !== command.commandId || previous.sentence !== session.hostWait.sentence) {
+      logFacts('info', '[ChatSessionStore] send waits for its host', {
+        chatId: session.chatId,
+        queueId,
+        code: refusal.code,
+      });
+      this.#chatTopics.get(session.chatId)?.emit();
+    }
+    this.#refreshStatus(session);
+    const { stop } = session;
+    if (stop?.target === command.payload.runId && stop.withdrawing === undefined) {
+      /* A Stop pressed while the send was out: nothing ran, so the person's own Stop takes it back. */
+      if (stop.origin === 'stop-button' || stop.origin === 'stop-shortcut') {
+        void this.#takeBackWaitingSend(session, stop.origin);
+      } else {
+        this.#releaseStop(session);
+      }
+    }
+  }
+
+  /** A waiting send's backoff ran out: the outbox may send it again. */
+  #hostWaitRanOut(session: InternalSession, timer: ReturnType<typeof setTimeout>): void {
+    const current = session.hostWait;
+    if (this.#sessions.get(session.chatId) !== session || current?.timer !== timer) {
+      return;
+    }
+    session.hostWait = { ...current, due: true };
+    session.messageQueueRef.send({ type: 'retry' });
+  }
+
+  /** The send no longer waits for its host: delivered, acknowledged, taken back or gone. */
+  #endHostWait(session: InternalSession): void {
+    const wait = session.hostWait;
+    if (wait === undefined) {
+      return;
+    }
+    clearTimeout(wait.timer);
+    clearTimeout(wait.line);
+    session.hostWait = undefined;
+    this.#refreshReconnecting(session.chatId);
+    this.#refreshStatus(session);
+    this.#chatTopics.get(session.chatId)?.emit();
+  }
+
+  /**
+   * An admission refused this send (credits, a model it cannot reach, a missing host), so nothing was sent. The chat's
+   * banner says why. A lone send with an empty composer is held and offered back to it, as a refused send always has
+   * been (I5), so a retry is the person's own Send and never a second copy of the same request; if the composer takes
+   * new text before the offer lands, the composer keeps it and the send stays held. A send the composer cannot take
+   * because it already holds new text, or one with others queued behind it, keeps its place, blocked: the queue's
+   * order never changes, and the strip offers Retry with the reason, which a held row would not show.
+   */
+  async #refuseQueuedSend(session: InternalSession, item: QueuedChatMessage): Promise<QueueAdvanceResult> {
+    const reason = session.stateActorRef.getSnapshot().context.failureReason;
+    if (isComposerEmpty(session)) {
+      const after = await session.messageQueueStore.update((record) =>
+        record.items.length === 1 && record.items[0]?.id === item.id && record.items[0].command === undefined
+          ? { ...record, items: [parkSend(record.items[0])] }
+          : record,
+      );
+      this.#loadOutbox(session, after, false);
+      const parked = after.items[0];
+      if (after.items.length === 1 && parked?.id === item.id && parked.held === true) {
+        void this.#offerToComposer(session, parked);
+        return { items: after.items, status: 'waiting' };
+      }
+    }
+    const current = await session.messageQueueStore.read();
+    this.#loadOutbox(session, current, false);
+    return {
+      items: current.items,
+      status: 'blocked',
+      /* The chat's failure region says why (with the parsed failure, once): the strip names only what did not happen.
+       * The reason is the failure as recorded, a coded one as raw JSON (staging re-check 7). */
+      error: reason === undefined ? 'This message wasn’t sent. Try again.' : 'This message wasn’t sent.',
+    };
+  }
+
+  /**
+   * Drop the command a refused send was pinned to (H-1). Only that command: an entry that has since been prepared again
+   * or delivered is left as it is. A failed write leaves the pin, which the outbox shows as undelivered, as before.
+   */
+  async #unpinRefusedSend(session: InternalSession, queueId: string, commandId: string): Promise<void> {
+    try {
+      await session.messageQueueStore.update((record) =>
+        record.items.some((item) => item.id === queueId && item.command?.commandId === commandId)
+          ? {
+              ...record,
+              items: record.items.map((item) =>
+                item.id === queueId && item.command?.commandId === commandId ? unprepared(item) : item,
+              ),
+            }
+          : record,
+      );
+    } catch (error) {
+      console.warn('[ChatSessionStore] a refused send could not be unpinned', session.chatId, error);
+    }
   }
 
   #currentDispatch(session: InternalSession): Promise<void> | undefined {
@@ -2808,13 +3907,7 @@ export class ChatSessionStore {
         return;
       }
       // Present what the scan brought: a new materialization settles the transcript, with or without turns.
-      const started = session.materializeVersion;
-      session.transcriptSource = undefined;
-      session.failedTranscriptProjection = undefined;
-      this.#materializeProjectedTranscript(session, projection);
-      if (session.materializeVersion !== started) {
-        return;
-      }
+      this.#presentTranscript(session, projection);
     }
     session.transcriptAwaitsForeignScan = false;
     this.#latchTranscriptSettled(session);
@@ -2830,8 +3923,8 @@ export class ChatSessionStore {
     if (
       session === undefined ||
       session.transcriptSettled ||
-      session.messages.length > 0 ||
-      !this.#answeredLogReads.has(chatId) ||
+      this.#displayedTranscript(session).length > 0 ||
+      !this.#logRead(chatId) ||
       this.#foreignScanState(chatId) !== 'failed'
     ) {
       return;
@@ -2863,30 +3956,568 @@ export class ChatSessionStore {
     }
   }
 
-  async #cancelSessionRun(session: InternalSession): Promise<void> {
+  /**
+   * Recompute which outbox entry the thread shows as sent ({@link selectDepartingSend}) and tell views when it moved.
+   * A send a Stop is taking back is never shown again, even while its removal is still being written.
+   */
+  #refreshDeparting(session: InternalSession): void {
+    if (this.#sessions.get(session.chatId) !== session) {
+      return;
+    }
+    const queue = session.messageQueueRef.getSnapshot();
+    /* Entries and receipt from one read: every record the strip draws passes through `#loadOutbox` first. */
+    const record = session.outboxRecord;
+    const shown =
+      queue.status === 'active' && record !== undefined
+        ? selectDepartingSend({ ...queue.context, items: record.items }, this.#outboxGate(session, record, undefined))
+        : undefined;
+    if (shown?.id === session.departing?.id && shown?.message === session.departing?.message) {
+      return;
+    }
+    session.departing = shown;
+    this.#messagePresentations.delete(session.chatId);
+    this.#chatTopics.get(session.chatId)?.emit();
+  }
+
+  /**
+   * Take back a send the host has not been handed yet (send/queue/stop lifecycle F2).
+   *
+   * Nothing ran, so nothing is cancelled: the admission is abandoned, the outbox entry is removed under the delivery
+   * lock, and only once the removal is confirmed does the message go back to the composer, as if it had never been
+   * sent. Until then the Stop stays pressed. If another page delivered the send first, the Stop cancels the run it
+   * started instead, so the request is never both sent and back in the composer. A send whose command is already
+   * prepared or in flight is not this: it is stopped like any run.
+   *
+   * @param session - The chat.
+   * @param origin - The gesture that asked.
+   * @param disposition - Whether the send goes back to the composer (Stop) or is dropped (the composer holds it).
+   * @returns The withdrawal, settling to what became of the send, or `undefined` when the Stop was not this, so a run
+   *   is cancelled instead.
+   */
+  #withdrawDepartingSend(
+    session: InternalSession,
+    origin: StopOrigin,
+    disposition: WithdrawalDisposition = 'offer',
+  ): Promise<QueuedSendOutcome> | undefined {
+    const { departing } = session;
+    if (departing === undefined || departing.command !== undefined || session.stop?.withdrawing !== undefined) {
+      return undefined;
+    }
+    const snapshot = session.stateActorRef.getSnapshot();
+    const held = snapshot.context.pendingGesture;
+    const admitting =
+      snapshot.matches({ run: { queued: 'admitting' } }) &&
+      held?.kind === 'send' &&
+      (held.queueId ?? held.message.id) === departing.id;
+    /* Past admission the command is being prepared: only a cancel can stop it now. */
+    if (!admitting && (isLive(snapshot) || session.commandInFlight)) {
+      return undefined;
+    }
+    logFacts('info', '[ChatSessionStore] queued send withdrawn', {
+      chatId: session.chatId,
+      messageId: departing.id,
+      origin,
+    });
+    session.stop = {
+      origin,
+      withdrawing: departing.id,
+      target: departing.requestId,
+      sent: undefined,
+      cancelId: undefined,
+    };
+    if (admitting) {
+      session.stateActorRef.send({ type: 'withdrawTurn', queueId: departing.id });
+    }
+    this.#refreshDeparting(session);
+    this.#chatTopics.get(session.chatId)?.emit();
+    return this.#finishWithdrawal(session, departing, { disposition });
+  }
+
+  /**
+   * Take back a send the composer cancelled after its queue write: as Stop takes back the departing send, or, for one
+   * still queued behind other work, by removing it under the delivery lock while it is unsent. The composer kept its
+   * text, so nothing is offered back.
+   *
+   * @returns `cancelled` when no host was handed it, else `sent`.
+   */
+  async #takeBackWrittenSend(session: InternalSession, id: string): Promise<QueuedSendOutcome> {
+    this.#refreshDeparting(session);
+    if (session.departing?.id === id) {
+      return (await this.#withdrawDepartingSend(session, 'composer-cancel', 'drop')) ?? 'sent';
+    }
+    /* A holder: the write's callback runs inside the await. */
+    const taken = { removed: false };
+    try {
+      const after = await session.messageQueueStore.exclusive(async () =>
+        session.messageQueueStore.update((current) => {
+          const entry = current.items.find((candidate) => candidate.id === id);
+          if (entry === undefined || entry.command !== undefined || entry.steer !== undefined) {
+            return current;
+          }
+          taken.removed = true;
+          return { ...current, items: current.items.filter((candidate) => candidate.id !== id) };
+        }),
+      );
+      if (this.#sessions.get(session.chatId) === session) {
+        this.#loadOutbox(session, after);
+      }
+    } catch (error) {
+      console.warn('[ChatSessionStore] a cancelled send could not be taken back', session.chatId, error);
+      return 'sent';
+    }
+    logFacts('info', '[ChatSessionStore] queued send cancelled', {
+      chatId: session.chatId,
+      messageId: id,
+      removed: taken.removed,
+    });
+    return taken.removed ? 'cancelled' : 'sent';
+  }
+
+  /**
+   * Whether an outbox entry was never handed to a host, so a Stop may take it back. A steered send counts: the gate
+   * delivers it only after its steer's run ended. So does a prepared send whose every answer was an owner wait, read
+   * under the delivery lock, where no re-send of it is out, while the log holds no run of it (PERF-5).
+   */
+  #unsent(session: InternalSession, item: QueuedChatMessage, waited: HostWait | undefined): boolean {
+    if (item.command === undefined) {
+      return true;
+    }
+    if (waited === undefined) {
+      return false;
+    }
+    return (
+      item.command.commandId === waited.commandId &&
+      session.hostWait?.commandId === waited.commandId &&
+      this.#projectionContext(session.chatId)?.ledger.runs[waited.runId] === undefined
+    );
+  }
+
+  /** The turn a taken-back waiting send held ends with nothing placed: the chat holds nothing afterwards. */
+  #letGoOfWaitingTurn(session: InternalSession, waited: HostWait): void {
+    this.#endHostWait(session);
+    session.stateActorRef.send({ type: 'withdrawTurn', queueId: waited.queueId });
+    if (session.activeCommand?.type === 'start' && session.activeCommand.payload.runId === waited.runId) {
+      session.activeCommand = undefined;
+      session.watchedRunId = undefined;
+    }
+    this.#refreshStatus(session);
+    this.#scheduleRunReleaseIfTerminal(session);
+  }
+
+  /**
+   * Take back a send that waits for its host (PERF-5). Every answer so far applied nothing, and under the delivery
+   * lock no re-send is out, so the command is dropped and the send is offered to the composer, as a send stopped
+   * during admission is ({@link ChatSessionStore.#finishWithdrawal}). The thread and the strip leave it out meanwhile.
+   */
+  async #takeBackWaitingSend(session: InternalSession, origin: StopOrigin): Promise<void> {
+    const wait = session.hostWait;
+    const entry = session.outboxRecord?.items.find((item) => item.id === wait?.queueId);
+    if (wait === undefined || entry === undefined) {
+      this.#releaseStop(session);
+      return;
+    }
+    logFacts('info', '[ChatSessionStore] waiting send withdrawn', {
+      chatId: session.chatId,
+      messageId: entry.id,
+      origin,
+    });
+    session.stop = { origin, withdrawing: entry.id, target: wait.runId, sent: undefined, cancelId: undefined };
+    this.#refreshDeparting(session);
+    this.#chatTopics.get(session.chatId)?.emit();
+    await this.#finishWithdrawal(session, entry, { waited: wait });
+  }
+
+  /**
+   * Offer a withdrawn send back to the composer. Under the delivery lock, so no page is handing it over meanwhile, it
+   * stays at the head of the outbox, held, and so does the work queued behind it: as behind a stopped run, that goes
+   * out only with Send now. Then the composer is offered it ({@link ChatSessionStore.#offerToComposer}).
+   */
+  async #finishWithdrawal(
+    session: InternalSession,
+    departing: QueuedChatMessage,
+    {
+      waited,
+      disposition = 'offer',
+    }: { readonly waited?: HostWait; readonly disposition?: WithdrawalDisposition } = {},
+  ): Promise<QueuedSendOutcome> {
+    let record: ChatMessageQueueRecord;
+    try {
+      record = await session.messageQueueStore.exclusive(async () =>
+        session.messageQueueStore.update((current) => {
+          if (!current.items.some((item) => item.id === departing.id && this.#unsent(session, item, waited))) {
+            return current;
+          }
+          /* Dropped: the composer kept the text, and the work queued behind it goes on as it would have. */
+          if (disposition === 'drop') {
+            return { ...current, items: current.items.filter((item) => item.id !== departing.id) };
+          }
+          return {
+            ...current,
+            items: current.items.map((item) =>
+              item.id === departing.id
+                ? parkSend(unprepared(item))
+                : item.command === undefined && item.steer === undefined
+                  ? parkSend(item)
+                  : item,
+            ),
+          };
+        }),
+      );
+    } catch (error) {
+      /* Nothing changed: the Stop did not land, so it is let go and offered again, and the send goes on as it was. */
+      console.warn('[ChatSessionStore] a withdrawn send could not be held', session.chatId, error);
+      this.#releaseStop(session);
+      this.#refreshDeparting(session);
+      return 'sent';
+    }
+    if (this.#sessions.get(session.chatId) === session) {
+      this.#loadOutbox(session, record);
+    }
+    const kept = record.items.find((item) => item.id === departing.id);
+    let outcome: QueuedSendOutcome = 'sent';
+    if (disposition === 'drop' && kept === undefined && record.afterRunId !== departing.requestId) {
+      /* Taken out under the delivery lock before any host was handed it. */
+      if (waited !== undefined) {
+        this.#letGoOfWaitingTurn(session, waited);
+      }
+      this.#releaseStop(session);
+      outcome = 'cancelled';
+    } else if (disposition === 'offer' && kept?.held === true && kept.command === undefined) {
+      if (waited !== undefined) {
+        this.#letGoOfWaitingTurn(session, waited);
+      }
+      await this.#offerToComposer(session, kept);
+      this.#releaseStop(session);
+      outcome = 'cancelled';
+    } else if (disposition === 'offer' && (kept !== undefined || record.afterRunId === departing.requestId)) {
+      /* Another page prepared or handed it over first: its run is the one to stop, whenever the log has it. */
+      if (session.stop?.withdrawing === departing.id) {
+        session.stop = { ...session.stop, withdrawing: undefined };
+      }
+      void this.#cancelSessionRun(session, departing.requestId);
+    } else {
+      /* Removed from another page, or (dropped) already handed over: nothing is left to stop here. The composer's
+       * cancel says nothing then, and Stop stays the person's. */
+      this.#releaseStop(session);
+    }
+    this.#refreshDeparting(session);
+    if (session.messageQueueRef.getSnapshot().status === 'active') {
+      session.messageQueueRef.send({ type: 'refresh' });
+    }
+    return outcome;
+  }
+
+  /**
+   * The host took back a request this page stopped (`TURN_WITHDRAWN`): its run holds the old identity, so it comes back
+   * as a fresh send at the head of the outbox, held, and is then offered to the composer
+   * ({@link ChatSessionStore.#offerToComposer}). As with a withdrawal, the person stopped, so every unprepared,
+   * unsteered send queued behind it is held until Send now, and a new send goes ahead of them.
+   *
+   * @param session - The chat.
+   * @param message - The request the host took back.
+   */
+  async #returnTakenBack(session: InternalSession, message: MyUIMessage, attempt = 0): Promise<void> {
+    const id = generatePrefixedId(idPrefix.message);
+    const entry: QueuedChatMessage = {
+      id,
+      requestId: generatePrefixedId(idPrefix.request),
+      message: { ...message, id },
+      held: true,
+    };
+    try {
+      const record = await session.messageQueueStore.update((current) => ({
+        ...current,
+        items: [
+          entry,
+          ...current.items.map((item) =>
+            item.command === undefined && item.steer === undefined ? parkSend(item) : item,
+          ),
+        ],
+      }));
+      if (this.#sessions.get(session.chatId) === session) {
+        this.#loadOutbox(session, record);
+      }
+    } catch (error) {
+      /* It cannot be kept: an empty composer takes it directly. One that holds new text keeps it, and the outbox is
+       * asked again before the person is told, since the thread no longer shows the request. */
+      console.warn('[ChatSessionStore] a taken-back send could not be kept in the outbox', session.chatId, error);
+      if (await this.#restoreStoppedDraft(session, message)) {
+        this.#draftReturnTopics.get(session.chatId)?.emit();
+        return;
+      }
+      if (attempt < takeBackRetries && this.#sessions.get(session.chatId) === session) {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, takeBackRetryDelay * 2 ** attempt);
+        });
+        await this.#returnTakenBack(session, message, attempt + 1);
+        return;
+      }
+      const text = message.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
+      session.persistenceActorRef.send({
+        type: 'setPersistedError',
+        error: parseErrorForPersistence(new Error(`The stopped message could not be saved. It read: ${text}`)),
+      });
+      return;
+    }
+    await this.#offerToComposer(session, entry);
+  }
+
+  /**
+   * Offer a send that did not go out back to the composer, so it is never in no place at all.
+   *
+   * The send is already held in the outbox, where only the person's Send now moves it. An empty composer takes it, and
+   * only then does the outbox let go of it; a composer that took new text meanwhile keeps that text, and the send stays
+   * held in the strip. Either way it is in one place, and never lost.
+   *
+   * @param session - The chat.
+   * @param entry - The held outbox entry.
+   * @returns Whether the composer took it.
+   */
+  async #offerToComposer(session: InternalSession, entry: QueuedChatMessage): Promise<boolean> {
+    if (this.#sessions.get(session.chatId) !== session) {
+      return false;
+    }
+    session.offering = entry.id;
+    this.#chatTopics.get(session.chatId)?.emit();
+    const transfer = this.#transferToComposer(session, entry);
+    session.composerWork.add(transfer);
+    try {
+      const taken = await transfer;
+      if (taken) {
+        this.#draftReturnTopics.get(session.chatId)?.emit();
+      }
+      return taken;
+    } catch (error) {
+      console.warn('[ChatSessionStore] a returned send could not reach the composer', session.chatId, error);
+      return false;
+    } finally {
+      session.composerWork.delete(transfer);
+      if (session.offering === entry.id) {
+        session.offering = undefined;
+        this.#chatTopics.get(session.chatId)?.emit();
+      }
+    }
+  }
+
+  /**
+   * Move a parked send into the composer. Its bytes are copied first, outside the delivery lock: a copy is idempotent,
+   * and a send whose bytes did not all copy stays parked, where the chat's own copies still serve its Send now. Then,
+   * under the lock that delivery and Send now take, so no page sends it meanwhile, only a send still parked here comes
+   * back, and the outbox lets go of it only once the composer's own record holds it.
+   *
+   * @returns Whether the composer took it.
+   */
+  async #transferToComposer(session: InternalSession, entry: QueuedChatMessage): Promise<boolean> {
+    if (!(await this.#retainAttachments(session, entry.message))) {
+      return false;
+    }
+    return session.messageQueueStore.exclusive(async () => {
+      const current = await session.messageQueueStore.read();
+      const parked = current.items.find((item) => item.id === entry.id);
+      if (
+        parked?.held !== true ||
+        parked.command !== undefined ||
+        parked.steer !== undefined ||
+        this.#sessions.get(session.chatId) !== session ||
+        !isComposerEmpty(session)
+      ) {
+        return false;
+      }
+      if (!(await this.#writeDraft(session, parked.message))) {
+        return false;
+      }
+      try {
+        const record = await session.messageQueueStore.update((current) => ({
+          ...current,
+          items: current.items.filter((item) => item.id !== entry.id),
+        }));
+        if (this.#sessions.get(session.chatId) === session) {
+          this.#loadOutbox(session, record);
+        }
+      } catch (error) {
+        /* The composer has it, and the outbox still holds it until Send now: the person sees it twice, never zero. */
+        console.warn('[ChatSessionStore] a returned send could not leave the outbox', session.chatId, error);
+      }
+      return true;
+    });
+  }
+
+  /**
+   * The departing send is the host's from here: it has a turn of its own. The log may already have folded its request,
+   * or even its end, while the acknowledgement was written, so the handoff is reconciled with it at once.
+   */
+  #handOff(
+    session: InternalSession,
+    { queueId, message, runId }: Readonly<{ queueId: string; message: MyUIMessage; runId: string }>,
+  ): void {
+    if (session.departing?.id !== queueId) {
+      return;
+    }
+    session.handedOff = { message, runId };
+    const projection = this.#projectionContext(session.chatId);
+    if (projection !== undefined) {
+      this.#settleHandedOff(session, projection);
+    }
+  }
+
+  /**
+   * The request the thread showed as departing has a turn of its own from here: once the log has it, its run's rows
+   * describe it, and once that run has ended, a Stop no longer aims at it.
+   */
+  #settleHandedOff(session: InternalSession, projection: ChatProjection): void {
+    const { handedOff } = session;
+    if (handedOff === undefined) {
+      return;
+    }
+    const lifecycle = projection.ledger.runs[handedOff.runId]?.lifecycle;
+    if (lifecycle === 'completed' || lifecycle === 'failed' || lifecycle === 'cancelled') {
+      session.handedOff = undefined;
+      this.#chatTopics.get(session.chatId)?.emit();
+    } else if (handedOff.logged !== true && projection.views[handedOff.runId]?.user !== undefined) {
+      /* The log has the request: the run's own rows describe it from here, and it can be edited like any other. */
+      session.handedOff = { ...handedOff, logged: true };
+      this.#chatTopics.get(session.chatId)?.emit();
+    }
+  }
+
+  /**
+   * Send the Stop's cancel, once and to the right run.
+   *
+   * @param session - The chat.
+   * @param target - A run the Stop must cancel once the log has it (a send prepared or handed over when Stop was
+   *   pressed); by default the command this page dispatched, else the log's current run.
+   * @param accepted - The host just accepted this page's command for the run, so an ended attempt this page's log
+   *   still shows is the one before it (a resume shares its run id), not proof that nothing runs.
+   */
+  async #cancelSessionRun(session: InternalSession, target?: string, accepted = false): Promise<void> {
+    if (session.stop === undefined) {
+      return;
+    }
+    if (target !== undefined) {
+      session.stop = { ...session.stop, target };
+    }
+    const { stop } = session;
     const projected = this.#projectionContext(session.chatId);
     const runId =
-      session.activeCommand?.type === 'start' || session.activeCommand?.type === 'resume'
+      stop.target ??
+      (session.activeCommand?.type === 'start' || session.activeCommand?.type === 'resume'
         ? session.activeCommand.payload.runId
         : projected === undefined
           ? undefined
-          : selectCurrentRun(projected)?.runId;
+          : selectCurrentRun(projected)?.runId);
+    const entry = runId === undefined ? undefined : projected?.ledger.runs[runId];
+    const lifecycle = entry?.lifecycle;
+    if (
+      runId === undefined ||
+      (!accepted && (lifecycle === 'completed' || lifecycle === 'failed' || lifecycle === 'cancelled'))
+    ) {
+      /* Nothing live to cancel: a Stop over a run that already ended must not wait for an end that came before it,
+       * nor send a cancel the host can only refuse. */
+      this.#releaseStop(session);
+      return;
+    }
+    if (stop.sent === runId) {
+      return;
+    }
     const connector = this.#projectHostConnectors.get(session.projectId);
-    if (runId === undefined || connector === undefined) {
+    if (connector === undefined || (stop.target !== undefined && entry === undefined)) {
+      /* Owed: a live run whose host is not attached yet, or a handed-over send the log has not shown yet. The cancel
+       * is sent when the host attaches (`publishProjectHostConnector`) or the run reaches the log (`#syncProjection`).
+       * The Stop stays pressed until then. */
       return;
     }
     const command: HostCommand = {
       type: 'cancel',
       commandId: generatePrefixedId(idPrefix.request),
-      payload: { chatId: session.chatId, runId },
+      payload: {
+        chatId: session.chatId,
+        runId,
+        /* The person's own Stop takes the request back when the turn was not kept yet (`TURN_WITHDRAWN`), into an
+         * empty composer only: with new text there, the request stays in the thread as an ordinary stop. */
+        ...((stop.origin === 'stop-button' || stop.origin === 'stop-shortcut') && isComposerEmpty(session)
+          ? { withdraw: true }
+          : {}),
+      },
     };
-    logStop(command, session.stopOrigin);
-    const answer = await sendHostCommand(async () => connector.connect(session.chatId), command);
-    if (answer.status === 'refused') {
+    session.stop = { ...stop, sent: runId, cancelId: command.commandId };
+    if ('withdraw' in command.payload) {
+      session.takeBackRunId = runId;
+    }
+    logStop(command, stop.origin);
+    let failure: Error | undefined;
+    try {
+      let answer = await this.#sendHostCommand(async () => this.#connectForCommand(session.chatId, connector), command);
+      if (answer.status === 'refused' && answer.code === 'COMMAND_UNREADABLE' && 'withdraw' in command.payload) {
+        if (!this.#ownsLiveAttempt(session, { cancelId: command.commandId, runId, attempt: entry?.attempt })) {
+          /* The Stop settled, or its run ended and resumed, while the host refused: the retry is no longer the
+           * person's, and it must not stop an attempt nobody asked to stop. */
+          return;
+        }
+        /* A host older than `withdraw` refuses the field and applies nothing: the same cancel without it still stops
+         * the run, which then keeps its request in the thread. */
+        answer = await this.#sendHostCommand(async () => this.#connectForCommand(session.chatId, connector), {
+          ...command,
+          payload: { chatId: command.payload.chatId, runId: command.payload.runId },
+        });
+      }
+      if (answer.status === 'refused' && answer.code === 'RUN_NOT_LIVE') {
+        /* The run ended before the cancel arrived: the Stop has nothing left to do, and nothing went wrong. */
+        if (sentCancel(session) === command.commandId) {
+          this.#releaseStop(session);
+        }
+        return;
+      }
+      if (answer.status === 'refused') {
+        failure = refusalError(answer);
+      }
+    } catch (error) {
+      failure = error instanceof Error ? error : new Error(String(error));
+    }
+    if (failure !== undefined && sentCancel(session) === command.commandId) {
+      /* The cancel did not land: let go of the Stop so the composer offers it again, rather than waiting for an end
+       * nothing asked for. */
+      logFacts('warn', '[ChatSessionStore] stop did not reach the host', {
+        chatId: session.chatId,
+        runId,
+        reason: failure.message,
+      });
       session.persistenceActorRef.send({
         type: 'setPersistedError',
-        error: parseErrorForPersistence(new Error(`Host cancel refused ${answer.code}: ${answer.message}`)),
+        error: commandRefusalOf(parseErrorForPersistence(failure), {
+          requestId: command.commandId,
+          runId,
+          commandType: 'cancel',
+          kind: 'stop',
+          projection: this.#projectionContext(session.chatId),
+        }),
       });
+      this.#releaseStop(session);
+    }
+  }
+
+  /** Whether the cancel `cancelId` is still the pending Stop's, and the attempt it aimed at is still the live one. */
+  #ownsLiveAttempt(
+    session: InternalSession,
+    { cancelId, runId, attempt }: Readonly<{ cancelId: string; runId: string; attempt: number | undefined }>,
+  ): boolean {
+    if (sentCancel(session) !== cancelId) {
+      return false;
+    }
+    const entry = this.#projectionContext(session.chatId)?.ledger.runs[runId];
+    return (
+      entry === undefined ||
+      ((attempt === undefined || entry.attempt === attempt) &&
+        entry.lifecycle !== 'completed' &&
+        entry.lifecycle !== 'failed' &&
+        entry.lifecycle !== 'cancelled')
+    );
+  }
+
+  /** A Stop that has nothing left to wait for: the composer leaves `stopping`. */
+  #releaseStop(session: InternalSession): void {
+    if (session.stop !== undefined) {
+      session.stop = undefined;
+      this.#chatTopics.get(session.chatId)?.emit();
     }
   }
 
@@ -2932,21 +4563,421 @@ export class ChatSessionStore {
     }
   }
 
+  /**
+   * Start reading the chat's own segment from the file (HA1, HA-I1), where this device holds the chat's files and the
+   * chat is placed here: the browser and desktop placements, and a device-relative `tau serve` (`origin`, `loopback:`)
+   * whose log this device already holds rows of, as one sharing the folder does. A paired computer, a remote daemon
+   * or an external agent keeps the host read whatever the folder holds (residual R1).
+   *
+   * @param chatId - The observed chat.
+   * @param observed - Its observation.
+   * @returns Whether the chat is local: decided by the source's first pass, which must hold the file (`current`);
+   *   any other first verdict stops the source and keeps the host read, so a chat is never left with neither.
+   */
+  async #startOwnSource(chatId: string, observed: ObservedChat): Promise<boolean> {
+    const start = Symbol('own-start');
+    observed.ownStart = start;
+    /* Read through a call: a newer start or a stop lands across each await. */
+    const superseded = (): boolean => observed.ownStart !== start || this.#observed.get(chatId) !== observed;
+    /* Not local: this start, unless a newer one replaced it, leaves nothing pending. */
+    const notLocal = (): false => {
+      if (!superseded()) {
+        observed.ownStart = undefined;
+        observed.ownHeldUnsettled = undefined;
+        /* A pick waiting on the run this start held unsettled (HA-I7) waits no longer. */
+        this.#projectionTopics.get(chatId)?.emit();
+        /* Not local: an overlay lost while this start decided is the host read again, with its retry (remote). */
+        this.#overlayIsRemote(chatId, observed);
+      }
+      return false;
+    };
+    const directory = `/projects/${observed.projectId}/${chatRecordsPath(chatId)}`;
+    const { client } = this.#deps;
+    const held = async (path: string): Promise<boolean> => {
+      try {
+        return await client.exists(path);
+      } catch {
+        return false;
+      }
+    };
+    /* ponytail: a directory of foreign segments alone (no own log, no record) keeps the host read. The foreign scan
+     * already reads those segments with no host (HA-I1 holds for every turn they carry), so the own source would add
+     * only an empty own segment's authority, which no record vouches for there (HA0 row 18 is green on this path). */
+    const [ownLog, record] = await Promise.all([held(`${directory}/events.jsonl`), held(`${directory}/chat.json`)]);
+    if (superseded() || (!ownLog && !record)) {
+      return notLocal();
+    }
+    let settings: Awaited<ReturnType<ChatSessionStore['getChatHostSettings']>>;
+    try {
+      settings = await this.getChatHostSettings(chatId);
+    } catch {
+      settings = undefined;
+    }
+    const execution = settings?.activeExecution;
+    const host = execution === undefined ? undefined : daemonPlacementOf(execution);
+    const placedHere =
+      execution === undefined ||
+      (execution.kind === 'tau' &&
+        (host === undefined || host === 'desktop' || (ownLog && isDeviceRelativeHostId(host))));
+    if (superseded() || !placedHere) {
+      return notLocal();
+    }
+    const { createOwnSegmentSource } = await loadCode(async () => import('#services/chat-own-segment-source.js'));
+    if (superseded()) {
+      return false;
+    }
+    const first = Promise.withResolvers<boolean>();
+    let decided = false;
+    observed.ownDecide = first.resolve;
+    observed.source = createOwnSegmentSource({
+      chatId,
+      directory,
+      client: () => this.#deps.client,
+      projection: {
+        getSnapshot: () => this.#projectionOf(chatId).getSnapshot(),
+        send: (event) => {
+          this.#projectionOf(chatId).send(event);
+        },
+      },
+      onVerdict: (verdict) => {
+        if (superseded()) {
+          return;
+        }
+        if (!decided) {
+          decided = true;
+          observed.ownDecide = undefined;
+          observed.ownHeldUnsettled = undefined;
+          const local = verdict === 'current' || verdict === 'deleted';
+          if (!local) {
+            this.#stopOwnSource(observed);
+            this.#projectionTopics.get(chatId)?.emit();
+          }
+          first.resolve(local);
+          if (!local) {
+            this.#overlayIsRemote(chatId, observed);
+            return;
+          }
+          this.#watchOwnFiles(chatId, observed);
+        }
+        this.#ownVerdict(chatId, observed, verdict);
+      },
+      onRewrite: () => {
+        chatReadReporter.report('own.rewrite', {
+          chatId,
+          occurrence: `${chatId}:own:${String(this.#projectionContext(chatId)?.ledger.position.cursor ?? 0)}`,
+          tags: { reason: 'shrink' },
+        });
+      },
+      onStaleRun: () => {
+        if (!superseded()) {
+          this.#attachInPage(chatId, observed);
+        }
+      },
+    });
+    return first.promise;
+  }
+
+  /**
+   * Another tab or app writing the chat's own files (a shared folder's `tau serve`) wakes the source, as the host's
+   * watch of its log woke the host read; the foreign segments have their own watch. Any event wakes it, a reset
+   * included. A watch that closes wakes it too and is registered again; one that closes within a second of opening is
+   * left to the source's next current read, so a watch that cannot stay open is not re-opened in a loop.
+   */
+  #watchOwnFiles(chatId: string, observed: ObservedChat): void {
+    observed.ownWatch?.dispose();
+    const registeredAt = performance.now();
+    observed.ownWatchAt = registeredAt;
+    const watch = this.#deps.watchRecordFile?.(`/projects/${observed.projectId}/${chatRecordsPath(chatId)}`, () => {
+      observed.source?.wake();
+    });
+    observed.ownWatch = watch;
+    const dropped = async (): Promise<void> => {
+      try {
+        await watch?.closed;
+      } catch {
+        /* A watch that failed is closed too. */
+      }
+      if (observed.ownWatch === watch && watch !== undefined) {
+        observed.ownWatch = undefined;
+        if (observed.source !== undefined && performance.now() - registeredAt >= 1000) {
+          this.#watchOwnFiles(chatId, observed);
+        }
+        observed.source?.wake();
+      }
+    };
+    void dropped();
+  }
+
+  #stopOwnSource(observed: ObservedChat): void {
+    observed.ownStart = undefined;
+    observed.ownResetVersion = undefined;
+    observed.ownDecide?.(false);
+    observed.ownDecide = undefined;
+    observed.source?.stop();
+    observed.source = undefined;
+    observed.ownWatch?.dispose();
+    observed.ownWatch = undefined;
+  }
+
+  /** What the own source's pass decided (HA-I3a): read authority, the deleted state, or nothing new. */
+  #ownVerdict(chatId: string, observed: ObservedChat, verdict: OwnSegmentVerdict): void {
+    if (this.#observed.get(chatId) !== observed) {
+      return;
+    }
+    if ((verdict === 'missing') !== (observed.ownMissing === true)) {
+      observed.ownMissing = verdict === 'missing' || undefined;
+      this.#projectionTopics.get(chatId)?.emit();
+    }
+    /* `unreadable` keeps the authority it had: a failed read is retried, and the file still holds the chat. */
+    if (verdict !== 'unreadable') {
+      const wasCurrent = observed.ownCurrent === true;
+      observed.ownCurrent = verdict === 'current';
+      if (wasCurrent && !observed.ownCurrent) {
+        /* A pick waiting on this source's run (HA-I7) waits no longer, nor does the cue on its overlay. */
+        this.#projectionTopics.get(chatId)?.emit();
+        this.#refreshReconnecting(chatId);
+      }
+    }
+    if (verdict === 'deleted') {
+      observed.ownResetVersion = undefined;
+      this.#stopOwnSource(observed);
+      this.#invalidateDeletedProjection(chatId);
+      return;
+    }
+    /* `missing` keeps the turns shown (R8's line is HA5's); `unreadable` keeps them and reads again. */
+    if (verdict !== 'current') {
+      return;
+    }
+    observed.ownResetVersion = this.#projectionContext(chatId)?.resetVersion;
+    if (observed.ownWatch === undefined && performance.now() - (observed.ownWatchAt ?? -Infinity) >= 1000) {
+      this.#watchOwnFiles(chatId, observed);
+    }
+    observed.attachment?.send({ type: 'own-read' });
+    this.#resumeOverlay(chatId, observed);
+    this.#refreshReconnecting(chatId);
+    this.#syncProjection(chatId, 'none');
+    this.#unreadTopic.emit();
+    this.#latchIfForeignScanLost(chatId);
+    this.startPendingSeed(chatId);
+    this.#settle(chatId, observed);
+  }
+
+  /**
+   * Whether this page read the chat's own log: from the file on a local placement (HA-I1), as of the projection's
+   * current reset (a reset the store sends waits for the source's next pass), else a host answer.
+   */
+  #logRead(chatId: string): boolean {
+    const actor = this.#projections.get(chatId);
+    if (actor === undefined || this.#deletedProjections.has(actor)) {
+      return false;
+    }
+    const observed = this.#observed.get(chatId);
+    return (
+      (observed?.ownResetVersion !== undefined &&
+        observed.ownResetVersion === this.#projectionContext(chatId)?.resetVersion) ||
+      this.#answeredLogReads.has(chatId)
+    );
+  }
+
+  /** The placement the chat's connection reached: a local placement's is kept across an overlay loss (HA-I2). */
+  #connectedPlacement(chatId: string): ObservedChat['placement'] {
+    const observed = this.#observed.get(chatId);
+    return observed?.ownStart !== undefined || observed?.status === 'attached' ? observed.placement : undefined;
+  }
+
+  /**
+   * Whether the chat's own segment, read from the file, shows a run that has not settled (HA-I5, HA-I7). A chat this
+   * device does not read from the file (a remote host's) never does: its pick is not deferred on a host that may be gone.
+   */
+  #ownRunUnsettled(chatId: string): boolean {
+    const projection = this.#projectionContext(chatId);
+    const observed = this.#observed.get(chatId);
+    /* A restarting source (a pick) of a chat that was local keeps its unsettled run until the new start decides. */
+    const own =
+      observed?.ownCurrent === true || (observed?.ownStart !== undefined && observed.ownHeldUnsettled === true);
+    return own && projection !== undefined && selectCaughtUp(projection) && retainsLiveRun(selectRunPhase(projection));
+  }
+
+  /** Resolve once the chat's own run has settled; reject when `signal` aborts (a newer pick). */
+  async #ownRunSettled(chatId: string, signal: AbortSignal): Promise<void> {
+    await new Promise<void>((resolve, reject) => {
+      let unsubscribe = (): void => undefined;
+      const check = (): void => {
+        if (signal.aborted) {
+          unsubscribe();
+          reject(signal.reason as Error);
+        } else if (!this.#ownRunUnsettled(chatId)) {
+          unsubscribe();
+          resolve();
+        }
+      };
+      unsubscribe = this.subscribeProjection(chatId, check);
+      signal.addEventListener('abort', check, { once: true });
+      check();
+    });
+  }
+
+  /**
+   * HA-I5: on open and on every live (re)subscribe, send `attach` once while the own segment shows an unsettled run.
+   * It routes as every command does, by the stored records (HA-I7); the host's `checkDriver` decides.
+   */
+  #settle(chatId: string, observed: ObservedChat): void {
+    const subscription = observed.subscriptions ?? 0;
+    const connector = this.#projectHostConnectors.get(observed.projectId);
+    if (
+      subscription === 0 ||
+      observed.settledFor === subscription ||
+      observed.ownCurrent !== true ||
+      connector === undefined ||
+      !this.#ownRunUnsettled(chatId)
+    ) {
+      return;
+    }
+    observed.settledFor = subscription;
+    void this.#sendAttach(chatId, async () => connector.connect(chatId));
+  }
+
+  /** Send `attach` for a chat; its answer is the host's to act on, and a failure is the next trigger's to repeat. */
+  async #sendAttach(chatId: string, connect: () => ReturnType<ProjectHostConnector['connect']>): Promise<void> {
+    try {
+      await this.#sendHostCommand(connect, {
+        type: 'attach',
+        commandId: generatePrefixedId(idPrefix.request),
+        payload: { chatId },
+      });
+    } catch {
+      /* HA-I5 sends again on the next open, (re)subscribe or stale poll. */
+    }
+  }
+
+  /**
+   * HA-I5's stale span completed: `attach` on this build's own host, whatever the record says; one at a time. The
+   * source paces the re-sends (`inPageAttachBackoffMilliseconds`).
+   */
+  #attachInPage(chatId: string, observed: ObservedChat): void {
+    const connector = this.#projectHostConnectors.get(observed.projectId);
+    if (connector === undefined || this.#inPageAttaching.has(chatId)) {
+      return;
+    }
+    this.#inPageAttaching.add(chatId);
+    const attach = async (): Promise<void> => {
+      try {
+        await this.#sendAttach(chatId, async () => connector.connect(chatId, { inPage: true }));
+      } finally {
+        this.#inPageAttaching.delete(chatId);
+      }
+    };
+    void attach();
+  }
+
+  /** Every command goes through here: an answer whose cursor reaches the fold's end wakes the own source. */
+  readonly #sendHostCommand: typeof sendHostCommand = async (connect, command, options) => {
+    const answer = await sendHostCommand(connect, command, options);
+    const { chatId } = command.payload as { readonly chatId?: string };
+    const observed = chatId === undefined ? undefined : this.#observed.get(chatId);
+    if (observed !== undefined && answer.status !== 'refused') {
+      /* The host answers: a waiting overlay is dialled on the next own read, not after its backoff. */
+      observed.overlayRedialAt = undefined;
+    }
+    const { cursor } = answer as { readonly cursor?: unknown };
+    const projection = chatId === undefined ? undefined : this.#projectionContext(chatId);
+    if (
+      chatId !== undefined &&
+      typeof cursor === 'number' &&
+      projection !== undefined &&
+      cursor >= projection.ledger.position.cursor
+    ) {
+      observed?.source?.wake();
+    }
+    return answer;
+  };
+
   #stopObservedAttachment(chatId: string, observed: ObservedChat): void {
+    clearTimeout(observed.lossReport);
+    observed.lossReport = undefined;
     this.#answeredLogReads.delete(chatId);
+    if (observed.subscribed === true) {
+      observed.subscribed = false;
+    }
     const session = this.#sessions.get(chatId);
     if (session !== undefined) {
       session.seedLocalLogEmpty = false;
       session.seedLocalLogCheck = undefined;
     }
-    if (observed.retry !== undefined) {
-      clearTimeout(observed.retry);
-    }
-    observed.retry = undefined;
     observed.attachment?.stop();
     observed.attachment = undefined;
     observed.placement = undefined;
+    observed.client = undefined;
+    observed.connecting?.settle();
+    observed.connecting = undefined;
     observed.status = 'unknown';
+    this.#refreshReconnecting(chatId);
+  }
+
+  /**
+   * Fold one host read answer, reporting `own.rewrite` when the fold resets the own projection (HA0): the host said
+   * the reader is ahead or of another identity, or a version-1 host clamped. Every host read answer reaches the
+   * projection here (facts pages fold inside the attachment's capture, which keeps the reset version); a reset the
+   * store sends itself does not pass here, so it is not reported.
+   *
+   * @param chatId - The chat the answer is for.
+   * @param answer - The host's read answer.
+   */
+  #foldHostAnswer(chatId: string, answer: ChatProjectionReadAnswer): void {
+    const before = this.#projectionContext(chatId);
+    this.#projectionOf(chatId).send({ type: 'batch', answer });
+    const after = this.#projectionContext(chatId);
+    if (before === undefined || after === undefined || after.resetVersion === before.resetVersion) {
+      return;
+    }
+    const reason =
+      answer.status === 'refused'
+        ? answer.reason
+        : before.ledger.position.sourceGeneration !== undefined &&
+            'sourceGeneration' in answer &&
+            answer.sourceGeneration !== before.ledger.position.sourceGeneration
+          ? 'identity-mismatch'
+          : 'clamped';
+    chatReadReporter.report('own.rewrite', {
+      chatId,
+      occurrence: `${chatId}:${String(after.resetVersion)}`,
+      tags: { reason },
+    });
+  }
+
+  /**
+   * HA0: report what a lost or refused host read leaves the person with, once the loss has lasted
+   * {@link chatReadLossBoundMilliseconds}; the caller passes no leadership handoff (`owner-fenced`). A session that never
+   * displayed its own segment is a cold, hidden transcript (once per session); a caught-up own run still open is an
+   * unsettled orphan candidate (once per run). Reporting only: nothing here changes what the store does.
+   *
+   * @param chatId - The chat whose host read was lost or refused.
+   * @param observed - Its observation, whose attachment met the loss.
+   * @param reason - Why the read ended, as a bounded tag.
+   */
+  #armLossReport(chatId: string, observed: ObservedChat, reason: string): void {
+    if (observed.lossReport !== undefined) {
+      return;
+    }
+    const tags = { reason };
+    observed.lossReport = setTimeout(() => {
+      observed.lossReport = undefined;
+      if (this.#observed.get(chatId) !== observed || (observed.status !== 'lost' && observed.status !== 'refused')) {
+        return;
+      }
+      const session = this.#sessions.get(chatId);
+      if (session !== undefined && session.displayedOwn === undefined) {
+        chatReadReporter.report('chat.read.cold-hidden', { chatId, occurrence: session, tags });
+      }
+      const projection = this.#projectionContext(chatId);
+      const run =
+        projection !== undefined && selectCaughtUp(projection) && opensRun(selectRunPhase(projection))
+          ? selectCurrentRun(projection)
+          : undefined;
+      if (run !== undefined) {
+        chatReadReporter.report('run.unsettled.own', { chatId, occurrence: run.runId, tags });
+      }
+    }, chatReadLossBoundMilliseconds); // Bound: chatReadLossBoundMilliseconds.
   }
 
   /**
@@ -2964,6 +4995,8 @@ export class ChatSessionStore {
     await waitUnlessGone(session.persistenceActorRef, (snapshot) => !snapshot.context.isLoadingChat);
     if (
       this.#sessions.get(session.chatId) !== session ||
+      // The worker loaded while the chat did: R9 is already past.
+      this.#observed.get(session.chatId)?.hostLoadFailure === undefined ||
       session.persistenceActorRef.getSnapshot().context.persistedError?.code === 'WORKER_LOAD_FAILED'
     ) {
       return;
@@ -2975,20 +5008,220 @@ export class ChatSessionStore {
     session.persistenceActorRef.send({ type: 'setPersistedError', error: parseErrorForPersistence(failure) });
   }
 
+  /** The host's code loaded after all: R9 no longer holds, and the chat drops the card it saved for it. */
+  #clearHostLoadFailure(chatId: string, observed: ObservedChat): void {
+    observed.hostLoadFailure = undefined;
+    const persistence = this.#sessions.get(chatId)?.persistenceActorRef;
+    if (persistence?.getSnapshot().context.persistedError?.code === 'WORKER_LOAD_FAILED') {
+      persistence.send({ type: 'clearPersistedError' });
+    }
+  }
+
+  /**
+   * A local placement's live overlay met `event` (HA2). Reading never needed it (HA-I2), so the chat's read keeps its
+   * authority and no attachment state is kept: a loss leaves the overlay waiting, and the chat's next own read starts
+   * it again ({@link ChatSessionStore.#resumeOverlay}), with no timer of its own (D17's local branch is gone).
+   */
+  #overlayStatus(
+    chatId: string,
+    { observed, attachment }: Readonly<{ observed: ObservedChat; attachment: Actor<typeof hostAttachment> }>,
+    event: HostAttachmentStatus,
+  ): void {
+    if (event.type === 'attachment.attached') {
+      this.#clearHostLoadFailure(chatId, observed);
+      return;
+    }
+    if (observed.subscribed === true) {
+      observed.subscribed = false;
+    }
+    /* Transient: an uncoded end, or a `wait`-class code; a thrown cause without one (a non-durable root, no config)
+     * or a `never` code is terminal and has its own residual. */
+    const code = getErrno(event.error);
+    observed.overlayTerminal = code === undefined ? event.error !== undefined : refusalOf(code).retry !== 'wait';
+    const held =
+      observed.subscribedAt !== undefined && performance.now() - observed.subscribedAt >= overlayHeldMilliseconds;
+    observed.subscribedAt = undefined;
+    const losses = held ? 0 : (observed.overlayLosses ?? 0);
+    observed.overlayLosses = losses + 1;
+    observed.overlayRedialAt =
+      performance.now() + Math.min(overlayRedialFirstMilliseconds * 2 ** losses, overlayRedialLongestMilliseconds);
+    if (event.type === 'attachment.lost' && isWorkerCodeLoadFailure(event.error)) {
+      /* FP10: this page cannot load the host's code; the overlay is not started again for the page's life. */
+      observed.hostLoadFailure = event.error;
+      const session = this.#sessions.get(chatId);
+      if (session !== undefined) {
+        void this.#showHostLoadFailure(session, event.error);
+      }
+    }
+    queueMicrotask(() => {
+      if (observed.attachment === attachment) {
+        attachment.stop();
+        observed.attachment = undefined;
+        observed.client = undefined;
+      }
+    });
+    this.#refreshReconnecting(chatId);
+  }
+
+  /**
+   * Start a waiting live overlay again: the publisher of its wait is the own read (HA-I9), paced by the overlay's
+   * redial backoff (250 ms doubling to 30 s per loss, reset by a subscription), so a host that keeps failing is not
+   * dialled on every read.
+   */
+  #resumeOverlay(chatId: string, observed: ObservedChat): void {
+    if (
+      this.#observed.get(chatId) === observed &&
+      observed.attachment === undefined &&
+      observed.hostLoadFailure === undefined &&
+      performance.now() >= (observed.overlayRedialAt ?? -Infinity)
+    ) {
+      this.#startObservedAttachment(chatId, observed);
+    }
+  }
+
+  /** The chat is not local after all: its overlay is the remote host read, whose retry is the attachment's (D17). */
+  #overlayIsRemote(chatId: string, observed: ObservedChat): void {
+    observed.overlayLosses = undefined;
+    observed.subscribedAt = undefined;
+    observed.overlayRedialAt = undefined;
+    observed.overlayTerminal = undefined;
+    queueMicrotask(() => {
+      this.#resumeOverlay(chatId, observed);
+    });
+  }
+
+  /**
+   * HA-I8's cause facts: the outbox head re-sends after a lost answer or a `wait` code with no line of its own
+   * (`waitLineOf`), or a local
+   * chat's live overlay that was subscribed waits again for a transient cause while its own run is unsettled. Never in
+   * a `paused` phase (an approval or a question), on a cold open's first connect, or over a coded terminal cause.
+   */
+  #reconnectingCause(chatId: string, observed: ObservedChat): boolean {
+    const projection = this.#projectionContext(chatId);
+    const phase = projection !== undefined && selectCaughtUp(projection) ? selectRunPhase(projection) : undefined;
+    if (phase === 'paused') {
+      return false;
+    }
+    if (this.#sessions.get(chatId)?.hostWait?.cue === true) {
+      return true;
+    }
+    return (
+      observed.ownCurrent === true &&
+      observed.subscribed === false &&
+      observed.overlayTerminal !== true &&
+      observed.hostLoadFailure === undefined &&
+      phase !== undefined &&
+      opensRun(phase)
+    );
+  }
+
+  /**
+   * Follow R1's fact as the cue follows its causes: a remote read lost for less than {@link reconnectingCueMilliseconds}
+   * is the HA3 retry's to heal, so the line waits that long and never flashes over a brief loss. ponytail: the same
+   * bound as the cue, not a timeouts row of its own.
+   */
+  #refreshUnreachable(chatId: string, observed: ObservedChat): void {
+    const announce = (unreachable: boolean): void => {
+      if ((observed.unreachable === true) !== unreachable) {
+        observed.unreachable = unreachable;
+        this.#projectionTopics.get(chatId)?.emit();
+      }
+    };
+    if (!unreadable(observed)) {
+      clearTimeout(observed.unreachableTimer);
+      observed.unreachableTimer = undefined;
+      announce(false);
+      return;
+    }
+    /* The loss starts the hold; a retry's `unknown` keeps it running, and only a read that attaches ends it. */
+    const lost = observed.status === 'lost' || observed.status === 'refused';
+    if (observed.unreachable === true || observed.unreachableTimer !== undefined || !lost) {
+      return;
+    }
+    observed.unreachableTimer = setTimeout(() => {
+      observed.unreachableTimer = undefined;
+      if (this.#observed.get(chatId) === observed && unreadable(observed)) {
+        announce(true);
+      }
+    }, reconnectingCueMilliseconds); // Bound: reconnectingCueMilliseconds.
+  }
+
+  /** Follow the cause facts: the cue shows once they have held for {@link reconnectingCueMilliseconds}. */
+  #refreshReconnecting(chatId: string): void {
+    const observed = this.#observed.get(chatId);
+    if (observed === undefined) {
+      return;
+    }
+    this.#refreshUnreachable(chatId, observed);
+    const announce = (cue: boolean): void => {
+      if ((observed.cue === true) !== cue) {
+        observed.cue = cue;
+        this.#projectionTopics.get(chatId)?.emit();
+        this.#chatTopics.get(chatId)?.emit();
+      }
+    };
+    if (!this.#reconnectingCause(chatId, observed)) {
+      clearTimeout(observed.cueTimer);
+      observed.cueTimer = undefined;
+      announce(false);
+      return;
+    }
+    if (observed.cue === true || observed.cueTimer !== undefined) {
+      return;
+    }
+    observed.cueTimer = setTimeout(() => {
+      observed.cueTimer = undefined;
+      if (this.#observed.get(chatId) === observed && this.#reconnectingCause(chatId, observed)) {
+        announce(true);
+      }
+    }, reconnectingCueMilliseconds); // Bound: reconnectingCueMilliseconds.
+  }
+
   #startObservedAttachment(chatId: string, observed: ObservedChat): void {
     const connector = this.#projectHostConnectors.get(observed.projectId);
     if (connector === undefined) {
       return;
     }
+    let settle = (): void => undefined;
+    const settled = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    const connecting = { settled, settle };
     const attachment = createActor(hostAttachment, {
       input: {
         chatId,
+        local: async () => observed.local ?? false,
+        onSubscribed: () => {
+          observed.subscriptions = (observed.subscriptions ?? 0) + 1;
+          observed.subscribed = true;
+          observed.subscribedAt = performance.now();
+          observed.overlayRedialAt = undefined;
+          observed.overlayTerminal = undefined;
+          this.#refreshReconnecting(chatId);
+          this.#settle(chatId, observed);
+        },
+        onLive: () => {
+          observed.source?.wake();
+        },
         connect: async () => {
-          const client = await connector.connect(chatId);
-          if (observed.attachment === attachment) {
-            observed.placement = client.placement;
+          try {
+            const client = await connector.connect(chatId);
+            if (observed.attachment === attachment) {
+              const moved = observed.placement?.hostId !== client.placement?.hostId;
+              observed.placement = client.placement;
+              observed.client = client;
+              if (moved) {
+                /* `getAttachedHostId` readers follow the projection topic. */
+                this.#projectionTopics.get(chatId)?.emit();
+              }
+            }
+            return client;
+          } finally {
+            if (observed.connecting === connecting) {
+              observed.connecting = undefined;
+            }
+            settle();
           }
-          return client;
         },
         projection: {
           getSnapshot: () => this.#projectionOf(chatId).getSnapshot(),
@@ -2996,17 +5229,34 @@ export class ChatSessionStore {
             if (event.type === 'batch') {
               this.receiveHostReadAnswer(chatId, event.answer);
             } else {
+              /* The project's first turn is streaming, so its model request was answered (WP-12 step 5). */
+              if (event.type === 'live') {
+                releaseFirstTurnBackup(observed.projectId);
+              }
               this.#projectionOf(chatId).send(event);
             }
           },
         },
         onStatus: (event) => {
-          if (observed.attachment !== attachment || this.#deletedProjections.has(this.#projectionOf(chatId))) {
+          if (observed.attachment !== attachment) {
             return;
           }
-          if (observed.retry !== undefined) {
-            clearTimeout(observed.retry);
-            observed.retry = undefined;
+          if (this.#deletedProjections.has(this.#projectionOf(chatId))) {
+            /* A deleted chat is read no more: its attachment stops rather than retry its loss. */
+            if (event.type !== 'attachment.attached') {
+              queueMicrotask(() => {
+                if (observed.attachment === attachment) {
+                  attachment.stop();
+                  observed.attachment = undefined;
+                }
+              });
+            }
+            return;
+          }
+          /* An own source running or deciding: the chat is (or may be) local, so this is the live overlay alone. */
+          if (observed.ownStart !== undefined) {
+            this.#overlayStatus(chatId, { observed, attachment }, event);
+            return;
           }
           observed.status =
             event.type === 'attachment.attached'
@@ -3017,14 +5267,28 @@ export class ChatSessionStore {
           if (event.type !== 'attachment.attached') {
             this.#answeredLogReads.delete(chatId);
           }
+          if (event.residual !== undefined) {
+            observed.residual = event.residual;
+          }
+          this.#refreshUnreachable(chatId, observed);
           this.#projectionTopics.get(chatId)?.emit();
           if (event.type === 'attachment.attached') {
-            observed.attempts = 0;
-            observed.hostLoadFailure = undefined;
+            clearTimeout(observed.lossReport);
+            observed.lossReport = undefined;
+            observed.residual = undefined;
+            this.#clearHostLoadFailure(chatId, observed);
             this.#syncProjection(chatId, 'none');
             return;
           }
           const session = this.#sessions.get(chatId);
+          if (event.reason !== 'owner-fenced') {
+            /* A bounded tag: a refusal's reason, a failure's code, or a fixed sentence; never an error's message. */
+            const reason =
+              event.type === 'attachment.refused'
+                ? `refused:${event.reason ?? 'unknown'}`
+                : (getErrno(event.error) ?? (event.error === undefined ? (event.reason ?? 'lost') : 'error'));
+            this.#armLossReport(chatId, observed, reason);
+          }
           if (event.type === 'attachment.lost' && isWorkerCodeLoadFailure(event.error)) {
             observed.hostLoadFailure = event.error;
             if (session !== undefined) {
@@ -3034,48 +5298,23 @@ export class ChatSessionStore {
           if (event.type === 'attachment.refused') {
             if (session !== undefined) {
               this.#latchUnreadTranscript(session);
+              this.#releaseRefusedRun(session);
             }
             queueMicrotask(() => {
               if (observed.attachment === attachment) {
                 attachment.stop();
                 observed.attachment = undefined;
+                observed.client = undefined;
               }
             });
-            return;
           }
-          const retryDelayMilliseconds = Math.min(250 * 2 ** observed.attempts, 30_000);
-          observed.attempts += 1;
-          queueMicrotask(() => {
-            if (observed.attachment !== attachment) {
-              return;
-            }
-            const readerOnly = event.reason === 'owner-fenced';
-            if (!readerOnly) {
-              attachment.stop();
-              observed.attachment = undefined;
-            }
-            const retry = setTimeout(() => {
-              if (observed.retry !== retry) {
-                return;
-              }
-              observed.retry = undefined;
-              if (this.#observed.get(chatId) === observed) {
-                if (readerOnly) {
-                  if (observed.attachment === attachment) {
-                    attachment.send({ type: 'retry-read' });
-                  }
-                } else if (observed.attachment === undefined) {
-                  this.#startObservedAttachment(chatId, observed);
-                }
-              }
-            }, retryDelayMilliseconds);
-            observed.retry = retry;
-          });
+          /* A lost remote read retries inside the attachment (D17, `remoteReadRetryMilliseconds`), with no give-up. */
         },
       },
       ...this.#rootOptions,
     });
     observed.attachment = attachment;
+    observed.connecting = connecting;
     attachment.start();
     this.startPendingSeed(chatId);
   }
@@ -3164,7 +5403,7 @@ export class ChatSessionStore {
      * person may have typed the next message into the same box. Neither the
      * clear nor a returning message may land on that. */
     const { draftText } = session.draftActorRef.getSnapshot().context;
-    if (gesture.kind === 'send' && draftText !== '' && draftText !== composedText(gesture.message)) {
+    if (gesture.kind === 'send' && draftText !== '' && !draftIsOf(draftText, gesture.message)) {
       return;
     }
     /* An `edit` and a `regenerate` rewind to a message the transcript still
@@ -3209,51 +5448,122 @@ export class ChatSessionStore {
    * @param message - The user message coming back.
    * @param onlyIfEmpty - Do not overwrite text the person entered while a Stop was settling.
    */
-  async #restoreDraftMessage(session: InternalSession, message: MyUIMessage, onlyIfEmpty = false): Promise<void> {
-    const attachments = message.parts.flatMap((part) =>
-      part.type === 'file' ? (attachmentReferenceOf(part) ?? []) : [],
-    );
-    if (attachments.length > 0) {
-      try {
-        const binding = await session.composer;
-        await Promise.allSettled(
-          attachments.map(async (attachment) => {
-            if (await binding.record.attachments.has(attachment)) {
-              return;
-            }
-            await binding.chatAttachments.copyTo(binding.record.attachments, attachment);
-          }),
-        );
-      } catch (error) {
-        /* The chips come back either way; the person can re-attach what the
-         * composer cannot read. Losing the text as well would be worse. */
-        console.warn('[ChatSessionStore] a returned message\u2019s attachments could not be re-retained', error);
-      }
+  async #restoreDraftMessage(session: InternalSession, message: MyUIMessage, onlyIfEmpty = false): Promise<boolean> {
+    if (!(await this.#retainAttachments(session, message))) {
+      /* The chips come back either way; the person can re-attach what the
+       * composer cannot read. Losing the text as well would be worse. */
+      console.warn('[ChatSessionStore] a returned message\u2019s attachments could not be re-retained');
     }
-    if (onlyIfEmpty) {
-      const draft = session.draftActorRef.getSnapshot().context;
-      if (draft.draftText !== '' || draft.draftAttachments.length > 0) {
-        return;
-      }
+    if (onlyIfEmpty && !isComposerEmpty(session)) {
+      return false;
     }
-    /* Wholesale: this replaces the displacing send's text and attachments
-     * rather than clearing and then restoring over the top of it. */
+    this.#loadDraft(session, message);
+    return true;
+  }
+
+  /**
+   * Re-retain a returning message's attachments from the chat's directory into the composer's (I5).
+   *
+   * @returns Whether every one of them is the composer's now.
+   */
+  async #retainAttachments(session: InternalSession, message: MyUIMessage): Promise<boolean> {
+    // The originals of flattened images come back too, so the returned draft can be drawn again.
+    const attachments = attachmentReferencesOf(message);
+    if (attachments.length === 0) {
+      return true;
+    }
+    try {
+      const binding = await session.composer;
+      const copies = await Promise.allSettled(
+        attachments.map(async (attachment) => {
+          if (await binding.record.attachments.has(attachment)) {
+            return;
+          }
+          await binding.chatAttachments.copyTo(binding.record.attachments, attachment);
+        }),
+      );
+      return copies.every((copy) => copy.status === 'fulfilled');
+    } catch (error) {
+      console.warn('[ChatSessionStore] the composer could not be reached for returned attachments', error);
+      return false;
+    }
+  }
+
+  /**
+   * Let go of a restored draft the outbox already holds (PERF-8).
+   *
+   * A send writes two files: the outbox first, so a reload can never lose it, and then the composer's cleared draft.
+   * A reload between the two restores the composer with the very message the strip shows as queued, and the next
+   * thing typed is appended to it. The restored draft is let go when an outbox entry composes the same text and
+   * attachments and the person has not touched the composer since it was restored. A draft whose send was already
+   * delivered is kept: the outbox no longer names it, and the composer keeping a copy loses nothing. So is one equal to
+   * a held entry, which may be on its way into the composer ({@link ChatSessionStore.#transferToComposer}): letting
+   * the draft go then could lose both copies, where keeping it only shows the message twice.
+   *
+   * @param session - The chat whose composer was restored.
+   * @param draft - The draft its record held.
+   */
+  async #dropQueuedDraft(session: InternalSession, draft: MyUIMessage): Promise<void> {
+    let outbox: ChatMessageQueueRecord;
+    try {
+      outbox = await session.messageQueueStore.read();
+    } catch (error) {
+      console.warn('[ChatSessionStore] the outbox could not be read to settle a restored draft', session.chatId, error);
+      return;
+    }
+    const restored = session.draftActorRef.getSnapshot().context;
+    const composed = compositionOf(buildDraftMessage(restored.draftText, restored.draftAttachments));
+    if (
+      this.#sessions.get(session.chatId) !== session ||
+      restored.touched.draft ||
+      composed !== compositionOf(draft) ||
+      !outbox.items.some((entry) => entry.held !== true && compositionOf(entry.message) === composed)
+    ) {
+      return;
+    }
+    session.draftActorRef.send({ type: 'clearDraft' });
+    try {
+      await this.releaseDraftAttachments(session.chatId);
+    } catch (error) {
+      console.warn('[ChatSessionStore] draft attachments could not be released', error);
+    }
+  }
+
+  /** Put a message in the composer wholesale: it replaces the draft's text and attachments rather than adding to them. */
+  #loadDraft(session: InternalSession, message: MyUIMessage): void {
     session.draftActorRef.send({ type: 'loadDraftFromMessageTransient', draft: message });
     const draft = session.draftActorRef.getSnapshot().context;
     session.composerRecordRef.send({
       type: 'patch',
-      fields: { draft: buildDraftMessage(draft.draftText, draft.draftAttachments) },
+      fields: { draft: buildDraftMessage(draft.draftText, draft.draftAttachments, draft.draftAnnotations) },
     });
   }
 
-  /** Hold the composer through an asynchronously confirmed empty Stop. */
-  async #restoreStoppedDraft(session: InternalSession, message: MyUIMessage): Promise<void> {
+  /**
+   * Put a message in the composer and wait for the composer's record to hold it.
+   *
+   * @returns Whether the record's write landed; a failed one keeps retrying on its own curve.
+   */
+  async #writeDraft(session: InternalSession, message: MyUIMessage): Promise<boolean> {
+    this.#loadDraft(session, message);
+    await flushRecord(session.composerRecordRef);
+    const written = session.composerRecordRef.getSnapshot();
+    return written.status === 'active' && written.matches({ writes: 'idle' }) && written.context.attempt === 0;
+  }
+
+  /**
+   * Hold the composer through an asynchronously confirmed empty Stop.
+   *
+   * @returns Whether the composer took the message; a composer that took new text meanwhile keeps it.
+   */
+  async #restoreStoppedDraft(session: InternalSession, message: MyUIMessage): Promise<boolean> {
     const restore = this.#restoreDraftMessage(session, message, true);
     session.composerWork.add(restore);
     try {
-      await restore;
+      return await restore;
     } catch (error) {
       console.warn('[ChatSessionStore] stopped draft could not be restored', session.chatId, error);
+      return false;
     } finally {
       session.composerWork.delete(restore);
     }
@@ -3262,8 +5572,8 @@ export class ChatSessionStore {
   /**
    * Carry out what the chat's session actor admitted.
    *
-   * The turn is the actor's; the *request* — one AI SDK stream, its retries and
-   * its stop — stays the persistence machine's. This is the one wire between
+   * The turn is the actor's; the *request* — one host command and its stop —
+   * is this store's. This is the one wire between
    * them, so a dispatch can no longer originate anywhere else.
    *
    * @param session - The chat whose actor was just (re)bound.
@@ -3457,17 +5767,20 @@ export class ChatSessionStore {
       return;
     }
     session.runHeld = true;
-    session.recoveredRunId = undefined;
-    session.blockedPresentationRunId = undefined;
-    session.failedTranscriptProjection = undefined;
     session.activeCommand = command;
     session.watchedRunId = command.payload.runId;
+    session.resumedAttempt = this.#projectionContext(session.chatId)?.ledger.runs[command.payload.runId]?.attempt;
     session.commandInFlight = true;
-    session.stopRequested = false;
+    /* A Stop left from an earlier turn ends here; one aimed at this very request is carried out once it is accepted. */
+    if (session.stop?.target !== command.payload.runId) {
+      this.#releaseStop(session);
+    }
     this.#refreshStatus(session);
     session.commandAbort?.abort();
     const abort = new AbortController();
     session.commandAbort = abort;
+    /* The host durably accepted the command: from here its run exists, whatever this page fails to do next. */
+    let accepted = false;
     try {
       if (request.queueId !== undefined && command.type === 'start') {
         await session.messageQueueStore.update((record) => {
@@ -3482,32 +5795,72 @@ export class ChatSessionStore {
         abort.signal.throwIfAborted();
       }
       let acceptingPlacement: string | undefined;
-      const answer = await sendHostCommand(
-        async () => {
-          const client =
-            request.queueId === undefined
-              ? await connector.connect(session.chatId)
-              : await this.#connectQueuedCommand(session, connector, {
-                  queueId: request.queueId,
-                  signal: abort.signal,
-                });
-          acceptingPlacement = connectionPlacement(client.placement);
-          return client;
-        },
-        command,
-        { signal: abort.signal },
-      );
+      /* Each connection is one try of the command; after a single try, a `not-applied` refusal proves it wrote nothing. */
+      let tries = 0;
+      let answer: CommandAnswer;
+      try {
+        answer = await this.#sendHostCommand(
+          async () => {
+            tries += 1;
+            const client =
+              request.queueId === undefined
+                ? await this.#connectForCommand(session.chatId, connector)
+                : await this.#connectQueuedCommand(session, connector, {
+                    queueId: request.queueId,
+                    signal: abort.signal,
+                  });
+            acceptingPlacement = connectionPlacement(client.placement);
+            return client;
+          },
+          command,
+          { signal: abort.signal },
+        );
+      } catch (error) {
+        /* A queued Start whose answer was lost past its bound waits as a `wait` code does (HA-I4). */
+        const lost =
+          request.queueId !== undefined && command.type === 'start'
+            ? outboxWaitOf(command.commandId, { thrown: error })
+            : undefined;
+        if (lost === undefined) {
+          throw error;
+        }
+        answer = lost;
+      }
       if (session.commandAbort !== abort || abort.signal.aborted) {
         return;
       }
       session.commandInFlight = false;
       this.#refreshStatus(session);
-      if (answer.status === 'refused') {
-        throw new Error(`Host ${command.type} refused ${answer.code}: ${answer.message}`);
-      }
-      if (answer.effect !== 'durable' || this.#sessions.get(session.chatId) !== session) {
+      /* HA-I4: a queued Start's command stays in the outbox on a `wait`, which sends it again by its key: the chat
+       * holds the turn meanwhile. */
+      const wait =
+        request.queueId !== undefined && command.type === 'start' ? outboxWaitOf(command.commandId, answer) : undefined;
+      if (wait !== undefined && request.queueId !== undefined && command.type === 'start') {
+        this.#holdForHost(session, { queueId: request.queueId, command, refusal: wait });
         return;
       }
+      if (answer.status === 'refused') {
+        if (
+          request.queueId !== undefined &&
+          command.type === 'start' &&
+          answer.effect === 'not-applied' &&
+          tries === 1 &&
+          refusalOf(answer.code).retry !== 'wait'
+        ) {
+          /* H-1: the host's one answer says it applied nothing and will not take this command as it is, so the send is
+           * no longer pinned to it and the outbox treats it as a refused send (`#refuseQueuedSend`), which the person can
+           * edit, delete or send again. A `wait` refusal keeps its key: the same command is sent again once it clears. */
+          await this.#unpinRefusedSend(session, request.queueId, command.commandId);
+        }
+        throw refusalError(answer);
+      }
+      if (answer.effect !== 'durable' || this.#sessions.get(session.chatId) !== session) {
+        /* No run started, so a Stop deferred to this command has nothing to wait for. */
+        this.#releaseStop(session);
+        return;
+      }
+      accepted = true;
+      this.#endHostWait(session);
       if (command.type === 'start' && request.kind !== 'continue') {
         session.acceptedGesture = { runId: command.payload.runId, request };
         this.#presentTranscript(session, this.#projectionContext(session.chatId));
@@ -3518,32 +5871,35 @@ export class ChatSessionStore {
           return;
         }
         abort.signal.throwIfAborted();
+        if (request.kind === 'send') {
+          this.#handOff(session, { queueId: request.queueId, message: request.message, runId: command.payload.runId });
+        }
       }
       const { seedRequestId } = session;
       if (seedRequestId !== undefined && command.type === 'start') {
         session.seedRequestId = undefined;
         session.pendingSeedGesture = undefined;
         if (session.seedMessage?.id !== command.payload.message.id) {
-          const seedMessageId = session.seedMessage?.id;
           session.seedMessage = undefined;
-          this.#messagePresentations.delete(session.chatId);
-          session.chat.messages = session.chat.messages.filter((message) => message.id !== seedMessageId);
+          this.#presentTranscript(session, this.#projectionContext(session.chatId));
         }
-        void this.#clearAcceptedSeed(session.chatId, seedRequestId);
+        void this.#clearAcceptedSeed(session.chatId, session.projectId, seedRequestId);
       }
       // The Stop callback can flip this while the command awaits its host answer.
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- Stop mutates from another callback during the awaited command.
-      if (session.stopRequested) {
-        await this.#cancelSessionRun(session);
+      if (session.stop !== undefined) {
+        await this.#cancelSessionRun(session, undefined, true);
         return;
       }
       if (command.type === 'resume') {
-        // The accepted command can answer before the follower folds its new running row.
-        session.watchedRunId = undefined;
+        // The accepted command can answer before the follower folds its new running row: its run stays held.
         this.#syncProjection(session.chatId, 'none');
         return;
       }
-      if (request.kind === 'edit' && !session.messages.some((message) => message.id === request.messageId)) {
+      if (
+        request.kind === 'edit' &&
+        !this.#displayedTranscript(session).some((message) => message.id === request.messageId)
+      ) {
         throw new Error('That message is no longer in this chat, so it cannot be edited.');
       }
     } catch (error) {
@@ -3560,11 +5916,14 @@ export class ChatSessionStore {
       const parsed = parseErrorForPersistence(error instanceof Error ? error : new Error(String(error)));
       session.persistenceActorRef.send({
         type: 'setPersistedError',
-        error: {
-          ...parsed,
-          details: { ...parsed.details, runId: command.payload.runId, commandType: command.type },
+        /* NEW-1: stamped with where the log stood, so a refused Start shows over the run before it until a later run. */
+        error: commandRefusalOf(parsed, {
           requestId: command.commandId,
-        },
+          runId: command.payload.runId,
+          commandType: command.type,
+          kind: request.kind,
+          projection: this.#projectionContext(session.chatId),
+        }),
       });
       session.stateActorRef.send({
         type: 'runLifecycle',
@@ -3572,12 +5931,24 @@ export class ChatSessionStore {
         runId: command.payload.runId,
         reason: error instanceof Error ? error.message : String(error),
       });
+      if (accepted && session.stop !== undefined) {
+        /* The host accepted it and only this page's bookkeeping failed: the run exists, so the Stop still ends it. */
+        void this.#cancelSessionRun(session, command.payload.runId, true);
+      } else {
+        /* The command failed, so a Stop deferred to it has nothing to wait for. */
+        this.#releaseStop(session);
+      }
     } finally {
       if (session.commandAbort === abort) {
         session.commandInFlight = false;
         session.commandAbort = undefined;
-        this.#refreshStatus(session);
-        this.#scheduleRunReleaseIfTerminal(session);
+        if (this.#observed.get(session.chatId)?.status === 'refused') {
+          /* A command answered after its chat's log read was refused: nothing will fold its run here. */
+          this.#releaseRefusedRun(session);
+        } else {
+          this.#refreshStatus(session);
+          this.#scheduleRunReleaseIfTerminal(session);
+        }
       }
     }
   }
@@ -3613,7 +5984,15 @@ export class ChatSessionStore {
     let presentedAttempt: Readonly<{ runId: string; attempt: number }> | undefined;
     let attention: RowKey | undefined;
     let published: ChatProjection | undefined;
-    projection.subscribe(({ context }) => {
+    /* The frame clock (WP-06, `LiveOverlay.tla` `FrameClock`): a snapshot that changes only the live preview is
+     * published from the next frame, so a burst of port messages handled behind a busy main thread wakes readers once.
+     * Any other change publishes at once, with whatever live change was waiting (`DurableAtOnce`, `FrameAtomic`). */
+    const publish = (context: ChatProjection): void => {
+      const pendingFrame = this.#projectionFrames.get(chatId);
+      if (pendingFrame !== undefined) {
+        pendingFrame();
+        this.#projectionFrames.delete(chatId);
+      }
       if (published === context) {
         return;
       }
@@ -3647,7 +6026,29 @@ export class ChatSessionStore {
       presented = key;
       presentedAttempt = run === undefined ? presentedAttempt : { runId: run.runId, attempt: run.attempt };
       this.#syncProjection(chatId, reopened ? 'reopened' : moved ? 'moved' : 'none');
+      this.#refreshReconnecting(chatId);
       this.#projectionTopics.get(chatId)?.emit();
+    };
+    projection.subscribe(({ context }) => {
+      if (published === undefined || !changesOnlyLive(published, context)) {
+        publish(context);
+        return;
+      }
+      if (this.#projectionFrames.has(chatId)) {
+        return;
+      }
+      /* A scheduler may run the callback before it returns (tests publish at once); nothing is left to cancel then. */
+      const frame = { ran: false };
+      const cancel = this.#frame(() => {
+        frame.ran = true;
+        this.#projectionFrames.delete(chatId);
+        if (this.#projections.get(chatId) === projection) {
+          publish(projection.getSnapshot().context);
+        }
+      });
+      if (!frame.ran) {
+        this.#projectionFrames.set(chatId, cancel);
+      }
     });
     projection.start();
     return projection;
@@ -3702,51 +6103,58 @@ export class ChatSessionStore {
       return;
     }
     this.#refreshStatus(session);
-    const hold = session.presentationHold;
-    const heldView = hold === undefined ? undefined : projection.views[hold.runId];
-    if (
-      hold !== undefined &&
-      (heldView === undefined ||
-        heldView.retired === true ||
-        heldView.segmentId !== hold.segmentId ||
-        (heldView.streamVersion ?? 0) !== hold.streamVersion ||
-        projection.ledger.position.sourceGeneration !== hold.sourceGeneration)
-    ) {
-      session.presentationHold = undefined;
-      this.#messagePresentations.delete(chatId);
-    }
     if (!retainsLiveRun(selectRunPhase(projection))) {
       this.refreshMessageQueue(chatId);
     }
+    this.#refreshDeparting(session);
     this.#presentTranscript(session, projection);
     this.#syncTools(session, projection);
     const run = selectCaughtUp(projection) ? selectCurrentRun(projection) : undefined;
     const phase = selectRunPhase(projection);
     const view = run === undefined ? undefined : projection.views[run.runId];
-    if (selectCaughtUp(projection)) {
-      this.#materializeProjectedTranscript(session, projection);
-    }
     if (run !== undefined && view !== undefined && opensRun(phase) && !run.opaque) {
       this.#timePresentation(session, run.runId);
     }
+    const takenBack = session.takeBackRunId === undefined ? undefined : projection.ledger.runs[session.takeBackRunId];
     if (
-      run?.lifecycle === 'cancelled' &&
-      run.failure?.code !== 'USER_STOPPED' &&
-      session.stopRequested &&
-      session.restoredStoppedRunId !== run.runId
+      session.takeBackRunId !== undefined &&
+      (takenBack?.lifecycle === 'completed' ||
+        takenBack?.lifecycle === 'failed' ||
+        takenBack?.lifecycle === 'cancelled')
     ) {
-      session.restoredStoppedRunId = run.runId;
-      const view = projection.views[run.runId];
-      if (
-        view?.user !== undefined &&
-        ![...chunksSince(view.chunks)].some((chunk) => !nonOutputChunkTypes.has(chunk.type))
-      ) {
-        void this.#restoreStoppedDraft(session, view.user);
+      const stopped = projection.views[session.takeBackRunId];
+      session.takeBackRunId = undefined;
+      /* This page's Stop took back a turn the agent had not kept: the host recorded it (`TURN_WITHDRAWN`), every page
+       * leaves it out of the thread (`isRetractedRun`), and the request goes back to this composer. A host too old to
+       * take a turn back stopped it plainly, and the request stays in the thread. */
+      if (stopped?.user !== undefined && isRetractedRun(stopped)) {
+        void this.#returnTakenBack(session, stopped.user);
       }
     }
-    if (session.stopRequested && run !== undefined && !opensRun(phase) && phase !== 'paused') {
-      session.stopRequested = false;
-      this.#chatTopics.get(chatId)?.emit();
+    this.#settleHandedOff(session, projection);
+    /* The run this Stop waits for has ended. While a command awaits its host answer or a take-back its removal, those
+     * decide instead: an ended attempt in this log may be the one before an accepted resume. */
+    const aimed =
+      session.stop?.target === undefined ? undefined : projection.ledger.runs[session.stop.target]?.lifecycle;
+    if (
+      session.stop !== undefined &&
+      session.stop.withdrawing === undefined &&
+      !session.commandInFlight &&
+      /* A Stop aimed at a run reads that run's end, even when a later run is already current in this log. */
+      (session.stop.target === undefined
+        ? run !== undefined && !opensRun(phase) && phase !== 'paused'
+        : aimed === 'completed' || aimed === 'failed' || aimed === 'cancelled')
+    ) {
+      this.#releaseStop(session);
+    }
+    /* A Stop owed to a handed-over send: its run has reached the log. */
+    if (
+      session.stop?.target !== undefined &&
+      session.stop.sent === undefined &&
+      !session.commandInFlight &&
+      projection.ledger.runs[session.stop.target] !== undefined
+    ) {
+      void this.#cancelSessionRun(session);
     }
     if (run !== undefined && present !== 'none' && (present !== 'open' || opensRun(phase) || phase === 'paused')) {
       if (present === 'reopened' && session.stateActorRef.getSnapshot().matches({ run: { queued: 'dispatched' } })) {
@@ -3765,7 +6173,6 @@ export class ChatSessionStore {
     ) {
       /* The held run ended, paused (ACP can continue the same attempt after approval) or another run is current. */
       session.watchedRunId = undefined;
-      this.#materializeProjectedTranscript(session, projection);
       this.#scheduleRunReleaseIfTerminal(session);
     }
     if (
@@ -3791,7 +6198,7 @@ export class ChatSessionStore {
     }
     /* The run's answer is its tail: the segment a steering input opened, else the run's own message. */
     const answerId = this.#projectionContext(session.chatId)?.views[runId]?.segmentId ?? runId;
-    const hasText = session.messages.some(
+    const hasText = this.#displayedTranscript(session).some(
       (message) =>
         message.id === answerId &&
         message.role === 'assistant' &&
@@ -3814,44 +6221,6 @@ export class ChatSessionStore {
         void presented(session.chatId, runId, Date.now());
       }
     });
-  }
-
-  /**
-   * Read a transiently failed watch or transcript again once its connection is back, from the projection, which
-   * holds every row since the last one shown: bounded per run, and only while this session is still the chat's.
-   *
-   * A sync in the meantime (the attachment answering again, a new row) also retries; a failure while a retry is
-   * already scheduled spends nothing more, so the bound counts backoff rounds, not one connection's echoes.
-   *
-   * @returns The attempt scheduled, or `undefined` once the run has spent its retries.
-   */
-  #retryPresentation(session: InternalSession, runId: string | undefined): number | undefined {
-    if (session.presentationRetryRunId !== runId) {
-      session.presentationRetryRunId = runId;
-      session.presentationRetries = 0;
-    } else if (session.presentationRetry !== undefined) {
-      return session.presentationRetries;
-    }
-    if (session.presentationRetries >= presentationRetryLimit) {
-      return undefined;
-    }
-    session.presentationRetries += 1;
-    const attempt = session.presentationRetries;
-    clearTimeout(session.presentationRetry);
-    const presentationRetry = setTimeout(
-      () => {
-        if (session.presentationRetry !== presentationRetry) {
-          return;
-        }
-        session.presentationRetry = undefined;
-        if (this.#sessions.get(session.chatId) === session) {
-          this.#syncProjection(session.chatId, 'none');
-        }
-      },
-      presentationRetryDelay * 2 ** (attempt - 1),
-    );
-    session.presentationRetry = presentationRetry;
-    return attempt;
   }
 
   /**
@@ -3902,7 +6271,7 @@ export class ChatSessionStore {
    * devices' history is all the chat has.
    */
   #presentTranscript(session: InternalSession, projection: ChatProjection | undefined): void {
-    const { messages } = session;
+    const messages = this.#displayedTranscript(session);
     if (
       session.acceptedGesture !== undefined &&
       session.displayedOwn?.views[session.acceptedGesture.runId] !== undefined
@@ -3934,6 +6303,7 @@ export class ChatSessionStore {
       session.announcePending = true;
       return;
     }
+    session.publishedMessages = session.announcedMessages;
     this.#chatTopics.get(session.chatId)?.emit();
     session.announceTimer = setTimeout(() => {
       session.announceTimer = undefined;
@@ -3944,26 +6314,13 @@ export class ChatSessionStore {
     }, chatMessagesThrottle);
   }
 
-  /** A startup request is chat-record-owned only while the host log has no user turn. */
-  #retainSeedUntilLogged(session: InternalSession, messages: MyUIMessage[]): MyUIMessage[] {
-    const seed = session.seedMessage;
-    if (seed === undefined) {
-      return messages;
-    }
-    if (messages.some((message) => message.role === 'user')) {
-      session.seedMessage = undefined;
-      return messages;
-    }
-    return [...messages, seed];
-  }
-
   /** Initial empty cursors prove nothing; foreign history requires its completed authoritative scan. */
   #hasTranscriptAuthority(chatId: string, projection: ChatProjection): boolean {
     const actor = this.#projections.get(chatId);
     if (actor !== undefined && this.#deletedProjections.has(actor)) {
       return false;
     }
-    if (this.#answeredLogReads.has(chatId)) {
+    if (this.#logRead(chatId)) {
       return true;
     }
     const views = projection.remote?.views;
@@ -4019,85 +6376,15 @@ export class ChatSessionStore {
     );
   }
 
-  /** Version async SDK materialization so only the newest caught-up log can replace a ready transcript. */
-  #materializeProjectedTranscript(session: InternalSession, projection: ChatProjection): void {
-    if (
-      !this.#hasDisplayAuthority(session.chatId, projection) ||
-      (session.status !== 'ready' && session.status !== 'error') ||
-      session.watchedRunId !== undefined ||
-      session.recoveringPresentation ||
-      (session.failedTranscriptProjection?.views === projection.views &&
-        session.failedTranscriptProjection.remote?.views === projection.remote?.views) ||
-      (session.transcriptSource?.views === projection.views &&
-        session.transcriptSource.remote?.views === projection.remote?.views &&
-        session.transcriptSourceVersion === session.materializeVersion)
-    ) {
-      return;
-    }
-    const version = ++session.materializeVersion;
-    session.transcriptSource = projection;
-    session.transcriptSourceVersion = version;
-    session.transcriptMaterialization = this.#applyProjectedTranscript(session, projection, version);
-  }
-
-  async #applyProjectedTranscript(
-    session: InternalSession,
-    projection: ChatProjection,
-    version: number,
-  ): Promise<void> {
-    try {
-      const messages = await materializeTranscript(projection);
-      if (
-        this.#sessions.get(session.chatId) === session &&
-        this.#hasDisplayAuthority(session.chatId, projection) &&
-        (session.status === 'ready' || session.status === 'error') &&
-        session.watchedRunId === undefined &&
-        session.materializeVersion === version
-      ) {
-        session.presentationHold = undefined;
-        const retained = this.#retainSeedUntilLogged(session, messages);
-        const previous = session.chat.messages;
-        if (previous.length !== retained.length || retained.some((message, index) => message !== previous[index])) {
-          this.#messagePresentations.delete(session.chatId);
-          session.chat.messages = retained;
-        }
-        session.failedTranscriptProjection = undefined;
-        /* Trays are read from the fold (T3); this materialization only says when the load settled. */
-        this.#settleTranscript(session, session.messages);
-      }
-    } catch (error) {
-      if (this.#sessions.get(session.chatId) !== session || session.materializeVersion !== version) {
-        return;
-      }
-      const runId = selectCurrentRun(projection)?.runId;
-      const retry = isTransientPresentationFailure(error) ? this.#retryPresentation(session, runId) : undefined;
-      if (retry === undefined) {
-        session.failedTranscriptProjection = projection;
-      } else {
-        // Nothing was read: the same log is materialized again when the retry syncs.
-        session.transcriptSource = undefined;
-      }
-      // A failed read has settled too: the lane is not held in `loading` by a transcript that cannot arrive. What the
-      // device remembers of the trays stays, since nothing was read.
-      this.#latchUnreadTranscript(session);
-      warnPresentation('[ChatSessionStore] projected transcript could not be materialized', {
-        chatId: session.chatId,
-        runId,
-        status: session.status,
-        cursor: projection.ledger.position.cursor,
-        ...presentationErrorFacts(error),
-        ...(retry === undefined ? {} : { retry }),
-      });
-    }
-  }
-
   /**
    * Mark the transcript settled and remember its trays (I21, U10). Views read both in the snapshot that carries the
    * applied turns, so a change that leaves the turns as they were still notifies.
    */
   #settleTranscript(session: InternalSession, messages: readonly MyUIMessage[]): void {
+    // The log has answered: from now on it, not the creation, says whether the chat is empty.
+    this.#createdEmpty.delete(session.chatId);
     // Trays are remembered only from the whole chat: other devices' history read, and this device's log answered.
-    if (this.#foreignScanState(session.chatId) !== 'read' || !this.#answeredLogReads.has(session.chatId)) {
+    if (this.#foreignScanState(session.chatId) !== 'read' || !this.#logRead(session.chatId)) {
       if (messages.length === 0) {
         this.#latchUnreadTranscript(session);
       } else {
@@ -4127,7 +6414,8 @@ export class ChatSessionStore {
    * turns: then it waits for that scan (I21). The device keeps what it remembers of the trays.
    */
   #latchUnreadTranscript(session: InternalSession): void {
-    if (session.messages.length === 0 && this.#foreignScanState(session.chatId) === 'pending') {
+    this.#createdEmpty.delete(session.chatId);
+    if (this.#displayedTranscript(session).length === 0 && this.#foreignScanState(session.chatId) === 'pending') {
       session.transcriptAwaitsForeignScan = true;
       return;
     }
@@ -4144,9 +6432,9 @@ export class ChatSessionStore {
     this.#chatTopics.get(session.chatId)?.emit();
   }
 
-  async #clearAcceptedSeed(chatId: string, requestId: string): Promise<void> {
+  async #clearAcceptedSeed(chatId: string, projectId: string, requestId: string): Promise<void> {
     try {
-      await this.#deps.consumeChatStartupRequest(chatId, requestId);
+      await this.#deps.chatRecordsOf(projectId).consumeChatStartupRequest(chatId, requestId);
     } catch (error) {
       console.warn('[ChatSessionStore] accepted seed intent could not be cleared', chatId, error);
     }
@@ -4395,8 +6683,7 @@ export class ChatSessionStore {
   }
 
   #createSession(chatId: string, projectId: string): InternalSession {
-    // Defensive aliases so closures bound to the AI SDK's internal scheduler
-    // always read through `this.#deps` (the latest provider snapshot).
+    // Defensive alias so actor closures always read through `this.#deps` (the latest provider snapshot).
     const depsRef = (): ChatSessionDeps => this.#deps;
 
     // oxlint-disable-next-line eslint/prefer-const -- initialised only after the actor/chat callbacks that close over it are constructed.
@@ -4559,37 +6846,15 @@ export class ChatSessionStore {
               }
 
               if (!loadedChat) {
-                if (session.chat.messages.length === 0) {
-                  this.#messagePresentations.delete(session.chatId);
-                  session.chat.messages = [];
-                }
                 session.draftActorRef.send({ type: 'initializeFromChat' });
 
                 return { chat: undefined };
               }
 
-              /* Splice, never replace and never skip. The live `Chat` may already
-               * hold messages this load never saw — a brand-new chat that is
-               * already in-flight, a host reattach that rebuilt from the log, a
-               * reconciled durable user row — and overwriting them is the classic
-               * "load wipes in-flight messages" race. But *skipping* the load when
-               * they are there loses the other side: a session recreated by the
-               * shell's remount starts with an empty `Chat` and reads its history
-               * asynchronously, so a submit landing inside that read dropped every
-               * earlier turn for good — nothing reads the row twice, and a
-               * browser-placed chat has no reattach to rebuild it from the log.
-               * Ids are shared with the log's own derivation (P26), so keeping the
-               * row's messages this transcript does not already name can only add
-               * history, never a second copy of it. */
-              const inFlight = session.chat.messages;
-              const inFlightIds = new Set(inFlight.map((message) => message.id));
-              this.#messagePresentations.delete(session.chatId);
-              session.chat.messages = [
-                ...loadedChat.messages.filter((message) => !inFlightIds.has(message.id)),
-                ...inFlight,
-              ];
-
-              const lastMessage = session.chat.messages.at(-1);
+              /* The record holds no transcript (P26), only the startup request's pending user row. Whether the log
+               * already holds that turn is for a fresh read of the log to say (`startPendingSeed`), never for a fold
+               * this session may have shown from an earlier projection (T4). */
+              const lastMessage = loadedChat.messages.at(-1);
               const { startupRequest } = loadedChat;
               const isEligibleStartupRequest =
                 startupRequest !== undefined &&
@@ -4607,9 +6872,13 @@ export class ChatSessionStore {
                 session.seedRemoteReadVersion = undefined;
                 session.seedLocalLogEmpty = false;
                 session.seedLocalLogCheck = undefined;
+                /* Nor can a fold this session showed from it: the seed shows alone until the fresh read has authority. */
+                session.displayedOwn = undefined;
+                session.displayedRemote = undefined;
                 this.#projectionOf(input.chatId).send({ type: 'reset' });
                 if (observed !== undefined) {
                   this.#startObservedAttachment(input.chatId, observed);
+                  observed.source?.wake();
                 }
                 /* Keep the exact intent until Start is durably accepted. A
                  * reload between this load and host acknowledgement must
@@ -4623,6 +6892,7 @@ export class ChatSessionStore {
                 session.pendingSeedGesture = seedGesture;
                 session.seedRequestId = startupRequest.id;
                 session.seedMessage = lastMessage;
+                this.#presentTranscript(session, this.#projectionContext(input.chatId));
                 void this.#refreshRemoteSegmentsSafely(input.chatId, session.projectId);
                 this.startPendingSeed(input.chatId);
                 return { chat: { ...loadedChat, error: undefined }, heldPlacement };
@@ -4634,12 +6904,12 @@ export class ChatSessionStore {
           }),
           persistErrorActor: createAsyncLogic({
             run: async ({ input }) => {
-              await depsRef().patchChat(input.chatId, 'error', input.error);
+              await depsRef().chatRecordsOf(projectId).patchChat(input.chatId, 'error', input.error);
             },
           }),
           clearErrorActor: createAsyncLogic({
             run: async ({ input }) => {
-              await depsRef().patchChat(input.chatId, 'error', undefined);
+              await depsRef().chatRecordsOf(projectId).patchChat(input.chatId, 'error', undefined);
             },
           }),
           /* The chat owns intent; the device owns placement (XD2). `chat.json` takes the portable execution, and a
@@ -4648,72 +6918,116 @@ export class ChatSessionStore {
            * and every change moves the log observer and marks the queued commands. */
           persistActiveExecutionActor: createAsyncLogic({
             run: async ({ input, signal }) => {
-              /*
-               * Written on every change, never compared with a cached copy: another tab may have changed the record. A
-               * local choice in a tab that could not reach this device's placement leaves it for the tab that can.
-               */
-              if (input.persist) {
-                const placement = chatPlacementOf(input.activeExecution);
-                if (placement !== undefined || input.heldPlacement === undefined) {
-                  await writeChatPlacement({ client: depsRef().client, projectId, chatId: input.chatId, placement });
+              /* HA-I7: the whole pick waits while an own run is unsettled: both writes, the observer restart and the
+               * queue mark, released when the run settles and only then. The queue wakes after all of it (AR5-4). */
+              const apply = async (): Promise<void> => {
+                /*
+                 * Written on every change, never compared with a cached copy: another tab may have changed the record. A
+                 * local choice in a tab that could not reach this device's placement leaves it for the tab that can.
+                 */
+                if (input.persist) {
+                  const placement = chatPlacementOf(input.activeExecution);
+                  if (placement !== undefined || input.heldPlacement === undefined) {
+                    await writeChatPlacement({ client: depsRef().client, projectId, chatId: input.chatId, placement });
+                  }
+                  /* The chat store writes it portable: a device-relative host never reaches the synced record. */
+                  await depsRef()
+                    .chatRecordsOf(projectId)
+                    .patchChat(input.chatId, 'activeExecution', input.activeExecution);
                 }
-                /* The chat store writes it portable: a device-relative host never reaches the synced record. */
-                await depsRef().patchChat(input.chatId, 'activeExecution', input.activeExecution);
-              }
-              signal.throwIfAborted();
-              if (this.#sessions.get(input.chatId) !== session) {
-                return;
-              }
-              // Commands resolve the persisted placement for each turn. Its
-              // long-lived log subscription must follow the same host change.
-              const observed = this.#observed.get(input.chatId);
-              if (
-                observed?.placement !== undefined &&
-                input.activeExecution !== undefined &&
-                observed.placement.hostId === daemonPlacementOf(input.activeExecution)
-              ) {
-                return;
-              }
-              // A destination-specific grant keeps a cancelled switch from
-              // releasing the old host's fence. Unknown prepared commands remain
-              // blocked even if the initial attachment has not connected yet.
-              const destination =
-                observed?.placement === undefined || input.activeExecution === undefined
-                  ? undefined
-                  : connectionPlacement({ hostId: daemonPlacementOf(input.activeExecution) });
-              await session.messageQueueStore.update((record) => {
-                const items = record.items.map((item) =>
-                  item.command !== undefined && item.commandPlacement === undefined
-                    ? { ...item, commandPlacement: 'unconfirmed' }
-                    : item,
-                );
+                signal.throwIfAborted();
+                if (this.#sessions.get(input.chatId) !== session) {
+                  return;
+                }
+                // Commands resolve the persisted placement for each turn. Its
+                // long-lived log subscription must follow the same host change.
+                // An attachment still connecting has an unknown placement, not a
+                // different one: restarting it would drop the live text its
+                // connection already carries for a run under way (#2297), so the
+                // move waits for its answer and compares then.
+                await waitForAttachmentPlacement(() => this.#observed.get(input.chatId), signal);
+                if (this.#sessions.get(input.chatId) !== session) {
+                  return;
+                }
+                const observed = this.#observed.get(input.chatId);
                 if (
-                  destination === undefined ||
-                  record.afterRunId === undefined ||
-                  record.afterPlacement !== undefined ||
-                  items.some((item) => item.command !== undefined || item.steer !== undefined)
+                  observed?.placement !== undefined &&
+                  input.activeExecution !== undefined &&
+                  observed.placement.hostId === daemonPlacementOf(input.activeExecution)
                 ) {
-                  return items.every((item, index) => item === record.items[index]) ? record : { ...record, items };
+                  return;
                 }
-                return { ...record, rebasedPlacement: destination };
-              });
-              signal.throwIfAborted();
-              if (observed !== undefined) {
-                this.#stopObservedAttachment(input.chatId, observed);
-                this.#projectionTopics.get(input.chatId)?.emit();
-                observed.attempts = 0;
-                this.#startObservedAttachment(input.chatId, observed);
+                // A destination-specific grant keeps a cancelled switch from
+                // releasing the old host's fence. Unknown prepared commands remain
+                // blocked even if the initial attachment has not connected yet.
+                const destination =
+                  observed?.placement === undefined || input.activeExecution === undefined
+                    ? undefined
+                    : connectionPlacement({ hostId: daemonPlacementOf(input.activeExecution) });
+                await session.messageQueueStore.update((record) => {
+                  const items = record.items.map((item) =>
+                    item.command !== undefined && item.commandPlacement === undefined
+                      ? { ...item, commandPlacement: 'unconfirmed' }
+                      : item,
+                  );
+                  if (
+                    destination === undefined ||
+                    record.afterRunId === undefined ||
+                    record.afterPlacement !== undefined ||
+                    items.some((item) => item.command !== undefined || item.steer !== undefined)
+                  ) {
+                    return items.every((item, index) => item === record.items[index]) ? record : { ...record, items };
+                  }
+                  return { ...record, rebasedPlacement: destination };
+                });
+                signal.throwIfAborted();
+                if (observed !== undefined) {
+                  /* The pick may move the chat off this device (a paired computer) or onto it: locality is decided
+                   * again, so the new placement's turns are read where they are written (HA-I1). */
+                  const heldUnsettled = this.#ownRunUnsettled(input.chatId);
+                  this.#stopOwnSource(observed);
+                  observed.ownCurrent = undefined;
+                  observed.ownHeldUnsettled = heldUnsettled || undefined;
+                  this.#stopObservedAttachment(input.chatId, observed);
+                  /* A new route: its overlay starts fresh, with no backoff or cue carried from the old one. */
+                  observed.subscribed = undefined;
+                  observed.subscribedAt = undefined;
+                  observed.overlayLosses = undefined;
+                  observed.overlayRedialAt = undefined;
+                  observed.overlayTerminal = undefined;
+                  this.#projectionTopics.get(input.chatId)?.emit();
+                  observed.local = this.#startOwnSource(input.chatId, observed);
+                  this.#startObservedAttachment(input.chatId, observed);
+                }
+              };
+              if (!this.#ownRunUnsettled(input.chatId)) {
+                await apply();
+                return;
+              }
+              /* This pick's own mark: a newer pick that aborts this one sets its own, which this one must not lift. */
+              const pick = Symbol('pick');
+              session.deferredPick = pick;
+              try {
+                await this.#ownRunSettled(input.chatId, signal);
+                await apply();
+              } finally {
+                if (session.deferredPick === pick) {
+                  session.deferredPick = undefined;
+                  this.refreshMessageQueue(input.chatId);
+                }
               }
             },
           }),
           persistActiveKernelActor: createAsyncLogic({
             run: async ({ input }) => {
-              await depsRef().patchChat(input.chatId, 'activeKernel', input.activeKernel);
+              await depsRef().chatRecordsOf(projectId).patchChat(input.chatId, 'activeKernel', input.activeKernel);
             },
           }),
           persistKernelPreferenceActor: createAsyncLogic({
             run: async ({ input }) => {
-              await depsRef().patchChat(input.chatId, 'kernelPreference', input.kernelPreference);
+              await depsRef()
+                .chatRecordsOf(projectId)
+                .patchChat(input.chatId, 'kernelPreference', input.kernelPreference);
             },
           }),
         } satisfies Partial<MachineActors<typeof chatPersistenceMachine>>,
@@ -4739,37 +7053,9 @@ export class ChatSessionStore {
     // Subscribed before the record actor starts, so its read cannot resolve unheard (D7).
     const recordLoadedSubscription = composerRecordRef.on('recordLoaded', ({ record }) => {
       draftActorRef.send({ type: 'hydrateDraft', ...draftHydrationOf(record) });
-    });
-
-    const transport = new BrowserPlacementChatTransport<MyUIMessage>();
-    /* PL1: the SDK loads now (at once when an earlier chat loaded it), so the chat is the real one well before a host
-     * answers a send; until then it queues. */
-    const chat = new DeferredChat({
-      chatId,
-      transport,
-      sdk: this.#chatSdk,
-      /* The SDK closes a view stream; only the projected host log ends a run. */
-      onFinish: () => undefined,
-      // SDK watch errors are presentation-local. The host log owns durable
-      // run failure; a retired stream callback must not rewrite chat.error.
-      onError: () => undefined,
-    });
-    chat.load();
-
-    // Wire the AI SDK Chat's snapshot callbacks into per-chatId subscriber
-    // sets. `~registerMessagesCallback` etc. are public (the `~` prefix is
-    // the AI SDK's "internal-but-intended-for-subscribers" marker — see
-    // node_modules/@ai-sdk/react/dist/index.d.ts).
-    // Message changes share the transcript's throttle (leading and trailing, D-UI-10): a stream writes one
-    // snapshot per chunk, and every subscriber re-rendered on each. Status and error callbacks stay immediate.
-    const unregisterMessages = chat['~registerMessagesCallback'](() => {
-      if (
-        session.presentationHold !== undefined &&
-        includesPresentedPrefix(chat.messages, session.presentationHold.prefix, session.presentationHold.prefixOffset)
-      ) {
-        session.presentationHold = undefined;
+      if (record !== 'absent' && record.draft !== undefined && record.draft.parts.length > 0) {
+        void this.#dropQueuedDraft(session, record.draft);
       }
-      this.#announce(session);
     });
 
     persistenceActorRef.start();
@@ -4829,15 +7115,30 @@ export class ChatSessionStore {
       }
     });
 
+    // oxlint-disable-next-line eslint/prefer-const -- assigned after the session exists, which its callbacks read.
+    let departingSubscriptions: ReadonlyArray<{ unsubscribe: () => void }> = [];
     // oxlint-disable-next-line eslint/prefer-const -- assigned after `session.dispose` captures it so immediate actor emissions cannot observe a partial session.
     let lifecycleSubscription: { unsubscribe: () => void } | undefined;
     let loading: 'before' | 'loading' | 'loaded' = 'before';
     const chatRoot = createActor(this.#chatSessionLogic, { ...this.#rootOptions, input: { chatId, projectId } });
     session = {
       chatId,
-      chat,
       get messages() {
-        return displayed();
+        // ponytail: an idle read refolds, so a change no announcement covers still shows (as before D-UI-10 reads).
+        const base = session.announceTimer === undefined ? displayed() : session.publishedMessages;
+        /* A send leaving for its own turn is shown until the host accepts it; the accepted gesture shows it after. */
+        const message = session.departing?.message;
+        if (message === undefined) {
+          return base;
+        }
+        const view = session.departingView;
+        if (view?.base === base && view.message === message) {
+          return view.messages;
+        }
+        /* Wherever the transcript already holds it, even behind a later request, it is shown once. */
+        const messages = base.some((entry) => entry.id === message.id) ? base : [...base, message];
+        session.departingView = { base, message, messages };
+        return messages;
       },
       get transcript() {
         return transcriptOf(session);
@@ -4845,7 +7146,6 @@ export class ChatSessionStore {
       get rememberedComposerTrays() {
         return session.composerTrays;
       },
-      transport,
       projectId,
       chatRoot,
       stateActorRef: chatRoot,
@@ -4855,6 +7155,10 @@ export class ChatSessionStore {
       messageQueueRef,
       messageQueueStore,
       messageQueueObservation,
+      departing: undefined,
+      departingView: undefined,
+      outboxRecord: undefined,
+      handedOff: undefined,
       dispatchTask: undefined,
       composer,
       composerWork: new Set(),
@@ -4870,34 +7174,26 @@ export class ChatSessionStore {
       activeCommand: undefined,
       commandAbort: undefined,
       watchedRunId: undefined,
-      presentationHold: undefined,
-      materializeVersion: 0,
+      resumedAttempt: undefined,
       displayedOwn: undefined,
       displayedRemote: undefined,
       displayedFold: noMessages,
       displayedMessages: { fold: noMessages, gesture: undefined, seed: undefined, messages: noMessages },
       acceptedGesture: undefined,
       announcedMessages: noMessages,
+      publishedMessages: noMessages,
       announceTimer: undefined,
       announcePending: false,
-      transcriptMaterialization: undefined,
-      transcriptSettled: this.#createdEmpty.delete(chatId),
+      transcriptSettled: this.#createdEmpty.has(chatId),
       transcriptAwaitsForeignScan: false,
       composerTrays: readRememberedComposerTrays(chatId),
-      recoveredRunId: undefined,
-      blockedPresentationRunId: undefined,
-      presentationRetries: 0,
-      presentationRetryRunId: undefined,
-      presentationRetry: undefined,
-      recoveringPresentation: false,
-      failedTranscriptProjection: undefined,
-      transcriptSource: undefined,
-      transcriptSourceVersion: 0,
       commandInFlight: false,
-      stopRequested: false,
-      stopOrigin: undefined,
+      stop: undefined,
+      queueHold: undefined,
       refreshDeferred: false,
-      restoredStoppedRunId: undefined,
+      takeBackRunId: undefined,
+      offering: undefined,
+      hostWait: undefined,
       presentationWatch: undefined,
       presentedRunId: undefined,
       status: 'ready',
@@ -4906,8 +7202,10 @@ export class ChatSessionStore {
       dispose: () => {
         unsubscribeReachability?.();
         heldSubscription.unsubscribe();
+        for (const subscription of departingSubscriptions) {
+          subscription.unsubscribe();
+        }
         messageQueueRef.stop();
-        session.presentationHold = undefined;
         session.observationRelease?.();
         session.observationRelease = undefined;
         for (const subscription of session.turnSubscriptions) {
@@ -4916,15 +7214,25 @@ export class ChatSessionStore {
         session.turnSubscriptions = [];
         recordLoadedSubscription.unsubscribe();
         session.commandAbort?.abort();
-        clearTimeout(session.presentationRetry);
-        session.presentationRetry = undefined;
+        clearTimeout(session.hostWait?.timer);
+        clearTimeout(session.hostWait?.line);
+        session.hostWait = undefined;
+        this.#refreshReconnecting(session.chatId);
         clearTimeout(session.announceTimer);
         session.announceTimer = undefined;
         lifecycleSubscription?.unsubscribe();
-        unregisterMessages();
-        chat.dispose();
       },
     };
+
+    /* What the thread shows as sent moves with the outbox, the chat's machine and the log (`#refreshDeparting`). */
+    departingSubscriptions = [
+      messageQueueRef.subscribe(() => {
+        this.#refreshDeparting(session);
+      }),
+      chatRoot.subscribe(() => {
+        this.#refreshDeparting(session);
+      }),
+    ];
 
     lifecycleSubscription = persistenceActorRef.subscribe((snapshot) => {
       if (loading === 'before' && snapshot.context.isLoadingChat) {
@@ -4947,13 +7255,32 @@ export class ChatSessionStore {
     return session;
   }
 
-  /** A command this page sent that its log does not show as a run yet: in flight, or a Start whose run is unfolded. */
+  /**
+   * A command this page sent that its log does not show as a run yet: in flight, a Start whose run is unfolded, or a
+   * Resume whose run has not reopened (a later attempt, or its attempt running again after a native pause).
+   */
   #awaitsRun(session: InternalSession): boolean {
     const command = session.activeCommand;
+    /* A send waiting for its host reads as on its way, with Stop to take it back. */
+    if (session.commandInFlight || session.hostWait !== undefined) {
+      return true;
+    }
+    /* A refused read folds nothing more, so the run a command waits for would never arrive. */
+    if (
+      (command?.type !== 'start' && command?.type !== 'resume') ||
+      this.#observed.get(session.chatId)?.status === 'refused'
+    ) {
+      return false;
+    }
+    const run = this.#projectionContext(session.chatId)?.ledger.runs[command.payload.runId];
+    if (command.type === 'start') {
+      return run === undefined;
+    }
     return (
-      session.commandInFlight ||
-      (command?.type === 'start' &&
-        this.#projectionContext(session.chatId)?.ledger.runs[command.payload.runId] === undefined)
+      run !== undefined &&
+      run.attempt === session.resumedAttempt &&
+      run.lifecycle !== 'admitted' &&
+      run.lifecycle !== 'running'
     );
   }
 
@@ -4964,6 +7291,19 @@ export class ChatSessionStore {
       session.status = status;
       this.#chatTopics.get(session.chatId)?.emit();
     }
+  }
+
+  /**
+   * Let go of the run a command holds once the chat's log read is refused for good: that log folds nothing more, so
+   * the run would never arrive, and the held session could never be disposed (a later reattach must not revive it).
+   */
+  #releaseRefusedRun(session: InternalSession): void {
+    session.watchedRunId = undefined;
+    if (!session.commandInFlight) {
+      session.activeCommand = undefined;
+    }
+    this.#refreshStatus(session);
+    this.#scheduleRunReleaseIfTerminal(session);
   }
 
   #scheduleRunReleaseIfTerminal(session: InternalSession): void {
@@ -5026,6 +7366,8 @@ export class ChatSessionStore {
   }
 
   #invalidateDeletedProjection(chatId: string): void {
+    // A deleted chat's created-empty fact goes with it, projection or not (its projection may already be evicted).
+    this.#createdEmpty.delete(chatId);
     const actor = this.#projections.get(chatId);
     if (actor === undefined) {
       return;
@@ -5050,6 +7392,8 @@ export class ChatSessionStore {
     }
     this.#inactiveProjections.delete(chatId);
     actor.stop();
+    this.#projectionFrames.get(chatId)?.();
+    this.#projectionFrames.delete(chatId);
     this.#projections.delete(chatId);
     this.#answeredLogReads.delete(chatId);
     this.#validatedDisplays.delete(actor);

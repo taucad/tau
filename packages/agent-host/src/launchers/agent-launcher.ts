@@ -14,11 +14,13 @@ import { sameSourceHealth } from '#log/projection-facts.js';
 import type { ProjectionSourceHealth } from '#log/projection-facts.js';
 import { isOrphaned } from '#host/chat-run.machine.js';
 import { createTauAgentHost } from '#host/tau-agent-host.js';
-import type { ExternalAgentPort } from '#host/external-agent.js';
+import type { ExternalAgentPort, ExternalRunKind } from '#host/external-agent.js';
 import type { CreateTauAgentHostOptions, TauAgentHost } from '#host/tau-agent-host.js';
 import { externalTurnOf, latestTurnId } from '#host/run-history.js';
 import { createPortableId, transportFailureOfRun } from '#harness/session-record.js';
-import type { EventLogAppender } from '#log/event-log-appender.js';
+import { v1Batch } from '#log/event-log-appender.js';
+import type { EventLogAppender, EventLogBatch, EventLogBatchOutcome } from '#log/event-log-appender.js';
+import { EventLogError } from '#log/event-log-error.js';
 import { emptyChatLedger, foldChatLedger } from '#log/chat-ledger.js';
 import type { ChatLedger } from '#log/chat-ledger.js';
 import type { AgentLogEvent, JsonValue } from '#log/event-types.js';
@@ -36,6 +38,8 @@ import { catchUpRequestSchema } from '#wire/frames.schema.js';
 import type { CatchUpFrame, CatchUpInput, ReadAnswer, ReadInput } from '#wire/frames.schema.js';
 import type { RefusalCode } from '#wire/refusals.js';
 import { chatStoreBinding, requireChatPathSegment } from '#launchers/chat-store.js';
+import { createLiveConflater } from '#launchers/live-conflater.js';
+import type { LiveConflater } from '#launchers/live-conflater.js';
 import { createReplayView, isBytePrefix } from '#launchers/replay-view.js';
 import type { ReplayView } from '#launchers/replay-view.js';
 import type { ChatStore, ChatWriterOpen, LeadershipPort } from '#launchers/chat-store.js';
@@ -90,6 +94,12 @@ export type AgentLauncherOptions = Readonly<{
   turnPlacement?: CreateTauAgentHostOptions['placement'];
   /** The host's timers (M1's idle eviction and bounds); the defaults when absent. */
   delays?: CreateTauAgentHostOptions['delays'];
+  /**
+   * How long, in milliseconds, before this launcher asks again for the claim of a chat whose log still shows a run no
+   * driver holds; each further ask waits twice as long, up to {@link driverlessRetryCeiling} times this.
+   * {@link driverlessRetryMilliseconds} when absent.
+   */
+  driverlessRetry?: number | undefined;
   /** The clock every incarnation runs on; the process's timers when absent. */
   clock?: CreateTauAgentHostOptions['clock'];
   /**
@@ -113,6 +123,12 @@ export type AgentLauncherOptions = Readonly<{
    * host's.
    */
   onChatQuiescent?: ((chatId: string, quiescent: boolean) => void) | undefined;
+  /**
+   * HA4 (HA0's `claim.refused`): told each time a claim after the leadership's grant is refused, with the code (a claim
+   * that threw is `HOST_FAULT`); a closing host's `HOST_CLOSED` is not reported. It runs synchronously in the host;
+   * what it throws is logged, never the host's.
+   */
+  onClaimRefused?: ((chatId: string, code: string) => void) | undefined;
 }>;
 
 /** A running launcher: one per project, in any process. @public */
@@ -123,6 +139,19 @@ export type AgentLauncher = {
   execute(command: HostCommand): Promise<CommandAnswer>;
   /** One long-poll read (SC-R14). It never creates a chat, takes no lock and assumes no leadership (RH-R1). */
   read(input: ReadInput): Promise<ReadAnswer>;
+  /**
+   * Open an external agent's session for a chat ahead of its turn (chat performance WP-18). Like a read it creates no
+   * chat, takes no lock and assumes no leadership; best effort, so it answers once asked, opened or not.
+   */
+  prewarm(input: Readonly<{ chatId: string; agent: ExternalRunKind }>): Promise<void>;
+  /**
+   * One bounded page of this device's own rows, answered at once: from this process's writer while it holds one, else
+   * from the log's bytes as they are. Like {@link AgentLauncher.read} it takes no lock and assumes no leadership
+   * (RH-R1), so it is how an observer reads a chat, whether or not a run of it is live.
+   */
+  readEvents(
+    input: Readonly<{ chatId: string; cursor: number; limit: number; maxBytes?: number | undefined }>,
+  ): Promise<EventLogBatch>;
   /** Immutable provisional catch-up pages followed by exact current-byte validation; cancellation releases the lease. */
   catchUp(input: CatchUpInput): AsyncIterable<CatchUpFrame>;
   /** Read the current leadership actor only; never requests a lock or sends a chat command. */
@@ -141,8 +170,9 @@ export type AgentLauncher = {
 };
 
 /**
- * Events a subscriber may leave unread before it is dropped (RH-A24). A subscriber this far behind has stopped
- * reading; it re-reads from its cursor, which is what the durable log is for.
+ * Unmergeable events a subscriber may leave unread before it is dropped (RH-A24). Deltas of one block merge (WP-08),
+ * so only boundaries count. A subscriber this far behind has stopped reading; it re-reads from its cursor, which is
+ * what the durable log is for.
  */
 const fanOutQueueLimit = 1024;
 
@@ -171,37 +201,39 @@ export const iterateStream = async function* <Chunk>(stream: ReadableStream<Chun
   }
 };
 
-/** A multi-subscriber fan-out of live deltas, one chat per subscriber, that never blocks the producer (SC-R15). */
-const createFanOut = <Event extends { readonly chatId: string }>(own: (chatId: string) => () => void) => {
-  const controllers = new Map<
+/**
+ * A multi-subscriber fan-out of live deltas, one chat per subscriber, that never blocks the producer (SC-R15). Each
+ * subscriber has its own conflation buffer (WP-08): a delta is merged into the one before it while that subscriber's
+ * window is open or it has not read its last event, so a slow reader costs merged text, not queued events.
+ */
+const createFanOut = <Event extends { readonly chatId: string; readonly type: string }>(
+  own: (chatId: string) => () => void,
+  now?: () => number,
+) => {
+  const subscribers = new Map<
     ReadableStreamDefaultController<Event>,
-    { chatId: string; close: (reason?: Error) => void }
+    { chatId: string; conflater: LiveConflater<Event>; close: (reason?: Error) => void }
   >();
   let closed = false;
   const drop = (controller: ReadableStreamDefaultController<Event>, reason?: Error): void => {
-    controllers.get(controller)?.close(reason);
+    subscribers.get(controller)?.close(reason);
   };
   return {
     publish: (event: Event): void => {
-      for (const [controller, { chatId }] of controllers) {
+      for (const [controller, { chatId, conflater }] of subscribers) {
         if (chatId !== event.chatId) {
           continue;
         }
-        /* An unbounded queue would grow this process's heap for every event of a run nobody consumes. */
-        if ((controller.desiredSize ?? 0) < -fanOutQueueLimit) {
+        conflater.push(event);
+        /* An unbounded buffer would grow this process's heap for every boundary of a run nobody consumes. */
+        if (conflater.size > fanOutQueueLimit) {
           drop(controller, new Error('This subscriber fell too far behind; reattach from its cursor.'));
-          continue;
-        }
-        /* A subscriber whose connection died throws on `enqueue`; it must never fail the run it only watched. */
-        try {
-          controller.enqueue(event);
-        } catch {
-          drop(controller);
         }
       }
     },
     subscribe: (signal: AbortSignal, chatId: string): AsyncIterable<Event> => {
       let cleanup = (): void => undefined;
+      let wake = (): void => undefined;
       const receive = async function* (): AsyncGenerator<Event> {
         const stream = new ReadableStream<Event>({
           start(controller) {
@@ -211,12 +243,30 @@ const createFanOut = <Event extends { readonly chatId: string }>(own: (chatId: s
             }
             const release = own(chatId);
             let active = true;
+            const conflater = createLiveConflater<Event>({
+              /* A subscriber whose connection died throws on `enqueue`; it must never fail the run it only watched. */
+              deliver: (event) => {
+                try {
+                  controller.enqueue(event);
+                } catch {
+                  drop(controller);
+                }
+              },
+              /* Only while the reader has taken what it was given; otherwise the buffer merges. */
+              canDeliver: () => active && (controller.desiredSize ?? 0) > 0,
+              ...(now === undefined ? {} : { now }),
+            });
             const close = (reason?: Error): void => {
               if (!active) {
                 return;
               }
+              /* A clean end hands over what is buffered first; a failure drops it with the stream. */
+              if (reason === undefined) {
+                conflater.flush();
+              }
               active = false;
-              controllers.delete(controller);
+              conflater.close();
+              subscribers.delete(controller);
               try {
                 if (reason === undefined) {
                   controller.close();
@@ -233,8 +283,14 @@ const createFanOut = <Event extends { readonly chatId: string }>(own: (chatId: s
               close();
             };
             cleanup = close;
-            controllers.set(controller, { chatId, close });
+            wake = () => {
+              conflater.ready();
+            };
+            subscribers.set(controller, { chatId, conflater, close });
             signal.addEventListener('abort', abort, { once: true });
+          },
+          pull: () => {
+            wake();
           },
           cancel: () => {
             cleanup();
@@ -256,12 +312,23 @@ const createFanOut = <Event extends { readonly chatId: string }>(own: (chatId: s
     },
     close: (): void => {
       closed = true;
-      for (const { close } of controllers.values()) {
+      for (const { close } of subscribers.values()) {
         close();
       }
     },
   };
 };
+
+/**
+ * How long the launcher waits before it asks again for the claim of a chat whose log still shows a run no driver
+ * holds, in milliseconds. The first ask is made at once.
+ *
+ * @internal
+ */
+export const driverlessRetryMilliseconds = 1000;
+
+/** The longest wait between two such asks, as a multiple of {@link driverlessRetryMilliseconds}. @internal */
+export const driverlessRetryCeiling = 32;
 
 const refused = (commandId: string, code: RefusalCode | string, message: string): CommandAnswer => ({
   commandId,
@@ -355,7 +422,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
         retireOversized(chatId);
       }
     };
-  });
+  }, options.monotonicNow);
   /** Chats whose writer this process holds open: their reads are the host's long poll. */
   const writers = new Set<string>();
   const writerGenerations = new Map<string, string>();
@@ -381,13 +448,26 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
    * parking past it. An entry lives only while a pass does.
    */
   const passes = new Map<string, { count: number; wakes: number; sourceWakes: number }>();
-  /** Chats some verb has named: the first one checks for a run with no driver (RH-R1, RH-R15). */
-  const named = new Set<string>();
+  /**
+   * Chats whose log shows a run no driver here holds, whose claim this launcher has asked for (RH-R1, RH-R15): how
+   * often, and the wait before the next ask while one runs. A claim that cannot end the run leaves the log as it was
+   * (storage still refuses the row, another process holds the writer), so the ask is repeated for as long as something
+   * reads the chat, each time after twice the wait.
+   */
+  const driverless = new Map<string, { asks: number; waiting: ReturnType<typeof setTimeout> | undefined }>();
+  const driverlessRetry = options.driverlessRetry ?? driverlessRetryMilliseconds;
   const stopped = new AbortController();
   let closed = false;
   let closing: Promise<void> | undefined;
   /* Set once the leadership binding exists; the host's callbacks before then have no chat to report. */
   const leading: { port?: LeadershipPort } = {};
+  /** The leader's posts to other tabs, conflated as one more subscriber: at most one per block per window (WP-08). */
+  const broadcast = createLiveConflater<SourceLiveEvent>({
+    deliver: (event) => {
+      leading.port?.liveEvent(event);
+    },
+    ...(options.monotonicNow === undefined ? {} : { now: options.monotonicNow }),
+  });
 
   const wakeReads = (chatId: string, reason: 'writer' | 'reroute' | 'source' = 'writer'): void => {
     const pass = passes.get(chatId);
@@ -560,6 +640,15 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
     requireChatPathSegment(chatId);
     const handed = views.get(chatId);
     views.delete(chatId);
+    if (handed === undefined && leading.port?.opensWriter(chatId) === false) {
+      /* RH-R1: only a claim opens the writer. Anything else that reads through the host once the chat was relinquished
+       * (an observer's page read, a read parked across the relinquish) is refused here, rather than taking the chat's
+       * exclusive handle where no relinquish closes it and every later claim is refused `WRITER_LOCKED`. */
+      throw new EventLogError(
+        'LOG_CLOSED',
+        `This process does not hold chat ${chatId}'s writer, which opens only under the chat's lock. Read the chat through the launcher.`,
+      );
+    }
     const log = await (handed ?? binding.openWriter(chatId, writerOpen));
     writers.add(chatId);
     writerGenerations.set(chatId, createPortableId());
@@ -567,15 +656,52 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
     replay.delete(chatId);
     dropObservation(chatId);
     wakeReads(chatId);
+    /* The binding's durability class, stated on the run's admission (W3 §11). */
+    const stated = (candidate: AgentLogEvent): AgentLogEvent =>
+      candidate.type === 'run.lifecycle' && candidate.state === 'admitted'
+        ? { ...candidate, storageDurability: binding.durability }
+        : candidate;
+    /* A term's first append is its claim once the rows' order is fixed (ChatRunSlot.tla `Put` sets `claimed`). */
+    const told = (batch: EventLogBatchOutcome): EventLogBatchOutcome => {
+      const last = batch.outcomes.findLast((outcome) => outcome.appended);
+      if (last !== undefined) {
+        leading.port?.appended(chatId, last.endCursor);
+      }
+      if ((batch.failure as { readonly code?: unknown } | undefined)?.code === 'LOG_FENCED') {
+        leading.port?.fenced(chatId);
+      }
+      return batch;
+    };
     return {
+      ...(log.appendMany === undefined
+        ? {}
+        : {
+            appendMany: async (candidates: readonly AgentLogEvent[]) =>
+              told(await log.appendMany!(candidates.map((candidate) => stated(candidate)))),
+          }),
+      ...(log.appendOrdered === undefined
+        ? {}
+        : {
+            appendOrdered: async (candidates: readonly AgentLogEvent[]) =>
+              told(await log.appendOrdered!(candidates.map((candidate) => stated(candidate)))),
+          }),
+      ...(log.durable === undefined
+        ? {}
+        : {
+            durable: async () => {
+              try {
+                await log.durable!();
+              } catch (error) {
+                if ((error as { readonly code?: unknown }).code === 'LOG_FENCED') {
+                  leading.port?.fenced(chatId);
+                }
+                throw error;
+              }
+            },
+          }),
       append: async (candidate: AgentLogEvent) => {
         try {
-          const outcome = await log.append(
-            /* The binding's durability class, stated on the run's admission (W3 §11). */
-            candidate.type === 'run.lifecycle' && candidate.state === 'admitted'
-              ? { ...candidate, storageDurability: binding.durability }
-              : candidate,
-          );
+          const outcome = await log.append(stated(candidate));
           if (outcome.appended) {
             leading.port?.appended(chatId, outcome.endCursor);
           }
@@ -636,7 +762,9 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
       }
       const qualified = { ...event, sourceGeneration };
       live.publish(qualified);
-      leading.port?.liveEvent(qualified);
+      if (leading.port !== undefined) {
+        broadcast.push(qualified);
+      }
     },
     onChatQuiescent: (chatId, quiescent) => {
       leading.port?.quiescent(chatId, quiescent);
@@ -648,6 +776,12 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
     },
   });
 
+  /** HA4 (H32): each chat's claim under way. An attach that asked for it answers `takeover` from its outcome. */
+  const claiming = new Map<string, ReturnType<TauAgentHost['claim']>>();
+  /** HA4 (H32): the chats whose last claim here was refused; a claim that opens clears it. */
+  const refusedClaims = new Set<string>();
+  /* Review round 2: a refused term retries its claim each second; only its first refusal is reported. */
+  const reportedRefusals = new Set<string>();
   /** The runs this launcher admitted, by chat (T3). ponytail: kept for the launcher's life; a drain re-reads them. */
   const admitted = new Map<string, Set<string>>();
   /** The counted admissions not yet answered, which `admittedRuns` waits for (W6.r1 round 5). */
@@ -737,12 +871,49 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
       host.assumeLeadership(chatId, epoch);
     },
     claim: async (chatId) => {
-      const claim = await host.claim(chatId);
-      if ('refused' in claim && claim.refused.status === 'refused' && claim.refused.code !== 'HOST_CLOSED') {
-        console.error('[agent-launcher] a claim was refused', chatId, claim.refused.code, claim.refused.message);
+      const answer = host.claim(chatId);
+      claiming.set(chatId, answer);
+      const refusedWith = (code: string, message: string): string => {
+        refusedClaims.add(chatId);
+        /* The binding retries a closing incarnation's refusal and lets the lock go on any other (HA4). */
+        if (code !== 'HOST_CLOSED' && !reportedRefusals.has(chatId)) {
+          reportedRefusals.add(chatId);
+          console.error('[agent-launcher] a claim was refused', chatId, code, message);
+          try {
+            options.onClaimRefused?.(chatId, code);
+          } catch (error) {
+            console.error('[agent-launcher] a claim refusal observer threw', chatId, error);
+          }
+        }
+        return code;
+      };
+      let claim: Awaited<typeof answer>;
+      try {
+        claim = await answer;
+      } catch (error) {
+        /* Review N5: a claim that threw opened nothing either, so an attach reports no takeover of it. */
+        refusedWith('HOST_FAULT', error instanceof Error ? error.message : String(error));
+        throw error;
+      } finally {
+        if (claiming.get(chatId) === answer) {
+          claiming.delete(chatId);
+        }
       }
+      if (!('refused' in claim)) {
+        refusedClaims.delete(chatId);
+        reportedRefusals.delete(chatId);
+        return undefined;
+      }
+      const { refused: answered } = claim;
+      return answered.status === 'refused'
+        ? refusedWith(answered.code, answered.message)
+        : refusedWith('HOST_FAULT', 'The claim was refused without a code.');
+    },
+    claimEnded: (chatId) => {
+      reportedRefusals.delete(chatId);
     },
     relinquish: async (chatId) => {
+      reportedRefusals.delete(chatId);
       await host.relinquish(chatId);
       wakeReads(chatId, 'reroute');
     },
@@ -831,15 +1002,43 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
     })();
   }
 
-  /** RH-R1: the first verb naming a chat, and any attach, that finds a run no driver here holds asks for a claim. */
+  /** The chat's run has a driver, or has ended: nothing is owed an ask, and the next orphan starts its waits anew. */
+  const driven = (chatId: string): void => {
+    clearTimeout(driverless.get(chatId)?.waiting);
+    driverless.delete(chatId);
+  };
+
+  /**
+   * RH-R1: a verb that finds a run no driver here holds asks for the chat's claim, which abandons the run once it holds
+   * the chat's lock and writes nothing while another tab leads. Every pass over the bytes asks, not only the first to
+   * name the chat: a run that began after it loses its driver too, when its leader tab dies while this one watches, or
+   * when its log refuses a write for a reason that is not a fence and its incarnation closes. An ask the wait since the
+   * last one has not passed is skipped unless `always` (an attach); the wait's end wakes the chat's parked reads, whose
+   * next pass asks again.
+   */
   const checkDriver = (chatId: string, ledger: ChatLedger, always: boolean): boolean => {
-    const first = !named.has(chatId);
-    named.add(chatId);
-    if (!first && !always) {
-      return false;
-    }
     /* M1's own predicate (RH-R9): a paused external run and its pending interrupts are orphans too. */
     if (!isOrphaned(ledger) || writers.has(chatId)) {
+      driven(chatId);
+      return false;
+    }
+    const asked = driverless.get(chatId);
+    if (asked?.waiting === undefined && !closed) {
+      const entry: { asks: number; waiting: ReturnType<typeof setTimeout> | undefined } = {
+        asks: (asked?.asks ?? 0) + 1,
+        waiting: undefined,
+      };
+      entry.waiting = setTimeout(
+        () => {
+          entry.waiting = undefined;
+          wakeReads(chatId, 'source');
+        },
+        driverlessRetry * Math.min(2 ** (entry.asks - 1), driverlessRetryCeiling),
+      ); // Bound: driverlessRetryMilliseconds, doubled per ask up to driverlessRetryCeiling.
+      /* A wait never keeps a daemon's process open at shutdown (Node's timers). */
+      (entry.waiting as { unref?: () => void } | undefined)?.unref?.();
+      driverless.set(chatId, entry);
+    } else if (!always) {
       return false;
     }
     port.reconcile(chatId, { wait: true });
@@ -847,14 +1046,24 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
   };
 
   /**
-   * RH-R1: `attach` is a read. Its answer is the chat as the log holds it and this process's role. `takeover` says only
+   * RH-R1: `attach` is a read. Its answer is the chat as the log holds it and this process's role. `takeover` says
    * that the log shows a run no driver here holds, so this attach asked M2 for the chat's claim; that claim, not the
    * attach, writes the run's outcome (`RUN_ABANDONED`) once it wins the chat's lock, and writes nothing while another
-   * tab leads. A caller that sees it keeps watching the chat for that outcome.
+   * tab leads. A caller that sees it keeps watching the chat for that outcome. H32 (HA4): where a claim is under way,
+   * `takeover` is that claim's own answer, and none is reported while the chat's last claim here was refused, so a
+   * second process refused by the writer that drives the run never reports a takeover of it.
    */
   const attach = async (commandId: string, chatId: string): Promise<CommandAnswer> => {
     const chat = await view(chatId);
-    const driverless = checkDriver(chatId, chat.ledger, true);
+    const asked = checkDriver(chatId, chat.ledger, true);
+    const claim = asked ? claiming.get(chatId) : undefined;
+    const driverless =
+      claim === undefined
+        ? asked && !refusedClaims.has(chatId)
+        : await claim.then(
+            (answer) => 'takeover' in answer && answer.takeover,
+            () => false,
+          );
     const run = await runOf(chatId, chat);
     return {
       commandId,
@@ -906,7 +1115,6 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
         'This Tau host is not paired with your account, so it cannot start a Tau run. Pair it (the `tau serve` terminal shows a code), then send the message again. Reading chats and external agents keep working.',
       );
     }
-    named.add(chatId);
     return port.execute(chatId, command, async (epoch) => {
       if (typeof epoch === 'number') {
         host.assumeLeadership(chatId, epoch);
@@ -1321,6 +1529,36 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
       requireChatPathSegment(input.chatId);
       return port.read(input, async () => readLocal(input));
     },
+    prewarm: async ({ chatId, agent }) => {
+      requireChatPathSegment(chatId);
+      if (closed) {
+        return;
+      }
+      /* The log's bytes as they are: a writer's newest rows may be missing, which only costs the prewarm a reopen. */
+      const chat = await view(chatId);
+      const history = await chat.log.read();
+      await host.prewarmExternal({ chatId, agent, history });
+    },
+    readEvents: async ({ chatId, cursor, limit, maxBytes }) => {
+      if (closed) {
+        throw Object.assign(new Error('The Tau agent launcher is closed.'), {
+          code: 'HOST_CLOSED' satisfies RefusalCode,
+        });
+      }
+      requireChatPathSegment(chatId);
+      if (writers.has(chatId)) {
+        try {
+          return await host.readEvents({ chatId, cursor, limit, maxBytes });
+        } catch (error) {
+          /* The writer closed under this read (the chat was relinquished): its rows are the bytes now. */
+          if ((error as { readonly code?: unknown }).code !== ('LOG_CLOSED' satisfies RefusalCode)) {
+            throw error;
+          }
+        }
+      }
+      const chat = await view(chatId);
+      return v1Batch(await chat.log.readBatch({ cursor, limit, maxBytes }));
+    },
     stoppability: (chatId) => port.stoppability(chatId),
     liveEvents: ({ chatId, signal }) => live.subscribe(signal, chatId),
     admittedRuns: async () => {
@@ -1342,6 +1580,10 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
           clearTimeout(timer);
         }
         retirements.clear();
+        for (const { waiting } of driverless.values()) {
+          clearTimeout(waiting);
+        }
+        driverless.clear();
         for (const observation of observations.values()) {
           observation.close();
         }
@@ -1360,6 +1602,8 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
             failures.push(error);
           }
         };
+        broadcast.flush();
+        broadcast.close();
         await settle(async () => port.close());
         await settle(async () => host.close());
         const unclaimed = [...views.values()];

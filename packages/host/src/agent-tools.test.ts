@@ -35,8 +35,8 @@ import { parameterSetMachine } from '@taucad/parameters/set-machine';
 import * as agentToolsRegistry from '@taucad/agent-tools/registry';
 import type { SystemSkillBundle } from '@taucad/agent-tools/registry';
 
-import { createHostToolRegistry } from '#agent-tools.js';
-import type { HostRuntimeClient, HostToolRegistryOptions } from '#agent-tools.js';
+import { createHostRootMutationQueues, createHostToolRegistry } from '#agent-tools.js';
+import type { HostImageClient, HostRuntimeClient, HostToolRegistryOptions } from '#agent-tools.js';
 import { fakeDocument, fakeRuntime, webpFile } from '#agent-tools-runtime.fixture.js';
 
 const roots: string[] = [];
@@ -314,6 +314,68 @@ describe('createHostToolRegistry', () => {
     expect(geospecRunner).not.toHaveBeenCalled();
   });
 
+  /* One registry is built per placement (`project-host.ts`), so a queue owned by a registry does not order two runs
+   * on one root: each registry's edits then see the other's commits as outside writes and the fence refuses them.
+   * The queue is one per physical root (parallel tool calls blueprint, WP-1 (c), guard G4). */
+  it('two registries over one root share one edit queue', async () => {
+    const workspaceRoot = await makeWorkspace();
+    const regions = ['roof', 'window', 'door', 'walls', 'bay', 'porch', 'stair', 'deck'];
+    const original = regions.map((name) => `const ${name} = 1;\n`).join('\n');
+    await writeFile(join(workspaceRoot, 'main.ts'), original, 'utf8');
+    const mutations = createHostRootMutationQueues();
+    const registries = [
+      createHostToolRegistry({ workspaceRoot, mutations }),
+      createHostToolRegistry({ workspaceRoot, mutations }),
+    ];
+
+    const results = await Promise.all(
+      regions.map(async (name, index) =>
+        invoke(registries[index % 2]!, 'edit_file', {
+          targetFile: 'main.ts',
+          oldString: `const ${name} = 1;`,
+          newString: `const ${name} = 2;`,
+        }),
+      ),
+    );
+
+    expect(results.map((result) => (result.isError ? JSON.stringify(result.content) : 'ok'))).toStrictEqual(
+      regions.map(() => 'ok'),
+    );
+    expect(await readFile(join(workspaceRoot, 'main.ts'), 'utf8')).toBe(original.replaceAll('= 1;', '= 2;'));
+  });
+
+  /* This host adds `prepare_kernel` and `shell` to the chat registry's tools and rebuilds the registry per root, and
+   * none of that may drop a tool's execution mode: dropped, the tool would run alone and only after its response. */
+  it('every tool a registry lists declares its execution mode', async () => {
+    const registry = createHostToolRegistry({
+      workspaceRoot: await makeWorkspace(),
+      runtimeClient: async () => fakeRuntime(),
+      prepareKernel: async ({ kernel }) => ({ status: 'ready', kernel }),
+      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- listing reads the shell's identity and never runs it.
+      shell: {
+        identity: { platform: 'linux', kind: 'bash', shellVersion: '5.2.21(1)-release' },
+        run: vi.fn(),
+      } as unknown as NonNullable<HostToolRegistryOptions['shell']>,
+    });
+    const tools = registry.list();
+
+    expect(tools.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining(['edit_file', 'evaluate_model', 'prepare_kernel', 'shell', 'use_skill']),
+    );
+    expect(tools.filter((tool) => tool.executionMode === undefined)).toStrictEqual([]);
+    expect(tools.filter((tool) => tool.executionMode === 'sequential').map((tool) => tool.name)).toEqual(
+      expect.arrayContaining(['ask_questions', 'shell', 'prepare_kernel']),
+    );
+  });
+
+  it('gives one root one queue for as long as anything holds it, and separate roots separate queues', () => {
+    const mutations = createHostRootMutationQueues();
+
+    const first = mutations('/work/a');
+    expect(mutations('/work/a')).toBe(first);
+    expect(mutations('/work/b')).not.toBe(first);
+  });
+
   it('offers the file tools and use_skill with no runtime, and never a geometry tool it cannot serve', async () => {
     const registry = createHostToolRegistry({ workspaceRoot: await makeWorkspace() });
     const names = registry.list().map((tool) => tool.name);
@@ -364,7 +426,10 @@ describe('createHostToolRegistry', () => {
 
     /* The authored `.tau` controls keep their own rows, so the agent still
      * writes the file it is asked to keep. */
-    const authored = await invoke(registry, 'create_file', { targetFile: '.tau/AGENTS.md', content: 'ok\n' });
+    const authored = await invoke(registry, 'create_file', {
+      targetFile: '.tau/parameters/main.ts.json',
+      content: '{}\n',
+    });
     expect(authored.isError).toBe(false);
   });
 
@@ -1205,6 +1270,34 @@ describe('createHostToolRegistry', () => {
     expect(piContent[0]?.type).toBe('text');
     expect(piContent.filter((block) => block.type === 'image')).toHaveLength(6);
     expect(JSON.stringify(piContent)).not.toContain('data:image/webp;base64,');
+  });
+
+  it('renders captures on the image client when the host has one, never on the project runtime', async () => {
+    /* `tau serve`'s built runtime child may not load the native raster addon, so the daemon renders on an image-only
+     * runtime of its own (PERF-10): the project runtime still evaluates and exports the GLB, and only the image
+     * transcode moves. */
+    const runtime = fakeRuntime({
+      transcode: vi.fn<HostRuntimeClient['transcode']>(async () => {
+        throw new Error('the native render addon did not load');
+      }),
+    });
+    const imageTranscode = vi.fn<HostImageClient['transcode']>(async () => ({
+      success: true,
+      data: [webpFile('render.webp')],
+      issues: [],
+    }));
+    const registry = createHostToolRegistry({
+      workspaceRoot: await makeWorkspace(),
+      runtimeClient: async () => runtime,
+      imageClient: async () => ({ transcode: imageTranscode }),
+    });
+
+    const single = await invoke(registry, 'screenshot', { targetFile: 'main.ts', mode: 'single' });
+
+    expect(single.isError, JSON.stringify(single.content)).toBe(false);
+    expect(JSON.stringify(single.content)).toContain('data:image/webp;base64,');
+    expect(imageTranscode).toHaveBeenCalledWith(expect.objectContaining({ from: 'glb', to: 'webp' }));
+    expect(runtime.transcode).not.toHaveBeenCalled();
   });
 
   it('uses the evaluated SVG coordinate unit and keeps unitless capture free of a fabricated physical scale', async () => {

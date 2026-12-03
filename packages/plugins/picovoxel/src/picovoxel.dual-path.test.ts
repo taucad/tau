@@ -149,7 +149,8 @@ describe('PicoVoxel dual path through the runtime', () => {
         const raw = await build(false);
         const named = await build(true);
         const again = await build(true);
-        expect(sessions.lanes).toEqual([lane, lane]);
+        // Both builds run on the lane's one resident session (BP-4); the third is a whole-build hit.
+        expect(sessions.lanes).toEqual([lane]);
         expect(again.bytes).toEqual(named.bytes);
         expect(await attributes(named.bytes)).toEqual(await attributes(raw.bytes));
         const summary = await readGltfNamingSummary(again.bytes);
@@ -282,7 +283,8 @@ describe('PicoVoxel dual path through the runtime', () => {
       await render(client);
       const fast = await exportStl(client, { lane: 'fast' });
 
-      expect(sessions.lanes).toEqual(['fast', 'fast']);
+      // The export's uniform build runs on the fast lane's resident session (BP-4).
+      expect(sessions.lanes).toEqual(['fast']);
       expect(header(fast)).toBe('PicoGK UNITS=mm LANE=fast');
     } finally {
       await client.shutdown();

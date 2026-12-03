@@ -10,6 +10,8 @@ import { MountTable } from '#mount-table.js';
 import type { ProjectRootConfig, WorkspaceScope } from '#mount-table.js';
 import type { ChangeEvent, FileSystemProvider, WatchEvent } from '#types.js';
 import { getEventAuthorities } from '#event-origin-registry.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /**
  * Unified scope-routing tests for {@link WorkspaceFileService}.
@@ -191,8 +193,8 @@ describe('WorkspaceFileService — unified scope routing', () => {
 });
 
 describe('WorkspaceFileService — rooted project filesystems', () => {
-  const alphaProjectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
-  const betaProjectId = 'proj_bbbbbbbbbbbbbbbbbbbbb';
+  const alphaProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
+  const betaProjectId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
 
   const configureProjects = async (
     service: WorkspaceFileService,
@@ -201,7 +203,7 @@ describe('WorkspaceFileService — rooted project filesystems', () => {
     await service.configureProjectRoots({
       projects: projects.map(
         ({ projectId, storageRootKey }): ProjectRootConfig => ({
-          projectId,
+          ...migratedRouteKeys(projectId),
           backend: 'memory',
           storageRootKey,
           providerBasePath: projectId,
@@ -214,7 +216,7 @@ describe('WorkspaceFileService — rooted project filesystems', () => {
   /* Each case's invalid entry is skipped with its reason (blueprint B3) and
    * never mounts; the valid entries beside it, and the active route the case
    * keeps naming, are untouched. */
-  const activeProjectId = 'proj_ggggggggggggggggggggg';
+  const activeProjectId = projectIdSchema.parse('proj_ggggggggggggggggggggg');
   const invalidTopologyCases: Array<{
     name: string;
     projects: ProjectRootConfig[];
@@ -225,13 +227,13 @@ describe('WorkspaceFileService — rooted project filesystems', () => {
       skipped: { reason: 'duplicate-physical-route', projectId: betaProjectId },
       projects: [
         {
-          projectId: alphaProjectId,
+          ...migratedRouteKeys(alphaProjectId),
           backend: 'memory',
           storageRootKey: 'memory:duplicate',
           providerBasePath: 'duplicate',
         },
         {
-          projectId: betaProjectId,
+          ...migratedRouteKeys(betaProjectId),
           backend: 'memory',
           storageRootKey: 'memory:duplicate',
           providerBasePath: 'duplicate',
@@ -243,17 +245,19 @@ describe('WorkspaceFileService — rooted project filesystems', () => {
       skipped: { reason: 'invalid-project-id', projectId: '../invalid' },
       projects: [
         {
-          projectId: betaProjectId,
+          ...migratedRouteKeys(betaProjectId),
           backend: 'memory',
           storageRootKey: 'memory:valid-before-invalid',
           providerBasePath: betaProjectId,
         },
+        /* An untyped caller's route: its id is not one, so the authority skips it and keeps the call. */
         {
+          routeId: '../invalid',
           projectId: '../invalid',
           backend: 'memory',
           storageRootKey: 'memory:invalid',
           providerBasePath: 'invalid',
-        },
+        } as unknown as ProjectRootConfig,
       ],
     },
   ];
@@ -421,7 +425,7 @@ describe('WorkspaceFileService — rooted project filesystems', () => {
     const rooted = service.createRootedFileSystem(`/projects/${activeProjectId}`);
     await rooted.writeFile('preserved.txt', 'preserved');
     const active: ProjectRootConfig = {
-      projectId: activeProjectId,
+      ...migratedRouteKeys(activeProjectId),
       backend: 'memory',
       storageRootKey: 'memory:active',
       providerBasePath: activeProjectId,
@@ -516,7 +520,7 @@ describe('WorkspaceFileService — rooted project filesystems', () => {
       const result = await service.configureProjectRoots({
         projects: [
           {
-            projectId: alphaProjectId,
+            ...migratedRouteKeys(alphaProjectId),
             backend: 'memory',
             storageRootKey: `memory:invalid-base:${providerBasePath}`,
             providerBasePath,
@@ -524,7 +528,9 @@ describe('WorkspaceFileService — rooted project filesystems', () => {
         ],
         roots: [],
       });
-      expect(result.skipped).toEqual([{ kind: 'project', reason: 'non-canonical-path', projectId: alphaProjectId }]);
+      expect(result.skipped).toEqual([
+        { kind: 'project', reason: 'non-canonical-path', ...migratedRouteKeys(alphaProjectId) },
+      ]);
       expect(mountTable.getExactMount(`/projects/${alphaProjectId}`)).toBeUndefined();
       expect(getProvider).not.toHaveBeenCalled();
     },

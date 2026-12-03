@@ -576,21 +576,24 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
    *
    * @param oid - Tree object to walk.
    * @param prefix - Path prefix accumulated so far.
-   * @param into - Collected path to blob id.
+   * @param walk - Collected path to blob id, and whether a subtree, by its path and id, is not read (`listTreeExcept`).
    */
   const walkTree = async (
     oid: string,
     prefix: string,
-    into: Map<string, Readonly<{ oid: string; mode: string }>>,
+    walk: Readonly<{
+      into: Map<string, Readonly<{ oid: string; mode: string }>>;
+      prune?: (path: string, oid: string) => boolean;
+    }>,
   ): Promise<void> => {
     const tree = await treeEntries(oid);
     await Promise.all(
       tree.map(async (entry) => {
         const path = prefix === '' ? entry.path : `${prefix}/${entry.path}`;
         if (entry.type === 'tree') {
-          return walkTree(entry.oid, path, into);
+          return walk.prune?.(path, entry.oid) === true ? undefined : walkTree(entry.oid, path, walk);
         }
-        into.set(path, { oid: entry.oid, mode: entry.mode });
+        walk.into.set(path, { oid: entry.oid, mode: entry.mode });
         return undefined;
       }),
     );
@@ -598,9 +601,15 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
 
   const flatTree = async (oid: string): Promise<ReadonlyMap<string, Readonly<{ oid: string; mode: string }>>> => {
     const paths = new Map<string, Readonly<{ oid: string; mode: string }>>();
-    await walkTree(oid, '', paths);
+    await walkTree(oid, '', { into: paths });
     return paths;
   };
+
+  /* A flat tree's checkout files, as `listTree` lists them: a tree's other entries are not checkout files. */
+  const listedFiles = (paths: ReadonlyMap<string, Readonly<{ oid: string; mode: string }>>): RevisionTreeListing[] =>
+    [...paths].flatMap(([path, { oid, mode }]) =>
+      mode === '100644' || mode === '100755' ? [Object.freeze({ path, oid, mode, ...listedSizes.get(oid) })] : [],
+    );
 
   /* The paths one revision tracks, for the ignore walk: one tree at a time, since every capture asks of the same head. */
   let trackedHeld: Readonly<{ tree: string; paths: ReadonlySet<string> }> | undefined;
@@ -1868,6 +1877,34 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     return checkouts;
   };
 
+  /** Create or open the store; {@link RevisionPort.init} queues it, one run per store at a time. */
+  const initStore = async (input: InitRevisionStoreInput): Promise<void> => {
+    const brandNew = !(await gitFiles.exists(`${gitdir}/config`));
+    if (brandNew && input.createSetupFiles !== false && !(await filesystem.exists(generatedIgnorePath))) {
+      await filesystem.writeFile(generatedIgnorePath, generatedIgnoreContent(undefined, input.additionalIgnores ?? []));
+    }
+    // Only now: the repository is created after the file that decides what a
+    // snapshot may ever contain already exists.
+    await init({ fs, dir: '', gitdir, defaultBranch });
+    /* Tau's derived-content ignores, where stock Git reads them and no
+     * revision records them: the store's own file, never versioned. */
+    const excludePath = `${gitdir}/info/exclude`;
+    const existingExclude = (await gitFiles.exists(excludePath))
+      ? await gitFiles.readFile(excludePath, 'utf8')
+      : undefined;
+    const exclude = generatedIgnoreContent(existingExclude, input.additionalIgnores ?? []);
+    if (exclude !== existingExclude) {
+      await gitFiles.mkdir(`${gitdir}/info`, { recursive: true });
+      await gitFiles.writeFile(excludePath, exclude);
+    }
+    /* Every project an older build recorded has no index at all, so this open
+     * heals it. An existing index is left alone: in a repository Tau adopted
+     * it may hold the person's own staged work. */
+    if (!(await gitFiles.exists(`${gitdir}/index`))) {
+      await syncLiveIndex();
+    }
+  };
+
   const port: RevisionPort = Object.freeze({
     describe: async (): Promise<RevisionEngineDescriptor> => {
       await Promise.resolve();
@@ -1895,36 +1932,15 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
      * exactly as the disk leg does (`native-git-port.ts`). The attributes file
      * is never written here: the cut supplies it in the recorded tree and
      * writes its live copy in the same mint (`revision-effects`, A4).
+     *
+     * One `init` at a time per store, as on the disk leg: the effects'
+     * `ensureStore` and a caller's own `init` can both reach a brand-new store,
+     * and two runs at once each wrote the ignore file and `info/exclude`. On
+     * Windows the second rename over a file the first writer still held open
+     * failed with EPERM. Queued, the second run finds the store the first made.
      */
-    init: async (input: InitRevisionStoreInput): Promise<void> => {
-      const brandNew = !(await gitFiles.exists(`${gitdir}/config`));
-      if (brandNew && input.createSetupFiles !== false && !(await filesystem.exists(generatedIgnorePath))) {
-        await filesystem.writeFile(
-          generatedIgnorePath,
-          generatedIgnoreContent(undefined, input.additionalIgnores ?? []),
-        );
-      }
-      // Only now: the repository is created after the file that decides what a
-      // snapshot may ever contain already exists.
-      await init({ fs, dir: '', gitdir, defaultBranch });
-      /* Tau's derived-content ignores, where stock Git reads them and no
-       * revision records them: the store's own file, never versioned. */
-      const excludePath = `${gitdir}/info/exclude`;
-      const existingExclude = (await gitFiles.exists(excludePath))
-        ? await gitFiles.readFile(excludePath, 'utf8')
-        : undefined;
-      const exclude = generatedIgnoreContent(existingExclude, input.additionalIgnores ?? []);
-      if (exclude !== existingExclude) {
-        await gitFiles.mkdir(`${gitdir}/info`, { recursive: true });
-        await gitFiles.writeFile(excludePath, exclude);
-      }
-      /* Every project an older build recorded has no index at all, so this open
-       * heals it. An existing index is left alone: in a repository Tau adopted
-       * it may hold the person's own staged work. */
-      if (!(await gitFiles.exists(`${gitdir}/index`))) {
-        await syncLiveIndex();
-      }
-    },
+    init: async (input: InitRevisionStoreInput): Promise<void> =>
+      withRefLock(`${filesystem.id}:${gitdir}:init`, async () => initStore(input)),
 
     readRevision: async (id: RevisionId): Promise<RevisionRecord | undefined> => {
       const commit = await commitOf(id);
@@ -2340,10 +2356,32 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
       if (commit === undefined) {
         return undefined;
       }
-      const files = [...(await flatTree(commit.tree))].flatMap(([path, { oid, mode }]) =>
-        mode === '100644' || mode === '100755' ? [Object.freeze({ path, oid, mode, ...listedSizes.get(oid) })] : [],
-      );
+      const files = listedFiles(await flatTree(commit.tree));
       return Object.freeze(files.toSorted((left, right) => (left.path < right.path ? -1 : 1)));
+    },
+
+    listTreeExcept: async (id: RevisionId, known: ReadonlyMap<string, string>) => {
+      const commit = await commitOf(id);
+      if (commit === undefined) {
+        return undefined;
+      }
+      const same: string[] = [];
+      const paths = new Map<string, Readonly<{ oid: string; mode: string }>>();
+      let treesRead = 0;
+      /* A tree id is the hash of its exact entries: an equal one is not read. */
+      const prune = (path: string, oid: string): boolean => {
+        const equal = known.get(path) === oid;
+        if (equal) {
+          same.push(path);
+        } else {
+          treesRead += 1;
+        }
+        return equal;
+      };
+      if (!prune('', commit.tree)) {
+        await walkTree(commit.tree, '', { into: paths, prune });
+      }
+      return Object.freeze({ entries: Object.freeze(listedFiles(paths)), same: Object.freeze(same), treesRead });
     },
 
     diff: async (input: RevisionDiffInput): Promise<readonly RevisionDiffEntry[]> => {
@@ -2533,6 +2571,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
         await settleShallow([]);
       }
       /* Refs after objects: a tracking ref never names what this store lacks. */
+      const referencesAt = workerTimings.now();
       await Promise.all(
         fetchedHeads.map(async ([ref, oid]) =>
           writeRef({ fs, gitdir, ref: remoteTrackingRef(input.remote, ref), value: oid, force: true }),
@@ -2564,6 +2603,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
           });
         }),
       );
+      workerTimings.record('import.refs', referencesAt);
       const tracked = await Promise.all(
         wanted.map(async (ref) => {
           const name = remoteTrackingRef(input.remote, ref);

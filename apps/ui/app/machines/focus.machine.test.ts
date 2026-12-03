@@ -14,7 +14,6 @@
  * 8. `flushFailed`: then the leave flush fails
  */
 import { describe, expect, it } from 'vitest';
-import { openPatienceMilliseconds } from '#machines/focus.machine.js';
 import type { FocusRegistryCommand } from '#machines/focus.machine.js';
 import { createFocusHarness, projectFixture, slugsOf } from '#machines/focus.machine.test.fixture.js';
 import type { FocusHarness } from '#machines/focus.machine.test.fixture.js';
@@ -27,7 +26,6 @@ const liveStatus = {
   dirty: false,
   pushed: true,
   pending: 0,
-  chatReady: true,
   availability: 'settled',
 } as const;
 
@@ -225,7 +223,7 @@ describe('focus: requests', () => {
     const harness = createFocusHarness();
     harness.focusOn('r1', 'a');
     harness.route('r2', 'b');
-    harness.facts('a', 'absent', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'absent');
     harness.ready('r2', 'b');
 
     expect(harness.ofType('flush', 'leaveFlushAsked')).toEqual([]);
@@ -417,7 +415,8 @@ describe('focus: the registry answers an open', () => {
     expect(harness.opens()).toHaveLength(2);
   });
 
-  it('should settle on the closed view when its open lands on a failed session (rule 10)', () => {
+  /* The spec's `closed` view: the notice for a session that failed, which nobody closed, says the open failed. */
+  it('should settle on the failed-session view when its open lands on a failed session (rule 10)', () => {
     const harness = createFocusHarness();
     harness.route('r1', 'a');
     harness.ready('r1', 'a');
@@ -432,16 +431,16 @@ describe('focus: the registry answers an open', () => {
         { status: { a: { ...liveStatus, state: 'failed' } }, closed: {} },
         { slugs: slugsOf('a'), projectId: 'a', chatId: undefined },
       )?.kind,
-    ).toBe('closed');
+    ).toBe('session-failed');
   });
 
   it('should settle on the closed view when the session it opened closes before the join (rule 11)', () => {
     const harness = createFocusHarness();
     harness.route('r1', 'a');
     harness.ready('r1', 'a');
-    harness.facts('a', 'live', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'live');
     harness.settleOpen('live');
-    harness.facts('a', 'absent', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'absent');
 
     expect(harness.state()).toBe('focused');
     expect(routeState(harness, 'a')).toBe('closed');
@@ -474,73 +473,40 @@ describe('focus: the registry answers an open', () => {
   });
 });
 
-describe('focus: the four facts of opening (I20)', () => {
-  const orders = [
-    ['module', 'chat', 'check'],
-    ['module', 'check', 'chat'],
-    ['chat', 'module', 'check'],
-    ['chat', 'check', 'module'],
-    ['check', 'module', 'chat'],
-    ['check', 'chat', 'module'],
-  ] as const;
-
-  it.each(orders)('should join only once %s, %s and %s have all settled', (...order) => {
-    const harness = createFocusHarness();
-    harness.route('r1', 'a');
-    harness.ready('r1', 'a');
-    harness.facts('a', 'live', { chatReady: false, availability: 'pending' });
-    harness.settleOpen('live');
-    let chat = false;
-    let check = false;
-    for (const [index, fact] of order.entries()) {
-      expect(harness.state()).toEqual({ opening: 'live' });
-      expect(routeState(harness, 'a', { live: ['a'] })).toBe('resolving');
-      if (fact === 'module') {
+describe('focus: the three facts of opening (I20, as E2c amends it)', () => {
+  it.each([['module first'], ['live first']] as const)(
+    'should join once the module, the ready answer and the live session hold, %s',
+    (order) => {
+      const harness = createFocusHarness();
+      harness.route('r1', 'a');
+      harness.ready('r1', 'a');
+      if (order === 'module first') {
         harness.loaded();
-      } else {
-        chat ||= fact === 'chat';
-        check ||= fact === 'check';
-        harness.facts('a', 'live', { chatReady: chat, availability: check ? 'settled' : 'pending' });
       }
-      expect(harness.state()).toEqual(index === order.length - 1 ? 'focused' : { opening: 'live' });
-    }
+      harness.facts('a', 'live');
+      harness.settleOpen('live');
+      if (order === 'live first') {
+        expect(harness.state()).toEqual({ opening: 'live' });
+        expect(routeState(harness, 'a', { live: ['a'] })).toBe('resolving');
+        harness.loaded();
+      }
 
-    expect(routeState(harness, 'a', { live: ['a'] })).toBe('editor');
-  });
+      expect(harness.state()).toBe('focused');
+      expect(routeState(harness, 'a', { live: ['a'] })).toBe('editor');
+    },
+  );
 
-  it('should focus with whatever is unsettled once the open bound passes after the session reports live', () => {
+  // T9: no timer decides when a project shows; the chat and the first file check are the admission fold's lanes.
+  it('should start no timer while opening', () => {
     const harness = createFocusHarness();
     harness.route('r1', 'a');
     harness.ready('r1', 'a');
-    harness.loaded();
-    harness.facts('a', 'live', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'starting');
     harness.settleOpen('live');
-    harness.clock.advance(openPatienceMilliseconds - 1);
+    harness.facts('a', 'live');
 
     expect(harness.state()).toEqual({ opening: 'live' });
-
-    // A fact arriving inside the window does not restart the bound.
-    harness.facts('a', 'live', { chatReady: true, availability: 'pending' });
-    harness.clock.advance(1);
-
-    expect(harness.state()).toBe('focused');
-  });
-
-  it('should not start the bound before the session reports live, and should wait for the module after it', () => {
-    const harness = createFocusHarness();
-    harness.route('r1', 'a');
-    harness.ready('r1', 'a');
-    harness.facts('a', 'starting', { chatReady: false, availability: 'pending' });
-    harness.settleOpen('live');
-    harness.clock.advance(openPatienceMilliseconds * 2);
-
-    expect(harness.state()).toEqual({ opening: 'pending' });
-
-    harness.facts('a', 'live', { chatReady: false, availability: 'pending' });
-    harness.clock.advance(openPatienceMilliseconds);
-
-    expect(harness.state()).toEqual({ opening: 'live' });
-    expect(harness.context().open.patience).toBe(true);
+    expect(harness.clock.nextDue()).toBeUndefined();
 
     harness.loaded();
 
@@ -654,7 +620,7 @@ describe("focus: a person's open goes through focus (S39)", () => {
   it('should join the facts again when the person reopens the project focus is on', () => {
     const harness = createFocusHarness();
     harness.focusOn('r1', 'a');
-    harness.facts('a', 'absent', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'absent');
 
     expect(routeState(harness, 'a')).toBe('closed');
 
@@ -662,7 +628,7 @@ describe("focus: a person's open goes through focus (S39)", () => {
 
     expect(harness.state()).toEqual({ opening: 'pending' });
 
-    harness.facts('a', 'live', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'live');
     harness.settleOpen('live');
     harness.facts('a', 'live');
 
@@ -821,7 +787,7 @@ describe('focus: replies that arrive out of turn', () => {
   it('should not read a session record from before its open as the session going away (rule 11)', () => {
     const harness = createFocusHarness();
     harness.focusOn('r1', 'a');
-    harness.facts('a', 'absent', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'absent');
     harness.focusOn('r2', 'b');
     harness.route('r3', 'a');
     harness.ready('r3', 'a');
@@ -831,16 +797,17 @@ describe('focus: replies that arrive out of turn', () => {
     expect(harness.state()).toEqual({ opening: 'pending' });
     expect(routeState(harness, 'a')).toBe('resolving');
 
-    harness.facts('a', 'live', { chatReady: false, availability: 'pending' });
+    // The facts after the open's live answer describe the session it reached, so focus joins on them.
+    harness.facts('a', 'live');
 
-    expect(harness.state()).toEqual({ opening: 'live' });
-    expect(routeState(harness, 'a', { live: ['a'] })).toBe('resolving');
+    expect(harness.state()).toBe('focused');
+    expect(routeState(harness, 'a', { live: ['a'] })).toBe('editor');
   });
 
   it('should join again on a reopen of the focused project that asked the library first (rule 13)', () => {
     const harness = createFocusHarness();
     harness.focusOn('r1', 'a');
-    harness.facts('a', 'absent', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'absent');
     harness.send({ type: 'libraryChanged', revision: 1 });
     harness.ready('r1', 'a', 1);
     harness.send({ type: 'libraryChanged', revision: 2 });
@@ -851,7 +818,7 @@ describe('focus: replies that arrive out of turn', () => {
 
     expect(harness.state()).toEqual({ opening: 'pending' });
 
-    harness.facts('a', 'live', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'live');
 
     expect(routeState(harness, 'a', { live: ['a'] })).toBe('resolving');
 
@@ -934,7 +901,7 @@ describe('focus: replies that arrive out of turn', () => {
     harness.ready('r3', 'a');
     harness.settleFlush(true);
     harness.settleOpen('live');
-    harness.facts('b', 'absent', { chatReady: false, availability: 'pending' });
+    harness.facts('b', 'absent');
     harness.send({ type: 'openRequested', projectId: 'b' });
     harness.settleOpen('waiting', harness.lastOpen().requestId);
 
@@ -976,13 +943,13 @@ describe('focus: replies around a library change or a blocked move', () => {
     harness.route('r1', 'a');
     harness.ready('r1', 'a');
     harness.settleOpen('waiting');
-    harness.facts('a', 'absent', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'absent');
     harness.settleOpen('live');
 
     expect(harness.state()).toEqual({ opening: 'pending' });
 
-    harness.facts('a', 'starting', { chatReady: false, availability: 'pending' });
-    harness.facts('a', 'live', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'starting');
+    harness.facts('a', 'live');
 
     expect(harness.state()).toEqual({ opening: 'live' });
     expect(routeState(harness, 'a', { live: ['a'] })).toBe('resolving');
@@ -1034,7 +1001,7 @@ describe('focus: a session that leaves before the join, and person opens around 
     harness.loaded();
     harness.settleOpen('live');
     for (const status of statuses) {
-      harness.facts('a', status, { chatReady: false, availability: 'pending' });
+      harness.facts('a', status);
     }
 
     expect(harness.state()).toBe('focused');
@@ -1055,10 +1022,10 @@ describe('focus: a session that leaves before the join, and person opens around 
 
     expect(harness.state()).toEqual({ opening: 'pending' });
 
-    harness.facts('a', 'starting', { chatReady: false, availability: 'pending' });
-    harness.facts('a', 'live', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'starting');
+    harness.facts('a', 'live');
 
-    expect(routeState(harness, 'a', { live: ['a'] })).toBe('resolving');
+    expect(routeState(harness, 'a', { live: ['a'] })).toBe('editor');
   });
 
   it('should join again when the person reopens the project focus is opening while its session closes', () => {
@@ -1067,19 +1034,19 @@ describe('focus: a session that leaves before the join, and person opens around 
     harness.ready('r1', 'a');
     harness.loaded();
     harness.settleOpen('live');
-    harness.facts('a', 'live', { chatReady: false, availability: 'pending' });
-    harness.facts('a', 'closing', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'live');
+    harness.facts('a', 'closing');
     harness.send({ type: 'openRequested', projectId: 'a' });
     harness.settleOpen('waiting');
-    harness.facts('a', 'absent', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'absent');
 
     expect(harness.state()).toEqual({ opening: 'pending' });
 
     harness.settleOpen('live');
-    harness.facts('a', 'starting', { chatReady: false, availability: 'pending' });
-    harness.facts('a', 'live', { chatReady: false, availability: 'pending' });
+    harness.facts('a', 'starting');
+    harness.facts('a', 'live');
 
-    expect(routeState(harness, 'a', { live: ['a'] })).toBe('resolving');
+    expect(routeState(harness, 'a', { live: ['a'] })).toBe('editor');
   });
 
   it('should keep the editor when the person opens the focused project whose session is live (rule 13)', () => {
@@ -1158,30 +1125,26 @@ describe('focus: a session that leaves before the join, and person opens around 
 });
 
 describe('focus: two replies to one open, and drops before the library change is heard', () => {
-  const unsettled = { chatReady: false, availability: 'pending' } as const;
-
-  it("should start a reopened session's open bound afresh when the person reopens the project focus is opening", () => {
+  it('should join a reopened session on its own facts when the person reopens the project focus is opening', () => {
     const harness = createFocusHarness();
     harness.route('r1', 'a');
     harness.ready('r1', 'a');
     harness.settleOpen('live');
-    harness.facts('a', 'starting', unsettled);
-    harness.facts('a', 'live', unsettled);
-    harness.clock.increment(openPatienceMilliseconds + 500);
-    harness.facts('a', 'closing', unsettled);
+    harness.facts('a', 'starting');
+    harness.facts('a', 'live');
+    harness.facts('a', 'closing');
     harness.send({ type: 'openRequested', projectId: 'a' });
     const person = harness.lastOpen();
     harness.settleOpen('waiting', person.requestId);
-    harness.facts('a', 'absent', unsettled);
+    harness.facts('a', 'absent');
     harness.settleOpen('live', person.requestId);
-    harness.facts('a', 'starting', unsettled);
-    harness.facts('a', 'live', unsettled);
-    harness.loaded();
+    harness.facts('a', 'starting');
+    harness.facts('a', 'live');
 
     expect(harness.state()).toEqual({ opening: 'live' });
     expect(routeState(harness, 'a', { live: ['a'] })).toBe('resolving');
 
-    harness.clock.increment(openPatienceMilliseconds);
+    harness.loaded();
 
     expect(harness.state()).toBe('focused');
   });
@@ -1213,12 +1176,12 @@ describe('focus: two replies to one open, and drops before the library change is
     harness.settleFlush(true);
     const own = harness.lastOpen();
     harness.settleOpen('live', own.requestId);
-    harness.facts('a', 'starting', unsettled);
+    harness.facts('a', 'starting');
     harness.settleOpen('waiting', own.requestId);
 
     expect(harness.context().pending).toBeUndefined();
 
-    harness.facts('a', 'live', unsettled);
+    harness.facts('a', 'live');
     harness.send({ type: 'openRequested', projectId: 'b' });
 
     expect(harness.opens().filter((open) => open.projectId === 'a')).toHaveLength(1);
@@ -1249,8 +1212,8 @@ describe('focus: two replies to one open, and drops before the library change is
     harness.settleFlush(true);
     const own = harness.lastOpen();
     harness.settleOpen('live', own.requestId);
-    harness.facts('b', 'absent', unsettled);
-    harness.facts('a', 'live', unsettled);
+    harness.facts('b', 'absent');
+    harness.facts('a', 'live');
     harness.send({ type: 'openRequested', projectId: 'b' });
     const person = harness.lastOpen();
     harness.settleOpen('waiting', person.requestId);
@@ -1258,16 +1221,11 @@ describe('focus: two replies to one open, and drops before the library change is
 
     expect(harness.opens().filter((open) => open.projectId === 'a')).toHaveLength(1);
     expect(harness.context().pending).toMatchObject({ openId: person.requestId, projectId: 'b' });
-
-    harness.clock.increment(openPatienceMilliseconds);
-
     expect(harness.state()).toBe('focused');
   });
 });
 
 describe('focus: touches the close outran, displaced waits and the slot focus mirrors', () => {
-  const unsettled = { chatReady: false, availability: 'pending' } as const;
-
   /** Focused on `b` with `a` still live, then routed back to `a`: the open is a touch of `a`. */
   const touchingA = (): FocusHarness => {
     const harness = createFocusHarness();
@@ -1302,7 +1260,7 @@ describe('focus: touches the close outran, displaced waits and the slot focus mi
     harness.facts('a', 'closing');
     harness.facts('a', 'absent');
     harness.settleOpen('live', harness.lastOpen().requestId);
-    harness.facts('a', 'starting', unsettled);
+    harness.facts('a', 'starting');
 
     expect(harness.state()).toEqual({ opening: 'pending' });
     expect(routeState(harness, 'a', { live: ['a'] })).toBe('resolving');
@@ -1404,7 +1362,7 @@ describe('focus: touches the close outran, displaced waits and the slot focus mi
     harness.ready('r2', 'a');
     harness.settleFlush(true);
     const own = harness.lastOpen();
-    harness.facts('a', 'starting', unsettled);
+    harness.facts('a', 'starting');
     harness.send({ type: 'openRequested', projectId: 'b' });
     const person = harness.lastOpen();
     // In the registry's order: the wait, the resume, then the person's open.
@@ -1467,17 +1425,14 @@ describe('focus: touches the close outran, displaced waits and the slot focus mi
 });
 
 describe('focus: a session replaced by a resume no snapshot showed absent', () => {
-  const unsettled = { chatReady: false, availability: 'pending' } as const;
-
-  /** Opening `b` with chat `x`, live and past the open bound, the join held by the import. */
-  const heldPastBound = (): FocusHarness => {
+  /** Opening `b` with chat `x`, live, the join held by the import. */
+  const heldByImport = (): FocusHarness => {
     const harness = createFocusHarness();
     harness.route('r1', 'b', { chatId: 'x' });
     harness.ready('r1', 'b');
     harness.settleOpen('live');
-    harness.facts('b', 'starting', unsettled);
-    harness.facts('b', 'live', unsettled);
-    harness.clock.increment(openPatienceMilliseconds);
+    harness.facts('b', 'starting');
+    harness.facts('b', 'live');
     return harness;
   };
 
@@ -1487,38 +1442,34 @@ describe('focus: a session replaced by a resume no snapshot showed absent', () =
     const person = harness.lastOpen().requestId;
     // Focus still reads `b` live here, so a chat switch now reaches the session that is closing.
     between?.();
-    harness.facts('b', 'closing', unsettled);
+    harness.facts('b', 'closing');
     harness.settleOpen('waiting', person);
     harness.settleOpen('live', person);
-    harness.facts('b', 'starting', unsettled);
-    harness.facts('b', 'live', unsettled);
+    harness.facts('b', 'starting');
+    harness.facts('b', 'live');
   };
 
-  it('should not join the new session on the open bound the old one passed', () => {
-    const harness = heldPastBound();
-
-    expect(harness.context().open.patience).toBe(true);
+  it('should join the new session on its own facts once the import loads', () => {
+    const harness = heldByImport();
 
     reopenedBehindClose(harness);
-    harness.loaded();
 
     expect(harness.state()).toEqual({ opening: 'live' });
     expect(routeState(harness, 'b', { live: ['b'] })).toBe('resolving');
 
-    harness.clock.increment(openPatienceMilliseconds);
+    harness.loaded();
 
     expect(harness.state()).toBe('focused');
   });
 
   it('should give the new session the chat the route switched to after the person open was sent', () => {
-    const harness = heldPastBound();
+    const harness = heldByImport();
     let forwardedBeforeResume = 0;
     reopenedBehindClose(harness, () => {
       harness.route('r2', 'b', { chatId: 'y' });
       forwardedBeforeResume = registryOf(harness, 'chatRequested').length;
     });
     harness.loaded();
-    harness.clock.increment(openPatienceMilliseconds);
 
     // The resumed open carried chat `x`, so `y` goes to the new session again.
     expect(harness.state()).toBe('focused');

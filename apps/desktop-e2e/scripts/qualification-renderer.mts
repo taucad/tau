@@ -13,6 +13,8 @@ import { recordCdpAttachFailure, snapshotTargets } from './qualification-cdp-dia
 import { waitForCommittedDocument } from './qualification-cdp-ready.mjs';
 /* oxlint-disable-next-line no-restricted-imports -- Installed qualification owns the bounded native close driver. */
 import { requestQualificationQuit } from './qualification-quit.mjs';
+/* oxlint-disable-next-line no-restricted-imports -- The notice's own steps; a UI test runs them on the shipping notice. */
+import { driveFailedUpdateCard, waitForUpdateReady } from '../../ui/app/components/nav/desktop-update.qualification.js';
 
 const source =
   'from dataclasses import dataclass\nfrom build123d import Box, Shape\n\n@dataclass(frozen=True)\nclass Params:\n    width: float = 12\n    depth: float = 18\n    height: float = 6\n\ndef main(params: Params) -> Shape:\n    return Box(params.width, params.depth, params.height)\n';
@@ -221,17 +223,9 @@ const main = async (): Promise<void> => {
       return;
     }
     if (action === 'offline' || action === 'check' || action === 'retry') {
-      const interrupted = page.getByRole('button', { name: 'Update interrupted', exact: true });
-      await interrupted.waitFor({ state: 'visible', timeout: 600_000 });
-      if (action === 'check' || action === 'retry') {
-        await interrupted.click();
-        await page.getByRole('button', { name: 'Retry', exact: true }).click();
-        if (action === 'check') {
-          await page
-            .getByRole('button', { name: 'Update ready', exact: true })
-            .waitFor({ state: 'visible', timeout: 600_000 });
-        }
-      }
+      // The notice's words and steps live beside it (desktop-update.qualification.ts), where a UI test runs them against
+      // the shipping notice: #2557 renamed "Update interrupted" and its "Retry" (run 47058571987 windows-nsis-x64).
+      await driveFailedUpdateCard(page, action, 600_000);
       await writeFile(
         output,
         JSON.stringify({ stage, action, url: page.url(), observedAt: new Date().toISOString() }),
@@ -241,9 +235,7 @@ const main = async (): Promise<void> => {
     }
     if (action === 'quit' || action === 'quit-ready' || action === 'reinstall-quit') {
       if (action === 'quit-ready') {
-        await page
-          .getByRole('button', { name: 'Update ready', exact: true })
-          .waitFor({ state: 'visible', timeout: 600_000 });
+        await waitForUpdateReady(page, 600_000);
       }
       const session = await browser.newBrowserCDPSession();
       const { processInfo } = await session.send('SystemInfo.getProcessInfo');

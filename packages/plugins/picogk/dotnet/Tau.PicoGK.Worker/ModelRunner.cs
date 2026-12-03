@@ -52,7 +52,11 @@ internal sealed record ModelExecutionResult(
     // The voxel edge length in millimetres `Library.Go` ran the model with; null without a library.
     float? VoxelSize = null,
     // The display meshing the host applied to captured Voxels; null for the uniform mesh.
-    MeshingOptions? Meshing = null);
+    MeshingOptions? Meshing = null)
+{
+    /// <summary>The build's finished scene, kept for a remesh (PG-14); never serialized.</summary>
+    internal RetainedScene? Retained { get; init; }
+}
 
 /// <summary>Display meshing for captured Voxels: OpenVDB adaptivity in (0, 1) and its relax pass.</summary>
 internal sealed record MeshingOptions(float Adaptivity, bool Relax);
@@ -154,7 +158,8 @@ internal static class ModelRunner
         JsonElement? parameters = null,
         CancellationToken cancellation = default,
         ComputeWorkerSession? compute = null,
-        MeshingOptions? meshing = null)
+        MeshingOptions? meshing = null,
+        bool retainScene = false)
     {
         var values = CompilationService.BindParameters(
             compiled,
@@ -171,7 +176,7 @@ internal static class ModelRunner
         unload.Stop();
         var assembly = Retain(compiled);
         var invoke = Stopwatch.StartNew();
-        var execution = RunAndExtract(assembly, artifactRoot, values, cancellation, compute, meshing);
+        var execution = RunAndExtract(assembly, artifactRoot, values, cancellation, compute, meshing, retainScene);
         invoke.Stop();
         return execution with
         {
@@ -237,15 +242,25 @@ internal static class ModelRunner
         IReadOnlyDictionary<string, object?> values,
         CancellationToken cancellation,
         ComputeWorkerSession? compute,
-        MeshingOptions? meshing)
+        MeshingOptions? meshing,
+        bool retainScene)
     {
-        using var host = new HostedLibraryHost(artifactRoot, cancellation, compute, meshing);
-        using (Library.UseHost(host))
+        using var host = new HostedLibraryHost(artifactRoot, cancellation, compute, meshing, retainScene);
+        try
         {
-            ApplyParameters(assembly, values);
-            InvokeEntryPoint(assembly.EntryPoint!);
+            using (Library.UseHost(host))
+            {
+                ApplyParameters(assembly, values);
+                InvokeEntryPoint(assembly.EntryPoint!);
+            }
+            return host.TakeResult() with { Retained = host.TakeRetained() };
         }
-        return host.TakeResult();
+        catch
+        {
+            // A model that fails after Library.Go returned leaves a scene nobody will ask for.
+            host.TakeRetained()?.Dispose();
+            throw;
+        }
     }
 
 #endif

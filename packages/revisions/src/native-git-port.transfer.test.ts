@@ -52,10 +52,14 @@ if (delayed && !fs.existsSync(${JSON.stringify(release)})) {
   );
   const repositoryPath = join(root, 'source');
   await mkdir(repositoryPath);
+  const phases: string[] = [];
   const source = createNativeGitRevisionPort({
     repositoryPath,
     tauCredential: () => ({ apiBaseUrl: server.url, authorization: 'Bearer session-token' }),
     ...(operation === 'push' ? { gitExecutable: executable } : {}),
+    onPushPhase: (phase) => {
+      phases.push(phase);
+    },
   });
   await source.init({ author });
   const bytes = new Uint8Array(largeObjectThresholdBytes + 1024).fill(73);
@@ -82,6 +86,7 @@ if (delayed && !fs.existsSync(${JSON.stringify(release)})) {
     await source.push({ remote: 'tau', refs: [{ name: 'refs/heads/main' }, { name: 'refs/tags/v2' }] });
   }
   return {
+    phases,
     marker,
     release,
     fail,
@@ -120,6 +125,8 @@ describe.runIf(gitToolchainOnPath)('native LFS operation bounds', () => {
         } else {
           expect(await fixture.server.git(['rev-parse', 'refs/heads/main'])).toBe(fixture.head);
           expect([...fixture.server.objects.values()]).toContainEqual(fixture.bytes);
+          /* WP10: the host's phase lines, in order, phase words only. */
+          expect(fixture.phases).toStrictEqual(['start', 'upload', 'push']);
         }
       } finally {
         await fixture.close();

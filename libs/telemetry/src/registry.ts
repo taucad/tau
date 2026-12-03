@@ -18,6 +18,7 @@ import {
   lfsTransports,
   workerTimingSpanNames,
   lookupOutcomes,
+  syncClientAttemptOutcomes,
   tauToolNames,
 } from '#ingest.js';
 import { runtimeMetrics } from '#runtime-metrics.js';
@@ -1665,7 +1666,7 @@ export const TauMetrics = {
     description: 'Client-reported sync attempts by direction, outcome and agent placement',
     attributes: z.object({
       direction: z.enum(['push', 'pull']),
-      outcome: z.enum(['ok', 'retry', 'quota_refused', 'offline', 'error']),
+      outcome: z.enum(syncClientAttemptOutcomes),
       'agent.placement': z.enum(['browser', 'desktop', 'daemon']),
     }),
   }),
@@ -1692,7 +1693,7 @@ export const TauMetrics = {
     buckets: [0.1, 0.25, 0.5, 1, 2, 3, 4, 5, 7.5, 10, 15, 20, 30, 60, 120, 300, 900],
     attributes: z.object({
       direction: z.enum(['push', 'pull']),
-      outcome: z.enum(['ok', 'retry', 'quota_refused', 'offline', 'error']),
+      outcome: z.enum(syncClientAttemptOutcomes),
       'agent.placement': z.enum(['browser', 'desktop', 'daemon']),
     }),
   }),

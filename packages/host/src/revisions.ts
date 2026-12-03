@@ -73,7 +73,7 @@ import {
   withCommitAuthor,
   withoutTauCloud,
 } from '@taucad/revisions';
-import type { SyncMachineEmitted } from '@taucad/revisions/sync-machine';
+import type { SyncAttemptOutcome, SyncMachineEmitted } from '@taucad/revisions/sync-machine';
 import type { ReportingConsent } from '#telemetry.js';
 import { requireParameterRecord, serializeParameterRecord } from '@taucad/parameters';
 import { isAmbientCut } from '@taucad/revisions/checkout-machine';
@@ -98,6 +98,7 @@ import type {
   RevisionTag,
   RevisionUserActor,
   RevisionVia,
+  SyncFailureReason,
   SyncPushOutcome,
 } from '@taucad/revisions';
 import {
@@ -109,6 +110,7 @@ import {
 import type {
   MissingGitTool,
   NativeGitCheckoutOptions,
+  NativeGitPushPhase,
   NativeGitRemoteCredential,
   TauApiCredential,
 } from '@taucad/revisions/node';
@@ -213,6 +215,17 @@ export type HostRevisionEvent =
        */
       readonly type: 'revision.engine-failed';
     } & RevisionEngineFailure)
+  | {
+      /**
+       * One phase of a backup push, for the host's local diagnostics (cloud backup admission WP10): `start`,
+       * `upload` (its large objects), `push` (`git push` itself), then `outcome` with the bounded attempt outcome and,
+       * for a push that threw, its failure class. Never a path, ref, remote or address.
+       */
+      readonly type: 'revision.sync-phase';
+      readonly phase: NativeGitPushPhase | 'outcome';
+      readonly outcome?: SyncAttemptOutcome;
+      readonly code?: SyncFailureReason;
+    }
   | {
       /**
        * This machine cannot record revisions at all. `toolchain`: `git` or
@@ -560,6 +573,8 @@ export const createProjectRevisionPort = (
     tauCredential?: (() => TauApiCredential | undefined) | undefined;
     /** Exact third-party repository credential, held only for the next native Git spawn. */
     remoteCredential?: (() => NativeGitRemoteCredential | undefined) | undefined;
+    /** A push's phases, for the host's local phase lines (WP10). */
+    onPushPhase?: ((phase: NativeGitPushPhase) => void) | undefined;
   }>,
 ): RevisionPort => {
   const { projectId } = options;
@@ -573,6 +588,7 @@ export const createProjectRevisionPort = (
     ...(options.gitExecutable === undefined ? {} : { gitExecutable: options.gitExecutable }),
     ...(options.tauCredential === undefined ? {} : { tauCredential: options.tauCredential }),
     ...(options.remoteCredential === undefined ? {} : { remoteCredential: options.remoteCredential }),
+    ...(options.onPushPhase === undefined ? {} : { onPushPhase: options.onPushPhase }),
   });
 };
 
@@ -643,6 +659,13 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       ...(options.checkoutMutation === undefined ? {} : { checkoutMutation: options.checkoutMutation }),
       ...(options.tauCredential === undefined ? {} : { tauCredential: options.tauCredential }),
       remoteCredential: () => channelWriteCredential ?? channelRemoteCredential ?? options.remoteCredential?.(),
+      ...(options.events === undefined
+        ? {}
+        : {
+            onPushPhase: (phase: NativeGitPushPhase) => {
+              options.events?.({ type: 'revision.sync-phase', phase });
+            },
+          }),
     });
   /* Every verb's engine failure, for the host's reporter: the only place a failed `git worktree add` is seen with
    * git's own words, since the checkout's refusal keeps the port's sentence alone. */
@@ -851,6 +874,17 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   });
   const { actor, settled, recordEditorConflict } = tree;
 
+  /* WP10: every settled push closes its phase lines with its outcome, local only, whatever the telemetry consent. */
+  actor.getSnapshot().children.sync?.on('syncAttempt', (attempt: SyncMachineEmitted & { type: 'syncAttempt' }) => {
+    if (attempt.direction === 'push') {
+      options.events?.({
+        type: 'revision.sync-phase',
+        phase: 'outcome',
+        outcome: attempt.outcome,
+        ...(attempt.code === undefined ? {} : { code: attempt.code }),
+      });
+    }
+  });
   /* W36 D1: one bounded entry per settled push or pull, on the API's existing ingest. PR-7 (AR-W6-02): only under the
    * host's resolved consent, read per attempt; `unknown` and a host that names none send nothing. */
   const placement = options.syncTelemetryPlacement;

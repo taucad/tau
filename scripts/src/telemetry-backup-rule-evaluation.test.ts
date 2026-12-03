@@ -174,9 +174,17 @@ type PipelineState = Readonly<{ line: string; labels: Readonly<Record<string, st
  * @returns The state after the stage, or `undefined` when the stage drops the line.
  */
 const pipeStage = (state: PipelineState, stage: string): PipelineState | undefined => {
-  if (stage === 'json') {
+  /* `json` extracts every field; `json a, b` only the named top-level ones (M2-fix review m7). */
+  const named = /^json(?:\s+(?<fields>\w+(?:\s*,\s*\w+)*))?$/u.exec(stage);
+  if (named !== null) {
     try {
-      return { ...state, labels: { ...state.labels, ...jsonLabels(JSON.parse(state.line) as unknown) } };
+      const labels = jsonLabels(JSON.parse(state.line) as unknown);
+      const fields = named.groups?.['fields']?.split(',').map((field) => field.trim());
+      const kept =
+        fields === undefined
+          ? labels
+          : Object.fromEntries(Object.entries(labels).filter(([label]) => fields.includes(label)));
+      return { ...state, labels: { ...state.labels, ...kept } };
     } catch {
       return { ...state, error: 'JSONParserErr' };
     }
@@ -357,6 +365,13 @@ describe('backup admission rules (WP2a review fixes)', () => {
         message: refRefusalMessage,
       }),
     ).toBe(false);
+    /* M2-fix review m7: the rules extract only the fields they read, so no other field of the line becomes a label. */
+    expect(
+      ruleJson('backup-first-logs').data.find(({ datasourceUid }) => datasourceUid === 'loki')?.model.expr,
+    ).toContain('| json first_backup, terminal |');
+    expect(
+      ruleJson('backup-terminal-loop').data.find(({ datasourceUid }) => datasourceUid === 'loki')?.model.expr,
+    ).toContain('| json terminal, projectId |');
     /* The F2 form, a second parse of `message`, drops every real line. */
     expect(
       pipelineKeeps(

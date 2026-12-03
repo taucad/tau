@@ -1573,7 +1573,7 @@
       "id": 94
     },
     {
-      "title": "Backup admission (cloud backup admission blueprint WP2a)",
+      "title": "Backup admission (cloud backup admission blueprint WP2a, WP10)",
       "type": "row",
       "collapsed": false,
       "gridPos": { "h": 1, "w": 24, "x": 0, "y": 259 },
@@ -1611,10 +1611,142 @@
       "id": 103
     },
     {
+      "title": "Push outcomes",
+      "type": "timeseries",
+      "description": "Pushes at tau-api by outcome (tau_sync_operations_total, operation push). ref_rejected is a push git refused in its report-status, whose codes the hook refusal panels split; busy is a retryable capacity refusal.",
+      "targets": [
+        {
+          "expr": "sum by (outcome) (increase(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"push\"}[5m]))",
+          "legendFormat": "{{outcome}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 268
+      },
+      "id": 104
+    },
+    {
+      "title": "Pushes that found git not starting (client-reported)",
+      "type": "timeseries",
+      "description": "Desktop pushes whose engine gate answered ENGINE_UNAVAILABLE: git could not start on the device, so nothing reached tau-api (I8; tau_sync_client_attempts_total, outcome engine_unavailable). Sent only under the host's telemetry consent, so it corroborates and never alerts.",
+      "targets": [
+        {
+          "expr": "sum by (agent_placement) (increase(tau_sync_client_attempts_total{app=~\"$app\",service_name=~\"$service\",direction=\"push\",outcome=\"engine_unavailable\"}[1h]))",
+          "legendFormat": "{{agent_placement}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 268
+      },
+      "id": 105
+    },
+    {
+      "title": "LFS objects marked as orphans (nightly sweep)",
+      "type": "timeseries",
+      "description": "Finalized large objects of projects with no committed push that the revisions-maintenance retire-lfs pass marked unreachable, which starts their 30-day window (WP12). From the revisions_maintenance.lfs_orphans lines of the nightly loop; a pass run over fly ssh prints to the operator's terminal and is not shipped.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "expr": "sum(sum_over_time({service_name=~\"$service\"} |= \"revisions_maintenance.lfs_orphans\" | json | __error__=\"\" | unwrap marked [1h]))",
+          "legendFormat": "marked",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 276
+      },
+      "id": 106
+    },
+    {
+      "title": "Provenance audit summaries (WP11)",
+      "type": "logs",
+      "description": "The summary line of each revisions-maintenance audit-provenance run that reached the app's log stream: repositories, failed, unlisted and orphans, for this storage account. A run over fly ssh prints to the operator's terminal instead.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "expr": "{service_name=~\"$service\"} |= \"revisions_maintenance.provenance_audit\" | json | __error__=\"\" | kind=\"summary\"",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 276
+      },
+      "id": 107
+    },
+    {
+      "title": "Refused pushes (A push was refused)",
+      "type": "logs",
+      "description": "tau-api's line for each push the hook or git refused: projectId, codes with counts, terminal, first_backup, hook duration and client leg. No sentence, ref, path or commit id.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "expr": "{service_name=~\"$service\"} | event_provider=\"app\" |= \"A push was refused\" != \"A push was refused for\"",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 284
+      },
+      "id": 108
+    },
+    {
       "title": "Logs",
       "type": "row",
       "collapsed": false,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 268 },
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 292 },
       "panels": [],
       "id": 95
     },
@@ -1629,7 +1761,7 @@
         }
       ],
       "options": { "showTime": true, "wrapLogMessage": true, "enableLogDetails": true, "sortOrder": "Descending" },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 269 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 293 },
       "id": 96
     },
     {
@@ -1638,7 +1770,7 @@
       "datasource": { "type": "loki", "uid": "loki" },
       "targets": [{ "expr": "{service_name=~\"$service\"} |= \"git.hot_projects\"", "refId": "A" }],
       "options": { "showTime": true, "wrapLogMessage": true, "enableLogDetails": true, "sortOrder": "Descending" },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 269 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 293 },
       "id": 97
     }
   ]

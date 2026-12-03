@@ -1163,8 +1163,13 @@ export const startHostDaemon = (options: HostDaemonOptions): HostDaemonHandle =>
        * stopped answering over a settlement failure would lose the next turn
        * too. W5 puts `turn.finalized` on the wire for the client. */
       onRevisionEvent: (event) => {
-        /* An engine failure already reaches the verb that ran it; the daemon has no field reporter to tell. */
-        if (event.type === 'turn.finalized' || event.type === 'revision.engine-failed') {
+        /* An engine failure already reaches the verb that ran it; the daemon has no field reporter to tell, and a
+         * backup's phase lines are a desktop diagnostic, not a warning. */
+        if (
+          event.type === 'turn.finalized' ||
+          event.type === 'revision.engine-failed' ||
+          event.type === 'revision.sync-phase'
+        ) {
           return;
         }
         if (event.type === 'revision.unavailable') {

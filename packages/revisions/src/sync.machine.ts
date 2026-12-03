@@ -352,6 +352,8 @@ export type SyncMachineEmitted =
       lagSince?: SyncLagSince;
       /** `.git/sync-pending` depth when the push started; on a push only. */
       pending?: number;
+      /** The failure class of a push that threw (never a sentence), for the host's local phase line (WP10). */
+      code?: SyncFailureReason;
     }>;
 
 /**
@@ -364,8 +366,11 @@ export type SyncMachineEmitted =
  */
 export type SyncLagSince = 'change' | 'queue' | 'request';
 
-/** How one push or pull ended, in telemetry's bounded words. @public */
-export type SyncAttemptOutcome = 'ok' | 'retry' | 'quota_refused' | 'offline' | 'error';
+/**
+ * How one push or pull ended, in telemetry's bounded words. `engine_unavailable`: git could not start on this device
+ * (I8), so the attempt never reached the remote (cloud backup admission WP10). @public
+ */
+export type SyncAttemptOutcome = 'ok' | 'retry' | 'quota_refused' | 'offline' | 'engine_unavailable' | 'error';
 
 /** What `readPending` is asked, and what the record answers. @public */
 export type SyncReadPendingActorInput = Readonly<{ projectId: string }>;
@@ -1153,7 +1158,12 @@ const rememberFetch = (
 const reportPushAttempt = (
   context: SyncMachineContext,
   enq: SyncEnqueue,
-  attempt: Readonly<{ outcome: SyncAttemptOutcome; lagMilliseconds?: number; lagSince?: SyncLagSince }>,
+  attempt: Readonly<{
+    outcome: SyncAttemptOutcome;
+    lagMilliseconds?: number;
+    lagSince?: SyncLagSince;
+    code?: SyncFailureReason;
+  }>,
 ): void => {
   enq.emit({
     type: 'syncAttempt',
@@ -1177,6 +1187,9 @@ const reportPullAttempt = (context: SyncMachineContext, enq: SyncEnqueue, outcom
 /* The bounded telemetry word for a thrown push or pull. */
 const thrownOutcome = (error: unknown): SyncAttemptOutcome => {
   const why = syncFailureReason(error);
+  if (why === 'engineWaiting') {
+    return 'engine_unavailable';
+  }
   return why === 'offline' ? 'offline' : why === 'quota' ? 'quota_refused' : isFatal(error) ? 'error' : 'retry';
 };
 
@@ -2217,7 +2230,10 @@ const syncMachineDefinition = setup({
          * close would leave an empty queue and claim it was backed up.
          */
         onError: ({ context, event }, enq) => {
-          reportPushAttempt(context, enq, { outcome: thrownOutcome(event.error) });
+          reportPushAttempt(context, enq, {
+            outcome: thrownOutcome(event.error),
+            code: syncFailureReason(event.error),
+          });
           return {
             target: 'recording',
             context: {

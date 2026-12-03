@@ -429,7 +429,7 @@
           },
           "datasourceUid": "loki",
           "model": {
-            "expr": "sum(count_over_time({service_name=\"tau-api\"} | event_provider=\"app\" |= \"A push was refused\" != \"A push was refused for\" | json | __error__=\"\" | first_backup=\"true\" | terminal=\"true\" [5m]))",
+            "expr": "sum(count_over_time({service_name=\"tau-api\"} | event_provider=\"app\" |= \"A push was refused\" != \"A push was refused for\" | json first_backup, terminal | __error__=\"\" | first_backup=\"true\" | terminal=\"true\" [5m]))",
             "intervalMs": 15000,
             "maxDataPoints": 43200,
             "queryType": "range",

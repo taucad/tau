@@ -184,7 +184,16 @@ export type NativeGitRevisionPortOptions = Readonly<{
   tauCredential?: () => TauApiCredential | undefined;
   /** Read per network command and injected through the child environment, never argv or git config. */
   remoteCredential?: () => NativeGitRemoteCredential | undefined;
+  /**
+   * Told as a push starts, before its large objects upload, and before `git push` itself, for a host's local phase
+   * lines (cloud backup admission WP10). Carries the phase alone: no remote, ref or path. A callback that throws is
+   * ignored.
+   */
+  onPushPhase?: (phase: NativeGitPushPhase) => void;
 }>;
+
+/** A push's phase, as {@link NativeGitRevisionPortOptions.onPushPhase} is told it. @public */
+export type NativeGitPushPhase = 'start' | 'upload' | 'push';
 
 /**
  * A lost lease, in the one word both legs answer with.
@@ -317,6 +326,13 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
   }
   const { repositoryPath, checkouts } = options;
   const gitExecutable = options.gitExecutable ?? 'git';
+  const tellPushPhase = (phase: NativeGitPushPhase): void => {
+    try {
+      options.onPushPhase?.(phase);
+    } catch {
+      /* A phase line is reported; it never fails a push. */
+    }
+  };
   /* The repository's canonical path, read once: the key every port on this repository queues under. A path that cannot
    * be resolved yet keys by its absolute spelling. */
   let canonical: Promise<string> | undefined;
@@ -3073,6 +3089,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
      * @returns One result per offered ref, in the order offered.
      */
     push: async (input: RevisionPushInput): Promise<RevisionPushResult> => {
+      tellPushPhase('start');
       guardTransportValue(input.remote, 'remote');
       if (input.refs.length === 0) {
         throw new RevisionPortError('INVALID_TRANSPORT', 'push requires at least one ref.');
@@ -3141,6 +3158,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
           configuredRemotes,
           signal: input.signal,
         });
+        tellPushPhase('upload');
         const transfer = await run(['lfs', 'push', '--', destination, ...input.refs.map((ref) => ref.name)], {
           deadline: transferDeadline,
           env,
@@ -3182,6 +3200,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
           return Object.freeze({ name: ref.name, oid, head: oid === undefined ? undefined : await resolve(oid) });
         }),
       );
+      tellPushPhase('push');
       const result = await run(
         [
           'push',

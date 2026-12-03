@@ -1445,6 +1445,16 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
           onRevisionsUnavailable?.(workspaceRoot, event);
           return;
         }
+        /* WP10: a backup's phase lines (start, upload, push, outcome with its code), the diagnostics support reads
+         * with the person's consent. Phase and bounded codes only: no workspace path, ref, remote or address. */
+        if (event.type === 'revision.sync-phase') {
+          log('agent-host.sync-phase', {
+            phase: event.phase,
+            ...(event.outcome === undefined ? {} : { outcome: event.outcome }),
+            ...(event.code === undefined ? {} : { code: event.code }),
+          });
+          return;
+        }
         if (event.type === 'revision.engine-failed') {
           /* The local log keeps the port's sentence; git's stderr goes only to main, which redacts it. */
           log('agent-host.revision-engine-failed', { workspaceRoot, code: event.code, message: event.message }, 'warn');

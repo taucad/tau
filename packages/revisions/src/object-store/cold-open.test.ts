@@ -1153,6 +1153,117 @@ describe.runIf(gitToolchainOnPath)('the records fetch after a cold open of the h
   }, 120_000);
 });
 
+/* Each case its own hosted repository and remote, since each moves refs the others read. */
+describe.runIf(gitToolchainOnPath)('the records fetch on a store that holds records, or past a catalogue (E4e)', () => {
+  type Fixture = Readonly<{
+    own: Hosted;
+    served: Served;
+    bodies: string[];
+    port: ReturnType<typeof createIsomorphicGitRevisionPort>;
+    push: (...references: string[]) => void;
+    /* A new commit on `ref`, from the chat's tree, pushed to the remote but not published to the catalogue. */
+    chatCommit: (ref: string, message: string) => string;
+    close: () => Promise<void>;
+  }>;
+  const fixture = async (): Promise<Fixture> => {
+    const own = await host();
+    const root = await mkdtemp(join(tmpdir(), 'tau-e4e-warm-'));
+    const remote = await startGitHttpBackend({ root });
+    const push = (...references: string[]): void => {
+      own.git('push', '-q', '--force', remote.repositoryPath, ...references.map((ref) => `${ref}:${ref}`));
+    };
+    push('refs/heads/main', 'refs/tau/chats/c1');
+    const served = serve(own);
+    const bodies: string[] = [];
+    const port = createIsomorphicGitRevisionPort({
+      filesystem: await createMemoryProvider(),
+      http: recording(createRevisionHttpClient(), bodies),
+      catalogue: { url: () => catalogueUrl, fetch: served.fetch },
+    });
+    await port.init({ author: { name: 'Tau', email: 'tau@example.com' } });
+    await port.setRemote({ name: 'origin', url: remote.url });
+    await port.fetch({ remote: 'origin', refs: ['refs/heads/main'] });
+    const chatCommit = (ref: string, message: string): string => {
+      const tree = own.git('rev-parse', `${own.chat}^{tree}`);
+      const made = own.git('commit-tree', tree, '-m', message);
+      own.git('update-ref', ref, made);
+      push(ref);
+      return made;
+    };
+    return {
+      own,
+      served,
+      bodies,
+      port,
+      push,
+      chatCommit,
+      close: async () => {
+        await remote.close();
+        await rm(root, { recursive: true, force: true });
+        await rm(own.directory, { recursive: true, force: true });
+      },
+    };
+  };
+
+  it('takes a new chat over smart HTTP, with no catalogue request, on a store that already tracks records', async () => {
+    const { served, bodies, port, chatCommit, close } = await fixture();
+    try {
+      await port.fetch({ remote: 'origin', refs: ['refs/tau/chats/c1'] });
+      const c2 = chatCommit('refs/tau/chats/c2', 'chat two');
+      const queries = served.catalogueQueries.length;
+      const sent = bodies.length;
+      await port.fetch({ remote: 'origin', refs: ['refs/tau/chats/c2'] });
+      expect(served.catalogueQueries).toHaveLength(queries);
+      expect(bodies.slice(sent).some((body) => body.includes(`want ${c2}`))).toBe(true);
+      expect(await port.readRef('refs/remotes/origin/tau/chats/c2')).toBe(c2);
+    } finally {
+      await close();
+    }
+  }, 120_000);
+
+  it('tries a catalogue that lacks the records once, then takes them over smart HTTP', async () => {
+    const { served, bodies, port, chatCommit, close } = await fixture();
+    try {
+      /* Pushed, not published: the catalogue answers 200 with a pack that lacks it. */
+      const unpublished = chatCommit('refs/tau/chats/c1', 'chat moved');
+      const queries = served.catalogueQueries.length;
+      await port.fetch({ remote: 'origin', refs: ['refs/tau/chats/c1'] });
+      expect(served.catalogueQueries).toHaveLength(queries + 1);
+      expect(bodies.some((body) => body.includes(`want ${unpublished}`))).toBe(true);
+      expect(await port.readRef('refs/remotes/origin/tau/chats/c1')).toBe(unpublished);
+    } finally {
+      await close();
+    }
+  }, 120_000);
+
+  it('takes an advanced head and unheld records together from the catalogue, with every want held', async () => {
+    const { own, served, bodies, port, push, close } = await fixture();
+    try {
+      await own.write('notes.txt', 'advanced\n');
+      own.git('add', '-A');
+      own.git('commit', '-q', '-m', 'Advanced');
+      const advanced = own.git('rev-parse', 'refs/heads/main');
+      push('refs/heads/main');
+      await own.publish();
+      const fetched = await port.fetch({ remote: 'origin', refs: ['refs/heads/main', 'refs/tau/chats/c1'] });
+      expect(bodies).toEqual([]);
+      expect(served.wholePackReads()).toBe(0);
+      expect(fetched.refs.map((reference) => reference.name)).toEqual([
+        'refs/remotes/origin/main',
+        'refs/remotes/origin/tau/chats/c1',
+      ]);
+      expect(await port.readRef('refs/remotes/origin/main')).toBe(advanced);
+      expect(await port.readRef('refs/remotes/origin/tau/chats/c1')).toBe(own.chat);
+      const log = await port.log({ heads: [revisionId(advanced)] });
+      expect(log.map((entry) => entry.id).slice(0, 2)).toEqual([advanced, own.git('rev-parse', `${advanced}~1`)]);
+      const records = await port.log({ heads: [revisionId(own.chat)] });
+      expect(records.map((entry) => entry.id)).toEqual([own.chat]);
+    } finally {
+      await close();
+    }
+  }, 120_000);
+});
+
 /*
  * A pack the indexer refuses is not the end of a fetch (iPhone, staging, "The pack does not index."): where a
  * catalogue serves the remote, the fetch takes the wanted objects from it one by one, as it does past the ceiling.

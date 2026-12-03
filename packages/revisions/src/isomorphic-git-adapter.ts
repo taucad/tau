@@ -429,6 +429,18 @@ const catalogueFamiliesOf = (references: readonly string[]): CatalogueFamily[] |
   return [...families];
 };
 
+/**
+ * Whether a fetch names chat records and the store holds none at all, under its own name or the remote's.
+ *
+ * @param remote - The remote fetched from.
+ * @param wanted - The refs the fetch wants.
+ * @param held - Every ref the store holds, below `refs/`.
+ * @returns Whether the fetch wants the whole records history.
+ */
+const recordsUnheld = (remote: string, wanted: readonly string[], held: readonly string[]): boolean =>
+  wanted.some((ref) => ref.startsWith('refs/tau/chats/')) &&
+  !held.some((name) => name.startsWith('tau/chats/') || name.startsWith(`remotes/${remote}/tau/chats/`));
+
 /** The largest `upload-pack` answer a fetch reads: the pack ceiling and its framing. Bytes. */
 const uploadPackCeilingBytes = 64 * 1024 * 1024 + 64 * 1024;
 
@@ -1453,15 +1465,6 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
       }
       throw error;
     }
-  };
-
-  /* Whether a fetch names chat records and this store holds none of them, under their own name or as tracked. */
-  const unheldRecords = async (remote: string, references: readonly string[]): Promise<boolean> => {
-    const records = references.filter((ref) => ref.startsWith('refs/tau/chats/'));
-    const held = await Promise.all(
-      records.map(async (ref) => (await tryResolve(ref)) ?? tryResolve(remoteTrackingRef(remote, ref))),
-    );
-    return records.length > 0 && !held.some(Boolean);
   };
 
   /*
@@ -2531,35 +2534,37 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
          */
         const ceiling = options.catalogue?.url(url) === undefined ? undefined : uploadPackCeilingBytes;
         /*
-         * Chat records the store holds none of are its whole records history:
-         * the `upload-pack` that would carry it ran to the ceiling and was
-         * abandoned for the catalogue (E4e; 10–17 s on staging). Known before
-         * any request, so the catalogue is asked first and that request is
-         * never started; a catalogue that cannot serve them costs the
-         * `upload-pack` after all.
+         * A store that holds no chat record at all wants the whole records
+         * history: the `upload-pack` that would carry it ran to the ceiling and
+         * was abandoned for the catalogue (E4e; 10–17 s on staging). Known
+         * from the refs before any request, so the catalogue is asked first
+         * and that request is never started. A store that holds records takes
+         * what is new over smart HTTP, as before; a catalogue that cannot serve
+         * them (none for this remote, a lag) costs the `upload-pack` after all,
+         * and is not asked again past its ceiling.
          */
-        /* Without a catalogue for this remote the import answers false and the fetch goes on as before. */
-        const recordsFromCatalogue = async (): Promise<boolean> =>
-          input.maximumTransferBytes === undefined &&
-          (await unheldRecords(input.remote, wanted)) &&
-          importFromCatalogue({ url, families: coldFamilies, signal: input.signal, wants });
-        const answered = (await recordsFromCatalogue())
-          ? undefined
-          : await postService(http, {
-              url,
-              service: 'git-upload-pack',
-              body,
-              ...(ceiling === undefined ? {} : { maximumBytes: ceiling }),
-            }).catch(async (error: unknown) => {
-              if (!(error instanceof PackCeilingError)) {
-                return refused(error);
-              }
-              if (await importFromCatalogue({ url, families: coldFamilies, signal: input.signal, wants })) {
-                return undefined;
-              }
-              /* A catalogue that does not answer (not deployed, a lapsed link) costs one more request, never the fetch. */
-              return postService(http, { url, service: 'git-upload-pack', body }).catch(refused);
-            });
+        const recordsCold = input.maximumTransferBytes === undefined && recordsUnheld(input.remote, wanted, localTips);
+        const answered =
+          recordsCold && (await importFromCatalogue({ url, families: coldFamilies, signal: input.signal, wants }))
+            ? undefined
+            : await postService(http, {
+                url,
+                service: 'git-upload-pack',
+                body,
+                ...(ceiling === undefined ? {} : { maximumBytes: ceiling }),
+              }).catch(async (error: unknown) => {
+                if (!(error instanceof PackCeilingError)) {
+                  return refused(error);
+                }
+                if (
+                  !recordsCold &&
+                  (await importFromCatalogue({ url, families: coldFamilies, signal: input.signal, wants }))
+                ) {
+                  return undefined;
+                }
+                /* A catalogue that does not answer (not deployed, a lapsed link) costs one more request, never the fetch. */
+                return postService(http, { url, service: 'git-upload-pack', body }).catch(refused);
+              });
         const pack = (() => {
           try {
             return answered === undefined

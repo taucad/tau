@@ -46,7 +46,7 @@ import {
 import type { DeferredRevisionTree, MaterializeTarget } from '#apply-tree.js';
 import { createLargeObjectFill, declaredPlaceholders, largeObjectPlaceholders } from '#large-object-fill.js';
 import type { AttributesReading } from '#workspace-config.js';
-import { readEntryClosure } from '#open/entry-closure.js';
+import { entryClosurePaths, readEntryClosure } from '#open/entry-closure.js';
 import type { EntryClosure } from '#open/entry-closure.js';
 import { createContentReads } from '#open/content-reads.js';
 import { createLargeObjectAdoption } from '#large-object-adoption.js';
@@ -3214,7 +3214,9 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           if (treeWrites.get(place.id) !== writes) {
             return;
           }
-          await largeObjects.fill(place, head === undefined ? undefined : revisionId(head), placeholders);
+          /* E4f: the written manifest names the render closure, whose objects the fill asks for first. */
+          const closure = tree === undefined ? undefined : entryClosurePaths(tree.get('tau.json'), true);
+          await largeObjects.fill(place, head === undefined ? undefined : revisionId(head), placeholders, closure);
           fillAnswered(place.id);
         } catch (error) {
           /* Unanswered, and checked again with backoff: readiness never waits on a word nobody gives (L7). */

@@ -505,10 +505,10 @@ describe('offline answers for loader-less app pages (offline-first course review
   const loaderless = (appPage?.routes ?? []).filter((entry) => !hasLoader(entry));
   const answerOf = (url: string): OfflineAnswer | undefined => {
     const owner = workerRouteClasses().find((workerClass) => workerClass.matches(url));
-    if (owner === undefined || owner.delivery !== 'offline-only') {
+    if (owner?.delivery !== 'offline-only') {
       return undefined;
     }
-    if (owner === notice) {
+    if (owner.document === notice?.document) {
       return 'notice';
     }
     return owner.document.split(shellSentinel).length > 2 ? 'shell' : 'document';
@@ -521,7 +521,7 @@ describe('offline answers for loader-less app pages (offline-first course review
     );
     for (const entry of loaderless) {
       const owners = offline.filter(
-        (workerClass) => workerClass !== notice && workerClass.matches(sampleUrlOfEntry(entry)),
+        (workerClass) => workerClass.document !== notice?.document && workerClass.matches(sampleUrlOfEntry(entry)),
       );
       expect(owners.length, entry).toBe(offlineAnswers[entry] === 'notice' ? 0 : 1);
     }
@@ -538,7 +538,7 @@ describe('offline answers for loader-less app pages (offline-first course review
   });
 
   it('should match its own page with or without a trailing slash, and nothing under it or beside it', () => {
-    const own = offline.filter((workerClass) => workerClass !== notice);
+    const own = offline.filter((workerClass) => workerClass.document !== notice?.document);
     const usage = own.find((workerClass) => workerClass.matches('/usage'));
     expect(usage?.matches('/usage/')).toBe(true);
     for (const path of ['/usage.data', '/usage/_.data', '/usage/x', '/usages', '/']) {
@@ -553,7 +553,7 @@ describe('offline answers for loader-less app pages (offline-first course review
   });
 
   it('should answer every other navigation with the notice, last, so no offline reload shows the browser error page', () => {
-    expect(workerRouteClasses().at(-1)).toBe(notice);
+    expect(workerRouteClasses().at(-1)?.document).toBe(`/${offlineNoticeFile}`);
     expect(notice?.delivery).toBe('offline-only');
     for (const path of ['/s/published-model', '/invitations/token', '/pricing', '/no/such/page', '/w/a']) {
       expect(answerOf(path), path).toBe('notice');

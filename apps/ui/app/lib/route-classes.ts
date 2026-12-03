@@ -113,9 +113,11 @@ export type DocumentRouteClass = RouteClassBase &
     /** The one path a `prerendered` class's document is prerendered at, when the service worker answers it. */
     path?: string;
     /**
-     * The pages of the class the service worker answers `offline-only` (offline-first course review Q4 A): each is
-     * prerendered at its own path, with no visitor and no deployment answer, and moved to {@link offlineDocumentFile}
-     * (`scripts/place-static-shells.ts`) so no static file answers the page or its data online.
+     * The pages of the class the service worker answers `offline-only` (offline-first course review Q4 A), each a URL
+     * pattern as {@link StaticShellClass.match} is: a literal path is prerendered at itself; a pattern with `:name`
+     * segments is a sentinel shell, prerendered with {@link shellSentinel} in each, as the project shell is, so its server
+     * render must read no parameter. Each is rendered with no visitor and no deployment answer and moved to
+     * {@link offlineDocumentFile} (`scripts/place-static-shells.ts`) so no static file answers the page or its data online.
      */
     offline?: readonly string[];
   }>;
@@ -212,6 +214,24 @@ const homeClass: StaticShellClass = {
   warms: 'project',
 };
 
+/**
+ * Tau's own offline notice (offline-first course review Q4 A): one static page, written by the build
+ * (`scripts/write-offline-notice.ts`, `app/offline/offline-notice.ts`) and answered `offline-only` for every navigation
+ * no other worker class answers: a page that needs the server, a parameterised page with no shell, the not-found page
+ * and any URL no page claims. It owns no route and runs no app code, so it can stand for any URL; it is last in the
+ * registry, so the worker tries it last.
+ */
+const offlineNoticeClass: DocumentRouteClass = {
+  id: 'offline-notice',
+  label: 'offline notice',
+  delivery: 'prerendered',
+  worker: 'offline-only',
+  routes: [],
+};
+
+/** The notice's file, relative to the client output directory. */
+export const offlineNoticeFile = `${shellSentinel}/offline/notice/index.html`;
+
 /** The registry. Order is report order. */
 export const routeClasses: readonly RouteClass[] = [
   projectClass,
@@ -256,8 +276,8 @@ export const routeClasses: readonly RouteClass[] = [
       'workflows',
     ],
     /*
-     * Every loader-less page that renders for no visitor at its own URL. The rest (parameterised pages, sign-in and
-     * connection hand-offs, not-found) are named with their reasons in `route-classes.test.ts`.
+     * Every loader-less page that renders for no visitor at its own URL, and the project preview as a sentinel shell. The
+     * rest open offline as Tau's notice ({@link offlineNoticeClass}); `route-classes.test.ts` holds the split.
      */
     offline: [
       '/community',
@@ -270,6 +290,7 @@ export const routeClasses: readonly RouteClass[] = [
       '/projects',
       '/projects/new',
       '/usage',
+      '/w/:workspace/:project/preview',
       '/welcome',
       '/workflows',
     ],
@@ -302,6 +323,7 @@ export const routeClasses: readonly RouteClass[] = [
     /* `loader` and `loader_.glass` are routes only in a debug-routes build (`lib/debug-routes-gate.ts`). */
     routes: ['[__e2e].*', '[__debug].*', 'loader', 'loader_.glass'],
   },
+  offlineNoticeClass,
 ];
 
 /** The classes served by a static shell. */
@@ -358,9 +380,18 @@ const escapeRegExp = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\
  * @param routeClass - A static-shell class.
  * @returns The anchored expression.
  */
-export const shellPathExpression = (routeClass: StaticShellClass): RegExp =>
+export const shellPathExpression = (routeClass: StaticShellClass): RegExp => patternExpression(routeClass.match);
+
+/**
+ * The regular expression a URL pattern's URLs match: its segments, each `:name` one {@link shellSegment}, and an
+ * optional trailing slash.
+ *
+ * @param pattern - A URL pattern ({@link StaticShellClass.match}).
+ * @returns The anchored expression.
+ */
+const patternExpression = (pattern: string): RegExp =>
   new RegExp(
-    `^${routeClass.match
+    `^${pattern
       .split('/')
       .map((segment) => (segment.startsWith(':') ? `(${shellSegment})` : escapeRegExp(segment)))
       .join('/')}/?$`,
@@ -393,9 +424,17 @@ export const isStaticShellPath = (pathname: string): boolean => {
 /** The paths the build prerenders a shell at. */
 export const staticShellPrerenderPaths = (): string[] => staticShellClasses.map((routeClass) => routeClass.shellPath);
 
-/** Every page the service worker holds an offline document for ({@link DocumentRouteClass.offline}). */
+/**
+ * Where a page's offline document is prerendered: its pattern with {@link shellSentinel} for each parameter.
+ *
+ * @param pattern - A {@link DocumentRouteClass.offline} entry.
+ * @returns The prerender path.
+ */
+const offlinePrerenderPath = (pattern: string): string => pattern.replaceAll(/:\w+/gu, shellSentinel);
+
+/** Where every offline document is prerendered ({@link DocumentRouteClass.offline}), sentinel shells included. */
 export const offlineDocumentPaths: readonly string[] = routeClasses.flatMap((routeClass) =>
-  routeClass.delivery === 'static-shell' ? [] : (routeClass.offline ?? []),
+  routeClass.delivery === 'static-shell' ? [] : (routeClass.offline ?? []).map((page) => offlinePrerenderPath(page)),
 );
 
 /** The files React Router's prerender pass writes for one path, relative to the client output directory. */
@@ -558,15 +597,21 @@ export type WorkerRouteClass = Readonly<{
  */
 export const workerRouteClasses = (): WorkerRouteClass[] =>
   routeClasses.flatMap((routeClass): WorkerRouteClass[] => {
+    if (routeClass === offlineNoticeClass) {
+      return [{ routeClass, delivery: 'offline-only', document: `/${offlineNoticeFile}`, matches: () => true }];
+    }
     if (routeClass.worker === undefined) {
       return routeClass.delivery === 'static-shell'
         ? []
-        : (routeClass.offline ?? []).map((path) => ({
-            routeClass,
-            delivery: 'offline-only',
-            document: `/${offlineDocumentFile(path)}`,
-            matches: (pathname) => pathname === path || pathname === `${path}/`,
-          }));
+        : (routeClass.offline ?? []).map((page) => {
+            const expression = patternExpression(page);
+            return {
+              routeClass,
+              delivery: 'offline-only',
+              document: `/${offlineDocumentFile(offlinePrerenderPath(page))}`,
+              matches: (pathname: string) => expression.test(pathname),
+            };
+          });
     }
     if (routeClass.delivery === 'static-shell') {
       const expression = shellPathExpression(routeClass);

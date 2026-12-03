@@ -54,7 +54,7 @@ export type NavigationCandidate = Readonly<{ workerClass: WorkerRouteClass }>;
 
 /**
  * The class whose document may answer a navigation: a same-origin GET navigation to a URL a worker class matches,
- * whose document, and everything its class needs to boot, this worker holds.
+ * whose document, and everything its class needs to boot, this worker holds; the first such class in registry order.
  *
  * @param request - The intercepted request.
  * @param origin - The worker's origin.
@@ -73,8 +73,12 @@ export const navigationCandidate = (
   if (url.origin !== origin) {
     return undefined;
   }
-  const workerClass = workerClasses.find((candidate) => candidate.matches(url.pathname));
-  if (workerClass === undefined || !isPrecached(workerClass.document)) {
+  // The first class that claims the URL and whose closure is whole: one that is not falls to the next, the offline
+  // notice last (offline-first Q4 A), which answers only when the navigation fails.
+  const workerClass = workerClasses.find(
+    (candidate) => candidate.matches(url.pathname) && isPrecached(candidate.document),
+  );
+  if (workerClass === undefined) {
     return undefined;
   }
   return { workerClass };

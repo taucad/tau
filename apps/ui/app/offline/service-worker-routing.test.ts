@@ -154,7 +154,9 @@ describe('navigationCandidate', () => {
   });
 
   it('should leave a class to the browser when its document is not in this worker’s precache', () => {
-    expect(navigationCandidate(navigation('/'), origin, (document) => document !== homeDocument)).toBeUndefined();
+    expect(
+      navigationCandidate(navigation('/'), origin, (document) => document !== homeDocument && isPrecached(document)),
+    ).toBeUndefined();
   });
 });
 

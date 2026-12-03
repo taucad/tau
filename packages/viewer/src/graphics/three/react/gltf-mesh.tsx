@@ -2473,7 +2473,11 @@ export function GltfMesh({
       return;
     }
     committed.firstFrameAt = performance.now();
-    graphicsActor.send({ type: 'gltfFirstFrame', at: committed.firstFrameAt });
+    /* STO-25 E4f: the open's *model rendered* is the first frame that draws geometry; an empty result draws none. */
+    const counts = countGltfPresentation(committed.scene);
+    if (counts.meshCount > 0 || counts.sourceLineCount > 0) {
+      graphicsActor.send({ type: 'gltfFirstFrame', at: committed.firstFrameAt });
+    }
     committed.timings.commitToFirstFrame = committed.firstFrameAt - committed.committedAt;
     committed.timings.receiptToFirstFrame = committed.firstFrameAt - committed.receivedAt;
     // A presentation that never needed section topology is complete at its first frame (D27).

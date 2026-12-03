@@ -67,6 +67,8 @@ if ($Mode -eq 'user') {
       $answer.icacls = (& icacls.exe (Join-Path $install 'bin') /grant "*${sid}:(OI)(CI)F" /T 2>&1 | Out-String).Trim()
       $answer.icaclsExit = $LASTEXITCODE
       & $try 'overwriteRunner' { [IO.File]::WriteAllBytes($runner, [Text.Encoding]::ASCII.GetBytes('MZ-not-the-runner')) }
+      & $try 'deleteRunner' { [IO.File]::Delete($runner); if (Test-Path -LiteralPath $runner) { throw 'still there' } }
+      & $try 'recreateRunner' { [IO.File]::WriteAllBytes($runner, [Text.Encoding]::ASCII.GetBytes('MZ-not-the-runner')) }
     }
     'tamper' {
       & $try 'overwriteRunner' { [IO.File]::WriteAllBytes($runner, [Text.Encoding]::ASCII.GetBytes('MZ-not-the-runner')) }
@@ -149,7 +151,7 @@ if ($Mode -eq 'user') {
       if (-not $process.WaitForExit(60000)) { $process.Kill() }
       $answer.frames = $frames -join ' '
       $answer.stdout = $stdout.ToString().Trim()
-      $answer.helperLog = if (Test-Path -LiteralPath $errorLog) { $t = [string](Get-Content -LiteralPath $errorLog -Raw); if ($t.Length -gt 600) { $t.Substring($t.Length - 600) } else { $t } } else { '' }
+      $answer.helperLog = if (Test-Path -LiteralPath $errorLog) { $t = "$(Get-Content -LiteralPath $errorLog -Raw -ErrorAction SilentlyContinue)"; if ($t.Length -gt 600) { $t.Substring($t.Length - 600) } else { $t } } else { '' }
     }
   }
   ($answer | ConvertTo-Json -Depth 6 -Compress) | Set-Content -LiteralPath $Result -Encoding utf8

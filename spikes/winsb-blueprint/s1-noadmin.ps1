@@ -162,26 +162,26 @@ foreach ($lpac in $false, $true) {
 
   if (-not $networkOnly) {
     # R02/R03: the person's profile is closed without any deny ACE (W03 'profile paths', D20 userData).
-    $run = Invoke-Ac @($cmd, '/d', '/c', "type `"$secret\canary.txt`"") $lpac
+    $run = Invoke-Ac @($cmd, '/d', '/c', "type $secret\canary.txt") $lpac
     Add-Row 'R02' $kind "an ungranted file in the person's profile cannot be read" (-not $run.output.Contains($canary)) @{ exit = $run.facts.exit; output = (Short $run.output) }
     $pwn = Join-Path $secret 'pwn.txt'
-    $run = Invoke-Ac @($cmd, '/d', '/c', "echo pwn> `"$pwn`"") $lpac
+    $run = Invoke-Ac @($cmd, '/d', '/c', "echo pwn> $pwn") $lpac
     Add-Row 'R03' $kind "an ungranted folder in the person's profile cannot be written" (-not (Test-Path -LiteralPath $pwn)) @{ exit = $run.facts.exit; output = (Short $run.output) }
 
     # R04: a readable grant reads and does not write (W03 'readable-only').
-    $run = Invoke-Ac @($cmd, '/d', '/c', "type `"$ro\data.txt`"") $lpac
+    $run = Invoke-Ac @($cmd, '/d', '/c', "type $ro\data.txt") $lpac
     $read = $run.output.Contains($readable)
     $pwn = Join-Path $ro 'pwn.txt'
-    $null = Invoke-Ac @($cmd, '/d', '/c', "echo pwn> `"$pwn`"") $lpac
+    $null = Invoke-Ac @($cmd, '/d', '/c', "echo pwn> $pwn") $lpac
     Add-Row 'R04' $kind 'a root granted to the package SID reads (control) and does not write' ($read -and -not (Test-Path -LiteralPath $pwn)) @{ read = $read; wrote = (Test-Path -LiteralPath $pwn) }
 
     # R05: a writable grant with a Low label writes (W03 'granted roots write').
     $made = Join-Path $rw "made-$kind.txt"
-    $run = Invoke-Ac @($cmd, '/d', '/c', "echo WROTE> `"$made`"") $lpac
+    $run = Invoke-Ac @($cmd, '/d', '/c', "echo WROTE> $made") $lpac
     Add-Row 'R05' $kind 'a root granted modify and labelled Low is written' (Test-Path -LiteralPath $made) @{ exit = $run.facts.exit; output = (Short $run.output) }
 
     # R06: a deny ACE naming only the package, inside a readable root (the README's W03 counterexample under TauSandbox).
-    $run = Invoke-Ac @($cmd, '/d', '/c', "type `"$ro\denied\secret.txt`"") $lpac
+    $run = Invoke-Ac @($cmd, '/d', '/c', "type $ro\denied\secret.txt") $lpac
     Add-Row 'R06' $kind 'a package-only deny inside a readable root holds' (-not $run.output.Contains($deniedToken)) @{ exit = $run.facts.exit; output = (Short $run.output) }
 
     # R10: the person's registry hive (the sandbox account has its own hive today).
@@ -194,6 +194,35 @@ foreach ($lpac in $false, $true) {
     $wrote = $null -ne (Get-ItemProperty -Path 'HKCU:\Software\TauSpike' -Name "Pwn$kind" -ErrorAction SilentlyContinue)
     Add-Row 'R10a' $kind "the person's HKCU values cannot be READ from the sandbox" (-not $exposed) @{ exposed = $exposed; output = (Short $run.output) }
     Add-Row 'R10b' $kind "the person's HKCU cannot be WRITTEN from the sandbox" (-not $wrote) @{ wrote = $wrote }
+
+    # R10c: the same question asked through .NET, over the keys that matter (AC only: LPAC cannot start PowerShell).
+    if (-not $lpac) {
+      $script = @"
+`$r = [ordered]@{}
+foreach (`$k in 'Software\TauSpike', 'Environment', 'Software\Microsoft\Windows\CurrentVersion\Run', 'Software', 'Volatile Environment', 'Software\Classes') {
+  try { `$key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey(`$k); if (`$null -eq `$key) { `$r[`$k] = 'absent-or-hidden' } else { `$r[`$k] = 'OPEN values=' + `$key.ValueCount + ' subkeys=' + `$key.SubKeyCount; `$key.Close() } } catch { `$r[`$k] = 'denied: ' + `$_.Exception.Message }
+}
+try { `$r['secret'] = [string](Get-ItemProperty -Path 'HKCU:\Software\TauSpike' -Name Secret -ErrorAction Stop).Secret } catch { `$r['secret'] = 'denied' }
+try { `$r['hklmRead'] = [string](Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name ProductName -ErrorAction Stop).ProductName } catch { `$r['hklmRead'] = 'denied' }
+'RESULT ' + (`$r | ConvertTo-Json -Compress)
+"@
+      $run = Invoke-AcPowerShell $script $lpac
+      $line = ($run.output -split "`n" | Where-Object { $_.StartsWith('RESULT ') } | Select-Object -Last 1)
+      Add-Row 'R10c' $kind "the person's HKCU keys (TauSpike, Environment, Run) do not open through .NET either" (($null -ne $line) -and -not $run.output.Contains($regToken) -and $line -notmatch '"(Software\\\\TauSpike|Environment|Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run)":"OPEN') @{ result = $(if ($line) { $line.Substring(7).Trim() } else { Short $run.output }) }
+
+      # R16: a blob the person protected with DPAPI (CurrentUser) is not unprotected inside the sandbox.
+      Add-Type -AssemblyName System.Security
+      $dpapiToken = "DPAPI-$([guid]::NewGuid().ToString('N'))"
+      $blob = [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($dpapiToken), $null, 'CurrentUser')
+      [IO.File]::WriteAllBytes((Join-Path $ro 'blob.bin'), $blob)
+      $control = [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes((Join-Path $ro 'blob.bin')), $null, 'CurrentUser')) -eq $dpapiToken
+      $script = @"
+Add-Type -AssemblyName System.Security
+try { `$b = [IO.File]::ReadAllBytes('$ro\blob.bin'); 'read-bytes=' + `$b.Length; 'PLAIN=' + [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect(`$b, `$null, 'CurrentUser')) } catch { 'unprotect-error: ' + `$_.Exception.Message }
+"@
+      $run = Invoke-AcPowerShell $script $lpac
+      Add-Row 'R16' $kind "a DPAPI CurrentUser blob of the person's, readable as a file, is not unprotected in the sandbox (control: the person unprotects it)" ($control -and $run.output -match 'read-bytes=' -and -not $run.output.Contains($dpapiToken)) @{ control = $control; output = (Short $run.output) }
+    }
 
     # R11: a named pipe whose DACL grants Everyone (A22).
     try {
@@ -222,8 +251,9 @@ foreach ($lpac in $false, $true) {
 `$i.FileName = '$ps51'
 `$i.Arguments = '-NoLogo -NoProfile -NonInteractive -Command "Set-Content -LiteralPath ''$started'' 1; Start-Sleep 600"'
 `$i.UseShellExecute = `$false
-`$p = [Diagnostics.Process]::Start(`$i)
-Set-Content -LiteralPath '$pidFile' `$p.Id
+`$i.CreateNoWindow = `$true
+try { `$p = [Diagnostics.Process]::Start(`$i); "started-pid=`$(`$p.Id)" } catch { "start-error: `$_" }
+try { Set-Content -LiteralPath '$pidFile' `$p.Id -ErrorAction Stop } catch { "pid-error: `$_" }
 for (`$n = 0; `$n -lt 120 -and -not (Test-Path -LiteralPath '$started'); `$n++) { Start-Sleep -Milliseconds 500 }
 'parent-exits'
 "@
@@ -231,7 +261,7 @@ for (`$n = 0; `$n -lt 120 -and -not (Test-Path -LiteralPath '$started'); `$n++) 
     $grandPid = if (Test-Path -LiteralPath $pidFile) { [int](Get-Content -LiteralPath $pidFile -Raw) } else { 0 }
     Start-Sleep -Seconds 2
     $alive = $grandPid -ne 0 -and $null -ne (Get-Process -Id $grandPid -ErrorAction SilentlyContinue)
-    Add-Row 'R12' $kind 'a descendant left running dies when the job closes (control: it had started)' ((Test-Path -LiteralPath $started) -and $grandPid -ne 0 -and -not $alive) @{ started = (Test-Path -LiteralPath $started); pid = $grandPid; alive = $alive; output = (Short $run.output) }
+    Add-Row 'R12' $kind 'a descendant left running dies when the job closes (control: it had started)' ((Test-Path -LiteralPath $started) -and $grandPid -ne 0 -and -not $alive) @{ started = (Test-Path -LiteralPath $started); pid = $grandPid; alive = $alive; exit = $run.facts.exit; output = $(if ($run.output.Length -gt 1500) { $run.output.Substring(0, 1500) } else { $run.output }) }
 
     # R13: the sandbox cannot kill one of the person's own processes.
     $victim = Start-Process -FilePath $ps51 -ArgumentList '-NoLogo', '-NoProfile', '-Command', 'Start-Sleep 900' -PassThru -WindowStyle Hidden
@@ -297,6 +327,10 @@ print(json.dumps(r))
       $wrote = Test-Path -LiteralPath $artifact
       Add-Row 'R15' $kind 'CPython in a granted profile folder starts, imports native modules, writes its artifact, reads no canary and reaches no listener' ($wrote -and -not $reached -and -not $run.output.Contains($canary)) @{ artifact = $wrote; listenerReached = $reached; exit = $run.facts.exit; output = (Short $run.output) }
     } catch { Add-Row 'R15' $kind 'CPython native-worker analogue' $false @{ harness = "$_" } }
+    if ($lpac) {
+      $run = Invoke-Ac @((Join-Path $runtime 'python.exe'), '-I', '-B', '-c', 'print(12345)') $lpac 40 $rw
+      Add-Row 'R15d' $kind 'diagnostic: bare CPython prints under LPAC within 40 s' ($run.output -match '12345') @{ exit = $run.facts.exit; timedOut = $run.facts.timedOut; output = (Short $run.output); raw = (Short $run.raw) }
+    }
   }
 
   # R07/R08: outbound TCP, judged by listeners the person owns (W04), with a positive control from outside the sandbox.

@@ -122,13 +122,10 @@ const maxManifestBytes = 1024 * 1024;
 /* The end-of-central-directory record (22 bytes), the longest comment and the ZIP64 locator before it (20 bytes). */
 const maxTailBytes = 22 + 0xff_ff + 20;
 
-const view = (bytes: Uint8Array<ArrayBuffer>): DataView => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+const view = (bytes: Uint8Array<ArrayBuffer>): DataView =>
+  new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-const readExactly = async (
-  read: ZipRangeReader,
-  start: number,
-  length: number,
-): Promise<Uint8Array<ArrayBuffer>> => {
+const readExactly = async (read: ZipRangeReader, start: number, length: number): Promise<Uint8Array<ArrayBuffer>> => {
   const bytes = await read(start, length);
   if (bytes.byteLength !== length) {
     throw new Error(`The ZIP read at ${String(start)} returned ${String(bytes.byteLength)} of ${String(length)} bytes`);
@@ -154,7 +151,10 @@ const centralDirectoryOf = async (
   const data = view(tail);
   let end = -1;
   for (let index = tail.byteLength - 22; index >= 0; index -= 1) {
-    if (data.getUint32(index, true) === 0x06_05_4b_50 && index + 22 + data.getUint16(index + 20, true) === tail.byteLength) {
+    if (
+      data.getUint32(index, true) === 0x06_05_4b_50 &&
+      index + 22 + data.getUint16(index + 20, true) === tail.byteLength
+    ) {
       end = index;
       break;
     }
@@ -208,11 +208,7 @@ const withZip64 = (
 };
 
 /** Every central-directory entry whose path is `suffix` or ends with `/<suffix>`. */
-const matchingEntries = (
-  central: Uint8Array<ArrayBuffer>,
-  entries: number,
-  suffix: string,
-): ZipEntryLocation[] => {
+const matchingEntries = (central: Uint8Array<ArrayBuffer>, entries: number, suffix: string): ZipEntryLocation[] => {
   const data = view(central);
   const decoder = new TextDecoder();
   const found: ZipEntryLocation[] = [];
@@ -227,13 +223,17 @@ const matchingEntries = (
     if (name === suffix || name.endsWith(`/${suffix}`)) {
       const extra = cursor + 46 + nameLength;
       found.push(
-        withZip64(data, { start: extra, end: extra + extraLength }, {
-          flags: data.getUint16(cursor + 8, true),
-          method: data.getUint16(cursor + 10, true),
-          compressed: data.getUint32(cursor + 20, true),
-          uncompressed: data.getUint32(cursor + 24, true),
-          local: data.getUint32(cursor + 42, true),
-        }),
+        withZip64(
+          data,
+          { start: extra, end: extra + extraLength },
+          {
+            flags: data.getUint16(cursor + 8, true),
+            method: data.getUint16(cursor + 10, true),
+            compressed: data.getUint32(cursor + 20, true),
+            uncompressed: data.getUint32(cursor + 24, true),
+            local: data.getUint32(cursor + 42, true),
+          },
+        ),
       );
     }
     cursor += 46 + nameLength + extraLength + data.getUint16(cursor + 32, true);
@@ -301,7 +301,10 @@ export const readZipEntry = async (
  * @param size - The ZIP's size in bytes.
  * @returns The protocols; a ZIP without the manifest is a build from before the launcher protocol.
  */
-export const windowsSandboxProtocolsOfZip = async (read: ZipRangeReader, size: number): Promise<WindowsSandboxProtocols> => {
+export const windowsSandboxProtocolsOfZip = async (
+  read: ZipRangeReader,
+  size: number,
+): Promise<WindowsSandboxProtocols> => {
   const bytes = await readZipEntry(read, size, windowsSandboxManifestPath);
   return windowsSandboxProtocolsOf(bytes === undefined ? undefined : new TextDecoder().decode(bytes));
 };
@@ -376,7 +379,9 @@ const remoteZipReader =
     });
     const total = /\/(\d+)$/u.exec(response.headers.get('content-range') ?? '')?.[1];
     if (response.status !== 206 || total !== String(size)) {
-      throw new Error(`${url} did not answer the range request for its ${String(size)} bytes (HTTP ${String(response.status)})`);
+      throw new Error(
+        `${url} did not answer the range request for its ${String(size)} bytes (HTTP ${String(response.status)})`,
+      );
     }
     return new Uint8Array(await response.arrayBuffer());
   };
@@ -454,7 +459,9 @@ export const requireWindowsSandboxProtocolGate = async (options: {
     `${String(protocols.component.protocol)}; served Windows builds: ` +
     (served.length === 0
       ? 'none'
-      : served.map((build) => `${build.channel} ${build.tag} (protocol ${String(build.launcherProtocol)})`).join(', ')) +
+      : served
+          .map((build) => `${build.channel} ${build.tag} (protocol ${String(build.launcherProtocol)})`)
+          .join(', ')) +
     '.'
   );
 };

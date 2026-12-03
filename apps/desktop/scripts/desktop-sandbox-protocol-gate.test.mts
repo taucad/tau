@@ -50,7 +50,8 @@ const windowsZip = (manifest: string | undefined, level: 0 | 9 = 9): Uint8Array<
   return new Uint8Array(zipSync(files, { level }));
 };
 
-const reader = (bytes: Uint8Array<ArrayBuffer>) => async (start: number, length: number) => bytes.slice(start, start + length);
+const reader = (bytes: Uint8Array<ArrayBuffer>) => async (start: number, length: number) =>
+  bytes.slice(start, start + length);
 
 const protocols = (): void => {
   assert.deepEqual(windowsSandboxProtocolsOf(undefined), { launcherProtocol: 0, component: undefined });
@@ -85,10 +86,7 @@ const zipEntries = async (): Promise<void> => {
       [`b/${windowsSandboxManifestPath}`]: strToU8(v1Manifest),
     }),
   );
-  await assert.rejects(
-    readZipEntry(reader(twice), twice.byteLength, windowsSandboxManifestPath),
-    /more than one/u,
-  );
+  await assert.rejects(readZipEntry(reader(twice), twice.byteLength, windowsSandboxManifestPath), /more than one/u);
   const truncated = windowsZip(v1Manifest).slice(0, 100);
   await assert.rejects(
     readZipEntry(reader(truncated), truncated.byteLength, windowsSandboxManifestPath),
@@ -108,7 +106,10 @@ const refusals = (): void => {
     protocols: windowsSandboxProtocolsOf(manifest),
   });
   // Inside the range on both channels.
-  assert.deepEqual(windowsSandboxProtocolRefusals(candidate(componentManifest(2, 1)), [served('staging', 1), served('production', 2)]), []);
+  assert.deepEqual(
+    windowsSandboxProtocolRefusals(candidate(componentManifest(2, 1)), [served('staging', 1), served('production', 2)]),
+    [],
+  );
   // The component dropped a launcher protocol production still serves.
   const [refusal, ...others] = windowsSandboxProtocolRefusals(candidate(componentManifest(3, 2)), [
     served('staging', 2),
@@ -167,12 +168,23 @@ const catalog = (tag: string, zip: Uint8Array<ArrayBuffer>, schemaVersion: 1 | 2
       },
     ],
   };
-  const mac = { schemaVersion: 1, tag: 'desktop-staging@0.6.0-staging.1939', routes: [{ route: 'macos-zip', artifacts: [] }] };
+  const mac = {
+    schemaVersion: 1,
+    tag: 'desktop-staging@0.6.0-staging.1939',
+    routes: [{ route: 'macos-zip', artifacts: [] }],
+  };
   return new TextEncoder().encode(
     JSON.stringify(
       schemaVersion === 1
         ? windows
-        : { schemaVersion: 2, channel: 'staging', platforms: [{ lane: 'macos', catalog: mac }, { lane: 'windows', catalog: windows }] },
+        : {
+            schemaVersion: 2,
+            channel: 'staging',
+            platforms: [
+              { lane: 'macos', catalog: mac },
+              { lane: 'windows', catalog: windows },
+            ],
+          },
     ),
   );
 };
@@ -205,9 +217,15 @@ const served = async (): Promise<void> => {
     ).then((builds) => builds.map((build) => build.channel)),
     ['staging'],
   );
-  assert.deepEqual(servedWindowsZips(JSON.parse(new TextDecoder().decode(catalog('x', stagingZip, 2))) as unknown).length, 1);
   assert.deepEqual(
-    servedWindowsZips({ schemaVersion: 2, platforms: [{ catalog: { tag: 'm', routes: [{ route: 'macos-zip', artifacts: [] }] } }] }),
+    servedWindowsZips(JSON.parse(new TextDecoder().decode(catalog('x', stagingZip, 2))) as unknown).length,
+    1,
+  );
+  assert.deepEqual(
+    servedWindowsZips({
+      schemaVersion: 2,
+      platforms: [{ catalog: { tag: 'm', routes: [{ route: 'macos-zip', artifacts: [] }] } }],
+    }),
     [],
   );
   // Anything unreadable fails closed.
@@ -217,7 +235,10 @@ const served = async (): Promise<void> => {
   );
   await assert.rejects(
     readServedWindowsBuilds(
-      fakeFetch({ ...objects, [`${origins.staging}/releases/desktop-staging%400.7.0-staging.2200/Tau-win32-x64.zip`]: stagingZip.slice(1) }),
+      fakeFetch({
+        ...objects,
+        [`${origins.staging}/releases/desktop-staging%400.7.0-staging.2200/Tau-win32-x64.zip`]: stagingZip.slice(1),
+      }),
       origins,
     ),
     /did not answer the range request/u,
@@ -243,14 +264,23 @@ const gate = async (): Promise<void> => {
       /^Error: C03 refuses the promotion: .*serves launcher protocols 2 to 3; production serves desktop@0\.7\.0, whose launcher speaks protocol 1\.$/u,
     );
     await writeFile(zipPath, windowsZip(componentManifest(3, 1)));
-    assert.match(await requireWindowsSandboxProtocolGate({ tag, zipPath, readServed }), /production desktop@0\.7\.0 \(protocol 1\)/u);
+    assert.match(
+      await requireWindowsSandboxProtocolGate({ tag, zipPath, readServed }),
+      /production desktop@0\.7\.0 \(protocol 1\)/u,
+    );
     // No component, or no Windows build: nothing is read from the routes.
     const unread = async (): Promise<ServedWindowsBuild[]> => {
       throw new Error('read');
     };
     await writeFile(zipPath, windowsZip(v1Manifest));
-    assert.match(await requireWindowsSandboxProtocolGate({ tag, zipPath, readServed: unread }), /no Windows sandbox component/u);
-    assert.match(await requireWindowsSandboxProtocolGate({ tag, zipPath: undefined, readServed: unread }), /no Windows build/u);
+    assert.match(
+      await requireWindowsSandboxProtocolGate({ tag, zipPath, readServed: unread }),
+      /no Windows sandbox component/u,
+    );
+    assert.match(
+      await requireWindowsSandboxProtocolGate({ tag, zipPath: undefined, readServed: unread }),
+      /no Windows build/u,
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

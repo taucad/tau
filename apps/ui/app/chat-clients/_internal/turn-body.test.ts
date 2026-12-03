@@ -240,4 +240,10 @@ describe('the person block in an admission', () => {
     expect(JSON.stringify(admission)).not.toContain('<person>');
     expect(JSON.stringify(admission)).not.toContain('Makes:');
   });
+
+  it("should add the user-facing prose section to Tau's own agent's prompt only for the human style", () => {
+    expect(tauPrompt({ ...tau, proseStyle: 'human' })).toContain('<user_facing_prose>');
+    expect(tauPrompt({ ...tau, proseStyle: 'standard' })).toBe(tauPrompt(tau));
+    expect(tauPrompt(tau)).not.toContain('<user_facing_prose>');
+  });
 });

@@ -3,6 +3,7 @@ import z from 'zod';
 import { kernelPreferences } from '@taucad/types/constants';
 import { chatModes } from '#constants/chat-mode.constants.js';
 import { personGoals, personLanguages } from '#constants/person.constants.js';
+import { proseStyles } from '#constants/prose-style.constants.js';
 import { reasoningLevels } from '#constants/model.constants.js';
 import { toolModes, toolNames } from '#constants/tool.constants.js';
 import { contextPayloadSchema } from '#schemas/context-payload.schema.js';
@@ -155,6 +156,11 @@ export const cadAgentConfigSchema = z
     contextPayload: contextPayloadSchema.optional(),
     /** Absent when the person has said nothing the agent can use, has turned the switch off, or the surface is off. */
     person: agentPersonSchema.optional(),
+    /**
+     * How Tau's own agent writes the text the person reads. Absent is `standard`, today's prompt; `human` while the
+     * `human-prose` feature flag is on for the person. An external agent's turn never carries it.
+     */
+    proseStyle: z.enum(proseStyles).optional(),
   })
   .strict()
   .meta({ id: 'CadAgentConfig' });

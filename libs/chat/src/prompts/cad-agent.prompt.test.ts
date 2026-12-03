@@ -21,6 +21,7 @@ const sectionMaxBytes = new Map([
   ['constraints', 2000],
   ['output_efficiency', 800],
   ['tone', 800],
+  ['user_facing_prose', 1400],
   ['visual_inspection', 3500],
   ['text_only_spatial_awareness', 1800],
   ['display_names', 1500],
@@ -397,5 +398,38 @@ describe('the person block', () => {
 
     expect(render(state, { makes: [], reads: [] })).toEqual(render(state));
     expect(render(state).dynamic).not.toContain('<person>');
+  });
+});
+
+describe('the human prose style', () => {
+  const render = (proseStyle?: 'standard' | 'human') =>
+    getCadSystemPrompt('replicad', 'agent', true, {
+      chatId: 'prose-style',
+      modelId: 'prose-style-model',
+      ...(proseStyle === undefined ? {} : { proseStyle }),
+    });
+
+  it('should leave the whole prompt unchanged for the standard style', () => {
+    expect(render('standard')).toEqual(render());
+    expect(render().static).not.toContain('<user_facing_prose>');
+  });
+
+  it('should add the user-facing prose section to the cached block, right after the tone section', () => {
+    const sections: ResolvedSection[] = [];
+    const prompt = getCadSystemPrompt('replicad', 'agent', true, {
+      proseStyle: 'human',
+      onSectionResolved: (section) => sections.push(section),
+    });
+    const names = sections.map(({ name }) => name);
+    const prose = sections.find(({ name }) => name === 'user_facing_prose');
+
+    expect(names.indexOf('user_facing_prose')).toBe(names.indexOf('tone') + 1);
+    expect(prompt.static).toContain('<user_facing_prose>');
+    expect(prompt.dynamic).not.toContain('<user_facing_prose>');
+    expect(prose?.byteSize).toBeLessThanOrEqual(sectionMaxBytes.get('user_facing_prose')!);
+  });
+
+  it('should leave the dynamic block unchanged', () => {
+    expect(render('human').dynamic).toBe(render().dynamic);
   });
 });

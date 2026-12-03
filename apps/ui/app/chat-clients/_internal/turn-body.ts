@@ -128,6 +128,8 @@ const hostPrompt = (
     ...kernelFacts(agent),
     /* Only Tau's own agent is told about the person; an external agent's context below never carries it. */
     ...(agent.person === undefined ? {} : { person: agent.person }),
+    /* The `human-prose` flag's style; absent keeps today's prompt byte for byte. */
+    ...(agent.proseStyle === undefined ? {} : { proseStyle: agent.proseStyle }),
     /* No chatId: the log path rides in the turn's context message, so every chat shares one cached prefix. */
     modelId: agent.execution.model,
     contextWindow: model?.details.contextWindow,

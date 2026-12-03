@@ -149,13 +149,13 @@ describe('ChatRatings', () => {
   it('should keep showing a rating when an older read of the record answers after it was written', async () => {
     const disk = device();
     const page = disk.open();
-    const readFile = disk.client.readFile;
+    const { readFile } = disk.client;
     const late = Promise.withResolvers<void>();
     const stale = vi.spyOn(disk.client, 'readFile').mockImplementationOnce(async (path: string) => {
       /* What the file held when this read left: nothing yet. */
       const before = readFile(path);
-      before.catch(() => undefined);
-      await late.promise;
+      /* Settling both together keeps an early rejection handled while the read is held back. */
+      await Promise.allSettled([before, late.promise]);
       return before;
     });
     page.subscribe('project_1', () => undefined);

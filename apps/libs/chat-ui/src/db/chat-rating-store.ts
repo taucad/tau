@@ -115,7 +115,7 @@ export const createChatRatingStore = (
       throw error;
     }
   };
-  const parse = (bytes: Uint8Array): ChatRatingRecord =>
+  const parse = (bytes: NonNullable<Awaited<ReturnType<typeof readBytes>>>): ChatRatingRecord =>
     recordSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
   const read = async (): Promise<ChatRatingRecord> => {
     const bytes = await readBytes();

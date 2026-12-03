@@ -910,7 +910,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
           testingEnabled: options.testingEnabled,
           ...(principal === undefined ? {} : { principal }),
           /* No principal from an unanswered read is not "signed out": the host leaves a rating pending (D11). */
-          ...(answered ? {} : { sessionUnread: true as const }),
+          ...(answered ? {} : ({ sessionUnread: true } as const)),
           release: readBuildRelease(),
           ...telemetryContextOf(pageTelemetry()?.workerContext()),
         },

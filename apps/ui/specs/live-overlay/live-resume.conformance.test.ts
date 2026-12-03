@@ -111,8 +111,9 @@ describe('LiveResume.tla implementation correspondence', () => {
     );
   });
 
-  // The covering suite folds checkpoints only into unanchored blocks, so this behaviour is written by hand: W4's filter
-  // replays it to show that a fold leaves an anchored block alone and the delta the row holds is applied once.
+  // The covering suite folds checkpoints only into unanchored blocks, so this behaviour is written by hand: W4's page row
+  // replays it against the real page path (filter, projection, fold, reducer) to show that a fold leaves an anchored
+  // block alone and the delta the row holds is applied once.
   it('should leave an anchored block unchanged by a nonempty checkpoint fold, then apply the delta the row holds once', () => {
     const graph = readSpecGraph(path.join(specs, 'LiveResume', 'graph.json'));
     const step = (action: string, view: SpecView): WalkPath['steps'][number] => ({

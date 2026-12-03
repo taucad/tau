@@ -594,6 +594,32 @@ export const forwardUtilityDiagnostics = (name: string, utility: ObservableEmitt
 };
 
 /**
+ * The line prefix of a Windows sandbox record on a kernel utility's standard error: `windowsSandboxRecordPrefix` in
+ * `libs/sandbox/src/native-sandbox-windows.ts`, which writes one JSON object after it per line. Both sides pin this
+ * literal in their tests.
+ */
+export const windowsSandboxRecordPrefix = 'tau-windows-sandbox-record ';
+
+/** A Windows sandbox state change or refusal (charter D9), as the native adapter writes it. */
+type WindowsSandboxRecord = Readonly<{ kind: 'state' | 'refusal'; state: string } & Record<string, unknown>>;
+
+const readWindowsSandboxRecord = (text: string): WindowsSandboxRecord | undefined => {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof value !== 'object' || value === null || !('kind' in value) || !('state' in value)) {
+    return undefined;
+  }
+  const { kind, state } = value;
+  return (kind === 'state' || kind === 'refusal') && typeof state === 'string'
+    ? (value as WindowsSandboxRecord)
+    : undefined;
+};
+
+/**
  * Broker hooks that record every kernel utility's life in the same log.
  *
  * A kernel utility is forked inside `registerElectronRuntimeMain`, so main
@@ -601,26 +627,78 @@ export const forwardUtilityDiagnostics = (name: string, utility: ObservableEmitt
  * reach it; the broker's observers are the seam instead. A death main itself
  * ordered is expected, so `released` reads as `info` at any exit code.
  *
+ * The Windows native sandbox writes each state change and each refusal as one
+ * record line on the utility's standard error ({@link windowsSandboxRecordPrefix});
+ * those become `sandbox.state` and `sandbox.refusal` records with the component
+ * version and protocol range they were read against, and the rest stays
+ * `kernel.stderr`. A record split across chunks waits for its line's end.
+ *
  * @param log - Diagnostics sink.
  * @returns The observer options to spread into `registerElectronRuntimeMain`.
  */
 export const kernelUtilityDiagnostics = (
   log: DiagnosticsLog,
-): Pick<RegisterElectronRuntimeMainOptions, 'onUtilityExit' | 'onUtilityFork' | 'onUtilityStderr'> => ({
-  onUtilityFork: ({ hostId, entry }) => {
-    log.log('info', 'kernel.fork', { hostId, entry });
-  },
-  onUtilityStderr: ({ hostId, chunk }) => {
-    log.log('warn', 'kernel.stderr', { hostId, chunk: chunk.trimEnd() });
-  },
-  onUtilityExit: ({ hostId, exitCode, released, stderrTail, peakResidentBytes }) => {
-    log.log(exitCode === 0 || released ? 'info' : 'error', 'kernel.exit', {
-      hostId,
-      code: exitCode,
-      released,
-      stderrTail,
-      /* D-DT-15e: how large the utility grew, so a field log shows which kernels approach the resident limit. */
-      peakResidentBytes,
-    });
-  },
-});
+): Pick<RegisterElectronRuntimeMainOptions, 'onUtilityExit' | 'onUtilityFork' | 'onUtilityStderr'> => {
+  /* Per utility: the unfinished line that is, or may become, a sandbox record. */
+  const pending = new Map<string, string>();
+  const logStderr = (hostId: string, text: string): void => {
+    const chunk = text.trimEnd();
+    if (chunk !== '') {
+      log.log('warn', 'kernel.stderr', { hostId, chunk });
+    }
+  };
+  const logRecord = (hostId: string, record: WindowsSandboxRecord): void => {
+    const { kind, ...fields } = record;
+    if (kind === 'refusal') {
+      log.log('error', 'sandbox.refusal', { hostId, ...fields });
+    } else {
+      log.log(record.state === 'ready' ? 'info' : 'warn', 'sandbox.state', { hostId, ...fields });
+    }
+  };
+  return {
+    onUtilityFork: ({ hostId, entry }) => {
+      log.log('info', 'kernel.fork', { hostId, entry });
+    },
+    onUtilityStderr: ({ hostId, chunk }) => {
+      const lines = `${pending.get(hostId) ?? ''}${chunk}`.split('\n');
+      pending.delete(hostId);
+      const last = lines.pop() ?? '';
+      const plain: string[] = [];
+      for (const line of lines) {
+        const at = line.indexOf(windowsSandboxRecordPrefix);
+        const record =
+          at === -1 ? undefined : readWindowsSandboxRecord(line.slice(at + windowsSandboxRecordPrefix.length));
+        if (record === undefined) {
+          plain.push(line);
+        } else {
+          if (at > 0) {
+            plain.push(line.slice(0, at));
+          }
+          logRecord(hostId, record);
+        }
+      }
+      const at = last.indexOf(windowsSandboxRecordPrefix);
+      if (at !== -1) {
+        plain.push(last.slice(0, at));
+        pending.set(hostId, last.slice(at));
+      } else if (last !== '' && windowsSandboxRecordPrefix.startsWith(last)) {
+        pending.set(hostId, last);
+      } else {
+        plain.push(last);
+      }
+      logStderr(hostId, plain.join('\n'));
+    },
+    onUtilityExit: ({ hostId, exitCode, released, stderrTail, peakResidentBytes }) => {
+      logStderr(hostId, pending.get(hostId) ?? '');
+      pending.delete(hostId);
+      log.log(exitCode === 0 || released ? 'info' : 'error', 'kernel.exit', {
+        hostId,
+        code: exitCode,
+        released,
+        stderrTail,
+        /* D-DT-15e: how large the utility grew, so a field log shows which kernels approach the resident limit. */
+        peakResidentBytes,
+      });
+    },
+  };
+};

@@ -11,6 +11,7 @@ import {
   kernelUtilityDiagnostics,
   pagesThatCanSave,
   watchRendererHangs,
+  windowsSandboxRecordPrefix,
 } from '#main/diagnostics.js';
 
 const logDirectory = (): string => mkdtempSync(join(tmpdir(), 'tau-diagnostics-'));
@@ -575,5 +576,110 @@ describe('forwarders', () => {
       released: true,
       stderrTail: undefined,
     });
+  });
+});
+
+/* Charter row D01a: a refused native launch on Windows reaches the log. The lines are the ones the native adapter
+   writes (`libs/sandbox/src/native-sandbox-windows.test.ts`, D01a), on the kernel utility's standard error. */
+describe('kernelUtilityDiagnostics: Windows sandbox records', () => {
+  const versions = {
+    launcherProtocol: 1,
+    componentVersion: '1.0.0',
+    protocol: 1,
+    oldestSupportedLauncher: 1,
+    persons: 1,
+  };
+  const refusal = {
+    kind: 'refusal',
+    refusal: 'the helper refused the native launch: the sandbox runner needs repair (run setup again)',
+    state: 'needs-repair',
+    reason: 'the sandbox runner needs repair (run setup again)',
+    ...versions,
+  };
+  const line = (record: Record<string, unknown>): string => `tau-windows-sandbox-record ${JSON.stringify(record)}\n`;
+
+  it('should pin the record prefix the native adapter writes', () => {
+    expect(windowsSandboxRecordPrefix).toBe('tau-windows-sandbox-record ');
+  });
+
+  it('D01a: should log a refused native launch with its state, component version and protocol range', () => {
+    const log = { filePath: '', log: vi.fn() };
+
+    kernelUtilityDiagnostics(log).onUtilityStderr?.({ hostId: 'host-1', chunk: line(refusal) });
+
+    expect(log.log.mock.calls).toEqual([
+      [
+        'error',
+        'sandbox.refusal',
+        {
+          hostId: 'host-1',
+          refusal: 'the helper refused the native launch: the sandbox runner needs repair (run setup again)',
+          state: 'needs-repair',
+          reason: 'the sandbox runner needs repair (run setup again)',
+          ...versions,
+        },
+      ],
+    ]);
+  });
+
+  it('should log each state change, ready as info and any other state as a warning', () => {
+    const log = { filePath: '', log: vi.fn() };
+    const hooks = kernelUtilityDiagnostics(log);
+
+    hooks.onUtilityStderr?.({
+      hostId: 'host-1',
+      chunk: `${line({ kind: 'state', state: 'component-outdated', reason: 'older', ...versions })}${line({ kind: 'state', previous: 'component-outdated', state: 'ready', reason: 'the sandbox is set up', ...versions })}`,
+    });
+
+    expect(log.log.mock.calls).toEqual([
+      ['warn', 'sandbox.state', { hostId: 'host-1', state: 'component-outdated', reason: 'older', ...versions }],
+      [
+        'info',
+        'sandbox.state',
+        {
+          hostId: 'host-1',
+          previous: 'component-outdated',
+          state: 'ready',
+          reason: 'the sandbox is set up',
+          ...versions,
+        },
+      ],
+    ]);
+  });
+
+  it('should keep other output as kernel stderr and join a record split across chunks', () => {
+    const log = { filePath: '', log: vi.fn() };
+    const hooks = kernelUtilityDiagnostics(log);
+    const record = line(refusal);
+
+    hooks.onUtilityStderr?.({ hostId: 'host-1', chunk: `worker warning\n${record.slice(0, 40)}` });
+    hooks.onUtilityStderr?.({ hostId: 'host-2', chunk: 'another utility\n' });
+    hooks.onUtilityStderr?.({ hostId: 'host-1', chunk: `${record.slice(40)}after\n` });
+
+    expect(log.log.mock.calls).toEqual([
+      ['warn', 'kernel.stderr', { hostId: 'host-1', chunk: 'worker warning' }],
+      ['warn', 'kernel.stderr', { hostId: 'host-2', chunk: 'another utility' }],
+      ['error', 'sandbox.refusal', expect.objectContaining({ hostId: 'host-1', state: 'needs-repair' }) as unknown],
+      ['warn', 'kernel.stderr', { hostId: 'host-1', chunk: 'after' }],
+    ]);
+  });
+
+  it('should keep a line that only looks like a record as kernel stderr, and an unfinished one at exit', () => {
+    const log = { filePath: '', log: vi.fn() };
+    const hooks = kernelUtilityDiagnostics(log);
+
+    hooks.onUtilityStderr?.({ hostId: 'host-1', chunk: 'tau-windows-sandbox-record not json\n' });
+    hooks.onUtilityStderr?.({ hostId: 'host-1', chunk: 'tau-windows-sandbox-record {"kind":' });
+    hooks.onUtilityExit?.({ hostId: 'host-1', exitCode: 1, released: false });
+
+    expect(log.log.mock.calls).toEqual([
+      ['warn', 'kernel.stderr', { hostId: 'host-1', chunk: 'tau-windows-sandbox-record not json' }],
+      ['warn', 'kernel.stderr', { hostId: 'host-1', chunk: 'tau-windows-sandbox-record {"kind":' }],
+      [
+        'error',
+        'kernel.exit',
+        { hostId: 'host-1', code: 1, released: false, stderrTail: undefined, peakResidentBytes: undefined },
+      ],
+    ]);
   });
 });

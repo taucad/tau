@@ -462,6 +462,13 @@ const main = async (): Promise<void> => {
     );
   } catch (error) {
     if (page) {
+      /* PROBE BRANCH ONLY (claude/windows-update-probe): open the viewer's issues bar so the evidence below reads
+       * the issue text, not only its count. */
+      await page
+        .getByRole('button', { name: /Issues:/u })
+        .first()
+        .click({ timeout: 5000 })
+        .catch(() => undefined);
       // Read-only failure evidence from the disposable fixture, never a substitute for acceptance.
       const observations = await Promise.allSettled([
         page.screenshot({ path: `${output}.failure.png`, fullPage: true, timeout: 10_000 }),

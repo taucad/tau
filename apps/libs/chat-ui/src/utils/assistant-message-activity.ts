@@ -7,6 +7,7 @@
  */
 
 import type { MyMessagePart } from '@taucad/chat';
+import { updateTodosInputSchema } from '@taucad/chat';
 import { isRecord } from '@taucad/utils/schema';
 import { agentApprovalToolName } from '#services/agent-host-event-projection.js';
 import { summarizeExternalCall } from '#utils/external-call-summary.js';
@@ -429,14 +430,23 @@ export const findLastMeaningfulPartIndex = (parts: readonly MyMessagePart[]): nu
   return -1;
 };
 
+/** A native task-list update whose input is complete and valid: what the task card draws. */
+export type ShowableTaskListUpdate = Extract<
+  MyMessagePart,
+  { type: 'tool-update_todos'; state: 'input-available' | 'output-available' }
+>;
+
 /**
- * Whether a part is a task-list update whose list is fully written and was not refused: one the task card can show.
+ * Whether a part is a task-list update whose list is fully written, valid and was not refused: one the task card can
+ * show. A malformed input is never shown, so the card never reads items that are not there.
  *
  * @param part - Any assistant message part.
- * @returns True for a native `update_todos` call with its input complete, whatever its output.
+ * @returns True for a native `update_todos` call with its input complete and valid, whatever its output.
  */
-export const isShowableTaskListUpdate = (part: MyMessagePart): boolean =>
-  part.type === 'tool-update_todos' && (part.state === 'input-available' || part.state === 'output-available');
+export const isShowableTaskListUpdate = (part: MyMessagePart): part is ShowableTaskListUpdate =>
+  part.type === 'tool-update_todos' &&
+  (part.state === 'input-available' || part.state === 'output-available') &&
+  updateTodosInputSchema.safeParse(part.input).success;
 
 /**
  * The chat's latest showable task-list update: the one update the transcript draws as its task card.

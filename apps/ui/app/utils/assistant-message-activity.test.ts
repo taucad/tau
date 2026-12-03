@@ -228,16 +228,25 @@ describe('assistant message activity', () => {
     expect(groups[1]).toMatchObject({ kind: 'singleton', part: parts[1], category: 'data' });
   });
 
-  it("finds the chat's latest task-list update whose list is fully written", () => {
-    const update = (toolCallId: string, state: string): Part =>
-      ({ ...tool('tool-update_todos', state), toolCallId }) as unknown as Part;
+  it("finds the chat's latest task-list update whose list is fully written and valid", () => {
+    const validInput = { chatId: 'chat_01', items: [{ id: 'a', title: 'Model the pyramid', status: 'pending' }] };
+    const update = (toolCallId: string, state: string, input: unknown = validInput): Part =>
+      ({ ...tool('tool-update_todos', state), toolCallId, input }) as unknown as Part;
 
     const latest = update('b', 'output-available');
 
     expect(
       findLatestTaskListUpdate([
         { parts: [update('a', 'output-available')] },
-        { parts: [latest, update('c', 'output-error'), update('d', 'input-streaming')] },
+        {
+          parts: [
+            latest,
+            update('c', 'output-error'),
+            update('d', 'input-streaming'),
+            update('e', 'input-available', { chatId: 'chat_01' }),
+            update('f', 'input-available', null),
+          ],
+        },
         undefined,
       ]),
     ).toBe(latest);

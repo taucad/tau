@@ -27,6 +27,7 @@ import { parseInlineReferences } from '@taucad/chat-ui/utils/at-reference.utils'
 import type { ActivityFamily, ActivityGroup, AggregatedGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
 import {
   findLatestTaskListUpdate,
+  isShowableTaskListUpdate,
   groupAssistantParts,
   findLastMeaningfulPartIndex,
   isActivityPartActive,
@@ -580,7 +581,7 @@ function renderAssistantPart(
 
     /* Only the chat's latest task-list update reaches here (the grouping drops the rest): it draws the task card. */
     case 'tool-update_todos': {
-      return part.state === 'input-available' || part.state === 'output-available' ? (
+      return isShowableTaskListUpdate(part) ? (
         <ChatTaskCard key={part.toolCallId} items={part.input.items} />
       ) : undefined;
     }

@@ -17,7 +17,9 @@
  * against the code land red first in the package that creates the code they run against: the host's late subscriber
  * in `packages/agent-host/src/launchers/live-resume.assumptions.test.ts` (W2), the relay's in the same file (W3), and
  * the page's filter here (W4). Until then this file checks, for each graph, that the traces are behaviours of it,
- * that they take every action it allows, and that none of them shows text the host did not produce.
+ * that they take every action it allows, and that none of them shows text the host did not produce. The covering
+ * suites fold checkpoints only into unanchored blocks, so one behaviour of `LiveResume` is written by hand: a checkpoint
+ * of one unit folded into an anchored block, which keeps what it shows until the delta at 0 is delivered.
  */
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -25,15 +27,34 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { driftManifestProblems, hashFiles } from '@taucad/formal/drift';
 import { canonicalJson, readSpecGraph, suiteBehaviours, walkPaths } from '@taucad/formal/graph';
-import type { CoveringSuite } from '@taucad/formal/graph';
+import type { CoveringSuite, SpecView, WalkPath } from '@taucad/formal/graph';
 
 const specs = import.meta.dirname;
 const workspace = path.resolve(specs, '../../../..');
+const modules = ['LiveResume', 'LiveResumeRelayGraph'];
+const ofLiveResume = (name: string): boolean =>
+  modules.some((module) => name === module || name.startsWith(`${module}.`));
 const configs = readdirSync(specs)
-  .filter(
-    (file) => (file.startsWith('LiveResume.') || file.startsWith('LiveResumeRelayGraph.')) && file.endsWith('.cfg'),
-  )
+  .filter((file) => ofLiveResume(file) && file.endsWith('.cfg'))
   .sort();
+
+/**
+ * The LiveResume entries of the directory's `expected.json`, hashed, so an edit to another family's entry leaves this
+ * manifest alone while a changed LiveResume verdict or graph still requires a review of the model.
+ */
+const expectedHash = (): string => {
+  const expected = JSON.parse(readFileSync(path.join(specs, 'expected.json'), 'utf8')) as Record<
+    string,
+    Record<string, unknown>
+  >;
+  const ours = Object.fromEntries(
+    Object.entries(expected).map(([section, entries]) => [
+      section,
+      Object.fromEntries(Object.entries(entries).filter(([name]) => ofLiveResume(name))),
+    ]),
+  );
+  return createHash('sha256').update(canonicalJson(ours)).digest('hex');
+};
 
 /** The text of `file` from `start` to the first `end` after it, hashed, so the manifest pins one symbol. */
 const sliceHash = (file: string, start: string, end: string): string => {
@@ -56,7 +77,7 @@ describe('LiveResume.tla implementation correspondence', () => {
     expect(
       driftManifestProblems(path.join(specs, 'LiveResume/drift.json'), {
         alphabet: [],
-        tables: hashFiles(specs, ['expected.json', ...configs]),
+        tables: { ...hashFiles(specs, configs), 'expected.json#LiveResume': expectedHash() },
         // Acknowledged by a new file in reviews/ per change, so independent changes merge (FM-R13).
         reviewed: {
           // FoldDurable: the fold of a checkpoint row into a block the page streamed (charter C16, spec plan § 1).
@@ -90,20 +111,60 @@ describe('LiveResume.tla implementation correspondence', () => {
     );
   });
 
-  describe.each(['LiveResume', 'LiveResumeRelayGraph'])('committed traces of %s', (module) => {
+  // The covering suite folds checkpoints only into unanchored blocks, so this behaviour is written by hand: W4's filter
+  // replays it to show that a fold leaves an anchored block alone and the delta the row holds is applied once.
+  it('should leave an anchored block unchanged by a nonempty checkpoint fold, then apply the delta the row holds once', () => {
+    const graph = readSpecGraph(path.join(specs, 'LiveResume', 'graph.json'));
+    const step = (action: string, view: SpecView): WalkPath['steps'][number] => ({
+      action: canonicalJson(action),
+      view,
+    });
+    const trace = (shownAfterFold: number): WalkPath => ({
+      initial: { sub: false, started: [false] },
+      steps: [
+        step('Subscribe', { sub: true, wire: [] }),
+        step('Start', { started: [true] }),
+        step('Deliver', { anchored: [true], shown: [0], wire: [] }),
+        step('Produce', { produced: [1], shown: [0] }),
+        step('Checkpoint', { durable: ['checkpoint'], durableLen: [1] }),
+        step('FoldDurable', { cpFolded: [true], anchored: [true], shown: [shownAfterFold] }),
+        step('Deliver', { anchored: [true], shown: [1], misplaced: false, over: false, wire: [] }),
+      ],
+    });
+    expect(walkPaths(graph, [trace(0)])).toEqual([]);
+    // A fold that raised the anchored block to the row's content is not a behaviour of the model.
+    expect(walkPaths(graph, [trace(1)])).toEqual([
+      expect.objectContaining({ step: 6, action: canonicalJson('FoldDurable') }),
+    ]);
+  });
+
+  describe.each(modules)('committed traces of %s', (module) => {
     const graph = readSpecGraph(path.join(specs, module, 'graph.json'));
     const suite = JSON.parse(readFileSync(path.join(specs, module, 'suite.json'), 'utf8')) as CoveringSuite;
     const behaviours = suiteBehaviours(graph, suite);
     // An edge's label is the canonical JSON of the step's `act`.
 
+    it('should start every behaviour at an initial state and name only states of the graph', () => {
+      // `suiteBehaviours` reads an unknown index as `{}`, which agrees with every state, so the walk alone would pass it.
+      const malformed = suite.behaviours.filter(
+        (behaviour) =>
+          behaviour.length === 0 ||
+          !graph.initial.includes(behaviour[0] ?? -1) ||
+          behaviour.some((state) => graph.views[state] === undefined),
+      );
+      expect(malformed).toEqual([]);
+    });
+
     it('should hold only behaviours of the committed graph', () => {
       expect(
         walkPaths(
           graph,
-          behaviours.map(([initial = {}, ...rest]) => ({
-            initial,
-            steps: rest.map((view) => ({ action: canonicalJson(view['act']), view })),
-          })),
+          behaviours.map(([initial, ...rest]) => {
+            if (initial === undefined) {
+              throw new Error(`${module}/suite.json holds an empty behaviour`);
+            }
+            return { initial, steps: rest.map((view) => ({ action: canonicalJson(view['act']), view })) };
+          }),
         ),
       ).toEqual([]);
     });

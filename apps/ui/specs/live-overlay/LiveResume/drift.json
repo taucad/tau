@@ -1,7 +1,7 @@
 {
   "alphabet": [],
   "specs": {
-    "LiveResume.tla": "c116efe41f7013ce4bf4ee9788a86a4ef01fa2eb0e06194a4a58cb620ebd5ce0",
+    "LiveResume.tla": "ecc67110f03606b0062d8767031aa5b08a6fdc5d83a419c0e68615f4bd6df133",
     "LiveResumeRelayGraph.tla": "11542dec6d442b7656e77520739ffaeeb5d21786dfb7062004b2146c7b652cc9"
   },
   "tables": {
@@ -15,7 +15,7 @@
     "LiveResume.reask-NoResyncLoop.cfg": "f17bcde565e69c838fd0f887b651609245c539fb452300712f8a53fb67a6548b",
     "LiveResume.refed-ShownIsPrefix.cfg": "97bd0094587c016db34ede4b678a008f069c221e71a9bc840d75fc97fad2c87a",
     "LiveResume.relay-Converges.cfg": "65fb057a113362cd8274b229853b4fd92fc7f501cbbcc2163379772f8328ed7e",
-    "LiveResume.relay-fence-ShownIsPrefix.cfg": "d392d8404e7b7a6db633bc34dd87334cc4bb5acacf2335ed49b3b9aeeb18529e",
+    "LiveResume.relay-fence-ShownIsPrefix.cfg": "da56d192637af8031083ff872100bcdb05ebbbbab81469531b49cfa9121281f0",
     "LiveResume.relay-nosync-NoGivingUpWithATail.cfg": "84f9fff353096a563d3b9ac7dc816daad2faa4626babbf2f30cd7d23b6470eb2",
     "LiveResume.tail-only-ShownIsPrefix.cfg": "5facb7308c08e8b987ce0d92a969da1a3bbe611e7b012153a525a0a42d43f74a",
     "LiveResume.target-direct-wide.cfg": "079b3a646c4a3b4e898cc4175e7e387582bb666e90275b936e4e6ffc3db0a0a8",
@@ -28,6 +28,6 @@
     "LiveResume.today-Converges.cfg": "772f98e17522178c8f60adb983f4826c646b657e21aa813c6cd4fd6c0dac8c79",
     "LiveResume.today-ShownIsPrefix.cfg": "4cbc785eb3a5e1194501ca8cfad8de0a15933a10f243763012c7d9bafd9b2559",
     "LiveResumeRelayGraph.export.cfg": "0635aa7a0212f8ffdc15b16280c0b33b39a8366c32fc13e8a91f3473dec72a3f",
-    "expected.json": "8d8ebbf96b9188b08638ed14ae40fbef620d68604d7e313ed622d3a410aa8828"
+    "expected.json#LiveResume": "fc5b8b6c9c9835037ca1088252b19b1fe5f7a68fe82db87792e66c1ed52ddba7"
   }
 }

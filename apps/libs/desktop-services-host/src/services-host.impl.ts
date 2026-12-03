@@ -1821,8 +1821,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         return;
       }
       case 'agent-host-rated': {
-        /* The account rated a run in the desktop app (LW8). Only the open host of that project holds the run's rows;
-         * it reports the rating once the run has ended, under the feedback grant, and drops anything else. */
+        /* The account rated a run in the desktop app (LW8). Only the open host of that project holds the run's rows; it
+         * reports the rating at once under the feedback grant (D11). Main relays no answer yet, so the page's entry
+         * stays undelivered and is delivered again; the reporter counts it once. */
         const { projectId: ratedProject, chatId, runId, value, at } = frame;
         if (
           typeof ratedProject !== 'string' ||
@@ -1833,7 +1834,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         ) {
           return;
         }
-        chatEvidence.get(ratedProject)?.onRated({ chatId, runId, value, at });
+        void chatEvidence.get(ratedProject)?.rate({ chatId, runId, value, at });
         return;
       }
       case 'agent-host-release': {

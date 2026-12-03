@@ -526,7 +526,8 @@ vi.mock('#services/agent-host-client.js', () => ({
   },
   createAgentHostClient: () => ({ close: async () => undefined }),
   noteBrowserRunPresented: async () => undefined,
-  noteBrowserRunRated: async () => undefined,
+  noteBrowserRunRated: async () => 'held',
+  onBrowserAgentHostOpened: () => () => undefined,
   readBrowserRunStoppability: async () => 'stoppable',
   retainBrowserAgentHostProject: (options: { readonly authority: { readonly projectId: string } }) => {
     browserLease.retained.push(options.authority.projectId);
@@ -596,6 +597,7 @@ const chatSessions = mock<ChatSessionStore>({
   cancelProjectedRun: vi.fn(stopProjectedRun),
   refreshRemoteSegments: vi.fn(async () => undefined),
   observedChatIdsOf: vi.fn(() => ['chat-observed']),
+  ratings: { publishDelivery: vi.fn(() => ({ redeliver: async () => undefined, withdraw: vi.fn() })) },
 });
 
 const { LiveProjectSessions } = await import('#routes/w.$workspace.$project/project-live-sessions.js');

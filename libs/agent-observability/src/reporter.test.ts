@@ -268,6 +268,21 @@ describe('createEvidenceReporter', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('should answer which runs a report settled: queued now or before, or not reportable under the grant read', async () => {
+    const unreadable = setup([new Error('offline')]);
+    await expect(unreadable.reporter.report([run(0)], () => true)).resolves.toEqual([]);
+
+    const ungranted = setup([undefined]);
+    await expect(ungranted.reporter.report([run(0)], () => true)).resolves.toEqual([run(0)]);
+
+    const { reporter } = setup([grant()]);
+    await reporter.refresh();
+    const open: ProjectedRun = { ...run(1), ending: undefined };
+    await expect(reporter.report([run(0), open], () => true)).resolves.toEqual([run(0)]);
+    await expect(reporter.report([run(0)], () => true)).resolves.toEqual([run(0)]);
+    await expect(reporter.report([run(2)], () => false)).resolves.toEqual([run(2)]);
+  });
+
   it('should report a resumed run again once its later attempt ends (LU14)', async () => {
     /* A failed attempt settles the run; resuming it keeps the run id, and only the later attempt's ending is new. */
     const { reporter, sent } = setup([grant()]);

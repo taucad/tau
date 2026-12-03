@@ -47,16 +47,22 @@ import {
   createBrowserAgentHostClient,
   noteBrowserRunPresented,
   noteBrowserRunRated,
+  onBrowserAgentHostOpened,
   readBrowserRunStoppability,
   retainBrowserAgentHostProject,
 } from '#services/agent-host-client.js';
 import type { ChatSessionStore, HostRoute } from '#services/chat-session-store.js';
+import type { ChatRatings, RatingAnswer, RatingDelivery } from '#services/chat-rating.js';
 import { resolveCatalogModel } from '#hooks/use-models.js';
 import type { fileManagerMachine } from '#machines/file-manager.machine.js';
 import type { ProjectChoices } from '#runtime/choices.js';
 
-/** The chat-store calls the connector makes. A2 makes the store a runtime child; tests pass a fake. */
-export type HostConnectorChatStore = Pick<ChatSessionStore, 'publishProjectHostConnector' | 'getChatHostSettings'>;
+/**
+ * The chat-store calls the connector makes. A2 makes the store a runtime child; tests pass a fake. A store without
+ * `ratings` has no rating to deliver.
+ */
+export type HostConnectorChatStore = Pick<ChatSessionStore, 'publishProjectHostConnector' | 'getChatHostSettings'> &
+  Readonly<{ ratings?: Pick<ChatRatings, 'publishDelivery'> }>;
 
 /** The ports the connector reads. A7b supplies the real ones. */
 export type HostConnectorPorts = Readonly<{
@@ -258,27 +264,41 @@ export const hostConnectorCallback =
             /* A lost time is only a missing presentation fact. */
           }
         },
-        /*
-         * Every rating goes to the browser host and, in the desktop app, to the desktop host (LW8). Each reports one
-         * only for a run it observed in its own rows: the chat's current execution may have changed since the rated
-         * run ended, and a paired daemon's run is never reported.
-         */
-        rated: async (rating) => {
-          const note = async (deliver: () => Promise<void> | undefined): Promise<void> => {
-            try {
-              await deliver();
-            } catch {
-              /* A lost rating is only a missing feedback fact. */
-            }
-          };
-          await Promise.all([
-            note(async () => noteBrowserRunRated({ projectId, ...rating })),
-            note(async () => desktopBridge()?.agentHost.rated({ projectId, ...rating })),
-          ]);
-        },
       });
+      /*
+       * Every rating goes to the browser host and, in the desktop app, to the desktop host (LW8), each answering whether
+       * it settled it (chat reconnect D11). Each reports one only for a run it observed in its own rows: the chat's
+       * current execution may have changed since the rated run ended, and a paired daemon's run is never reported. A
+       * host that fails or does not answer is `pending`, so the rating is delivered again when the host next opens.
+       */
+      const rated: RatingDelivery = async (rating) => {
+        const answer = async (deliver: () => Promise<RatingAnswer>): Promise<RatingAnswer> => {
+          try {
+            return await deliver();
+          } catch {
+            return 'pending';
+          }
+        };
+        const desktop = desktopBridge();
+        return Promise.all([
+          answer(async () => noteBrowserRunRated({ projectId, ...rating })),
+          ...(desktop === undefined ? [] : [answer(async () => desktop.agentHost.rated({ projectId, ...rating }))]),
+        ]);
+      };
+      const ratings = chatSessions.ratings?.publishDelivery(projectId, rated);
+      /* A rating made while no host of the project was open is delivered when one opens. */
+      const stopHostOpened =
+        ratings === undefined
+          ? undefined
+          : onBrowserAgentHostOpened((opened) => {
+              if (opened.projectId === projectId) {
+                void ratings.redeliver();
+              }
+            });
       return () => {
         connectorActive = false;
+        stopHostOpened?.();
+        ratings?.withdraw();
         unpublish();
       };
     };

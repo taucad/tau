@@ -165,7 +165,8 @@ import type { ChatMessageQueueActor, QueueAdvanceResult } from '@taucad/chat-ui/
 import { commandInvocation } from '@taucad/chat-ui/utils/at-reference.utils';
 import { logFacts, presentationErrorFacts } from '#services/chat-presentation-diagnostics.js';
 import { selectVisibleChatStatus } from '#services/chat-visible-status.js';
-import { selectRatableRun } from '#services/chat-rating.js';
+import { ChatRatings } from '#services/chat-rating.js';
+import { withChatRatingLock } from '@taucad/chat-ui/db/chat-rating-store';
 
 /** Retries of a transiently failed watch or transcript before it is latched as failed, per run. */
 
@@ -1189,12 +1190,7 @@ type ProjectHostConnector = Readonly<{
   stoppability?: (chatId: string) => Promise<'stoppable' | 'other-build' | 'background-window'>;
   /** The page showed a live run's model text at `at` (T10); best effort, and only the project's host reports it. */
   presented?: (chatId: string, runId: string, at: number) => Promise<void>;
-  /** The account rated an ended run at `at` (T12); best effort, and only the project's host reports it. */
-  rated?: (rating: RunRating) => Promise<void>;
 }>;
-
-/** The account's rating of one ended run, on the page's clock (T12). @public */
-export type RunRating = Readonly<{ chatId: string; runId: string; value: 'positive' | 'negative'; at: number }>;
 
 /** A client that may say when a file last changed on this device (the worker filesystem's metadata-only stat). */
 type SegmentStatClient = Readonly<{
@@ -1259,6 +1255,14 @@ const spendAutoResume = (plan: AutoResumePlan, now: number): boolean => {
 };
 
 export class ChatSessionStore {
+  /**
+   * This device's ratings (T12, chat reconnect D11): the record on the Home filesystem and its delivery to each
+   * project's hosts, owned by `chat-rating.ts`. The store keeps nothing of a rating; it only reaches the client.
+   */
+  public readonly ratings = new ChatRatings({
+    client: () => this.#deps.client,
+    lock: async (name, task) => (this.#deps.queueLock ?? withChatRatingLock)(name, task),
+  });
   /*
    * Keyed by chat id alone, device-wide: a chat is open or observed in one project route at a time, and that route names
    * the working copy its records are read from. Two copies of one project hold the same chat ids, so W5 must key these
@@ -1270,8 +1274,6 @@ export class ChatSessionStore {
   readonly #projectHostConnectors = new Map<string, ProjectHostConnector>();
   /** Attachment clients a command failed on; commands dial their own connection instead (WP-12 step 6). */
   readonly #retiredCommandClients = new WeakSet<ConnectedHostClient>();
-  /** The rating this page gave each run, by chat and run; a run is rated once, as its host reports it. */
-  readonly #ratings = new Map<string, RunRating['value']>();
   readonly #remoteReadVersions = new Map<string, number>();
   readonly #remoteReadCompletedVersions = new Map<string, number>();
   /** The scan version that last ended, read or failed: an empty transcript waits for it (I21). */
@@ -1592,7 +1594,7 @@ export class ChatSessionStore {
   public publishProjectHostConnector(
     projectId: string,
     connect: ProjectHostConnector['connect'],
-    extras: Pick<ProjectHostConnector, 'placement' | 'stoppability' | 'presented' | 'rated'> = {},
+    extras: Pick<ProjectHostConnector, 'placement' | 'stoppability' | 'presented'> = {},
   ): () => void {
     const connector = { connect, ...extras };
     this.#projectHostConnectors.set(projectId, connector);
@@ -1689,34 +1691,6 @@ export class ChatSessionStore {
       activeKernel: chat.activeKernel,
       kernelPreference: chat.kernelPreference,
     };
-  }
-
-  /** The rating this page gave a run, if any. @public */
-  public ratingOf(chatId: string, runId: string): RunRating['value'] | undefined {
-    return this.#ratings.get(`${chatId}\u0000${runId}`);
-  }
-
-  /**
-   * Rate an ended run once (T12). The first rating stands, as the host reports only the first; whether it is recorded
-   * at all is the host's to decide from the account's feedback grant.
-   *
-   * @param chatId - The chat.
-   * @param runId - The run, from {@link selectRatableRun}.
-   * @param value - The rating.
-   * @returns The rating that stands.
-   * @public
-   */
-  public rateRun(chatId: string, runId: string, value: RunRating['value']): RunRating['value'] {
-    const key = `${chatId}\u0000${runId}`;
-    const standing = this.#ratings.get(key);
-    if (standing !== undefined) {
-      return standing;
-    }
-    this.#ratings.set(key, value);
-    const projectId = this.#sessions.get(chatId)?.projectId ?? this.#observed.get(chatId)?.projectId;
-    const rated = projectId === undefined ? undefined : this.#projectHostConnectors.get(projectId)?.rated;
-    void rated?.({ chatId, runId, value, at: Date.now() });
-    return value;
   }
 
   /** Cancel the log's current run, including an unopened listed chat; no SDK session is acquired. @public */

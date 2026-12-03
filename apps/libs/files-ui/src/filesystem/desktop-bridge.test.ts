@@ -51,7 +51,7 @@ const installShellGlobal = (
   const selectDirectory = vi.fn(async () => '/Users/tester/Projects');
   const retainAgentHost = vi.fn(async () => undefined);
   const releaseAgentHost = vi.fn(async () => undefined);
-  const rateAgentRun = vi.fn(async (_rating: unknown) => undefined);
+  const rateAgentRun = vi.fn(async (_rating: unknown): Promise<unknown> => undefined);
   const completeMachineBinding = vi.fn(
     async (_input: unknown): Promise<unknown> => ({ status: 'bound', machineId: 'bambu:sim' }),
   );
@@ -289,17 +289,29 @@ describe('desktopBridge', () => {
   });
 
   /* LW8: the desktop host that ran a turn reports its rating, so a rating made here reaches it through main. */
-  it('forwards a run’s rating to the preload surface', async () => {
+  it('forwards a run’s rating to the preload surface and answers what the host answered', async () => {
     const { rateAgentRun } = installShellGlobal();
     const { desktopBridge } = await loadBridge();
     const rating = { projectId: 'project-widget', chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1 } as const;
+    rateAgentRun.mockResolvedValueOnce('held');
 
-    await desktopBridge()?.agentHost.rated(rating);
+    await expect(desktopBridge()?.agentHost.rated(rating)).resolves.toBe('held');
 
     expect(rateAgentRun).toHaveBeenCalledExactlyOnceWith(rating);
   });
 
-  it('drops a rating on a shell that predates the rating relay', async () => {
+  /* D11: an older desktop host answers nothing, which leaves the page's entry undelivered. */
+  it.each([undefined, 'unknown'])('answers pending when the shell answers %s', async (answer) => {
+    const { rateAgentRun } = installShellGlobal();
+    const { desktopBridge } = await loadBridge();
+    rateAgentRun.mockResolvedValueOnce(answer);
+
+    await expect(
+      desktopBridge()?.agentHost.rated({ projectId: 'p', chatId: 'c', runId: 'r', value: 'negative', at: 1 }),
+    ).resolves.toBe('pending');
+  });
+
+  it('answers pending on a shell that predates the rating relay', async () => {
     installShellGlobal();
     Reflect.deleteProperty(
       (globalThis as unknown as { tau: { agentHost: Record<string, unknown> } }).tau.agentHost,
@@ -309,7 +321,7 @@ describe('desktopBridge', () => {
 
     await expect(
       desktopBridge()?.agentHost.rated({ projectId: 'p', chatId: 'c', runId: 'r', value: 'negative', at: 1 }),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe('pending');
   });
 
   it('gives each connect its own request id', async () => {

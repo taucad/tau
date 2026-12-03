@@ -1260,6 +1260,29 @@ describe('chat file store — composer record deletion (D11)', () => {
     await expect(files.exists(queuePath(sibling.id))).resolves.toBe(true);
   });
 
+  /* Chat reconnect W8 (D21 round 1): this device's ratings of a deleted chat go with it, a sibling's stay. */
+  it('should remove a deleted chat’s ratings and keep a sibling’s', async () => {
+    const files = createStoreWithFiles();
+    const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
+      name: 'Deleted',
+      messages: [],
+    });
+    const sibling = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
+      name: 'Kept',
+      messages: [],
+    });
+    const ratingsPath = `/.tau/composers/chats/${projectId}/ratings.json`;
+    const entry = { value: 'positive', at: 1 };
+    await files.write(
+      ratingsPath,
+      JSON.stringify({ version: 1, chats: { [chat.id]: { run: entry }, [sibling.id]: { run: entry } } }),
+    );
+
+    await files.store.deleteChat(copyOf(chat.resourceId), chat.id);
+
+    expect(JSON.parse(await files.read(ratingsPath))).toEqual({ version: 1, chats: { [sibling.id]: { run: entry } } });
+  });
+
   it('removes the record on the hard delete path too', async () => {
     const files = createStoreWithFiles();
     const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {

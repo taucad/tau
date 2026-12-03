@@ -62,6 +62,7 @@
     "./db/attachment-store": "./src/db/attachment-store.ts",
     "./db/chat-message-queue-store": "./src/db/chat-message-queue-store.ts",
     "./db/chat-placements": "./src/db/chat-placements.ts",
+    "./db/chat-rating-store": "./src/db/chat-rating-store.ts",
     "./db/composer-record-store": "./src/db/composer-record-store.ts",
     "./db/pending-sends": "./src/db/pending-sends.ts",
     "./hooks/chat-persistence.machine": "./src/hooks/chat-persistence.machine.ts",
@@ -112,6 +113,7 @@
   "dependencies": {
     "@ai-sdk/react": "^3.0.210",
     "@taucad/agent-host": "workspace:*",
+    "@taucad/agent-observability": "workspace:*",
     "@taucad/chat": "workspace:*",
     "@taucad/filesystem": "workspace:*",
     "@taucad/fs-client": "workspace:*",

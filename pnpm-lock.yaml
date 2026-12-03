@@ -3578,6 +3578,9 @@ importers:
       '@taucad/agent-host':
         specifier: workspace:*
         version: link:../../../packages/agent-host
+      '@taucad/agent-observability':
+        specifier: workspace:*
+        version: link:../../../libs/agent-observability
       '@taucad/chat':
         specifier: workspace:*
         version: link:../../../libs/chat

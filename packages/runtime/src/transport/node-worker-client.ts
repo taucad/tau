@@ -32,6 +32,7 @@ import type { RuntimeDocumentProtocol } from '#types/runtime-document-protocol.t
 import type { BinaryContentDelivery, RuntimeInitializeResult } from '#types/runtime-wire.types.js';
 import { allocatePools } from '#transport/_internal/sab-pools.js';
 import { signalDocumentAbort } from '#transport/_internal/abort-channel.js';
+import type { InterruptHandoff } from '#framework/interrupt-handoff.js';
 import { buildFileSystemBridge } from '#transport/_internal/file-system-bridge.js';
 import { nodeWorkerId } from '#transport/_internal/node-worker-id.js';
 import type { NodeWorkerId } from '#transport/_internal/node-worker-id.js';
@@ -215,6 +216,7 @@ export const nodeWorkerClient = (
   let worker: NodeWorkerLike | undefined;
   let port: Port<unknown> | undefined;
   let channel: Channel<RuntimeDocumentProtocol> | undefined;
+  let interrupt: InterruptHandoff | undefined;
   let removeWorkerFailureListeners: (() => void) | undefined;
   let isClosed = false;
   /* A worker that dies before its hello failed to start; one that dies after it
@@ -295,6 +297,10 @@ export const nodeWorkerClient = (
         sessionKey: runtimeChannelSessionKey,
         protocolSchemas: runtimeDocumentProtocolSchemas,
       });
+      /* The worker hands over a module's shared interrupt words once; an abort raises their cancel word from here. */
+      channel.onNotify('interruptWords', (handoff) => {
+        interrupt = handoff;
+      });
       /* `open()` hands the channel back before hello lands, so readiness is
        * observed separately; a host that never became ready died in boot. */
       const observeReadiness = async (ready: Promise<unknown>): Promise<void> => {
@@ -314,7 +320,7 @@ export const nodeWorkerClient = (
   return {
     id: nodeWorkerId,
     signalDocumentAbort(evaluationId, generation, reason) {
-      return signalDocumentAbort(ensurePools().signalBuffer, evaluationId, generation, reason);
+      return signalDocumentAbort(ensurePools().signalBuffer, evaluationId, generation, reason, interrupt);
     },
     operationTimeoutRecovery: {
       kind: 'terminable',

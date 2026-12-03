@@ -16,14 +16,27 @@ import {
   documentAbortState,
   documentAbortView,
 } from '#framework/document-abort-state.js';
+import { cancelInterruptEpoch } from '#framework/interrupt-handoff.js';
+import type { InterruptHandoff } from '#framework/interrupt-handoff.js';
 
-/** Abort only the native document operation whose generation is still current. */
+/**
+ * Abort only the native document operation whose generation is still current. With the worker's interrupt hand-off,
+ * a won CAS also raises the cancel word of the build that operation runs, which stops a native call in flight.
+ *
+ * @param signalBuffer - The transport's document signal buffer.
+ * @param evaluationId - The operation's sequence, as its notifications carry it.
+ * @param expectedGeneration - The generation the client saw, or undefined to accept the current one.
+ * @param reason - Why the operation stops.
+ * @param interrupt - The interrupt words and slot the worker handed over, once it has.
+ * @returns True when this call aborted the operation.
+ */
 // oxlint-disable-next-line max-params -- the shared buffer and exact operation token, generation and reason form one CAS.
 export const signalDocumentAbort = (
   signalBuffer: SharedArrayBuffer | undefined,
   evaluationId: string,
   expectedGeneration: number | undefined,
   reason: (typeof abortReason)['superseded' | 'timeout'],
+  interrupt?: InterruptHandoff,
 ): boolean => {
   if (!signalBuffer) {
     return false;
@@ -50,5 +63,11 @@ export const signalDocumentAbort = (
   // One 64-bit CAS publishes ownership and reason together. A native check
   // cannot observe a changed generation with the previous operation's reason.
   const aborted = documentAbortState(sequence, generation, reason);
-  return Atomics.compareExchange(view, 0, current, aborted) === current;
+  if (Atomics.compareExchange(view, 0, current, aborted) !== current) {
+    return false;
+  }
+  if (interrupt) {
+    cancelInterruptEpoch(interrupt, sequence);
+  }
+  return true;
 };

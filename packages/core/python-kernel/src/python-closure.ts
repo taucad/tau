@@ -278,18 +278,37 @@ const describeScript = [
   '    }',
   '  }',
   '}',
-  'ConvertTo-Json -Compress -Depth 5 -InputObject ([ordered]@{ paths = @($described); live = @($live) })',
+  // Every object under the closure root whose DACL is protected: no grant reaches one (route qualification run
+  // 46861860425 refused a seal on objects left `PAI`). Bounded to 15 s, which says whether it saw them all.
+  '$protected = $null',
+  'if ($env:TAU_DENIAL_ROOT) {',
+  '  $watch = [System.Diagnostics.Stopwatch]::StartNew(); $scanned = 0; $count = 0; $first = @(); $complete = $true',
+  '  try {',
+  '    foreach ($entry in [System.IO.Directory]::EnumerateFileSystemEntries($env:TAU_DENIAL_ROOT, "*", "AllDirectories")) {',
+  '      if ($watch.Elapsed.TotalSeconds -gt 15) { $complete = $false; break }',
+  '      $scanned++',
+  '      try {',
+  '        $security = if ([System.IO.Directory]::Exists($entry)) { New-Object System.Security.AccessControl.DirectorySecurity($entry, "Access") } else { New-Object System.Security.AccessControl.FileSecurity($entry, "Access") }',
+  '        if ($security.AreAccessRulesProtected) { $count++; if ($first.Count -lt 5) { $first += $entry } }',
+  '      } catch { }',
+  '    }',
+  '  } catch { $complete = $false }',
+  '  $protected = [ordered]@{ root = $env:TAU_DENIAL_ROOT; scanned = $scanned; protected = $count; complete = $complete; first = $first }',
+  '}',
+  'ConvertTo-Json -Compress -Depth 5 -InputObject ([ordered]@{ paths = @($described); live = @($live); protected = $protected })',
 ].join('\n');
 
 /**
  * Describe paths on Windows through the system's own PowerShell (`%SystemRoot%`, never `PATH`), unsandboxed as the
  * person, like the seal's other host-side reads: whether each exists, its owner and DACL as SDDL and its mandatory
- * label, and the sandbox launches live at that moment with the paths each grants or denies, as compact JSON.
+ * label, the sandbox launches live at that moment with the paths each grants or denies, and, with `root`, how many
+ * objects under it carry a protected DACL, as compact JSON.
  *
  * @param paths - Absolute paths.
+ * @param root - The closure root whose protected objects are counted.
  * @returns The JSON, or why it could not be read.
  */
-export const describeWindowsPaths = async (paths: readonly string[]): Promise<string> => {
+export const describeWindowsPaths = async (paths: readonly string[], root?: string): Promise<string> => {
   const systemRoot = process.env['SystemRoot'] ?? String.raw`C:\Windows`;
   const powershell = win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   /* eslint-disable @typescript-eslint/naming-convention -- environment names */
@@ -299,6 +318,7 @@ export const describeWindowsPaths = async (paths: readonly string[]): Promise<st
     PATHEXT: '.COM;.EXE',
     ...(process.env['LOCALAPPDATA'] === undefined ? {} : { LOCALAPPDATA: process.env['LOCALAPPDATA'] }),
     TAU_DENIAL_PATHS: JSON.stringify(paths),
+    ...(root === undefined ? {} : { TAU_DENIAL_ROOT: root }),
   };
   /* eslint-enable @typescript-eslint/naming-convention -- the rest follows the convention */
   return new Promise((resolve) => {
@@ -386,7 +406,7 @@ export const createPythonSeal =
       readonly selfTestImports: readonly [string, ...string[]];
       readonly compileall?: boolean;
       readonly compileRetryPause?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
-      readonly describeDenial?: (paths: readonly string[]) => Promise<string>;
+      readonly describeDenial?: (paths: readonly string[], root?: string) => Promise<string>;
     },
     run: PythonSandboxRunner = runInNativeSandbox,
     platform: NodeJS.Platform = process.platform,
@@ -476,7 +496,7 @@ export const createPythonSeal =
         // A refusal on Windows records the descriptors of what was refused while the attempt's staging still exists.
         const descriptors =
           platform === 'win32'
-            ? `\nWindows descriptors: ${await (options.describeDenial ?? describeWindowsPaths)(windowsDenialPaths(root, compiled.stdout + compiled.stderr))}`
+            ? `\nWindows descriptors: ${await (options.describeDenial ?? describeWindowsPaths)(windowsDenialPaths(root, compiled.stdout + compiled.stderr), root)}`
             : '';
         throw new PreparationError(
           'EXTRACTION_REFUSED',
@@ -516,7 +536,7 @@ export const createPythonSeal =
       // A refusal on Windows records the descriptors of what the import could not reach, as a refused compile does.
       const descriptors =
         platform === 'win32'
-          ? `\nWindows descriptors: ${await (options.describeDenial ?? describeWindowsPaths)(windowsDenialPaths(root, imported.stderr))}`
+          ? `\nWindows descriptors: ${await (options.describeDenial ?? describeWindowsPaths)(windowsDenialPaths(root, imported.stderr), root)}`
           : '';
       throw new PreparationError(
         'EXTRACTION_REFUSED',

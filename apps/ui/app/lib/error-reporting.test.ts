@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readCodeLoadWorkerTags, readCodeLoadWorkerTagsNow } from '#offline/code-load-tags.js';
 
 const sentry = vi.hoisted(() => ({
   loads: 0,
@@ -36,13 +37,22 @@ const sentryLibrary = async () => {
   return { initSentry: sentry.initSentry, stopSentry: sentry.stopSentry, captureUiError: sentry.captureUiError };
 };
 
+/**
+ * The early-error buffers of the pages loaded by the current case. Each fresh page's buffer listens on `window` from
+ * the moment it is imported; a case that never starts reporting would leave its listeners there for every later case.
+ */
+let earlyBuffers: Array<{ readonly drainEarlyErrors: () => readonly unknown[] }> = [];
+
 /** A fresh page: whether reporting has started, and the SDK load, are module-level. */
 const load = async () => {
   vi.resetModules();
   vi.doMock('#lib/sentry.lib.js', sentryLibrary);
   // The SDK's stack parser is a chunk of its own (PL5); these cases are about delivery, not frames.
   vi.doMock('#lib/sentry-stack-parser.js', () => ({ parseSentryStack: () => [] }));
-  return import('#lib/error-reporting.js');
+  const page = await import('#lib/error-reporting.js');
+  // The same instance the page imported: the registry was reset above, not since.
+  earlyBuffers.push(await import('@taucad/ui-core/lib/early-error-buffer'));
+  return page;
 };
 
 type Envelope = {
@@ -93,6 +103,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const buffer of earlyBuffers) {
+    buffer.drainEarlyErrors();
+  }
+  earlyBuffers = [];
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -181,6 +195,46 @@ describe('error reporting', () => {
     // Scrubbed as `beforeSend` scrubs: no query, fragment or invitation token.
     expect(envelope?.event.request?.url).not.toMatch(/secret-token|code=|#frag/u);
   });
+
+  it.each([
+    ['a visible page, once its tags settle', false],
+    ['a hidden page, at once', true],
+  ])(
+    'should send a failure without the SDK from a page whose service worker cannot be read (storage blocked), uncontrolled, on %s (R7)',
+    async (_case, isHidden) => {
+      const posted = stubIngest();
+      const page = await load();
+      // As the stale-build recovery describes a code-load failure for the path without the SDK.
+      page.setErrorDescriber({
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name.
+        now: () => ({ ...readCodeLoadWorkerTagsNow(), stale_build: 'undecided' }),
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name.
+        settled: async () => ({ ...(await readCodeLoadWorkerTags()), stale_build: 'current' }),
+      });
+      sentry.failNextLoad = true;
+      await page.startErrorReporting();
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        get: () => {
+          throw new DOMException('The operation is insecure.', 'SecurityError');
+        },
+      });
+      try {
+        if (isHidden) {
+          vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        }
+
+        void page.reportUiError(new TypeError('Importing a module script failed.'));
+        await settle();
+
+        expect(posted).toHaveLength(1);
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name.
+        expect(posted[0]?.event.tags).toMatchObject({ controlled: 'false', version_whole: 'unknown' });
+      } finally {
+        Reflect.deleteProperty(navigator, 'serviceWorker');
+      }
+    },
+  );
 
   it('should store nothing on the device', async () => {
     stubIngest();
@@ -672,10 +726,19 @@ describe('error reporting', () => {
     await settle();
 
     expect(sentry.captureUiError.mock.calls).toStrictEqual([[early], [rejected]]);
-    // The SDK's own handlers own what comes later: the buffer's listeners are gone.
-    globalThis.dispatchEvent(new ErrorEvent('error', { error: new Error('after the SDK started') }));
-    await page.startErrorReporting();
-    await settle();
+    // The SDK's own handlers own what comes later: the buffer's listeners are gone. The mocked SDK installs no
+    // handler, so this case stands in for it; with no listener at all, the runner would report the event as an
+    // uncaught error.
+    const sdkHandler = vi.fn<(event: ErrorEvent) => void>();
+    globalThis.addEventListener('error', sdkHandler);
+    try {
+      globalThis.dispatchEvent(new ErrorEvent('error', { error: new Error('after the SDK started') }));
+      await page.startErrorReporting();
+      await settle();
+    } finally {
+      globalThis.removeEventListener('error', sdkHandler);
+    }
+    expect(sdkHandler).toHaveBeenCalledOnce();
     expect(sentry.captureUiError).toHaveBeenCalledTimes(2);
   });
 

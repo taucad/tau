@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState, useSyncExternalStore } from 'react';
 import { ThumbsDown, ThumbsUp } from 'lucide-react';
 import { messageRole } from '@taucad/chat/constants';
 import { Button } from '@taucad/ui/components/button';
@@ -7,7 +7,8 @@ import { useChatContext, useChatSelector } from '#hooks/use-chat.js';
 import { usePrivacyPreferences } from '#hooks/use-privacy-preferences.js';
 import { useProject } from '#hooks/use-project.js';
 import { useTelemetryPurposes } from '#hooks/use-telemetry-purposes.js';
-import type { RunRating } from '#services/chat-session-store.js';
+import { selectRatableRun, selectRunRating } from '#services/chat-rating.js';
+import type { RunRating } from '#services/chat-rating.js';
 
 /** Refusals the user's own rating answers: no feedback decision yet, one under an older notice, or a withdrawal. */
 const answeredByRating = new Set(['no-decision', 'notice-superseded', 'withdrawn']);
@@ -22,7 +23,8 @@ const choices = [
  * feedback consent: while the account has not decided, the click records a feedback grant first and then rates. The
  * control is hidden while "Improve Tau for everyone" is off or unknown, so a click never grants what the user switched
  * off, and while the project refuses feedback for another reason. A run is rated once, so the first choice stands and
- * the control then shows it.
+ * the control then shows it. What it shows is this device's rating record (D11): a choice shows as pending until the
+ * record holds it, and says so when it could not be written, leaving the reply unrated.
  *
  * @param props - `messageId` is the turn's last message.
  * @returns The two rating buttons, or nothing.
@@ -43,17 +45,28 @@ export function ChatMessageRating({ messageId }: Readonly<{ messageId: string }>
       ? first
       : undefined;
   });
-  /* Re-read on every status change: a run becomes ratable when it ends. */
-  useChatSelector((state) => state.status);
-  const runId = turnId === undefined ? undefined : store.ratableRun(activeChatId, turnId);
-  const [chosen, setChosen] = useState<RunRating['value'] | undefined>(undefined);
+  /* Read inside the chat selector, so the log wakes the control when it says the run ended (D10). */
+  const runId = useChatSelector((state) =>
+    turnId === undefined ? undefined : selectRatableRun(state.projection, turnId),
+  );
+  /* The device's record, by subscription: written ratings show from it, across a reload (D10, D11). */
+  const { ratings } = store;
+  const subscribe = useCallback((listener: () => void) => ratings.subscribe(projectId, listener), [ratings, projectId]);
+  const snapshot = useCallback(() => ratings.snapshot(projectId), [ratings, projectId]);
+  const record = useSyncExternalStore(subscribe, snapshot, snapshot);
+  /* Only the choice being written, or the one that could not be: never a rating the record does not hold. */
+  const [writing, setWriting] = useState<Readonly<{ value: RunRating['value']; failed: boolean }> | undefined>(
+    undefined,
+  );
 
   const allowed = isAllowed('feedback');
   const askable = canDecide && answeredByRating.has(stateOf('feedback').refusal ?? '');
   if (runId === undefined || preferences?.allowsAiTraining !== true || !(allowed || askable)) {
     return undefined;
   }
-  const rating = chosen ?? store.ratingOf(activeChatId, runId);
+  const rating = selectRunRating(record, activeChatId, runId);
+  const isPending = rating === undefined && writing?.failed === false;
+  const isFailed = rating === undefined && writing?.failed === true;
   const rate = async (value: RunRating['value']): Promise<void> => {
     if (!allowed) {
       try {
@@ -63,11 +76,19 @@ export function ChatMessageRating({ messageId }: Readonly<{ messageId: string }>
         return;
       }
     }
-    setChosen(store.rateRun(activeChatId, runId, value));
+    setWriting({ value, failed: false });
+    try {
+      await ratings.rateRun(projectId, { chatId: activeChatId, runId }, value);
+      setWriting(undefined);
+    } catch {
+      setWriting({ value, failed: true });
+    }
   };
 
+  /* The choice being written is shown dimmed, and pressed only once the record holds it. */
+  const pendingValue = isPending ? writing.value : undefined;
   return (
-    <span className='flex flex-row items-center'>
+    <span className='flex flex-row items-center' aria-busy={isPending}>
       {choices.map(({ value, label, Icon }) => (
         <Button
           key={value}
@@ -77,14 +98,18 @@ export function ChatMessageRating({ messageId }: Readonly<{ messageId: string }>
           aria-label={label}
           aria-pressed={rating === value}
           title={`${label} (shared with Tau to improve replies)`}
-          disabled={isDeciding || (rating !== undefined && rating !== value)}
+          disabled={isDeciding || isPending || (rating !== undefined && rating !== value)}
           onClick={async () => {
             await rate(value);
           }}
         >
-          <Icon className={rating === value ? 'fill-current' : undefined} />
+          <Icon className={rating === value ? 'fill-current' : pendingValue === value ? 'opacity-50' : undefined} />
         </Button>
       ))}
+      {/* Always present, so a screen reader announces the message when it appears. */}
+      <span role='status' className={isFailed ? 'ml-1 text-xs text-destructive' : undefined}>
+        {isFailed ? 'Rating not saved. Try again.' : ''}
+      </span>
     </span>
   );
 }

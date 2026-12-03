@@ -203,6 +203,8 @@ const desktopSourceOverrides = new Map([
   ['#workers/measurement-exact.transport.js', '#workers/measurement-exact.transport.desktop.js'],
   ['#components/cookie-preferences.js', '#components/cookie-preferences.desktop.js'],
   ['#hooks/use-privacy-choices.js', '#hooks/use-privacy-choices.desktop.js'],
+  // `app/offline/` is web-only (`check-desktop-payload.mts`), so its desktop stand-in lives in `app/lib/`.
+  ['#offline/code-load-tags.js', '#lib/code-load-tags.desktop.js'],
 ]);
 
 /** The modules of the `cloud-core` chunk: the display-mode owner and its utilities (gate G1). */

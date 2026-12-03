@@ -56,7 +56,7 @@ const chatObservers = vi.hoisted(
     [] as Array<
       Readonly<{
         projectId: string;
-        onRated: ReturnType<typeof vi.fn>;
+        rate: ReturnType<typeof vi.fn>;
         close: ReturnType<typeof vi.fn>;
       }>
     >,
@@ -70,7 +70,7 @@ vi.mock('#services-host-evidence.js', () => ({
       projectId: options.projectId,
       onChatQuiescent: vi.fn(),
       onPresented: vi.fn(),
-      onRated: vi.fn(),
+      rate: vi.fn(async () => 'held'),
       close: vi.fn(),
     };
     chatObservers.push(observer);
@@ -1641,10 +1641,10 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_other', ...rating }));
     host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_rated', ...rating, value: 'great' }));
     host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_rated', ...rating, at: 'now' }));
-    expect(observer!.onRated).not.toHaveBeenCalled();
+    expect(observer!.rate).not.toHaveBeenCalled();
 
     host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_rated', ...rating }));
-    expect(observer!.onRated).toHaveBeenCalledExactlyOnceWith(rating);
+    expect(observer!.rate).toHaveBeenCalledExactlyOnceWith(rating);
   });
 
   it('should release the agent host when main names the project by its physical path', async () => {

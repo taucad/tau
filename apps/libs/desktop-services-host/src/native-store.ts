@@ -10,7 +10,7 @@
  */
 import { mkdir, realpath } from 'node:fs/promises';
 
-import { nativeSandboxRefusal } from '@taucad/native-process-core';
+import { autoInheritWindowsFolder, nativeSandboxRefusal } from '@taucad/native-process-core';
 import { nativeKernelIdsSupportedOn, preparationPluginsOf } from '@taucad/native-process-core/store';
 import { createPreparationHost, detectHostIndicators, readManagedPreparation } from '@taucad/runtime/preparation/node';
 import type {
@@ -98,6 +98,33 @@ export type NativeStoreReport = {
 };
 
 /**
+ * Windows: make the dependency store, and everything already in it, auto-inherited before any preparation writes
+ * there, through the sandbox helper (Win32 `SetNamedSecurityInfoW`, no PowerShell). On an imaged profile whose
+ * folders are not auto-inherited, such as a hosted runner's, the closure a preparation unpacks would start without
+ * `SE_DACL_AUTO_INHERITED`. A shell launch's restore would then give that back, and an object created while the next
+ * launch's propagation walks its folder can come out protected, so the seal's own grant never reaches it and first use
+ * fails with `EXTRACTION_REFUSED` (route qualification run 46861860425; in-app probe runs 46955267421 and 46965277846).
+ * No ACE is added or removed. A failure is logged, and preparation goes on as before.
+ * @param input - The store's real path, the helper and a log.
+ */
+export const autoInheritDesktopStore = async (input: {
+  readonly store: string;
+  readonly helperPath: string;
+  readonly log: (level: 'info' | 'warn' | 'error', event: string, detail: unknown) => void;
+  readonly autoInherit?: typeof autoInheritWindowsFolder;
+}): Promise<void> => {
+  try {
+    const dacl = await (input.autoInherit ?? autoInheritWindowsFolder)(input.helperPath, input.store);
+    input.log('info', 'native.store-auto-inherited', { store: input.store, dacl });
+  } catch (error) {
+    input.log('warn', 'native.store-auto-inherited', {
+      store: input.store,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
+/**
  * Main's startup work on the dependency store: post the native composition to the kernel utilities (always exactly
  * once, with every kernel refused when the store cannot be opened, so no utility waits for ever), then collect the
  * store's garbage (D21). Never rejects.
@@ -124,6 +151,9 @@ export const startNativeStore = async (input: {
     /* The native sandbox grants a closure by its real path, so the store is composed by its real path too. */
     await mkdir(input.store, { recursive: true });
     const store = await realpath(input.store);
+    if (input.windowsSandbox !== undefined) {
+      await autoInheritDesktopStore({ store, helperPath: input.windowsSandbox.helperPath, log: input.log });
+    }
     host = openDesktopPreparationHost({
       store,
       hostPath: input.hostPath,

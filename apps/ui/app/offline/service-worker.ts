@@ -44,6 +44,7 @@ import {
   isCachedOnFirstUse,
   isSafeModeNavigation,
   isShellInBounds,
+  isVersionStateQuery,
   navigationCandidate,
   navigationNetworkTimeout,
   readBuildFloorMessage,
@@ -55,6 +56,7 @@ import {
   readStoredBuildFloor,
   createBuildFloorWriter,
   readStoredUrls,
+  readVersionState,
   subresourceKey,
 } from '#offline/service-worker-store.js';
 import {
@@ -314,6 +316,24 @@ scope.addEventListener('message', (event) => {
         // Answered once no write of this worker can follow, so the page's sweep is the last word (FP5).
         event.ports?.[0]?.postMessage({ type: stopCachingMessageType });
       })(),
+    );
+    return;
+  }
+  if (isVersionStateQuery(event.data)) {
+    // R7: tells the page reporting a failed code load whether this worker's precache list is fully stored, and which
+    // build it is, since the page may be another build's. Read from the precache as it is now, not the index, so it
+    // never waits for an index load (the page's wait for it is short).
+    event.waitUntil(
+      settle(
+        (async () => {
+          const answer = await readVersionState(
+            await openExisting(precacheName),
+            precache.getURLsToCacheKeys().values(),
+            workerBuildId,
+          );
+          event.ports?.[0]?.postMessage(answer);
+        })(),
+      ),
     );
     return;
   }

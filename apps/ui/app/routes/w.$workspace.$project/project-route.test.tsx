@@ -159,8 +159,15 @@ const { retainBrowserAgentHostProject, noteBrowserRunRated } = vi.hoisted(() => 
     browserHostLeaseReleases.push(release);
     return release;
   }),
-  noteBrowserRunRated: vi.fn(async (_rating: unknown) => undefined),
+  noteBrowserRunRated: vi.fn(async (_rating: unknown): Promise<'held' | 'pending'> => 'held'),
 }));
+/* The project's rating delivery, as the connector publishes it to the chat store's ratings (D11). */
+const publishRatingDelivery = vi.fn(
+  (_projectId: string, _deliver: (rating: Readonly<Record<string, unknown>>) => Promise<readonly string[]>) => ({
+    redeliver: async () => undefined,
+    withdraw: () => undefined,
+  }),
+);
 const daemonClientTransports: unknown[] = [];
 const cancelProjectedRun = vi.fn(async (): Promise<'stopped' | 'continuing'> => 'stopped');
 const storedHostSettings = new Map<
@@ -183,6 +190,7 @@ const chatSessionStore = {
   publishProjectHostConnector,
   getChatHostSettings: async (chatId: string) => storedHostSettings.get(chatId),
   cancelProjectedRun,
+  ratings: { publishDelivery: publishRatingDelivery },
 };
 /* A7b: each session publishes its project's host connector from its own `hostConnector` child, over the file manager
  * its `fileManager` child opened. A row that sets `fileManagerReady` opens one with a worker and the bridge the
@@ -730,6 +738,7 @@ beforeEach(() => {
   revisionStatus.mockReset();
   publishProjectHostConnector.mockClear();
   noteBrowserRunRated.mockReset();
+  publishRatingDelivery.mockClear();
   desktopShellBridge = undefined;
   connectorReleases.length = 0;
   browserClientOptions.length = 0;
@@ -895,20 +904,20 @@ describe('project route session identity', () => {
   it('sends a rating to the browser host and the desktop host, and loses neither to the other’s failure', async () => {
     fileManagerReady = true;
     getProjectRouteAccess.mockImplementation(async (id) => ready(id));
-    const desktopRated = vi.fn(async (_rating: unknown) => undefined);
+    const desktopRated = vi.fn(async (_rating: unknown): Promise<'held' | 'pending'> => 'held');
     desktopShellBridge = { agentHost: { rated: desktopRated } };
     renderRouteProvider();
     await screen.findAllByTestId('project-session');
     await waitFor(() => {
-      expect(publishProjectHostConnector).toHaveBeenCalled();
+      expect(publishRatingDelivery).toHaveBeenCalled();
     });
-    const extras = publishProjectHostConnector.mock.calls[0]?.[2] as unknown as {
-      rated: (rating: Readonly<Record<string, unknown>>) => Promise<void>;
-    };
+    const [projectId, deliver] = publishRatingDelivery.mock.calls[0]!;
+    expect(projectId).toBe(projectA);
     const rating = { chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1 } as const;
     noteBrowserRunRated.mockRejectedValueOnce(new Error('no browser host'));
 
-    await extras.rated(rating);
+    /* D11: each host's answer, a failure as `pending`, so the rating is delivered again. */
+    await expect(deliver(rating)).resolves.toEqual(['pending', 'held']);
 
     expect(noteBrowserRunRated).toHaveBeenCalledExactlyOnceWith({ projectId: projectA, ...rating });
     expect(desktopRated).toHaveBeenCalledExactlyOnceWith({ projectId: projectA, ...rating });

@@ -8,6 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, win32 } from 'node:path';
 
@@ -62,8 +63,11 @@ const receiptOf = (files: readonly InstalledFile[]): ClosureReceipt => ({
   tauVersion: '0.0.0',
 });
 
+/* The interpreter where this host's closures carry it: the mapping reads the host's own path. */
+const interpreter = pythonInterpreterPath();
+
 const closureFiles = [
-  row('python/bin/python3', 'a', 0o755),
+  row(interpreter, 'a', 0o755),
   row('tau-worker/example_worker.py', 'b'),
   row('tau-worker/helpers.py', 'c'),
   row('tau-worker/tau_kernel/analyzer.py', 'd'),
@@ -80,16 +84,16 @@ describe('pythonOptionsFromClosure', () => {
 
     expect(pythonKernelOptionsSchema({ supportModules: ['helpers.py'] }).parse({ closure: options })).toEqual({
       closure: {
-        pythonExecutable: `${root}/python/bin/python3`,
+        pythonExecutable: join(root, ...interpreter.split('/')),
         pythonSha256: hex('a'),
-        workerPath: `${root}/tau-worker/example_worker.py`,
+        workerPath: join(root, 'tau-worker', 'example_worker.py'),
         workerSha256: hex('b'),
         supportFiles: [
-          { path: `${root}/tau-worker/helpers.py`, sha256: hex('c') },
-          { path: `${root}/tau-worker/tau_kernel/analyzer.py`, sha256: hex('d') },
-          { path: `${root}/tau-worker/tau_kernel/glb.py`, sha256: hex('e') },
-          { path: `${root}/tau-worker/tau_kernel/model.py`, sha256: hex('f') },
-          { path: `${root}/tau-worker/tau_kernel/protocol.py`, sha256: hex('1') },
+          { path: join(root, 'tau-worker', 'helpers.py'), sha256: hex('c') },
+          { path: join(root, 'tau-worker', 'tau_kernel', 'analyzer.py'), sha256: hex('d') },
+          { path: join(root, 'tau-worker', 'tau_kernel', 'glb.py'), sha256: hex('e') },
+          { path: join(root, 'tau-worker', 'tau_kernel', 'model.py'), sha256: hex('f') },
+          { path: join(root, 'tau-worker', 'tau_kernel', 'protocol.py'), sha256: hex('1') },
         ],
         runtimePath: root,
       },
@@ -126,14 +130,15 @@ describe('createPythonSeal', () => {
   const shippedBytecode = 'python/lib/python3.13/encodings/__pycache__/aliases.cpython-313.pyc';
 
   const closure = (paths: readonly string[]): SealClosureInput => {
-    const directory = realpathSync(mkdtempSync(join(tmpdir(), 'tau-python-seal-test-')));
+    /* The long path, as the seal's own `realpath` reads it (a runner's temporary folder has an 8.3 name). */
+    const directory = realpathSync.native(mkdtempSync(join(tmpdir(), 'tau-python-seal-test-')));
     roots.push(directory);
     for (const path of paths) {
       const file = join(directory, ...path.split('/'));
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, 'x');
     }
-    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'tau-python-seal-scratch-')));
+    const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'tau-python-seal-scratch-')));
     roots.push(scratch);
     return {
       package: '@taucad/example',
@@ -438,12 +443,22 @@ describe('createPythonSeal', () => {
           const present = join(base, 'present.py');
           writeFileSync(present, 'x = 1\n');
 
-          const raw = await describeWindowsPaths([present, join(base, 'missing')]);
+          /* A closure with one folder left protected, as a failed seal on a hosted runner leaves them. */
+          const closureRoot = join(base, 'closure');
+          mkdirSync(join(closureRoot, 'python', 'Lib', 'OCP'), { recursive: true });
+          writeFileSync(join(closureRoot, 'python', 'Lib', 'OCP', '__init__.py'), '');
+          const protect = spawnSync('icacls', [join(closureRoot, 'python', 'Lib', 'OCP'), '/inheritance:d'], {
+            encoding: 'utf8',
+          });
+
+          expect(protect.status).toBe(0);
+          const raw = await describeWindowsPaths([present, join(base, 'missing')], closureRoot);
 
           expect(raw).toMatch(/^\{/u);
           const described = JSON.parse(raw) as {
             paths: Array<Record<string, unknown>>;
             live: Array<Record<string, unknown>>;
+            protected: Record<string, unknown>;
           };
 
           expect(described.paths).toEqual([
@@ -461,6 +476,13 @@ describe('createPythonSeal', () => {
               ],
             },
           ]);
+          expect(described.protected).toEqual({
+            root: closureRoot,
+            scanned: 4,
+            protected: 1,
+            complete: true,
+            first: [join(closureRoot, 'python', 'Lib', 'OCP')],
+          });
         } finally {
           rmSync(base, { recursive: true, force: true });
         }

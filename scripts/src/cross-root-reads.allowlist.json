@@ -70,6 +70,11 @@
     "reason": "reads another app's local .env (names only) for its configuration"
   },
   {
+    "file": "apps/desktop-e2e/scripts/qualification-renderer.mts",
+    "target": "apps/ui/app/components/nav/desktop-update.qualification.js",
+    "reason": "drives the update notice with the steps the UI tests against the shipping notice; the module imports nothing"
+  },
+  {
     "file": "apps/desktop-e2e/scripts/run-completed-artifact.mts",
     "target": "apps/api/dist/**",
     "reason": "reads another project's build output"
@@ -473,6 +478,11 @@
     "file": "apps/ui-e2e/src/service-worker.test.ts",
     "target": "apps/ui/build/**",
     "reason": "reads another project's build output"
+  },
+  {
+    "file": "apps/ui-e2e/src/service-worker.test.ts",
+    "target": "apps/ui/app/lib/offline-copy.ts",
+    "reason": "imports another project's source by relative path instead of its package"
   },
   {
     "file": "apps/ui-e2e/src/stale-deploy-recovery.test.ts",

@@ -22,6 +22,12 @@ type FlyBudget = {
   readonly poolerPoolSize: number;
 };
 
+/**
+ * `fly scale count app=2` in both environments. Staging's `min_machines_running = 0` lets the proxy stop
+ * both when idle, but a burst still starts both, so the budget counts them.
+ */
+const appMachineCount = 2;
+
 /** The `[env]` table of a Fly config, as strings. */
 const flyEnvironment = (text: string): Record<string, string> => {
   const table = /^\[env\]\n([\s\S]*?)(?=^\[)/mu.exec(text)?.[1] ?? '';
@@ -38,12 +44,13 @@ const flyEnvironment = (text: string): Record<string, string> => {
  * @returns Its budget terms.
  */
 const budgetOf = (text: string): FlyBudget => {
-  const machines = Number(/^min_machines_running = (\d+)$/mu.exec(text)?.[1]);
+  /* The floor counts, and so does the two-Machine count a floor of 0 still scales to (staging). */
+  const machines = Math.max(Number(/^min_machines_running = (\d+)$/mu.exec(text)?.[1]), appMachineCount);
   const environment = environmentSchemaBase
     /* eslint-disable-next-line @typescript-eslint/naming-convention -- environment variables are UPPER_CASED */
     .pick({ DATABASE_POOL_MAX: true, DATABASE_BACKGROUND_POOL_MAX: true, DATABASE_POOLER_POOL_SIZE: true })
     .parse(flyEnvironment(text));
-  const runsMaintenance = /^revisions-maintenance = /mu.test(text);
+  const runsMaintenance = /^(?:revisions-maintenance = |workers = .*\brevisions-maintenance\b)/mu.test(text);
   return {
     machines,
     requestMax: environment.DATABASE_POOL_MAX,

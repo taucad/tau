@@ -15,6 +15,7 @@ export {
 } from '#native-sandbox.js';
 export type { NativeSandboxLaunch, NativeSandboxProfile } from '#native-sandbox.js';
 export {
+  autoInheritWindowsFolder,
   configureWindowsNativeSandbox,
   isWindowsSandboxedChild,
   nativeSandboxRefusal,

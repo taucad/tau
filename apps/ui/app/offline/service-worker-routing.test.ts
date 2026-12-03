@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   activatesWorker,
   answerNavigation,
+  answerVersionState,
   installMessage,
   isCachedOnFirstUse,
   isSafeModeNavigation,
   isShellInBounds,
+  isVersionStateQuery,
+  isVersionWhole,
   navigationCandidate,
   readBuildFloorMessage,
   workerClasses,
@@ -15,6 +18,7 @@ import {
   buildFloorMessageType,
   serviceWorkerMessageType,
   skipWaitingMessageType,
+  versionStateMessageType,
 } from '#offline/pwa-messages.js';
 import type { NavigationCandidate, RequestFacts } from '#offline/service-worker-routing.js';
 import { safeModeHref } from '#lib/boot-signals.js';
@@ -273,5 +277,37 @@ describe('readBuildFloorMessage (FP2)', () => {
     ['a floor as text', { type: buildFloorMessageType, minBuildId: '1795000000000' }],
   ])('should ignore %s', (_label, data) => {
     expect(readBuildFloorMessage(data)).toBeUndefined();
+  });
+});
+
+describe('the version-state question (R7)', () => {
+  it('should know the question and nothing else', () => {
+    expect(isVersionStateQuery({ type: versionStateMessageType })).toBe(true);
+    expect(isVersionStateQuery({ type: buildFloorMessageType })).toBe(false);
+    expect(isVersionStateQuery(versionStateMessageType)).toBe(false);
+    expect(isVersionStateQuery(undefined)).toBe(false);
+  });
+
+  it('should read a version whole only when every entry of its list is stored', () => {
+    const keys = ['https://tau.new/?__WB_REVISION__=a', 'https://tau.new/assets/entry-1.js'];
+
+    expect(isVersionWhole(keys, new Set([...keys, 'https://tau.new/assets/older-0.js']))).toBe(true);
+    expect(isVersionWhole(keys, new Set([keys[0]!]))).toBe(false);
+    expect(isVersionWhole([], new Set())).toBe(true);
+  });
+
+  it('should answer the question with whether its list is stored and the build it belongs to', () => {
+    const keys = ['https://tau.new/?__WB_REVISION__=a', 'https://tau.new/assets/entry-1.js'];
+
+    expect(answerVersionState(keys, new Set(keys), 1_792_730_113_029)).toStrictEqual({
+      type: versionStateMessageType,
+      whole: true,
+      buildId: 1_792_730_113_029,
+    });
+    expect(answerVersionState(keys, new Set([keys[0]!]), 1_792_730_113_029)).toStrictEqual({
+      type: versionStateMessageType,
+      whole: false,
+      buildId: 1_792_730_113_029,
+    });
   });
 });

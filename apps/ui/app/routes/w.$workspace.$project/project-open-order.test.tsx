@@ -320,7 +320,7 @@ const chatSessionStore = {
 
 vi.mock('#services/agent-host-client.js', async (importOriginal) => ({
   ...(await importOriginal<typeof AgentHostClientModule>()),
-  noteBrowserRunRated: async () => undefined,
+  noteBrowserRunRated: async (): Promise<'held'> => 'held',
   createBrowserAgentHostClient: () => ({ close: async () => undefined }),
   retainBrowserAgentHostProject: () => () => undefined,
   createAgentHostClient: () => ({ close: async () => undefined }),

@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  autoInheritWindowsFolder,
   configureWindowsNativeSandbox,
   ensureWindowsNativeSandbox,
   isWindowsSandboxedChild,
@@ -332,5 +333,40 @@ describe('recoverWindowsNativeJournals', () => {
     expect(events()).toEqual([
       { event: 'restore', flag: '--journal', journal: expect.stringContaining(`${dead}.acl.json`) as unknown },
     ]);
+  });
+});
+
+describe('autoInheritWindowsFolder', () => {
+  /* A stand-in helper: Node printing what `auto-inherit` would, or failing as it would. */
+  const answering =
+    (script: string) =>
+    (arguments_: readonly string[]): ChildProcessWithoutNullStreams =>
+      spawn(process.execPath, ['-e', script, '--', ...arguments_], {
+        env: { ...process.env, FOLDER: String.raw`C:\store` },
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+
+  it('should run auto-inherit on the folder and answer the DACL it reads back', async () => {
+    const script =
+      'const a = process.argv.slice(1); if (JSON.stringify(a) !== JSON.stringify(["auto-inherit", "--path", process.env.FOLDER])) process.exit(3); console.log(JSON.stringify({ autoInherited: true, dacl: "D:AI(A;OICIID;FA;;;SY)" }));';
+
+    await expect(autoInheritWindowsFolder('helper.exe', String.raw`C:\store`, answering(script))).resolves.toBe(
+      'D:AI(A;OICIID;FA;;;SY)',
+    );
+  });
+
+  it("should reject with the helper's own reason when it refuses", async () => {
+    const script =
+      'console.error("tau-windows-sandbox auto-inherit: the folder is a link or junction"); process.exit(1);';
+
+    await expect(autoInheritWindowsFolder('helper.exe', String.raw`C:\store`, answering(script))).rejects.toThrow(
+      /could not make C:\\store auto-inherited: .*is a link or junction/u,
+    );
+  });
+
+  it("should reject an answer that is not the helper's", async () => {
+    await expect(
+      autoInheritWindowsFolder('helper.exe', String.raw`C:\store`, answering('console.log("not json")')),
+    ).rejects.toThrow(/could not make/u);
   });
 });

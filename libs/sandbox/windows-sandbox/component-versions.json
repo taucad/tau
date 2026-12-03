@@ -1,0 +1,4 @@
+{
+  "$comment": "Append-only: each Windows sandbox component version and the digest of the source it was built from (charter C02). A component source change needs a new entry and a COMPONENT_VERSION bump in src/component/version.rs.",
+  "versions": [{ "componentVersion": 1, "sourceDigest": "sha256:19e55a951be27a43fd41de63e2bd7b8d376fc36c92592bd5f7a565ab9ad2c605" }]
+}

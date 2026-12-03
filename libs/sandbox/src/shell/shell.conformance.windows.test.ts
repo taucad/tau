@@ -56,6 +56,7 @@ import {
   statusWithoutSystemEnvironment,
 } from '#shell/windows-native-worker.fixture.js';
 import type { NativeWorkerContext, PersonSession } from '#shell/windows-native-worker.fixture.js';
+import { launcherProtocolRows } from '#shell/windows-launcher-protocol.conformance.fixture.js';
 import { atomicWrite, pipeObserverScript } from '#shell/windows-conformance-scripts.fixture.js';
 import { tcpCanary, tcpControl, udpCanary, udpControl } from '#shell/windows-conformance-network.fixture.js';
 import { createWindowsShellProvider } from '#shell/windows-shell-provider.js';
@@ -1614,6 +1615,7 @@ describe.runIf(enabled)('Windows shell conformance', () => {
   for (const [id, title, body] of nativeWorkerRows(nativeWorkerContext)) {
     conformanceWithin(180_000)(id, title, body);
   }
+  for (const [id, title, body] of launcherProtocolRows(nativeWorkerContext)) conformanceWithin(180_000)(id, title, body);
 
   conformance('W07', 'after every launch, each path the suite touched has exactly its original ACL', async () => {
     expect(sddlOf(aclPaths)).toStrictEqual(aclBaseline);

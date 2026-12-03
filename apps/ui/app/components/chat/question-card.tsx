@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Check, ChevronLeft, ChevronRight, Clock, Command, CornerDownLeft, Undo2 } from 'lucide-react';
-import { askStatus, resolveAnswers, questionValueText, isQuestionAnswerValid } from '@taucad/chat';
+import {
+  askStatus,
+  assumedAnswer,
+  isAnsweredLate,
+  lateAnswers,
+  resolveAnswers,
+  questionValueText,
+  isQuestionAnswerValid,
+} from '@taucad/chat';
 import type { Ask, AskAnswers, AskedQuestion, AskStatus, QuestionReply } from '@taucad/chat';
 import { Loader } from '@taucad/ui/components/loader';
 import { Button } from '@taucad/ui/components/button';
@@ -195,8 +203,30 @@ function LetterBadge({ index }: { readonly index: number }): React.JSX.Element {
   );
 }
 
-/** The quiet tick that closes a chosen row. */
-function RowCheck({ isShown }: { readonly isShown: boolean }): React.JSX.Element {
+/**
+ * What closes a row: a quiet tick once chosen when only one answer counts, or a checkbox that starts as an empty
+ * outline and fills when ticked when several can be chosen, so a list reads as one before anything is picked.
+ */
+function RowCheck({
+  isShown,
+  isMultiple = false,
+}: {
+  readonly isShown: boolean;
+  readonly isMultiple?: boolean;
+}): React.JSX.Element {
+  if (isMultiple) {
+    return (
+      <span
+        aria-hidden='true'
+        className={cn(
+          'grid size-4 shrink-0 place-items-center rounded-[4px] border transition-colors',
+          isShown ? 'border-foreground bg-foreground text-background' : 'border-muted-foreground/60',
+        )}
+      >
+        {isShown ? <Check className='size-3' strokeWidth={2.5} /> : null}
+      </span>
+    );
+  }
   return (
     <Check
       aria-hidden='true'
@@ -210,17 +240,18 @@ function RowCheck({ isShown }: { readonly isShown: boolean }): React.JSX.Element
 function RowText({
   label,
   description,
-  isRecommended = false,
+  tag,
 }: {
   readonly label: string;
   readonly description: string | undefined;
-  readonly isRecommended?: boolean;
+  /** A quiet word beside the label: Recommended, or Used once the agent went ahead with it. */
+  readonly tag?: string | undefined;
 }): React.JSX.Element {
   return (
     <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
       <span className='flex flex-wrap items-baseline gap-x-2'>
         <span className='text-sm/5 wrap-break-word text-foreground'>{label}</span>
-        {isRecommended ? <span className='text-xs/5 text-muted-foreground'>Recommended</span> : null}
+        {tag === undefined ? null : <span className='text-xs/5 text-muted-foreground'>{tag}</span>}
       </span>
       {description === undefined ? null : (
         <span className='text-sm/5 wrap-break-word text-muted-foreground'>{description}</span>
@@ -291,6 +322,10 @@ type ChoiceBodyProperties = {
   readonly isOpen: boolean;
   readonly isPending: boolean;
   readonly isLast: boolean;
+  /** The agent already moved on: the last question sends its answers as a message. */
+  readonly isLate: boolean;
+  /** The option the agent went ahead with when it stopped waiting, marked Used. */
+  readonly usedIndex: number | undefined;
   readonly timer: string | undefined;
   readonly secondary: ReactNode;
   readonly onAnswer: (reply: QuestionReply) => void;
@@ -311,6 +346,8 @@ function ChoiceBody({
   isOpen,
   isPending,
   isLast,
+  isLate,
+  usedIndex,
   timer,
   secondary,
   onAnswer,
@@ -392,8 +429,12 @@ function ChoiceBody({
               }}
             />
             <LetterBadge index={index} />
-            <RowText label={option.label} description={option.description} isRecommended={isRecommended} />
-            <RowCheck isShown={isChecked} />
+            <RowText
+              label={option.label}
+              description={option.description}
+              tag={usedIndex === index ? 'Used' : isRecommended ? 'Recommended' : undefined}
+            />
+            <RowCheck isShown={isChecked} isMultiple={multiple} />
           </Label>
         );
       })}
@@ -411,7 +452,7 @@ function ChoiceBody({
               />
               <LetterBadge index={question.options.length} />
               <RowText label='Other' description={undefined} />
-              <RowCheck isShown={isOther} />
+              <RowCheck isShown={isOther} isMultiple={multiple} />
             </Label>
           ) : null}
           {isOther ? (
@@ -490,7 +531,7 @@ function ChoiceBody({
             onClick={send}
           >
             {isPending && isSending ? <Loader className='motion-reduce:animate-none' /> : null}
-            {isLast ? 'Submit' : 'Next'}
+            {isLast ? (isLate ? 'Send' : 'Submit') : 'Next'}
             <SendKeys />
           </Button>
         }
@@ -623,6 +664,13 @@ function SettledCard({
   }, [shouldTakeFocus, onFocusTaken]);
   const canReopen = kind === 'defaulted' || kind === 'cancelled';
   const resolved = resolveAnswers(ask, answers);
+  // An answer given after the agent moved on says where it went: a message, or nowhere when it matched.
+  const lateLine =
+    kind === 'answered' && isAnsweredLate(ask, answers)
+      ? lateAnswers(ask, answers).length > 0
+        ? 'Sent as a message after the work went ahead'
+        : 'Matches what the work went ahead with'
+      : undefined;
   return (
     <div
       ref={cardRef}
@@ -657,7 +705,7 @@ function SettledCard({
                       {row.index === undefined ? null : <LetterBadge index={row.index} />}
                       <RowText label={row.label} description={row.description} />
                       {row.mark === 'check' ? (
-                        <RowCheck isShown />
+                        <RowCheck isShown isMultiple={isMultiple(question)} />
                       ) : (
                         <>
                           <span className='sr-only'>, recommended, no reply in time</span>
@@ -680,12 +728,17 @@ function SettledCard({
         className={cn(
           'flex min-w-0 items-center gap-2 px-3 pt-2 pb-1 text-xs text-muted-foreground',
           // An answer or a decline already shows on the rows; the line stays as the card's name.
-          (kind === 'answered' || kind === 'declined') && 'sr-only',
+          ((kind === 'answered' && lateLine === undefined) || kind === 'declined') && 'sr-only',
         )}
       >
-        <span id={titleId} className='min-w-0 flex-1 wrap-break-word'>
+        <span id={titleId} className={cn('min-w-0 flex-1 wrap-break-word', lateLine !== undefined && 'sr-only')}>
           {settledTitle(kind, agentName)}
         </span>
+        {lateLine === undefined ? null : (
+          <span aria-hidden='true' className='min-w-0 flex-1 wrap-break-word'>
+            {lateLine}
+          </span>
+        )}
         {canReopen ? (
           <Button
             type='button'
@@ -802,6 +855,12 @@ function QuestionHeader({
   );
 }
 
+/** The line above a late card's rows: what the agent did instead, and where the answer goes. */
+const lateNote = (kind: AskStatus['kind'], usedIndex: number | undefined): string =>
+  kind === 'defaulted' && usedIndex !== undefined && usedIndex !== -1
+    ? `Went ahead with ${optionLetter(usedIndex)}. Your answer goes as a message.`
+    : 'Stopped before an answer. Your answer goes as a message.';
+
 /**
  * One agent question at a time on a muted panel, drawn like Claude's decision card: the question in quiet
  * type with a pager, then a row per option with a letter badge, its label and description, and a tick
@@ -881,6 +940,11 @@ export function QuestionCard({
   }
 
   const remaining = status.kind === 'open' ? status.remaining : undefined;
+  const used = isLate && current !== undefined ? assumedAnswer(ask, current) : undefined;
+  const usedIndex =
+    used === undefined || current === undefined
+      ? undefined
+      : current.options.findIndex((option) => option.label === used);
   const hasDefault = ask.questions.some((question) => question.recommended !== undefined);
   const timer = timerLabel(status);
   const answerCurrent = (reply: QuestionReply): void => {
@@ -952,7 +1016,7 @@ export function QuestionCard({
           />
           {isLate ? (
             <div className='flex items-center gap-2 px-3 pb-2 text-xs text-muted-foreground'>
-              <span className='min-w-0 flex-1'>The work already went ahead; your answer arrives as a message.</span>
+              <span className='min-w-0 flex-1'>{lateNote(status.kind, usedIndex)}</span>
               <Button
                 type='button'
                 variant='ghost'
@@ -974,6 +1038,8 @@ export function QuestionCard({
               isOpen={!isPending}
               isPending={isPending && !isDeclining && !isSkipping}
               isLast={isLast}
+              isLate={isLate}
+              usedIndex={usedIndex}
               timer={timer}
               secondary={secondary}
               shouldTakeFocus={shouldTakeFocus}

@@ -467,14 +467,7 @@ const operationWords: Record<NonNullable<RevisionStatusProjection['branchVerb'][
 };
 
 /** Backup refusals only the pane can repair, or nobody can; the rest ask the person for something. */
-const failedBackupReasons: ReadonlySet<string> = new Set([
-  'rejected',
-  'forbidden',
-  'notFound',
-  'damaged',
-  'engineWaiting',
-  'unknown',
-]);
+const failedBackupReasons: ReadonlySet<string> = new Set(['rejected', 'forbidden', 'notFound', 'damaged', 'unknown']);
 
 /**
  * What a failed backup asks the person for (R-U4). Only Tau Cloud is reached
@@ -612,12 +605,7 @@ const interruptingFacts = (status: RevisionStatusProjection, where: RevisionWher
     return { icon: CircleAlert, tone: 'text-feature', mark: 'failed', sentence: 'Couldn’t confirm the save' };
   }
   /* HQ3: an owner's revoke is the calm resting state below, never a red failure. */
-  if (
-    where.role !== 'revoked' &&
-    sync.state === 'failed' &&
-    failedBackupReasons.has(sync.reason ?? 'unknown') &&
-    (sync.reason !== 'engineWaiting' || sync.online)
-  ) {
+  if (where.role !== 'revoked' && sync.state === 'failed' && failedBackupReasons.has(sync.reason ?? 'unknown')) {
     return { icon: CircleAlert, tone: 'text-feature', mark: 'failed', sentence: 'Couldn’t back up' };
   }
   if (status.waiting !== undefined) {

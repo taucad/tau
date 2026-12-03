@@ -250,12 +250,6 @@ describe('the copy table', () => {
         'Couldn’t confirm the save',
       ],
       [
-        'One backup that found git not starting (M4 review M2 (a))',
-        { ...base, sync: sync({ state: 'failed', reason: 'engineWaiting' }) },
-        onMain,
-        'Couldn’t back up',
-      ],
-      [
         'Tau Cloud off in safe mode (W9 R5)',
         { ...base, remote: tau, sync: sync({ state: 'failed', reason: 'safeMode', pendingCount: 1 }) },
         onMain,

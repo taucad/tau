@@ -94,6 +94,16 @@ jobs:
               if (Test-Path -LiteralPath $f) {
                 $sig = Get-AuthenticodeSignature -LiteralPath $f
                 $item = Get-Item -LiteralPath $f
+                $b = [System.IO.File]::ReadAllBytes($f)
+                $pe = [BitConverter]::ToInt32($b, 0x3C); $opt = $pe + 24
+                $stamp = [BitConverter]::ToUInt32($b, $pe + 8)
+                $sec = $opt + 112 + 4 * 8
+                $certAt = [BitConverter]::ToInt32($b, $sec); $certSize = [BitConverter]::ToInt32($b, $sec + 4)
+                $end = if ($certAt -gt 0) { $certAt } else { $b.Length }
+                $ms = [System.IO.MemoryStream]::new()
+                $ms.Write($b, 0, $opt + 64); $ms.Write($b, $opt + 68, $sec - ($opt + 68)); $ms.Write($b, $sec + 8, $end - ($sec + 8))
+                $image = [System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash($ms.ToArray())).Replace('-', '')
+                "IMAGE $f linkTimestamp=$stamp imageSha256(without signature and checksum)=$image certificateTable=$certAt+$certSize"
                 "IDENTITY $f sha256=$((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash) bytes=$($item.Length) version=$($item.VersionInfo.FileVersion) signer=$($sig.SignerCertificate.Subject) timestamp=$($sig.TimeStamperCertificate.NotBefore) status=$($sig.Status)"
               } else { "IDENTITY $f missing" }
             }

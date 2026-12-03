@@ -493,7 +493,7 @@ scope.addEventListener('message', (event) => {
               failed: report.failed.length,
               firstFailure: report.failed[0],
               ms: Date.now() - progress.startedAt,
-              ...(await spikeStatus()),
+              after: await spikeStatus(),
             });
           } finally {
             spikeFilling = false;

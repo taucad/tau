@@ -264,6 +264,7 @@ const runWithDevtools = async (spec: RunSpec): Promise<Record<string, unknown>> 
     result['outcome'] = outcome ?? 'cap';
     if (outcome === 'activated') {
       await new Promise((resolveWait) => setTimeout(resolveWait, 1000));
+      stage(`${spec.id}: activated; status`);
       result['status'] = await workerMessage(page, { type: 'tau-spike-status' }, 30_000);
       if (spec.variant.startsWith('fallback')) {
         const fills: Record<string, unknown>[] = [];
@@ -287,10 +288,12 @@ const runWithDevtools = async (spec: RunSpec): Promise<Record<string, unknown>> 
             stored: answer['stored'],
             failed: answer['failed'],
             ms: answer['ms'],
-            storedTotal: answer['stored'] === undefined ? undefined : (answer as { stored: number })['stored'],
-            wholeStored: (answer as { total?: number })['total'] === undefined ? undefined : answer,
+            stopped: answer['stopped'],
+            timedOut: answer['timedOut'],
+            firstFailure: answer['firstFailure'],
           });
-          const status = await workerMessage(page, { type: 'tau-spike-status' }, 30_000);
+          const status = (answer['after'] as Record<string, unknown> | undefined) ??
+            (await workerMessage(page, { type: 'tau-spike-status' }, 30_000));
           (fills.at(-1) as Record<string, unknown>)['after'] = { stored: status['stored'], total: status['total'] };
           console.log(spec.id, 'fill', JSON.stringify(fills.at(-1)).slice(0, 300));
           if (status['stored'] === status['total'] || answer['timedOut'] === true || (answer['asked'] === 0 && !cut)) {
@@ -298,9 +301,10 @@ const runWithDevtools = async (spec: RunSpec): Promise<Record<string, unknown>> 
           }
         }
         result['fillMs'] = Date.now() - fillStart;
-        result['fills'] = fills.map(({ wholeStored: _, ...rest }) => rest);
+        result['fills'] = fills;
         result['statusAfterFill'] = await workerMessage(page, { type: 'tau-spike-status' }, 30_000);
       }
+      stage(`${spec.id}: storage`);
       result['storage'] = await storage(page);
       result['wire'] = link.counters();
       if (spec.offlineChecks === true) {
@@ -321,6 +325,7 @@ const runWithDevtools = async (spec: RunSpec): Promise<Record<string, unknown>> 
 const offlineChecks = async (context: BrowserContext, page: Page): Promise<Record<string, unknown>> => {
   const requested = new Set<string>();
   page.on('request', (request) => requested.add(new URL(request.url()).pathname));
+  stage('offline checks: making a project online');
   await page.goto(`${origin}/projects/new`, { waitUntil: 'load', timeout: 120_000 });
   await page.locator('input#project-name').fill('Offline spike');
   await page.getByRole('button', { name: /Create Project/u }).click();
@@ -361,6 +366,7 @@ const offlineChecks = async (context: BrowserContext, page: Page): Promise<Recor
     offlinePage.on('requestfailed', (request) => {
       served.failed.push(new URL(request.url()).pathname);
     });
+    stage(`offline check: ${name}`);
     let detail = 'opened';
     let ok = false;
     try {
@@ -401,8 +407,15 @@ const offlineChecks = async (context: BrowserContext, page: Page): Promise<Recor
     await check('Home', async (p) => p.goto(`${origin}/`), 'main');
     await check('Local project with the editor', async (p) => p.goto(projectUrl), '[data-project-workspace]', async (p) => {
       // A new project opens no file: open its entry from Files, as the e2e rows do, then type into it.
-      const entry = p.locator('[data-testid="file-tree-item"][data-file-tree-path="main.ts"]').first();
+      const pane = p.getByRole('region', { name: /^Files for /u }).first();
+      if (!(await pane.isVisible())) {
+        await p.getByRole('button', { name: /Search/u }).first().click();
+        await p.getByPlaceholder('Search projects, chats, and actions…').fill('Open files');
+        await p.getByText('Open files', { exact: true }).first().click();
+      }
+      const entry = pane.locator('[data-testid="file-tree-item"][data-file-tree-path="main.ts"]').first();
       const opened = await entry.click({ timeout: 30_000 }).then(() => true, () => false);
+      await p.getByRole('tab', { name: 'main.ts', exact: true }).last().click({ timeout: 30_000 }).catch(() => undefined);
       const content = p.locator('.cm-editor .cm-content[contenteditable="true"]').first();
       const editor = await content.waitFor({ timeout: 30_000 }).then(() => true, () => false);
       let typed = false;
@@ -417,7 +430,7 @@ const offlineChecks = async (context: BrowserContext, page: Page): Promise<Recor
     await check('Settings, document open (/settings)', async (p) => p.goto(`${origin}/settings`), 'main');
     await check('Never-visited route, in-app from Home (/projects)', navigateInApp('/projects'), 'main');
     await check('Settings, in-app from Home (/settings)', navigateInApp('/settings'), 'main', async (p) => ({
-      settingsText: (await p.locator('main').first().innerText()).slice(0, 200),
+      settingsText: (await p.locator('body').innerText()).slice(0, 300),
     }));
   } finally {
     link.setDown(false);
@@ -471,12 +484,23 @@ const runWithoutDevtools = async (spec: RunSpec): Promise<Record<string, unknown
   return { ...spec, devtoolsAttached: false, executable, totalMs: Date.now() - startedAt, wire, report: body };
 };
 
+const stage = (text: string): void => {
+  console.log(`${new Date().toISOString()} ${text}`);
+};
 const results: Record<string, unknown>[] = [];
 for (const spec of runs) {
   console.log(`== ${spec.id} (${new Date().toISOString()})`);
   const startedAt = new Date().toISOString();
   // oxlint-disable-next-line no-await-in-loop -- One run at a time: they share the link.
-  const result = await (spec.noDevtools === true ? runWithoutDevtools(spec) : runWithDevtools(spec)).catch((error: unknown) => ({
+  const watchdogMs = (spec.capMs ?? 25 * 60_000) + 15 * 60_000;
+  const result = await Promise.race([
+    spec.noDevtools === true ? runWithoutDevtools(spec) : runWithDevtools(spec),
+    new Promise<never>((_, reject) => {
+      setTimeout(() => {
+        reject(new Error(`watchdog: run exceeded ${String(watchdogMs / 60_000)} min`));
+      }, watchdogMs).unref();
+    }),
+  ]).catch((error: unknown) => ({
     ...spec,
     outcome: 'harness error',
     error: String(error).slice(0, 2000),

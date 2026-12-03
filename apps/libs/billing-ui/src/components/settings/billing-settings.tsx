@@ -28,6 +28,7 @@ import {
   BillingNotice,
   BillingStatusBadge,
   formatBillingDate,
+  OfflineStatusLine,
 } from '#components/billing/billing-primitives.js';
 import { MonthlyCreditsMeter } from '#components/billing/monthly-credits-meter.js';
 import { TopupModal } from '#components/billing/topup-modal.js';
@@ -63,6 +64,7 @@ export function BillingSettings({
   accountNotice,
   webBillingUrl,
   offlineCopy,
+  purchaseOfflineCopy,
 }: {
   readonly accountNotice?: React.ReactNode;
   /**
@@ -77,6 +79,8 @@ export function BillingSettings({
    * following keeps its result.
    */
   readonly offlineCopy?: string;
+  /** Set with `offlineCopy`: the Add credits dialog's own line while offline, which names what it cannot do. */
+  readonly purchaseOfflineCopy?: string;
 }): React.JSX.Element {
   const offlineLineId = useId();
   const offlineDescription = offlineCopy === undefined ? undefined : offlineLineId;
@@ -184,11 +188,7 @@ export function BillingSettings({
 
   return (
     <div className='flex flex-col gap-8 pb-4'>
-      {offlineCopy === undefined ? undefined : (
-        <p id={offlineLineId} className='text-sm text-muted-foreground'>
-          {offlineCopy}
-        </p>
-      )}
+      <OfflineStatusLine describedBy={offlineLineId} copy={offlineCopy} className='text-sm' />
       {accountNotice}
       {isPastDue ? (
         <BillingNotice tone='warning' role='alert' action={portalButton('Update payment method')}>
@@ -411,7 +411,11 @@ export function BillingSettings({
         )
       ) : undefined}
 
-      <TopupModal isOpen={isTopupOpen} onOpenChange={setIsTopupOpen} offlineCopy={offlineCopy} />
+      <TopupModal
+        isOpen={isTopupOpen}
+        onOpenChange={setIsTopupOpen}
+        offlineCopy={offlineCopy === undefined ? undefined : (purchaseOfflineCopy ?? offlineCopy)}
+      />
     </div>
   );
 }

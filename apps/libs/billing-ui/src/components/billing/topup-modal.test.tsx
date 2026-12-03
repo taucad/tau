@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -408,7 +408,7 @@ describe('TopupModal', () => {
     });
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(await screen.findByRole('heading', { name: 'Auto-reload in progress' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
       'Auto-reload is buying these credits now. You don’t need to do anything.',
     );
     expect(screen.queryByRole('button', { name: 'Pay $27.50' })).not.toBeInTheDocument();
@@ -806,5 +806,103 @@ describe('TopupModal offline', () => {
     view.rerender(renderWith(undefined));
     expect(screen.getByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
     expect(client.getUnresolvedPaymentActions).toHaveBeenCalledOnce();
+  });
+
+  it('says why it is offline in a status region that is there before going offline, so it is announced', async () => {
+    const view = render(renderWith(undefined));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    const region = screen.getByRole('status', { name: '' });
+    expect(region).toBeEmptyDOMElement();
+
+    view.rerender(renderWith(offlineCopy));
+    expect(screen.getByRole('status', { name: '' })).toBe(region);
+    expect(region).toHaveTextContent(offlineCopy);
+  });
+
+  it('releases the dialog and drops the answer when it goes offline while the open read is pending, then reads once', async () => {
+    let answer: (items: unknown[]) => void = () => undefined;
+    client.getUnresolvedPaymentActions.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const view = render(renderWith(undefined));
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledOnce();
+
+    view.rerender(renderWith(offlineCopy));
+    // Busy is released: the amounts are usable again, and paying waits for the network.
+    expect(screen.getByRole('button', { name: '$50' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Continue' })).not.toHaveAttribute('aria-busy', 'true');
+    await act(async () => {
+      answer([wireAction('prepared')]);
+    });
+    expect(screen.queryByRole('button', { name: 'Pay $27.50' })).toBeNull();
+
+    view.rerender(renderWith(undefined));
+    await waitFor(() => {
+      expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads again on reconnect when the open read failed because the page went offline before the event', async () => {
+    const { toast } = await import('@taucad/ui/components/sonner');
+    let fail: (error: Error) => void = () => undefined;
+    client.getUnresolvedPaymentActions.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    const view = render(renderWith(undefined));
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    try {
+      await act(async () => {
+        fail(new TypeError('Failed to fetch'));
+      });
+      // Offline the read failed for the network: no "try again" toast, and the reconnect read retries.
+      expect(toast.warning).not.toHaveBeenCalled();
+      view.rerender(renderWith(offlineCopy));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    view.rerender(renderWith(undefined));
+    await waitFor(() => {
+      expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('does not follow a payment page that answers after the page went offline, and keeps it on screen', async () => {
+    entitlements.current = { isResolved: true, paymentCollectionAvailable: true };
+    let answer: (action: unknown) => void = () => undefined;
+    client.prepareTopup.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const view = render(renderWith(undefined));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Continue to payment/u })).toBeEnabled();
+    });
+    await userEvent.click(screen.getByRole('button', { name: /Continue to payment/u }));
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    try {
+      view.rerender(renderWith(offlineCopy));
+      await act(async () => {
+        answer({ ...wireAction('redirect_required'), redirectUrl: 'https://checkout.example/pay' });
+      });
+      // Offline the payment page could not load: the redirect waits, and the state stays visible with the reason.
+      expect(client.followPaymentRedirect).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog', { name: 'Finish your payment' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Continue to payment/u })).toBeDisabled();
+      // The reason sits in the dialog's persistent status region.
+      expect(screen.getByText(offlineCopy).parentElement).toHaveAttribute('role', 'status');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

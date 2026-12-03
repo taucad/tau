@@ -23,6 +23,7 @@ import {
   prepareAccountClosure,
 } from '#lib/billing-lifecycle-client.js';
 import { useFinancialSession } from '#providers/financial-session-provider.js';
+import { pageReadsOffline } from '@taucad/ui-core/lib/page-offline';
 import { IconLine, supportEmail } from '#components/billing/billing-primitives.js';
 
 /* oxlint-disable no-void, unicorn/no-negated-condition -- event handlers deliberately fire tracked UI operations */
@@ -184,9 +185,11 @@ export function AccountClosureSettings({
   const { row: rowOfflineDescription, confirm: confirmOfflineDescription } = isOffline
     ? { row: offlineLineId, confirm: confirmOfflineLineId }
     : { row: undefined, confirm: undefined };
-  /* Counts the closure answers a step applied. A status read applies its answer only if no step answered after the
-   * read was asked, so a reconnect read cannot replace a newer result with an older view (stale answer, MC-R18). */
+  /* Counts the closure answers a step applied, and numbers the status reads. A status read applies its answer only if
+   * it is the newest read asked and no step answered after it was asked, so neither a reconnect read nor an earlier
+   * read that answers late can replace a newer result with an older view (stale answer, MC-R18). */
   const closureAnswerRef = useRef(0);
+  const readSeqRef = useRef(0);
   const applyClosure = (next: WireAccountClosure): void => {
     closureAnswerRef.current += 1;
     setClosure(next);
@@ -205,20 +208,26 @@ export function AccountClosureSettings({
     };
     const token = financial.capture();
     const askedAfter = closureAnswerRef.current;
+    readSeqRef.current += 1;
+    const readSeq = readSeqRef.current;
     /** The read's answer still describes the newest closure this row knows. */
-    const isFresh = (): boolean => token.isCurrent() && closureAnswerRef.current === askedAfter;
+    const isFresh = (): boolean =>
+      token.isCurrent() && readSeqRef.current === readSeq && closureAnswerRef.current === askedAfter;
     // async-iife: bootstrap
     void (async () => {
       try {
         const value = await getCurrentAccountClosure({ ...currentBinding, financialSession: token });
         if (isFresh()) {
           setClosure(value);
+          // A read that answered replaces an earlier read's failure, never a step's notice.
+          setNotice((previous) => (previous === statusFailed ? undefined : previous));
           if (value) {
             financial.purge('closure');
           }
         }
       } catch {
-        if (isFresh()) {
+        // Offline the read failed for the network: the reconnect read retries, and "Reload" would load nothing new.
+        if (isFresh() && !pageReadsOffline()) {
           setNotice(statusFailed);
         }
       }

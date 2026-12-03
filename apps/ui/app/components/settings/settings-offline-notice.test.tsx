@@ -6,7 +6,7 @@ import { act, render, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SettingsAuthGate } from '#components/settings/settings-auth-gate.js';
-import { SettingsNeedConnection } from '#components/settings/settings-offline-notice.js';
+import { SettingsNeedConnection, useSectionsOpenedOnline } from '#components/settings/settings-offline-notice.js';
 import { settingsNeedConnectionCopy } from '#lib/offline-copy.js';
 
 type TestSession = { readonly data: { readonly user: { readonly id: string } } | undefined; readonly isPending: false };
@@ -122,14 +122,21 @@ describe('settings that need the server, offline', () => {
       mounts.count = 0;
       auth.session = { data: { user: { id: 'user-a' } }, isPending: false };
     });
+    /** The Settings dialog's content: it remembers, for this dialog session, which sections were open online. */
+    function Dialog({ section }: { readonly section: 'billing' | 'general' }): React.JSX.Element {
+      const openedOnline = useSectionsOpenedOnline(section);
+      return section === 'billing' ? (
+        <SettingsAuthGate hasOpenedOnline={openedOnline.has('billing')}>
+          <Billing />
+        </SettingsAuthGate>
+      ) : (
+        <p>General</p>
+      );
+    }
 
     it('should keep a section opened online mounted when the page goes offline, without the notice', () => {
       setOnline(true);
-      render(
-        <SettingsAuthGate shouldStayMountedOffline>
-          <Billing />
-        </SettingsAuthGate>,
-      );
+      render(<Dialog section='billing' />);
       expect(mounts.count).toBe(1);
 
       goOnline(false);
@@ -143,14 +150,22 @@ describe('settings that need the server, offline', () => {
       expect(mounts.count).toBe(1);
     });
 
+    it('should open Billing offline after it was open online earlier in the same dialog session', () => {
+      setOnline(true);
+      const view = render(<Dialog section='billing' />);
+      view.rerender(<Dialog section='general' />);
+      goOnline(false);
+      view.rerender(<Dialog section='billing' />);
+
+      // The flag belongs to the dialog session, not to one mount of the section.
+      expect(screen.getByText('Billing details')).toBeInTheDocument();
+      expect(screen.queryByText(settingsNeedConnectionCopy[1])).not.toBeInTheDocument();
+    });
+
     it('should show the offline notice for a section first opened offline, with no session to render it for', () => {
       auth.session = { data: undefined, isPending: false };
       setOnline(false);
-      render(
-        <SettingsAuthGate shouldStayMountedOffline>
-          <Billing />
-        </SettingsAuthGate>,
-      );
+      render(<Dialog section='billing' />);
       expect(screen.queryByText('Billing details')).not.toBeInTheDocument();
       expect(screen.queryByText('Sign in required')).not.toBeInTheDocument();
       expect(screen.getByRole('status')).toHaveTextContent(settingsNeedConnectionCopy.join(''));

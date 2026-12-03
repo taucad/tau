@@ -11,7 +11,7 @@ import type { CloudSurfacesModule } from '#cloud/cloud-entries.js';
 import { CloudAccountClosure } from '#cloud/settings-billing.funded.js';
 import { DataControlsSettings } from '#components/settings/data-controls-settings.js';
 import { DeploymentSettingsProvider } from '#components/settings/deployment-settings-provider.js';
-import { settingNeedsConnectionCopy } from '#lib/offline-copy.js';
+import { purchaseNeedsConnectionCopy, settingNeedsConnectionCopy } from '#lib/offline-copy.js';
 import { FinancialSessionProvider } from '@taucad/billing-ui/providers/financial-session-provider';
 
 /*
@@ -216,7 +216,7 @@ describe('DataControlsSettings offline, with account closure on the page', () =>
     expect(screen.getByRole('dialog', { name: 'Add credits' })).toBeInTheDocument();
     expect(topup.mounts).toBe(1);
     // The dialog is told the page is offline, so it disables paying and says why.
-    expect(topup.offlineCopy).toBe(offlineCopy);
+    expect(topup.offlineCopy).toBe(purchaseNeedsConnectionCopy.join('. '));
   });
 
   it('renders no Close account row or offline notice offline while the funded basis is unconfirmed', () => {

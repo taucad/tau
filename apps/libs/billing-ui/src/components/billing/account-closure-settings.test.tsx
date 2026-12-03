@@ -455,6 +455,93 @@ describe('AccountClosureSettings', () => {
       expect(screen.getByRole('group', { name: 'Your plan is canceled' })).toBeInTheDocument();
     });
 
+    /** A status read the test answers itself, in the order it chooses. */
+    const deferredRead = (): { settle: (value: unknown) => void; fail: (error: Error) => void } => {
+      const controls = { settle: (_value: unknown) => undefined as void, fail: (_error: Error) => undefined as void };
+      current.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          controls.settle = resolve;
+          controls.fail = reject;
+        }),
+      );
+      return controls;
+    };
+
+    it('should ignore read A when it answers after the newer read B (stale answer, MC-R18)', async () => {
+      const readA = deferredRead();
+      const readB = deferredRead();
+      const { setOffline } = renderClosure();
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledOnce();
+      });
+      setOffline(offlineCopy);
+      setOffline(undefined);
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledTimes(2);
+      });
+      await act(async () => {
+        readB.settle(undefined);
+      });
+      // Read A was asked before the page went offline: its older view must not replace read B's.
+      await act(async () => {
+        readA.settle({ state: 'closing', closureId: 'closure-a' });
+      });
+      expect(screen.getByRole('group', { name: 'Close account' })).toBeInTheDocument();
+      expect(screen.queryByRole('group', { name: 'Closing your account' })).not.toBeInTheDocument();
+    });
+
+    it('should not say Reload when read A fails offline, and show read B once it answers', async () => {
+      const readA = deferredRead();
+      const readB = deferredRead();
+      const { setOffline } = renderClosure();
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledOnce();
+      });
+      vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+      try {
+        await act(async () => {
+          readA.fail(new TypeError('Failed to fetch'));
+        });
+        setOffline(offlineCopy);
+        // The reconnect read retries; offline a reload would load nothing new (operator ruling).
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      setOffline(undefined);
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledTimes(2);
+      });
+      await act(async () => {
+        readB.settle({ state: 'ready_for_auth_deletion', closureId: 'closure-a' });
+      });
+      expect(screen.getByRole('group', { name: 'Your plan is canceled' })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('should clear a status failure once a later read succeeds', async () => {
+      const readA = deferredRead();
+      const readB = deferredRead();
+      const { setOffline } = renderClosure();
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledOnce();
+      });
+      await act(async () => {
+        readA.fail(new Error('server error'));
+      });
+      expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t check whether your account is closing.');
+      setOffline(offlineCopy);
+      setOffline(undefined);
+      await vi.waitFor(() => {
+        expect(current).toHaveBeenCalledTimes(2);
+      });
+      await act(async () => {
+        readB.settle({ state: 'closing', closureId: 'closure-a' });
+      });
+      expect(screen.getByRole('group', { name: 'Closing your account' })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
     it('should keep a purchase notice offline but disable Go to purchase, which would start a payment', async () => {
       refuseFor({ state: 'redirect_required' });
       const review = vi.fn();

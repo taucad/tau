@@ -303,12 +303,13 @@ describe('BillingSettings', () => {
   });
 
   describe('offline', () => {
-    const offlineCopy = 'You’re offline. This setting needs a connection. Go online to change it.';
+    const offlineCopy = 'You’re offline. These settings need a connection. Go online to change them.';
+    const purchaseCopy = 'You’re offline. Go online to buy credits.';
     const renderOffline = (copy: string | undefined) => (
       <MemoryRouter>
         <TooltipProvider>
           <SettingsSectionsProvider sections={createSettingsCatalogue([])}>
-            <BillingSettings offlineCopy={copy} />
+            <BillingSettings offlineCopy={copy} purchaseOfflineCopy={copy === undefined ? undefined : purchaseCopy} />
           </SettingsSectionsProvider>
         </TooltipProvider>
       </MemoryRouter>
@@ -320,6 +321,8 @@ describe('BillingSettings', () => {
 
       view.rerender(renderOffline(offlineCopy));
       expect(screen.getAllByText(offlineCopy)).toHaveLength(1);
+      // Said in a status region, so going offline with Billing open is announced.
+      expect(screen.getByText(offlineCopy).parentElement).toHaveAttribute('role', 'status');
       const manage = screen.getByRole('button', { name: /manage subscription/i });
       expect(manage).toBeDisabled();
       expect(manage).toHaveAccessibleDescription(offlineCopy);
@@ -329,7 +332,8 @@ describe('BillingSettings', () => {
       expect(screen.getByTestId('credit-balance')).toMatchTextContent(/^5 credits$/u);
       // Opening Add credits sends nothing; the dialog itself disables paying offline.
       expect(screen.getByRole('button', { name: 'Add credits' })).toBeEnabled();
-      expect(childProps.topup).toMatchObject({ offlineCopy });
+      // The purchase dialog says what it cannot do in its own words.
+      expect(childProps.topup).toMatchObject({ offlineCopy: purchaseCopy });
       expect(childProps.reload?.['offlineDescribedBy']).toEqual(expect.any(String));
       expect(childProps.cancel?.['offlineDescribedBy']).toBe(childProps.reload?.['offlineDescribedBy']);
 

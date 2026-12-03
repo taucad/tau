@@ -11,7 +11,11 @@ import { WebHandOffRow } from '@taucad/settings-ui/components/settings/web-hand-
 import { isDesktopTarget } from '#lib/build-target.js';
 import { cloudWebSettingsUrl } from '#cloud/cloud-web-settings-url.js';
 import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
-import { settingNeedsConnectionCopy } from '#lib/offline-copy.js';
+import {
+  purchaseNeedsConnectionCopy,
+  settingNeedsConnectionCopy,
+  settingsNeedConnectionCopy,
+} from '#lib/offline-copy.js';
 
 /** Account closure's last step deletes the signed-in user through the app's Better Auth client. */
 const accountClosureServices: AccountClosureServices = {
@@ -25,7 +29,8 @@ export function CloudBillingSettings(): React.JSX.Element {
       accountNotice={<EmailDeliverabilityBanner />}
       webBillingUrl={isDesktopTarget() ? cloudWebSettingsUrl('billing') : undefined}
       // Offline Billing stays mounted with what it shows; only what would send a request is disabled, and says why.
-      offlineCopy={isOnline ? undefined : settingNeedsConnectionCopy.join('. ')}
+      offlineCopy={isOnline ? undefined : settingsNeedConnectionCopy.join('. ')}
+      purchaseOfflineCopy={isOnline ? undefined : purchaseNeedsConnectionCopy.join('. ')}
     />
   );
 }
@@ -68,7 +73,7 @@ export function CloudAccountClosure(): React.JSX.Element | undefined {
       <TopupModal
         isOpen={isTopupOpen}
         onOpenChange={setIsTopupOpen}
-        offlineCopy={isOnline ? undefined : settingNeedsConnectionCopy.join('. ')}
+        offlineCopy={isOnline ? undefined : purchaseNeedsConnectionCopy.join('. ')}
       />
     </>
   );

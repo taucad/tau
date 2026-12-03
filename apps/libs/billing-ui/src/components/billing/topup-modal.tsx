@@ -32,7 +32,14 @@ import { Button } from '@taucad/ui/components/button';
 import { Input } from '@taucad/ui/components/input';
 import { Label } from '@taucad/ui/components/label';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@taucad/ui/components/dialog';
-import { IconLine, SummaryList, SummaryRow, supportEmail } from '#components/billing/billing-primitives.js';
+import {
+  IconLine,
+  OfflineStatusLine,
+  SummaryList,
+  SummaryRow,
+  supportEmail,
+} from '#components/billing/billing-primitives.js';
+import { pageReadsOffline } from '@taucad/ui-core/lib/page-offline';
 import { useBillingLegalLinks } from '#providers/billing-legal-links-provider.js';
 
 const presetsCents = [1000, 2500, 5000, 10_000] as const;
@@ -47,6 +54,16 @@ const terminalStates: ReadonlySet<WirePaymentAction['state']> = new Set([
   'failed',
   'canceled',
 ]);
+/**
+ * Follows a payment page only while the page reads online. Offline it cannot load: an answer that arrives after the
+ * page went offline keeps its redirect state on screen, with Continue to payment disabled and the offline line,
+ * instead of navigating to the browser's error page.
+ */
+const followOnline = (action: WirePaymentAction): void => {
+  if (!pageReadsOffline()) {
+    followPaymentRedirect(action);
+  }
+};
 /** The refund clause of the Terms; `apps/www/app/legal.server.ts` pins the `refunds` anchor. */
 const refundPolicyPage = 'terms#refunds';
 const settleIntervalMilliseconds = 2000;
@@ -245,7 +262,7 @@ export function TopupModal({
         if (next.state === 'fulfilled') {
           void queryClient.invalidateQueries({ queryKey: ['billing'] });
         }
-        followPaymentRedirect(next);
+        followOnline(next);
       } catch (error) {
         if (scopeRef.current.value !== startedGeneration) {
           return;
@@ -254,7 +271,7 @@ export function TopupModal({
           if (error.action) {
             actionGenerationRef.current = startedGeneration;
             setAction(error.action);
-            followPaymentRedirect(error.action);
+            followOnline(error.action);
           }
           toast.warning(
             error.code === 'request_payload_conflict'
@@ -299,6 +316,8 @@ export function TopupModal({
     // oxlint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect -- marks the busy period as the closable read
     setIsChecking(true);
     busyGenerationRef.current = generationValue;
+    // A read that failed because the page went offline (before its `offline` event) is not done: reconnect reads again.
+    let isDone = true;
     // async-iife: bootstrap
     void (async () => {
       try {
@@ -310,15 +329,17 @@ export function TopupModal({
           setAction(owned);
         }
       } catch {
-        // oxlint-disable-next-line typescript/no-unnecessary-condition -- cleanup can flip active while the GET is pending
-        if (active) {
+        if (pageReadsOffline()) {
+          isDone = false;
+          // oxlint-disable-next-line typescript/no-unnecessary-condition -- cleanup can flip active while the GET is pending
+        } else if (active) {
           toast.warning('Couldn’t check for an unfinished payment. Close this window and try again.');
         }
       } finally {
         settled = true;
         // oxlint-disable-next-line typescript/no-unnecessary-condition -- cleanup can flip active while the GET is pending
         if (active) {
-          openReadOwnerRef.current = owner;
+          openReadOwnerRef.current = isDone ? owner : undefined;
           setIsBusy(false);
           setIsChecking(false);
         }
@@ -752,11 +773,7 @@ export function TopupModal({
               {succeeded ? 'Done' : visibleAction.state === 'failed' ? 'Try again' : 'Add credits'}
             </Button>
           ) : undefined}
-          {isOffline ? (
-            <p id={offlineLineId} className='text-xs text-muted-foreground'>
-              {offlineCopy}
-            </p>
-          ) : undefined}
+          <OfflineStatusLine describedBy={offlineLineId} copy={offlineCopy} className='text-xs' />
           {copy.hasLegalLine && !purchasesUnavailable ? <LegalLine /> : undefined}
         </div>
       </DialogContent>

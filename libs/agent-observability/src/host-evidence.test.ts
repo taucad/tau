@@ -206,6 +206,8 @@ describe('createHostEvidence', () => {
       const at = Date.now() + 1;
 
       await expect(evidence.rate({ chatId: 'chat-1', runId: 'run-1', value: 'negative', at })).resolves.toBe('held');
+      /* Sent after the answer, once the outbox holds it: the next step in the reporter's chain. */
+      await evidence.feedback!.refresh();
 
       expect(planes).toEqual(expected);
       expect(facts).toEqual(allowed.includes('feedback') ? [{ kind: 'rating', occurredAt: at }] : []);
@@ -247,6 +249,57 @@ describe('createHostEvidence', () => {
     expect(held.items).toBe(1);
   });
 
+  /* D21 round 1: the control records the feedback grant and then rates, within the answer's reuse window. */
+  it('should report a rating under a grant given since a reused refusal, never answering held on the refusal', async () => {
+    let allowed: readonly string[] = ['summary'];
+    const clock = 1_000_000;
+    const { evidence, facts } = setup(
+      () => allowing(allowed)(),
+      undefined,
+      memoryPendingStore(),
+      () => clock,
+    );
+    await Promise.all([evidence.reporter.refresh(), evidence.feedback!.refresh()]);
+
+    allowed = ['summary', 'feedback'];
+    await expect(evidence.rate({ chatId: 'chat-1', runId: 'run-1', value: 'positive', at: clock })).resolves.toBe(
+      'held',
+    );
+
+    await evidence.feedback!.refresh();
+    expect(facts).toEqual([{ kind: 'rating', occurredAt: clock }]);
+  });
+
+  it('should answer held once the outbox holds the rating, without waiting for the send', async () => {
+    const feedbackStore = memoryPendingStore();
+    const sent = Promise.withResolvers<Response>();
+    const evidence = createHostEvidence({
+      apiBaseUrl: 'https://api.test',
+      principal: () => 'user-1',
+      project: 'project-1',
+      uploader: 'node-1',
+      hostBuild: undefined,
+      fetch: async (input) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        /* The send hangs: the API never answers it. */
+        return url.includes('/v1/telemetry-purposes') ? allowing(['feedback'])() : sent.promise;
+      },
+      store: memoryPendingStore(),
+      feedbackStore,
+      observe: async () => ({ runs: [run], ownsEpoch: () => true }),
+    });
+    await evidence.feedback!.refresh();
+
+    await expect(
+      evidence.rate({ chatId: 'chat-1', runId: 'run-1', value: 'positive', at: Date.now() + 1000 }),
+    ).resolves.toBe('held');
+
+    const held = await feedbackStore.size();
+    expect(held.items).toBe(1);
+    sent.resolve(new Response('{}', { status: 503 }));
+    evidence.close();
+  });
+
   it('should answer pending while the grant cannot be read, and held once it is read', async () => {
     let readable = false;
     const { evidence, facts } = setup(
@@ -261,6 +314,7 @@ describe('createHostEvidence', () => {
 
     readable = true;
     await expect(evidence.rate(rating)).resolves.toBe('held');
+    await evidence.feedback!.refresh();
     expect(facts.map((fact) => fact.kind)).toEqual(['rating']);
   });
 

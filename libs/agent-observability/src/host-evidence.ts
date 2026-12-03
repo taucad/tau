@@ -196,6 +196,17 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
    * withdrawn is admitted. */
   let reading: Promise<PurposesRead> | undefined;
   let reusable: PurposesRead;
+  /* One request now, whose answer serves the reads after it. */
+  const readNow = async (): Promise<PurposesRead> => {
+    try {
+      const read = await readPurposes(options);
+      reusable = read !== undefined && reusableAnswer(read.answer) ? read : undefined;
+      return read;
+    } catch (error) {
+      reusable = undefined;
+      throw error;
+    }
+  };
   const readShared = async (): Promise<PurposesRead> => {
     if (
       reusable !== undefined &&
@@ -206,12 +217,7 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
     }
     reading ??= (async () => {
       try {
-        const read = await readPurposes(options);
-        reusable = read !== undefined && reusableAnswer(read.answer) ? read : undefined;
-        return read;
-      } catch (error) {
-        reusable = undefined;
-        throw error;
+        return await readNow();
       } finally {
         reading = undefined;
       }
@@ -225,7 +231,8 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
         submit: async (evidence, signal) => submitEvidence(transport, evidence, signal),
         now,
       }),
-      grant: async () => grantOf(options, await readShared(), purpose),
+      /* A fresh read joins no request in flight: that one may have left before the decision it must see. */
+      grant: async (read) => grantOf(options, read?.fresh === true ? await readNow() : await readShared(), purpose),
       uploader: options.uploader,
       hostBuild:
         options.hostBuild !== undefined && contractIdPattern.test(options.hostBuild) ? options.hostBuild : undefined,
@@ -298,7 +305,13 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
         if (rated === undefined) {
           return 'held';
         }
-        const settled = await feedback.report([{ ...rated, rating: { value, at } }], ownsEpoch);
+        /* The grant as the server answers it now: a rating may follow the decision that allowed it by a moment, and a
+         * refusal reused from before it would settle the rating unsent (D11). The answer waits for the outbox, not
+         * the send. */
+        const settled = await feedback.report([{ ...rated, rating: { value, at } }], ownsEpoch, {
+          freshGrant: true,
+          answerBeforeSend: true,
+        });
         return settled.length > 0 ? 'held' : 'pending';
       } catch {
         /* Unread rows or an unqueued rating: the page delivers it again on the host's next connection. */

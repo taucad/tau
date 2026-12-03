@@ -113,10 +113,55 @@ const capabilityFixture = (generation = 1, warmFailure?: Error) => {
     },
   };
 };
-const writeManifest = async (root: string, records: Array<Awaited<ReturnType<typeof makeRecord>>>) => {
+type DeliveredRecord = Awaited<ReturnType<typeof makeRecord>>;
+// A voxel union whose envelope declares `allowance` while the worker reports `nativeBytes` as its actual charge.
+const makeVoxelRecord = async (input: {
+  readonly tag: number;
+  readonly allowance: number;
+  readonly nativeBytes: number;
+  readonly computeDuration: number;
+  readonly left?: DeliveredRecord;
+}): Promise<DeliveredRecord> => {
+  const action: ComputeAction = {
+    schemaVersion: 1,
+    namespace: computeNamespace,
+    producer,
+    environment,
+    operation: 'voxels.union',
+    inputs: [
+      input.left
+        ? { kind: 'action', role: 'left', digest: input.left.actionDigest }
+        : { kind: 'content', role: 'left', digest: asset },
+      {
+        kind: 'content',
+        role: 'right',
+        digest: contentDigest({ value: `sha256:${input.tag.toString(16).padStart(64, '0')}` }),
+      },
+    ],
+    arguments: {},
+    codec: { id: 'picogk.vdb-stream', version: '2' },
+  };
+  const bytes = encodeStoredEnvelope({
+    body: new Uint8Array(16).fill(input.tag),
+    family: 'vdb',
+    nativeAllowance: input.allowance,
+    maximumEncoded: 1024,
+  });
+  return {
+    action,
+    bytes,
+    actionDigest: await digestAction({ action }),
+    contentDigest: await digestContent({ bytes }),
+    mediaType: 'application/vnd.picogk.vdb',
+    determinism: 'equivalent',
+    nativeBytes: input.nativeBytes,
+    computeDuration: input.computeDuration,
+  };
+};
+const writeManifest = async (root: string, records: DeliveredRecord[]) => {
   const wire = await Promise.all(
     records.map(async (record) => {
-      const filename = `${record.contentDigest.slice(7)}.bool`;
+      const filename = `${record.contentDigest.slice(7)}.${record.mediaType === 'application/vnd.picogk.vdb' ? 'vdb' : 'bool'}`;
       await writeFile(join(root, filename), record.bytes);
       const { bytes, ...entry } = record;
       return { ...entry, canonicalAction: canonicalizeComputeAction(record.action), filename, size: bytes.byteLength };
@@ -568,6 +613,148 @@ describe('PicoGK worker request directory ownership', () => {
     cancelFixture.settle();
     const paths = await readdir(root);
     expect(paths.filter((name) => name.startsWith('compute-'))).toEqual([]);
+    transport.dispose();
+  });
+});
+
+describe('PicoGK ranked delivery, publication-independent residency and native charges', () => {
+  it('should deliver the records that fit ranked by native time replaced, reading only the kept records', async () => {
+    const root = await temporary();
+    const costly = await makeVoxelRecord({ tag: 1, allowance: 800, nativeBytes: 400, computeDuration: 50 });
+    const cheap = await makeVoxelRecord({ tag: 2, allowance: 800, nativeBytes: 400, computeDuration: 5 });
+    const middle = await makeVoxelRecord({ tag: 3, allowance: 600, nativeBytes: 300, computeDuration: 20 });
+    const fixture = await writeManifest(root, [cheap, costly, middle]);
+    // Charged at their 2,200 allowance bytes, these records would all be refused; at 1,100 actual bytes the cheapest drops.
+    const native = { ...fixture, context: { ...fixture.context, maxNativeBytes: 1000 } };
+    expect(await readComputeManifest(native)).toEqual([costly, middle]);
+    // The dropped record is never read: its missing file does not refuse the result.
+    await rm(join(root, `${cheap.contentDigest.slice(7)}.vdb`));
+    expect(await readComputeManifest(native)).toEqual([costly, middle]);
+    await writeFile(join(root, `${cheap.contentDigest.slice(7)}.vdb`), cheap.bytes);
+    // The encoded budget ranks the same way: the costliest record keeps its place.
+    const encoded = { ...fixture, context: { ...fixture.context, maxEncodedBytes: costly.bytes.byteLength + 1 } };
+    expect(await readComputeManifest(encoded)).toEqual([costly]);
+    expect(await readComputeManifest({ ...fixture, context: { ...fixture.context, maxNativeBytes: 0 } })).toEqual([]);
+  });
+  it('should refuse a charge above its decode allowance and accept one below it', async () => {
+    const root = await temporary();
+    const below = await makeVoxelRecord({ tag: 4, allowance: 900, nativeBytes: 1, computeDuration: 2 });
+    expect(await readComputeManifest(await writeManifest(root, [below]))).toEqual([below]);
+    const above = await makeVoxelRecord({ tag: 5, allowance: 900, nativeBytes: 901, computeDuration: 2 });
+    await expect(readComputeManifest(await writeManifest(root, [above]))).rejects.toThrow('exceeds its allowance');
+  });
+  it('should keep delivered records resident when the store declines to publish them', async () => {
+    const adapter = createPicogkComputeReuse(options),
+      fixture = capabilityFixture(),
+      record = await makeVoxelRecord({ tag: 6, allowance: 900, nativeBytes: 300, computeDuration: 9 });
+    // The runtime's pending budget admits nothing for publication.
+    vi.mocked(fixture.scope.announce).mockReturnValue({ admitted: [], rejected: [] });
+    const job = await adapter.openJob({ compute: fixture.compute, signal });
+    if (!job) {
+      throw new Error('Missing job');
+    }
+    expect(await job.acceptDelivered([record])).toEqual([]);
+    expect(adapter.resident.contains({ digest: record.actionDigest })).toBe(true);
+    const receipt = job.finish('delivered');
+    fixture.settle();
+    await receipt.settled;
+    const nextFixture = capabilityFixture(),
+      next = await adapter.openJob({ compute: nextFixture.compute, signal });
+    if (!next) {
+      throw new Error('Missing job');
+    }
+    expect(next.preload()).toEqual([record]);
+    // A failed Go still rolls back what it added, published or not.
+    const failed = capabilityFixture(),
+      other = await makeVoxelRecord({ tag: 7, allowance: 900, nativeBytes: 300, computeDuration: 9 });
+    next.finish('delivered');
+    nextFixture.settle();
+    const rollback = await adapter.openJob({ compute: failed.compute, signal });
+    if (!rollback) {
+      throw new Error('Missing job');
+    }
+    vi.mocked(failed.scope.announce).mockReturnValue({ admitted: [], rejected: [] });
+    expect(await rollback.acceptDelivered([other])).toEqual([]);
+    expect(adapter.resident.contains({ digest: other.actionDigest })).toBe(true);
+    const closed = rollback.finish('failed');
+    expect(adapter.resident.contains({ digest: other.actionDigest })).toBe(false);
+    expect(adapter.resident.contains({ digest: record.actionDigest })).toBe(true);
+    failed.settle();
+    await closed.settled;
+    adapter.dispose();
+  });
+  it('should preload by actual native bytes, charge store imports their allowance and keep a dependent whose input dropped', async () => {
+    const root = await temporary(),
+      transport = createComputeWorkerTransport({ ...options, maxNativeBytes: 1000 }),
+      fixture = capabilityFixture();
+    const job = await transport.open({ compute: fixture.compute, sessionRoot: root, signal });
+    if (!job) {
+      throw new Error('Missing job');
+    }
+    // `base` is the cheapest record, so the ranking drops it while `dependent`, which consumes it, stays.
+    const base = await makeVoxelRecord({ tag: 8, allowance: 900, nativeBytes: 450, computeDuration: 3 });
+    const dependent = await makeVoxelRecord({
+      tag: 9,
+      allowance: 900,
+      nativeBytes: 400,
+      computeDuration: 40,
+      left: base,
+    });
+    const sibling = await makeVoxelRecord({ tag: 10, allowance: 900, nativeBytes: 400, computeDuration: 30 });
+    await writeManifest(join(job.request.preloadManifest, '..'), [base, dependent, sibling]);
+    const delivered = await job.delivered(job.request.resultManifest);
+    expect(delivered.omission).toBeUndefined();
+    fixture.settle();
+    await delivered.settled;
+    expect(transport.resident.contains({ digest: base.actionDigest })).toBe(false);
+    expect(transport.resident.contains({ digest: dependent.actionDigest })).toBe(true);
+    // A durable import carries no reported charge, so its 900-byte allowance applies and it does not fit beside 800 actual bytes.
+    const imported = await makeVoxelRecord({ tag: 11, allowance: 900, nativeBytes: 900, computeDuration: 0 });
+    const warmed = await transport.resident.importEntries({ entries: [imported], signal });
+    expect(warmed.imported).toEqual([imported.actionDigest]);
+    const nextFixture = capabilityFixture(),
+      next = await transport.open({ compute: nextFixture.compute, sessionRoot: root, signal });
+    if (!next) {
+      throw new Error('Missing job');
+    }
+    const preload = JSON.parse(await readFile(next.request.preloadManifest, 'utf8')) as {
+      records: Array<{ actionDigest: string; nativeBytes: number; filename: string }>;
+    };
+    // Charged at their 1,800 allowance bytes only one would fit; at 800 actual bytes both do.
+    expect(preload.records.map(({ actionDigest, nativeBytes }) => [actionDigest, nativeBytes])).toEqual([
+      [dependent.actionDigest, 400],
+      [sibling.actionDigest, 400],
+    ]);
+    // Residency keeps the stored bytes exact: the worker receives the delivered envelope unchanged.
+    expect(
+      new Uint8Array(await readFile(join(next.request.preloadManifest, '..', preload.records[0]!.filename))),
+    ).toEqual(dependent.bytes);
+    const receipt = await next.delivered(undefined);
+    nextFixture.settle();
+    await receipt.settled;
+    // A later delivery that reports a charge for an imported entry replaces its allowance.
+    const thirdFixture = capabilityFixture(),
+      third = await transport.open({ compute: thirdFixture.compute, sessionRoot: root, signal });
+    if (!third) {
+      throw new Error('Missing job');
+    }
+    await writeManifest(join(third.request.preloadManifest, '..'), [
+      { ...imported, nativeBytes: 100, computeDuration: 7 },
+    ]);
+    const recharged = await third.delivered(third.request.resultManifest);
+    expect(recharged.omission).toBeUndefined();
+    thirdFixture.settle();
+    const fourthFixture = capabilityFixture(),
+      fourth = await transport.open({ compute: fourthFixture.compute, sessionRoot: root, signal });
+    if (!fourth) {
+      throw new Error('Missing job');
+    }
+    const charged = JSON.parse(await readFile(fourth.request.preloadManifest, 'utf8')) as {
+      records: Array<{ actionDigest: string; nativeBytes: number }>;
+    };
+    expect(charged.records.find((record) => record.actionDigest === imported.actionDigest)?.nativeBytes).toBe(100);
+    await fourth.delivered(undefined);
+    fourthFixture.settle();
     transport.dispose();
   });
 });

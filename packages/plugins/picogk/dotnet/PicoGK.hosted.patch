@@ -2787,7 +2787,7 @@
 +}
 --- /dev/null
 +++ b/Library/ComputeReuse.Run.cs
-@@ -0,0 +1,368 @@
+@@ -0,0 +1,382 @@
 +// SPDX-License-Identifier: Apache-2.0
 +using System.Diagnostics;
 +using System.Security.Cryptography;
@@ -3067,14 +3067,16 @@
 +        return action.GetProperty("codec").GetProperty("id").GetString()==record.Codec&&options.CanonicalAction(call,inputs)==record.Action;
 +    }
 +    // Before task, after new Library registration. Never retain caller byte arrays.
++    // A record's NativeBytes is the native charge of its resident copy; the envelope allowance is the
++    // per-record decode bound, so an import whose actual bytes exceed it is bypassed here.
 +    internal void Hydrate(IReadOnlyList<TauComputeWarmRecord> records)
 +    {
 +        foreach(var record in records) {
 +            if(!Current())break;
-+            ReadOnlyMemory<byte> body;
++            ReadOnlyMemory<byte> body;ulong allowance;
 +            try{if(!ValidWarm(record)){Interlocked.Increment(ref Bypasses);continue;}
 +                var stored=TauComputeStoredCodec.Read(record.Bytes,record.Codec,options.MaximumEncoded,options.MaximumNative);
-+                if(stored.Allowance!=record.NativeBytes){Interlocked.Increment(ref Bypasses);continue;}body=stored.Body;
++                if(record.NativeBytes>stored.Allowance){Interlocked.Increment(ref Bypasses);continue;}body=stored.Body;allowance=stored.Allowance;
 +            }catch(ArgumentException){Interlocked.Increment(ref Bypasses);continue;}catch(System.Text.Json.JsonException){Interlocked.Increment(ref Bypasses);continue;}catch(KeyNotFoundException){Interlocked.Increment(ref Bypasses);continue;}catch(InvalidOperationException){Interlocked.Increment(ref Bypasses);continue;}
 +            if(record.Codec=="picogk.layout") {
 +                try{if(record.NativeBytes!=0)continue;TauComputeLayoutBytes.Validate(body.Span,options.MaximumEncoded);
@@ -3091,23 +3093,23 @@
 +            if(record.Codec=="picogk.indexed-mesh"){
 +                if(!ManagedFits(HeaderCharge(""))||!Reserve(out var meshRemaining))continue;Mesh? meshPrototype=null;
 +                try{meshPrototype=Mesh.TauImportCompute(library,body,meshRemaining,out var actual);
-+                    if(actual>record.NativeBytes){Interlocked.Increment(ref Bypasses);continue;}
++                    if(actual>allowance){Interlocked.Increment(ref Bypasses);continue;}
 +                    lock(gate){if(!Current()||residents.ContainsKey(record.ActionDigest))continue;
 +                        residents.Add(record.ActionDigest,new(){MeshPrototype=meshPrototype,Charge=actual,Digest=record.ActionDigest,Codec=record.Codec});nativeBytes+=actual;headerBytes+=HeaderCharge("");meshPrototype=null;}
 +                }catch(ArgumentException){Interlocked.Increment(ref Bypasses);}catch(InvalidOperationException){Interlocked.Increment(ref Bypasses);}
 +                finally{meshPrototype?.Dispose();ReleaseReservation();}continue;
 +            }
 +            if(record.Codec=="picogk.vdb-stream"&&body.Span.StartsWith("PKVDF001"u8)) {
-+                try {if(OpenVdbFile.TauFileAllowance(body,options.MaximumNative)>record.NativeBytes)continue;
++                try {if(OpenVdbFile.TauFileAllowance(body,options.MaximumNative)>allowance)continue;
 +                    lock(gate){if(!Current()||residents.Count>=options.MaximumEntries||residents.ContainsKey(record.ActionDigest)||!ManagedFits(HeaderCharge("")+(ulong)body.Length))continue;
-+                        residents.Add(record.ActionDigest,new(){FileBytes=body.ToArray(),FileAllowance=record.NativeBytes,Digest=record.ActionDigest,Codec=record.Codec});encodedBytes+=(ulong)body.Length;headerBytes+=HeaderCharge("");}}
++                        residents.Add(record.ActionDigest,new(){FileBytes=body.ToArray(),FileAllowance=allowance,Digest=record.ActionDigest,Codec=record.Codec});encodedBytes+=(ulong)body.Length;headerBytes+=HeaderCharge("");}}
 +                catch(ArgumentException){Interlocked.Increment(ref Bypasses);}catch(InvalidOperationException){Interlocked.Increment(ref Bypasses);}continue;
 +            }
 +            if(record.Codec!="picogk.vdb-stream"||!ManagedFits(HeaderCharge(""))||!Reserve(out var remaining))continue;
 +            Voxels? prototype=null;
 +            try {
 +                prototype=Voxels.TauImportCompute(library,body,remaining,out var actual);
-+                if(actual>record.NativeBytes){Interlocked.Increment(ref Bypasses);continue;}
++                if(actual>allowance){Interlocked.Increment(ref Bypasses);continue;}
 +                lock(gate){if(!Current()||residents.ContainsKey(record.ActionDigest))continue;
 +                    residents.Add(record.ActionDigest,new(){Prototype=prototype,Charge=actual,Digest=record.ActionDigest,Codec=record.Codec});nativeBytes+=actual;headerBytes+=HeaderCharge("");prototype=null;}
 +            }catch(ArgumentException){Interlocked.Increment(ref Bypasses);}catch(InvalidOperationException){Interlocked.Increment(ref Bypasses);}
@@ -3122,14 +3124,23 @@
 +    }
 +    // Stable publication bytes are copied once while Library lives; caller charges their
 +    // hold until actual delivery. Imported prototypes are never reserialized on warm hits.
++    // Captures are ranked by native time replaced, so the costliest take the delivered budgets first,
++    // and a record whose native charge the delivered bound would drop is never encoded.
++    // Each record reports its actual native charge; its envelope keeps the decode allowance.
 +    internal IReadOnlyList<TauComputeStableRecord> EncodeSuccessful()
 +    {
 +        if(!Current())return Array.Empty<TauComputeStableRecord>();
-+        var results=new List<TauComputeStableRecord>();Resident[] values;
-+        lock(gate){if(exporting)throw new InvalidOperationException("Compute run export already sealed.");exporting=true;values=residents.Values.ToArray();}
++        var results=new List<TauComputeStableRecord>();Resident[] values;var delivered=0UL;
++        lock(gate){if(exporting)throw new InvalidOperationException("Compute run export already sealed.");exporting=true;
++            // The program has finished, so a hydrated prototype can serve no further hit in this run, and the caller
++            // still holds its record: release it so the encoder gets the native headroom it held.
++            foreach(var hydrated in residents.Values.Where(value=>value.Action.Length==0&&(value.Prototype is not null||value.MeshPrototype is not null)).ToArray()){
++                residents.Remove(hydrated.Digest);nativeBytes-=hydrated.Charge;hydrated.Dispose();}
++            values=residents.Values.Where(value=>value.Action.Length!=0).OrderByDescending(value=>value.Duration).ToArray();}
 +        foreach(var value in values) {
-+            if(!Current())break;if(value.Action.Length==0)continue;
-+            byte[] bytes;var importedAllowance=0UL;
++            if(!Current())break;if(value.Charge>options.MaximumNative-delivered)continue;
++            // The resident charge is the captured native size, read before encoding replaces it with the encoder's.
++            byte[] bytes;var importedAllowance=0UL;var charge=value.Charge;
 +            try {
 +            if(value.LayoutBytes is {} layoutBody)bytes=(byte[])layoutBody.Clone();
 +            else if(value.FileBytes is {} fileBody){bytes=(byte[])fileBody.Clone();importedAllowance=value.FileAllowance;}
@@ -3142,11 +3153,14 @@
 +            if((ulong)bytes.LongLength*2+TauComputeStoredCodec.HeaderBytes>options.MaximumEncoded-encodedBytes-headerBytes)continue;
 +            bytes=TauComputeStoredCodec.Pack(bytes,value.Codec,importedAllowance,options.MaximumEncoded-encodedBytes-headerBytes);
 +            }catch(ArgumentException){Interlocked.Increment(ref Bypasses);continue;}catch(InvalidOperationException){Interlocked.Increment(ref Bypasses);continue;}
++            // A file body holds no native residency but decodes on every hit, so it is charged its allowance.
++            charge=value.FileBytes is null?Math.Min(charge,importedAllowance):importedAllowance;
 +            value.MeshCapture?.Dispose();value.MeshCapture=null;RefreshCharge(value);
++            if(charge>options.MaximumNative-delivered)continue;
 +            lock(gate){if(!Current())break;if(!ManagedFits((ulong)bytes.LongLength))continue;
 +                encodedBytes+=(ulong)bytes.LongLength;}
 +            if(nativeBytes>options.MaximumNative||encodedBytes+headerBytes>options.MaximumEncoded)throw new InvalidOperationException("Compute export budget accounting mismatch.");
-+            results.Add(new(value.Action,value.Digest,Hash(bytes),bytes,importedAllowance,value.Duration,value.Codec));
++            delivered+=charge;results.Add(new(value.Action,value.Digest,Hash(bytes),bytes,charge,value.Duration,value.Codec));
 +        }
 +        return results;
 +    }

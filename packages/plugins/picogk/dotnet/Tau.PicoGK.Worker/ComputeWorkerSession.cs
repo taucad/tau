@@ -47,6 +47,7 @@ internal sealed class ComputeWorkerSession
             var codecId=codec.GetProperty("id").GetString()!;var family=codecId switch{"picogk.vdb-stream"=>"vdb","picogk.indexed-mesh"=>"mesh","picogk.bool"=>"bool","picogk.layout"=>"layout",_=>throw new ArgumentException("Unknown compute codec.")};
             var inputs=action.GetProperty("inputs").EnumerateArray().Select(input=>{Fields(input,"kind","role","digest");return new TauComputeOperand(input.GetProperty("kind").GetString()!,input.GetProperty("role").GetString()!,input.GetProperty("digest").GetString()!);}).ToArray();
             var call=new TauComputeCall(action.GetProperty("operation").GetString()!,actionDocument.RootElement.GetProperty("arguments").GetRawText());if(options.CanonicalAction(call,inputs)!=canonical)throw new ArgumentException("Compute preload recipe mismatch.");
+            // nativeBytes is the record's resident native charge; its envelope allowance bounds the decode.
             var size=UInt(record,"size");var nativeBytes=UInt(record,"nativeBytes");totalEncoded=checked(totalEncoded+size);totalNative=checked(totalNative+nativeBytes);
             if(totalEncoded>encoded||totalNative>native||size>int.MaxValue)throw new ArgumentException("Compute preload byte limit.");
             var filename=record.GetProperty("filename").GetString()!;var expected=content[7..]+"."+family;
@@ -54,7 +55,7 @@ internal sealed class ComputeWorkerSession
             var duration=record.GetProperty("computeDuration").GetDouble();
             if(filename!=expected||record.GetProperty("mediaType").GetString()!=media||record.GetProperty("determinism").GetString()!=(family=="vdb"?"equivalent":"byte-exact")||!double.IsFinite(duration)||duration<0)throw new ArgumentException("Compute preload codec identity.");
             var bytes=ReadOwned(Path.Combine(directory,filename),(int)size);if((ulong)bytes.Length!=size||Hash(bytes)!=content)throw new ArgumentException("Compute preload content identity.");
-            var stored=TauComputeStoredCodec.Read(bytes,codecId,encoded,native);if(stored.Allowance!=nativeBytes)throw new ArgumentException("Compute preload allowance identity.");
+            var stored=TauComputeStoredCodec.Read(bytes,codecId,encoded,native);if(nativeBytes>stored.Allowance)throw new ArgumentException("Compute preload charge exceeds its allowance.");
             checkedRecords.Add(new(canonical,digest,content,bytes,nativeBytes,codecId));
         }
         warm=checkedRecords;cancellation.ThrowIfCancellationRequested();

@@ -220,7 +220,24 @@ describe('checkOfflineNotice', () => {
     });
     expect(problems).toStrictEqual([
       'offline notice: it loads a script (/assets/entry.client-A.js); the notice runs no app code',
-      expect.stringContaining('is not listed in app/lib/inline-script-hashes.ts'),
+      'offline notice: it runs an inline script other than the theme script: "x()"',
+    ]);
+  });
+
+  /* D21 round 2: React Router's boot, which the shells' check exempts as an unfixed script, is app code here. */
+  it("should fail a notice that boots the app through React Router's inline module loader or a module preload", () => {
+    const loader =
+      'import "/assets/manifest-abc.js";\nimport * as route0 from "/assets/root-X.js";\nimport("/assets/entry.client-Y.js");';
+    const problems = checkOfflineNotice({
+      ...held(),
+      html: notice
+        .replace('</head>', '<link rel="modulepreload" href="/assets/root-X.js"></head>')
+        .replace('</body>', `<script type="module">${loader}</script><script>window.ENV = {}</script></body>`),
+    });
+    expect(problems).toStrictEqual([
+      'offline notice: it preloads a module (/assets/root-X.js); the notice runs no app code',
+      `offline notice: it runs an inline module script: ${JSON.stringify(loader.slice(0, 120))}`,
+      'offline notice: it runs an inline script other than the theme script: "window.ENV = {}"',
     ]);
   });
 

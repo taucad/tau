@@ -258,7 +258,15 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         expect(await page.getByRole('heading', { name: 'Something went wrong' }).count(), path).toBe(0);
       }
       // Pages that need the server, and any URL no page claims: Tau's own notice, never the browser's error page.
-      for (const path of ['/auth/cli', '/machines/host-1/machine-1', '/import/https/example.com/a', '/no-such-page']) {
+      // `/` and `/?website` too: this context sets no `tau-entry`, so they are marketing, which the notice stands for offline.
+      for (const path of [
+        '/auth/cli',
+        '/machines/host-1/machine-1',
+        '/import/https/example.com/a',
+        '/no-such-page',
+        '/',
+        '/?website',
+      ]) {
         // oxlint-disable-next-line no-await-in-loop -- one page, opened at each path in turn.
         const open = await readOpen(page, await page.goto(`${origin()}${path}`));
         expect(open, path).toStrictEqual(isolatedFromCache);

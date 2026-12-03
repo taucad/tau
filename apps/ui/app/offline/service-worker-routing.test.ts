@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   activatesWorker,
   answerNavigation,
+  heldNotice,
   answerVersionState,
   installMessage,
   isCachedOnFirstUse,
@@ -247,6 +248,18 @@ describe('answerNavigation', () => {
       });
     },
   );
+});
+
+/* The worker's binding (`answerNavigationEvent`): the notice is offered only while the worker wholly holds it. */
+describe('heldNotice', () => {
+  it('should name the notice while its closure is wholly stored', () => {
+    expect(heldNotice((document) => document === noticeDocument)).toBe(noticeDocument);
+  });
+
+  it('should name none before the install completes, or when it failed or ran out of quota', () => {
+    expect(heldNotice(() => false)).toBeUndefined();
+    expect(heldNotice((document) => document !== noticeDocument)).toBeUndefined();
+  });
 });
 
 describe('isCachedOnFirstUse', () => {

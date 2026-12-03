@@ -648,7 +648,7 @@ describe('ChatMessage activity composition', () => {
     expect(screen.getByTestId('chat-task-card')).toHaveTextContent('done: Model the pyramid');
   });
 
-  it('draws one task card for the whole chat, from its latest update, and folds earlier updates into their activity', () => {
+  it('draws one task card for the whole chat, from its latest update, and draws nothing for earlier updates', () => {
     const update = (toolCallId: string, status: 'pending' | 'in_progress' | 'done'): MyUIMessage['parts'][number] => ({
       type: 'tool-update_todos',
       toolCallId,
@@ -681,12 +681,10 @@ describe('ChatMessage activity composition', () => {
 
     expect(screen.getAllByTestId('chat-task-card')).toHaveLength(1);
     expect(screen.getByTestId('chat-task-card')).toHaveTextContent('done: Model the pyramid');
-    // The first turn keeps its two updates as rows of one activity group; the second splits around the card.
+    // The first turn's two updates draw nothing and split nothing; the second turn splits around the card.
     expect(screen.getAllByTestId('chat-activity-group')).toHaveLength(3);
-    expect(screen.getAllByTestId('chat-activity-group')[0]).toHaveAttribute(
-      'data-summary',
-      'Updated tasks, read files',
-    );
+    expect(screen.getAllByTestId('chat-activity-group')[0]).toHaveAttribute('data-summary', 'Read files');
+    expect(screen.getAllByTestId('chat-activity-row')).toHaveLength(4);
   });
 });
 

@@ -1,6 +1,7 @@
 import { chatComposerTrayHeaderClassName } from '@taucad/chat-ui/components/chat-input-styles';
 import { useCallback, useMemo, useState } from 'react';
-import { ChevronRight, Circle, CircleCheck, CircleEllipsis, ListChecks } from 'lucide-react';
+import { ChevronRight, Circle, CircleCheck, ListChecks } from 'lucide-react';
+import { Loader } from '@taucad/ui/components/loader';
 import { parseTodoList, todoListPath } from '@taucad/chat';
 import type { TodoItem, TodoItemStatus } from '@taucad/chat';
 import { Button } from '@taucad/ui/components/button';
@@ -30,14 +31,31 @@ const writeCollapsed = (chatId: string, collapsed: boolean): void => {
 /** The slot of the height a remembered task list reserves before its reads answer (U10). */
 export const composerTrayReserveSlot = 'composer-tray-reserve';
 
-/** Status glyphs shared by the list above the composer and the transcript's history rows; static, so a list never moves. */
-export const todoStatusIcons: Record<
+/**
+ * The in-progress task glyph: the shared spinner at half its usual speed, so a task list reads as busy without
+ * pulling the eye.
+ *
+ * @param props - Optional classes and the hidden flag.
+ * @returns The spinner.
+ */
+export function TaskInProgressLoader({
+  className,
+  ...props
+}: {
+  readonly className?: string;
+  readonly 'aria-hidden'?: 'true';
+}): React.JSX.Element {
+  return <Loader {...props} className={cn('[--spin-glyph-duration:2s]', className)} />;
+}
+
+/** Status glyphs of the list above the composer. */
+const todoStatusIcons: Record<
   TodoItemStatus,
   React.ComponentType<{ readonly className?: string; readonly 'aria-hidden'?: 'true' }>
 > = {
   pending: Circle,
   // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
-  in_progress: CircleEllipsis,
+  in_progress: TaskInProgressLoader,
   done: CircleCheck,
 };
 

@@ -204,7 +204,7 @@ describe('assistant message activity', () => {
     expect(`${active} ${completed}`).not.toMatch(/\b(?:Activity|Working|Stopped)\b/u);
   });
 
-  it('folds a task-list update into the activity around it, native or through Tau MCP', () => {
+  it('leaves out a native task-list update that is not the card, and folds one through Tau MCP into the activity', () => {
     const groups = groupAssistantParts([
       tool('tool-read_file'),
       tool('tool-update_todos'),
@@ -214,6 +214,9 @@ describe('assistant message activity', () => {
 
     expect(groups).toHaveLength(1);
     expect(groups[0]).toMatchObject({ kind: 'aggregated', summary: 'Read files, updated tasks, ran commands' });
+    expect(groups[0]?.kind === 'aggregated' && groups[0].parts.map((part) => part.type)).not.toContain(
+      'tool-update_todos',
+    );
     expect(describeActivity([tool('tool-update_todos', 'input-available')])).toBe('Updating tasks');
   });
 
@@ -358,7 +361,7 @@ describe('a finished turn split at its last tool call', () => {
       text('Reading first.'),
       tool('tool-read_file'),
       text('Done. The bracket is now 4 mm thick.'),
-      tool('tool-update_todos'),
+      tool('tool-shell'),
     ];
     const split = splitWorkingNarrative(groupAssistantParts(parts));
 

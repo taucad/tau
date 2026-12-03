@@ -73,7 +73,6 @@ import { ChatMessageToolGetKernelResult } from '#routes/w.$workspace.$project/ch
 import { ChatMessageToolScreenshot } from '#routes/w.$workspace.$project/chat-message-tool-screenshot.js';
 import { ChatMessageToolRevisions } from '#routes/w.$workspace.$project/chat-message-tool-revisions.js';
 import { ChatMessageToolExportGeometry } from '#routes/w.$workspace.$project/chat-message-tool-export-geometry.js';
-import { ChatMessageToolUpdateTodos } from '#routes/w.$workspace.$project/chat-message-tool-update-todos.js';
 import { ChatTaskCard } from '#components/chat/chat-task-card.js';
 import { ChatMessageToolInstallPackages } from '#routes/w.$workspace.$project/chat-message-tool-install-packages.js';
 import { ChatMessageToolShell } from '#routes/w.$workspace.$project/chat-message-tool-shell.js';
@@ -579,8 +578,11 @@ function renderAssistantPart(
       return <ChatMessageToolUseSkill key={part.toolCallId} part={part} />;
     }
 
+    /* Only the chat's latest task-list update reaches here (the grouping drops the rest): it draws the task card. */
     case 'tool-update_todos': {
-      return <ChatMessageToolUpdateTodos key={part.toolCallId} part={part} />;
+      return part.state === 'input-available' || part.state === 'output-available' ? (
+        <ChatTaskCard key={part.toolCallId} items={part.input.items} />
+      ) : undefined;
     }
 
     case 'tool-ask_questions': {
@@ -651,12 +653,7 @@ function renderActivityGroup(
   context: PartRenderContext,
 ): React.JSX.Element | undefined {
   if (group.kind === 'singleton') {
-    const { part } = group;
-    /* Only the chat's latest task-list update stands alone (the grouping promotes it): it draws the task card. */
-    if (part.type === 'tool-update_todos' && (part.state === 'input-available' || part.state === 'output-available')) {
-      return <ChatTaskCard key={part.toolCallId} items={part.input.items} />;
-    }
-    return renderAssistantPart(part, group.partIndex, context);
+    return renderAssistantPart(group.part, group.partIndex, context);
   }
 
   if (group.category === 'reasoning') {

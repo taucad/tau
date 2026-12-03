@@ -71,7 +71,8 @@ const staticFamilies = new Map<string, ActivityFamily>([
   ['tool-screenshot', 'screenshot'],
   ['tool-test_model', 'test'],
   ['tool-shell', 'execute'],
-  // The chat's latest task-list update stands on its own as the task card; a superseded one is a routine row.
+  // The chat's latest task-list update stands on its own as the task card and a superseded one is not drawn
+  // (`groupAssistantParts`); the family still names an update in a cue or a summary built from the parts directly.
   ['tool-update_todos', 'plan'],
 ]);
 
@@ -461,7 +462,8 @@ export const findLatestTaskListUpdate = (
  * Reasoning between or beside tool calls belongs to that activity group, so a
  * thought never splits one semantic summary. A run with no tool call stays a
  * standalone reasoning group. The promoted call (the chat's latest task-list
- * update) stands on its own, so the activity around it splits in two.
+ * update) stands on its own, so the activity around it splits in two; every
+ * other native task-list update is left out.
  *
  * @param parts - The message's parts.
  * @param options - `promotedPart` is the one part drawn as a standalone card instead of an activity row.
@@ -493,8 +495,9 @@ export const groupAssistantParts = (
     pendingIndices = [];
   };
 
+  /* The chat's latest task-list update is its task card; every other update draws nothing and splits nothing. */
   const categoryOf = (part: MyMessagePart): ActivityCategory =>
-    part === options.promotedPart ? 'data' : cachedCategory(part);
+    part === options.promotedPart ? 'data' : part.type === 'tool-update_todos' ? 'skip' : cachedCategory(part);
   for (const [partIndex, part] of parts.entries()) {
     const category = categoryOf(part);
     if (category === 'skip') {

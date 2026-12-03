@@ -64,7 +64,19 @@ const host = (): string => {
   }
   return join(root, 'System32/WindowsPowerShell/v1.0/powershell.exe');
 };
-const powershell = (script: string, environment: Record<string, string> = {}): unknown => {
+/**
+ * Run one Windows PowerShell script on the disposable host and parse its JSON answer.
+ *
+ * @param script - The script; it must print one JSON document.
+ * @param environment - Extra environment values the script reads.
+ * @param limits - Run bounds: `timeoutMilliseconds` (default 60 000) and `maxBufferBytes` (default 1 MiB).
+ * @returns The parsed answer.
+ */
+const powershell = (
+  script: string,
+  environment: Record<string, string> = {},
+  limits?: Readonly<{ timeoutMilliseconds: number; maxBufferBytes: number }>,
+): unknown => {
   const result = spawnSync(
     host(),
     [
@@ -77,8 +89,8 @@ const powershell = (script: string, environment: Record<string, string> = {}): u
     {
       env: { ...createWindowsPowerShellEnvironment(process.env), ...environment },
       encoding: 'utf8',
-      timeout: 60_000,
-      maxBuffer: 1024 * 1024,
+      timeout: limits?.timeoutMilliseconds ?? 60_000,
+      maxBuffer: limits?.maxBufferBytes ?? 1024 * 1024,
     },
   );
   if (result.status !== 0) {
@@ -289,6 +301,28 @@ const spawnProgram: WindowsQualificationRun = (file, arguments_, timeoutMillisec
   return { status: result.status ?? undefined, stdout: result.stdout, stderr: result.stderr };
 };
 
+const runOutcome = (label: string, result: ReturnType<WindowsQualificationRun>): string => {
+  if (result.status !== 0) {
+    throw new Error(
+      `Windows sandbox ${label} failed: ${result.status} ${result.stderr.trim()} ${result.error?.message ?? ''}`.trim(),
+    );
+  }
+  return result.stdout;
+};
+
+/** The runner account's SID, as the app's `setUpWindowsShellSandbox` passes it to `setup --for-user`. */
+export const readWindowsRunnerSid = (run: WindowsQualificationRun, systemRoot: string): string => {
+  const identity = runOutcome(
+    'account lookup',
+    run(win32.join(systemRoot, 'System32', 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], 10_000),
+  );
+  const sid = /"(S-1-5-21(?:-\d+)+)"\s*$/u.exec(identity.trim())?.[1];
+  if (sid === undefined) {
+    throw new Error('Windows sandbox setup could not read the runner account SID');
+  }
+  return sid;
+};
+
 /**
  * Run the installed Windows sandbox helper's one-time elevated `setup` for this runner's account (operator decision
  * 2026-11-27: "qualification runs Build123d after the hosted runner (admin) runs setup"). The installed app would ask
@@ -312,29 +346,609 @@ export const setUpWindowsQualificationSandbox = (
   const run = options.run ?? spawnProgram;
   const systemRoot = options.systemRoot ?? process.env['SystemRoot'] ?? String.raw`C:\Windows`;
   const helper = win32.join(installationPath, 'resources', 'windows-sandbox', 'win32-x64', 'tau-windows-sandbox.exe');
-  const outcome = (label: string, result: ReturnType<WindowsQualificationRun>): string => {
-    if (result.status !== 0) {
-      throw new Error(
-        `Windows sandbox ${label} failed: ${result.status} ${result.stderr.trim()} ${result.error?.message ?? ''}`.trim(),
-      );
-    }
-    return result.stdout;
-  };
-  const identity = outcome(
-    'account lookup',
-    run(win32.join(systemRoot, 'System32', 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], 10_000),
-  );
-  const sid = /"(S-1-5-21(?:-\d+)+)"\s*$/u.exec(identity.trim())?.[1];
-  if (sid === undefined) {
-    throw new Error('Windows sandbox setup could not read the runner account SID');
-  }
-  outcome('setup', run(helper, ['setup', '--for-user', sid], 600_000));
+  const sid = readWindowsRunnerSid(run, systemRoot);
+  runOutcome('setup', run(helper, ['setup', '--for-user', sid], 600_000));
   const status = z
     .object({ installed: z.boolean() })
-    .safeParse(JSON.parse(outcome('status', run(helper, ['status', '--quick'], 10_000))) as unknown);
+    .safeParse(JSON.parse(runOutcome('status', run(helper, ['status', '--quick'], 10_000))) as unknown);
   if (!status.success || !status.data.installed) {
     throw new Error('Windows sandbox setup completed but its status does not read installed');
   }
+};
+
+/**
+ * The packaged sandbox binaries. A v1 build ships the helper alone. A W1 build ships the component
+ * `tau-sandbox-component.exe` beside a launcher that keeps the helper's file name `tau-windows-sandbox.exe` until W3
+ * renames it to the charter's `tau-sandbox-launcher.exe` (Windows sandbox target state, W1, W3 and Target design). The
+ * component's presence is what tells the two apart.
+ */
+const windowsSandboxBinaries = {
+  helper: 'tau-windows-sandbox.exe',
+  launcher: 'tau-sandbox-launcher.exe',
+  component: 'tau-sandbox-component.exe',
+} as const;
+
+/**
+ * The sandbox payload an installed build carries: `v1`, one helper that copies itself to `%ProgramData%` at setup
+ * (every build before the Windows sandbox charter), or `component`, a launcher and the separately versioned component
+ * (W1).
+ */
+export type WindowsSandboxLayout =
+  | Readonly<{ kind: 'v1'; helper: string }>
+  | Readonly<{ kind: 'component'; launcher: string; component: string }>;
+
+/**
+ * Find the sandbox payload under an installation's `resources/windows-sandbox`.
+ *
+ * @param installationPath - The NSIS installation directory.
+ * @returns The layout: `component` when the component ships, with the renamed launcher when present and the helper's
+ *   file name otherwise; `v1` when only the helper ships.
+ * @throws {Error} When the installation carries no sandbox payload, a component without a launcher, or a renamed
+ *   launcher without the component.
+ */
+export const windowsSandboxLayout = async (installationPath: string): Promise<WindowsSandboxLayout> => {
+  const directory = join(installationPath, 'resources', 'windows-sandbox');
+  const entries = await readdir(directory, { recursive: true, withFileTypes: true });
+  const find = (name: string): string | undefined => {
+    const found = entries.filter((entry) => entry.isFile() && entry.name.toLowerCase() === name);
+    if (found.length > 1) {
+      throw new Error(`The installation carries more than one ${name}`);
+    }
+    return found[0] === undefined ? undefined : join(found[0].parentPath, found[0].name);
+  };
+  const component = find(windowsSandboxBinaries.component);
+  const renamed = find(windowsSandboxBinaries.launcher);
+  const helper = find(windowsSandboxBinaries.helper);
+  if (component !== undefined) {
+    const launcher = renamed ?? helper;
+    if (launcher === undefined) {
+      throw new Error('The installation carries the sandbox component without a launcher');
+    }
+    return { kind: 'component', launcher, component };
+  }
+  if (renamed !== undefined) {
+    throw new Error('The installation carries the sandbox launcher without the component');
+  }
+  if (helper === undefined) {
+    throw new Error('The installation carries no Windows sandbox payload');
+  }
+  return { kind: 'v1', helper };
+};
+
+/**
+ * Which update drill a Windows chain runs between A and B (charter W7). `first-candidate`: A carries the v1 helper and
+ * B the component, so the run invokes the repair action once after the update and asserts M01. `steady`: both carry the
+ * component, so no process may start elevated. `not-applicable`: B predates the component, so there is nothing to
+ * qualify (run 47072692110 is that case). A component build updating to a v1 build is refused: the component is never
+ * downgraded (I7).
+ */
+export type WindowsUpdateDrillMode = 'steady' | 'first-candidate' | 'not-applicable';
+
+export const windowsUpdateDrillMode = (a: WindowsSandboxLayout, b: WindowsSandboxLayout): WindowsUpdateDrillMode => {
+  if (b.kind === 'v1') {
+    if (a.kind === 'component') {
+      throw new Error('The update chain goes from a sandbox component build back to a v1 helper build');
+    }
+    return 'not-applicable';
+  }
+  return a.kind === 'v1' ? 'first-candidate' : 'steady';
+};
+
+/** One process creation the Security log recorded (event 4688). */
+export type WindowsProcessStart = Readonly<{
+  recordId: number;
+  time: string;
+  pid: number;
+  creatorPid: number;
+  image: string;
+  commandLine: string;
+  /** `TokenElevationType`: 1 full token (UAC off, built-in administrator, service), 2 elevated, 3 limited. */
+  elevationType: number | undefined;
+  /** The mandatory label's RID: 4096 low, 8192 medium, 12288 high, 16384 system. */
+  integrityRid: number | undefined;
+}>;
+
+/** The token the observer itself runs with, which every process it starts inherits. */
+export type WindowsTokenBaseline = Readonly<{ elevationType: number; integrityRid: number }>;
+
+export type WindowsElevationReason = 'token-raise' | 'consent' | 'sandbox-privileged' | 'runas-request';
+
+export type WindowsElevatedStart = WindowsProcessStart &
+  Readonly<{
+    reasons: readonly WindowsElevationReason[];
+    /** Started by Tau (its installation, a process it started, or the sandbox binaries) or by the elevation prompt. */
+    attributed: boolean;
+    /** The first elevated process of its subtree: one root is one elevation, so one prompt where UAC prompts. */
+    root: boolean;
+  }>;
+
+const basenameOf = (path: string): string => win32.basename(path).toLowerCase();
+
+/** The verb after a program in a Windows command line (`"C:\x\a.exe" setup --for-user S` answers `setup`). */
+export const windowsCommandVerb = (commandLine: string): string | undefined => {
+  const trimmed = commandLine.trimStart();
+  const rest = trimmed.startsWith('"') ? trimmed.slice(trimmed.indexOf('"', 1) + 1) : trimmed.replace(/^\S+/u, '');
+  return /^\s+([a-z][\w-]*)/iu.exec(rest)?.[1]?.toLowerCase();
+};
+
+const elevationReasons = (start: WindowsProcessStart, baseline: WindowsTokenBaseline): WindowsElevationReason[] => {
+  const reasons: WindowsElevationReason[] = [];
+  const image = basenameOf(start.image);
+  if (
+    (start.integrityRid !== undefined && start.integrityRid > baseline.integrityRid) ||
+    (start.elevationType === 2 && baseline.elevationType !== 2)
+  ) {
+    reasons.push('token-raise');
+  }
+  if (image === 'consent.exe') {
+    reasons.push('consent');
+  }
+  if (
+    (image === windowsSandboxBinaries.helper || image === windowsSandboxBinaries.component) &&
+    ['setup', 'revoke', 'migrate'].includes(windowsCommandVerb(start.commandLine) ?? '')
+  ) {
+    reasons.push('sandbox-privileged');
+  }
+  if (
+    (['powershell.exe', 'pwsh.exe'].includes(image) && /-verb\s+['"]?runas\b/iu.test(start.commandLine)) ||
+    image === 'runas.exe'
+  ) {
+    reasons.push('runas-request');
+  }
+  return reasons;
+};
+
+/**
+ * Classify the process starts of one window. A start is elevated when its token is raised above the observer's
+ * (integrity or UAC elevation type), when it is the elevation prompt, when it runs the sandbox's privileged verbs, or
+ * when it asks for elevation (`Start-Process -Verb RunAs`). On a hosted runner, where UAC is off and every process
+ * inherits the runner's administrator token, only the last three can be seen; on a consumer machine all four can.
+ * Elevated starts that Tau did not cause (Windows maintenance) are kept but not attributed.
+ *
+ * @param options - The starts in record order, the observer's token and Tau's processes and directories at the start.
+ * @returns Every elevated start, attributed or not, in record order.
+ */
+export const classifyWindowsElevations = (
+  options: Readonly<{
+    starts: readonly WindowsProcessStart[];
+    baseline: WindowsTokenBaseline;
+    tauPids: readonly number[];
+    tauDirectories: readonly string[];
+  }>,
+): WindowsElevatedStart[] => {
+  const directories = options.tauDirectories.map((directory) => `${win32.resolve(directory).toLowerCase()}\\`);
+  const tau = new Set(options.tauPids);
+  const counted = new Set<number>();
+  const elevated: WindowsElevatedStart[] = [];
+  for (const start of [...options.starts].sort((left, right) => left.recordId - right.recordId)) {
+    const image = win32.resolve(start.image || 'unknown').toLowerCase();
+    const lineage = tau.has(start.creatorPid) || directories.some((directory) => image.startsWith(directory));
+    // A process id is reused once its process exits: an unrelated start takes the id out of Tau's set.
+    if (lineage) {
+      tau.add(start.pid);
+    } else {
+      tau.delete(start.pid);
+    }
+    const reasons = elevationReasons(start, options.baseline);
+    if (reasons.length === 0) {
+      counted.delete(start.pid);
+      continue;
+    }
+    const attributed = lineage || reasons.includes('consent') || reasons.includes('sandbox-privileged');
+    const root = attributed && !counted.has(start.creatorPid);
+    if (attributed) {
+      counted.add(start.pid);
+    } else {
+      counted.delete(start.pid);
+    }
+    elevated.push({ ...start, reasons, attributed, root });
+  }
+  return elevated;
+};
+
+/**
+ * U01 (charter I3): between the launch on A and the launch on B, Tau starts no elevated process; on the first candidate
+ * the only elevation is the one repair action's `setup` from B's component.
+ *
+ * @throws {Error} When the window holds any other attributed elevation.
+ */
+export const assertWindowsUpdateDrill = (
+  options: Readonly<{
+    mode: Exclude<WindowsUpdateDrillMode, 'not-applicable'>;
+    elevated: readonly WindowsElevatedStart[];
+    component: string;
+  }>,
+): void => {
+  const roots = options.elevated.filter((start) => start.root);
+  const describe = (start: WindowsElevatedStart): string =>
+    `${basenameOf(start.image)} (pid ${start.pid}, ${start.reasons.join('+')})`;
+  if (options.mode === 'steady') {
+    if (roots.length > 0) {
+      throw new Error(
+        `U01: Tau started ${roots.length} elevated process(es) across the update: ${roots.map((start) => describe(start)).join(', ')}`,
+      );
+    }
+    return;
+  }
+  const [repair, ...others] = roots;
+  if (
+    repair === undefined ||
+    others.length > 0 ||
+    !repair.reasons.includes('sandbox-privileged') ||
+    windowsCommandVerb(repair.commandLine) !== 'setup' ||
+    win32.resolve(repair.image).toLowerCase() !== win32.resolve(options.component).toLowerCase()
+  ) {
+    throw new Error(
+      `U01 (first candidate): expected exactly the repair action's setup from B's component, saw ${roots.length === 0 ? 'none' : roots.map((start) => describe(start)).join(', ')}`,
+    );
+  }
+};
+
+/**
+ * The component's `status --quick` fields the charter fixes for every lane, as W1 prints them: `installed` always;
+ * the installed component's integer `componentVersion`, `protocol`, `oldestSupportedLauncher` and `persons` only
+ * when a record exists (a record a v1 helper wrote has no version or range).
+ */
+export const windowsComponentStatusSchema = z.looseObject({
+  installed: z.boolean(),
+  componentVersion: z.number().int().positive().optional(),
+  protocol: z.number().int().nonnegative().optional(),
+  oldestSupportedLauncher: z.number().int().nonnegative().optional(),
+  persons: z.array(z.union([z.string(), z.looseObject({ sid: z.string() })])).default([]),
+});
+export type WindowsComponentStatus = z.infer<typeof windowsComponentStatusSchema>;
+
+const personSids = (status: WindowsComponentStatus): string[] =>
+  status.persons.map((person) => (typeof person === 'string' ? person : person.sid));
+
+/** The `plan` answers the charter fixes. A plain word, a JSON string or `{ "plan": … }` are read alike. */
+export const windowsComponentPlanSchema = z.enum(['current', 'provision', 'upgrade', 'migrate']);
+export const parseWindowsComponentPlan = (stdout: string): z.infer<typeof windowsComponentPlanSchema> => {
+  const text = stdout.trim();
+  let value: unknown = text;
+  if (text.startsWith('{') || text.startsWith('"')) {
+    value = JSON.parse(text) as unknown;
+    if (typeof value === 'object' && value !== null && 'plan' in value) {
+      value = value.plan;
+    }
+  }
+  return windowsComponentPlanSchema.parse(value);
+};
+
+/** What M01 needs to see after the one repair on a v1 install. */
+export type WindowsMigrationObservation = Readonly<{
+  sid: string;
+  planBefore: z.infer<typeof windowsComponentPlanSchema>;
+  planAfter: z.infer<typeof windowsComponentPlanSchema>;
+  status: WindowsComponentStatus;
+  v1AccountSid: string;
+  v1Account: number;
+  v1Profile: number;
+  programDataSandbox: boolean;
+  v1FirewallRules: number;
+  v1WfpMentions: number;
+}>;
+
+/**
+ * M01 (charter W6): a v1 install reaches `ready` after one setup, and afterwards no `TauSandbox` account or profile, no
+ * v1 rule or filter, and no `%ProgramData%\Tau\Sandbox` remain.
+ *
+ * @throws {Error} Naming every condition that does not hold.
+ */
+export const assertWindowsSandboxMigrated = (observation: WindowsMigrationObservation): void => {
+  const problems = [
+    observation.planBefore === 'migrate'
+      ? undefined
+      : `plan before repair answered ${observation.planBefore}, not migrate`,
+    observation.planAfter === 'current'
+      ? undefined
+      : `plan after repair answered ${observation.planAfter}, not current`,
+    personSids(observation.status).includes(observation.sid)
+      ? undefined
+      : 'the component record does not list this person',
+    observation.status.installed && observation.status.componentVersion !== undefined
+      ? undefined
+      : 'the component record carries no component version',
+    observation.status.protocol !== undefined &&
+    observation.status.oldestSupportedLauncher !== undefined &&
+    observation.status.protocol >= observation.status.oldestSupportedLauncher
+      ? undefined
+      : 'the component protocol is missing or below its oldest supported launcher',
+    observation.v1Account === 0 ? undefined : 'the v1 TauSandbox account remains',
+    observation.v1Profile === 0 ? undefined : 'the v1 TauSandbox profile remains',
+    observation.programDataSandbox ? String.raw`%ProgramData%\Tau\Sandbox remains` : undefined,
+    observation.v1FirewallRules === 0 ? undefined : `${observation.v1FirewallRules} v1 firewall rule(s) remain`,
+    observation.v1WfpMentions === 0
+      ? undefined
+      : `${observation.v1WfpMentions} WFP filter line(s) still name the v1 account`,
+  ].filter((problem) => problem !== undefined);
+  if (problems.length > 0) {
+    throw new Error(`M01: ${problems.join('; ')}`);
+  }
+};
+
+/** The component's `status --quick`, parsed against the charter's fields. */
+export const readWindowsComponentStatus = (component: string, run: WindowsQualificationRun): WindowsComponentStatus =>
+  windowsComponentStatusSchema.parse(
+    JSON.parse(runOutcome('component status', run(component, ['status', '--quick'], 10_000))) as unknown,
+  );
+
+/** The component's `plan --for-user <SID>` answer. */
+export const readWindowsComponentPlan = (
+  component: string,
+  sid: string,
+  run: WindowsQualificationRun,
+): z.infer<typeof windowsComponentPlanSchema> =>
+  parseWindowsComponentPlan(runOutcome('component plan', run(component, ['plan', '--for-user', sid], 10_000)));
+
+/**
+ * Provision the runner's sandbox after the initial install, as a person's machine would be. A v1 build is set up by its
+ * helper, as the app's first-use prompt did. A component build is provisioned by its installer (charter W3); when the
+ * record does not list the runner, the harness runs the same `setup --for-user <SID>` the installer runs and says so.
+ *
+ * @returns Who provisioned the sandbox.
+ */
+export const provisionWindowsQualificationSandbox = async (
+  installationPath: string,
+  options: Readonly<{ systemRoot?: string | undefined; run?: WindowsQualificationRun | undefined }> = {},
+): Promise<'v1-helper' | 'installer' | 'harness'> => {
+  const layout = await windowsSandboxLayout(installationPath);
+  if (layout.kind === 'v1') {
+    setUpWindowsQualificationSandbox(installationPath, options);
+    return 'v1-helper';
+  }
+  const run = options.run ?? spawnProgram;
+  const sid = readWindowsRunnerSid(run, options.systemRoot ?? process.env['SystemRoot'] ?? String.raw`C:\Windows`);
+  if (personSids(readWindowsComponentStatus(layout.component, run)).includes(sid)) {
+    return 'installer';
+  }
+  runOutcome('component setup', run(layout.component, ['setup', '--for-user', sid], 600_000));
+  if (!personSids(readWindowsComponentStatus(layout.component, run)).includes(sid)) {
+    throw new Error('Windows sandbox component setup completed but its record does not list the runner');
+  }
+  return 'harness';
+};
+
+/** The v1 install record `setup` wrote under `%ProgramData%` (record version 1). */
+const v1RecordSchema = z.looseObject({ version: z.literal(1), accountSid: z.string().startsWith('S-1-5-') });
+
+/**
+ * The first candidate's repair: once, after the update, run the setup the in-app "Set up Tau's sandbox" action runs
+ * (charter Repair and upgrade: the same `setup` the installer runs, from B's component), then observe M01.
+ *
+ * @param options - B's component, the v1 record's account SID read before the update, and the program runner.
+ * @returns The migration observation; {@link assertWindowsSandboxMigrated} judges it.
+ */
+export const repairWindowsSandboxOnce = (
+  options: Readonly<{
+    component: string;
+    v1AccountSid: string;
+    run?: WindowsQualificationRun | undefined;
+    systemRoot?: string | undefined;
+  }>,
+): WindowsMigrationObservation => {
+  const run = options.run ?? spawnProgram;
+  const sid = readWindowsRunnerSid(run, options.systemRoot ?? process.env['SystemRoot'] ?? String.raw`C:\Windows`);
+  const planBefore = readWindowsComponentPlan(options.component, sid, run);
+  runOutcome('repair setup', run(options.component, ['setup', '--for-user', sid], 600_000));
+  const planAfter = readWindowsComponentPlan(options.component, sid, run);
+  const status = readWindowsComponentStatus(options.component, run);
+  const remains = z
+    .strictObject({
+      account: z.number().int(),
+      profile: z.number().int(),
+      programData: z.boolean(),
+      rules: z.number().int(),
+      wfp: z.number().int(),
+    })
+    .parse(
+      powershell(
+        String.raw`
+$sid=$env:TAU_Q_V1_SID;
+$account=@(Get-LocalUser -ErrorAction SilentlyContinue | Where-Object {$_.SID.Value -eq $sid}).Count;
+$userProfile=@(Get-CimInstance Win32_UserProfile | Where-Object {$_.SID -eq $sid}).Count;
+$programData=Test-Path -LiteralPath (Join-Path $env:ProgramData 'Tau\Sandbox');
+$rules=@(Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object {$_.Group -eq 'Tau Sandbox' -or $_.Name -like 'tau_sandbox_*'} | Where-Object {[string](($_ | Get-NetFirewallSecurityFilter).LocalUser) -match [regex]::Escape($sid)}).Count;
+$dump=Join-Path $env:TEMP ('tau-q-wfp-'+[guid]::NewGuid()+'.xml');
+try { & netsh.exe wfp show filters ('file='+$dump) | Out-Null; if($LASTEXITCODE -ne 0){throw 'netsh wfp show filters failed'}; $wfp=@(Select-String -LiteralPath $dump -SimpleMatch $sid).Count } finally { Remove-Item -LiteralPath $dump -ErrorAction SilentlyContinue };
+@{account=$account;profile=$userProfile;programData=$programData;rules=$rules;wfp=$wfp}|ConvertTo-Json -Compress`,
+        Object.fromEntries([['TAU_Q_V1_SID', options.v1AccountSid]]),
+        { timeoutMilliseconds: 180_000, maxBufferBytes: 1024 * 1024 },
+      ),
+    );
+  return {
+    sid,
+    planBefore,
+    planAfter,
+    status,
+    v1AccountSid: options.v1AccountSid,
+    v1Account: remains.account,
+    v1Profile: remains.profile,
+    programDataSandbox: remains.programData,
+    v1FirewallRules: remains.rules,
+    v1WfpMentions: remains.wfp,
+  };
+};
+
+/** The v1 record's account SID on this machine, read before the update replaces the helper. */
+export const readWindowsV1AccountSid = async (): Promise<string> => {
+  const programData = process.env['ProgramData'];
+  if (!programData || !isAbsolute(programData)) {
+    throw new QualificationUnavailable('Absolute ProgramData unavailable');
+  }
+  return v1RecordSchema.parse(JSON.parse(await readFile(join(programData, 'Tau', 'Sandbox', 'install.json'), 'utf8')))
+    .accountSid;
+};
+
+const processStartSchema = z.object({
+  recordId: z.number().int(),
+  time: z.string(),
+  pid: z.number().int(),
+  creatorPid: z.number().int(),
+  image: z.string().nullable(),
+  commandLine: z.string().nullable(),
+  elevation: z.string().nullable(),
+  label: z.string().nullable(),
+});
+
+/** `%%1936`, `%%1937`, `%%1938`: TokenElevationType 1, 2 and 3 in event 4688. */
+const elevationTypeOf = (value: string | undefined): number | undefined =>
+  ({ '%%1936': 1, '%%1937': 2, '%%1938': 3 })[value?.trim() ?? ''];
+const integrityOf = (label: string | undefined): number | undefined => {
+  const rid = /^S-1-16-(\d+)$/u.exec(label?.trim() ?? '')?.[1];
+  return rid === undefined ? undefined : Number(rid);
+};
+
+/** Read 4688 records after `recordId` from the Security log, as {@link WindowsProcessStart}s. */
+const readWindowsProcessStarts = (recordId: number): WindowsProcessStart[] =>
+  z
+    .object({ events: z.array(processStartSchema) })
+    .parse(
+      powershell(
+        String.raw`
+$events=@(Get-WinEvent -LogName Security -FilterXPath ('*[System[EventID=4688 and EventRecordID>'+$env:TAU_Q_SINCE+']]') -ErrorAction SilentlyContinue);
+$items=@(foreach($e in $events){ $x=[xml]$e.ToXml(); $d=@{}; foreach($n in $x.Event.EventData.Data){$d[[string]$n.Name]=[string]$n.'#text'};
+ @{recordId=[long]$e.RecordId;time=$e.TimeCreated.ToUniversalTime().ToString('o');pid=[long][Convert]::ToInt64($d['NewProcessId'],16);creatorPid=[long][Convert]::ToInt64($d['ProcessId'],16);image=$d['NewProcessName'];commandLine=$d['CommandLine'];elevation=$d['TokenElevationType'];label=$d['MandatoryLabel']} });
+@{events=$items}|ConvertTo-Json -Depth 4 -Compress`,
+        Object.fromEntries([['TAU_Q_SINCE', String(recordId)]]),
+        { timeoutMilliseconds: 300_000, maxBufferBytes: 256 * 1024 * 1024 },
+      ),
+    )
+    .events.map((event) => ({
+      recordId: event.recordId,
+      time: event.time,
+      pid: event.pid,
+      creatorPid: event.creatorPid,
+      image: event.image ?? '',
+      commandLine: event.commandLine ?? '',
+      elevationType: elevationTypeOf(event.elevation ?? undefined),
+      integrityRid: integrityOf(event.label ?? undefined),
+    }));
+
+/** One observed window and its classification, as written to the drill evidence (command lines only for Tau's). */
+export type WindowsElevationWindow = Readonly<{
+  baseline: WindowsTokenBaseline;
+  fromRecordId: number;
+  startedAt: string;
+  endedAt: string;
+  control: Readonly<{ pid: number; recordId: number; commandLine: true }>;
+  starts: number;
+  elevated: readonly WindowsElevatedStart[];
+}>;
+
+/** Evidence form of a window: command lines of starts Tau did not cause are dropped (they are not Tau's to publish). */
+export const windowsElevationEvidence = (window: WindowsElevationWindow): unknown => ({
+  ...window,
+  elevated: window.elevated.map((start) =>
+    start.attributed
+      ? { ...start, commandLine: start.commandLine.slice(0, 1024) }
+      : { ...start, image: basenameOf(start.image), commandLine: undefined },
+  ),
+});
+
+/** A started observation: plain data, so a later process (a workflow step) can collect it. */
+export const windowsElevationObserverSchema = z.strictObject({
+  recordId: z.number().int(),
+  baseline: z.strictObject({ elevationType: z.number().int(), integrityRid: z.number().int() }),
+  tauPids: z.array(z.number().int()),
+  tauDirectories: z.array(z.string()),
+  startedAt: z.string(),
+  control: z.strictObject({ pid: z.number().int(), marker: z.string() }),
+});
+export type WindowsElevationObserver = z.infer<typeof windowsElevationObserverSchema>;
+
+/**
+ * Start recording process creation on this disposable host: Security auditing of process creation with command lines,
+ * a larger Security log, the observer's own token as the baseline, and Tau's live processes. A control process is
+ * started at once and must appear in the window, so an empty window can never mean an unobserved one.
+ *
+ * @param options - The live Tau main process, if any, and Tau's installation directories.
+ * @returns The observation to pass to {@link collectWindowsElevations}.
+ */
+export const startWindowsElevationObserver = (
+  options: Readonly<{ tauMainPid?: number | undefined; tauDirectories: readonly string[] }>,
+): WindowsElevationObserver => {
+  host();
+  const started = z
+    .object({
+      recordId: z.number().int(),
+      elevationType: z.number().int(),
+      integrityRid: z.number().int(),
+      processes: z.array(z.object({ pid: z.number().int(), parentPid: z.number().int() })),
+    })
+    .parse(
+      powershell(
+        String.raw`${tokenInterop}
+& auditpol.exe /set '/subcategory:{0CCE922B-69AE-11D9-BED3-505054503030}' /success:enable | Out-Null; if($LASTEXITCODE -ne 0){throw 'auditpol could not enable process creation auditing'};
+New-Item -Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\System\Audit' -Force | Out-Null;
+Set-ItemProperty -Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\System\Audit' -Name ProcessCreationIncludeCmdLine_Enabled -Value 1 -Type DWord;
+& wevtutil.exe sl Security /ms:536870912 | Out-Null; if($LASTEXITCODE -ne 0){throw 'wevtutil could not size the Security log'};
+$last=@(Get-WinEvent -LogName Security -MaxEvents 1)[0].RecordId;
+$processes=@(Get-CimInstance Win32_Process | ForEach-Object {@{pid=[int]$_.ProcessId;parentPid=[int]$_.ParentProcessId}});
+@{recordId=[long]$last;elevationType=[TauQualificationToken]::Read($PID,18);integrityRid=[TauQualificationToken]::Read($PID,25);processes=$processes}|ConvertTo-Json -Depth 4 -Compress`,
+        {},
+        { timeoutMilliseconds: 120_000, maxBufferBytes: 16 * 1024 * 1024 },
+      ),
+    );
+  const tauPids = new Set<number>(options.tauMainPid === undefined ? [] : [options.tauMainPid]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const entry of started.processes) {
+      if (!tauPids.has(entry.pid) && tauPids.has(entry.parentPid) && entry.pid !== entry.parentPid) {
+        tauPids.add(entry.pid);
+        grew = true;
+      }
+    }
+  }
+  const startedAt = new Date().toISOString();
+  const marker = `tau-elevation-control-${createHash('sha256').update(`${startedAt}:${process.pid}`).digest('hex').slice(0, 16)}`;
+  const control = spawnSync(join(process.env['SystemRoot']!, 'System32', 'cmd.exe'), ['/d', '/c', 'rem', marker], {
+    timeout: 30_000,
+    windowsHide: true,
+  });
+  if (control.status !== 0) {
+    throw new QualificationUnavailable('The elevation observer could not start its control process');
+  }
+  return {
+    recordId: started.recordId,
+    baseline: { elevationType: started.elevationType, integrityRid: started.integrityRid },
+    tauPids: [...tauPids],
+    tauDirectories: [...options.tauDirectories],
+    startedAt,
+    control: { pid: control.pid, marker },
+  };
+};
+
+/**
+ * Read and classify every process started since {@link startWindowsElevationObserver}.
+ *
+ * @throws {QualificationUnavailable} When the control process is not in the window with its command line.
+ */
+export const collectWindowsElevations = (observer: WindowsElevationObserver): WindowsElevationWindow => {
+  host();
+  const starts = readWindowsProcessStarts(observer.recordId);
+  const seen = starts.find(
+    (start) => start.pid === observer.control.pid && start.commandLine.includes(observer.control.marker),
+  );
+  if (seen === undefined) {
+    throw new QualificationUnavailable(
+      'The elevation observer did not see its control process with its command line; the window is unobserved',
+    );
+  }
+  return {
+    baseline: observer.baseline,
+    fromRecordId: observer.recordId,
+    startedAt: observer.startedAt,
+    endedAt: new Date().toISOString(),
+    control: { pid: observer.control.pid, recordId: seen.recordId, commandLine: true },
+    starts: starts.length,
+    elevated: classifyWindowsElevations({
+      starts,
+      baseline: observer.baseline,
+      tauPids: observer.tauPids,
+      tauDirectories: observer.tauDirectories,
+    }),
+  };
 };
 
 const packageSchema = z.object({
@@ -691,7 +1305,9 @@ $items=@(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Unins
         /* The hosted runner is an administrator: set the sandbox up before any renderer step uses Build123d. A fixture
            installer (`test-windows-package`) carries a synthetic payload with no helper and runs no renderer. */
         if (options.mode === 'release') {
-          setUpWindowsQualificationSandbox(installationPath);
+          console.log(
+            `Windows sandbox provisioned by: ${await provisionWindowsQualificationSandbox(installationPath)}`,
+          );
         }
       }
       installed = true;

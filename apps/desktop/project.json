@@ -333,7 +333,8 @@
           "target": "check-desktop-payload"
         },
         "prepare-build123d-python-windows",
-        "prepare-git-windows"
+        "prepare-git-windows",
+        "prepare-windows-sandbox"
       ],
       "outputs": ["{projectRoot}/package-out"],
       "options": {

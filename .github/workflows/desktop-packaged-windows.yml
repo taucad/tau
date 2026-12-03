@@ -21,6 +21,8 @@ on:
       - '.github/workflows/desktop-packaged-windows.yml'
       - 'apps/desktop-e2e/scripts/start-windows-services.sh'
       - 'apps/desktop-e2e/src/desktop-webgl-renderer.spec.ts'
+      - 'apps/desktop/scripts/qualification-windows.mts'
+      - 'apps/desktop/scripts/qualification-windows-elevation.mts'
   workflow_call:
     inputs:
       ref:
@@ -226,6 +228,16 @@ jobs:
           )
           Set-Content -Path (Join-Path $env:RUNNER_TEMP 'load-sampler.pid') -Value @($sampler.Id, $top.Id)
 
+      # Windows sandbox charter W7a: record every process started elevated while the packaged app launches its sandboxed
+      # native kernels. The sandbox is set up above, so Tau must start none (U01's steady half on one build, and UX01's
+      # first native render). A control process must show in the Security log with its command line, or the step fails.
+      - name: Start recording elevated process starts
+        env:
+          TAU_QUALIFICATION_DISPOSABLE_HOST: '1'
+        run: >-
+          node --import @oxc-node/core/register apps/desktop/scripts/qualification-windows-elevation.mts start
+          "$RUNNER_TEMP/elevation-observer.json" apps/desktop/package-out/Tau-win32-x64
+
       - name: Run the packaged Windows suite
         id: packaged
         timeout-minutes: 90
@@ -256,6 +268,14 @@ jobs:
             ../../node_modules/.bin/vitest run --config vitest.config.ts \
             src/desktop-webgl-renderer.spec.ts src/desktop-build123d.spec.ts \
             | tee "$RUNNER_TEMP/desktop-packaged-windows.log"
+
+      - name: Require that Tau started no elevated process during the suite
+        if: ${{ !cancelled() && steps.packaged.outcome != 'skipped' }}
+        env:
+          TAU_QUALIFICATION_DISPOSABLE_HOST: '1'
+        run: >-
+          node --import @oxc-node/core/register apps/desktop/scripts/qualification-windows-elevation.mts collect
+          "$RUNNER_TEMP/elevation-observer.json" "$RUNNER_TEMP/desktop-e2e-services/elevation-evidence.json"
 
       - name: Record the session after native launches
         if: always()
@@ -335,6 +355,7 @@ jobs:
             out/test-results/desktop-e2e
             ${{ runner.temp }}/desktop-e2e-services/*.log
             ${{ runner.temp }}/desktop-e2e-services/*.csv
+            ${{ runner.temp }}/desktop-e2e-services/elevation-evidence.json
             ${{ runner.temp }}/desktop-packaged-windows.log
           if-no-files-found: ignore
           retention-days: 7

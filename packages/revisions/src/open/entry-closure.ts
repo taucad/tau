@@ -31,12 +31,16 @@ export type EntryClosure = Readonly<{
  * The paths of an entry closure: `tau.json`, then each file its manifest names.
  *
  * @param manifest - `tau.json`'s bytes, if the tree holds it.
+ * @param render - Only what a render of the main entry reads first (T6, STO-25 E4f): the thumbnail is left out.
  * @returns The paths, manifest first.
  */
-export const entryClosurePaths = (manifest: Uint8Array<ArrayBuffer> | undefined): string[] => {
+export const entryClosurePaths = (manifest: Uint8Array<ArrayBuffer> | undefined, render = false): string[] => {
   const parsed = manifest === undefined ? undefined : parseProjectManifestBytes(manifest);
   const main = parsed?.success === true ? parsed.data.assets.main : undefined;
-  return ['tau.json', ...new Set([main?.entryPath, main?.thumbnail].filter((path) => path !== undefined))];
+  return [
+    'tau.json',
+    ...new Set([main?.entryPath, render ? undefined : main?.thumbnail].filter((path) => path !== undefined)),
+  ];
 };
 
 /**

@@ -390,6 +390,28 @@ describe('GltfMesh presentation protocol', () => {
   });
 
   describe('full presentation', () => {
+    /* STO-25 E4f: *model rendered* is the first frame that draws the model's geometry, never an empty scene. */
+    it('should send no model first frame for a presentation without geometry, and one for the model after it', async () => {
+      const { rerender } = render(
+        <GltfMesh
+          gltfFile={writeGlb({ nodes: [] })}
+          geometryHash='empty'
+          presentationRevision={1}
+          enableMatcap={false}
+        />,
+      );
+      await waitForCommits(['empty']);
+      renderFrame();
+      renderFrame();
+      expect(sentEvents().filter((event) => event.type === 'gltfFirstFrame')).toHaveLength(0);
+
+      rerender(<GltfMesh gltfFile={buildGlb()} geometryHash='a' presentationRevision={2} enableMatcap={false} />);
+      await waitForCommits(['empty', 'a']);
+      renderFrame();
+      renderFrame();
+      expect(sentEvents().filter((event) => event.type === 'gltfFirstFrame')).toHaveLength(1);
+    });
+
     it('should send preparation, display-ready and commit in order, and measure only at the first frame', async () => {
       render(<GltfMesh gltfFile={buildGlb()} geometryHash='a' presentationRevision={1} enableMatcap={false} />);
       await waitForCommits(['a']);

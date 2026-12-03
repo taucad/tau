@@ -7,6 +7,7 @@ import { useChatContext, useChatSelector } from '#hooks/use-chat.js';
 import { usePrivacyPreferences } from '#hooks/use-privacy-preferences.js';
 import { useProject } from '#hooks/use-project.js';
 import { useTelemetryPurposes } from '#hooks/use-telemetry-purposes.js';
+import { selectRatableRun } from '#services/chat-rating.js';
 import type { RunRating } from '#services/chat-session-store.js';
 
 /** Refusals the user's own rating answers: no feedback decision yet, one under an older notice, or a withdrawal. */
@@ -43,9 +44,10 @@ export function ChatMessageRating({ messageId }: Readonly<{ messageId: string }>
       ? first
       : undefined;
   });
-  /* Re-read on every status change: a run becomes ratable when it ends. */
-  useChatSelector((state) => state.status);
-  const runId = turnId === undefined ? undefined : store.ratableRun(activeChatId, turnId);
+  /* Read inside the chat selector, so the log wakes the control when it says the run ended (D10). */
+  const runId = useChatSelector((state) =>
+    turnId === undefined ? undefined : selectRatableRun(state.projection, turnId),
+  );
   const [chosen, setChosen] = useState<RunRating['value'] | undefined>(undefined);
 
   const allowed = isAllowed('feedback');

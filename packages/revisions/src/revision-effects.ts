@@ -63,7 +63,15 @@ import { createChatEffects, storageRefusalOf } from '#chat-effects.js';
 import { revisionTreeId } from '#git-tree-id.js';
 import { createHandles } from '#handle-table.js';
 import { blobOid as blobOidOf, createTreeIdMemo, hasBlobOid, recordBlobOid } from '#tree-id-memo.js';
-import { answerAfterMeasures, answeredEntriesDigest, answeredHolds, treeIdFromEntries } from '#compare-rows.js';
+import {
+  answerAfterMeasures,
+  answeredEntriesDigest,
+  answeredHolds,
+  candidateEntries,
+  mergedListing,
+  subtreeIdsOf,
+  treeIdFromEntries,
+} from '#compare-rows.js';
 import type { EntryTreeRules } from '#compare-rows.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { TreeIdMemo } from '#tree-id-memo.js';
@@ -1284,6 +1292,37 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return held;
   };
   /*
+   * The head's listing for the row path, pruned by subtree id (HL-M, ruling 30): a candidate tree from the trusted rows,
+   * and only the head's trees whose id differs from the candidate's are read. A subtree of equal id holds exactly the
+   * candidate's entries, so the listing is the head's whatever the candidate guessed; a wrong guess only costs reads.
+   * When they match, only the commit is read. A store in another format than `sha1`, or a port without
+   * `listTreeExcept`, lists in full. Never kept in `headListings`: it has no sizes.
+   */
+  const rowListingOf = async (
+    head: string,
+    answer: TrustAnswer,
+    store: Readonly<{ format: ObjectFormat; descriptor: RevisionEngineDescriptor; memo: TreeIdMemo }>,
+  ): Promise<ReadonlyMap<string, RevisionTreeListing> | undefined> => {
+    const candidate =
+      port.listTreeExcept === undefined
+        ? undefined
+        : candidateEntries(answer, {
+            format: store.format,
+            largeObjects: store.descriptor.largeObjects,
+            exclude: (path) => !policy.classify(path).versioned,
+          });
+    if (candidate === undefined) {
+      return headListingOf(head);
+    }
+    const known = subtreeIdsOf(store.memo.treeObjectOfEntries(candidate, store.format));
+    const listed = await port.listTreeExcept!(revisionId(head), known);
+    if (listed === undefined) {
+      return undefined;
+    }
+    workerTimings.count('compare.listing-objects', listed.treesRead);
+    return mergedListing(candidate, listed);
+  };
+  /*
    * The ignored paths the row path leaves out. A path the head tracks is never ignored (Git's rule, and the port's:
    * `ignoredPaths` never lists one), so only the paths the head does not track are asked about, by name, which reads
    * only their own directories' rules. After a fill from the head every path is tracked, and nothing is asked.
@@ -1372,10 +1411,6 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       formatOf(),
       describePort(),
     ]);
-    /* The head's listing is read beside the rule's answer: an answered row that holds never waits on it. */
-    const listed = head === undefined ? undefined : headListingOf(head);
-    // oxlint-disable-next-line promise/prefer-await-to-then -- awaited below only when the row path builds a tree.
-    listed?.catch(() => undefined);
     const [ignores, answer] = await Promise.all([
       port.ignoredPaths === undefined ? '' : port.ignoreContext?.(place.kind === 'live' ? undefined : place.root),
       trustedEntries.call(rooted, { admits: versionedAdmits, signal }),
@@ -1383,8 +1418,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     signal.throwIfAborted();
     /*
      * A path whose ids a failed write voided, and whose measure was refused then, is not taken from its row: not by the
-     * answered row either, which then cannot hold (rulings 22 and 27). Session-local until the table voids those ids
-     * itself (ruling 27, fact 1).
+     * answered row either, which then cannot hold (rulings 22 and 27). The table voids those ids durably for every
+     * realm (`voidIds`, E1b-VI); this session-local set still holds if that void failed.
      */
     const voided = voidedIds.get(place.id);
     const distrusted: TrustAnswer =
@@ -1413,7 +1448,10 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       checkFill(place);
       return kept.treeId;
     }
-    const listing = await listed;
+    const { treeIds: memo } = memosOf(place.id);
+    /* After the rule's answer, which the pruned listing needs: an answered row that holds lists nothing. */
+    const listing = head === undefined ? undefined : await rowListingOf(head, distrusted, { format, descriptor, memo });
+    signal.throwIfAborted();
     /* Without the head's listing its modes are unknown here: today's capture takes them from its tree. */
     if (head !== undefined && listing === undefined) {
       return undefined;
@@ -1433,7 +1471,6 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           }
         : {}),
     };
-    const { treeIds: memo } = memosOf(place.id);
     const first = treeIdFromEntries({ answer: distrusted }, treeRules, memo);
     let { treeId } = first;
     let measured: readonly MeasuredFile[] = [];
@@ -3048,8 +3085,9 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     objectFormat: formatOf,
     /*
      * Rulings 22 and 27: the ids a failed write carried for paths it could not verify may name bytes the disk does not
-     * hold. The table has no call that voids a row's ids, so the row path measures each such path before it trusts it
-     * again, and keeps distrusting it while a measure is refused (`compareFromRows`). The hook names no checkout, so
+     * hold. The write never confirmed them and voided them in the table (E1b-VI); in this session the row path also
+     * measures each such path before it trusts it again, and keeps distrusting it while a measure is refused
+     * (`compareFromRows`), so a void that failed costs no wrong id here either. The hook names no checkout, so
      * every checkout a tree write began in since its last verified landing takes the paths: a measure too many is
      * harmless. Not measured here: the write still holds its checkout.
      */

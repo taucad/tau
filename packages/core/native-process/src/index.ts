@@ -25,6 +25,7 @@ export type {
 export { runInNativeSandbox } from '#native-command.js';
 export type { NativeSandboxCommand, NativeSandboxCommandResult } from '#native-command.js';
 export {
+  autoInheritWindowsFolder,
   configureWindowsNativeSandbox,
   launchInNativeSandbox,
   nativeSandboxBwrapVariable,

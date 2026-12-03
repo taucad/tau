@@ -21,8 +21,7 @@
         "devTargetName": "dev",
         "startTargetName": "serve",
         "watchDepsTargetName": "watch-deps",
-        "buildDepsTargetName": "build-deps",
-        "typecheckTargetName": "typecheck"
+        "buildDepsTargetName": "build-deps"
       }
     },
     {
@@ -241,7 +240,8 @@
     "version": {
       "preVersionCommand": "pnpm nx run-many -t build --projects=tag:type:package",
       "currentVersionResolver": "git-tag",
-      "fallbackCurrentVersionResolver": "disk"
+      "fallbackCurrentVersionResolver": "disk",
+      "adjustSemverBumpsForZeroMajorVersion": false
     },
     "changelog": {
       "workspaceChangelog": {
@@ -273,5 +273,8 @@
       "projectsAffectedByDependencyUpdates": "auto"
     }
   },
-  "analytics": true
+  "analytics": true,
+  "affected": {
+    "legacy": true
+  }
 }

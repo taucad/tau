@@ -384,9 +384,18 @@ export class ProjectIndex {
   private readonly _trustworthyMtime: boolean;
   private _generation: number;
   private _complete = false;
-  /** Paths a mutation touched, with its generation, kept while an observation is in flight. */
+  /** Paths a mutation touched while an observation is in flight, each with its stamp on {@link ProjectIndex._clock}. */
   private readonly _touched = new Map<string, number>();
-  private _observing = 0;
+  /**
+   * Paths an external fact left unknown while an observation is in flight, stamped when it happened. An observation
+   * still merges what it listed there, but leaves the path unknown when the fact came after it began: the listing may
+   * predate it.
+   */
+  private readonly _invalidated = new Map<string, number>();
+  /** The observations in flight, by the stamp each began at, each with what settles once it ends. */
+  private readonly _observing = new Map<number, PromiseWithResolvers<void>>();
+  /** Stamps in the order things happened: an observation's beginning, a mutation, an external fact. */
+  private _clock = 0;
   /** Paths an external fact left unknown; the next refresh re-observes them. */
   private readonly _stale = new Set<string>();
   /** Write-path mtimes an observation adopted since {@link ProjectIndex.takeAdoptedMtimes} last ran. */
@@ -796,7 +805,7 @@ export class ProjectIndex {
     };
     renumber(node);
     this._place(to, node, true);
-    if (this._observing > 0 || !this._complete) {
+    if (this._observing.size > 0 || !this._complete) {
       this._stale.add(to);
     }
     this._land(to);
@@ -810,6 +819,10 @@ export class ProjectIndex {
    */
   public invalidate(path: string): void {
     this._stale.add(path);
+    /* An observation in flight may have listed it before the fact: its merge keeps the path unknown. */
+    if (this._observing.size > 0) {
+      this._invalidated.set(path, ++this._clock);
+    }
     if (!this._trustworthyMtime) {
       this._dropFacts(this._resolve(segmentsOf(path)));
     }
@@ -818,11 +831,22 @@ export class ProjectIndex {
   /**
    * Begin an observation of the provider (a scan, a compare or a scoped refresh).
    *
-   * @returns The generation it started at, to hand back to {@link ProjectIndex.completeObservation}.
+   * @returns Its token, to hand back to {@link ProjectIndex.completeObservation}: later-begun observations have
+   *   greater tokens.
    */
   public beginObservation(): number {
-    this._observing += 1;
-    return this._generation;
+    this._observing.set(++this._clock, Promise.withResolvers());
+    return this._clock;
+  }
+
+  /**
+   * Once every observation in flight now has ended (merged or failed): what a listing begun after it merges then
+   * replaces everything those listed (STO-25 E1b-2P; the trust rule's stat pass lists only after its earlier reads).
+   *
+   * @returns Once they have ended.
+   */
+  public async observed(): Promise<void> {
+    await Promise.all([...this._observing.values()].map(async (observing) => observing.promise));
   }
 
   /**
@@ -839,21 +863,14 @@ export class ProjectIndex {
    *   only; rows for `''` complete the index. `undefined` for a failed listing.
    * @returns What changed and what is racy.
    */
-  public completeObservation(
-    start: number,
-    prefix: string,
-    rows: readonly ObservedRow[] | undefined,
-  ): IndexCompareResult {
+  public completeObservation(start: number, prefix: string, rows?: readonly ObservedRow[]): IndexCompareResult {
     try {
       if (rows === undefined) {
         return { checked: 0, mismatched: [], racy: [] };
       }
       return this._merge(start, prefix, rows);
     } finally {
-      this._observing -= 1;
-      if (this._observing === 0) {
-        this._touched.clear();
-      }
+      this._endObservation(start);
     }
   }
 
@@ -870,7 +887,10 @@ export class ProjectIndex {
       if (this._touchedSince(path, start)) {
         return;
       }
-      this._stale.delete(path);
+      /* Still unknown when an external fact named it after the observation began. */
+      if ((this._invalidated.get(path) ?? 0) <= start) {
+        this._stale.delete(path);
+      }
       const node = this._resolve(segmentsOf(path));
       if (row === undefined) {
         if (node !== undefined) {
@@ -900,10 +920,7 @@ export class ProjectIndex {
         false,
       );
     } finally {
-      this._observing -= 1;
-      if (this._observing === 0) {
-        this._touched.clear();
-      }
+      this._endObservation(start);
     }
   }
 
@@ -936,7 +953,7 @@ export class ProjectIndex {
    */
   public trusted(path: string, vouch?: Vouch): boolean {
     const entry = this.entry(path);
-    if (entry?.factsAt?.mtimeMs === undefined || this._validFacts(entry) === undefined || this._isStale(path)) {
+    if (entry?.factsAt?.mtimeMs === undefined || this._validFacts(entry) === undefined || this.isStale(path)) {
       return false;
     }
     if (vouch !== undefined) {
@@ -954,7 +971,7 @@ export class ProjectIndex {
    * @returns Whether a read may record facts here.
    */
   public settled(path: string): boolean {
-    return this._complete && this._observing === 0 && !this._isStale(path);
+    return this._complete && this._observing.size === 0 && !this.isStale(path);
   }
 
   /**
@@ -982,7 +999,7 @@ export class ProjectIndex {
     const previous = node.factsAt;
     const mergeable =
       previous !== undefined &&
-      !this._isStale(path) &&
+      !this.isStale(path) &&
       at.observedAt >= previous.observedAt &&
       previous.mtimeMs !== undefined &&
       previous.observedAt - previous.mtimeMs > timestampGranularityMilliseconds;
@@ -993,7 +1010,9 @@ export class ProjectIndex {
       node.size = at.size;
       node.mtimeMs = at.mtimeMs;
       delete node.pendingMtime;
-      node.generation = this._bump(path);
+      /* A new generation, not a mutation's stamp: the measure's stat predates any listing begun after it, and that
+       * listing merges over it (STO-25 E1b-2P). */
+      node.generation = ++this._generation;
     }
     const merged = mergeable && node.facts !== undefined && this._validFacts(this._entryOf(path, node)) !== undefined;
     node.facts = merged ? { ...node.facts, ...facts } : facts;
@@ -1021,7 +1040,8 @@ export class ProjectIndex {
       return;
     }
     node.pending = object;
-    node.generation = this._bump(path);
+    /* A new generation, not a mutation's stamp: a mark is no write, and a listing in flight still merges the path. */
+    node.generation = ++this._generation;
   }
 
   /**
@@ -1049,7 +1069,7 @@ export class ProjectIndex {
       const node = this._resolve(segmentsOf(path));
       if (node?.pending !== undefined && !declared.has(path)) {
         delete node.pending;
-        node.generation = this._bump(path);
+        node.generation = ++this._generation;
         changed = true;
       }
     }
@@ -1061,7 +1081,7 @@ export class ProjectIndex {
         (node.pending?.oid !== object.oid || node.pending.size !== object.size)
       ) {
         node.pending = object;
-        node.generation = this._bump(path);
+        node.generation = ++this._generation;
         changed = true;
       }
     }
@@ -1158,6 +1178,21 @@ export class ProjectIndex {
     return pending;
   }
 
+  /**
+   * Whether an external fact left the path, or an ancestor, unknown since it was last observed.
+   *
+   * @param path - Root-relative path.
+   * @returns Whether it is unknown.
+   */
+  public isStale(path: string): boolean {
+    for (const stale of this._stale) {
+      if (isUnder(path, stale)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /*
    * An arriving entry lands: its bytes are at its path now, pending when they are its placeholder's. Only bytes the
    * tree's size could be land it: a failed step's move-back puts the old file there, which is not the tree (I7).
@@ -1177,6 +1212,7 @@ export class ProjectIndex {
   }
 
   private _merge(start: number, prefix: string, rows: readonly ObservedRow[]): IndexCompareResult {
+    /* What a mutation changed, or an observation begun later merged, since this one began: it keeps its own view. */
     const touchedSince = (path: string): boolean => this._touchedSince(path, start);
     const mismatched: string[] = [];
     const racy: string[] = [];
@@ -1256,9 +1292,9 @@ export class ProjectIndex {
       mismatched.push(row.path);
     }
     /* The listing answered every unknown path under the prefix, except one a
-     * mutation made unknown after the listing began. */
+     * mutation or an external fact made unknown after the listing began. */
     for (const stale of this._stale) {
-      if (isUnder(stale, prefix) && !touchedSince(stale)) {
+      if (isUnder(stale, prefix) && !touchedSince(stale) && (this._invalidated.get(stale) ?? 0) <= start) {
         this._stale.delete(stale);
       }
     }
@@ -1268,22 +1304,28 @@ export class ProjectIndex {
     return { checked: rows.length, mismatched, racy: racy.filter((path) => !mismatched.includes(path)) };
   }
 
+  /** Whether a mutation after the observation `start` began touched `path` or an ancestor. */
   private _touchedSince(path: string, start: number): boolean {
-    for (const [touched, generation] of this._touched) {
-      if (generation > start && isUnder(path, touched)) {
+    for (const [touched, stamp] of this._touched) {
+      if (stamp > start && isUnder(path, touched)) {
         return true;
       }
     }
     return false;
   }
 
-  private _isStale(path: string): boolean {
-    for (const stale of this._stale) {
-      if (isUnder(path, stale)) {
-        return true;
-      }
+  /**
+   * End one observation; with none left in flight, no stamp is needed any more.
+   *
+   * @param start - The stamp the observation began at.
+   */
+  private _endObservation(start: number): void {
+    this._observing.get(start)?.resolve();
+    this._observing.delete(start);
+    if (this._observing.size === 0) {
+      this._touched.clear();
+      this._invalidated.clear();
     }
-    return false;
   }
 
   private _validFacts(entry: NodeFacts): ContentFacts | undefined {
@@ -1329,11 +1371,10 @@ export class ProjectIndex {
   }
 
   private _bump(path: string): number {
-    this._generation += 1;
-    if (this._observing > 0) {
-      this._touched.set(path, this._generation);
+    if (this._observing.size > 0) {
+      this._touched.set(path, ++this._clock);
     }
-    return this._generation;
+    return ++this._generation;
   }
 
   private _resolve(segments: readonly string[]): Node | undefined {

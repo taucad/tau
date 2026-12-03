@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ReadAnswer } from '@taucad/agent-host/wire';
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import type { RunRating } from '#services/chat-session-store.js';
+import { selectRatableRun } from '#services/chat-rating.js';
 import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 
@@ -69,8 +70,8 @@ describe('ChatSessionStore ratings', () => {
   it('rates the ended run that answered a turn once, through the project host', async () => {
     const { store, rated, close } = await observed(rows(true));
     try {
-      expect(store.ratableRun('chat_rated', 'turn-1')).toBe('run_1');
-      expect(store.ratableRun('chat_rated', 'turn-other')).toBeUndefined();
+      expect(selectRatableRun(store.getProjection('chat_rated'), 'turn-1')).toBe('run_1');
+      expect(selectRatableRun(store.getProjection('chat_rated'), 'turn-other')).toBeUndefined();
 
       expect(store.rateRun('chat_rated', 'run_1', 'negative')).toBe('negative');
       expect(store.rateRun('chat_rated', 'run_1', 'positive')).toBe('negative');
@@ -91,7 +92,7 @@ describe('ChatSessionStore ratings', () => {
   it('offers no rating for a run that is still open', async () => {
     const { store, close } = await observed(rows(false));
     try {
-      expect(store.ratableRun('chat_rated', 'turn-1')).toBeUndefined();
+      expect(selectRatableRun(store.getProjection('chat_rated'), 'turn-1')).toBeUndefined();
     } finally {
       close();
     }
@@ -101,7 +102,7 @@ describe('ChatSessionStore ratings', () => {
     const paused = await observed([...rows(false), lifecycleRow(3, 'paused')]);
     try {
       expect(paused.store.getProjection('chat_rated')?.ledger.runs['run_1']?.appendState).toBe('terminal');
-      expect(paused.store.ratableRun('chat_rated', 'turn-1')).toBeUndefined();
+      expect(selectRatableRun(paused.store.getProjection('chat_rated'), 'turn-1')).toBeUndefined();
     } finally {
       paused.close();
     }
@@ -110,13 +111,13 @@ describe('ChatSessionStore ratings', () => {
   it('offers the newest run of a regenerated turn, never the ended run it replaced', async () => {
     const open = await observed([...rows(true), ...rows(false, 'run_2', 4)]);
     try {
-      expect(open.store.ratableRun('chat_rated', 'turn-1')).toBeUndefined();
+      expect(selectRatableRun(open.store.getProjection('chat_rated'), 'turn-1')).toBeUndefined();
     } finally {
       open.close();
     }
     const ended = await observed([...rows(true), ...rows(true, 'run_2', 4)]);
     try {
-      expect(ended.store.ratableRun('chat_rated', 'turn-1')).toBe('run_2');
+      expect(selectRatableRun(ended.store.getProjection('chat_rated'), 'turn-1')).toBe('run_2');
     } finally {
       ended.close();
     }

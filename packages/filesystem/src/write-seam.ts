@@ -80,6 +80,11 @@ export type WriteScope = Readonly<{
    * found them unchanged, goes into the path's row.
    */
   digestOf?: string;
+  /**
+   * The entry ids came with a changeset (a tree write's), whose writer verifies the bytes only after the write: they
+   * go into each row as its `heldIds`, which no reader takes until the writer confirms them (E1b-VI, ruling 22).
+   */
+  idsHeld?: true;
 }> &
   /** By provider path, the raw ids of what the write leaves on each path (a tree write's entries, a placement). */
   EntryIdsCarrier;
@@ -1236,16 +1241,20 @@ export const intendedReplace = async (
   });
 
 /**
- * The ids a writer handed the seam for what its write left on a path (E1b): its result's, or its scope's entry ids.
- * Never neither id (ruling 20).
+ * The ids a writer handed the seam for what its write left on a path (E1b): its result's, or its scope's entry ids,
+ * held when they came with a changeset (E1b-VI). Never neither id (ruling 20).
  *
  * @param open - The scope.
  * @param path - One of its paths, trimmed, that holds a file.
- * @returns The row's `ids`, or nothing.
+ * @returns The row's `ids` or `heldIds`, or nothing.
  */
-const handedIds = (open: OpenWriteScope, path: string): Readonly<{ ids?: RowIds }> => {
-  const ids = open.written?.[path] ?? open.scope[entryIdsKey]?.[path];
-  return hasId(ids) ? { ids } : {};
+const handedIds = (open: OpenWriteScope, path: string): Readonly<{ ids?: RowIds; heldIds?: RowIds }> => {
+  const written = open.written?.[path];
+  if (hasId(written)) {
+    return { ids: written };
+  }
+  const ids = open.scope[entryIdsKey]?.[path];
+  return hasId(ids) ? (open.scope.idsHeld === true ? { heldIds: ids } : { ids }) : {};
 };
 
 /**

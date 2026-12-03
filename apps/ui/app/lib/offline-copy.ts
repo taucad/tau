@@ -25,5 +25,8 @@ export const settingNeedsConnectionCopy: readonly [string, string] = [
   'This setting needs a connection. Go online to change it.',
 ];
 
+/** Buying credits needs the server: the Add credits dialog's line while offline. */
+export const purchaseNeedsConnectionCopy: readonly [string, string] = [offlineTitle, 'Go online to buy credits.'];
+
 /** The one action after code did not load offline: a new realm once the page is online (FP9: no retry in place). */
 export const offlineRetryLabel = 'Try again';

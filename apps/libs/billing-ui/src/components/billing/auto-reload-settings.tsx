@@ -177,9 +177,9 @@ export function AutoReloadSettings({
         );
       }
     } finally {
-      if (guard.isCurrent()) {
-        setBusy(false);
-      }
+      // Only one step runs at a time (busy disables the others), so its end frees the card even after the billing
+      // environment changed under it: the aborted step's busy state is not the new environment's.
+      setBusy(false);
     }
   };
 

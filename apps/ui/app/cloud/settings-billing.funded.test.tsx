@@ -5,7 +5,7 @@ import '@testing-library/jest-dom/vitest';
 import { act, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CloudBillingSettings } from '#cloud/settings-billing.funded.js';
-import { settingNeedsConnectionCopy } from '#lib/offline-copy.js';
+import { purchaseNeedsConnectionCopy, settingsNeedConnectionCopy } from '#lib/offline-copy.js';
 
 /** What the host handed Billing last: Billing's own rows cover what it does with it. */
 const billing = vi.hoisted(() => ({ props: undefined as Record<string, unknown> | undefined, mounts: 0 }));
@@ -45,7 +45,9 @@ describe('CloudBillingSettings offline', () => {
     expect(billing.props?.['offlineCopy']).toBeUndefined();
 
     setOnline(false);
-    expect(billing.props?.['offlineCopy']).toBe(settingNeedsConnectionCopy.join('. '));
+    // The section's line is the plural one; the purchase dialog's names what it cannot do.
+    expect(billing.props?.['offlineCopy']).toBe(settingsNeedConnectionCopy.join('. '));
+    expect(billing.props?.['purchaseOfflineCopy']).toBe(purchaseNeedsConnectionCopy.join('. '));
     expect(billing.mounts).toBe(1);
 
     setOnline(true);

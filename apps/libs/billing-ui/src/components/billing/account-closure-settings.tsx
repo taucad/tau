@@ -76,6 +76,13 @@ const manualNotice = new Map<WirePaymentAction['state'], Notice>([
 /** An automatic reload's own states: nothing for the owner to do but wait for its worker. */
 const reloadStates: ReadonlySet<WirePaymentAction['state']> = new Set(['prepared', 'creating', 'processing']);
 
+/**
+ * The notice to show, decided at render: offline "Reload the page" would load nothing new, so a status failure waits
+ * for the reconnect read, which decides it again (O4). A step's notice stays.
+ */
+const noticeToShow = (notice: Notice | undefined, isOffline: boolean): Notice | undefined =>
+  isOffline && notice === statusFailed ? undefined : notice;
+
 /** The notice for the payment a closure was refused for. */
 const refusalNotice = (action: WirePaymentAction | undefined): Notice => {
   if (action === undefined) {
@@ -184,9 +191,11 @@ export function AccountClosureSettings({
   const { row: rowOfflineDescription, confirm: confirmOfflineDescription } = isOffline
     ? { row: offlineLineId, confirm: confirmOfflineLineId }
     : { row: undefined, confirm: undefined };
-  /* Counts the closure answers a step applied. A status read applies its answer only if no step answered after the
-   * read was asked, so a reconnect read cannot replace a newer result with an older view (stale answer, MC-R18). */
+  /* Counts the closure answers a step applied, and numbers the status reads. A status read applies its answer only if
+   * it is the newest read asked and no step answered after it was asked, so neither a reconnect read nor an earlier
+   * read that answers late can replace a newer result with an older view (stale answer, MC-R18). */
   const closureAnswerRef = useRef(0);
+  const readSeqRef = useRef(0);
   const applyClosure = (next: WireAccountClosure): void => {
     closureAnswerRef.current += 1;
     setClosure(next);
@@ -205,14 +214,22 @@ export function AccountClosureSettings({
     };
     const token = financial.capture();
     const askedAfter = closureAnswerRef.current;
+    readSeqRef.current += 1;
+    const readSeq = readSeqRef.current;
     /** The read's answer still describes the newest closure this row knows. */
-    const isFresh = (): boolean => token.isCurrent() && closureAnswerRef.current === askedAfter;
+    const isFresh = (): boolean =>
+      token.isCurrent() && readSeqRef.current === readSeq && closureAnswerRef.current === askedAfter;
+    // A new read is asked: an earlier read's failure is not announced again while it waits (a step's notice stays).
+    // oxlint-disable-next-line react/set-state-in-effect -- the failure belongs to the read this one replaces
+    setNotice((previous) => (previous === statusFailed ? undefined : previous));
     // async-iife: bootstrap
     void (async () => {
       try {
         const value = await getCurrentAccountClosure({ ...currentBinding, financialSession: token });
         if (isFresh()) {
           setClosure(value);
+          // A read that answered replaces an earlier read's failure, never a step's notice.
+          setNotice((previous) => (previous === statusFailed ? undefined : previous));
           if (value) {
             financial.purge('closure');
           }
@@ -236,9 +253,9 @@ export function AccountClosureSettings({
         setNotice(error_ instanceof AccountClosurePaymentPending ? refusalNotice(error_.action) : closureFailed);
       }
     } finally {
-      if (guard.isCurrent()) {
-        setBusy(false);
-      }
+      // Only one step runs at a time (busy disables the others), so its end frees the row even after the billing
+      // environment changed under it: the aborted step's busy state is not the new environment's.
+      setBusy(false);
     }
   };
   const rememberRevoked = (next: WireAccountClosure): void => {
@@ -257,6 +274,7 @@ export function AccountClosureSettings({
       }
     });
 
+  const shownNotice = noticeToShow(notice, isOffline);
   const rowCopy = closureRowCopy(closure);
   const control = closure ? (
     closure.state === 'ready_for_auth_deletion' ? (
@@ -323,9 +341,9 @@ export function AccountClosureSettings({
       <SettingsRow settingId='close-account' title={rowCopy.title} description={rowCopy.description} control={control}>
         {closure?.attention?.action === 'contact_support' ? <SupportLink /> : undefined}
         {control === undefined ? undefined : <OfflineLine id={offlineLineId} copy={offlineCopy} />}
-        {notice && !isConfirming ? (
+        {shownNotice && !isConfirming ? (
           <ClosureNotice
-            notice={notice}
+            notice={shownNotice}
             isOffline={isOffline}
             // A closed account (no control, no line) has no step to disable; an id naming no element is ignored.
             offlineDescribedBy={rowOfflineDescription}
@@ -365,9 +383,9 @@ export function AccountClosureSettings({
             </Label>
           </div>
           <OfflineLine id={confirmOfflineLineId} copy={offlineCopy} />
-          {notice ? (
+          {shownNotice ? (
             <ClosureNotice
-              notice={notice}
+              notice={shownNotice}
               isOffline={isOffline}
               offlineDescribedBy={confirmOfflineDescription}
               onReview={() => {

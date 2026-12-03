@@ -61,20 +61,40 @@ export function SettingsNeedConnection({ children }: { readonly children: React.
 }
 
 /**
- * Settings that need the server to open, which stay mounted once open: the offline notice only while they have never
- * been open online here (a cold offline open, with no session to render them for); once open online, going offline
- * keeps them mounted, so a request they sent still lands and its request id is kept, and they disable only what would
- * send a new request, saying so in place.
+ * The sections the Settings dialog has shown while the page read online, for this dialog session (the content stays
+ * mounted while the dialog is open and switches sections by prop). A section in it that needs the server to open stays
+ * open offline ({@link SettingsNeedConnectionToOpen}).
  *
- * @param props - The settings that need the server to open.
- * @returns The settings, or the offline notice until they first open online.
+ * @param section - The section on screen now.
+ * @returns The sections shown online so far in this dialog session.
  */
-export function SettingsNeedConnectionToOpen({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+export function useSectionsOpenedOnline<Section extends string>(section: Section): ReadonlySet<Section> {
   const isOnline = useNetworkConnectivity();
-  const [hasOpenedOnline, setHasOpenedOnline] = useState(isOnline);
-  if (isOnline && !hasOpenedOnline) {
-    // Adjusting state during render: the network reading is the only input, and it only ever turns this on.
-    setHasOpenedOnline(true);
+  const [openedOnline, setOpenedOnline] = useState<ReadonlySet<Section>>(() => new Set(isOnline ? [section] : []));
+  if (isOnline && !openedOnline.has(section)) {
+    // Adjusting state during render: it only grows, and only from the section and network read now.
+    setOpenedOnline(new Set([...openedOnline, section]));
   }
+  return openedOnline;
+}
+
+/**
+ * Settings that need the server to open, which stay mounted once open: the offline notice only while they have not
+ * been shown online in this Settings dialog session (a cold offline open, with no session to render them for); once
+ * shown online, going offline keeps them mounted, so a request they sent still lands and its request id is kept, and
+ * they disable only what would send a new request, saying so in place.
+ *
+ * @param props - Whether the section was shown online in this dialog session ({@link useSectionsOpenedOnline}), and
+ *   the settings that need the server to open.
+ * @returns The settings, or the offline notice until they are first shown online.
+ */
+export function SettingsNeedConnectionToOpen({
+  hasOpenedOnline,
+  children,
+}: {
+  readonly hasOpenedOnline: boolean;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const isOnline = useNetworkConnectivity();
   return <SettingsOfflineRegion isOffline={!hasOpenedOnline && !isOnline}>{children}</SettingsOfflineRegion>;
 }

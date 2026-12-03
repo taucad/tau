@@ -12,22 +12,23 @@ import { SettingsNeedConnection, SettingsNeedConnectionToOpen } from '#component
  * Wraps settings content that requires authentication, which reads and writes the server: offline, Tau's offline
  * notice in its place; signed out, a prompt to sign in instead of redirecting to the auth page.
  *
- * With `shouldStayMountedOffline`, the notice stands in only for a section first opened offline (no session to render it
- * for); a section opened online stays mounted offline and disables what would send a new request itself (Billing,
- * whose Add credits dialog may be following a payment).
+ * With `hasOpenedOnline` (the section's flag for this Settings dialog session, from `useSectionsOpenedOnline`), the
+ * notice stands in only for a section not yet shown online in this dialog session; once shown online the section stays
+ * mounted offline and disables what would send a new request itself (Billing, whose Add credits dialog may be
+ * following a payment).
  */
 export function SettingsAuthGate({
   children,
-  shouldStayMountedOffline = false,
+  hasOpenedOnline,
 }: {
   readonly children: React.ReactNode;
-  readonly shouldStayMountedOffline?: boolean;
+  readonly hasOpenedOnline?: boolean;
 }): React.JSX.Element {
-  const Gate = shouldStayMountedOffline ? SettingsNeedConnectionToOpen : SettingsNeedConnection;
-  return (
-    <Gate>
-      <SignedInGate>{children}</SignedInGate>
-    </Gate>
+  const gated = <SignedInGate>{children}</SignedInGate>;
+  return hasOpenedOnline === undefined ? (
+    <SettingsNeedConnection>{gated}</SettingsNeedConnection>
+  ) : (
+    <SettingsNeedConnectionToOpen hasOpenedOnline={hasOpenedOnline}>{gated}</SettingsNeedConnectionToOpen>
   );
 }
 

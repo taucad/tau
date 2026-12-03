@@ -60,7 +60,7 @@ const matrix: RunSpec[] = [
     offlineChecks: variant === 'whole-c6',
   })),
   ...['fast-4g', 'slow-cellular', 'fast-3g'].flatMap((profile) =>
-    ['whole-c4', 'whole-c6', 'whole-c8'].map((variant) => ({
+    ['whole-c4', 'whole-c6', 'whole-c8', 'whole-c16', 'whole-c0'].map((variant) => ({
       id: `${profile}-${variant}`,
       profile,
       variant,

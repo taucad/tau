@@ -45,6 +45,9 @@ class Direction {
   readonly paused = new Set<Socket>();
   private readonly rate: () => number;
   private readonly delay: () => number;
+  /** Slices in send order; each is written at its time, never before an earlier one (TLS needs the byte order kept). */
+  private readonly fifo: Array<{ slice: Buffer; to: Socket; at: number }> = [];
+  private timer: NodeJS.Timeout | undefined;
   constructor(rate: () => number, delay: () => number) {
     this.rate = rate;
     this.delay = delay;
@@ -58,33 +61,43 @@ class Direction {
       const rate = this.rate();
       const start = Math.max(now, this.nextFree);
       this.nextFree = start + (Number.isFinite(rate) ? (slice.length * 8 * 1000) / rate : 0);
-      const deliverAt = this.nextFree + this.delay();
       this.queued += slice.length;
-      const deliver = (): void => {
-        this.queued -= slice.length;
-        this.carried += slice.length;
-        if (!to.destroyed) {
-          to.write(slice);
-        }
-        if (this.queued < pauseAboveBytes / 2) {
-          for (const socket of this.paused) {
-            this.paused.delete(socket);
-            if (!socket.destroyed) {
-              socket.resume();
-            }
-          }
-        }
-      };
-      const wait = deliverAt - now;
-      if (wait <= 0.5) {
-        deliver();
-      } else {
-        setTimeout(deliver, wait);
-      }
+      this.fifo.push({ slice, to, at: this.nextFree + this.delay() });
     }
     if (this.queued > pauseAboveBytes) {
       from.pause();
       this.paused.add(from);
+    }
+    this.pump();
+  }
+
+  private pump(): void {
+    if (this.timer !== undefined) {
+      return;
+    }
+    const now = performance.now();
+    while (this.fifo.length > 0 && (this.fifo[0]?.at ?? 0) <= now + 0.5) {
+      const { slice, to } = this.fifo.shift() as { slice: Buffer; to: Socket; at: number };
+      this.queued -= slice.length;
+      this.carried += slice.length;
+      if (!to.destroyed) {
+        to.write(slice);
+      }
+    }
+    if (this.queued < pauseAboveBytes / 2) {
+      for (const socket of this.paused) {
+        this.paused.delete(socket);
+        if (!socket.destroyed) {
+          socket.resume();
+        }
+      }
+    }
+    const head = this.fifo[0];
+    if (head !== undefined) {
+      this.timer = setTimeout(() => {
+        this.timer = undefined;
+        this.pump();
+      }, Math.max(0, head.at - now));
     }
   }
 }

@@ -80,7 +80,7 @@ const renderSettings = (queryClient = new QueryClient(), settingsBinding: Paymen
 
 describe('AutoReloadSettings', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     financial.generation = 1;
     getReloadConsent.mockResolvedValue(undefined);
     entitlements.current = { isResolved: true, paymentCollectionAvailable: true };
@@ -351,7 +351,7 @@ describe('AutoReloadSettings', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Set up' }));
     // The same owner's environment changes: the session aborts the step and nothing remounts (cause b).
     financial.generation += 1;
-    const nextBinding = { ...binding, environment: 'production' };
+    const nextBinding: PaymentActionBinding = { ...binding, environment: 'staging' };
     view.rerender(
       <QueryClientProvider client={queryClient}>
         <AutoReloadSettings binding={nextBinding} />

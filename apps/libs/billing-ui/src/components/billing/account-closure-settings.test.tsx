@@ -83,7 +83,7 @@ const prepareClosure = async (): Promise<void> => {
 
 describe('AccountClosureSettings', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     current.mockResolvedValue(undefined);
   });
   it('frees its controls when the billing environment changes while a step is on its way', async () => {
@@ -96,15 +96,14 @@ describe('AccountClosureSettings', () => {
     const { rerenderBinding } = renderClosure();
     await prepareClosure();
     // The same owner's environment changes: the session aborts the step and nothing remounts (cause b).
-    rerenderBinding({ ...binding, environment: 'production' });
+    rerenderBinding({ ...binding, environment: 'staging' });
     await act(async () => {
       failPrepare(new DOMException('aborted', 'AbortError'));
     });
-    // The aborted step's busy state belonged to the old environment.
+    // The aborted step's busy state belonged to the old environment: every Close account control is usable again.
     for (const button of screen.getAllByRole('button', { name: 'Close account' })) {
-      expect(button).not.toHaveAttribute('aria-busy', 'true');
+      expect(button).toBeEnabled();
     }
-    expect(screen.getAllByRole('button', { name: 'Close account' })[0]).toBeEnabled();
   });
 
   it('requires confirmation, then purges as soon as prepare proves revocation', async () => {

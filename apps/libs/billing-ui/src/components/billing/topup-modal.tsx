@@ -246,9 +246,10 @@ export function TopupModal({
   const amountFieldId = useId();
   const amountHintId = useId();
   const offlineLineId = useId();
-  /* The owner whose unfinished purchase this open has read: the read runs once per open and owner, so going offline
-   * and online again neither repeats it nor clears what it found. */
-  const openReadOwnerRef = useRef<string>(undefined);
+  /* The generation whose unfinished purchase this open has read: the read runs once per open and generation, so going
+   * offline and online again neither repeats it nor clears what it found, while an owner's return (A→B→A) is a new
+   * generation and reads again. */
+  const openReadGenerationRef = useRef<number>(undefined);
   /* The open read on its way, if any. Its answer applies only while it is still this read: closing the dialog or another
    * owner replaces it, but going offline does not cancel it (in-flight requests stand; known state stays visible). */
   const openReadRef = useRef<{ readonly owner: string }>(undefined);
@@ -265,7 +266,7 @@ export function TopupModal({
           return;
         }
         // The step's answer is the purchase this open knows now: a retried open read must not replace it.
-        openReadOwnerRef.current = generation;
+        openReadGenerationRef.current = startedGeneration;
         actionGenerationRef.current = startedGeneration;
         setAction(next);
         if (next.state === 'fulfilled') {
@@ -300,23 +301,23 @@ export function TopupModal({
         releaseBusy(holder);
       }
     },
-    [generation, generationValue, queryClient],
+    [generationValue, queryClient],
   );
 
   useEffect(() => {
     if (!isOpen) {
       // Closing ends this open: an answer still on its way is dropped, and the next open reads afresh.
-      openReadOwnerRef.current = undefined;
+      openReadGenerationRef.current = undefined;
       openReadRef.current = undefined;
       return;
     }
     const owner = `${apiBaseUrl ?? ''}|${environment ?? ''}|${userId ?? ''}`;
-    // A read already answered for this owner, or one still on its way (going offline does not cancel it), stands.
+    // A read already answered in this generation, or one still on its way for this owner (going offline does not cancel it), stands.
     if (
       !apiBaseUrl ||
       !environment ||
       !userId ||
-      openReadOwnerRef.current === owner ||
+      openReadGenerationRef.current === generationValue ||
       openReadRef.current?.owner === owner ||
       (busyRef.current?.kind === 'step' && busyRef.current.generation === generationValue)
     ) {
@@ -325,7 +326,7 @@ export function TopupModal({
     // A read sent for another owner is dropped now, so returning to that owner while offline reads afresh.
     if (openReadRef.current !== undefined) {
       openReadRef.current = undefined;
-      openReadOwnerRef.current = undefined;
+      openReadGenerationRef.current = undefined;
     }
     // Offline the read cannot be sent: it runs on the next change in connectivity while the dialog is open.
     if (isOffline) {
@@ -358,7 +359,7 @@ export function TopupModal({
       } finally {
         if (openReadRef.current === read) {
           openReadRef.current = undefined;
-          openReadOwnerRef.current = isDone ? owner : undefined;
+          openReadGenerationRef.current = isDone ? holder.generation : undefined;
         }
         // A dropped read frees the dialog only while it still holds the busy state.
         releaseBusy(holder);

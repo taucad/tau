@@ -147,7 +147,7 @@ const renderModal = (Modal: typeof TopupModal = TopupModal) =>
 
 describe('TopupModal', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     client.getUnresolvedPaymentActions.mockResolvedValue([]);
     client.getPaymentAction.mockResolvedValue(wireAction('processing'));
     entitlements.current = {
@@ -735,7 +735,7 @@ describe('TopupModal offline', () => {
   );
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     client.getUnresolvedPaymentActions.mockResolvedValue([]);
     client.getPaymentAction.mockResolvedValue(wireAction('processing'));
     entitlements.current = {
@@ -1005,5 +1005,43 @@ describe('TopupModal offline', () => {
     // The step's answer is the purchase now known: no read is sent over it, and it stays on screen.
     expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
     expect(client.getUnresolvedPaymentActions).toHaveBeenCalledOnce();
+  });
+
+  it('reads again when the owner returns to A while offline after A’s read had answered', async () => {
+    client.getUnresolvedPaymentActions.mockResolvedValueOnce([]).mockResolvedValueOnce([wireAction('prepared')]);
+    const view = render(renderWith(undefined));
+    await waitFor(() => {
+      expect(client.getUnresolvedPaymentActions).toHaveBeenCalledOnce();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    view.rerender(renderWith(offlineCopy));
+    session.current = { ...session.current, userId: 'user-b' };
+    view.rerender(renderWith(offlineCopy));
+    session.current = { ...session.current, userId: 'user-a' };
+    view.rerender(renderWith(offlineCopy));
+    view.rerender(renderWith(undefined));
+    // Owner A's return is a new session: its unfinished purchase is read again, not hidden.
+    await waitFor(() => {
+      expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
+  });
+
+  it('reads again when owner A returns online after a session with no user', async () => {
+    client.getUnresolvedPaymentActions.mockResolvedValueOnce([]).mockResolvedValueOnce([wireAction('prepared')]);
+    const view = render(renderWith(undefined));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    });
+    session.current = { ...session.current, userId: undefined };
+    view.rerender(renderWith(undefined));
+    session.current = { ...session.current, userId: 'user-a' };
+    view.rerender(renderWith(undefined));
+    await waitFor(() => {
+      expect(client.getUnresolvedPaymentActions).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findByRole('button', { name: 'Pay $27.50' })).toBeEnabled();
   });
 });

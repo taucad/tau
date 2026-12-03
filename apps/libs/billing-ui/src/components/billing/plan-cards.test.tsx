@@ -48,7 +48,7 @@ vi.mock('@taucad/billing/hooks/billing-session', () => ({
 describe('PlanCards', () => {
   beforeEach(() => {
     requestIds.next = 0;
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     entitlements.current = { isResolved: true, paymentCollectionAvailable: true };
   });
   it.each([

@@ -17,7 +17,7 @@ const binding = { apiBaseUrl: 'https://api.tau.new', environment: 'development',
 
 describe('CancelPlanSettings', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
 
   it('says the plan is kept until the end of the billing period', () => {
@@ -95,7 +95,7 @@ describe('CancelPlanSettings', () => {
     );
     const view = render(<CancelPlanSettings binding={binding} />);
     await userEvent.click(screen.getByRole('button', { name: 'Cancel plan' }));
-    view.rerender(<CancelPlanSettings binding={{ ...binding, environment: 'production' }} />);
+    view.rerender(<CancelPlanSettings binding={{ ...binding, environment: 'staging' }} />);
     await act(async () => {
       answer({ state: 'redirect_required', redirectUrl: 'https://billing.stripe.com/p/session/1' });
     });

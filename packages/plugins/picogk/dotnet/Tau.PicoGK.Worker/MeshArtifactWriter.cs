@@ -40,7 +40,9 @@ internal sealed record BuildResult(
     // Build-level voxel edge length in millimetres; omitted when the model ran without a voxel library.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] float? VoxelSize = null,
     // The display meshing applied to captured Voxels; omitted for the uniform mesh.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MeshingOptions? Meshing = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MeshingOptions? Meshing = null,
+    // PG-14: names the scene this worker kept, which `remesh` meshes again; omitted when none was kept.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SceneToken = null)
 {
     // Both runtimes report the author's own geometry files, so both offer the same exports.
     public IReadOnlyList<AuthoredFile> AuthoredOutputs { get; init; } = [];

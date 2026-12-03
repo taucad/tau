@@ -57,6 +57,10 @@ Inside a kernel call, pass `runtime.fileContentCache` and `runtime.operationId` 
 and third arguments. The mirror then reuses bytes the runtime already read and walks the workspace
 once per runtime operation, however many of a render's calls ask for it.
 
+`mirror.revision()` advances whenever a sync writes or removes a file, and only then. Two equal
+readings around two builds mean the second reads exactly the bytes the first read, so a kernel can
+serve the second from work it kept from the first.
+
 ## API
 
 | Export                          | Purpose                                                                                                              |

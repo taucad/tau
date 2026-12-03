@@ -51,8 +51,12 @@ use super::volume;
 use crate::appcontainer::{is_package_sid, verify_token};
 use crate::cmdline::{command_line, creation_environment, environment_block, is_capability_sid};
 use crate::frame::{self, Frame, read_frame, write_frame};
-use crate::protocol::{Exit, Resize, RunnerError, RunnerSpec, Started};
+use crate::protocol::{
+    APP_OUTDATED, COMPONENT_OUTDATED, Compatibility, Exit, OLDEST_SUPPORTED_LAUNCHER, PROTOCOL, Resize, RunnerError,
+    RunnerSpec, Started, compatibility,
+};
 use crate::spec::{ExecutableRoots, Stdio, check_executable};
+use crate::version::COMPONENT_VERSION;
 
 /// `DISABLE_MAX_PRIVILEGE | LUA_TOKEN | WRITE_RESTRICTED` (0x0D).
 const TOKEN_FLAGS: u32 = DISABLE_MAX_PRIVILEGE | LUA_TOKEN | WRITE_RESTRICTED;
@@ -541,6 +545,21 @@ pub struct RunnerArgs {
     pub pipe_in: String,
     pub pipe_out: String,
     pub launcher_pid: u32,
+    /// The protocol the launcher speaks (`--launcher-protocol`); the handshake refuses one outside this component's
+    /// range before anything is prepared.
+    pub launcher_protocol: u32,
+}
+
+/// The handshake: whether this component serves the launcher that started it, as `runner-error` stage `protocol`.
+fn handshake(launcher_protocol: u32) -> Result<String> {
+    let identity = format!(
+        "component {COMPONENT_VERSION} speaks launcher protocol {PROTOCOL} and serves launchers {OLDEST_SUPPORTED_LAUNCHER} to {PROTOCOL}; the launcher speaks {launcher_protocol}"
+    );
+    match compatibility(launcher_protocol, Some((PROTOCOL, OLDEST_SUPPORTED_LAUNCHER))) {
+        Compatibility::Supported => Ok(identity),
+        Compatibility::ComponentOutdated => Err(Error::msg(format!("{COMPONENT_OUTDATED}: {identity}"))),
+        Compatibility::AppOutdated => Err(Error::msg(format!("{APP_OUTDATED}: {identity}"))),
+    }
 }
 
 pub fn run(args: &RunnerArgs) -> i32 {
@@ -553,6 +572,14 @@ pub fn run(args: &RunnerArgs) -> i32 {
         }
     };
     let sink: Sink = Arc::new(Mutex::new(HandleIo(to_launcher.raw())));
+    match handshake(args.launcher_protocol) {
+        Ok(identity) => send(&sink, &Frame::new(frame::RUNNER_LOG, identity.into_bytes())),
+        Err(error) => {
+            let error = RunnerError { stage: "protocol".to_owned(), message: error.to_string() };
+            send(&sink, &Frame::json(frame::RUNNER_ERROR, &error));
+            return 1;
+        }
+    }
     match serve(from_launcher, &sink) {
         Ok(code) => code,
         Err(failure) => {

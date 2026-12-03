@@ -1,18 +1,25 @@
 # The WIN-X64 shell conformance row on a hosted Windows runner (`.github/workflows/shell-conformance.yml`).
 #
-# A hosted runner's steps run as an administrator, but the Windows shell sandbox serves a standard user: the helper's
-# `setup` runs elevated once, and everything after it runs as a person who is not an administrator. This script plays
-# both parts with an ephemeral local account, adapted from the Q2 spike's `run-nonadmin.ps1`:
+# A hosted runner's steps run as an administrator, but the Windows shell sandbox serves a standard user: the
+# component's `setup` runs elevated once, and everything after it runs as a person who is not an administrator. This
+# script plays both parts with an ephemeral local account, adapted from the Q2 spike's `run-nonadmin.ps1`. The two
+# binaries sit where a real install puts them (Windows sandbox target state, W1): the machine component
+# `tau-sandbox-component.exe` under %ProgramFiles% (administrator-owned, as an installer would place it), and the
+# launcher `tau-windows-sandbox.exe` in the person's own profile, as a per-user app install carries it.
 #
 #   setup    (elevated)  create the standard user `tauconformance`, prove it is not an administrator, install the
-#                        built helper under %ProgramFiles% (administrator-owned, as an installer would place it), run
-#                        `tau-windows-sandbox.exe setup --for-user <its SID>` and let it read and write the checkout.
+#                        built component under %ProgramFiles%\Tau\ShellConformance, run
+#                        `tau-sandbox-component.exe setup --for-user <its SID>` and let the user read and write the
+#                        checkout.
 #   run      (elevated)  give the user a fresh random password and start this script's `inner` mode as that user
 #                        with its own profile; wait, bounded, and exit with the conformance target's status.
-#   inner    (the user)  prove the process is not elevated, then run `sandbox:test:shell-conformance:windows` with
-#                        Nx from the checkout (what `pnpm nx` runs) and the forwarded environment.
-#   revoke   (elevated)  `tau-windows-sandbox.exe revoke`, confirm the install record is gone, then delete the user,
-#                        its profile and the installed helper. Idempotent; run it whatever happened before.
+#   inner    (the user)  prove the process is not elevated, copy the built launcher into the user's profile
+#                        (%LOCALAPPDATA%\Programs\Tau\ShellConformance), point TAU_SHELL_CONFORMANCE_WINDOWS_HELPER at
+#                        that copy, then run `sandbox:test:shell-conformance:windows` with Nx from the checkout (what
+#                        `pnpm nx` runs) and the forwarded environment.
+#   revoke   (elevated)  `tau-sandbox-component.exe revoke`, confirm the install record is gone, then delete the user,
+#                        its profile (and the launcher in it) and the installed component. Idempotent; run it whatever
+#                        happened before.
 #
 # Passwords are random, held as SecureStrings, never printed, never written and never put on a command line. The
 # environment forwarded to `inner` is a fixed allowlist of names; no token or credential is ever in it. A missing
@@ -39,9 +46,13 @@ Set-StrictMode -Version Latest
 
 $user = 'tauconformance'
 $workspace = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..')).Path
-$built = Join-Path $workspace 'libs\sandbox\windows-sandbox\target\x86_64-pc-windows-msvc\release\tau-windows-sandbox.exe'
+$release = Join-Path $workspace 'libs\sandbox\windows-sandbox\target\x86_64-pc-windows-msvc\release'
+$builtLauncher = Join-Path $release 'tau-windows-sandbox.exe'
+$builtComponent = Join-Path $release 'tau-sandbox-component.exe'
 $installDirectory = Join-Path $env:ProgramFiles 'Tau\ShellConformance'
-$helper = Join-Path $installDirectory 'tau-windows-sandbox.exe'
+$component = Join-Path $installDirectory 'tau-sandbox-component.exe'
+# Inside the user's profile, below %LOCALAPPDATA%, where `inner` copies the launcher (as a per-user app install would).
+$launcherInProfile = 'Programs\Tau\ShellConformance\tau-windows-sandbox.exe'
 $drop = Join-Path $workspace 'out\shell-conformance-windows'
 
 # The only names `inner` receives from the elevated step; anything else comes from the user's own profile.
@@ -102,13 +113,15 @@ function Show-ProfileHolder([object[]]$holders, [string]$reason) {
 
 function Invoke-Helper([string]$path, [string[]]$arguments) {
   & $path @arguments
-  if ($LASTEXITCODE -ne 0) { throw "tau-windows-sandbox $($arguments[0]) exited $LASTEXITCODE." }
+  if ($LASTEXITCODE -ne 0) { throw "$(Split-Path -Leaf $path) $($arguments[0]) exited $LASTEXITCODE." }
 }
 
 function Invoke-Setup {
   Assert-Elevated
-  if (-not (Test-Path -LiteralPath $built)) {
-    throw "No helper at $built; build it with 'pnpm nx run sandbox:build:windows-sandbox' first."
+  foreach ($binary in $builtLauncher, $builtComponent) {
+    if (-not (Test-Path -LiteralPath $binary)) {
+      throw "No $(Split-Path -Leaf $binary) at $binary; build it with 'pnpm nx run sandbox:build:windows-sandbox' first."
+    }
   }
   if ($null -ne (Get-UserSid)) { throw "The local user $user already exists; revoke the previous run first." }
 
@@ -131,9 +144,10 @@ function Invoke-Setup {
   Write-Host "Standard user $user ($sid) created."
 
   New-Item -ItemType Directory -Force -Path $installDirectory | Out-Null
-  Copy-Item -LiteralPath $built -Destination $helper -Force
-  $digest = (Get-FileHash -LiteralPath $helper -Algorithm SHA256).Hash.ToLowerInvariant()
-  Write-Host "Helper installed at $helper (sha256:$digest)."
+  Copy-Item -LiteralPath $builtComponent -Destination $component -Force
+  $digest = (Get-FileHash -LiteralPath $component -Algorithm SHA256).Hash.ToLowerInvariant()
+  Write-Host "Component installed at $component (sha256:$digest)."
+  Write-Host "Component version: $(& $component version)"
 
   # With Windows Firewall off the sandbox account's block rules have no effect; run 44004391207 reached both listeners.
   # A consumer Windows 11 has it on, so the disposable runner is set to match, with the default outbound allow and
@@ -141,9 +155,9 @@ function Invoke-Setup {
   Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow -DefaultInboundAction Block
   Get-NetFirewallProfile | ForEach-Object { Write-Host "Firewall profile $($_.Name): enabled $($_.Enabled)." }
 
-  Invoke-Helper $helper @('setup', '--for-user', $sid)
+  Invoke-Helper $component @('setup', '--for-user', $sid)
   Write-Host 'Install record:'
-  Invoke-Helper $helper @('status')
+  Invoke-Helper $component @('status')
 
   # Nx, Vitest and the receipt write into the checkout (.nx, node_modules\.vite, out); the user owns none of it.
   & icacls.exe $workspace /grant "*${sid}:(OI)(CI)M" /Q | Out-Null
@@ -155,12 +169,14 @@ function Invoke-Run {
   Assert-Elevated
   $sid = Get-UserSid
   if ($null -eq $sid) { throw "No local user $user; run the setup phase first." }
-  if (-not (Test-Path -LiteralPath $helper)) { throw "No installed helper at $helper; run the setup phase first." }
+  if (-not (Test-Path -LiteralPath $component)) { throw "No installed component at $component; run the setup phase first." }
+  if (-not (Test-Path -LiteralPath $builtLauncher)) { throw "No launcher at $builtLauncher; build it first." }
   foreach ($name in 'TAU_SHELL_CONFORMANCE_ROW', 'TAU_SHELL_CONFORMANCE_RECEIPT') {
     if (-not [Environment]::GetEnvironmentVariable($name)) { throw "$name is not set." }
   }
 
-  $environment = [ordered]@{ TAU_SHELL_CONFORMANCE_WINDOWS_HELPER = $helper }
+  # `inner` sets TAU_SHELL_CONFORMANCE_WINDOWS_HELPER to the launcher it copies into the user's profile.
+  $environment = [ordered]@{}
   foreach ($name in $forwarded) {
     $value = [Environment]::GetEnvironmentVariable($name)
     if ($null -ne $value) { $environment[$name] = $value }
@@ -235,6 +251,14 @@ function Invoke-Inner {
     USERNAME = $user
   }
   foreach ($name in $own.Keys) { [Environment]::SetEnvironmentVariable($name, $own[$name], 'Process') }
+  # The launcher lives in the person's profile, apart from the component the elevated setup installed and the runner
+  # it copied: no byte of one is compared with the other (C00).
+  $launcher = Join-Path $localAppData $launcherInProfile
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $launcher) | Out-Null
+  Copy-Item -LiteralPath $builtLauncher -Destination $launcher -Force
+  $digest = (Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash.ToLowerInvariant()
+  Write-Host "Launcher copied to $launcher (sha256:$digest): $(& $launcher version)"
+  [Environment]::SetEnvironmentVariable('TAU_SHELL_CONFORMANCE_WINDOWS_HELPER', $launcher, 'Process')
   Set-Location -LiteralPath $workspace
   $nx = Join-Path $workspace 'node_modules\.bin\nx.cmd'
   if (-not (Test-Path -LiteralPath $nx)) { throw "No Nx at $nx; install the workspace first." }
@@ -245,9 +269,11 @@ function Invoke-Inner {
 function Invoke-Revoke {
   Assert-Elevated
   $failures = [Collections.Generic.List[string]]::new()
-  $path = if (Test-Path -LiteralPath $helper) { $helper } elseif (Test-Path -LiteralPath $built) { $built } else { $null }
+  $path = if (Test-Path -LiteralPath $component) { $component } elseif (Test-Path -LiteralPath $builtComponent) {
+    $builtComponent
+  } else { $null }
   if ($null -eq $path) {
-    Write-Host 'No helper is installed or built; there is no sandbox install to revoke.'
+    Write-Host 'No component is installed or built; there is no sandbox install to revoke.'
   } else {
     try {
       Invoke-Helper $path @('revoke')
@@ -304,7 +330,7 @@ function Invoke-Revoke {
     $failures | ForEach-Object { Write-Host "::error::revoke: $_" }
     exit 1
   }
-  Write-Host 'Revoked: no sandbox install, no conformance user, no installed helper.'
+  Write-Host 'Revoked: no sandbox install, no conformance user or launcher, no installed component.'
 }
 
 try {

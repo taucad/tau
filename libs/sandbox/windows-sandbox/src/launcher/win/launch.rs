@@ -31,8 +31,8 @@ use super::ledger;
 use super::lowbox::derive_package_sid;
 use super::pipe::{self, HandleIo};
 use super::profile;
+use super::record::{fence, load_password, load_record, volume_roots_granted};
 use super::restore::restore_journal;
-use super::setup::{fence, load_password, load_record, volume_roots_granted};
 use super::sid::{Sid, current_user};
 use super::util::{
     Error, Owned, Result, clear_ctrl_c_ignore, program_files, random_u32s, system_root, wide, wipe, wipe_wide,
@@ -44,8 +44,12 @@ use crate::install::{InstallRecord, firewall_off_message};
 use crate::journal::{self, Entry, Header, JOURNAL_VERSION, JournalWriter};
 use crate::overlap::{dacl_part, key, names_explicitly, overlaps};
 use crate::paths::is_within;
-use crate::protocol::{CleanupFailed, Exit, Ready, Refused, RunnerError, RunnerSpec};
+use crate::protocol::{
+    APP_OUTDATED, COMPONENT_OUTDATED, CleanupFailed, Compatibility, Exit, Ready, Refused, RunnerError, RunnerSpec,
+    compatibility,
+};
 use crate::spec::{self, ExecutableRoots, ValidSpec, format_digest};
+use crate::stamp::launcher_protocol;
 use crate::tree::{self, Sample};
 
 const RUNNER_EXIT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -106,7 +110,7 @@ pub fn run() -> i32 {
             );
         }
     };
-    if let Err(refused) = check_runner(&record) {
+    if let Err(refused) = check_component(&record) {
         return refuse(&sink, &refused);
     }
     // The network fence must hold before anything changes: no ACL, journal or desktop exists yet.
@@ -131,18 +135,32 @@ pub fn run() -> i32 {
     code
 }
 
-/// The runner `TauSandbox` executes is the copy `setup` installed; it must be this very binary, or the
-/// install is stale and needs `setup` again.
-fn check_runner(record: &InstallRecord) -> std::result::Result<(), Refused> {
-    let stale = |diagnostic: String| {
-        Refused::unavailable("the sandbox runner needs repair (run setup again)", Some(diagnostic))
+/// The installed component must serve this launcher's protocol (charter D4, I7). Its runner is found through the
+/// record and checks the protocol again when it starts (`--launcher-protocol`); no bytes are compared, so an app
+/// update that changes only the launcher never invalidates the sandbox.
+fn check_component(record: &InstallRecord) -> std::result::Result<(), Refused> {
+    let launcher = launcher_protocol();
+    let range = record.protocol_range();
+    let installed = match (record.component_version, range) {
+        (Some(version), Some((protocol, oldest))) => {
+            format!("component {version} serves launcher protocols {oldest} to {protocol}")
+        }
+        _ => "the installed component predates the launcher protocol".to_owned(),
     };
-    let installed = std::fs::read(&record.runner).map_err(|err| stale(format!("{}: {err}", record.runner)))?;
-    let current = std::env::current_exe().and_then(std::fs::read).map_err(|err| stale(err.to_string()))?;
-    if installed != current {
-        return Err(stale("the installed runner differs from this helper".to_owned()));
+    let diagnostic = Some(format!("{installed}; this launcher speaks protocol {launcher}"));
+    match compatibility(launcher, range) {
+        Compatibility::Supported => Ok(()),
+        Compatibility::ComponentOutdated => Err(Refused::outdated(
+            COMPONENT_OUTDATED,
+            "Tau's sandbox component is older than this app and needs to be set up again",
+            diagnostic,
+        )),
+        Compatibility::AppOutdated => Err(Refused::outdated(
+            APP_OUTDATED,
+            "Tau's sandbox component no longer serves this version of the app; update Tau",
+            diagnostic,
+        )),
     }
-    Ok(())
 }
 
 /// Refuse while Windows Firewall is off for any current profile, or while any firewall rule or WFP filter
@@ -741,11 +759,12 @@ struct Runner {
 fn spawn_runner(record: &InstallRecord, names: &pipe::PipeNames) -> Result<Runner> {
     let application = wide(&record.runner);
     let mut command = wide(&format!(
-        "{} runner --pipe-in {} --pipe-out {} --launcher-pid {}",
+        "{} runner --pipe-in {} --pipe-out {} --launcher-pid {} --launcher-protocol {}",
         quote_arg(&record.runner),
         quote_arg(&names.to_runner),
         quote_arg(&names.from_runner),
-        unsafe { GetCurrentProcessId() }
+        unsafe { GetCurrentProcessId() },
+        launcher_protocol()
     ));
     let user = wide(&record.account);
     let domain = wide(".");

@@ -1,0 +1,163 @@
+# SPIKE BRANCH ONLY (claude/winsb-blueprint-*, never merged): the spikes of the Windows sandbox target-state blueprint
+# (Brain research/windows-sandbox-target-state.md). No secrets, no release, qualification or promotion; hosted runners.
+#   s1     same-user AppContainer and LPAC with no elevated setup, as a standard user (spikes/winsb-blueprint/s1-noadmin.ps1)
+#   drill  elevated NSIS setup at install and update, the update refusal, and tampering (spikes/winsb-blueprint/s2-drill.ps1)
+#   repro  whether /Brepro makes the helper's bytes a function of its source (two runners, two checkout paths)
+name: Windows sandbox blueprint spikes
+
+on:
+  push:
+    branches: ['claude/winsb-blueprint-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winsb-blueprint-spike-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  s1:
+    name: S1 same-user AppContainer, no admin (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build acrun
+        working-directory: spikes/winsb-blueprint/acrun
+        run: |
+          cargo build --release --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Host facts
+        run: |
+          Get-ComputerInfo -Property OsName, OsVersion, OsBuildNumber | Format-List
+          whoami /groups | Select-String 'Mandatory|Administrators'
+          icacls C:\ | Out-String | Write-Host
+          icacls C:\Users | Out-String | Write-Host
+      - name: Run S1 as a standard user
+        timeout-minutes: 55
+        run: pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File spikes/winsb-blueprint/s1-noadmin.ps1 outer -Acrun spikes/winsb-blueprint/acrun/target/x86_64-pc-windows-msvc/release/acrun.exe
+      - name: Summary
+        if: always()
+        run: |
+          foreach ($file in Get-ChildItem -LiteralPath C:\tau-spike-out -Filter 's1-*.json' -ErrorAction SilentlyContinue) {
+            $rows = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+            "### $($file.Name) on ${{ matrix.os }}" >> $env:GITHUB_STEP_SUMMARY
+            '| Row | Container | Verdict | Title |' >> $env:GITHUB_STEP_SUMMARY
+            '| --- | --- | --- | --- |' >> $env:GITHUB_STEP_SUMMARY
+            foreach ($row in $rows) { "| $($row.id) | $($row.container) | $(if ($row.pass) { 'pass' } else { 'FAIL' }) | $($row.title) |" >> $env:GITHUB_STEP_SUMMARY }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: s1-${{ matrix.os }}
+          path: C:\tau-spike-out\
+
+  drill:
+    name: S2/S3 elevated setup, update and tamper drill
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build the real helper twice (v1, v2)
+        working-directory: libs/sandbox/windows-sandbox
+        run: |
+          rustup toolchain install
+          $exe = 'target/x86_64-pc-windows-msvc/release/tau-windows-sandbox.exe'
+          New-Item -ItemType Directory -Force -Path C:\tau-drill-in | Out-Null
+          foreach ($name in 'v1', 'v2') {
+            cargo build --release --target x86_64-pc-windows-msvc
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Copy-Item -LiteralPath $exe -Destination "C:\tau-drill-in\$name.exe"
+            Get-FileHash -LiteralPath "C:\tau-drill-in\$name.exe" -Algorithm SHA256 | Format-List
+            cargo clean --release --target x86_64-pc-windows-msvc -p tau-windows-sandbox
+            Start-Sleep -Seconds 2
+          }
+      - name: Run the drill
+        timeout-minutes: 45
+        run: pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File spikes/winsb-blueprint/s2-drill.ps1 outer -HelperV1 C:\tau-drill-in\v1.exe -HelperV2 C:\tau-drill-in\v2.exe
+      - name: Summary
+        if: always()
+        run: |
+          $file = 'C:\tau-drill-out\s2-drill.json'
+          if (Test-Path -LiteralPath $file) {
+            '| Row | Verdict | Title |' >> $env:GITHUB_STEP_SUMMARY
+            '| --- | --- | --- |' >> $env:GITHUB_STEP_SUMMARY
+            foreach ($row in (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json)) { "| $($row.id) | $(if ($row.pass) { 'pass' } else { 'FAIL' }) | $($row.title) |" >> $env:GITHUB_STEP_SUMMARY }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: s2-drill
+          path: C:\tau-drill-out\
+
+  repro:
+    name: S4 helper bytes (${{ matrix.variant }})
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: a
+            path: src
+          - variant: b
+            path: another/longer/checkout/path
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          path: ${{ matrix.path }}
+      - name: Build baseline and reproducible
+        working-directory: ${{ matrix.path }}/libs/sandbox/windows-sandbox
+        run: |
+          rustup toolchain install
+          rustc -vV
+          $exe = 'target/x86_64-pc-windows-msvc/release/tau-windows-sandbox.exe'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'hashes'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $hashes = [ordered]@{ variant = '${{ matrix.variant }}'; cwd = (Get-Location).Path }
+          # Baseline: the crate's own configuration, as shipped today; built twice in place.
+          foreach ($name in 'baseline1', 'baseline2') {
+            cargo build --release --target x86_64-pc-windows-msvc
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $hashes[$name] = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+            $hashes["${name}Size"] = (Get-Item -LiteralPath $exe).Length
+            cargo clean --release --target x86_64-pc-windows-msvc -p tau-windows-sandbox
+            Start-Sleep -Seconds 2
+          }
+          # Reproducible: /Brepro (no link timestamp) and path remapping; RUSTFLAGS replaces the config's flags, so
+          # the static C runtime flag is repeated.
+          $workspace = (Get-Location).Path
+          $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+          $rustupHome = if ($env:RUSTUP_HOME) { $env:RUSTUP_HOME } else { Join-Path $env:USERPROFILE '.rustup' }
+          $env:RUSTFLAGS = "-C target-feature=+crt-static -C link-arg=/Brepro --remap-path-prefix=$workspace=/tau-windows-sandbox --remap-path-prefix=$cargoHome=/cargo --remap-path-prefix=$rustupHome=/rustup"
+          foreach ($name in 'repro1', 'repro2') {
+            cargo build --release --target x86_64-pc-windows-msvc
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $hashes[$name] = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+            $hashes["${name}Size"] = (Get-Item -LiteralPath $exe).Length
+            Copy-Item -LiteralPath $exe -Destination (Join-Path $out "$name-${{ matrix.variant }}.exe")
+            cargo clean --release --target x86_64-pc-windows-msvc -p tau-windows-sandbox
+            Start-Sleep -Seconds 2
+          }
+          $hashes | ConvertTo-Json | Tee-Object -FilePath (Join-Path $out 'hashes-${{ matrix.variant }}.json')
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: s4-${{ matrix.variant }}
+          path: hashes/

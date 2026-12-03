@@ -307,11 +307,15 @@ describe('ChatRatings', () => {
 
   it('should keep nothing about a rating in the page: the store keeps no rating of its own', async () => {
     const disk = device();
-    /* Only the record calls reach this client; any other call fails the row. */
-    const client = mock<ChatSessionDeps['client']>({
-      readFile: disk.client.readFile,
-      writeFile: disk.client.writeFile,
-    });
+    /* Only the record calls reach this client; any other call throws, which fails the row. */
+    const client = mock<ChatSessionDeps['client']>(
+      { readFile: disk.client.readFile, writeFile: disk.client.writeFile },
+      {
+        fallbackMockImplementation: () => {
+          throw new Error('Only the rating record is read and written.');
+        },
+      },
+    );
     const files = { get: () => ({ client }), subscribe: () => () => undefined };
     const store = new ChatSessionStore({ files });
 

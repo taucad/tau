@@ -5,9 +5,10 @@
  * Called from `react-router.config.ts`'s `buildEnd`, the only hook that runs after prerendering, so every shell
  * document exists. The precache list is generated, never hand-maintained: for each class of the route-class registry
  * the worker answers (`workerRouteClasses`), its document, every same-origin file the document references, the class's
- * interactive roots, all expanded through the Vite build manifest's static import graph (the interactive tier, T1) and
- * the stylesheets' `url()` references (fonts). Dynamic imports are never followed, so no deferred-tier, kernel, wasm or
- * worker asset enters it; `check-critical-budget.mts` holds that on the output (shell invariant 8).
+ * interactive roots, and the modules the worker holds beyond them (`workerHeldRoots`: Settings), all expanded through
+ * the Vite build manifest's static import graph and the stylesheets' `url()` references (fonts). Dynamic imports are
+ * never followed, so no kernel, wasm or worker asset enters it; `check-critical-budget.mts` holds that on the output
+ * (shell invariant 8).
  *
  * The worker source is bundled with Workbox's runtime modules (esbuild), and Google Workbox's `injectManifest`
  * (`workbox-build`) writes the list into it, and each answered class's closure beside it
@@ -105,6 +106,11 @@ export const buildServiceWorker = async (options: {
   readonly retiringWorkerSourcePath: string;
   readonly classes: readonly WorkerRouteClass[];
   /**
+   * Modules the worker holds beyond the classes' interactive tiers (`route-classes.ts` `workerHeldRoots`): their static
+   * closures join the precache list, never a class's closure, so a missing one never stops a shell being answered.
+   */
+  readonly heldRoots?: readonly string[];
+  /**
    * The kill switch (`TAU_SERVICE_WORKER_KILL_SWITCH`, `build-environment.ts`): `workerSourcePath` is the retiring
    * worker (`app/offline/service-worker-kill-switch.ts`), bundled as it is, and the precache list is empty.
    */
@@ -134,7 +140,7 @@ export const buildServiceWorker = async (options: {
     document: workerClass.document,
     roots: workerClass.routeClass.interactive ?? [],
   }));
-  const files = collectPrecacheFiles(documents, build);
+  const files = collectPrecacheFiles(documents, build, options.heldRoots);
   const closures = Object.fromEntries(
     documents.map((document) => [
       document.document,

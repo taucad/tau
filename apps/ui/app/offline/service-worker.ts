@@ -6,8 +6,8 @@
  * Built by `scripts/build-service-worker.ts` into `build/client/service-worker.js`: bundled with Google Workbox's
  * precache bookkeeping, its precache list injected at `self.__WB_MANIFEST` by `workbox-build`'s `injectManifest`, and
  * each answered class's closure at `self.__TAU_PRECACHE_CLASSES`. The list is generated from the route-class registry:
- * each answered class's document and the interactive tier (T1) its document loads, never a deferred-tier, wasm, kernel
- * or worker asset. Registered by `pwa-registration.ts` in web builds only; the desktop and `tau serve` builds never
+ * each answered class's document and the interactive tier (T1) its document loads, and the modules the registry holds
+ * beyond them (`workerHeldRoots`: Settings), never a wasm, kernel or worker asset. Registered by `pwa-registration.ts` in web builds only; the desktop and `tau serve` builds never
  * register it.
  *
  * **The rule.** The worker answers only from what it holds and never re-issues a request: a request the worker makes

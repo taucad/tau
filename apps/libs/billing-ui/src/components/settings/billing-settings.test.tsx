@@ -35,14 +35,29 @@ vi.mock('@taucad/billing/hooks/billing-session', () => ({
     userId: 'user-a',
   }),
 }));
+/** What the page handed each child last, so an offline row can check that the children are told too. */
+const childProps = vi.hoisted(() => ({
+  topup: undefined as Record<string, unknown> | undefined,
+  reload: undefined as Record<string, unknown> | undefined,
+  cancel: undefined as Record<string, unknown> | undefined,
+}));
 vi.mock('#components/billing/topup-modal.js', () => ({
-  TopupModal: () => <div>Top-up modal</div>,
+  TopupModal: (props: Record<string, unknown>) => {
+    childProps.topup = props;
+    return <div>Top-up modal</div>;
+  },
 }));
 vi.mock('#components/billing/auto-reload-settings.js', () => ({
-  AutoReloadSettings: () => <div>Automatic reload controls</div>,
+  AutoReloadSettings: (props: Record<string, unknown>) => {
+    childProps.reload = props;
+    return <div>Automatic reload controls</div>;
+  },
 }));
 vi.mock('#components/billing/cancel-plan-settings.js', () => ({
-  CancelPlanSettings: () => <div>Cancel plan controls</div>,
+  CancelPlanSettings: (props: Record<string, unknown>) => {
+    childProps.cancel = props;
+    return <div>Cancel plan controls</div>;
+  },
 }));
 
 const balance = {
@@ -285,5 +300,53 @@ describe('BillingSettings', () => {
       'mailto:enterprise@tau.new',
     );
     expect(screen.queryByRole('link', { name: 'Contact your Tau team' })).toBeNull();
+  });
+
+  describe('offline', () => {
+    const offlineCopy = 'You’re offline. These settings need a connection. Go online to change them.';
+    const purchaseCopy = 'You’re offline. Go online to buy credits.';
+    const renderOffline = (copy: string | undefined) => (
+      <MemoryRouter>
+        <TooltipProvider>
+          <SettingsSectionsProvider sections={createSettingsCatalogue([])}>
+            <BillingSettings offlineCopy={copy} purchaseOfflineCopy={copy === undefined ? undefined : purchaseCopy} />
+          </SettingsSectionsProvider>
+        </TooltipProvider>
+      </MemoryRouter>
+    );
+
+    it('keeps the known plan and balance offline, disables what sends a request, and says why once', async () => {
+      const view = render(renderOffline(undefined));
+      expect(screen.getByRole('button', { name: /manage subscription/i })).toBeEnabled();
+
+      view.rerender(renderOffline(offlineCopy));
+      expect(screen.getAllByText(offlineCopy)).toHaveLength(1);
+      // Said in a status region, so going offline with Billing open is announced.
+      expect(screen.getByText(offlineCopy).parentElement).toHaveAttribute('role', 'status');
+      const manage = screen.getByRole('button', { name: /manage subscription/i });
+      expect(manage).toBeDisabled();
+      expect(manage).toHaveAccessibleDescription(offlineCopy);
+      await userEvent.click(manage);
+      expect(createPortalAction).not.toHaveBeenCalled();
+      // What the page already knows stays on it.
+      expect(screen.getByTestId('credit-balance')).toMatchTextContent(/^5 credits$/u);
+      // Opening Add credits sends nothing; the dialog itself disables paying offline.
+      expect(screen.getByRole('button', { name: 'Add credits' })).toBeEnabled();
+      // The purchase dialog says what it cannot do in its own words.
+      expect(childProps.topup).toMatchObject({ offlineCopy: purchaseCopy });
+      expect(childProps.reload?.['offlineDescribedBy']).toEqual(expect.any(String));
+      expect(childProps.cancel?.['offlineDescribedBy']).toBe(childProps.reload?.['offlineDescribedBy']);
+
+      view.rerender(renderOffline(undefined));
+      expect(screen.getByRole('button', { name: /manage subscription/i })).toBeEnabled();
+      expect(screen.queryByText(offlineCopy)).toBeNull();
+      expect(childProps.topup?.['offlineCopy']).toBeUndefined();
+    });
+
+    it('disables the balance retry offline, which would send a read', () => {
+      useCredits.mockReturnValue(undefined);
+      render(renderOffline(offlineCopy));
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+    });
   });
 });

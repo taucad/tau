@@ -10,6 +10,12 @@ import { authClient } from '#lib/auth-client.js';
 import { WebHandOffRow } from '@taucad/settings-ui/components/settings/web-hand-off-row';
 import { isDesktopTarget } from '#lib/build-target.js';
 import { cloudWebSettingsUrl } from '#cloud/cloud-web-settings-url.js';
+import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
+import {
+  purchaseNeedsConnectionCopy,
+  settingNeedsConnectionCopy,
+  settingsNeedConnectionCopy,
+} from '#lib/offline-copy.js';
 
 /** Account closure's last step deletes the signed-in user through the app's Better Auth client. */
 const accountClosureServices: AccountClosureServices = {
@@ -17,10 +23,14 @@ const accountClosureServices: AccountClosureServices = {
 };
 
 export function CloudBillingSettings(): React.JSX.Element {
+  const isOnline = useNetworkConnectivity();
   return (
     <BillingSettings
       accountNotice={<EmailDeliverabilityBanner />}
       webBillingUrl={isDesktopTarget() ? cloudWebSettingsUrl('billing') : undefined}
+      // Offline Billing stays mounted with what it shows; only what would send a request is disabled, and says why.
+      offlineCopy={isOnline ? undefined : settingsNeedConnectionCopy.join('. ')}
+      purchaseOfflineCopy={isOnline ? undefined : purchaseNeedsConnectionCopy.join('. ')}
     />
   );
 }
@@ -29,6 +39,7 @@ export function CloudBillingSettings(): React.JSX.Element {
 export function CloudAccountClosure(): React.JSX.Element | undefined {
   const binding = useBillingBinding();
   const [isTopupOpen, setIsTopupOpen] = useState(false);
+  const isOnline = useNetworkConnectivity();
   if (isDesktopTarget()) {
     // Closing the account needs Tau on the web (desktop sign-in ruling D1=A).
     return (
@@ -51,12 +62,19 @@ export function CloudAccountClosure(): React.JSX.Element | undefined {
         <AccountClosureSettings
           binding={binding}
           services={accountClosureServices}
+          // Offline the flow stays mounted, so a request already sent still lands and an open dialog stays open; only
+          // the actions that would start a request are disabled, and say so in place (as Improve Tau does).
+          offlineCopy={isOnline ? undefined : settingNeedsConnectionCopy.join('. ')}
           onReviewPayment={() => {
             setIsTopupOpen(true);
           }}
         />
       </SettingsGroup>
-      <TopupModal isOpen={isTopupOpen} onOpenChange={setIsTopupOpen} />
+      <TopupModal
+        isOpen={isTopupOpen}
+        onOpenChange={setIsTopupOpen}
+        offlineCopy={isOnline ? undefined : purchaseNeedsConnectionCopy.join('. ')}
+      />
     </>
   );
 }

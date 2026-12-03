@@ -686,6 +686,132 @@
       "ref": "refs/heads/main",
       "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor Pusher <pusher@example.com> 1790000000 +0000\ncommitter Pusher <pusher@example.com> 1790000000 +0000\n\nFix the bracket\r\n\r\nCo-Authored-By: Claude <noreply@anthropic.com>\r\n",
       "oid": "623dd925b83839ed76ba2b9d20268107b9b6a661"
+    },
+    {
+      "id": "M4-agent-runid-address",
+      "rows": "8,12",
+      "title": "Review M4 M1: an agent record whose actor run id is an address; the record is unread",
+      "type": "commit",
+      "ref": "refs/heads/main",
+      "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor Jordan Lee <jordan@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n\nTau-Metadata: {\"version\":2,\"parents\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"provenance\":{\"source\":\"agent\",\"actor\":{\"kind\":\"agent\",\"id\":\"claude\",\"runId\":\"alice@example.com\",\"onBehalfOf\":{\"kind\":\"user\",\"id\":\"user_PusherAccountIdA12345\"}},\"capture\":\"turn\",\"via\":\"desktop\",\"runId\":\"run_corpus\",\"turnCut\":\"result\",\"createdAt\":1790000000000},\"summary\":{\"generated\":\"Saved\"}}\nTau-Actor: agent claude run run_corpus\nTau-Trigger: turn\n",
+      "oid": "f9be134e838fc954ee651f009ad21a95d38df265"
+    },
+    {
+      "id": "M4-provenance-runid-address",
+      "rows": "8,12",
+      "title": "Review M4 M1: an agent record whose provenance run id is an address; the record is unread",
+      "type": "commit",
+      "ref": "refs/heads/main",
+      "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor Jordan Lee <jordan@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n\nTau-Metadata: {\"version\":2,\"parents\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"provenance\":{\"source\":\"agent\",\"actor\":{\"kind\":\"agent\",\"id\":\"claude\",\"runId\":\"run_corpus\",\"onBehalfOf\":{\"kind\":\"user\",\"id\":\"user_PusherAccountIdA12345\"}},\"capture\":\"turn\",\"via\":\"desktop\",\"runId\":\"carol@example.com\",\"turnCut\":\"result\",\"createdAt\":1790000000000},\"summary\":{\"generated\":\"Saved\"}}\nTau-Actor: agent claude run run_corpus\nTau-Trigger: turn\n",
+      "oid": "c62ffef17f396f610cd006696be1565f456106ae"
+    },
+    {
+      "id": "M4-agent-runid-shipped",
+      "rows": "8",
+      "title": "Review M4 M1: an agent record with a shipped req_ run id keeps it",
+      "type": "commit",
+      "ref": "refs/heads/main",
+      "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor Jordan Lee <jordan@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n\nTau-Metadata: {\"version\":2,\"parents\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"provenance\":{\"source\":\"agent\",\"actor\":{\"kind\":\"agent\",\"id\":\"claude\",\"runId\":\"req_NrSRNvea1Ua45E2yCxnaH\",\"onBehalfOf\":{\"kind\":\"user\",\"id\":\"user_PusherAccountIdA12345\"}},\"capture\":\"turn\",\"via\":\"desktop\",\"runId\":\"req_NrSRNvea1Ua45E2yCxnaH\",\"turnCut\":\"result\",\"createdAt\":1790000000000},\"summary\":{\"generated\":\"Saved\"}}\nTau-Actor: agent claude run run_corpus\nTau-Trigger: turn\n",
+      "oid": "0fc267dd4705bd21cd0b3d9b8819e3c483d3476f"
+    },
+    {
+      "id": "M4m1-id-fullwidth-at",
+      "rows": "12",
+      "title": "Review M4 m1: a person id with a fullwidth commercial at (U+FF20); the record is unread",
+      "type": "commit",
+      "ref": "refs/heads/main",
+      "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor Jordan Lee <jordan@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n\nTau-Metadata: {\"version\":2,\"parents\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"provenance\":{\"source\":\"user\",\"actor\":{\"kind\":\"user\",\"id\":\"alice＠example.com\"},\"capture\":\"save\",\"via\":\"desktop\",\"createdAt\":1790000000000},\"summary\":{\"generated\":\"Saved\"}}\nTau-Actor: user alice\nTau-Trigger: save\n",
+      "oid": "66613d05855eb96bc4e107641273dff0c04639ac"
+    },
+    {
+      "id": "M4m1-id-small-at",
+      "rows": "12",
+      "title": "Review M4 m1: a person id with a small commercial at (U+FE6B); the record is unread",
+      "type": "commit",
+      "ref": "refs/heads/main",
+      "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor Jordan Lee <jordan@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n\nTau-Metadata: {\"version\":2,\"parents\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"provenance\":{\"source\":\"user\",\"actor\":{\"kind\":\"user\",\"id\":\"alice﹫example.com\"},\"capture\":\"save\",\"via\":\"desktop\",\"createdAt\":1790000000000},\"summary\":{\"generated\":\"Saved\"}}\nTau-Actor: user alice\nTau-Trigger: save\n",
+      "oid": "9b630aa5fde7a922552e36aa8056529cd05fe2ac"
+    },
+    {
+      "id": "M4m1-id-percent-at",
+      "rows": "12",
+      "title": "Review M4 m1: a person id with a percent-encoded at; the record is unread",
+      "type": "commit",
+      "ref": "refs/heads/main",
+      "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor Jordan Lee <jordan@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n\nTau-Metadata: {\"version\":2,\"parents\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"provenance\":{\"source\":\"user\",\"actor\":{\"kind\":\"user\",\"id\":\"alice%40example.com\"},\"capture\":\"save\",\"via\":\"desktop\",\"createdAt\":1790000000000},\"summary\":{\"generated\":\"Saved\"}}\nTau-Actor: user alice\nTau-Trigger: save\n",
+      "oid": "a07766ec3ac795d8221b26cf0bcc5436282c410d"
+    },
+    {
+      "id": "M4m1-id-mailto",
+      "rows": "12",
+      "title": "Review M4 m1: a person id with a mailto scheme; the record is unread",
+      "type": "commit",
+      "ref": "refs/heads/main",
+      "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor Jordan Lee <jordan@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n\nTau-Metadata: {\"version\":2,\"parents\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"provenance\":{\"source\":\"user\",\"actor\":{\"kind\":\"user\",\"id\":\"mailto:alice.example.com\"},\"capture\":\"save\",\"via\":\"desktop\",\"createdAt\":1790000000000},\"summary\":{\"generated\":\"Saved\"}}\nTau-Actor: user alice\nTau-Trigger: save\n",
+      "oid": "1826cafe9690ac83681dbd0c1cfbbbad9e529a46"
+    },
+    {
+      "id": "M4m1-id-spaces",
+      "rows": "12",
+      "title": "Review M4 m1: a person id spelling an address with spaces; the record is unread",
+      "type": "commit",
+      "ref": "refs/heads/main",
+      "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor Jordan Lee <jordan@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n\nTau-Metadata: {\"version\":2,\"parents\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"provenance\":{\"source\":\"user\",\"actor\":{\"kind\":\"user\",\"id\":\"alice at example dot com\"},\"capture\":\"save\",\"via\":\"desktop\",\"createdAt\":1790000000000},\"summary\":{\"generated\":\"Saved\"}}\nTau-Actor: user alice\nTau-Trigger: save\n",
+      "oid": "5380fce43d289675bb34096da7e608e4a4ad16ba"
+    },
+    {
+      "id": "M4m1-name-fullwidth-at",
+      "rows": "12",
+      "title": "Review M4 m1: a person name with a fullwidth at; the person keeps its id and loses the name",
+      "type": "commit",
+      "ref": "refs/heads/main",
+      "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor Jordan Lee <jordan@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n\nTau-Metadata: {\"version\":2,\"parents\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"provenance\":{\"source\":\"user\",\"actor\":{\"kind\":\"user\",\"id\":\"user_PusherAccountIdA12345\",\"name\":\"alice＠example.com\"},\"capture\":\"save\",\"via\":\"desktop\",\"createdAt\":1790000000000},\"summary\":{\"generated\":\"Saved\"}}\nTau-Actor: user alice\nTau-Trigger: save\n",
+      "oid": "53b0bce69808f509dc4af38bfe9b5be7495226df"
+    },
+    {
+      "id": "M4m1-agent-for-fullwidth-at",
+      "rows": "12",
+      "title": "Review M4 m1: an agent record on behalf of a fullwidth-at address; the record is unread",
+      "type": "commit",
+      "ref": "refs/heads/main",
+      "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor Jordan Lee <jordan@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n\nTau-Metadata: {\"version\":2,\"parents\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"provenance\":{\"source\":\"agent\",\"actor\":{\"kind\":\"agent\",\"id\":\"claude\",\"runId\":\"run_corpus\",\"onBehalfOf\":{\"kind\":\"user\",\"id\":\"alice＠example.com\"}},\"capture\":\"turn\",\"via\":\"desktop\",\"runId\":\"run_corpus\",\"turnCut\":\"result\",\"createdAt\":1790000000000},\"summary\":{\"generated\":\"Saved\"}}\nTau-Actor: agent claude run run_corpus\nTau-Trigger: turn\n",
+      "oid": "1a4dd70864e1dc4204340efb772c85a00e9bfefe"
+    },
+    {
+      "id": "M4m1-claimable-fullwidth-at",
+      "rows": "4",
+      "title": "Review M4 m1: a Tau-written mailbox author named with a fullwidth at is not claimable by it",
+      "type": "commit",
+      "ref": "refs/heads/main",
+      "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor alice＠example.com <ci@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n",
+      "oid": "abda74eec1628b36b01ae93026cb6fe460f61d48"
+    },
+    {
+      "id": "M4m1-claimable-percent-at",
+      "rows": "4",
+      "title": "Review M4 m1: a Tau-written mailbox author named with a percent-encoded at is not claimable by it",
+      "type": "commit",
+      "ref": "refs/heads/main",
+      "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor alice%40example.com <ci@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n",
+      "oid": "d732ca842cf5eeae2bc4e2c1d7e43a8a0286ab37"
+    },
+    {
+      "id": "M4m2-name-bidi-controls",
+      "rows": "1",
+      "title": "Review M4 m2: a person name holding a newline and U+202E reads without them",
+      "type": "commit",
+      "ref": "refs/heads/main",
+      "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor Jordan Lee <jordan@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n\nTau-Metadata: {\"version\":2,\"parents\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"provenance\":{\"source\":\"user\",\"actor\":{\"kind\":\"user\",\"id\":\"user_PusherAccountIdA12345\",\"name\":\"Jordan‮\\nLee\"},\"capture\":\"save\",\"via\":\"desktop\",\"createdAt\":1790000000000},\"summary\":{\"generated\":\"Saved\"}}\nTau-Actor: user alice\nTau-Trigger: save\n",
+      "oid": "e19d7d7bf73c2a18e068acc06f0c441d69ebc70f"
+    },
+    {
+      "id": "M4m2-name-too-long",
+      "rows": "1",
+      "title": "Review M4 m2: a person name of 200 characters is not returned",
+      "type": "commit",
+      "ref": "refs/heads/main",
+      "body": "tree aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nparent bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nauthor Jordan Lee <jordan@example.com> 1790000000 +0000\ncommitter Tau <noreply@tau.new> 1790000000 +0000\n\nSaved\n\nTau-Metadata: {\"version\":2,\"parents\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"provenance\":{\"source\":\"user\",\"actor\":{\"kind\":\"user\",\"id\":\"user_PusherAccountIdA12345\",\"name\":\"JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ\"},\"capture\":\"save\",\"via\":\"desktop\",\"createdAt\":1790000000000},\"summary\":{\"generated\":\"Saved\"}}\nTau-Actor: user alice\nTau-Trigger: save\n",
+      "oid": "427bd1814d1c213c46a9ff21aa95ea9e723a5bd5"
     }
   ]
 }

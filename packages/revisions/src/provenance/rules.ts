@@ -11,4 +11,4 @@
  *
  * @public
  */
-export const provenanceRules = 3;
+export const provenanceRules = 4;

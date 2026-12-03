@@ -32,6 +32,7 @@ const maxTrailerLineLength = 1024;
 const maxTrailerScanLength = 64 * 1024;
 const coAuthoredBy = 'co-authored-by';
 const maxClaimableLength = 128;
+const maxNameLength = 128;
 
 const sources = new Set(['user', 'agent', 'merge', 'restore', 'import']);
 const captures = new Set(['turn', 'save', 'idle', 'hidden', 'close', 'merge', 'restore', 'switch', 'create', 'import']);
@@ -68,8 +69,23 @@ export const isAccountShaped = (token: string): boolean =>
   /^user_[A-Za-z\d]{21}$/u.test(token) || /^[A-Za-z\d]{32}$/u.test(token);
 
 /* Tokens of a text: an `anon:` pseudonym as one token, otherwise maximal runs of
- * letters, digits and underscores, so `"id":"user_…"` yields `user_…`. */
+ * letters, digits and underscores, so `"id":"user_…"` yields `user_…`. The `anon:` token has the alphabet of
+ * `pseudonymPattern` below, so the two rules agree on where a pseudonym ends (M4 review m3). */
 const tokenPattern = /anon:[A-Za-z\d_]*|[A-Za-z\d_]+/gu;
+
+/*
+ * Whether a text, folded by NFKC so U+FF20 and U+FE6B read as `@` (M4 review m1), holds a written address: `@`, `<`,
+ * `>`, a percent-encoded `@` or a `mailto:` scheme. No syntactic rule closes deliberate obfuscation; this catches the
+ * forms a typed or pasted address takes.
+ */
+const holdsAddress = (text: string): boolean => {
+  const folded = text.normalize('NFKC');
+  return /[@<>]|%40|mailto:/iu.test(folded);
+};
+
+/* Controls, format characters (bidi overrides and marks) and line or paragraph separators (M4 review m2). */
+const invisibleCharacter = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const invisibleCharacters = new RegExp(invisibleCharacter.source, 'gu');
 
 const textNamesAccount = (text: string): boolean => {
   for (const [token] of text.matchAll(tokenPattern)) {
@@ -119,22 +135,41 @@ const isStringArray = (value: unknown): boolean =>
   Array.isArray(value) && value.every((item) => typeof item === 'string');
 
 /*
- * An id a record may name a person by (M2-fix review M1): an account, a device pseudonym (`anon:` and a token), or the
- * OS login a pre-A1 desktop wrote (corpus row 3, kept readable by I10). An id holding `@`, `<`, `>`, a control
- * character or more than 128 characters makes the record unparsed, so the commit reads `tau/other` from its headers and
- * no record field carries an address out of the module. An `anon:` id must be the pseudonym form.
+ * An id a record names something by (M2-fix review M1, M4 review M1 and m1): at most 128 characters, no written address
+ * (`holdsAddress`), no white space and no invisible character. Run ids are held to this rule too.
  */
-const pseudonymPattern = /^anon:[A-Za-z\d_-]{1,64}$/u;
-const isRecordIdentity = (value: unknown): value is string =>
+const isRecordId = (value: unknown): value is string =>
   typeof value === 'string' &&
   value !== '' &&
   value.length <= maxClaimableLength &&
-  !/[@<>\p{Cc}]/u.test(value) &&
-  (!value.startsWith(pseudonymPrefix) || pseudonymPattern.test(value));
+  !holdsAddress(value) &&
+  !/\s/u.test(value) &&
+  !invisibleCharacter.test(value);
 
-/* A record's display name, kept only when it holds no `@`, `<` or `>`: no address leaves through a name (I11). */
-const neutralRecordName = (name: string | undefined): string | undefined =>
-  name === undefined || /[@<>]/u.test(name) ? undefined : name;
+/*
+ * An id a record may name a person by: an account, a device pseudonym (`anon:` and a token), or the OS login a pre-A1
+ * desktop wrote (corpus row 3, kept readable by I10), under `isRecordId`. Anything else makes the record unparsed, so
+ * the commit reads `tau/other` from its headers and no record field carries an address out of the module. An `anon:` id
+ * must be the pseudonym form, whose alphabet is the one every minter writes (hex digests).
+ */
+const pseudonymPattern = /^anon:[A-Za-z\d_]{1,64}$/u;
+const isRecordIdentity = (value: unknown): value is string =>
+  isRecordId(value) && (!value.startsWith(pseudonymPrefix) || pseudonymPattern.test(value));
+
+/*
+ * A display name as the module may return it (I11, M4 review m2): invisible characters removed, and empty when it holds
+ * a written address or is longer than 128 code points (the length rule of ids).
+ */
+const displayName = (name: string): string => {
+  const visible = name.replaceAll(invisibleCharacters, '');
+  return holdsAddress(visible) || [...visible].length > maxNameLength ? '' : visible;
+};
+
+/* A record's display name, kept only when one remains under `displayName`. */
+const neutralRecordName = (name: string | undefined): string | undefined => {
+  const shown = name === undefined ? '' : displayName(name);
+  return shown === '' ? undefined : shown;
+};
 
 const parseUser = (value: unknown): Extract<RecordActor, { kind: 'user' }> | undefined => {
   if (
@@ -159,7 +194,7 @@ const parseUser = (value: unknown): Extract<RecordActor, { kind: 'user' }> | und
 const parseActor = (value: unknown): RecordActor | undefined => {
   if (isRecord(value) && value['kind'] === 'agent') {
     const onBehalfOf = parseUser(value['onBehalfOf']);
-    return isNonEmptyString(value['id']) && isNonEmptyString(value['runId']) && onBehalfOf !== undefined
+    return isNonEmptyString(value['id']) && isRecordId(value['runId']) && onBehalfOf !== undefined
       ? {
           kind: 'agent',
           id: value['id'],
@@ -179,7 +214,7 @@ const isProvenance2 = (provenance: Readonly<Record<string, unknown>>): boolean =
     captures.has(capture as string) &&
     vias.has(via as string) &&
     typeof createdAt === 'number' &&
-    isOptional(runId, 'string') &&
+    (runId === undefined || isRecordId(runId)) &&
     isOptional(attempt, 'number') &&
     isOptional(turnId, 'string') &&
     isOptional(restoredFrom, 'string') &&
@@ -383,7 +418,11 @@ const identityTrailers = (message: string): IdentityTrailer[] => {
 };
 
 const validClaimable = (identity: string | undefined): string | undefined =>
-  identity === undefined || identity === '' || identity.length > maxClaimableLength || /[@<>\n\0]/u.test(identity)
+  identity === undefined ||
+  identity === '' ||
+  identity.length > maxClaimableLength ||
+  holdsAddress(identity) ||
+  invisibleCharacter.test(identity)
     ? undefined
     : identity;
 
@@ -447,13 +486,13 @@ const recordLinesOf = (message: string): Readonly<{ records: string[]; actors: s
 };
 
 /*
- * A git name as the module may return it: empty when it holds `@`, `<` or `>`
- * or the role's own address, so no address leaves the module through a name
- * (I11, M2 review M1). `author a@b.c <a@b.c>`, which git writes when
- * `user.name` is unset, and a malformed line with two `<…>` both read empty.
+ * A git name as it may stand for its owner: empty when it holds a written address (`holdsAddress`) or the role's own
+ * address, so no address leaves the module through a name (I11, M2 review M1, M4 review m1). `author a@b.c <a@b.c>`,
+ * which git writes when `user.name` is unset, and a malformed line with two `<…>` both read empty. Returned as written,
+ * for `claimable`; `displayName` gives the shown form.
  */
 const neutralName = (name: string, email: string): string =>
-  /[@<>]/u.test(name) || (email !== '' && name.toLowerCase().includes(email.toLowerCase())) ? '' : name;
+  holdsAddress(name) || (email !== '' && name.toLowerCase().includes(email.toLowerCase())) ? '' : name;
 
 /* What the commit's author and committer lines say, addresses classified. */
 const identityFields = (parts: CommitParts) => {
@@ -462,7 +501,8 @@ const identityFields = (parts: CommitParts) => {
   const authorLocal = tauNoreplyLocalPart(authorEmail);
   const committerLocal = tauNoreplyLocalPart(committerEmail);
   return {
-    authorName: neutralName(parts.author?.name ?? '', authorEmail),
+    authorName: displayName(neutralName(parts.author?.name ?? '', authorEmail)),
+    authorClaimName: neutralName(parts.author?.name ?? '', authorEmail),
     authorLocal,
     committerLocal,
     authorAccountId: authorLocal !== undefined && isAccountShaped(authorLocal) ? authorLocal : undefined,
@@ -502,7 +542,9 @@ const claimableOf = (
   if (identity.tauWritten && identity.authorClass === 'tau') {
     return validClaimable(identity.authorLocal);
   }
-  return identity.tauWritten && identity.authorClass === 'foreign' ? validClaimable(identity.authorName) : undefined;
+  return identity.tauWritten && identity.authorClass === 'foreign'
+    ? validClaimable(identity.authorClaimName)
+    : undefined;
 };
 
 const recordFields = (record: Record2 | undefined): Partial<CommitReading> => {

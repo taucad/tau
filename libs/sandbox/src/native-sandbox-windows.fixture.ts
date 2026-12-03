@@ -56,7 +56,19 @@ switch (command) {
       leave(1);
     } else {
       process.stdout.write(
-        `${JSON.stringify(control.status ?? { installed: true, accountSid: 'S-1-5-21-1-2-3-1001', profilePresent: true })}\n`,
+        `${JSON.stringify(
+          control.status ?? {
+            accountSid: 'S-1-5-21-1-2-3-1001',
+            forUser: 'S-1-5-21-1-2-3-1000',
+            componentVersion: 1,
+            protocol: 1,
+            oldestSupportedLauncher: 1,
+            installed: true,
+            persons: [{ sid: 'S-1-5-21-1-2-3-1000' }],
+            profilePresent: true,
+            launcherProtocol: 1,
+          },
+        )}\n`,
       );
       leave(0);
     }

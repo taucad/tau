@@ -50,16 +50,26 @@ const control = (value: Readonly<{ status?: unknown; refusal?: Record<string, un
   writeFileSync(controlPath, JSON.stringify(value));
 };
 
-/* `status --quick` once the component of the charter's shared contract is installed and serves this launcher. */
+/*
+ * The launcher's `status --quick` once a component serving it is installed (`windows-sandbox/README.md`): the install
+ * record, `installed`, `persons`, `profilePresent`, and the launcher's own `launcherProtocol`.
+ */
 const readyStatus = {
-  installed: true,
+  version: 1,
+  account: 'TauSandbox',
   accountSid: 'S-1-5-21-1-2-3-1001',
-  profilePresent: true,
-  componentVersion: '1.0.0',
+  forUser: 'S-1-5-21-1-2-3-1000',
+  componentVersion: 1,
   protocol: 1,
   oldestSupportedLauncher: 1,
-  persons: ['S-1-5-21-1-2-3-1000'],
+  installed: true,
+  persons: [{ sid: 'S-1-5-21-1-2-3-1000' }],
+  profilePresent: true,
+  launcherProtocol: 1,
 };
+
+/* The launcher's `status --quick` before setup: no record, only its own protocol. */
+const notInstalledStatus = { installed: false, launcherProtocol: 1 };
 
 const helper =
   (scenario: string) =>
@@ -264,7 +274,7 @@ describe('the Windows native sandbox adapter', () => {
 describe('ensureWindowsNativeSandbox', () => {
   it('should be unavailable until configured, and on a computer without the setup unless it may run it', async () => {
     await expect(ensureWindowsNativeSandbox()).rejects.toThrow('the Windows sandbox is not enabled in this Tau build');
-    control({ status: { installed: false } });
+    control({ status: notInstalledStatus });
     configureWindowsNativeSandbox(options());
     await expect(ensureWindowsNativeSandbox()).rejects.toThrow(
       'the Windows sandbox has not been set up on this computer',
@@ -272,7 +282,7 @@ describe('ensureWindowsNativeSandbox', () => {
   });
 
   it('should run the configured setup when the state asks for it, and again after a declined prompt', async () => {
-    control({ status: { installed: false } });
+    control({ status: notInstalledStatus });
     const setup = vi
       .fn<() => Promise<void>>()
       .mockRejectedValueOnce(new Error('The person declined the setup prompt.'))
@@ -312,7 +322,7 @@ describe('ensureWindowsNativeSandbox', () => {
         state: 'ready',
         reason: 'the sandbox is set up',
         launcherProtocol: 1,
-        componentVersion: '1.0.0',
+        componentVersion: 1,
         protocol: 1,
         oldestSupportedLauncher: 1,
         persons: 1,
@@ -341,12 +351,18 @@ describe('ensureWindowsNativeSandbox', () => {
    cause is gone, without restarting the app (`configureWindowsNativeSandbox` is not called again). */
 describe('D01: the typed Windows sandbox states', () => {
   const causes: ReadonlyArray<readonly [WindowsSandboxState, unknown, RegExp]> = [
+    ['not-provisioned', notInstalledStatus, /has not been set up/u],
     ['not-provisioned', { installed: false }, /has not been set up/u],
     ['not-provisioned', { ...readyStatus, persons: [] }, /lists no person/u],
     [
       'component-outdated',
-      { ...readyStatus, componentVersion: '0.9.0', protocol: 0, oldestSupportedLauncher: 0 },
-      /newer than the installed component's 0/u,
+      { ...readyStatus, launcherProtocol: 2 },
+      /speaks protocol 2, newer than the installed component's 1/u,
+    ],
+    [
+      'component-outdated',
+      { ...readyStatus, componentVersion: undefined, protocol: undefined, oldestSupportedLauncher: undefined },
+      /predates the launcher protocol/u,
     ],
     [
       'app-outdated',
@@ -414,6 +430,26 @@ describe('D01: the typed Windows sandbox states', () => {
     ]);
   });
 
+  /* The launcher's own refusals for a protocol mismatch name the state by `requirement`, and are logged with it. */
+  it.each([
+    ['component-outdated', "Tau's sandbox component is older than this app and needs to be set up again"],
+    ['app-outdated', "Tau's sandbox component no longer serves this version of the app; update Tau"],
+  ] as const)('should log a launch refused %s by the launcher under that state', async (requirement, message) => {
+    control({ status: readyStatus, refusal: { status: 'sandbox-unavailable', requirement, message } });
+    configureWindowsNativeSandbox(options());
+
+    const refused = await settled(
+      spawnWindowsNative(await windowsNativeLaunchVector(request), { cwd: request.workingDirectory, env: {} }),
+    );
+
+    expect(refused.error?.message).toBe(`The Windows sandbox refused the native launch: ${message}`);
+    expect(records.map((record) => [record['kind'], record['state']])).toEqual([
+      ['state', 'ready'],
+      ['state', requirement],
+      ['refusal', requirement],
+    ]);
+  });
+
   /* D01a: a refused native launch reaches diagnostics, with the component version and protocol range it ran
      against; the desktop's kernelUtilityDiagnostics reads this line out of the utility's standard error. */
   it('D01a: should write a refused native launch to diagnostics with the component version and protocol range', async () => {
@@ -442,7 +478,7 @@ describe('D01: the typed Windows sandbox states', () => {
       state: 'needs-repair',
       reason: 'the sandbox runner needs repair (run setup again) (the installed runner differs from this helper)',
       launcherProtocol: 1,
-      componentVersion: '1.0.0',
+      componentVersion: 1,
       protocol: 1,
       oldestSupportedLauncher: 1,
       persons: 1,

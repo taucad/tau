@@ -584,7 +584,7 @@ describe('forwarders', () => {
 describe('kernelUtilityDiagnostics: Windows sandbox records', () => {
   const versions = {
     launcherProtocol: 1,
-    componentVersion: '1.0.0',
+    componentVersion: 1,
     protocol: 1,
     oldestSupportedLauncher: 1,
     persons: 1,

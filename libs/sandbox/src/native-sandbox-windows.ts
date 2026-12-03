@@ -34,6 +34,8 @@ import {
   decodeWindowsHelperFrame,
   encodeWindowsFrame,
   encodeWindowsHostFrame,
+  windowsAppOutdatedRequirement,
+  windowsComponentOutdatedRequirement,
   windowsSandboxProtocolVersion,
 } from '#shell/windows-sandbox-protocol.js';
 import type { WindowsHelperFrame, WindowsLaunchSpec } from '#shell/windows-sandbox-protocol.js';
@@ -124,7 +126,7 @@ let lastState: WindowsSandboxState | undefined;
 /* The last `ready` reading, whose versions a launch refusal's record carries. */
 let lastReading: WindowsSandboxStateReading | undefined;
 
-/** The helper's own word that its elevated `setup` repairs a refusal (`windows-sandbox/src/win/launch.rs`). */
+/** The helper's own word that its elevated `setup` repairs a refusal (`windows-sandbox/src/launcher/win/launch.rs`). */
 const setupRepairs = '(run setup again)';
 
 /**
@@ -159,7 +161,8 @@ export const windowsSandboxStatesSetupRepairs: ReadonlySet<WindowsSandboxState> 
 
 /**
  * One reading of {@link WindowsSandboxState}, with why and the versions it was read against. The component's fields
- * are those of `status --quick` (charter "Shared contracts"); a helper that does not print them leaves them out.
+ * are those of `status --quick` (charter "Shared contracts"); a component from before the launcher protocol does not
+ * print them, and they are left out.
  *
  * @public
  */
@@ -167,9 +170,13 @@ export type WindowsSandboxStateReading = Readonly<{
   state: WindowsSandboxState;
   /** Operator text: why this state. */
   reason: string;
-  /** The launcher protocol this app speaks. */
+  /**
+   * The launcher protocol of the app's launcher: the `launcherProtocol` its `status --quick` prints, which is what the
+   * component compares; {@link windowsSandboxProtocolVersion} for a launcher that prints none.
+   */
   launcherProtocol: number;
-  componentVersion?: string | undefined;
+  /** The installed component's version (`componentVersion`, an integer). */
+  componentVersion?: number | undefined;
   /** The newest launcher protocol the installed component serves. */
   protocol?: number | undefined;
   /** The oldest launcher protocol the installed component serves. */
@@ -189,15 +196,21 @@ export const windowsSandboxRecordPrefix = 'tau-windows-sandbox-record ';
 /** How long `status --quick` may take; it reads the install record and a profile only. */
 const statusMilliseconds = 10_000;
 
+/*
+ * `status --quick` (`windows-sandbox/README.md`, "Commands"): `{"installed":false}` before setup, else the install
+ * record with `installed`, `persons`, `profilePresent` and the component's three protocol fields; the launcher adds its
+ * own `launcherProtocol` to either. `volumeRootsGranted` comes only without `--quick`.
+ */
+const protocolNumber = z.number().int().nonnegative();
 const statusSchema = z.looseObject({
   installed: z.boolean().optional(),
-  accountSid: z.string().optional(),
+  launcherProtocol: protocolNumber.optional(),
   profilePresent: z.boolean().optional(),
   volumeRootsGranted: z.boolean().optional(),
-  componentVersion: z.string().optional(),
-  protocol: z.number().int().nonnegative().optional(),
-  oldestSupportedLauncher: z.number().int().nonnegative().optional(),
-  persons: z.array(z.unknown()).optional(),
+  componentVersion: protocolNumber.optional(),
+  protocol: protocolNumber.optional(),
+  oldestSupportedLauncher: protocolNumber.optional(),
+  persons: z.array(z.looseObject({ sid: z.string() })).optional(),
 });
 
 const runHelper = async (
@@ -246,6 +259,50 @@ const runHelper = async (
   });
 };
 
+type SandboxStatus = z.infer<typeof statusSchema>;
+
+/* The state an answered `status --quick` describes, and why, for a launcher speaking `launcherProtocol`. */
+const stateOfStatus = (status: SandboxStatus, launcherProtocol: number): readonly [WindowsSandboxState, string] => {
+  if (status.installed !== true) {
+    return ['not-provisioned', 'the sandbox has not been set up on this computer'];
+  }
+  /*
+   * `persons` lists who the install serves, but not whether the person running this app is one of them (the host does
+   * not know its own SID here). A record listing anyone counts as provisioned; for anyone else the launcher's own
+   * refusal decides, and is logged with its state.
+   */
+  if (status.persons?.length === 0) {
+    return ['not-provisioned', 'the sandbox install lists no person'];
+  }
+  /* The launcher refuses a component from before the protocol `component-outdated`, as it does here. */
+  if (
+    status.componentVersion === undefined ||
+    status.protocol === undefined ||
+    status.oldestSupportedLauncher === undefined
+  ) {
+    return ['component-outdated', 'the installed component predates the launcher protocol'];
+  }
+  if (launcherProtocol > status.protocol) {
+    return [
+      'component-outdated',
+      `this app's launcher speaks protocol ${String(launcherProtocol)}, newer than the installed component's ${String(status.protocol)}`,
+    ];
+  }
+  if (launcherProtocol < status.oldestSupportedLauncher) {
+    return [
+      'app-outdated',
+      `this app's launcher speaks protocol ${String(launcherProtocol)}, older than the oldest the installed component serves (${String(status.oldestSupportedLauncher)})`,
+    ];
+  }
+  if (status.profilePresent === false) {
+    return ['needs-repair', 'the sandbox account has no profile'];
+  }
+  if (status.volumeRootsGranted === false) {
+    return ['volume-not-granted', "the sandbox's volume capability is not granted on the volume roots"];
+  }
+  return ['ready', 'the sandbox is set up'];
+};
+
 /**
  * Read the sandbox's state from the helper's `status --quick`, which never elevates. Called on every attempt: no
  * earlier answer or refusal is remembered, so a cause repaired outside the app clears on the next attempt.
@@ -257,14 +314,13 @@ const runHelper = async (
 export const readWindowsNativeSandboxState = async (
   options: WindowsNativeSandboxOptions,
 ): Promise<WindowsSandboxStateReading> => {
-  const launcherProtocol = windowsSandboxProtocolVersion;
   const run = await runHelper(options, ['status', '--quick'], statusMilliseconds);
   const stderr = run.diagnostic.trim() === '' ? '' : `; stderr: ${run.diagnostic.trim()}`;
   if (run.failure !== undefined || run.code !== 0) {
     return {
       state: 'unsupported',
       reason: `the sandbox helper's status did not answer: ${run.failure ?? `exit ${String(run.code)}`}${stderr}`,
-      launcherProtocol,
+      launcherProtocol: windowsSandboxProtocolVersion,
     };
   }
   let parsed: unknown;
@@ -278,10 +334,11 @@ export const readWindowsNativeSandboxState = async (
     return {
       state: 'unsupported',
       reason: `the sandbox helper's status is not a status: ${JSON.stringify(run.output.slice(0, 200))}${stderr}`,
-      launcherProtocol,
+      launcherProtocol: windowsSandboxProtocolVersion,
     };
   }
   const status = answer.data;
+  const launcherProtocol = status.launcherProtocol ?? windowsSandboxProtocolVersion;
   const versions = {
     launcherProtocol,
     ...(status.componentVersion === undefined ? {} : { componentVersion: status.componentVersion }),
@@ -291,36 +348,8 @@ export const readWindowsNativeSandboxState = async (
       : { oldestSupportedLauncher: status.oldestSupportedLauncher }),
     ...(status.persons === undefined ? {} : { persons: status.persons.length }),
   };
-  const reading = (state: WindowsSandboxState, reason: string): WindowsSandboxStateReading => ({
-    state,
-    reason,
-    ...versions,
-  });
-  if (status.installed !== true) {
-    return reading('not-provisioned', 'the sandbox has not been set up on this computer');
-  }
-  if (status.persons?.length === 0) {
-    return reading('not-provisioned', 'the sandbox install lists no person');
-  }
-  if (status.protocol !== undefined && launcherProtocol > status.protocol) {
-    return reading(
-      'component-outdated',
-      `this app's launcher speaks protocol ${String(launcherProtocol)}, newer than the installed component's ${String(status.protocol)}`,
-    );
-  }
-  if (status.oldestSupportedLauncher !== undefined && launcherProtocol < status.oldestSupportedLauncher) {
-    return reading(
-      'app-outdated',
-      `this app's launcher speaks protocol ${String(launcherProtocol)}, older than the oldest the installed component serves (${String(status.oldestSupportedLauncher)})`,
-    );
-  }
-  if (status.profilePresent === false) {
-    return reading('needs-repair', 'the sandbox account has no profile');
-  }
-  if (status.volumeRootsGranted === false) {
-    return reading('volume-not-granted', "the sandbox's volume capability is not granted on the volume roots");
-  }
-  return reading('ready', 'the sandbox is set up');
+  const [state, reason] = stateOfStatus(status, launcherProtocol);
+  return { state, reason, ...versions };
 };
 
 /**
@@ -333,19 +362,23 @@ export const readWindowsNativeSandboxState = async (
 const refusalState = (
   refusal: Extract<WindowsHelperFrame, { type: 'refused' }>['refusal'],
 ): WindowsSandboxState | undefined => {
-  const text = `${refusal.requirement ?? ''} ${refusal.message}`;
   if (refusal.status === 'unsupported') {
     return 'unsupported';
   }
-  for (const state of ['component-outdated', 'app-outdated', 'volume-not-granted', 'not-provisioned'] as const) {
-    if (text.includes(state)) {
-      return state;
-    }
+  if (refusal.requirement === windowsComponentOutdatedRequirement) {
+    return 'component-outdated';
   }
-  if (text.includes('volume capability is not granted')) {
+  if (refusal.requirement === windowsAppOutdatedRequirement) {
+    return 'app-outdated';
+  }
+  /* The launcher's refusal messages (`launcher/win/launch.rs`); the refusal names no requirement for these. */
+  if (refusal.message.includes('is not set up')) {
+    return 'not-provisioned';
+  }
+  if (refusal.message.includes('volume capability is not granted')) {
     return 'volume-not-granted';
   }
-  return text.includes(setupRepairs) ? 'needs-repair' : undefined;
+  return refusal.message.includes(setupRepairs) ? 'needs-repair' : undefined;
 };
 
 type SandboxRecord = Readonly<

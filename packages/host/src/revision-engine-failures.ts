@@ -145,6 +145,14 @@ export const observeRevisionEngineFailures = (
 export const revisionEngineRetryMilliseconds = 5000;
 
 /**
+ * The shortest gap between two of a person's bypass attempts inside a wait (M5 review m8): a held *Save* key repeats
+ * about 30 times a second, and each granted attempt is a real spawn.
+ *
+ * @public
+ */
+export const revisionEngineBypassMilliseconds = 1000;
+
+/**
  * The longest wait between two attempts, and how long the engine must have stayed unreachable before it is said to be
  * unavailable: 5 min of wall time, however few attempts fell in it (I8, M4 review m5). @public
  */
@@ -172,7 +180,9 @@ export type RevisionEngineGate = Readonly<{
   /**
    * A person's explicit verb (*Try again*, *Save*): inside a wait, the next call makes one real attempt instead of
    * failing fast. Whichever caller makes that call, the answer is the engine's: a success opens the gate for every
-   * caller, and a failure starts the next wait. Outside a wait it does nothing; automatic callers never call it.
+   * caller, and a failure starts the next wait. Outside a wait it does nothing; automatic callers never call it. It
+   * grants at most one real attempt per {@link revisionEngineBypassMilliseconds}, so a held key cannot start git at its
+   * repeat rate, and a call aborted before it started never spends the grant.
    */
   attemptNow: () => void;
 }>;
@@ -214,6 +224,8 @@ export const gateRevisionEngine = (port: RevisionPort, options: RevisionEngineGa
   let closedSince: number | undefined;
   let unavailable = false;
   let attemptGranted = false;
+  /* When the person's last granted attempt ran (M5 review m8), so a held key cannot grant more than one a second. */
+  let lastGrantedAttempt = Number.NEGATIVE_INFINITY;
   const tell = (callback: () => void): void => {
     try {
       callback();
@@ -273,10 +285,14 @@ export const gateRevisionEngine = (port: RevisionPort, options: RevisionEngineGa
         new RevisionPortError('ENGINE_UNAVAILABLE', 'Native Git could not start; waiting before trying again.'),
       );
     }
-    const granted = waiting;
-    attemptGranted = false;
-    /* M4 review m4: a call aborted before it started never reaches git, so its answer is not the engine's. */
+    /* M4 review m4: a call aborted before it started never reaches git, so its answer is not the engine's. M5 review
+     * m1: it is read before the grant, so an aborted call that comes first leaves the person's attempt to a real one. */
     const silent = carriesAbortedSignal(parameters);
+    const granted = waiting && !silent;
+    if (granted) {
+      attemptGranted = false;
+      lastGrantedAttempt = now();
+    }
     let result: unknown;
     try {
       result = call();
@@ -303,7 +319,7 @@ export const gateRevisionEngine = (port: RevisionPort, options: RevisionEngineGa
   return Object.freeze({
     port: gated,
     attemptNow: (): void => {
-      attemptGranted = now() < waitUntil;
+      attemptGranted = now() < waitUntil && now() - lastGrantedAttempt >= revisionEngineBypassMilliseconds;
     },
   });
 };

@@ -5,6 +5,7 @@ import type { RevisionPort } from '@taucad/revisions';
 import {
   gateRevisionEngine,
   observeRevisionEngineFailures,
+  revisionEngineBypassMilliseconds,
   revisionEngineFailureOf,
   revisionEngineMaxRetryMilliseconds,
 } from '#revision-engine-failures.js';
@@ -260,6 +261,41 @@ describe('gateRevisionEngine (I8)', () => {
     await expect(readHead()).resolves.toBe('head');
     await expect(readHead()).resolves.toBe('head');
     expect(state.reopened).toBe(1);
+  });
+
+  it('should keep a person’s attempt for a real call when an aborted call comes first (M5 review m1)', async () => {
+    const { clock, state, readHead, attemptNow } = gatedFixture();
+    await readHead().catch(() => undefined);
+    clock.now += 1000;
+    attemptNow();
+    const aborted = new AbortController();
+    aborted.abort();
+    await expect(readHead({ signal: aborted.signal })).rejects.toMatchObject({ code: 'ENGINE_FAILED' });
+    const { spawned } = state;
+    state.broken = false;
+    await expect(readHead()).resolves.toBe('head');
+    expect(state.spawned).toBe(spawned + 1);
+    expect(state.reopened).toBe(1);
+  });
+
+  it('should grant a person at most one real attempt a second inside a wait (M5 review m8)', async () => {
+    const { clock, state, readHead, attemptNow } = gatedFixture();
+    await readHead().catch(() => undefined);
+    clock.now += 100;
+    const { spawned } = state;
+    /* A held key: thirty presses in one second start git once. */
+    for (let press = 0; press < 30; press += 1) {
+      attemptNow();
+      // oxlint-disable-next-line no-await-in-loop -- one call per simulated key repeat.
+      await readHead().catch(() => undefined);
+      clock.now += 30;
+    }
+    expect(state.spawned).toBe(spawned + 1);
+    /* A second after the granted attempt, the next press is a real attempt again. */
+    clock.now = 100 + revisionEngineBypassMilliseconds;
+    attemptNow();
+    await readHead().catch(() => undefined);
+    expect(state.spawned).toBe(spawned + 2);
   });
 
   it('should ignore a person’s verb outside a wait', async () => {

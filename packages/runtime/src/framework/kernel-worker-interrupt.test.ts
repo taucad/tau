@@ -35,11 +35,7 @@ type Build = {
 };
 
 /** A kernel whose evaluate arms an interrupt on `buffer`, then waits on `hold` before reading its cancel word. */
-const interruptKernel = (
-  buffer: ArrayBufferLike,
-  hold: (runtime: KernelRuntime) => Promise<void>,
-  builds: Build[],
-) => {
+const interruptKernel = (buffer: ArrayBufferLike, hold: (runtime: KernelRuntime) => Promise<void>, builds: Build[]) => {
   let epoch = 0;
   return defineKernelV2({
     id: 'interrupt',

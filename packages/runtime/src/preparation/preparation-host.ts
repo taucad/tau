@@ -24,6 +24,7 @@ import {
   closureRoot,
   collectStoreGarbage,
   createStaging,
+  removeStaging,
   linkEntry,
   readLaunch,
   readLink,
@@ -632,7 +633,7 @@ export const createPreparationHost = (options: CreatePreparationHostOptions): Pr
       await rename(keptSeal, seal);
       await advanceGeneration(layout);
     } finally {
-      await rm(staging, { recursive: true, force: true });
+      await removeStaging(staging);
     }
   };
 
@@ -1050,7 +1051,7 @@ export const createPreparationHost = (options: CreatePreparationHostOptions): Pr
       throw failure;
     } finally {
       if (staging !== undefined) {
-        await rm(staging, { recursive: true, force: true });
+        await removeStaging(staging);
       }
     }
   };

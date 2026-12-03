@@ -1,0 +1,23 @@
+// SPIKE debug: open Home over TLS through the emulator, print the registration after 30 s.
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { readFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { startSpikeServer } from './serve-spike.mts';
+import { startLinkEmulator, profiles } from './link-emulator.mts';
+const require = createRequire(join(import.meta.dirname, '../../../../package.json'));
+const { chromium } = require('playwright');
+const tls = process.argv[2];
+const server = await startSpikeServer({ tls: { cert: join(tls, 'cert.pem'), key: join(tls, 'key.pem') } });
+const link = await startLinkEmulator(server.port, profiles.loopback);
+const origin = `https://127.0.0.1:${link.port}`;
+const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'dbg-')), { headless: true, args: [`--ignore-certificate-errors-spki-list=${readFileSync(join(tls, 'spki.txt'), 'utf8').trim()}`] });
+await ctx.addCookies([{ name: 'tau-entry', value: 'app', url: origin }, { name: 'tau-spike-sw', value: 'whole-c6', url: origin }]);
+const page = await ctx.newPage();
+page.on('console', (m) => console.log('console', m.type(), m.text().slice(0, 200)));
+page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 200)));
+const r = await page.goto(origin + '/', { waitUntil: 'load' });
+console.log('status', r?.status(), r?.headers()['content-type'], await page.title(), page.url());
+await page.waitForTimeout(30000);
+console.log(await page.evaluate(async () => { const reg = await navigator.serviceWorker.getRegistration('/'); return { reg: !!reg, inst: reg?.installing?.state, wait: reg?.waiting?.state, act: reg?.active?.state, ctl: !!navigator.serviceWorker.controller, secure: isSecureContext, coi: crossOriginIsolated }; }));
+await ctx.close(); await link.close(); await server.close();

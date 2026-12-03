@@ -409,9 +409,19 @@ async function offlineChecks() {
   const main = (doc) => doc?.querySelector('main');
   await check('Home', '/', main);
   if (run.project?.url) {
-    await check('Local project with the editor', run.project.url, (doc) => doc.querySelector('[data-project-workspace]'), (doc) => ({
-      editor: Boolean(doc.querySelector('.cm-editor')),
-    }));
+    const frame = await check('Local project with the editor', run.project.url, (doc) => doc.querySelector('[data-project-workspace]'));
+    // A new project opens no file: open its entry from Files, then look for the editor.
+    const last = run.checks.at(-1);
+    const entry = frameDocument(frame)?.querySelector('[data-testid="file-tree-item"][data-file-tree-path="main.ts"]');
+    entry?.click();
+    const editor = await waitFor(() => frameDocument(frame)?.querySelector('.cm-editor .cm-content[contenteditable="true"]'), 30_000);
+    last.entryOpened = Boolean(entry);
+    last.editor = Boolean(editor);
+    last.pass = last.pass && last.editor;
+    if (!last.editor) {
+      last.detail = `${last.detail}; editor did not open`;
+    }
+    save();
   } else {
     run.checks.push({ name: 'Local project with the editor', pass: false, detail: 'no project was made in step 2' });
   }

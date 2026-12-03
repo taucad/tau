@@ -84,6 +84,7 @@ const server = await startSpikeServer({
   buildDirectory,
   tls: { cert: join(tlsDirectory, 'cert.pem'), key: join(tlsDirectory, 'key.pem') },
   reportDirectory,
+  prewarm: (JSON.parse(readFileSync(join(buildDirectory, 'spike-whole-catalogue.json'), 'utf8')) as { ordered: string[] }).ordered,
 });
 const link = await startLinkEmulator(server.port, profiles.loopback as LinkProfile);
 const origin = `https://127.0.0.1:${String(link.port)}`;
@@ -366,7 +367,7 @@ const offlineChecks = async (context: BrowserContext, page: Page): Promise<Recor
       await open(offlinePage);
       await offlinePage.locator(ready).first().waitFor({ timeout: 45_000 });
       await offlinePage.waitForTimeout(3000);
-      const text = await offlinePage.locator('body').innerText();
+      const text = await offlinePage.locator('body').first().innerText();
       const failure = failureText.exec(text)?.[0];
       ok = failure === undefined && errors.length === 0;
       detail = failure === undefined ? 'opened' : `shows "${failure}"`;
@@ -399,14 +400,24 @@ const offlineChecks = async (context: BrowserContext, page: Page): Promise<Recor
   try {
     await check('Home', async (p) => p.goto(`${origin}/`), 'main');
     await check('Local project with the editor', async (p) => p.goto(projectUrl), '[data-project-workspace]', async (p) => {
-      const editor = await p.locator('.cm-editor').first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
-      return { editor, title: await p.title() };
+      // A new project opens no file: open its entry from Files, as the e2e rows do, then type into it.
+      const entry = p.locator('[data-testid="file-tree-item"][data-file-tree-path="main.ts"]').first();
+      const opened = await entry.click({ timeout: 30_000 }).then(() => true, () => false);
+      const content = p.locator('.cm-editor .cm-content[contenteditable="true"]').first();
+      const editor = await content.waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      let typed = false;
+      if (editor) {
+        await content.click();
+        await p.keyboard.type('// offline');
+        typed = (await content.innerText()).includes('// offline');
+      }
+      return { entryOpened: opened, editor, typed, title: await p.title() };
     });
     await check('Never-visited route, document open (/projects)', async (p) => p.goto(`${origin}/projects`), 'main');
     await check('Settings, document open (/settings)', async (p) => p.goto(`${origin}/settings`), 'main');
     await check('Never-visited route, in-app from Home (/projects)', navigateInApp('/projects'), 'main');
     await check('Settings, in-app from Home (/settings)', navigateInApp('/settings'), 'main', async (p) => ({
-      settingsText: (await p.locator('main').innerText()).slice(0, 200),
+      settingsText: (await p.locator('main').first().innerText()).slice(0, 200),
     }));
   } finally {
     link.setDown(false);

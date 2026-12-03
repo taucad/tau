@@ -25,6 +25,9 @@ import type { AddressInfo } from 'node:net';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
+if (process.env['NODE_ENV'] !== 'production') {
+  throw new Error('Run with NODE_ENV=production: the server build needs React\'s production build.');
+}
 import { brotliCompress, constants, gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import express from 'express';
@@ -79,6 +82,8 @@ export const startSpikeServer = async (
     tls?: Readonly<{ cert: string; key: string }>;
     reportDirectory?: string;
     log?: boolean;
+    /** Paths to compress before listening, so no measured request waits on the server's compression. */
+    prewarm?: readonly string[];
   }> = {},
 ): Promise<SpikeServer> => {
   const buildDirectory = options.buildDirectory ?? join(uiRoot, 'build');
@@ -92,6 +97,43 @@ export const startSpikeServer = async (
   process.env['NODE_ENV'] ??= 'production';
   const build = (await import(pathToFileURL(join(buildDirectory, 'server/index.js')).href)) as ServerBuild;
   const encoded = new Map<string, Promise<Buffer>>();
+
+  /** A compressed copy, from memory, from the disk cache (`build/spike-encoded/`), or made now and kept in both. */
+  const encodedDirectory = join(buildDirectory, 'spike-encoded');
+  const encode = (path: string, encoding: 'br' | 'gzip'): Promise<Buffer> => {
+    const key = `${encoding}:${path}`;
+    let body = encoded.get(key);
+    if (body === undefined) {
+      const cached = join(encodedDirectory, `${path}.${encoding}`);
+      body = existsSync(cached)
+        ? Promise.resolve(readFileSync(cached))
+        : (async () => {
+            const raw = readFileSync(join(clientRoot, path));
+            const buffer =
+              encoding === 'br'
+                ? await brotli(raw, { params: { [constants.BROTLI_PARAM_QUALITY]: 5, [constants.BROTLI_PARAM_SIZE_HINT]: raw.length } })
+                : await gzipAsync(raw, { level: 6 });
+            mkdirSync(dirname(cached), { recursive: true });
+            writeFileSync(cached, buffer);
+            return buffer;
+          })();
+      encoded.set(key, body);
+    }
+    return body;
+  };
+  if (options.prewarm !== undefined) {
+    const paths = options.prewarm.filter((path) => isCompressible(path) && existsSync(join(clientRoot, path)));
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        while (next < paths.length) {
+          const path = paths[next++] ?? '';
+          await encode(path, 'br');
+          await encode(path, 'gzip');
+        }
+      }),
+    );
+  }
 
   const app = express();
   app.disable('x-powered-by');
@@ -174,17 +216,7 @@ export const startSpikeServer = async (
       createReadStream(file).pipe(response);
       return;
     }
-    const key = `${encoding}:${file}`;
-    let body = encoded.get(key);
-    if (body === undefined) {
-      const raw = readFileSync(file);
-      body =
-        encoding === 'br'
-          ? brotli(raw, { params: { [constants.BROTLI_PARAM_QUALITY]: 5, [constants.BROTLI_PARAM_SIZE_HINT]: raw.length } })
-          : gzipAsync(raw, { level: 6 });
-      encoded.set(key, body);
-    }
-    body.then(
+    encode(path, encoding).then(
       (buffer) => {
         response.setHeader('content-encoding', encoding);
         response.setHeader('content-length', String(buffer.length));
@@ -299,6 +331,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
         ? undefined
         : { cert: resolve(process.argv[tlsIndex + 1] ?? ''), key: resolve(process.argv[tlsIndex + 2] ?? '') },
     log: process.argv.includes('--log'),
+    prewarm: (() => {
+      const list = join(argument('--build') ?? join(uiRoot, 'build'), 'spike-whole-catalogue.json');
+      return existsSync(list) ? (JSON.parse(readFileSync(list, 'utf8')) as { ordered: string[] }).ordered : undefined;
+    })(),
   });
   const reports = join(argument('--build') ?? join(uiRoot, 'build'), 'spike-reports');
   console.log(`Spike server on port ${String(server.port)} (${server.origin.split(':')[0] ?? ''}).`);

@@ -192,7 +192,8 @@ describe('the provenance golden corpus', () => {
   });
 
   it('P3: no answer for any case holds an address its object carries', () => {
-    const addressPattern = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gu;
+    /* The lookbehind starts a match only where a local part starts, so a long run without `@` is scanned once. */
+    const addressPattern = /(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gu;
     for (const item of cases) {
       const addresses = new Set([...item.body.matchAll(addressPattern)].map(([address]) => address.toLowerCase()));
       const output = JSON.stringify(actual[item.key]).toLowerCase();

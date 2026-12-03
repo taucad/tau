@@ -19,7 +19,7 @@
  * the page's filter here (W4). Until then this file checks, for each graph, that the traces are behaviours of it,
  * that they take every action it allows, and that none of them shows text the host did not produce. The covering
  * suites fold checkpoints only into unanchored blocks, so one behaviour of `LiveResume` is written by hand: a checkpoint
- * of one unit folded into an anchored block, which keeps what it shows until the delta at 0 is delivered.
+ * of one unit folded into an anchored block, which keeps what it shows until the unit's live delta is delivered.
  */
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';

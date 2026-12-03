@@ -1632,8 +1632,12 @@ export const picovoxelKernel = defineKernel({
             ({ tierBuild } = acquired);
             const session = acquired.pico;
             pico = session;
-            // BP-8: the build's interruptible calls capture its own epoch, which its abort cancels.
-            beginBuildInterrupt(session, runtime.signal);
+            // BP-8: the build's interruptible calls capture its own epoch, which its abort cancels. On shared words the
+            // client cancels it too, from its own thread, which stops a call this thread is blocked in.
+            const interrupt = beginBuildInterrupt(session, runtime.signal);
+            if (interrupt.shared) {
+              runtime.armInterrupt?.(interrupt);
+            }
             runtime.logger.debug(
               `PicoVoxel session variant=${sessionArtifact} pthreads=${session.module.PThread?.runningWorkers.length ?? 0} lane=${session.lane}`,
             );

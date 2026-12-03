@@ -655,7 +655,8 @@ const marketingQueryParameters = new Set([
  * Whether a document request for `/` is one the deployed site answers with Home, the way the marketing edge function
  * decides it (`selectDelivery` and `resolveMarketingUrl` in `netlify/edge-functions/marketing.ts`): the `tau-entry=app`
  * preference without `?website`, or a query the edge function leaves to the app ({@link appStartUrl}). Any other `/` is
- * marketing, which the service worker never answers.
+ * marketing, which the service worker never answers from its cache while the network answers; it answers it with Tau's
+ * offline notice only when the navigation fails, once it wholly holds the notice.
  *
  * @param search - The request's query.
  * @param tauEntry - The `tau-entry` cookie's value, or `undefined` when unset or unreadable.

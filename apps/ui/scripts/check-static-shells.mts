@@ -374,7 +374,8 @@ const headerParityProblems = (functionHeaders: Headers, staticHeaders: ReadonlyM
 
 /**
  * Every failed check of Tau's offline notice (offline-first course review Q4 A, `scripts/write-offline-notice.ts`):
- * written, running no app code and no unlisted inline script, and served with the function document's headers.
+ * written, running no script but the theme script (`clientFactsScript`) and preloading no module, and served with the
+ * function document's headers.
  *
  * @param input - The notice as written (`undefined` when missing), and the headers to compare.
  * @returns One message per failure; empty when the notice holds.
@@ -386,10 +387,21 @@ export const checkOfflineNotice = (
   if (input.html === undefined) {
     problems.push(`${offlineNoticeFile} was not written`);
   } else {
-    for (const tag of input.html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/giu)) {
-      problems.push(`it loads a script (${tag[1] ?? ''}); the notice runs no app code`);
+    // Only the theme script may run: none of the exemptions the shells get (React Router's loader, `window.ENV`).
+    for (const link of input.html.matchAll(/<link\b[^>]*\brel="modulepreload"[^>]*>/giu)) {
+      const href = /\bhref="([^"]+)"/iu.exec(link[0])?.[1] ?? '';
+      problems.push(`it preloads a module (${href}); the notice runs no app code`);
     }
-    problems.push(...findUnlistedInlineScripts(input.html));
+    for (const [, attributes = '', source = ''] of input.html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/giu)) {
+      const loaded = /\bsrc="([^"]+)"/iu.exec(attributes)?.[1];
+      if (loaded !== undefined) {
+        problems.push(`it loads a script (${loaded}); the notice runs no app code`);
+      } else if (/\btype\s*=\s*["']?module/iu.test(attributes)) {
+        problems.push(`it runs an inline module script: ${JSON.stringify(source.slice(0, 120))}`);
+      } else if (scriptHashSource(source) !== tauInlineScriptHashes.clientFacts) {
+        problems.push(`it runs an inline script other than the theme script: ${JSON.stringify(source.slice(0, 120))}`);
+      }
+    }
   }
   problems.push(...headerParityProblems(input.functionHeaders, input.staticHeaders));
   return problems.map((problem) => `offline notice: ${problem}`);

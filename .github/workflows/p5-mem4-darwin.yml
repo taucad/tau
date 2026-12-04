@@ -1,0 +1,43 @@
+# Scratch measurement for the PicoVoxel compute-reuse P5-MEM4 lane (the working-set-gated compute budget on Darwin).
+# Lives only on a claude/* branch; never merged. Runs the P5 harness on #3342's parent and the fix's head, interleaved.
+name: p5-mem4-darwin
+on:
+  push:
+    branches: [claude/project-thread-5ftz7s-p5mem4-darwin]
+    paths: ['.github/workflows/p5-mem4-darwin.yml', 'scratch/p5-mem4/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: macos-26
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: tree
+          fetch-depth: 1
+      - name: Fetch the fixed-budget parent and the fix head
+        run: |
+          git -C tree fetch --depth=1 origin 501f4146a79af624560d23331d4591d5a15ed686
+          git -C tree fetch --depth=1 origin "$(cat tree/scratch/p5-mem4/head-sha.txt)"
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24.22.0'
+      - name: Install pnpm
+        run: npm install -g pnpm@11.7.0
+      - name: Install
+        run: cd tree && pnpm install --frozen-lockfile --ignore-scripts
+      - name: Host
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers; node -v; vm_stat; sysctl vm.swapusage
+      - name: Measure
+        run: |
+          cp -R tree/scratch/p5-mem4 "$RUNNER_TEMP/scripts"
+          "$RUNNER_TEMP/scripts/darwin-run.sh" tree out "$RUNNER_TEMP/scripts/plan-darwin.txt" "$(cat tree/scratch/p5-mem4/head-sha.txt)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: p5-mem4-darwin
+          path: out
+          include-hidden-files: false

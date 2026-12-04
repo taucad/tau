@@ -1,11 +1,23 @@
 import '#components/select.browser.css';
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 import { FileIcon } from 'lucide-react';
-import { DrawerList, drawerRowAttributes } from '#components/drawer.js';
+import {
+  Drawer,
+  DrawerBar,
+  DrawerContent,
+  DrawerDescription,
+  DrawerList,
+  DrawerPinnedBottom,
+  DrawerTitle,
+  DrawerTrigger,
+  drawerRowAttributes,
+} from '#components/drawer.js';
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 /** The hairline a row draws along its top edge: its left and right insets, or none. */
@@ -53,4 +65,224 @@ it('should draw no divider for rows outside a drawer list, as on a desktop menu'
   );
 
   expect(divider(screen.getByRole('button', { name: 'Second' }))).toBeUndefined();
+});
+
+describe('the primitive owns a bottom drawer snaps', () => {
+  const rows = (count: number) =>
+    Array.from({ length: count }, (_, index) => (
+      <button key={index} type='button' className='block h-11 w-full shrink-0'>
+        Row {index + 1}
+      </button>
+    ));
+
+  const Sheet = ({
+    count,
+    placement,
+    onOpenChange,
+    isPinned,
+  }: {
+    readonly count: number;
+    readonly placement?: 'docked' | 'floating';
+    readonly onOpenChange?: (open: boolean) => void;
+    readonly isPinned?: boolean;
+  }) => (
+    <Drawer defaultOpen onOpenChange={onOpenChange}>
+      <DrawerTrigger>Open</DrawerTrigger>
+      <DrawerContent placement={placement}>
+        <DrawerBar>
+          <DrawerTitle>Sheet</DrawerTitle>
+        </DrawerBar>
+        <DrawerDescription className='sr-only'>Rows</DrawerDescription>
+        {isPinned ? <div className='min-h-0 flex-1 overflow-y-auto'>{rows(count)}</div> : rows(count)}
+        {isPinned ? <DrawerPinnedBottom className='h-30'>Composer</DrawerPinnedBottom> : null}
+      </DrawerContent>
+    </Drawer>
+  );
+
+  const content = (): HTMLElement => document.querySelector<HTMLElement>('[data-slot=drawer-content]')!;
+
+  /** The surface the user sees: the box less its clip, and the clip's bottom radius. */
+  const visibleSurface = () => {
+    const element = content();
+    const box = element.getBoundingClientRect();
+    const clip = Number.parseFloat(element.style.getPropertyValue('--drawer-clip') || '0');
+    return {
+      left: box.left,
+      right: globalThis.innerWidth - box.right,
+      width: box.width,
+      bottomGap: globalThis.innerHeight - (box.bottom - clip),
+      top: box.top,
+    };
+  };
+
+  /** Waits for vaul's open animation and snap transition to settle. */
+  const settle = async (): Promise<void> => {
+    let last = Number.NaN;
+    await expect
+      .poll(
+        () => {
+          const { top } = content().getBoundingClientRect();
+          const isSettled = Math.abs(top - last) < 0.5;
+          last = top;
+          return isSettled;
+        },
+        { interval: 120, timeout: 3000 },
+      )
+      .toBe(true);
+  };
+
+  beforeEach(async () => {
+    await page.viewport(390, 844);
+  });
+
+  it('should open a drawer whose content fits at 50% with that one snap and no expand control', async () => {
+    render(<Sheet count={3} />);
+    await settle();
+
+    expect(content()).toHaveAttribute('data-reach', 'half');
+    expect(screen.queryByRole('button', { name: 'Expand' })).toBeNull();
+    const surface = visibleSurface();
+    expect(surface).toMatchObject({ left: 8, right: 8, width: 374, bottomGap: 8 });
+    expect(surface.top).toBeCloseTo(422, 0);
+    expect(getComputedStyle(content()).borderTopLeftRadius).toBe('39px');
+    expect(getComputedStyle(content()).borderBottomLeftRadius).toBe('44px');
+  });
+
+  it('should give a drawer whose content does not fit a full snap, open it at 50% as a floating bubble', async () => {
+    render(<Sheet count={30} />);
+    await settle();
+
+    expect(content()).toHaveAttribute('data-reach', 'full');
+    expect(content()).toHaveAttribute('data-snap', 'below');
+    const surface = visibleSurface();
+    expect(surface).toMatchObject({ left: 8, right: 8, width: 374 });
+    expect(surface.bottomGap).toBeCloseTo(8, 0);
+    expect(surface.top).toBeCloseTo(422, 0);
+    /* Content is laid out at full height and clipped by the screen, never squeezed into a half-height scroller. */
+    expect(getComputedStyle(content()).overflowY).toBe('hidden');
+    expect(screen.getByRole('button', { name: 'Row 30' }).getBoundingClientRect().height).toBe(44);
+  });
+
+  it('should re-decide the snaps through its resize observer when the content grows past 50%', async () => {
+    const { rerender } = render(<Sheet count={3} />);
+    await settle();
+    expect(content()).toHaveAttribute('data-reach', 'half');
+
+    rerender(<Sheet count={30} />);
+
+    await expect.poll(() => content().dataset['reach']).toBe('full');
+  });
+
+  it('should expand to full width edge to edge with the grabber button, and collapse back to the 50% bubble', async () => {
+    render(<Sheet count={30} />);
+    await settle();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    await settle();
+
+    expect(content()).toHaveAttribute('data-snap', 'top');
+    expect(getComputedStyle(content()).overflowY).toBe('auto');
+    expect(visibleSurface()).toMatchObject({ left: 0, right: 0, width: 390, bottomGap: 0, top: 0 });
+    expect(getComputedStyle(content()).borderBottomLeftRadius).toBe('0px');
+    const collapse = screen.getByRole('button', { name: 'Collapse' });
+    const target = collapse.getBoundingClientRect();
+    expect(target.width).toBeGreaterThanOrEqual(44);
+    expect(target.height).toBeGreaterThanOrEqual(44);
+
+    await userEvent.click(collapse);
+    await settle();
+
+    expect(visibleSurface()).toMatchObject({ left: 8, right: 8, width: 374 });
+    expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+  });
+
+  it('should keep a docked drawer full width and unclipped at 50%', async () => {
+    render(<Sheet count={30} placement='docked' />);
+    await settle();
+
+    expect(visibleSurface()).toMatchObject({ left: 0, right: 0, width: 390 });
+    expect(content().style.getPropertyValue('--drawer-clip')).toBe('');
+  });
+
+  /** Drags the sheet down slowly from a row, so vaul reads no fling, and releases it. */
+  const dragDown = async (distance: number): Promise<void> => {
+    const target = screen.getByRole('button', { name: 'Row 3' });
+    const start = target.getBoundingClientRect();
+    const x = start.left + 20;
+    const y = start.top + 10;
+    const steps = Math.ceil(distance / 25);
+    target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
+    for (let step = 1; step <= steps; step += 1) {
+      const clientY = y + Math.min(step * 25, distance);
+      target.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY, pointerId: 1 }));
+      // oxlint-disable-next-line no-await-in-loop -- one pointer move per frame, in order, as a finger drags
+      await new Promise((resolve) => {
+        setTimeout(resolve, 16);
+      });
+    }
+    target.dispatchEvent(
+      new PointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y + distance, pointerId: 1 }),
+    );
+  };
+
+  const openAtFull = async (onOpenChange: (open: boolean) => void): Promise<void> => {
+    /* Synthetic pointers have no capture target in Chromium; vaul captures the pointer it drags with. */
+    vi.spyOn(Element.prototype, 'setPointerCapture').mockImplementation(() => undefined);
+    /* The sheet moving under the real, resting pointer fires a pointerout, which vaul reads as a release. */
+    const swallowPointerOut = (event: Event): void => {
+      event.stopPropagation();
+    };
+    globalThis.addEventListener('pointerout', swallowPointerOut, { capture: true });
+    onTestFinished(() => {
+      globalThis.removeEventListener('pointerout', swallowPointerOut, { capture: true });
+    });
+    render(<Sheet count={30} onOpenChange={onOpenChange} />);
+    await settle();
+    screen.getByRole('button', { name: 'Expand' }).click();
+    await settle();
+  };
+
+  it('should close in one motion when released from full below the midpoint between 50% and closed', async () => {
+    const onOpenChange = vi.fn<(open: boolean) => void>();
+    await openAtFull(onOpenChange);
+
+    /* 650px down leaves under half of the 50% sheet's height on screen. */
+    await dragDown(650);
+
+    await expect.poll(() => onOpenChange.mock.calls.at(-1)?.[0]).toBe(false);
+  });
+
+  it('should settle at 50% when released from full above that midpoint', async () => {
+    const onOpenChange = vi.fn<(open: boolean) => void>();
+    await openAtFull(onOpenChange);
+
+    await dragDown(300);
+    await settle();
+
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(content()).toHaveAttribute('data-snap', 'below');
+    expect(visibleSurface().top).toBeCloseTo(422, 0);
+  });
+
+  it('should keep the pinned slot on the visible bottom at 50% and at full, with the body above it', async () => {
+    render(<Sheet count={30} placement='docked' isPinned />);
+    await settle();
+
+    const slot = (): DOMRect => document.querySelector('[data-slot=drawer-pinned-bottom]')!.getBoundingClientRect();
+    expect(content()).toHaveAttribute('data-reach', 'full');
+    expect(slot().bottom).toBeCloseTo(globalThis.innerHeight, 0);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    await settle();
+
+    expect(slot().bottom).toBeCloseTo(globalThis.innerHeight, 0);
+    const body = document.querySelector('[data-slot=drawer-pinned-bottom]')!.previousElementSibling!;
+    expect(body.getBoundingClientRect().bottom).toBeLessThanOrEqual(slot().top + 0.5);
+  });
+
+  it('should throw when a pinned slot renders outside a drawer', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    expect(() => render(<DrawerPinnedBottom>Composer</DrawerPinnedBottom>)).toThrow(/inside a DrawerContent/);
+  });
 });

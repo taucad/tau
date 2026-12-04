@@ -249,7 +249,7 @@ const DrawerSliderRow = ({
     <MenuSliderItem
       {...properties}
       className={cn(
-        'min-h-[calc(var(--spacing-touch-row)-0.25rem)] rounded-md px-2.5 text-sm pointer-coarse:min-h-[calc(var(--spacing-touch-row)-0.25rem)]',
+        'min-h-9 rounded-md px-2.5 text-sm pointer-coarse:min-h-touch-row',
         "[&_svg:not([class*='size-'])]:size-4",
         // An indicator row's text starts 2.75rem in; the row's own 0.375rem inset comes first.
         isInset && 'pl-[2.375rem]',

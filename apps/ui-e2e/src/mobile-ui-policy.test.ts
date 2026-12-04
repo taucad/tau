@@ -26,6 +26,8 @@ import { probeControls, probeViewports, ruleViolations, unmetExpectations } from
 import type { MobileSurface, ProbeViewport } from './support/mobile-probe.ts';
 import { commandPaletteSurface } from './support/mobile-surfaces/command-palette.ts';
 import { composerSurface } from './support/mobile-surfaces/composer.ts';
+import { dialogSurface } from './support/mobile-surfaces/dialog.ts';
+import { drawerMenuSurface, drawerPickerSurface } from './support/mobile-surfaces/drawer.ts';
 import { homeSurface } from './support/mobile-surfaces/home.ts';
 import { projectSurface } from './support/mobile-surfaces/project.ts';
 import { projectsSurface } from './support/mobile-surfaces/projects.ts';
@@ -41,6 +43,9 @@ const surfaces: readonly MobileSurface[] = [
   commandPaletteSurface,
   composerSurface,
   projectSurface,
+  drawerMenuSurface,
+  drawerPickerSurface,
+  dialogSurface,
 ];
 const buildRoot = resolve(import.meta.dirname, '../../ui/build');
 const outputRoot = resolve(import.meta.dirname, '../../../out/test-results/mobile-ui/probe');

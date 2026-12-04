@@ -63,13 +63,15 @@ import { interactiveHostContext as InteractiveHostContext } from '#hooks/interac
  * ```
  */
 function DropdownMenu({
-  isResponsive = false,
+  isResponsive = true,
   ...properties
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root> & {
   /**
-   * Open the items in a bottom drawer on a phone, as `ComboBoxResponsive` does; wide screens keep the menu. Every part
-   * has a drawer form: items, checkbox, radio and switch items as touch rows, a submenu as a sub-view that replaces
-   * the items, as it does in the menu, and labels, separators, groups and shortcuts as they are. Name the drawer with the content's `drawerTitle`.
+   * Open the items in a bottom drawer on a phone, as `ComboBoxResponsive` does; wide screens keep the menu. On by
+   * default (Mobile UI Policy, Rule 10): no menu opens as a popover under `md`. Every part has a drawer form: items,
+   * checkbox, radio and switch items as touch rows, a submenu as a sub-view that replaces the items, as it does in the
+   * menu, and labels, separators, groups and shortcuts as they are. Name the drawer with the content's `drawerTitle`;
+   * `false` keeps the menu at every width, for a menu that is not a choice list (a context menu's own surface).
    */
   readonly isResponsive?: boolean;
 }): React.JSX.Element {
@@ -423,6 +425,7 @@ function DropdownMenuDrawerContent({
         role='group'
         aria-label={title}
         data-slot='dropdown-menu-drawer-items'
+        data-drawer-scroll=''
         className='flex min-h-0 flex-col overflow-y-auto py-1 pb-3'
       >
         {children}

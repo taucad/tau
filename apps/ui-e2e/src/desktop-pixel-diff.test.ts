@@ -35,6 +35,7 @@ import type { BuildServer, DiffRegion, ShotDiff, ShotPair } from './support/desk
 import type { IntendedDesktopChange, MobileSurface, SurfaceState } from './support/mobile-probe.ts';
 import { commandPaletteSurface } from './support/mobile-surfaces/command-palette.ts';
 import { composerSurface } from './support/mobile-surfaces/composer.ts';
+import { dialogSurface } from './support/mobile-surfaces/dialog.ts';
 import { homeSurface } from './support/mobile-surfaces/home.ts';
 import {
   openTriggersHomeSurface,
@@ -60,6 +61,7 @@ const surfaces: readonly MobileSurface[] = [
   openTriggersProjectSurface,
   openTriggersPanesSurface,
   openTriggersSettingsSurface,
+  dialogSurface,
 ];
 const viewports = [
   { width: 1440, height: 900 },

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import React from 'react';
 import type { ClassValue } from 'clsx';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronRight, XIcon } from 'lucide-react';
 import { Virtuoso } from 'react-virtuoso';
 import { defaultFilter } from 'cmdk';
 import { useIsMobile } from '#hooks/use-mobile.js';
@@ -10,6 +10,7 @@ import {
   Drawer,
   DrawerAction,
   DrawerBar,
+  DrawerClose,
   DrawerNestedRoot,
   DrawerContent,
   DrawerDescription,
@@ -40,6 +41,29 @@ import type { ViewStack } from '#components/view-stack.js';
 import { Loader } from '#components/loader.js';
 import { ComboBoxBackAction, ComboBoxSearchHeader, resolveSearchEnabled } from '#components/combobox-search.js';
 import type { ComboBoxSearchSetting } from '#components/combobox-search.js';
+
+/** A phone list laid out at the drawer's full height, under its header (OP79); the drawer scrolls it at its top snap. */
+const drawerListHeight = 'calc(100dvh - env(safe-area-inset-top) - var(--drawer-bar-height) - var(--spacing) * 6)';
+
+const coarsePointerQuery = '(pointer: coarse)';
+const subscribeCoarsePointer = (onChange: () => void): (() => void) => {
+  if (typeof globalThis.matchMedia !== 'function') {
+    return () => undefined;
+  }
+  const query = globalThis.matchMedia(coarsePointerQuery);
+  query.addEventListener('change', onChange);
+  return () => {
+    query.removeEventListener('change', onChange);
+  };
+};
+const readCoarsePointer = (): boolean =>
+  typeof globalThis.matchMedia === 'function' && globalThis.matchMedia(coarsePointerQuery).matches;
+const readNoCoarsePointer = (): boolean => false;
+
+/** Whether the primary pointer is a finger: a touch sheet opens with no highlighted row (re-review sN5). */
+function useIsCoarsePointer(): boolean {
+  return React.useSyncExternalStore(subscribeCoarsePointer, readCoarsePointer, readNoCoarsePointer);
+}
 
 type GroupedItems<T> = {
   name: string;
@@ -192,6 +216,7 @@ export function ComboBoxResponsive<T>({
   const isControlled = isOpenProperty !== undefined;
   const open = isControlled ? isOpenProperty : uncontrolledOpen;
   const isMobile = useIsMobile();
+  const isCoarsePointer = useIsCoarsePointer();
   const isInsideDrawer = useIsInsideDrawer();
   const isNested = isNestedProperty ?? isInsideDrawer;
   const openPath = subViewPath(subViews ?? [], stack.view);
@@ -312,6 +337,34 @@ export function ComboBoxResponsive<T>({
     setOpen(isOpen);
   };
 
+  /* The sheet header's start: Back in a sub-view or in a picker stacked on another drawer, else Close. Enter presses
+     it, never the list's highlighted row, when the header sits inside the list. */
+  const drawerStart =
+    openSubView !== undefined || isNested ? (
+      <ComboBoxBackAction
+        label={openSubView ? `Back to ${backTitle}` : 'Back'}
+        onBack={() => {
+          if (!stack.pop()) {
+            handleOpenChange(false);
+          }
+        }}
+      />
+    ) : (
+      <DrawerClose asChild>
+        <DrawerAction
+          type='button'
+          aria-label='Close'
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.stopPropagation();
+            }
+          }}
+        >
+          <XIcon aria-hidden className='size-5' strokeWidth={1.5} />
+        </DrawerAction>
+      </DrawerClose>
+    );
+
   if (isMobile) {
     const DrawerRoot = isNested ? DrawerNestedRoot : Drawer;
 
@@ -336,45 +389,23 @@ export function ComboBoxResponsive<T>({
             }
           }}
         >
-          {isLevelSearchEnabled ? null : isNested ? (
+          {/* Rule 6's sheet header: a chrome Close (Back in a sub-view, or in a picker stacked on another drawer)
+              at the start, the centred title, and a hairline under it. A level that searches draws it inside the list
+              instead, with its magnifier at the end (OP91). */}
+          {isLevelSearchEnabled ? null : (
             <>
-              <DrawerBar
-                data-slot='combobox-drawer-header'
-                className='grid grid-cols-[calc(var(--spacing)*11)_minmax(0,1fr)_calc(var(--spacing)*11)]'
-              >
-                {/* The matching empty column keeps the title on the drawer's centre line. */}
-                {/* In a sub-view the header's Back steps back to the list, under the sub-view's own title. */}
-                <DrawerAction
-                  type='button'
-                  aria-label={openSubView ? `Back to ${backTitle}` : 'Back'}
-                  onClick={() => {
-                    if (openSubView) {
-                      stack.pop();
-                    } else {
-                      handleOpenChange(false);
-                    }
-                  }}
-                >
-                  {/* Optically centred: the open side's two stroke ends outweigh the point, so a box-centred
-                      chevron reads as sitting right; a half-pixel nudge left and a lighter stroke settle it. */}
-                  <ChevronLeft className='size-6 -translate-x-[0.5px]' strokeWidth={1.25} />
-                </DrawerAction>
+              <DrawerBar data-slot='combobox-drawer-header' start={drawerStart} end={<span aria-hidden />}>
                 <DrawerTitle className={cn(drawerBarTitleClass, 'text-center')} id='drawer-title'>
                   {openSubView?.title ?? title}
                 </DrawerTitle>
-                <span aria-hidden />
               </DrawerBar>
               <DrawerDivider />
             </>
-          ) : (
-            <DrawerTitle className='sr-only' id='drawer-title'>
-              {title}
-            </DrawerTitle>
           )}
           <DrawerDescription className='sr-only' id='drawer-description'>
             {description}
           </DrawerDescription>
-          <DrawerList className='drawer-command-rows contents drawer-inset-hairlines'>
+          <DrawerList className='drawer-command-rows drawer-command-cards contents drawer-inset-hairlines'>
             <ItemList
               groupedItems={groupedItems}
               onPick={handleSelect}
@@ -389,33 +420,24 @@ export function ComboBoxResponsive<T>({
               emptyListMessage={emptyListMessage}
               isSearchEnabled={isLevelSearchEnabled}
               withVirtualization={withVirtualization}
-              // A phone's list fills the drawer, not the popover's fixed height.
-              virtualizationHeight='60dvh'
+              /* A phone's list is laid out at the drawer's full height (OP79): at 50% the rest waits below the
+                 screen, and the drawer reaches full to show it. */
+              virtualizationHeight={drawerListHeight}
               isLoadingMore={isLoadingMore}
               onLoadMore={onLoadMore}
               subViews={subViews}
               stack={stack}
               search={currentSearch}
               parentTitle={backTitle}
-              isBackInHeader={isNested || isLevelSearchEnabled}
+              isBackInHeader
+              isTouchSheet={isCoarsePointer}
               onSearchChange={setCurrentSearch}
               header={
                 isLevelSearchEnabled ? (
                   <ComboBoxSearchHeader
                     title={openSubView?.title ?? title}
                     titleId='drawer-title'
-                    start={
-                      isNested || openSubView ? (
-                        <ComboBoxBackAction
-                          label={openSubView ? `Back to ${backTitle}` : 'Back'}
-                          onBack={() => {
-                            if (!stack.pop()) {
-                              handleOpenChange(false);
-                            }
-                          }}
-                        />
-                      ) : undefined
-                    }
+                    start={drawerStart}
                     isSearchEnabled
                     isSearchOpen={isSearchOpen}
                     search={currentSearch}
@@ -510,6 +532,7 @@ function ItemList<T>({
   parentTitle,
   isBackInHeader = false,
   header,
+  isTouchSheet = false,
 }: {
   readonly groupedItems: Array<GroupedItems<T>>;
   readonly onPick: (item: T) => void;
@@ -538,6 +561,8 @@ function ItemList<T>({
   readonly isBackInHeader?: boolean;
   /** A sheet's header, in place of the inline search field (OP91); inside the list, so arrows and Enter reach it. */
   readonly header?: ReactNode;
+  /** A sheet under a finger: no row is highlighted until an arrow key moves the highlight (re-review sN5). */
+  readonly isTouchSheet?: boolean;
 }) {
   const [ownSearch, setOwnSearch] = React.useState('');
   const search = searchProperty ?? ownSearch;
@@ -717,6 +742,7 @@ function ItemList<T>({
       emptyListMessage={emptyListMessage}
       parentTitle={parentTitle}
       isBackInHeader={isBackInHeader}
+      isTouchSheet={isTouchSheet}
       getKeywords={getKeywords}
       isDisabled={isDisabled}
       renderItem={(group, item) => {
@@ -807,9 +833,11 @@ function NestedItemList<T>({
   isDisabled,
   parentTitle,
   isBackInHeader,
+  isTouchSheet,
 }: {
   readonly parentTitle: string;
   readonly isBackInHeader: boolean;
+  readonly isTouchSheet: boolean;
   readonly getKeywords: ((item: T) => readonly string[]) | undefined;
   readonly isDisabled: ((item: T) => boolean) | undefined;
   readonly groupedItems: ReadonlyArray<GroupedItems<T>>;
@@ -826,7 +854,15 @@ function NestedItemList<T>({
   const levelSubViews = view?.subViews ?? (view === undefined ? subViews : []);
   const isSearching = search !== '';
   /* The cmdk list highlights rows itself: a step back highlights the row that opened the view, an open the view's first item. */
-  const [highlighted, setHighlighted] = React.useState<string | undefined>(undefined);
+  /* Under a finger nothing is highlighted until the keyboard moves the highlight: cmdk's own pick of the first row is
+     held back, since Rule 4's fill means "selected" and the check marks the selection. */
+  const [highlighted, setHighlighted] = React.useState<string | undefined>(isTouchSheet ? '' : undefined);
+  const isKeyboardHighlight = React.useRef(!isTouchSheet);
+  const highlight = (value: string): void => {
+    if (isKeyboardHighlight.current) {
+      setHighlighted(value);
+    }
+  };
   const { returnedTo, depth } = stack;
   React.useEffect(() => {
     if (returnedTo !== undefined) {
@@ -859,7 +895,12 @@ function NestedItemList<T>({
     <Command
       shouldFilter={false}
       {...(highlighted === undefined ? {} : { value: highlighted })}
-      onValueChange={setHighlighted}
+      onValueChange={highlight}
+      onKeyDownCapture={(event) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          isKeyboardHighlight.current = true;
+        }
+      }}
       onKeyDown={stepBackOnEmptySearch(search, stack.pop)}
     >
       {searchControl}

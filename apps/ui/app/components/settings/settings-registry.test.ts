@@ -37,11 +37,20 @@ describe('searchSettings', () => {
     expect(new Set(entries.map(({ id }) => id)).size).toBe(entries.length);
   });
 
-  it('offers Machines in Experimental, and its desktop section only while the setting is on', async () => {
-    expect(experimentalFeatureFlagNames).toContain('machines');
+  it('offers Machines in Experimental on desktop, and its section only while the setting is on', async () => {
     vi.stubEnv('TAU_TARGET', 'desktop');
     vi.resetModules();
     const desktop = await import('#components/settings/settings-registry.js');
+    const desktopFlags = await import('#flags/flag.constants.js');
+    expect(desktopFlags.experimentalFeatureFlagNames).toContain('machines');
+    expect(
+      desktop
+        .searchSettings(
+          'machines',
+          desktop.availableSettingsSections(() => false),
+        )
+        .flatMap(({ entries }) => entries.map(({ id }) => id)),
+    ).toContain('flag-machines');
     const sectionIds = (isOn: (flag: string) => boolean): string[] =>
       desktop.availableSettingsSections(isOn).map(({ id }) => id);
     expect(sectionIds(() => false)).not.toContain('machines');
@@ -49,8 +58,12 @@ describe('searchSettings', () => {
     expect(sectionIds((flag) => flag === 'machines')).toContain('machines');
   });
 
-  it('never offers the Machines section on the web, which has no machine host', () => {
+  it('never offers Machines on the web, which has no machine host: no section and no Experimental toggle', () => {
+    expect(experimentalFeatureFlagNames).not.toContain('machines');
     expect(availableSettingsSections((flag) => flag === 'machines').some(({ id }) => id === 'machines')).toBe(false);
+    expect(searchSettings('machines').flatMap(({ entries }) => entries.map(({ id }) => id))).not.toContain(
+      'flag-machines',
+    );
   });
 
   it('should find Machines by the parts and print options its machine details show on desktop', async () => {

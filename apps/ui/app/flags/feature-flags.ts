@@ -8,8 +8,9 @@
  * Resolution order per flag:
  *  1. a flag with a `posthogKey` takes PostHog's evaluated value once the
  *     PostHog client has evaluated flags (`#flags/remote-flags`);
- *  2. otherwise a stored override, for any flag without a `posthogKey` or
- *     `localOverride: false` (hidden flags included, for console opt-in);
+ *  2. otherwise a stored override, for any flag without a `posthogKey`,
+ *     `localOverride: false` or (on the web) `desktopOnly` (hidden flags
+ *     included, for console opt-in);
  *  3. otherwise the registry default.
  * A flag with `requires` is then off whenever the flag it names is off.
  *
@@ -50,6 +51,7 @@ import {
   featureFlagStorageKey,
   featureFlagNames,
   flagRegistry,
+  isFlagOfferedHere,
 } from '#flags/flag.constants.js';
 
 type MinimalReadStorage = Pick<Storage, 'getItem'>;
@@ -81,6 +83,7 @@ function readOverrides(store: MinimalReadStorage): Partial<FeatureFlags> {
       if (
         definition.posthogKey !== undefined ||
         definition.localOverride === false ||
+        !isFlagOfferedHere(definition) ||
         (name === 'webGpu' && record['webGpuPreferenceVersion'] !== 1)
       ) {
         continue;

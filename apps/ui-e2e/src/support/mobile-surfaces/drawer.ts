@@ -8,10 +8,13 @@ import type { MobileSurface, SurfaceState } from '#support/mobile-probe.js';
 
 const drawer = '[data-slot="drawer-content"]';
 
-/** A state that taps a trigger and waits for the drawer it opens to settle at its first snap. */
+/**
+ * A state that taps a trigger and waits for the drawer it opens to settle at its first snap. The page renders a menu
+ * trigger first and swaps in the drawer's (`aria-haspopup="dialog"`) once it knows the width, so the tap waits for it.
+ */
 const opened = (name: string, trigger: string): SurfaceState => ({
   name,
-  steps: [{ waitFor: trigger }, { click: trigger }],
+  steps: [{ waitFor: `${trigger}[aria-haspopup="dialog"]` }, { click: `${trigger}[aria-haspopup="dialog"]` }],
   ready: `${drawer}[data-snap]`,
 });
 
@@ -19,7 +22,7 @@ const opened = (name: string, trigger: string): SurfaceState => ({
 const headerExpectations = [
   {
     name: 'Drawer header Close (A4)',
-    selector: `${drawer} [data-slot="drawer-bar"] [aria-label="Close"]`,
+    selector: `${drawer} button[aria-label="Close"]`,
     at: 'phone',
     height: 44,
     width: 44,

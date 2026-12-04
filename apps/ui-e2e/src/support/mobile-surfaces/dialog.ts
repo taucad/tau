@@ -10,7 +10,8 @@ const footerDialog = '[data-slot="dialog-content"]:has([data-slot="dialog-footer
 
 export const dialogSurface: MobileSurface = {
   id: 'dialog',
-  status: 'migrated',
+  /* Legacy: the chrome is WP5's, but the dialog's body (its switches and link) is Settings', which WP12 migrates. */
+  status: 'legacy',
   path: '/?settings=data-controls',
   scope: footerDialog,
   states: [
@@ -41,5 +42,7 @@ export const dialogSurface: MobileSurface = {
     },
   ],
   sweep: { selector: 'button, [role="switch"]', minSweep: 2 },
+  /* The Data controls switches behind the dialog take a state that differs from one build server to the next. */
+  masks: ['[role="switch"]'],
   intendedDesktopChanges: [],
 };

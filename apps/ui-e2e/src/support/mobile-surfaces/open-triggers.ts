@@ -110,7 +110,11 @@ export const openTriggersPanesSurface: MobileSurface = {
   expectations: [],
   sweep: noSweep,
   masks: projectMasks,
-  intendedDesktopChanges: openTriggerChanges,
+  /* D24: a switch row's description in a menu (Viewer settings) drops its 80% opacity (WP5, for WP12b). */
+  intendedDesktopChanges: [
+    ...openTriggerChanges,
+    { id: 'D24', selector: '[data-radix-popper-content-wrapper] span[id$="-description"]' },
+  ],
 };
 
 /** The Settings dialog's General page: its theme and accent pickers. */

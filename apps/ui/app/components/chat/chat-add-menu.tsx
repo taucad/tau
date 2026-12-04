@@ -1,17 +1,32 @@
 import { useMemo, useRef } from 'react';
-import { AtSign, FolderOpen, House, Paperclip, Plus, Settings, ShieldAlert, Unplug } from 'lucide-react';
+import {
+  AtSign,
+  Camera,
+  Check,
+  FolderOpen,
+  House,
+  Paperclip,
+  Plus,
+  Settings,
+  Shield,
+  ShieldAlert,
+  Unplug,
+} from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import type { ComboBoxSubView } from '@taucad/ui/components/combobox-responsive';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
+import { cn } from '@taucad/ui/utils/cn';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
-import { chatComposerAddTriggerClassName } from '@taucad/chat-ui/components/chat-input-styles';
+import { chatComposerAddMenuTitle, chatComposerAddTriggerProps } from '@taucad/chat-ui/components/chat-input-styles';
 import { projectCreationLocationsEqual } from '@taucad/files-ui/utils/project-creation-location.utils';
 import { KernelRow, useKernelChoices } from '#components/chat/chat-kernel-selector.js';
 import { kernelPillFace } from '#components/chat/kernel-picker-layout.js';
 import type { KernelPickerRow } from '#components/chat/kernel-picker-layout.js';
 import { AutoKernelGlyph } from '#components/chat/kernel-pill.js';
+import type { ComposerPermission, ComposerPermissionOption } from '#components/chat/chat-permission-mode-control.js';
 import {
   isReadyOption,
   optionValue,
@@ -28,10 +43,12 @@ type LocationAction = 'recover' | 'connect' | 'manage';
 
 /** A row of the + menu: an action at the top level, or a choice in the kernel or location view. */
 type AddMenuRow =
+  | { readonly kind: 'camera' }
   | { readonly kind: 'attach' }
   | { readonly kind: 'context' }
   | { readonly kind: 'kernel'; readonly row: KernelPickerRow }
   | { readonly kind: 'location'; readonly option: ProjectCreationLocationOption }
+  | { readonly kind: 'mode'; readonly option: ComposerPermissionOption }
   | {
       readonly kind: 'location-action';
       readonly action: LocationAction;
@@ -49,6 +66,9 @@ const rowValue = (row: AddMenuRow): string => {
     }
     case 'location-action': {
       return `location-action:${row.action}`;
+    }
+    case 'mode': {
+      return `mode:${row.option.value}`;
     }
     default: {
       return row.kind;
@@ -76,8 +96,11 @@ function SettingRowLabel({
 }
 
 /**
- * One + for everything a turn can carry and where it goes (F10): attach a file, or — outside Home — add context, which
- * types @ and opens the shipped menu; then the kernel, and on Home the project's location, each as a view of its own.
+ * One + for everything a turn can carry and where it goes (F10, OP5), titled "Add context" (OP32): on a phone, take a
+ * photo (OP64); attach a file, or — outside Home — add context, which types @ and opens the shipped menu; then the
+ * kernel, its featured kernels with the rest behind More kernels (OP63), on Home the project's location, and the
+ * chat's permission mode behind the shield (OP38), each as a view of its own. Its search is the picker's `'auto'`
+ * default (R3-3, OP102): its levels hold more than 8 items, so it searches every level, kernels included.
  * A model that cannot read files keeps the attach row, disabled, saying why (F14).
  */
 export function ChatAddMenu({
@@ -87,6 +110,8 @@ export function ChatAddMenu({
   isAttachmentSupported,
   handleAtButtonClick,
   handleFileSelect,
+  handleCameraSelect,
+  permission,
   focusEditor,
 }: {
   readonly enableContextActions: boolean;
@@ -96,8 +121,13 @@ export function ChatAddMenu({
   readonly isAttachmentSupported: boolean;
   readonly handleAtButtonClick: () => void;
   readonly handleFileSelect: () => void;
+  /** Opens the camera (OP64); a phone only. */
+  readonly handleCameraSelect?: () => void;
+  /** The chat's permission mode, when its agent has one (OP5). */
+  readonly permission?: ComposerPermission;
   readonly focusEditor: () => void;
 }): React.JSX.Element {
+  const isMobile = useIsMobile();
   /* A chosen action moves focus itself: to the file picker, or to the editor at a typed @. */
   const isFocusMoved = useRef(false);
   /* A kernel or location pick closes the menu by selection, which skips `onClose`: the surface would hand focus to +. */
@@ -117,9 +147,16 @@ export function ChatAddMenu({
   const ready = creationLocation?.phase === 'ready' && creationLocation.shouldShowPicker ? creationLocation : undefined;
   const face = kernelPillFace({ preference, ...(owner === undefined ? {} : { owner }) });
 
-  const topLevel: AddMenuRow[] = enableContextActions
-    ? [{ kind: 'attach' }, { kind: 'context' }]
-    : [{ kind: 'attach' }];
+  const topLevel: AddMenuRow[] = [
+    ...(isMobile && handleCameraSelect ? [{ kind: 'camera' } as const] : []),
+    { kind: 'attach' },
+    ...(enableContextActions ? [{ kind: 'context' } as const] : []),
+  ];
+  const toKernelGroups = (groups: typeof kernels.top): Array<{ name: string; items: AddMenuRow[] }> =>
+    groups.map((group) => ({
+      name: group.name,
+      items: group.items.map((row) => ({ kind: 'kernel', row }) as const),
+    }));
   const subViews = useMemo(() => {
     const views: Array<ComboBoxSubView<AddMenuRow>> = [];
     if (enableKernelSelector) {
@@ -139,10 +176,18 @@ export function ChatAddMenu({
             value={face.text}
           />
         ),
-        groupedItems: kernels.groups.map((group) => ({
-          name: group.name,
-          items: group.items.map((row) => ({ kind: 'kernel', row }) as const),
-        })),
+        groupedItems: toKernelGroups(kernels.top),
+        subViews:
+          kernels.more.length === 0
+            ? []
+            : [
+                {
+                  id: 'kernel-more',
+                  title: 'More kernels',
+                  label: <span className='flex-1'>More kernels</span>,
+                  groupedItems: toKernelGroups(kernels.more),
+                },
+              ],
       });
     }
     if (ready) {
@@ -176,15 +221,46 @@ export function ChatAddMenu({
         ],
       });
     }
+    if (permission) {
+      views.push({
+        id: 'permission',
+        title: 'Permission',
+        label: (
+          /* The shield names the row at every width, never the current mode's glyph (OP38). */
+          <SettingRowLabel icon={<Shield aria-hidden />} name='Permission' value={permission.current.name} />
+        ),
+        groupedItems: [{ name: '', items: permission.options.map((option) => ({ kind: 'mode', option }) as const) }],
+      });
+    }
     return views;
-  }, [enableKernelSelector, face, kernels.groups, location.recovery, location.recoveryLabel, ready]);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `toKernelGroups` is derived from `kernels`
+  }, [
+    enableKernelSelector,
+    face,
+    kernels.top,
+    kernels.more,
+    location.recovery,
+    location.recoveryLabel,
+    ready,
+    permission,
+  ]);
 
-  const rows = [...topLevel, ...subViews.flatMap((view) => view.groupedItems.flatMap((group) => group.items))];
+  const allViews = (views: ReadonlyArray<ComboBoxSubView<AddMenuRow>>): Array<ComboBoxSubView<AddMenuRow>> =>
+    views.flatMap((view) => [view, ...allViews(view.subViews ?? [])]);
+  const rows = [
+    ...topLevel,
+    ...allViews(subViews).flatMap((view) => view.groupedItems.flatMap((group) => group.items)),
+  ];
   const rowFor = (value: string): AddMenuRow | undefined => rows.find((row) => rowValue(row) === value);
 
   const select = (value: string): void => {
     const row = rowFor(value);
     switch (row?.kind) {
+      case 'camera': {
+        isFocusMoved.current = true;
+        handleCameraSelect?.();
+        break;
+      }
       case 'attach': {
         isFocusMoved.current = true;
         handleFileSelect();
@@ -209,6 +285,13 @@ export function ChatAddMenu({
         void location[row.action]();
         break;
       }
+      case 'mode': {
+        /* A confirmation takes focus itself; otherwise the editor gets it back. */
+        const outcome = permission?.select(row.option.value);
+        isFocusMoved.current = outcome === 'confirming';
+        isEditorRefocused.current = outcome !== 'confirming';
+        break;
+      }
       default: {
         break;
       }
@@ -222,9 +305,9 @@ export function ChatAddMenu({
         className="data-[slot='popover-content']:w-72"
         popoverProperties={{ align: 'start', onCloseAutoFocus: refocusEditor }}
         drawerProperties={{ onCloseAutoFocus: refocusEditor }}
-        title='Add'
-        description='Attach files or context, or choose the kernel and where the project is saved.'
-        isSearchEnabled={false}
+        title={chatComposerAddMenuTitle}
+        description='Attach files or context, or choose the kernel, where the project is saved and the permission mode.'
+        searchPlaceHolder='Search'
         groupedItems={[{ name: '', items: topLevel }]}
         subViews={subViews}
         getValue={rowValue}
@@ -242,6 +325,7 @@ export function ChatAddMenu({
             isAttachmentSupported={isAttachmentSupported}
             kernelPreference={preference}
             location={ready?.selectedOption}
+            permissionMode={permission?.current.value}
           />
         )}
         onSelect={select}
@@ -260,13 +344,13 @@ export function ChatAddMenu({
         }}
       >
         <TooltipTrigger asChild>
-          <Button variant='ghost' size='sm' aria-label='Add' className={chatComposerAddTriggerClassName}>
+          <Button {...chatComposerAddTriggerProps} aria-label={chatComposerAddMenuTitle}>
             <Plus className='size-4' aria-hidden='true' />
           </Button>
         </TooltipTrigger>
       </ComboBoxResponsive>
-      {/* The same word as its name (I6); the menu says what it adds. */}
-      <TooltipContent>Add</TooltipContent>
+      {/* The same words as its name (I6, OP32). */}
+      <TooltipContent>{chatComposerAddMenuTitle}</TooltipContent>
     </Tooltip>
   );
 }
@@ -285,13 +369,36 @@ function AddMenuRowLabel({
   isAttachmentSupported,
   kernelPreference,
   location,
+  permissionMode,
 }: {
   readonly row: AddMenuRow;
   readonly isAttachmentSupported: boolean;
   readonly kernelPreference: string;
   readonly location: ProjectCreationLocationOption | undefined;
+  readonly permissionMode: string | undefined;
 }): React.JSX.Element {
   switch (row.kind) {
+    case 'camera': {
+      return (
+        <span className='flex items-center gap-2'>
+          <Camera aria-hidden='true' />
+          Camera
+        </span>
+      );
+    }
+    case 'mode': {
+      const { icon: Icon, tone, name, description, value } = row.option;
+      return (
+        <span className='flex w-full min-w-0 items-start gap-2'>
+          <Icon aria-hidden='true' className={cn('mt-0.5', tone)} />
+          <span className='flex min-w-0 flex-1 flex-col'>
+            <span>{name}</span>
+            {description ? <span className='text-xs text-muted-foreground'>{description}</span> : null}
+          </span>
+          {value === permissionMode ? <Check aria-hidden='true' className='mt-0.5' /> : null}
+        </span>
+      );
+    }
     case 'attach': {
       return (
         <span className='flex items-start gap-2'>

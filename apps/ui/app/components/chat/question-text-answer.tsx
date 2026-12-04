@@ -113,8 +113,9 @@ export function QuestionTextAnswer({
           value={draft}
           disabled={!isOpen}
           placeholder={placeholder}
-          // Narrow answers keep a readable draft; the controls wrap below it instead of squeezing it.
-          className='max-h-40 min-h-8 min-w-32 px-2 py-1 leading-6 md:leading-6'
+          // Narrow answers keep a readable draft; the controls wrap below it instead of squeezing it. Below md the
+          // controls are 36px, so the draft gives up the 16px they gained and wraps where it did at 28px.
+          className='max-h-40 min-h-8 min-w-32 px-2 py-1 leading-6 max-md:min-w-28 md:leading-6'
           onFocus={onHold}
           onChange={(event) => {
             onDraftChange(event.target.value);
@@ -142,6 +143,8 @@ export function QuestionTextAnswer({
                 type='button'
                 variant='ghost'
                 size='icon-sm'
+                /* The dictation microphone beside it is the composer's 36px control below md: Send matches it. */
+                controlSize='control'
                 aria-label='Send answer'
                 aria-busy={isPending}
                 className={cn(

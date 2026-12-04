@@ -59,6 +59,7 @@ function KernelPicker({
       getValue={(item) => item}
       renderLabel={(item) => item}
       searchPlaceHolder='Search kernels…'
+      isSearchEnabled
       onSearchChange={(next) => {
         setSearch(next);
         onSearch?.(next);
@@ -94,7 +95,12 @@ describe.each([
       }
       await user.click(element);
     };
+    /* A phone's sheet has no field at rest: its header magnifier opens one, focused (OP91). */
     const focusSearch = (): void => {
+      const magnifier = screen.queryByRole('button', { name: 'Search' });
+      if (isMobile && magnifier) {
+        fireEvent.click(magnifier);
+      }
       act(() => {
         screen.getByPlaceholderText('Search kernels…').focus();
       });
@@ -108,8 +114,14 @@ describe.each([
 
     await click(screen.getByRole('option', { name: 'More kernels' }));
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(options()).toEqual(['Back', 'OpenCascade', 'Manifold', 'JSCAD']);
-    expect(screen.getByRole('option', { name: 'Back to Select kernel' })).toMatchTextContent(/^Back$/u);
+    if (isMobile) {
+      /* A sheet that searches carries Back in its header, beside the sub-view's title (OP91). */
+      expect(options()).toEqual(['OpenCascade', 'Manifold', 'JSCAD']);
+      expect(screen.getByRole('button', { name: 'Back to Select kernel' })).toBeInTheDocument();
+    } else {
+      expect(options()).toEqual(['Back', 'OpenCascade', 'Manifold', 'JSCAD']);
+      expect(screen.getByRole('option', { name: 'Back to Select kernel' })).toMatchTextContent(/^Back$/u);
+    }
     await waitFor(() => {
       expect(screen.getByRole('option', { name: 'OpenCascade' })).toHaveAttribute('aria-selected', 'true');
     });
@@ -120,7 +132,7 @@ describe.each([
     const more = (): HTMLElement => screen.getByRole('option', { name: 'More kernels' });
 
     await click(more());
-    await click(screen.getByRole('option', { name: 'Back to Select kernel' }));
+    await click(screen.getByRole(isMobile ? 'button' : 'option', { name: 'Back to Select kernel' }));
     expect(options()).toEqual(['Replicad', 'OpenSCAD', 'More kernels']);
     await waitFor(() => {
       expect(more()).toHaveAttribute('aria-selected', 'true');
@@ -133,6 +145,11 @@ describe.each([
 
     await click(more());
     focusSearch();
+    if (isMobile) {
+      /* In a sheet the first Escape closes the search field and the next steps back. */
+      await user.keyboard('{Escape}');
+      expect(screen.queryByPlaceholderText('Search kernels…')).not.toBeInTheDocument();
+    }
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(options()).toEqual(['Replicad', 'OpenSCAD', 'More kernels']);

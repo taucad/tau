@@ -7,6 +7,7 @@ import type { TodoItem, TodoItemStatus } from '@taucad/chat';
 import { Button } from '@taucad/ui/components/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { cn } from '@taucad/ui/utils/cn';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { useChatContext } from '#hooks/use-chat.js';
 import { useFileContent } from '@taucad/files-ui/hooks/use-file-content';
 
@@ -106,6 +107,7 @@ export function ChatTodoList({
   readonly isTranscriptLoading?: boolean;
 } = {}): React.JSX.Element | undefined {
   const { activeChatId } = useChatContext();
+  const isMobile = useIsMobile();
   const content = useFileContent(todoListPath(activeChatId));
   const items = useMemo(() => {
     if (content.kind !== 'text') {
@@ -122,6 +124,11 @@ export function ChatTodoList({
     },
     [activeChatId],
   );
+
+  /* OP36: below `md` the tasks leave the composer tray for the chat title (WP7); from `md` up they stay (R2-3). */
+  if (isMobile) {
+    return undefined;
+  }
 
   if (items === undefined) {
     // Reserved, it draws nothing: the folded header's height, held while the transcript or the file is still loading.

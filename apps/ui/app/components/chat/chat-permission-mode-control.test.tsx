@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChatPermissionModeControl } from '#components/chat/chat-permission-mode-control.js';
+import { useTauPermissionMode } from '#components/chat/chat-permission-mode-control.js';
 import { bypassConfirmation } from '#components/chat/permission-mode-copy.js';
 import type { DesktopPermissions, PermissionMode } from '@taucad/files-ui/filesystem/desktop-permissions';
 
@@ -61,45 +61,69 @@ beforeEach(() => {
 });
 
 const focusEditor = vi.fn();
+
+/** The + menu's Permission view as the hook hands it over: the current mode, then a button per mode. */
+function PermissionHarness(): React.JSX.Element | undefined {
+  const { permission, confirmation } = useTauPermissionMode(focusEditor);
+  return (
+    <>
+      {permission ? (
+        <div role='group' aria-label={`Permission: ${permission.current.name}`}>
+          {permission.options.map((option) => (
+            <button
+              key={option.value}
+              type='button'
+              onClick={() => {
+                permission.select(option.value);
+              }}
+            >
+              {option.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {confirmation}
+    </>
+  );
+}
+
 const renderControl = () =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <TooltipProvider>
-        <ChatPermissionModeControl focusEditor={focusEditor} />
+        <PermissionHarness />
       </TooltipProvider>
     </QueryClientProvider>,
   );
 
-describe('ChatPermissionModeControl (D19, RQ2, A19)', () => {
-  it('names the chat’s mode in text, read from the host by project folder and chat', async () => {
+describe('useTauPermissionMode (D19, RQ2, A19, OP5)', () => {
+  it('names the chat’s mode, read from the host by project folder and chat', async () => {
     renderControl();
-    const pill = await screen.findByRole('button', { name: 'Permissions: Ask' });
-    expect(pill).toHaveTextContent('Ask');
+    expect(await screen.findByRole('group', { name: 'Permission: Ask' })).toBeInTheDocument();
     expect(state.bridge!.chatMode).toHaveBeenCalledWith({ projectRoot: '/home/me/Tau/project-1', chatId: 'chat-1' });
   });
 
   it('confirms every switch to Bypass in a focus-trapped dialog, Cancel focused, and Cancel keeps Ask', async () => {
     const user = userEvent.setup();
     renderControl();
-    const pill = await screen.findByRole('button', { name: 'Permissions: Ask' });
-    await user.click(pill);
-    await user.click(await screen.findByRole('option', { name: /Bypass/u }));
+    await screen.findByRole('group', { name: 'Permission: Ask' });
+    await user.click(screen.getByRole('button', { name: 'Bypass' }));
     const dialog = await screen.findByRole('alertdialog', { name: bypassConfirmation.title });
     expect(dialog).toHaveAccessibleDescription(bypassConfirmation.body);
     expect(screen.getByRole('button', { name: bypassConfirmation.cancel })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: bypassConfirmation.cancel }));
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Permissions: Ask' })).toHaveFocus();
+      expect(focusEditor).toHaveBeenCalled();
     });
     expect(setChatMode).not.toHaveBeenCalled();
-    expect(focusEditor).not.toHaveBeenCalled();
+    expect(screen.getByRole('group', { name: 'Permission: Ask' })).toBeInTheDocument();
   });
 
-  it('applies a confirmed Bypass to this chat, announces it and returns focus to the pill', async () => {
+  it('applies a confirmed Bypass to this chat, announces it and hands focus to the editor', async () => {
     const user = userEvent.setup();
     renderControl();
-    await user.click(await screen.findByRole('button', { name: 'Permissions: Ask' }));
-    await user.click(await screen.findByRole('option', { name: /Bypass/u }));
+    await screen.findByRole('group', { name: 'Permission: Ask' });
+    await user.click(screen.getByRole('button', { name: 'Bypass' }));
     await user.click(await screen.findByRole('button', { name: bypassConfirmation.confirm }));
     expect(setChatMode).toHaveBeenCalledWith(
       { projectRoot: '/home/me/Tau/project-1', chatId: 'chat-1' },
@@ -107,9 +131,9 @@ describe('ChatPermissionModeControl (D19, RQ2, A19)', () => {
       true,
     );
     expect(await screen.findByRole('status')).toHaveTextContent('Permissions for this chat: Bypass');
-    const pill = await screen.findByRole('button', { name: 'Permissions: Bypass' });
+    expect(await screen.findByRole('group', { name: 'Permission: Bypass' })).toBeInTheDocument();
     await waitFor(() => {
-      expect(pill).toHaveFocus();
+      expect(focusEditor).toHaveBeenCalled();
     });
   });
 
@@ -117,13 +141,13 @@ describe('ChatPermissionModeControl (D19, RQ2, A19)', () => {
     stored = 'bypass';
     const user = userEvent.setup();
     renderControl();
-    await user.click(await screen.findByRole('button', { name: 'Permissions: Bypass' }));
-    await user.click(await screen.findByRole('option', { name: /Ask/u }));
+    await screen.findByRole('group', { name: 'Permission: Bypass' });
+    await user.click(screen.getByRole('button', { name: 'Ask' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(setChatMode).toHaveBeenCalledWith(expect.anything(), 'ask', false);
   });
 
-  it('shows nothing for an external agent, a cloud run, before the chat exists, or off desktop', async () => {
+  it('has no mode for an external agent, a cloud run, before the chat exists, or off desktop', async () => {
     const cases: Array<() => void> = [
       () => {
         state.execution = { kind: 'acp', agentId: 'codex', hostId: 'desktop' };
@@ -142,12 +166,12 @@ describe('ChatPermissionModeControl (D19, RQ2, A19)', () => {
       state.execution = { kind: 'tau', model: 'model-1', hostId: 'desktop' };
       state.chatId = 'chat-1';
       arrange();
-      const { container, unmount } = renderControl();
+      const { unmount } = renderControl();
       // oxlint-disable-next-line no-await-in-loop -- one case at a time.
       await new Promise<void>((resolve) => {
         setTimeout(resolve, 10);
       });
-      expect(container).toBeEmptyDOMElement();
+      expect(screen.queryByRole('group')).not.toBeInTheDocument();
       unmount();
     }
   });

@@ -1,0 +1,188 @@
+import { useState } from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ComboBoxResponsive } from '#components/combobox-responsive.js';
+import type { ComboBoxSubView } from '#components/combobox-responsive.js';
+import { comboBoxSearchThreshold, countSearchableItems, resolveSearchEnabled } from '#components/combobox-search.js';
+import type { ComboBoxSearchSetting } from '#components/combobox-search.js';
+import { ResponsiveSurfaceProvider } from '#hooks/use-mobile.js';
+
+beforeAll(() => {
+  globalThis.HTMLElement.prototype.scrollIntoView = vi.fn();
+});
+
+beforeEach(() => {
+  // Vaul reads the media query when a drawer opens; jsdom has none.
+  vi.stubGlobal(
+    'matchMedia',
+    (query: string): MediaQueryList =>
+      ({
+        matches: false,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }) as unknown as MediaQueryList,
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const items = (count: number, prefix = 'Item'): string[] =>
+  Array.from({ length: count }, (_, index) => `${prefix} ${index + 1}`);
+
+describe('resolveSearchEnabled', () => {
+  it('searches above eight items, not at eight', () => {
+    expect(comboBoxSearchThreshold).toBe(8);
+    expect(resolveSearchEnabled('auto', { groupedItems: [{ items: items(8) }] })).toBe(false);
+    expect(resolveSearchEnabled('auto', { groupedItems: [{ items: items(9) }] })).toBe(true);
+  });
+
+  it('counts every level below, a level whose own search is off included, and no navigation row', () => {
+    /* Six here and three a level down: nine searchable items, though only six rows and one More row show. */
+    const level = { groupedItems: [{ items: items(6) }], subViews: [{ groupedItems: [{ items: items(3) }] }] };
+    expect(countSearchableItems(level)).toBe(9);
+    expect(resolveSearchEnabled('auto', level)).toBe(true);
+    expect(resolveSearchEnabled('auto', { groupedItems: [{ items: items(5) }], subViews: [level] })).toBe(true);
+    expect(countSearchableItems({ groupedItems: [], subViews: [{ groupedItems: [] }] })).toBe(0);
+  });
+
+  it('obeys a forced setting, and searches a paged list whenever it is auto', () => {
+    expect(resolveSearchEnabled(true, { groupedItems: [] })).toBe(true);
+    expect(resolveSearchEnabled(false, { groupedItems: [{ items: items(40) }] })).toBe(false);
+    expect(resolveSearchEnabled('auto', { groupedItems: [{ items: items(2) }] }, { isPaged: true })).toBe(true);
+  });
+
+  it('lets a sub-view turn only its own search off', () => {
+    const off: ComboBoxSubView<string> = {
+      id: 'off',
+      label: 'Off',
+      title: 'Off',
+      groupedItems: [],
+      isSearchEnabled: false,
+    };
+    // @ts-expect-error A sub-view can only turn its search off; on follows the picker's setting.
+    const on: ComboBoxSubView<string> = { ...off, isSearchEnabled: true };
+    expect([off.isSearchEnabled, on.id]).toEqual([false, 'off']);
+  });
+});
+
+/** Six top-level kernels, five under More kernels, and a level with its own search off. */
+function Picker({ setting = 'auto' }: { readonly setting?: ComboBoxSearchSetting }): React.JSX.Element {
+  const [search, setSearch] = useState('');
+  return (
+    <ComboBoxResponsive
+      title='Kernel'
+      description='Choose a kernel.'
+      groupedItems={[{ name: 'Featured', items: items(6, 'Featured') }]}
+      subViews={[
+        {
+          id: 'more',
+          label: <span>More kernels</span>,
+          title: 'More kernels',
+          groupedItems: [{ name: 'Web', items: items(5, 'Web') }],
+          isSearchEnabled: false,
+        },
+      ]}
+      search={search}
+      getValue={(item) => item}
+      renderLabel={(item) => item}
+      searchPlaceHolder='Search kernels'
+      isSearchEnabled={setting}
+      onSearchChange={setSearch}
+      onSelect={() => undefined}
+    >
+      <button type='button'>Open</button>
+    </ComboBoxResponsive>
+  );
+}
+
+const open = async (isMobile: boolean, setting?: ComboBoxSearchSetting): Promise<void> => {
+  const user = userEvent.setup();
+  render(
+    <ResponsiveSurfaceProvider isMobile={isMobile} container={undefined}>
+      <Picker setting={setting} />
+    </ResponsiveSurfaceProvider>,
+  );
+  await user.click(screen.getByRole('button', { name: 'Open' }));
+  await screen.findByRole('dialog');
+};
+
+describe('ComboBoxResponsive search per level', () => {
+  it('shows an inline field on a wide screen, and lists a search’s matches below under their level’s title', async () => {
+    await open(false);
+    const field = screen.getByRole('combobox');
+    await userEvent.type(field, 'Web 2');
+    const group = screen.getByRole('group', { name: 'More kernels' });
+    expect(within(group).getByRole('option', { name: 'Web 2' })).toBeInTheDocument();
+  });
+
+  it('hides the field on a level whose own search is off', async () => {
+    await open(false);
+    fireEvent.click(screen.getByRole('option', { name: 'More kernels' }));
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Web 1' })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('shows no field when forced off, though the level holds more than eight', async () => {
+    await open(false, false);
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  describe('in a sheet', () => {
+    it('heads the level with its title and a magnifier, and no field until it is tapped', async () => {
+      await open(true);
+      expect(screen.getByRole('heading', { name: 'Kernel' })).toBeInTheDocument();
+      expect(screen.queryByRole('combobox')).toBeNull();
+      const magnifier = screen.getByRole('button', { name: 'Search' });
+
+      fireEvent.click(magnifier);
+      const field = await screen.findByRole('combobox');
+      expect(field).toHaveFocus();
+      fireEvent.change(field, { target: { value: 'Web 3' } });
+      expect(screen.getByRole('option', { name: 'Web 3' })).toBeInTheDocument();
+
+      /* Cancel clears the search, restores the title and hands focus back to the magnifier. */
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('combobox')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'Kernel' })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Search' })).toHaveFocus();
+      expect(screen.getByRole('option', { name: 'Featured 1' })).toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: 'Web 3' })).toBeNull();
+    });
+
+    it('closes the search on the first Escape and the sheet only on the second', async () => {
+      await open(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+      const field = await screen.findByRole('combobox');
+
+      fireEvent.keyDown(field, { key: 'Escape' });
+      await waitFor(() => {
+        expect(screen.queryByRole('combobox')).toBeNull();
+      });
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+    });
+
+    it('draws the field’s entrance only where motion is allowed', async () => {
+      await open(true);
+      expect(document.querySelector('[data-slot=combobox-drawer-header]')).toHaveClass(
+        'motion-safe:animate-in',
+        'motion-safe:fade-in',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+      await screen.findByRole('combobox');
+      const header = document.querySelector('[data-slot=combobox-search-header]');
+      expect(header?.className).not.toMatch(/(?:^|\s)animate-in/u);
+      expect(header).toHaveClass('motion-safe:animate-in');
+    });
+  });
+});

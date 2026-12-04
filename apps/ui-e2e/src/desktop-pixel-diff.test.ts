@@ -34,6 +34,7 @@ import {
 import type { BuildServer, DiffRegion, ShotDiff } from './support/desktop-diff.ts';
 import type { MobileSurface, SurfaceState } from './support/mobile-probe.ts';
 import { commandPaletteSurface } from './support/mobile-surfaces/command-palette.ts';
+import { composerSurface } from './support/mobile-surfaces/composer.ts';
 import { homeSurface } from './support/mobile-surfaces/home.ts';
 import {
   openTriggersHomeSurface,
@@ -53,6 +54,7 @@ const surfaces: readonly MobileSurface[] = [
   projectsSurface,
   settingsSurface,
   commandPaletteSurface,
+  composerSurface,
   projectSurface,
   openTriggersHomeSurface,
   openTriggersProjectSurface,

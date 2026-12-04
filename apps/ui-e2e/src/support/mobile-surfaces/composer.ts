@@ -1,0 +1,57 @@
+import type { IntendedDesktopChange, MobileSurface } from '#support/mobile-probe.js';
+
+/** The composer's bar: + ("Add context"), the model pill, the context meter, the microphone and Send. */
+const composerBar = '[data-slot="composer-bar"]';
+
+/**
+ * The desktop regions WP3 changes wherever a composer is drawn (blueprint § Intended desktop changes). D6: Send's and
+ * Stop's fill and focus outline (`inverse`). D8: the model pill. D9: the mode control leaves the bar. D15: 8px between
+ * the controls and the model pill right after the +. All four are inside the bar, so the bar is the region. D1 covers
+ * an open trigger in it (`open-triggers.ts`).
+ */
+export const composerBarChanges: readonly IntendedDesktopChange[] = [
+  { id: 'D15', selector: composerBar },
+  { id: 'D6', selector: `${composerBar} :is([aria-label="Send"], [aria-label="Stop"])` },
+  { id: 'D8', selector: `${composerBar} [data-slot="agent-trigger"]` },
+];
+
+/**
+ * The desktop regions of the composer's open pickers. D9 and D14: the + menu's Permission row and its "Add context"
+ * name. D22: its Kernel view's More kernels row. D25: its search, which shows only above 8 searchable items (OP91).
+ * D17: the model popover's Effort row, its value never truncated, and its muted badge (OP81). Each is the open
+ * popover's content.
+ */
+export const composerPickerChanges: readonly IntendedDesktopChange[] = [
+  { id: 'D22', selector: '[data-radix-popper-content-wrapper]:has([data-slot="command"])' },
+  { id: 'D17', selector: '[data-radix-popper-content-wrapper]:has([data-slot="agent-sheet"])' },
+];
+
+/**
+ * The chat composer on Home (WP3, migrated): its bar at rest and with its editor focused, which unfolds the model
+ * pill on a phone. Rules 1–3 hold at every touch viewport: 36px filled controls, 8px apart with 44px hit boxes that
+ * tile (OP23, D15), circles and capsules drawn round. From 1440px with a fine pointer the controls stay 28px.
+ */
+export const composerSurface: MobileSurface = {
+  id: 'composer',
+  status: 'migrated',
+  path: '/',
+  scope: `[data-slot="sidebar-inset"] ${composerBar}`,
+  states: [
+    { name: 'rest', steps: [], ready: `${composerBar} [aria-label="Add context"]` },
+    {
+      name: 'focused',
+      steps: [
+        { waitFor: '[data-slot="sidebar-inset"] [contenteditable="true"]' },
+        { click: '[data-slot="sidebar-inset"] [contenteditable="true"]' },
+      ],
+      ready: `${composerBar} [data-slot="agent-trigger"]`,
+    },
+  ],
+  expectations: [
+    { name: 'Composer controls (D15)', selector: `${composerBar} button`, at: 'phone', height: 36, minCount: 2 },
+    { name: 'Composer controls (T29)', selector: `${composerBar} button`, at: 'desktop', height: 28, minCount: 3 },
+  ],
+  sweep: { selector: 'button', minSweep: 3 },
+  masks: ['canvas'],
+  intendedDesktopChanges: composerBarChanges,
+};

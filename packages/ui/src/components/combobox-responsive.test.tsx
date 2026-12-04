@@ -210,6 +210,7 @@ describe('ComboBoxResponsive (controlled)', () => {
         getValue={(item) => item.id}
         renderLabel={(item) => <span>{item.id}</span>}
         searchPlaceHolder='Filter rows...'
+        isSearchEnabled
       >
         <button type='button'>Trigger</button>
       </ComboBoxResponsive>,
@@ -230,6 +231,7 @@ describe('ComboBoxResponsive (controlled)', () => {
         getValue={(item) => item.id}
         renderLabel={(item) => <span>{item.id}</span>}
         searchPlaceHolder='Filter rows...'
+        isSearchEnabled
         withVirtualization
       >
         <button type='button'>Trigger</button>

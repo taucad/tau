@@ -271,7 +271,7 @@ test('should share modern command search chrome across command, model, and mobil
     await target.expectCount(selectors.getByPlaceholder('Search kernels…'), 0);
   };
   await kernelView(
-    chatComposer.getByRole('button', { name: 'Add', exact: true }),
+    chatComposer.getByRole('button', { name: 'Add context', exact: true }),
     selectors.getByRole('option', { name: /^Back/u }).first(),
   );
   await target.screenshot(selectors.getByCss('body'), 'workbench-command-search-light.png');
@@ -308,7 +308,7 @@ test('should share modern command search chrome across command, model, and mobil
   // Closing the sheet returns focus to the editor; the phone's + opens the same menu, as a drawer. The phone's chat
   // is itself a drawer, so the menu stacks on it and its view's Back sits in the drawer's header (#2902).
   await kernelView(
-    selectors.getByRole('button', { name: 'Add', exact: true }).first(),
+    selectors.getByRole('button', { name: 'Add context', exact: true }).first(),
     selectors.getByRole('button', { name: 'Back to Add', exact: true }),
   );
   await target.emulateColorScheme('dark');

@@ -1062,7 +1062,11 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
    * aimed at S's run, which this log does not show, so its cancel is owed. Then S is removed from the strip.
    */
   const owedStop = async (chatId: string) => {
-    const { device, tab, log } = await reloadOverWaitingSend(chatId, writerLocked);
+    /* The replay waits for its host; a re-send after the backoff stays out, because its own `wait` answer would let go
+     * a Stop aimed at it (as built), which this setup does not test. */
+    const { device, tab, log } = await reloadOverWaitingSend(chatId, async (command, call) =>
+      call === 1 ? writerLocked(command) : new Promise<Answer>(() => undefined),
+    );
     const row = renderRow(tab, chatId);
     row.pressStop();
     await waitFor(() => {

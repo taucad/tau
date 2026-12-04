@@ -20,6 +20,7 @@ import {
 } from '#support/phone-shell.js';
 import { viewerControls, waitForModelReady as modelReady } from '#support/viewer-stage.js';
 import { readWorkbenchTree, writeWorkbenchFile } from '#support/workbench-files.js';
+import { projectPhoneFloors } from '#support/mobile-surfaces/project.js';
 
 /**
  * T5 on the real project route (W1–W11; I3, I7, D12): the phone shell's geometry across the responsive matrix, read
@@ -34,11 +35,8 @@ import { readWorkbenchTree, writeWorkbenchFile } from '#support/workbench-files.
  */
 
 const seedRoute = '/__e2e/chat-attachments';
-const portraitViewports = [
-  { width: 320, height: 640 },
-  { width: 360, height: 780 },
-  { width: 390, height: 844 },
-] as const;
+/* The numbers live in the project surface's manifest (A8), which a migrating package updates. */
+const portraitViewports = projectPhoneFloors.viewports;
 const themes = themeNames;
 
 /** Retain navigation, layout and renderer evidence before the failed case's target closes. */
@@ -369,13 +367,13 @@ const expectTopBar = async (viewport: Readonly<{ width: number }>): Promise<void
   );
   expect(controls).toHaveLength(3);
   for (const control of controls) {
-    expect(control.height, `${control.name} height`).toBeGreaterThanOrEqual(40);
+    expect(control.height, `${control.name} height`).toBeGreaterThanOrEqual(projectPhoneFloors.topBarControl);
     expect(control.top).toBeGreaterThanOrEqual(bar.top - 0.5);
     expect(control.bottom).toBeLessThanOrEqual(bar.bottom + 0.5);
   }
   const [sidebar, title, share] = controls;
-  expect(sidebar!.width).toBeGreaterThanOrEqual(40);
-  expect(share!.width).toBeGreaterThanOrEqual(40);
+  expect(sidebar!.width).toBeGreaterThanOrEqual(projectPhoneFloors.topBarControl);
+  expect(share!.width).toBeGreaterThanOrEqual(projectPhoneFloors.topBarControl);
   expect(sidebar!.right).toBeLessThanOrEqual(title!.left + 0.5);
   expect(title!.right).toBeLessThanOrEqual(share!.left + 0.5);
 };
@@ -399,7 +397,7 @@ const expectNavigation = async (): Promise<Box> => {
   for (const name of ['Chat', 'Parameters', 'Model', 'All']) {
     // oxlint-disable-next-line no-await-in-loop -- one destination at a time.
     const button = await boxOf(navButton(name), `The ${name} destination`);
-    expect(button.height, `${name} height`).toBeGreaterThanOrEqual(40);
+    expect(button.height, `${name} height`).toBeGreaterThanOrEqual(projectPhoneFloors.navDestination);
     expect(button.top).toBeGreaterThanOrEqual(nav.top - 0.5);
     expect(button.bottom).toBeLessThanOrEqual(nav.bottom + 0.5);
     // oxlint-disable-next-line no-await-in-loop -- one destination at a time.
@@ -534,7 +532,7 @@ const expectChatAtHalf = async (viewport: Readonly<{ width: number }>): Promise<
   const nav = await expectNavigation();
   const handle = await boxOf(grabber(), 'The grabber');
   // From 8px above the sheet's edge down over the header strip: no row of space of its own under the bar.
-  expect(handle.height).toBeGreaterThanOrEqual(40);
+  expect(handle.height).toBeGreaterThanOrEqual(projectPhoneFloors.grabber);
   const chat = await boxOf(selectors.getByRole('region', { name: 'Chat', exact: true }), 'The chat surface');
   expect(chat.bottom).toBeLessThanOrEqual(nav.top + 0.5);
   for (const [what, locator] of [
@@ -576,7 +574,7 @@ const expectProjectSheetOpen = async (viewport: Readonly<{ width: number }>): Pr
   );
   expect(rows.length).toBeGreaterThanOrEqual(3);
   for (const row of rows) {
-    expect(row.height).toBeGreaterThanOrEqual(40);
+    expect(row.height).toBeGreaterThanOrEqual(projectPhoneFloors.projectSheetRow);
     expect(row.right).toBeLessThanOrEqual(viewport.width + 0.5);
   }
   await expectWholeLayer('project sheet open');

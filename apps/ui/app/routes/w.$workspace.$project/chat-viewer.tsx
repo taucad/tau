@@ -19,6 +19,7 @@ import { canonicalJson } from '@taucad/utils/hash';
 import type { IDockviewPanelHeaderProps } from 'dockview-react';
 import { Box, FileX, FolderOpen, PlayCircle } from 'lucide-react';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
+import { Loader } from '@taucad/ui/components/loader';
 import { CadViewer } from '@taucad/viewer/cad/cad-viewer';
 import { useModelComponentMenuActions } from '#components/geometry/cad/model-component-action-menu.js';
 import { useOptionalPartThumbnailService } from '#providers/part-thumbnail-provider.js';
@@ -339,6 +340,34 @@ type ChatViewerContentProps = ChatViewerProps & {
   readonly wait?: ViewerWait;
 };
 
+/**
+ * The viewer empty state's quiet way to pick a file: an underlined text button that opens the file selector, so the
+ * empty state offers a file without asking the person to choose one.
+ */
+function ViewerFileLink({
+  initialPath,
+  onSelect,
+}: {
+  readonly initialPath?: string;
+  readonly onSelect: (path: string) => void;
+}): React.JSX.Element {
+  return (
+    <FileSelector
+      selectedFile={undefined}
+      initialPath={initialPath}
+      title='Viewport File'
+      description='Choose a file to render in the viewport'
+      searchPlaceholder='Search files…'
+      emptyMessage='No files found.'
+      onSelect={onSelect}
+    >
+      <Button variant='link' size='inline' className='text-sm text-muted-foreground hover:text-foreground'>
+        Browse files
+      </Button>
+    </FileSelector>
+  );
+}
+
 function MissingViewerFile({
   entryPath,
   onSelect,
@@ -352,16 +381,7 @@ function MissingViewerFile({
       title='File not found'
       description={<span className='block max-w-60 truncate'>{entryPath}</span>}
     >
-      <FileSelector
-        selectedFile={undefined}
-        placeholder='Select a file to render…'
-        className='h-8 w-50'
-        title='Viewport File'
-        description='Choose a file to render in the viewport'
-        searchPlaceholder='Search files…'
-        emptyMessage='No files found.'
-        onSelect={onSelect}
-      />
+      <ViewerFileLink onSelect={onSelect} />
     </PanelEmptyState>
   );
 }
@@ -689,11 +709,7 @@ const ChatViewerContent = memo(function ({
 
   // If no graphics actor yet, and no wait to say on the stage, render a placeholder
   if (isGraphicsStarting) {
-    return (
-      <div className='flex h-full items-center justify-center text-muted-foreground'>
-        <span className='text-sm'>Initializing viewer…</span>
-      </div>
-    );
+    return <PanelEmptyState icon={Loader} title='Initializing viewer…' />;
   }
 
   // If no file selected, render empty state with file selector
@@ -706,21 +722,12 @@ const ChatViewerContent = memo(function ({
         description={
           isEntryless
             ? 'The agent writes one from your first message, or start from a template.'
-            : 'Choose a design file to render in the viewport.'
+            : 'Nothing is open in this view yet.'
         }
       >
-        <div className='flex flex-col items-center gap-2'>
-          <FileSelector
-            selectedFile={undefined}
-            placeholder='Select file to render…'
-            className='h-8 w-50'
-            title='Viewport File'
-            description='Choose which file to render in the viewport'
-            searchPlaceholder='Search files…'
-            emptyMessage='No files found.'
-            onSelect={handleFileSelect}
-          />
+        <div className='flex flex-col items-center gap-3'>
           {isEntryless ? <StartFromTemplate /> : null}
+          <ViewerFileLink onSelect={handleFileSelect} />
         </div>
       </PanelEmptyState>
     );
@@ -734,17 +741,7 @@ const ChatViewerContent = memo(function ({
         title='This is a folder'
         description='The viewer cannot display a directory. Choose a file inside it to render.'
       >
-        <FileSelector
-          selectedFile={undefined}
-          initialPath={entryPath}
-          placeholder='Select a file to render…'
-          className='h-8 w-50'
-          title='Viewport File'
-          description='Choose a file to render in the viewport'
-          searchPlaceholder='Search files…'
-          emptyMessage='No files found.'
-          onSelect={handleFileSelect}
-        />
+        <ViewerFileLink initialPath={entryPath} onSelect={handleFileSelect} />
       </PanelEmptyState>
     );
   }

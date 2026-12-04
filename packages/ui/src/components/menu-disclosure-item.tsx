@@ -59,7 +59,7 @@ const MenuDisclosure = ({
       <span className='flex min-w-0 flex-1 flex-col'>
         <span className='truncate text-foreground'>{label}</span>
         {description === undefined ? null : (
-          <span className='truncate text-xs font-medium text-muted-foreground/80'>{description}</span>
+          <span className='truncate text-xs font-medium text-muted-foreground'>{description}</span>
         )}
       </span>
       {trailing}

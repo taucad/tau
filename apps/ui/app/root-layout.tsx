@@ -184,7 +184,9 @@ function LayoutDocument({
     >
       <head>
         <meta charSet='utf-8' />
-        <meta name='viewport' content='width=device-width, initial-scale=1' />
+        {/* `viewport-fit=cover`: the page draws under the notch and the home indicator, and `env(safe-area-inset-*)` takes
+            real values; the application shell pads the top and sides once, and bottom bars and drawers the bottom. */}
+        <meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover' />
         <Meta />
         <ClientFactsHead />
         {/* A15b: the frame hint's variables and `--wait-offset` on <html> before first paint; before <Links />, so it never waits on a stylesheet. */}

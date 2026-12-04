@@ -404,6 +404,34 @@ describe('the head a capture inherits modes from, from its listing (X2 O1)', () 
   });
 });
 
+describe('one head listing for a comparison (X2 O2)', () => {
+  it('should list the head once for its modes and its large-object basis', async () => {
+    const listings: string[] = [];
+    const counted = await fixture(files(20), false, (port) => ({
+      ...port,
+      listTree: async (id) => {
+        listings.push(String(id));
+        return port.listTree!(id);
+      },
+    }));
+    const head = await mint(counted);
+    await counted.filesystem.writeFile('dir0/f0.txt', 'changed\n');
+    /* Another session over the same store: nothing about the head is held yet. */
+    const reopened = createRevisionActors({
+      identity: testIdentity,
+      port: counted.port,
+      projectId: 'project-1',
+      filesystem: async () => Object.create(counted.filesystem) as RevisionFileSystem,
+      completeChanges: false,
+    });
+
+    listings.length = 0;
+    await walkTreeId(reopened);
+
+    expect(listings).toEqual([head]);
+  });
+});
+
 describe('the restore plan (E5)', () => {
   it('should read no tree to plan a restore (D10)', async () => {
     const counted = await fixture(files(20), true);

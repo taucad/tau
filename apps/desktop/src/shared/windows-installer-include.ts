@@ -10,10 +10,11 @@
  * app starts with the sandbox `not-provisioned` and says so where it is needed. An update (`--updated`) never elevates
  * (Q1): a component upgrade is the app's "Set up Tau's sandbox" action, on a click.
  *
- * Uninstall. A real uninstall, never the old uninstaller an update runs (`--updated`), runs the bundled launcher's
- * `revoke` elevated (one administrator prompt) when the install record exists, removing the sandbox account, its
- * profile and group, the firewall rules and WFP filters, the volume-root grants and the record
- * (`libs/sandbox/windows-sandbox/README.md`, Subcommands). It runs before the app's files are removed, so the launcher
+ * Uninstall. A real uninstall, never the old uninstaller an update runs (`--updated`), reads the person's SID as install
+ * does and runs the bundled launcher's `revoke --for-user <SID>` elevated (one administrator prompt) when the install
+ * record exists. That removes the person's own sandbox account, its profile and credential; the last person listed
+ * also takes the group, the firewall rules and WFP filters, the volume-root grants and the record (D13;
+ * `libs/sandbox/windows-sandbox/README.md`, Subcommands). Without a SID nothing is revoked. It runs before the app's files are removed, so the launcher
  * is still in place. A declined prompt leaves the sandbox in place and the uninstall continues.
  *
  * @module
@@ -65,6 +66,9 @@ const readInstallingSid = [
   "      System::Call 'kernel32::CloseHandle(p R3)'",
   `    ${symbol('endIf')}`,
 ];
+
+/** The registers `readInstallingSid` uses, saved around it. */
+const savedRegisters = ['$R0', '$R1', '$R2', '$R3', '$R4', '$R5', '$R6', '$R7'] as const;
 
 /**
  * The include's text.
@@ -121,13 +125,19 @@ export const windowsInstallerInclude = (input: Readonly<{ protocolKey: string; n
     // An update runs the old uninstaller with `--updated`; the sandbox stays for the new version.
     `  ${symbol('ifNot')} ${symbol('isUpdated')}`,
     '    Push $1',
+    ...savedRegisters.map((register) => `    Push ${register}`),
     '    ReadEnvStr $1 ProgramW6432',
     '    StrCmp $1 "" tau_sandbox_revoked',
     `    IfFileExists "$1\\${installRecord}" 0 tau_sandbox_revoked`,
     `    IfFileExists "$INSTDIR\\${launcher}" 0 tau_sandbox_revoked`,
-    `    ExecShellWait "runas" "$INSTDIR\\${launcher}" "revoke" SW_HIDE`,
+    // Only the person uninstalling leaves: other people's sandbox accounts stay, and the last person takes the
+    // component with them (D13). Without their SID nobody is revoked, rather than everyone.
+    ...readInstallingSid,
+    '    StrCmp $R1 "" tau_sandbox_revoked',
+    `    ExecShellWait "runas" "$INSTDIR\\${launcher}" "revoke --for-user $R1" SW_HIDE`,
     '    ClearErrors',
     '    tau_sandbox_revoked:',
+    ...savedRegisters.toReversed().map((register) => `    Pop ${register}`),
     '    Pop $1',
     `  ${symbol('endIf')}`,
     '!macroend',

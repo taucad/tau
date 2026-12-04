@@ -59,12 +59,15 @@ switch (command) {
         `${JSON.stringify(
           control.status ?? {
             accountSid: 'S-1-5-21-1-2-3-1001',
-            forUser: 'S-1-5-21-1-2-3-1000',
+            account: 'TauSandbox_0a1b2c3d',
             componentVersion: 1,
             protocol: 1,
             oldestSupportedLauncher: 1,
             installed: true,
-            persons: [{ sid: 'S-1-5-21-1-2-3-1000' }],
+            persons: [
+              { sid: 'S-1-5-21-1-2-3-1000', account: 'TauSandbox_0a1b2c3d', accountSid: 'S-1-5-21-1-2-3-1001' },
+            ],
+            currentPerson: true,
             profilePresent: true,
             launcherProtocol: 1,
           },

@@ -33,21 +33,42 @@ describe('windowsInstallerInclude', () => {
   });
 
   it('should revoke the Windows sandbox, elevated, on a real uninstall where setup ran, and never on an update', () => {
-    expect(macro('customUnInstall')).toContain(
+    const text = macro('customUnInstall');
+    const registers = ['$R0', '$R1', '$R2', '$R3', '$R4', '$R5', '$R6', '$R7'];
+    expect(text).toContain(
       [
         `  ${symbol('ifNot')} ${symbol('isUpdated')}`,
         '    Push $1',
+        ...registers.map((register) => `    Push ${register}`),
         '    ReadEnvStr $1 ProgramW6432',
         '    StrCmp $1 "" tau_sandbox_revoked',
         String.raw`    IfFileExists "$1\Tau\Sandbox\state\install.json" 0 tau_sandbox_revoked`,
         String.raw`    IfFileExists "$INSTDIR\resources\windows-sandbox\win32-x64\tau-sandbox-launcher.exe" 0 tau_sandbox_revoked`,
-        String.raw`    ExecShellWait "runas" "$INSTDIR\resources\windows-sandbox\win32-x64\tau-sandbox-launcher.exe" "revoke" SW_HIDE`,
+      ].join('\n'),
+    );
+    expect(text).toContain(
+      [
+        '    StrCmp $R1 "" tau_sandbox_revoked',
+        String.raw`    ExecShellWait "runas" "$INSTDIR\resources\windows-sandbox\win32-x64\tau-sandbox-launcher.exe" "revoke --for-user $R1" SW_HIDE`,
         '    ClearErrors',
         '    tau_sandbox_revoked:',
+        ...registers.toReversed().map((register) => `    Pop ${register}`),
         '    Pop $1',
         `  ${symbol('endIf')}`,
       ].join('\n'),
     );
+  });
+
+  /* Windows sandbox target state, W5 and D13: only the person uninstalling leaves. */
+  it('should revoke only the uninstalling person, read from their own token, and nobody without a SID', () => {
+    const text = macro('customUnInstall');
+    const sid = text.indexOf('advapi32::ConvertSidToStringSidW(p R6, *p .R7)');
+    const guard = text.indexOf('    StrCmp $R1 "" tau_sandbox_revoked');
+    const revoke = text.indexOf('"revoke --for-user $R1"');
+    expect(sid).toBeGreaterThan(text.indexOf('IfFileExists "$INSTDIR'));
+    expect(guard).toBeGreaterThan(sid);
+    expect(revoke).toBeGreaterThan(guard);
+    expect(text).not.toContain('"revoke"');
   });
 
   /* Windows sandbox target state, D2 and W3: provisioning moves into install. */

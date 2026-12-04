@@ -31,7 +31,7 @@ use super::ledger;
 use super::lowbox::derive_package_sid;
 use super::pipe::{self, HandleIo};
 use super::profile;
-use super::record::{fence, load_password, load_record, runner_path, volume_roots_granted};
+use super::record::{current_person, fence, load_password, load_record, runner_path, volume_roots_granted};
 use super::restore::restore_journal;
 use super::sid::{Sid, current_user};
 use super::util::{
@@ -182,7 +182,8 @@ fn check_fence(record: &InstallRecord) -> std::result::Result<(), Refused> {
 
 struct Session {
     valid: ValidSpec,
-    record: InstallRecord,
+    /// The running person's own sandbox account (`TauSandbox_<8 hex>`, charter D8), which the runner logs on as.
+    account_name: String,
     account: Sid,
     /// The sandbox group, which every denial names (`acl::Grantees`).
     group: Sid,
@@ -210,9 +211,19 @@ impl Session {
             let what = what.to_owned();
             move |err: Error| Refused::unavailable(what.clone(), Some(err.to_string()))
         };
-        let account = Sid::parse(&record.account_sid).map_err(unavailable("the sandbox account SID is invalid"))?;
+        // The person's own account, never another's: the record lists each person with theirs, and only their own
+        // credential file opens it (charter D8, I6).
+        let Some(person_entry) = current_person(record).map_err(unavailable("the current user cannot be resolved"))?
+        else {
+            return Err(Refused::unavailable(
+                "the Windows shell sandbox is not set up for this Windows user (run setup for them)",
+                None,
+            ));
+        };
+        let account =
+            Sid::parse(&person_entry.account_sid).map_err(unavailable("the sandbox account SID is invalid"))?;
         let group = Sid::parse(&record.group_sid).map_err(unavailable("the sandbox group SID is invalid"))?;
-        if Sid::lookup(&record.account).map_err(unavailable("the sandbox account cannot be resolved"))?.as_ref()
+        if Sid::lookup(&person_entry.account).map_err(unavailable("the sandbox account cannot be resolved"))?.as_ref()
             != Some(&account)
         {
             return Err(Refused::unavailable("the sandbox account is missing (run setup again)", None));
@@ -267,7 +278,7 @@ impl Session {
         let journal_path = valid.journal.clone();
         Ok(Self {
             valid,
-            record: record.clone(),
+            account_name: person_entry.account,
             account,
             group,
             capability,
@@ -587,7 +598,7 @@ impl Session {
         let from_runner =
             pipe::create_server(&names.from_runner, false, &self.person, &self.account).map_err(|err| (None, err))?;
         let job = Job::kill_on_close().map_err(|err| (None, err))?;
-        let runner = match spawn_runner(&self.record, &names) {
+        let runner = match spawn_runner(&self.account_name, &names) {
             Ok(runner) => runner,
             Err(err) => return Err((Some(job), err)),
         };
@@ -754,9 +765,9 @@ struct Runner {
     pid: u32,
 }
 
-/// Start the installed runner as the sandbox account, suspended, with its profile loaded, so the shell's
-/// `HKCU` is the account's own hive (`profile.rs`).
-fn spawn_runner(record: &InstallRecord, names: &pipe::PipeNames) -> Result<Runner> {
+/// Start the installed runner as the person's own sandbox account `account`, suspended, with its profile loaded, so the
+/// shell's `HKCU` is the account's own hive (`profile.rs`).
+fn spawn_runner(account: &str, names: &pipe::PipeNames) -> Result<Runner> {
     // The runner is found by its protected location under `%ProgramFiles%` (charter D5, D6), not by the record's
     // `runner` field, so nothing outside that folder is ever started as the sandbox account.
     let runner = runner_path()?.to_string_lossy().into_owned();
@@ -769,7 +780,7 @@ fn spawn_runner(record: &InstallRecord, names: &pipe::PipeNames) -> Result<Runne
         unsafe { GetCurrentProcessId() },
         launcher_protocol()
     ));
-    let user = wide(&record.account);
+    let user = wide(account);
     let domain = wide(".");
     let cwd = wide(&system_root()?);
     let mut secret = load_password()?;

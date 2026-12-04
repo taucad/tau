@@ -534,7 +534,7 @@ export const modelList: Record<CloudCatalogProviderId, Record<string, ModelListE
       providerKind: 'tau-hosted',
       name: 'GPT-6.1 Terra',
       slug: 'gpt-6.1-terra',
-      recommended: true,
+      recommended: false,
       description: 'Fast visual reasoning for interpreting technical drawings and everyday CAD design iterations.',
       provider: {
         id: 'openai',
@@ -652,7 +652,7 @@ export const modelList: Record<CloudCatalogProviderId, Record<string, ModelListE
       providerKind: 'tau-hosted',
       name: 'GPT-6 Luna',
       slug: 'gpt-6-luna',
-      recommended: true,
+      recommended: false,
       description: 'Fast, cost-efficient model for high-volume CAD iterations and small design changes.',
       provider: {
         id: 'openai',
@@ -694,6 +694,7 @@ export const modelList: Record<CloudCatalogProviderId, Record<string, ModelListE
       providerKind: 'tau-hosted',
       name: 'GPT-4o mini (generator metering)',
       slug: 'openai-gpt-4o-mini',
+      recommended: false,
       description: 'Internal cost-metering entry for the project-name and commit-message generators.',
       provider: {
         id: 'openai',

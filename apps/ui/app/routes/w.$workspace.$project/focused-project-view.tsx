@@ -29,6 +29,7 @@ import { ProjectPrintRouteIntent } from '#routes/w.$workspace.$project/project-p
 import { ProjectShareRouteIntent } from '#routes/w.$workspace.$project/project-share-action.js';
 import { RevisionConflictChat } from '#routes/w.$workspace.$project/revision-conflict-chat.js';
 import { RevisionRestore } from '#routes/w.$workspace.$project/revision-restore.js';
+import { RevisionBackupEvents } from '#routes/w.$workspace.$project/revision-backup-events.js';
 import { WorkbenchCheckoutRoot } from '#routes/w.$workspace.$project/workbench-checkout-root.js';
 import { RevisionOutcomes } from '#routes/w.$workspace.$project/revision-outcomes.js';
 import { RevisionSaveShortcut } from '#routes/w.$workspace.$project/revision-save-shortcut.js';
@@ -82,6 +83,8 @@ export function FocusedProjectView({
                   <ProjectShareRouteIntent />
                   <ProjectPrintRouteIntent />
                   <RevisionRestore />
+                  {/* WP10: the backup funnel's product events, under product telemetry consent (A4). */}
+                  <RevisionBackupEvents />
                   {/* AC14: *Ask chat to resolve* seeds one chat, bound to the conflict its turn is being started for. */}
                   <RevisionConflictChat />
                   {/* S27: the workbench follows the selected checkout's route. */}

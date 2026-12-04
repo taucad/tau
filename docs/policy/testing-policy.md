@@ -6,6 +6,8 @@ created: '2026-03-09'
 updated: '2026-12-02'
 related:
   - docs/policy/react-testing-policy.md
+  - docs/policy/revisions-policy.md
+  - docs/research/cloud-backup-admission-blueprint.md
   - docs/research/branded-ids-blueprint.md
   - docs/policy/typescript-policy.md
   - docs/policy/geospec-policy.md
@@ -310,6 +312,10 @@ A change that crosses a public operation, plugin authoring contract, worker RPC,
 
 Omitting a layer requires an explicit reason tied to the change's observable boundary. `bytes.length > 0` is insufficient when semantic, round-trip, byte-equality, or pixel evidence is available.
 
+### 13.1 Record writers, the provenance reader and the hook
+
+A change to a revision record writer (`revision-headers.ts`, `git-objects.ts`, an actor resolver), to `@taucad/revisions/provenance`, or to the Hosted Remote's `pre-receive` hook runs the provenance golden corpus and its equivalence checks in the same change (cloud backup admission blueprint D10; [revisions policy](revisions-policy.md) rule 21): `revisions`' `corpus.test.ts` (G1, P1, P5) and `writers.test.ts` (G2), and `api-git-core`'s `version-skew/provenance-corpus.test.ts` (P8, every corpus object through the installed hook). A writer change re-pins with `node packages/revisions/scripts/pin-writer-corpus.ts`; a changed answer bumps `provenanceRules`. Neither a re-pin nor a bump may drop a release production still serves.
+
 ## 14. Re-Home Provider Coverage Before Deleting Its Owner
 
 Replacing an execution plane, provider adapter, or transport deletes the tests that lived there. Before that deletion lands, inventory the checks that protect opaque provider replay metadata — signatures, continuation tokens, cache handles, any value the provider requires back byte-exactly — and name their successor in the new plane. A generic codec that compiles against the new plane does not prove it carries a provider-specific field the old adapter handled deliberately.
@@ -531,5 +537,6 @@ Before merging a test:
 - [ ] Test names follow `should <verb> <outcome>` pattern
 - [ ] Structured data assertions check shape, not just existence
 - [ ] A flaky test is fixed at its cause, not skipped, slept on or given more retries, and any longer timeout carries a measured `Timeout-budget:`
+- [ ] A change to a record writer, the provenance reader or the hook runs the golden corpus, G2 and P8 (§ 13.1)
 - [ ] A flake fix cites its `flake-repro.yml` reports and bound (§ 16.5); anything but a reproduced test-only fix lands only on the independent reviewer's attestation, and a human-only case only on the operator's review
 - [ ] The test passes alone and in any order: a shared `beforeAll` fixture is read-only or written only under names the test owns, and no order is pinned (§ 16.7)

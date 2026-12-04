@@ -1,0 +1,14 @@
+{
+  "$schema": "../../tools/vitest-ci/quarantine.schema.json",
+  "entries": [
+    {
+      "test": "src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns",
+      "owner": "rifont",
+      "issue": 3156,
+      "class": "unreproduced",
+      "created": "2026-12-03",
+      "expires": "2026-12-17",
+      "evidence": "100 flake events (retry 100) in its last 101 executions; runs 46503843662, 46506458355, 46506514112, 46507138217, 46506700300, 46509605212, 46510044537, 46509150308, 46509156583, 46509153032, …"
+    }
+  ]
+}

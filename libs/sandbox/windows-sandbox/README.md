@@ -28,8 +28,8 @@ The crate builds a library and two executables (`Cargo.toml`):
   `revoke` or `plan`, it runs the `tau-sandbox-component.exe` beside it with the same arguments.
 - **The component, `tau-sandbox-component.exe`** (`src/component/**`): installed once per machine by an elevated
   `setup`, changed only when privileged behaviour must change. It is the runner (`setup` copies it to
-  `%ProgramData%\Tau\Sandbox\bin\`, where `TauSandbox` can execute it; charter W2 moves it under `%ProgramFiles%`), and
-  it holds `setup`, `revoke`, `plan`, `status` and `version`.
+  `%ProgramFiles%\Tau\Sandbox\`, where `TauSandbox` can execute it and only administrators can change it), and it holds
+  `setup`, `revoke`, `plan`, `status` and `version`.
 
 **The protocol, not the bytes.** `src/protocol.rs` holds `PROTOCOL`, the launcher protocol this source speaks, and
 `OLDEST_SUPPORTED_LAUNCHER`, the lowest launcher protocol a component built from it still serves (both 1). `setup`
@@ -310,9 +310,9 @@ create object, create subdirectory and read-control; never`DELETE`or`WRITE_DAC`)
   the launch must not name the package SID either. Beyond the journal, `restore` has nothing AppContainer-specific it
   can remove.
 - **Runner binary.** `TauSandbox` cannot read the person's profile, where the desktop app installs, so `setup` copies the
-  helper to `%ProgramData%\Tau\Sandbox\bin\` (readable by `TauSandboxUsers`, writable only by SYSTEM and
-  Administrators) and `launch` starts that copy. `launch` refuses `sandbox-unavailable` when the installed copy differs
-  from itself, so an app update asks for `setup` again.
+  component to `%ProgramFiles%\Tau\Sandbox\tau-sandbox-component.exe` (below) and `launch` starts it from that fixed
+  location, never from a path read from the record or anywhere else. Its identity is that protected location plus the
+  protocol handshake; no bytes are compared (charter D4, D6).
 - **Terminal and stdio.** The runner, not node-pty, owns the ConPTY (node-pty cannot create its pipes inside the token,
   spike run 40041468455) and the stdio pipes. The runner opens them outside the AppContainer and passes them through the
   explicit handle list or the pseudoconsole attribute, so the shell never opens them by name. It spawns the shell with
@@ -344,15 +344,15 @@ Each subcommand belongs to one executable: `status` and `version` to both; `laun
 the launcher; `setup`, `revoke`, `plan` and `runner` to the component (the launcher hands `setup`, `revoke` and `plan`
 to the component beside it, and refuses `runner`).
 
-| Command                        | Runs as             | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------------ | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `status`                       | the person          | Print the install record as JSON with `"installed":true`, `{"installed":false}` when absent or unreadable (the reason on stderr), plus `firewallEnabled` and `rulesPresent` (below). `--quick` stops after the record and `profilePresent`, without the volume roots or the network fence: what a host asks at start (`readWindowsSandboxStatus`). Never elevates. Every subcommand first fills in `SystemDrive`, `SystemRoot` and `windir` from the Windows directory where its caller left them out, so the install paths (the ProgramData known folder expands `%SystemDrive%`) never depend on the caller's environment (W09). |
-| `setup`                        | Administrator (UAC) | Create or repair the account, its profile, group, password file, firewall rules, WFP filters and volume-root grants; write the install record. Idempotent. `--for-user <SID>` names the person whose host may read the password.                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `revoke`                       | Administrator (UAC) | Remove the volume-root grants, the firewall rules, the WFP filters, sublayer and provider, the account's profile, the account, the group, the password file and the install record. Idempotent.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `launch`                       | the person          | Speak the framed protocol below on stdin/stdout: apply and journal ACLs, start the runner as `TauSandbox`, relay I/O, restore ACLs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `runner`                       | `TauSandbox`        | Internal. Started by `launch` with `CreateProcessWithLogonW` (`LOGON_WITH_PROFILE`). Builds the token, job and stdio, then starts the shell on the launcher's private desktop.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `restore --journal <path>`     | the person          | Restore the descriptors a crashed `launch` journaled, then delete the journal. Idempotent.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `auto-inherit --path <folder>` | the person          | Make a folder the person owns, and everything under it, auto-inherited (`SE_DACL_AUTO_INHERITED`): write its DACL back with only its explicit ACEs, unprotected unless it already is, through `SetNamedSecurityInfoW` under the descriptor lock. No ACE is added or removed. Prints `{"autoInherited":true,"dacl":…}`. Tau's desktop runs it on its dependency store when it opens it (NW14).                                                                                                                                                                                                                                      |
+| Command                        | Runs as             | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`                       | the person          | Print the install record as JSON with `"installed":true`, `{"installed":false}` when absent or unreadable (the reason on stderr), plus `firewallEnabled` and `rulesPresent` (below). `--quick` stops after the record and `profilePresent`, without the volume roots or the network fence: what a host asks at start (`readWindowsSandboxStatus`). Never elevates. Every subcommand first fills in `SystemDrive`, `SystemRoot` and `windir` from the Windows directory, and `ProgramFiles` from the machine's `ProgramFilesDir`, where its caller left them out, so the install paths never depend on the caller's environment (W09). |
+| `setup`                        | Administrator (UAC) | Create or repair the account, its profile, group, password file, firewall rules, WFP filters and volume-root grants; write the install record. Idempotent. `--for-user <SID>` names the person whose host may read the password.                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `revoke`                       | Administrator (UAC) | Remove the volume-root grants, the firewall rules, the WFP filters, sublayer and provider, the account's profile, the account, the group, the password file and the install record. Idempotent.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `launch`                       | the person          | Speak the framed protocol below on stdin/stdout: apply and journal ACLs, start the runner as `TauSandbox`, relay I/O, restore ACLs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `runner`                       | `TauSandbox`        | Internal. Started by `launch` with `CreateProcessWithLogonW` (`LOGON_WITH_PROFILE`). Builds the token, job and stdio, then starts the shell on the launcher's private desktop.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `restore --journal <path>`     | the person          | Restore the descriptors a crashed `launch` journaled, then delete the journal. Idempotent.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `auto-inherit --path <folder>` | the person          | Make a folder the person owns, and everything under it, auto-inherited (`SE_DACL_AUTO_INHERITED`): write its DACL back with only its explicit ACEs, unprotected unless it already is, through `SetNamedSecurityInfoW` under the descriptor lock. No ACE is added or removed. Prints `{"autoInherited":true,"dacl":…}`. Tau's desktop runs it on its dependency store when it opens it (NW14).                                                                                                                                                                                                                                         |
 
 `plan --for-user <SID>` (component, unelevated) prints one word: `current`, `provision`, `upgrade` or `migrate`, what
 `setup` from this component would do for that person (charter D2; the installer reads it from W3 on). `setup` refuses
@@ -360,16 +360,34 @@ to install a component older than the one recorded. `status --quick` from either
 `componentVersion`, `protocol`, `oldestSupportedLauncher` (absent for a component from before the protocol) and
 `persons` (`[{ "sid" }]`, today the one `forUser`); the launcher's adds its own `launcherProtocol`.
 
-Install record: `%ProgramData%\Tau\Sandbox\install.json`, with `password.bin` beside it and the runner copy,
-`bin\tau-sandbox-component.exe`.
-The directory's DACL is protected: SYSTEM and Administrators full control, the `--for-user` person read. `setup` also
+**The protected layout** (charter D5, I4). Everything `setup` installs lives under the ProgramFiles known folder, where a
+standard user can create, replace or redirect nothing; nothing is read from or written to `%ProgramData%` any more (a
+v1 install there is left alone until the migration, charter W6):
+
+```
+%ProgramFiles%\Tau\                        O:BA, protected: SYSTEM and Administrators full control, Users read
+  Sandbox\                                 the same, and TauSandboxUsers read and execute
+    tau-sandbox-component.exe              the runner; replaced by rename (a running one is moved aside)
+    state\                                 the same as Tau
+      install.json                         the install record (below)
+      accounts\                            SYSTEM and Administrators; Users may pass through, not list
+        <person SID>.bin                   the person's sandbox password, machine DPAPI; that person may read it
+```
+
+Before it changes anything, `setup` opens each of these folders that exists, outermost first, without following a
+reparse point, and refuses (exit 1, "nothing was changed") when one is a junction or symbolic link, is not a folder, or
+is owned by anyone but Administrators or SYSTEM, or when the runner, the record or the credential file is a reparse
+point. It holds every folder it accepted open without `FILE_SHARE_DELETE` until it ends, creates each missing folder
+with its security descriptor from the first instant, and writes every folder's owner and protected DACL through that
+handle (`src/component/win/layout.rs`). Rows P01 to P03 (`windows-provisioning.conformance.fixture.ts`) hold it to
+that; spikes S3a and S3b showed the old `%ProgramData%` layout failing both. `setup` also
 takes `--proxy-ports <list or a-b block>` (default `47311,47312`) and prints the record with `firewallEnabled`,
 `rulesPresent` and, when the firewall is off for a current profile, a `warning` carrying the refusal message above. The account is a member of
 `TauSandboxUsers` only (never Administrators: `setup` checks and refuses) and is hidden from the sign-in screen.
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "account": "TauSandbox",
   "accountSid": "S-1-5-21-…",
   "group": "TauSandboxUsers",
@@ -378,15 +396,17 @@ takes `--proxy-ports <list or a-b block>` (default `47311,47312`) and prints the
   "firewallRules": ["…"],
   "wfpFilters": ["tau_sandbox_wfp_block_connect_v4", "…"],
   "forUser": "S-1-5-21-…",
-  "runner": "C:\\ProgramData\\Tau\\Sandbox\\bin\\tau-sandbox-component.exe",
+  "runner": "C:\\Program Files\\Tau\\Sandbox\\tau-sandbox-component.exe",
   "componentVersion": 1,
   "protocol": 1,
   "oldestSupportedLauncher": 1
 }
 ```
 
-The record stays version 1: the last three fields are optional, and a record without them is from a helper before the
-launcher protocol, which every launcher refuses `component-outdated` until `setup` runs again.
+Record version 2 is version 1's fields in the protected layout; a version 1 record is never read as one. The last three
+fields stay optional, and a record without them would be from a component before the launcher protocol, which every
+launcher refuses `component-outdated` until `setup` runs again. `runner` says where `setup` put the runner; `launch`
+starts the one at the fixed path regardless.
 
 `status` adds `profilePresent` when installed (the account's profile is registered) and two booleans: `firewallEnabled`
 (Windows Firewall is on for every profile in `CurrentProfileTypes`) and `rulesPresent` (the four firewall rules exist,
@@ -552,5 +572,5 @@ While `status` reports no install record, the first use asks for the one-time `s
 Terminal's first start, the agent's first `shell` call (the registry lists a setup-pending shell meanwhile) or the
 first native kernel launch (main's seal step). A declined prompt answers `sandbox-unavailable` for that use and the next
 use asks again; one agent run is asked once. The NSIS installer never elevates; its uninstaller (not an update) runs
-`revoke` elevated when `%ProgramData%\Tau\Sandbox\install.json` exists, removing the sandbox account, group and
+`revoke` elevated when `%ProgramW6432%\Tau\Sandbox\state\install.json` exists, removing the sandbox account, group and
 network fence (`apps/desktop/src/shared/windows-installer-include.ts`).

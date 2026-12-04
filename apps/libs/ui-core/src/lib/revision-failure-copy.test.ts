@@ -118,6 +118,13 @@ describe('describeRevisionFailure', () => {
     expect(describeRevisionFailure('restore', 'ENGINE_UNAVAILABLE').title).toBe('Couldn’t restore');
   });
 
+  /* I8, M4 review M2: the host may wait up to five minutes, so the sentence promises no moment. */
+  it('promises no moment for an engine that could not start', () => {
+    const { description } = describeRevisionFailure('restore', 'ENGINE_UNAVAILABLE');
+    expect(description).toBe('Git didn’t start on this device. Tau tries again as you work; restarting Tau can help.');
+    expect(description).not.toContain('moment');
+  });
+
   /* The fourth subject is not a toast channel at all: a turn that recorded
    * nothing is announced by `turn.failed`, whose `reason` the machines author
    * — "Something else changed this project first." (P4, W4 §D). */

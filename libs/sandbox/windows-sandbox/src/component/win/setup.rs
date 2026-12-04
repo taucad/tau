@@ -2,31 +2,29 @@
 
 use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use windows_sys::Win32::Foundation::GENERIC_WRITE;
 use windows_sys::Win32::Security::Authorization::{
-    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1, SE_FILE_OBJECT, SetNamedSecurityInfoW,
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
-use windows_sys::Win32::Security::{
-    ACL, CheckTokenMembership, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl,
-    PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES,
-};
+use windows_sys::Win32::Security::{CheckTokenMembership, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
 use windows_sys::Win32::Storage::FileSystem::{CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL};
 
 use super::account;
 use super::dpapi;
 use super::firewall;
+use super::layout::Layout;
 use super::pipe::HandleIo;
 use super::profile;
 use super::record::{install_dir, load_record, system_drive_root};
 use super::sid::{ADMINISTRATORS, Sid};
-use super::util::{Error, Local, Owned, Result, check, check_status, random_bytes, wide, wipe};
+use super::util::{Error, Local, Owned, Result, check, program_files, random_bytes, wide, wipe};
 use super::volume;
 use super::wfp;
 use crate::install::{
-    ACCOUNT, FIREWALL_RULES, GROUP, InstallRecord, PASSWORD_FILE, Plan, RECORD_FILE, RECORD_VERSION, RUNNER_DIR,
-    RUNNER_FILE, password_from, plan_for,
+    self, ACCOUNT, FIREWALL_RULES, Folder, GROUP, InstallRecord, Plan, RECORD_FILE, RECORD_VERSION, RUNNER_FILE,
+    VENDOR_DIR, credential_sddl, password_from, plan_for,
 };
 use crate::protocol::{OLDEST_SUPPORTED_LAUNCHER, PROTOCOL};
 use crate::version::COMPONENT_VERSION;
@@ -59,41 +57,9 @@ fn with_descriptor<T>(sddl: &str, f: impl FnOnce(PSECURITY_DESCRIPTOR) -> Result
     f(sd.0)
 }
 
-/// Replace a directory's DACL with a protected one (no inheritance from `%ProgramData%`).
-fn protect_dir(path: &Path, sddl: &str) -> Result<()> {
-    with_descriptor(sddl, |sd| {
-        let mut present = 0;
-        let mut defaulted = 0;
-        let mut dacl: *mut ACL = std::ptr::null_mut();
-        check(
-            unsafe { GetSecurityDescriptorDacl(sd, &mut present, &mut dacl, &mut defaulted) },
-            "GetSecurityDescriptorDacl",
-        )?;
-        let path_w = wide(&path.to_string_lossy());
-        check_status(
-            unsafe {
-                SetNamedSecurityInfoW(
-                    path_w.as_ptr(),
-                    SE_FILE_OBJECT,
-                    DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    dacl,
-                    std::ptr::null(),
-                )
-            },
-            "SetNamedSecurityInfoW(install dir)",
-        )
-    })
-}
-
 /// Create `path` afresh with `sddl` as its DACL from the first instant, then write `bytes`.
 fn write_new_protected(path: &Path, sddl: &str, bytes: &[u8]) -> Result<()> {
-    match fs::remove_file(path) {
-        Ok(()) => {}
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-        Err(err) => return Err(err.into()),
-    }
+    remove_if_present(path)?;
     with_descriptor(sddl, |sd| {
         let attributes = SECURITY_ATTRIBUTES {
             nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
@@ -113,12 +79,50 @@ fn write_new_protected(path: &Path, sddl: &str, bytes: &[u8]) -> Result<()> {
                     std::ptr::null_mut(),
                 )
             },
-            "CreateFileW(password)",
+            "CreateFileW(credential)",
         )?;
         let mut io = HandleIo(handle.raw());
         io.write_all(bytes)?;
         Ok(())
     })
+}
+
+/// Put this component in place as the runner, `<install>\tau-sandbox-component.exe`, by rename: the new copy is written
+/// beside it first, and a runner still running a live launch is moved aside rather than overwritten. Both inherit the
+/// install folder's DACL. Nothing happens when `setup` runs from the installed runner itself.
+fn install_runner(install: &Path) -> Result<PathBuf> {
+    let runner = install.join(RUNNER_FILE);
+    let current = std::env::current_exe()?;
+    if fs::canonicalize(&current).ok().is_some_and(|current| fs::canonicalize(&runner).is_ok_and(|r| r == current)) {
+        return Ok(runner);
+    }
+    // Runners moved aside by an earlier setup, once nothing runs them any more.
+    for entry in fs::read_dir(install)?.flatten() {
+        if entry.file_name().to_string_lossy().starts_with(&format!("{RUNNER_FILE}.old-")) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+    let staged = install.join(format!("{RUNNER_FILE}.new"));
+    remove_if_present(&staged)?;
+    fs::copy(&current, &staged)?;
+    let [a, b] = crate::win::util::random_u32s::<2>()?;
+    let retired = install.join(format!("{RUNNER_FILE}.old-{a:08x}{b:08x}"));
+    match fs::rename(&runner, &retired) {
+        Ok(()) => {}
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => return Err(err.into()),
+    }
+    fs::rename(&staged, &runner)?;
+    let _ = fs::remove_file(&retired);
+    Ok(runner)
+}
+
+fn remove_if_present(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err.into()),
+    }
 }
 
 pub struct SetupOptions {
@@ -132,6 +136,12 @@ pub fn setup(options: &SetupOptions) -> Result<InstallRecord> {
     }
     let for_user = Sid::parse(&options.for_user)?;
     let for_user_sddl = for_user.to_sddl();
+    // Before anything changes: every folder of the protected layout that exists is a real folder owned by
+    // Administrators or SYSTEM, and stays open until setup ends (charter D5, I4; `layout.rs`).
+    let program_files = program_files()?;
+    let mut layout = Layout::inspect(&program_files)?;
+    let credential = PathBuf::from(install::credential_path(&program_files, &for_user_sddl).map_err(Error::msg)?);
+    layout.inspect_credential(&credential)?;
     // A component is never downgraded (I7): an older payload leaves a newer install as it is.
     if let Some(installed) = load_record().ok().flatten().and_then(|record| record.component_version)
         && installed > COMPONENT_VERSION
@@ -160,26 +170,9 @@ pub fn setup(options: &SetupOptions) -> Result<InstallRecord> {
     // The account's own profile, so its HKCU is its own hive and not `HKU\.DEFAULT` (`profile.rs`).
     profile::ensure(&account_sid, ACCOUNT)?;
 
-    let dir = install_dir()?;
-    fs::create_dir_all(&dir)?;
-    protect_dir(&dir, &format!("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;{for_user_sddl})"))?;
-    let bin = dir.join(RUNNER_DIR);
-    fs::create_dir_all(&bin)?;
-    protect_dir(
-        &bin,
-        &format!(
-            "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;{for_user_sddl})(A;OICI;0x1200a9;;;{})",
-            group_sid.to_sddl()
-        ),
-    )?;
-    let runner = bin.join(RUNNER_FILE);
-    fs::copy(std::env::current_exe()?, &runner)?;
-
-    write_new_protected(
-        &dir.join(PASSWORD_FILE),
-        &format!("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;{for_user_sddl})"),
-        &protected,
-    )?;
+    layout.ensure(&group_sid.to_sddl())?;
+    let runner = install_runner(&layout.path(Folder::Install))?;
+    write_new_protected(&credential, &credential_sddl(&for_user_sddl), &protected)?;
 
     // The volume capability's root grants (`volume.rs`). The system drive must take it; another fixed volume
     // that refuses (locked, or not NTFS) is reported and left out.
@@ -217,8 +210,9 @@ pub fn setup(options: &SetupOptions) -> Result<InstallRecord> {
         oldest_supported_launcher: Some(OLDEST_SUPPORTED_LAUNCHER),
     };
     let bytes = serde_json::to_vec_pretty(&record).map_err(|err| Error::msg(err.to_string()))?;
-    let record_path = dir.join(RECORD_FILE);
-    let staged = dir.join("install.json.tmp");
+    let state = layout.path(Folder::State);
+    let record_path = state.join(RECORD_FILE);
+    let staged = state.join(format!("{RECORD_FILE}.tmp"));
     fs::write(&staged, &bytes)?;
     fs::rename(&staged, &record_path)?;
     Ok(record)
@@ -264,11 +258,16 @@ pub fn revoke() -> Result<()> {
     note(account::delete_user(ACCOUNT));
     note(account::delete_group(GROUP));
     note(account::unhide(ACCOUNT));
+    // The install folder and everything in it, then `Tau` if nothing else is left in it. A junction or symbolic link
+    // there is removed itself; what it names is never followed.
     if let Ok(dir) = install_dir() {
         match fs::remove_dir_all(&dir) {
             Ok(()) => {}
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
             Err(err) => errors.push(format!("remove {}: {err}", dir.display())),
+        }
+        if let Some(vendor) = dir.parent().filter(|parent| parent.ends_with(VENDOR_DIR)) {
+            let _ = fs::remove_dir(vendor);
         }
     }
     if errors.is_empty() { Ok(()) } else { Err(Error::msg(errors.join("; "))) }

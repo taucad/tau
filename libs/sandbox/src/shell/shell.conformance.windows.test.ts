@@ -1608,12 +1608,6 @@ describe.runIf(enabled)('Windows shell conformance', () => {
     expect(result.stdout).toBe('provisioned');
   };
 
-  /** A sandboxed PowerShell launch with `readable` granted beside the defaults (MU02). */
-  const runReading = async (command: string, readable: readonly string[]): ReturnType<typeof run> => {
-    const filesystem = defaultFilesystem();
-    return run(command, { filesystem: { ...filesystem, readable: [...filesystem.readable, ...readable] } });
-  };
-
   const nativeWorkerContext = (): NativeWorkerContext => ({
     root,
     helperPath,
@@ -1645,7 +1639,8 @@ describe.runIf(enabled)('Windows shell conformance', () => {
   for (const [id, title, body] of multiUserRows(() => ({
     ...nativeWorkerContext(),
     launchControl,
-    runReading,
+    run,
+    defaultFilesystem,
     work,
     quote,
   }))) {

@@ -5,6 +5,10 @@
       "componentVersion": 1,
       "sourceDigest": "sha256:19e55a951be27a43fd41de63e2bd7b8d376fc36c92592bd5f7a565ab9ad2c605"
     },
-    { "componentVersion": 2, "sourceDigest": "sha256:a9c76947016f1286dbb81626ba8d08d6f7e2de04246648f8ca9fdb171257413d" }
+    {
+      "componentVersion": 2,
+      "sourceDigest": "sha256:a9c76947016f1286dbb81626ba8d08d6f7e2de04246648f8ca9fdb171257413d"
+    },
+    { "componentVersion": 3, "sourceDigest": "sha256:54bac28dee0093feed9a540c30caf90be3082679bee599eadfdb669ce4606975" }
   ]
 }

@@ -12,7 +12,8 @@ The desktop composes the provider by default on Windows (operator decision 2026-
 was green on main's candidate gate, run 45966873741, Q15 acceptance). Starting Tau with `TAU_WINDOWS_SHELL_SANDBOX=0`
 turns it off for diagnostics; the shell, the Terminal and every native kernel are then unavailable, never uncontained.
 The one-time elevated `setup` (one UAC prompt) runs on the first shell, Terminal or native-kernel use, never from the
-installer; the per-user uninstaller runs `revoke` (one UAC prompt) when an install record exists.
+installer; the per-user uninstaller runs `revoke` (one UAC prompt) when an install record exists. Each Windows user who
+sets the sandbox up gets their own sandbox account (charter W5, D8): see **Identity**.
 
 ## Launcher and component
 
@@ -67,9 +68,14 @@ component source change, bump `COMPONENT_VERSION` and append the new digest; a l
 - **Shell.** PowerShell from fixed paths only (`resolveShellExecutable`, A26): `%ProgramFiles%\PowerShell\7\pwsh.exe`,
   else `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`. The helper re-checks that the executable it is
   handed lies under `%ProgramFiles%` or `%SystemRoot%` and refuses anything else.
-- **Identity.** One local, non-admin sandbox account, `TauSandbox`, in the local group `TauSandboxUsers`, created once
-  by an elevated `setup` (one UAC prompt, D15 "UAC applies only to trusted setup"). Its password is random, protected
-  with machine-scope DPAPI and readable only by the person who ran setup, SYSTEM and Administrators.
+- **Identity.** One local, non-admin sandbox account per person (charter D8, I6): `TauSandbox_` and the first eight
+  lowercase hex digits of the SHA-256 of the person's string SID (`install::account_name`, nineteen characters), in
+  the local group `TauSandboxUsers`, created by an elevated `setup --for-user <SID>` (one UAC prompt, D15 "UAC applies
+  only to trusted setup"). Its password is random, protected with machine-scope DPAPI in
+  `state\accounts\<person SID>.bin`, readable only by that person, SYSTEM and Administrators. A second person's
+  `setup` creates their own account and credential and never resets or rewrites the first person's (MU01); since no
+  person holds another's credential, nobody can run code as the account another person's launches grant (MU02).
+  Below, `TauSandbox` means the running person's own sandbox account.
 - **Token.** The workload runs as `TauSandbox` in an AppContainer (lowbox) token derived from a `WRITE_RESTRICTED`
   token. The runner first mints the restricted token (`DISABLE_MAX_PRIVILEGE | LUA_TOKEN | WRITE_RESTRICTED`) with three
   restricting SIDs: a fresh random per-launch capability SID (`S-1-5-21-…`), the runner's logon SID and Everyone. It
@@ -158,7 +164,7 @@ create object, create subdirectory and read-control; never`DELETE`or`WRITE_DAC`)
   keeps them in its receipt.
 - **Reads and writes.** `TauSandbox` cannot open another account's profile (the default profile DACL). The helper grants
   on the launch's readable and writable roots and adds deny ACEs for the denied set inside them, once the runner is
-  ready. The first pass is granted to the shared sandbox account (no SID of the launch's own reaches it, above); the
+  ready. The first pass is granted to the person's sandbox account (no SID of the launch's own reaches it, above); the
   AppContainer pass to the launch's package SID and the restricted pass to its capability SID, which are its alone, so
   what a launch grants needs an ACE naming that launch. No path is granted to `ALL APPLICATION PACKAGES`, the
   runner's logon SID (the person's) or a broad root. Per path set: `readable` grants the account and the package read
@@ -254,13 +260,15 @@ create object, create subdirectory and read-control; never`DELETE`or`WRITE_DAC`)
 - **Descendants.** The runner places the shell in a Job Object with `KILL_ON_JOB_CLOSE`, no `BREAKAWAY_OK` and no
   `SILENT_BREAKAWAY_OK`; the launcher places the runner in its own kill-on-close job. Closing either kills the tree.
   `exit` is reported only once the job reports zero active processes.
-- **Network.** `setup` installs two layers, both scoped to the `TauSandbox` account. Windows Firewall rules
-  (`LocalUserAuthorizedList` `O:LSD:(A;;CC;;;<account SID>)`, all profiles, read back after writing): block all
+- **Network.** `setup` installs two layers, both scoped to the group `TauSandboxUsers`, so they hold for every
+  person's account at once and any person's `setup` repairs them (charter D8; W04 runs as each person, and W04b probes
+  the second person's account outside any AppContainer). Windows Firewall rules
+  (`LocalUserAuthorizedList` `O:LSD:(A;;CC;;;<group SID>)`, all profiles, read back after writing): block all
   outbound (and inbound) traffic to non-loopback addresses, block loopback UDP, and block loopback TCP except the fixed
   proxy port block recorded in the install record. Firewall rules do not filter loopback or the host's own addresses
   (run 44005787685 reached both with the firewall on) and do nothing for a profile whose firewall is off, so `setup`
   also installs persistent Windows Filtering Platform filters in Tau's own provider and sublayer, matched on the
-  account through `FWPM_CONDITION_ALE_USER_ID`: block every `ALE_AUTH_CONNECT` (v4 and v6), every non-loopback
+  group through `FWPM_CONDITION_ALE_USER_ID` (an access check against the connecting token, which carries the group): block every `ALE_AUTH_CONNECT` (v4 and v6), every non-loopback
   `ALE_AUTH_RECV_ACCEPT` and every ICMP socket (`ALE_RESOURCE_ASSIGNMENT`), and, at a higher weight in the same
   sublayer, permit loopback TCP to each run of proxy ports (at most 8 runs). `launch` checks, before it changes
   anything, that Windows Firewall is on for every current profile and that every rule and filter is present and
@@ -347,8 +355,8 @@ to the component beside it, and refuses `runner`).
 | Command                        | Runs as             | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `status`                       | the person          | Print the install record as JSON with `"installed":true`, `{"installed":false}` when absent or unreadable (the reason on stderr), plus `firewallEnabled` and `rulesPresent` (below). `--quick` stops after the record and `profilePresent`, without the volume roots or the network fence: what a host asks at start (`readWindowsSandboxStatus`). Never elevates. Every subcommand first fills in `SystemDrive`, `SystemRoot` and `windir` from the Windows directory, and `ProgramFiles` from the machine's `ProgramFilesDir`, where its caller left them out, so the install paths never depend on the caller's environment (W09). |
-| `setup`                        | Administrator (UAC) | Create or repair the account, its profile, group, password file, firewall rules, WFP filters and volume-root grants; write the install record. Idempotent. `--for-user <SID>` names the person whose host may read the password.                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `revoke`                       | Administrator (UAC) | Remove the volume-root grants, the firewall rules, the WFP filters, sublayer and provider, the account's profile, the account, the group, the password file and the install record. Idempotent.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `setup`                        | Administrator (UAC) | Create or repair the person's own account, its profile and credential file, and what every person shares (the group, firewall rules, WFP filters, volume-root grants, the runner); add the person to the install record, keeping every other person as they are. Idempotent. `--for-user <SID>` names the person.                                                                                                                                                                                                                                                                                                                     |
+| `revoke [--for-user <SID>]`    | Administrator (UAC) | With `--for-user`, remove that person's account, its profile and their credential file and drop them from the record; with the last person, or without `--for-user`, also every sandbox account, the volume-root grants, the firewall rules, the WFP filters, sublayer and provider, the group and the install folder (charter D13). Prints what remains. Idempotent.                                                                                                                                                                                                                                                                 |
 | `launch`                       | the person          | Speak the framed protocol below on stdin/stdout: apply and journal ACLs, start the runner as `TauSandbox`, relay I/O, restore ACLs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `runner`                       | `TauSandbox`        | Internal. Started by `launch` with `CreateProcessWithLogonW` (`LOGON_WITH_PROFILE`). Builds the token, job and stdio, then starts the shell on the launcher's private desktop.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `restore --journal <path>`     | the person          | Restore the descriptors a crashed `launch` journaled, then delete the journal. Idempotent.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -357,8 +365,11 @@ to the component beside it, and refuses `runner`).
 `plan --for-user <SID>` (component, unelevated) prints one word: `current`, `provision`, `upgrade` or `migrate`, what
 `setup` from this component would do for that person (charter D2; the installer reads it from W3 on). `setup` refuses
 to install a component older than the one recorded. `status --quick` from either executable carries the shared fields
-`componentVersion`, `protocol`, `oldestSupportedLauncher` (absent for a component from before the protocol) and
-`persons` (`[{ "sid" }]`, today the one `forUser`); the launcher's adds its own `launcherProtocol`.
+`componentVersion`, `protocol`, `oldestSupportedLauncher` (absent for a component from before the protocol),
+`persons` (`[{ "sid", "account", "accountSid" }]`) and `currentPerson` (whether `persons` lists the Windows user
+asking; when it does, `account` and `accountSid` name their own sandbox account); the launcher's adds its own
+`launcherProtocol`. A host reads `currentPerson: false` as `not-provisioned`: another person's setup provisions nobody
+else, and a launch then refuses "not set up for this Windows user".
 
 **The protected layout** (charter D5, I4). Everything `setup` installs lives under the ProgramFiles known folder, where a
 standard user can create, replace or redirect nothing; nothing is read from or written to `%ProgramData%` any more (a
@@ -382,35 +393,38 @@ with its security descriptor from the first instant, and writes every folder's o
 handle (`src/component/win/layout.rs`). Rows P01 to P03 (`windows-provisioning.conformance.fixture.ts`) hold it to
 that; spikes S3a and S3b showed the old `%ProgramData%` layout failing both. `setup` also
 takes `--proxy-ports <list or a-b block>` (default `47311,47312`) and prints the record with `firewallEnabled`,
-`rulesPresent` and, when the firewall is off for a current profile, a `warning` carrying the refusal message above. The account is a member of
-`TauSandboxUsers` only (never Administrators: `setup` checks and refuses) and is hidden from the sign-in screen.
+`rulesPresent` and, when the firewall is off for a current profile, a `warning` carrying the refusal message above. Each
+account is a member of `TauSandboxUsers` only (never Administrators: `setup` checks and refuses) and is hidden from the
+sign-in screen. `setup` refuses, changing nothing, when the person's derived account name already serves another
+person in the record.
 
 ```json
 {
   "version": 2,
-  "account": "TauSandbox",
-  "accountSid": "S-1-5-21-…",
   "group": "TauSandboxUsers",
   "groupSid": "S-1-5-21-…",
+  "persons": [{ "sid": "S-1-5-21-…-1001", "account": "TauSandbox_6613493a", "accountSid": "S-1-5-21-…" }],
   "proxyPorts": [47311, 47312],
   "firewallRules": ["…"],
   "wfpFilters": ["tau_sandbox_wfp_block_connect_v4", "…"],
-  "forUser": "S-1-5-21-…",
   "runner": "C:\\Program Files\\Tau\\Sandbox\\tau-sandbox-component.exe",
-  "componentVersion": 1,
+  "componentVersion": 3,
   "protocol": 1,
   "oldestSupportedLauncher": 1
 }
 ```
 
-Record version 2 is version 1's fields in the protected layout; a version 1 record is never read as one. The last three
-fields stay optional, and a record without them would be from a component before the launcher protocol, which every
+Record version 2 is the protected layout's record with one entry per person (charter D8); a version 1 record (one
+shared `TauSandbox` account and `forUser`, under `%ProgramData%`) is never read as one, and neither is the interim
+single-account shape component 2 wrote, which no promoted build served: it has no `persons` and fails to parse. Each
+entry's `account` must be the one its `sid` derives. The component's three fields stay optional, and a record without them would be from a component before the launcher protocol, which every
 launcher refuses `component-outdated` until `setup` runs again. `runner` says where `setup` put the runner; `launch`
 starts the one at the fixed path regardless.
 
-`status` adds `profilePresent` when installed (the account's profile is registered) and two booleans: `firewallEnabled`
+`status` adds `currentPerson`, and `profilePresent` when installed (the asking person's account's profile is
+registered; `false` for someone the record does not list), and two booleans: `firewallEnabled`
 (Windows Firewall is on for every profile in `CurrentProfileTypes`) and `rulesPresent` (the four firewall rules exist,
-are enabled, block, apply to every profile and name the account, and every WFP filter for the recorded proxy ports
+are enabled, block, apply to every profile and name the group, and every WFP filter for the recorded proxy ports
 exists). Either is `false` when it cannot be read; the reasons go to stderr. `launch` refuses unless both are `true`.
 
 ## Launch protocol

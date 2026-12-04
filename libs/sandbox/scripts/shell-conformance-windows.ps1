@@ -390,7 +390,7 @@ function Start-Inner([string]$name, [string]$person, [Collections.IDictionary]$e
 function Wait-Inner([Diagnostics.Process]$process, [string]$person, [int]$minutes) {
   $deadline = [DateTime]::UtcNow.AddMinutes($minutes)
   while (-not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) {
-    Invoke-Broker
+    $null = Invoke-Broker
     Start-Sleep -Milliseconds 500
     $process.Refresh()
   }

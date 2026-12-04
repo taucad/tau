@@ -24,16 +24,19 @@ import { fileURLToPath } from 'node:url';
 
 import { tcpCanary, tcpControl, udpCanary, udpControl } from '#shell/windows-conformance-network.fixture.js';
 import type { NativeWorkerContext } from '#shell/windows-native-worker.fixture.js';
+import type { ShellLaunch } from '#shell/shell-provider.js';
 
 export type MultiUserContext = NativeWorkerContext &
   Readonly<{
     /** A sandboxed PowerShell launch as the suite's person that must run to exit 0. */
     launchControl: () => Promise<void>;
-    /** Run a sandboxed PowerShell command as the suite's person with `readable` granted beside the defaults. */
-    runReading: (
+    /** Run a sandboxed PowerShell command to its end as the suite's person. */
+    run: (
       command: string,
-      readable: readonly string[],
+      overrides?: Partial<ShellLaunch>,
     ) => Promise<Readonly<{ stdout: string; stderr: string; exitCode: number | undefined }>>;
+    /** Every launch's default grants. */
+    defaultFilesystem: () => ShellLaunch['filesystem'];
     /** The writable root of every launch, where a parked launch leaves its markers. */
     work: string;
     /** A PowerShell single-quoted literal. */
@@ -82,10 +85,9 @@ const brokerDirectory =
  */
 const ask = async <T>(
   context: MultiUserContext,
-  verb: string,
-  body: Record<string, unknown>,
-  milliseconds: number,
+  request: Readonly<{ verb: string; body?: Record<string, unknown>; milliseconds: number }>,
 ): Promise<T> => {
+  const { verb, body, milliseconds } = request;
   assert.ok(existsSync(brokerDirectory), `no request folder at ${brokerDirectory}; the elevated run step makes it`);
   const id = randomUUID();
   const staged = join(brokerDirectory, `${id}.staged`);
@@ -144,16 +146,15 @@ const probeAsSecond = async (
     udp?: ReadonlyArray<readonly [string, number]>;
   }>,
 ): Promise<Probe & Readonly<{ person: string; account: string }>> => {
-  const answer = await ask<ProbeAnswer>(
-    context,
-    'probe-as-second-sandbox',
-    {
+  const answer = await ask<ProbeAnswer>(context, {
+    verb: 'probe-as-second-sandbox',
+    body: {
       read: request.read ?? [],
       tcp: (request.tcp ?? []).map(([host, port]) => ({ host, port })),
       udp: (request.udp ?? []).map(([host, port]) => ({ host, port })),
     },
-    180_000,
-  );
+    milliseconds: 180_000,
+  });
   const text = JSON.stringify(answer);
   assert.equal(answer.error, undefined, text);
   assert.equal(answer.exit, 0, text);
@@ -177,7 +178,7 @@ export const secondSetupKeepsFirstConformance = async (context: MultiUserContext
   /* Compared, never printed. The person may read their own credential file. */
   const credentialBefore = digestOf(credential);
 
-  const setup = await ask<SetupAnswer>(context, 'setup-second', {}, 300_000);
+  const setup = await ask<SetupAnswer>(context, { verb: 'setup-second', milliseconds: 300_000 });
   assert.equal(setup.exit, 0, setup.output);
 
   /* The regression: the first person's launch after the second person's setup. */
@@ -218,12 +219,13 @@ export const secondAccountCannotReadFirstGrantConformance = async (context: Mult
   const release = join(sync, 'release');
   const { quote } = context;
   /* The first person's launch reads its root, says so, and stays live until released. */
-  const parked = context.runReading(
+  const filesystem = context.defaultFilesystem();
+  const parked = context.run(
     [
       `Set-Content -LiteralPath ${quote(seen)} -Value ([IO.File]::ReadAllText(${quote(canary)})) -NoNewline`,
       `while (-not (Test-Path -LiteralPath ${quote(release)})) { Start-Sleep -Milliseconds 50 }`,
     ].join('\n'),
-    [granted],
+    { filesystem: { ...filesystem, readable: [...filesystem.readable, granted] } },
   );
   /* Every regular user may read this file: the probe's positive control. */
   const control = join(context.systemRoot, 'System32', 'drivers', 'etc', 'hosts');

@@ -841,11 +841,13 @@ function NestedItemList<T>({
     ? groups.flatMap((group) => group.items).find((item) => !(isDisabled?.(item) ?? false))
     : undefined;
   const firstMatchValue = firstMatch === undefined ? undefined : getValue(firstMatch);
+  /* With no match left to choose (every one disabled, or none), nothing stays highlighted, so Enter picks nothing. */
   React.useEffect(() => {
-    if (firstMatchValue !== undefined) {
-      setHighlighted(firstMatchValue);
+    if (isSearching) {
+      /* '' keeps the list controlled with no row, where `undefined` would hand the highlight back to cmdk. */
+      setHighlighted(firstMatchValue ?? '');
     }
-  }, [firstMatchValue, search]);
+  }, [isSearching, firstMatchValue, search]);
   const open = (subView: ComboBoxSubView<T>): void => {
     stack.push(subView.id, { returnKey: viewValue(subView.id) });
     const first = subView.groupedItems.find((group) => group.items.length > 0)?.items[0];

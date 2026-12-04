@@ -150,6 +150,27 @@ describe('ComboBoxResponsive search per level', () => {
     expect(onSelect).toHaveBeenCalledWith('Web 2');
   });
 
+  it('highlights nothing once every match of an open search becomes disabled', async () => {
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    const view = (isDisabled?: (item: string) => boolean): React.JSX.Element => (
+      <ResponsiveSurfaceProvider isMobile={false} container={undefined}>
+        <Picker onSelect={onSelect} isDisabled={isDisabled} />
+      </ResponsiveSurfaceProvider>
+    );
+    const { rerender } = render(view());
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await user.type(await screen.findByRole('combobox'), 'Web 2');
+    expect(screen.getByRole('option', { name: 'Web 2' })).toHaveAttribute('aria-selected', 'true');
+
+    rerender(view((item) => item.startsWith('Web')));
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Web 2' })).toHaveAttribute('aria-selected', 'false');
+    });
+    await user.keyboard('{Enter}');
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it('starts unfiltered when it opens again, a controlled search included', async () => {
     const user = userEvent.setup();
     await open(false);

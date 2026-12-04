@@ -277,6 +277,15 @@ describe('ChatAddMenu', () => {
     expect(handlers.focusEditor).not.toHaveBeenCalled();
   });
 
+  it('finds a permission mode from the top level by the name its row shows', async () => {
+    const user = await open(undefined, { withPermission: true });
+    await user.type(screen.getByRole('combobox'), 'Bypass');
+    const group = screen.getByRole('group', { name: 'Permission' });
+    expect(within(group).getByRole('option', { name: /^Bypass/u })).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    expect(permission.select).toHaveBeenCalledWith('bypass');
+  });
+
   it('opens on a phone as a sheet titled "Add context", with Camera first and the header magnifier (OP32, OP64, OP91)', async () => {
     await open(undefined, { isMobile: true });
     expect(screen.getByRole('heading', { name: 'Add context' })).toBeInTheDocument();

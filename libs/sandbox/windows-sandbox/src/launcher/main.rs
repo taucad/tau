@@ -70,7 +70,7 @@ fn delegate(args: &[String]) -> i32 {
 fn dispatch(command: Command, args: &[String]) -> i32 {
     match command {
         Command::Status { quick } => win::record::status(quick, &identity()),
-        Command::Setup { .. } | Command::Revoke | Command::Plan { .. } => delegate(args),
+        Command::Setup { .. } | Command::Revoke { .. } | Command::Plan { .. } => delegate(args),
         Command::Launch => win::launch::run(),
         Command::Runner { .. } => {
             eprintln!("tau-windows-sandbox: the runner is the component's ({COMPONENT_FILE})");

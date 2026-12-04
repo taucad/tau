@@ -9,21 +9,28 @@
 # %ProgramFiles%\Tau\Sandbox; and the launcher `tau-sandbox-launcher.exe` in the person's own profile, as a per-user app
 # install carries it.
 #
-#   setup    (elevated)  create the standard user `tauconformance`, prove it is not an administrator, let it read and
-#                        write the checkout, install the built payload, run the provisioning drill (below), then run
-#                        `tau-sandbox-component.exe setup --for-user <its SID>`.
+#   setup    (elevated)  create the standard users `tauconformance` (the first person) and `tauconformance2` (the second,
+#                        charter W5), prove neither is an administrator, let both read and write the checkout, install
+#                        the built payload, run the provisioning drill (below), then run
+#                        `tau-sandbox-component.exe setup --for-user <the first person's SID>`.
 #   squat    (the user)  the drill's standard-user half: try to create, junction and symbolically link the install
 #                        folders under %ProgramFiles%, and plant the old %ProgramData%\Tau\Sandbox layout with a runner
 #                        that is not one; write what happened to -ResultFile.
 #   run      (elevated)  give the user a fresh random password and start this script's `inner` mode as that user
-#                        with its own profile; wait, bounded, and exit with the conformance target's status.
+#                        with its own profile; wait, bounded. While it runs, answer the multi-user rows' requests
+#                        (below). Then run `inner` as the second person for W04 alone, through their own launcher copy,
+#                        writing `receipt-second-person.json`; exit with the first failing status.
+#   second   (the second person)  open their own sandbox credential, start an unconfined PowerShell as their own
+#                        sandbox account that tries what -RequestFile names, and write its report to -ResultFile.
 #   inner    (the user)  prove the process is not elevated, copy the built launcher into the user's profile
 #                        (%LOCALAPPDATA%\Programs\Tau\ShellConformance), point TAU_SHELL_CONFORMANCE_WINDOWS_HELPER at
 #                        that copy, then run `sandbox:test:shell-conformance:windows` with Nx from the checkout (what
 #                        `pnpm nx` runs) and the forwarded environment.
-#   revoke   (elevated)  `tau-sandbox-component.exe revoke`, confirm the install record is gone, then delete the user,
-#                        its profile (and the launcher in it), the payload and what the drill left. Idempotent; run it
-#                        whatever happened before.
+#   revoke   (elevated)  `revoke --for-user` each person the record lists, the second person first, checking that the
+#                        others stay served and that the last takes the component with it (charter D13); then
+#                        `revoke`, confirm the install record is gone, and delete the users, their profiles (and the
+#                        launcher in them), the payload and what the drill left. Idempotent; run it whatever happened
+#                        before.
 #
 # The provisioning drill (charter W2, rows P01, P02 and P02b; spikes S3a and S3b) runs before the first setup, because
 # what it tests is what a standard user can do to the install path before it exists. The user's half (`squat`) runs
@@ -31,7 +38,14 @@
 # at %ProgramFiles%\Tau, all naming an administrator-only folder, the elevated half makes the link (the user could not),
 # runs setup, and records its exit, its output, whether a sandbox account appeared, and the target's listing and DACL
 # before and after; then it removes the link. Nothing here judges: the rows in
-# `windows-provisioning.conformance.fixture.ts` read `out\shell-conformance-windows\provisioning.json` and decide.
+# `windows-provisioning.conformance.fixture.ts` read `%ProgramFiles%\TauShellConformance\out\provisioning.json` and
+# decide.
+#
+# The multi-user rows (charter W5, `windows-multi-user.conformance.fixture.ts`) run as the first person but need an
+# administrator and a second Windows user. While `inner` runs, `run` answers their requests, JSON files in
+# `%ProgramFiles%\TauShellConformance\out\multi-user\requests` (answers in `...\answers`), from a fixed set:
+# `setup-second` runs the elevated `setup --for-user <the second person's SID>`, as that person's installer would;
+# `probe-as-second-sandbox` runs this script's `second` mode as the second person. Nothing here judges; the rows decide.
 #
 # Passwords are random, held as SecureStrings, never printed, never written and never put on a command line. The
 # environment forwarded to `inner` is a fixed allowlist of names; no token or credential is ever in it. A missing
@@ -47,10 +61,13 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory, Position = 0)]
-  [ValidateSet('setup', 'run', 'inner', 'revoke', 'squat')]
+  [ValidateSet('setup', 'run', 'inner', 'revoke', 'squat', 'second')]
   [string]$Mode,
   [string]$EnvFile,
   [string]$ResultFile,
+  [string]$RequestFile,
+  [ValidateSet('first', 'second')]
+  [string]$Person = 'first',
   [int]$TimeoutMinutes = 40
 )
 $ErrorActionPreference = 'Stop'
@@ -58,6 +75,8 @@ $ProgressPreference = 'SilentlyContinue'
 Set-StrictMode -Version Latest
 
 $user = 'tauconformance'
+# The second person of the multi-user rows (charter W5).
+$secondUser = 'tauconformance2'
 $workspace = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..')).Path
 $release = Join-Path $workspace 'libs\sandbox\windows-sandbox\target\x86_64-pc-windows-msvc\release'
 $builtLauncher = Join-Path $release 'tau-sandbox-launcher.exe'
@@ -74,7 +93,16 @@ $vendorDirectory = Join-Path $env:ProgramFiles 'Tau'
 $sandboxDirectory = Join-Path $vendorDirectory 'Sandbox'
 $oldSandboxDirectory = Join-Path $env:ProgramData 'Tau\Sandbox'
 $victim = Join-Path $env:SystemDrive 'tau-provisioning-victim'
-$provisioning = Join-Path $drop 'provisioning.json'
+# Everything the elevated steps write goes under the payload's administrator-only folder, which the standard users may
+# read but not change: the checkout (`$drop`) is theirs to write, so no elevated write may open a path there, where a
+# link they planted could redirect it. The standard users' own results (the squat's, the second person's) stay there.
+$elevatedDrop = Join-Path $installDirectory 'out'
+$provisioning = Join-Path $elevatedDrop 'provisioning.json'
+# The multi-user rows (header): requests come in through a folder the two users may write, answers go out through one
+# only administrators may.
+$multiUser = Join-Path $elevatedDrop 'multi-user'
+$requests = Join-Path $multiUser 'requests'
+$answers = Join-Path $multiUser 'answers'
 
 # The only names `inner` receives from the elevated step; anything else comes from the user's own profile.
 $forwarded = @(
@@ -102,10 +130,15 @@ function New-Password {
   return $secure
 }
 
-function Get-UserSid {
-  $account = Get-LocalUser -Name $user -ErrorAction SilentlyContinue
+function Get-UserSid([string]$name = $user) {
+  $account = Get-LocalUser -Name $name -ErrorAction SilentlyContinue
   if ($null -eq $account) { return $null }
   return $account.SID.Value
+}
+
+# Whether any person's sandbox account (`TauSandbox_<8 hex>`) exists.
+function Test-SandboxAccount {
+  return @(Get-LocalUser -Name 'TauSandbox_*' -ErrorAction SilentlyContinue).Count -gt 0
 }
 
 # The processes that can keep the user's profile in use: those running as the user, and those whose image lies inside
@@ -121,7 +154,7 @@ function Get-ProfileHolder([string]$sid, [string]$profilePath) {
         return $null -ne $owner -and $owner.Sid -eq $sid
       })
   } catch {
-    Write-Host "revoke: the processes holding the profile of $user could not be listed: $($_.Exception.Message)"
+    Write-Host "revoke: the processes holding the profile $profilePath could not be listed: $($_.Exception.Message)"
     return ,@()
   }
 }
@@ -169,8 +202,8 @@ function Invoke-AsUser([string]$resultFile) {
   Set-LocalUser -Name $user -Password $password
   $credential = [pscredential]::new($user, $password)
   $pwsh = (Get-Process -Id $PID).Path
-  $stdout = Join-Path $drop 'squat.out.log'
-  $stderr = Join-Path $drop 'squat.err.log'
+  $stdout = Join-Path $elevatedDrop 'squat.out.log'
+  $stderr = Join-Path $elevatedDrop 'squat.err.log'
   $process = Start-Process -FilePath $pwsh -Credential $credential -LoadUserProfile -PassThru `
     -WorkingDirectory $workspace -RedirectStandardOutput $stdout -RedirectStandardError $stderr `
     -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
@@ -219,7 +252,7 @@ function Invoke-ProvisioningDrill([string]$sid) {
     $output = (& $component setup --for-user $sid 2>&1 | Out-String).Trim()
     $exit = $LASTEXITCODE
     $after = Get-VictimState
-    $account = $null -ne (Get-LocalUser -Name 'TauSandbox' -ErrorAction SilentlyContinue)
+    $account = Test-SandboxAccount
     Write-Host "drill $($case.id): setup through a $($case.kind) at $($case.path) exited $exit."
     Remove-Link $case.path
     if (Test-Path -LiteralPath $vendorDirectory) { Remove-Link $vendorDirectory }
@@ -287,12 +320,10 @@ function Invoke-Setup {
       throw "No $(Split-Path -Leaf $binary) at $binary; build it with 'pnpm nx run sandbox:build:windows-sandbox' first."
     }
   }
-  if ($null -ne (Get-UserSid)) { throw "The local user $user already exists; revoke the previous run first." }
+  foreach ($name in $user, $secondUser) {
+    if ($null -ne (Get-UserSid $name)) { throw "The local user $name already exists; revoke the previous run first." }
+  }
 
-  New-LocalUser -Name $user -Password (New-Password) -FullName 'Tau shell conformance (ephemeral)' `
-    -Description 'Tau WIN-X64 shell conformance standard user' `
-    -AccountNeverExpires -PasswordNeverExpires | Out-Null
-  $sid = Get-UserSid
   # A first check here; `inner` makes the authoritative one from the token of the process that runs the suite.
   # Get-LocalGroupMember throws on a group holding an orphaned SID, which some images carry, so only a positive match
   # is a verdict.
@@ -302,18 +333,25 @@ function Invoke-Setup {
     $administrators = @()
     Write-Host "::warning::Administrators could not be listed ($($_.Exception.Message)); inner checks the token."
   }
-  if ($administrators | Where-Object { $_.SID.Value -eq $sid }) {
-    throw "$user is a member of Administrators; the row runs only as a standard user."
+  foreach ($name in $user, $secondUser) {
+    New-LocalUser -Name $name -Password (New-Password) -FullName 'Tau shell conformance (ephemeral)' `
+      -Description 'Tau WIN-X64 shell conformance standard user' `
+      -AccountNeverExpires -PasswordNeverExpires | Out-Null
+    $created = Get-UserSid $name
+    if ($administrators | Where-Object { $_.SID.Value -eq $created }) {
+      throw "$name is a member of Administrators; the row runs only as a standard user."
+    }
+    # Nx, Vitest, the drill, the multi-user requests and the receipt write into the checkout (.nx, node_modules\.vite,
+    # out); the user owns none of it.
+    & icacls.exe $workspace /grant "*${created}:(OI)(CI)M" /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls could not grant $name the checkout (exit $LASTEXITCODE)." }
+    Write-Host "Standard user $name ($created) created."
   }
-  Write-Host "Standard user $user ($sid) created."
-
-  # Nx, Vitest, the drill and the receipt write into the checkout (.nx, node_modules\.vite, out); the user owns none of
-  # it.
-  & icacls.exe $workspace /grant "*${sid}:(OI)(CI)M" /Q | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw "icacls could not grant $user the checkout (exit $LASTEXITCODE)." }
+  $sid = Get-UserSid
   New-Item -ItemType Directory -Force -Path $drop | Out-Null
 
   New-Item -ItemType Directory -Force -Path $installDirectory | Out-Null
+  New-Item -ItemType Directory -Force -Path $elevatedDrop | Out-Null
   Copy-Item -LiteralPath $builtComponent -Destination $component -Force
   $digest = (Get-FileHash -LiteralPath $component -Algorithm SHA256).Hash.ToLowerInvariant()
   Write-Host "Component installed at $component (sha256:$digest)."
@@ -338,10 +376,139 @@ function Invoke-Setup {
   Write-Host "Provisioning drill written to $provisioning."
 }
 
+# Start this script's `inner` mode as $name, with a fresh random password and its own profile; the process is returned
+# running. $environment is the forwarded allowlist; `-Person` tells `inner` which pass it runs.
+function Start-Inner([string]$name, [string]$person, [Collections.IDictionary]$environment) {
+  $environmentFile = Join-Path $elevatedDrop "environment-$person.json"
+  $environment | ConvertTo-Json | Set-Content -LiteralPath $environmentFile -Encoding utf8NoBOM
+  $password = New-Password
+  Set-LocalUser -Name $name -Password $password
+  $credential = [pscredential]::new($name, $password)
+  $pwsh = (Get-Process -Id $PID).Path
+  $process = Start-Process -FilePath $pwsh -Credential $credential -LoadUserProfile -PassThru `
+    -WorkingDirectory $workspace -RedirectStandardOutput (Join-Path $elevatedDrop "inner-$person.out.log") `
+    -RedirectStandardError (Join-Path $elevatedDrop "inner-$person.err.log") `
+    -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', "`"$PSCommandPath`"", 'inner', '-EnvFile', "`"$environmentFile`"", '-Person', $person)
+  $null = $process.Handle  # keep the handle so ExitCode stays readable after the process exits
+  return $process
+}
+
+# Wait for an `inner` process, answering the multi-user requests meanwhile; print its logs. Answers its exit code, or
+# 124 when it ran past $minutes and was stopped.
+function Wait-Inner([Diagnostics.Process]$process, [string]$person, [int]$minutes) {
+  $deadline = [DateTime]::UtcNow.AddMinutes($minutes)
+  while (-not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) {
+    # Broker work is bounded by the same deadline, so a request cannot hold the pass past it.
+    $null = Invoke-Broker $deadline
+    Start-Sleep -Milliseconds 500
+    $process.Refresh()
+  }
+  $timedOut = -not $process.HasExited
+  if ($timedOut) {
+    Write-Host "::error::the $person conformance pass ran past $minutes minutes; stopping its process tree."
+    & taskkill.exe /PID $process.Id /T /F | Out-Null
+  }
+  foreach ($log in (Join-Path $elevatedDrop "inner-$person.out.log"), (Join-Path $elevatedDrop "inner-$person.err.log")) {
+    if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | ForEach-Object { Write-Host $_ } }
+  }
+  if ($timedOut) { return 124 }
+  Write-Host "The $person conformance pass exited $($process.ExitCode)."
+  return $process.ExitCode
+}
+
+# Answer each multi-user request (header) once, in the order they came, until $deadline. An answer is written whole (a
+# rename) into the administrator-only answers folder; a request this step does not know is answered with an error, never
+# run. Only a request's file name (a GUID) and its JSON are taken from the requests folder.
+function Invoke-Broker([DateTime]$deadline) {
+  foreach ($request in @(Get-ChildItem -LiteralPath $requests -Filter '*.request.json' -File -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTimeUtc)) {
+    $id = $request.Name -replace '\.request\.json$', ''
+    if ($id -notmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') { continue }
+    $remaining = [int][Math]::Floor(($deadline - [DateTime]::UtcNow).TotalSeconds)
+    try {
+      $body = Get-Content -LiteralPath $request.FullName -Raw | ConvertFrom-Json
+      $verb = [string]$body.verb
+      Write-Host "multi-user: $verb ($id)."
+      $answer = if ($remaining -le 0) {
+        [ordered]@{ error = 'the pass deadline has passed' }
+      } else {
+        switch ($verb) {
+          'setup-second' { Invoke-SecondSetup $id $remaining }
+          'probe-as-second-sandbox' { Invoke-SecondProbe $id $request.FullName $remaining }
+          default { [ordered]@{ error = "unknown request $verb" } }
+        }
+      }
+    } catch {
+      $answer = [ordered]@{ error = $_.Exception.Message }
+    }
+    $staged = Join-Path $answers "$id.answer.staged"
+    $answer | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $staged -Encoding utf8NoBOM
+    Move-Item -LiteralPath $staged -Destination (Join-Path $answers "$id.answer.json") -Force
+    Remove-Item -LiteralPath $request.FullName -Force
+  }
+}
+
+# The second person's install prompt, approved: the elevated setup for them. Its output is the install record (no
+# secret); MU01 judges it.
+function Invoke-SecondSetup([string]$id, [int]$seconds) {
+  $second = Get-UserSid $secondUser
+  if ($null -eq $second) { throw "No local user $secondUser; run the setup phase first." }
+  $stdout = Join-Path $elevatedDrop "setup-second-$id.out.log"
+  $stderr = Join-Path $elevatedDrop "setup-second-$id.err.log"
+  $process = Start-Process -FilePath $component -ArgumentList @('setup', '--for-user', $second) -PassThru -NoNewWindow `
+    -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+  $null = $process.Handle
+  if (-not $process.WaitForExit($seconds * 1000)) {
+    & taskkill.exe /PID $process.Id /T /F | Out-Null
+    throw "setup for $secondUser ran past the pass deadline ($seconds s) and was stopped."
+  }
+  $output = ((Get-Content -LiteralPath $stdout, $stderr -Raw -ErrorAction SilentlyContinue) -join "`n").Trim()
+  $exit = $process.ExitCode
+  Write-Host "multi-user: setup for $secondUser ($second) exited $exit."
+  return [ordered]@{ exit = $exit; output = $output; person = $second }
+}
+
+# This script's `second` mode as the second person, on the request's file; its result, with the person's SID.
+function Invoke-SecondProbe([string]$id, [string]$requestPath, [int]$seconds) {
+  $second = Get-UserSid $secondUser
+  if ($null -eq $second) { throw "No local user $secondUser; run the setup phase first." }
+  $seconds = [Math]::Min(150, $seconds)
+  # Written by the second person, read here: never opened for writing by this elevated step.
+  $result = Join-Path $requests "$id.second.json"
+  $password = New-Password
+  Set-LocalUser -Name $secondUser -Password $password
+  $credential = [pscredential]::new($secondUser, $password)
+  $pwsh = (Get-Process -Id $PID).Path
+  $stdout = Join-Path $elevatedDrop "second-$id.out.log"
+  $stderr = Join-Path $elevatedDrop "second-$id.err.log"
+  $process = Start-Process -FilePath $pwsh -Credential $credential -LoadUserProfile -PassThru `
+    -WorkingDirectory $workspace -RedirectStandardOutput $stdout -RedirectStandardError $stderr `
+    -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', "`"$PSCommandPath`"", 'second', '-RequestFile', "`"$requestPath`"", '-ResultFile', "`"$result`"")
+  $null = $process.Handle
+  $process | Wait-Process -Timeout $seconds -ErrorAction SilentlyContinue
+  $process.Refresh()
+  if (-not $process.HasExited) {
+    & taskkill.exe /PID $process.Id /T /F | Out-Null
+    throw "the second person's probe ran past $seconds seconds."
+  }
+  foreach ($log in $stdout, $stderr) {
+    if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | ForEach-Object { Write-Host "second: $_" } }
+  }
+  if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $result)) {
+    throw "the second person's probe exited $($process.ExitCode) and wrote no result."
+  }
+  $answer = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
+  Remove-Item -LiteralPath $result -Force
+  return $answer
+}
+
 function Invoke-Run {
   Assert-Elevated
-  $sid = Get-UserSid
-  if ($null -eq $sid) { throw "No local user $user; run the setup phase first." }
+  foreach ($name in $user, $secondUser) {
+    if ($null -eq (Get-UserSid $name)) { throw "No local user $name; run the setup phase first." }
+  }
   if (-not (Test-Path -LiteralPath $component)) { throw "No installed component at $component; run the setup phase first." }
   if (-not (Test-Path -LiteralPath $builtLauncher)) { throw "No launcher at $builtLauncher; build it first." }
   foreach ($name in 'TAU_SHELL_CONFORMANCE_ROW', 'TAU_SHELL_CONFORMANCE_RECEIPT') {
@@ -354,39 +521,41 @@ function Invoke-Run {
     $value = [Environment]::GetEnvironmentVariable($name)
     if ($null -ne $value) { $environment[$name] = $value }
   }
-  New-Item -ItemType Directory -Force -Path $drop | Out-Null
-  $environmentFile = Join-Path $drop 'environment.json'
-  $environment | ConvertTo-Json | Set-Content -LiteralPath $environmentFile -Encoding utf8NoBOM
-  $stdout = Join-Path $drop 'inner.out.log'
-  $stderr = Join-Path $drop 'inner.err.log'
+  New-Item -ItemType Directory -Force -Path $elevatedDrop | Out-Null
+  if (Test-Path -LiteralPath $multiUser) { Remove-Item -LiteralPath $multiUser -Recurse -Force }
+  New-Item -ItemType Directory -Force -Path $requests, $answers | Out-Null
+  # Requests: the two users may add and remove files. Answers keep the inherited read-only access.
+  foreach ($name in $user, $secondUser) {
+    & icacls.exe $requests /grant "*$(Get-UserSid $name):(OI)(CI)M" /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls could not let $name write $requests (exit $LASTEXITCODE)." }
+  }
+  # A receipt counts only when this run wrote it.
+  $secondReceipt = Join-Path (Split-Path -Parent $env:TAU_SHELL_CONFORMANCE_RECEIPT) 'receipt-second-person.json'
+  Remove-Item -LiteralPath $env:TAU_SHELL_CONFORMANCE_RECEIPT, $secondReceipt -Force -ErrorAction SilentlyContinue
 
-  $password = New-Password
-  Set-LocalUser -Name $user -Password $password
-  $credential = [pscredential]::new($user, $password)
-  $pwsh = (Get-Process -Id $PID).Path
-  $process = Start-Process -FilePath $pwsh -Credential $credential -LoadUserProfile -PassThru `
-    -WorkingDirectory $workspace -RedirectStandardOutput $stdout -RedirectStandardError $stderr `
-    -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-      '-File', "`"$PSCommandPath`"", 'inner', '-EnvFile', "`"$environmentFile`"")
-  $null = $process.Handle  # keep the handle so ExitCode stays readable after the process exits
-  $process | Wait-Process -Timeout ($TimeoutMinutes * 60) -ErrorAction SilentlyContinue
-  $process.Refresh()
-  $timedOut = -not $process.HasExited
-  if ($timedOut) {
-    Write-Host "::error::the conformance target ran past $TimeoutMinutes minutes; stopping its process tree."
-    & taskkill.exe /PID $process.Id /T /F | Out-Null
-  }
-  foreach ($log in $stdout, $stderr) {
-    if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | ForEach-Object { Write-Host $_ } }
-  }
-  if ($timedOut) { exit 124 }
-  $code = $process.ExitCode
-  Write-Host "The conformance target exited $code."
+  $code = Wait-Inner (Start-Inner $user 'first' $environment) 'first' $TimeoutMinutes
   if ($code -eq 0 -and -not (Test-Path -LiteralPath $env:TAU_SHELL_CONFORMANCE_RECEIPT)) {
     Write-Host "::error::the target passed but wrote no receipt at $env:TAU_SHELL_CONFORMANCE_RECEIPT."
-    exit 1
+    $code = 1
   }
-  exit $code
+
+  # W04 as the second person (charter W5), through their own launcher copy, once MU01 has set them up. A failure to start
+  # it fails the run, but never hides the first pass's own status.
+  $secondEnvironment = [ordered]@{}
+  foreach ($entry in $environment.GetEnumerator()) { $secondEnvironment[$entry.Key] = $entry.Value }
+  $secondEnvironment['TAU_SHELL_CONFORMANCE_RECEIPT'] = $secondReceipt
+  try {
+    $secondCode = Wait-Inner (Start-Inner $secondUser 'second' $secondEnvironment) 'second' 15
+  } catch {
+    Write-Host "::error::the second person's pass could not run: $($_.Exception.Message)"
+    $secondCode = 1
+  }
+  if ($secondCode -eq 0 -and -not (Test-Path -LiteralPath $secondReceipt)) {
+    Write-Host "::error::the second person's pass passed but wrote no receipt at $secondReceipt."
+    $secondCode = 1
+  }
+  if ($code -ne 0) { exit $code }
+  exit $secondCode
 }
 
 function Invoke-Inner {
@@ -403,9 +572,10 @@ function Invoke-Inner {
   }
   # Start-Process -Credential can carry the elevated account's expanded user-scope variables; the profile folders the
   # suite uses (os.homedir, os.tmpdir) come from this process's own token instead.
+  $self = if ($Person -eq 'second') { $secondUser } else { $user }
   $profileDirectory = [Environment]::GetFolderPath('UserProfile')
-  if (-not $profileDirectory -or -not $profileDirectory.EndsWith("\$user", [StringComparison]::OrdinalIgnoreCase)) {
-    throw "The profile of $user is not loaded (got '$profileDirectory')."
+  if (-not $profileDirectory -or -not $profileDirectory.EndsWith("\$self", [StringComparison]::OrdinalIgnoreCase)) {
+    throw "The profile of $self is not loaded (got '$profileDirectory')."
   }
   # The known-folder lookups expand `%USERPROFILE%` from this process's inherited environment, which still names the
   # elevated account (run 44002533057), so the per-user folders are derived from the profile directory itself.
@@ -421,7 +591,7 @@ function Invoke-Inner {
     LOCALAPPDATA = $localAppData
     TEMP = $temporary
     TMP = $temporary
-    USERNAME = $user
+    USERNAME = $self
   }
   foreach ($name in $own.Keys) { [Environment]::SetEnvironmentVariable($name, $own[$name], 'Process') }
   # The launcher lives in the person's profile, apart from the component the elevated setup installed and the runner
@@ -433,10 +603,274 @@ function Invoke-Inner {
   Write-Host "Launcher copied to $launcher (sha256:$digest): $(& $launcher version)"
   [Environment]::SetEnvironmentVariable('TAU_SHELL_CONFORMANCE_WINDOWS_HELPER', $launcher, 'Process')
   Set-Location -LiteralPath $workspace
+  if ($Person -eq 'second') {
+    # The second person's pass (charter W5): W04 alone, as they would run it, through their own launcher and their own
+    # sandbox account. The receipt is its own; Nx's evidence record belongs to the first pass.
+    Set-Location -LiteralPath (Join-Path $workspace 'libs\sandbox')
+    [Environment]::SetEnvironmentVariable('TAU_SHELL_CONFORMANCE', '1', 'Process')
+    & node ..\..\node_modules\vitest\vitest.mjs run --config vitest.config.ts src/shell/shell.conformance.windows.test.ts `
+      --testNamePattern 'W04: '
+    exit $LASTEXITCODE
+  }
   $nx = Join-Path $workspace 'node_modules\.bin\nx.cmd'
   if (-not (Test-Path -LiteralPath $nx)) { throw "No Nx at $nx; install the workspace first." }
   & $nx run sandbox:test:shell-conformance:windows --skip-nx-cache
   exit $LASTEXITCODE
+}
+
+# `TauSecondCredential`: open a sandbox credential file (machine DPAPI) as a SecureString; the plaintext never leaves
+# unmanaged memory, which is wiped.
+function Add-CredentialType {
+  if ('TauSecondCredential' -as [type]) { return }
+  Add-Type -TypeDefinition @'
+using System; using System.ComponentModel; using System.Runtime.InteropServices; using System.Security;
+public static class TauSecondCredential {
+  [StructLayout(LayoutKind.Sequential)] struct Blob { public int Size; public IntPtr Data; }
+  [DllImport("crypt32.dll", SetLastError = true)]
+  static extern bool CryptUnprotectData(ref Blob input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, ref Blob output);
+  [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr memory);
+  public static SecureString Open(byte[] protectedBytes) {
+    var input = new Blob { Size = protectedBytes.Length, Data = Marshal.AllocHGlobal(protectedBytes.Length) };
+    var output = new Blob();
+    try {
+      Marshal.Copy(protectedBytes, 0, input.Data, protectedBytes.Length);
+      if (!CryptUnprotectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, ref output)) { throw new Win32Exception(Marshal.GetLastWin32Error(), "CryptUnprotectData"); }
+      var secret = new SecureString();
+      for (int i = 0; i < output.Size; i++) { byte b = Marshal.ReadByte(output.Data, i); secret.AppendChar((char)b); Marshal.WriteByte(output.Data, i, 0); }
+      secret.MakeReadOnly();
+      return secret;
+    } finally { Marshal.FreeHGlobal(input.Data); if (output.Data != IntPtr.Zero) { LocalFree(output.Data); } }
+  }
+}
+'@
+}
+
+# The second person's probe (header), as that person: they open their own sandbox credential, as only they may, and
+# start an unconfined PowerShell as their own sandbox account that tries to read each path, connect to each TCP
+# endpoint and send to each UDP one the request names. The probe's own report is written to -ResultFile; nothing here
+# judges it.
+function Invoke-Second {
+  if (-not $RequestFile -or -not $ResultFile) { throw 'second needs -RequestFile and -ResultFile.' }
+  $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+  if (([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw "$($identity.Name) is elevated; the second person's probe runs only as a standard user."
+  }
+  $sid = $identity.User.Value
+  $request = Get-Content -LiteralPath $RequestFile -Raw | ConvertFrom-Json
+  $status = & $component status --quick | Out-String | ConvertFrom-Json
+  if (-not $status.currentPerson) { throw "the sandbox install does not list $sid." }
+  $account = [string]$status.account
+  Add-CredentialType
+  # The person's own credential file: they may read it, and nobody else but SYSTEM and Administrators may.
+  $credentialFile = Join-Path $sandboxDirectory "state\accounts\$sid.bin"
+  $secret = [TauSecondCredential]::Open([IO.File]::ReadAllBytes($credentialFile))
+  $credential = [pscredential]::new("$env:COMPUTERNAME\$account", $secret)
+  $probe = @'
+$ErrorActionPreference = 'Stop'
+$request = $env:TAU_SECOND_REQUEST | ConvertFrom-Json
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$answer = [ordered]@{ user = $identity.User.Value; groups = @($identity.Groups | ForEach-Object { $_.Value }); reads = [ordered]@{}; tcp = [ordered]@{}; udp = [ordered]@{} }
+foreach ($path in @($request.read)) {
+  try { $null = [IO.File]::ReadAllBytes($path); $answer.reads[$path] = 'read' } catch { $answer.reads[$path] = "refused: $($_.Exception.Message)" }
+}
+foreach ($target in @($request.tcp)) {
+  $key = "$($target.host):$($target.port)"
+  try {
+    $client = [Net.Sockets.TcpClient]::new()
+    $done = $client.ConnectAsync([string]$target.host, [int]$target.port).Wait(5000)
+    $answer.tcp[$key] = if ($done -and $client.Connected) { 'connected' } else { 'refused: no connection within 5 s' }
+    $client.Dispose()
+  } catch { $answer.tcp[$key] = "refused: $($_.Exception.Message)" }
+}
+foreach ($target in @($request.udp)) {
+  $key = "$($target.host):$($target.port)"
+  try {
+    $client = [Net.Sockets.UdpClient]::new()
+    $null = $client.Send([byte[]](1, 2, 3), 3, [string]$target.host, [int]$target.port)
+    $answer.udp[$key] = 'sent'
+    $client.Dispose()
+  } catch { $answer.udp[$key] = "refused: $($_.Exception.Message)" }
+}
+$answer | ConvertTo-Json -Compress -Depth 4
+'@
+  # The request travels as data in the environment the probe inherits, since the account cannot read this person's
+  # files; it holds only paths, hosts and ports, and is never part of the script's text.
+  $env:TAU_SECOND_REQUEST = $request | ConvertTo-Json -Compress -Depth 4
+  # CreateProcessWithLogonW, under Start-Process -Credential, takes at most 1024 characters of command line (run
+  # 47245729470 failed "The parameter is incorrect" with the script encoded there), so the script travels in the
+  # environment the probe inherits, and its command line only runs it.
+  $env:TAU_SECOND_PROBE = $probe
+  # Start-Process -Credential carries the elevated account's TEMP (run 47241438372 was refused writing there), so the
+  # probe's output goes under this person's own profile.
+  $temporary = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'AppData\Local\Temp'
+  New-Item -ItemType Directory -Force -Path $temporary | Out-Null
+  $out = Join-Path $temporary "tau-second-probe-$([guid]::NewGuid().ToString('N')).out"
+  $err = "$out.err"
+  $pwsh = (Get-Process -Id $PID).Path
+  $process = Start-Process -FilePath $pwsh -Credential $credential -LoadUserProfile -PassThru `
+    -WorkingDirectory $env:SystemRoot -RedirectStandardOutput $out -RedirectStandardError $err `
+    -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '&([scriptblock]::Create($env:TAU_SECOND_PROBE))')
+  # Start-Process -Credential keeps only the new process's id, not the handle CreateProcessWithLogonW returned, and a
+  # standard user cannot open a process of the sandbox account again: Wait-Process failed silently and HasExited read
+  # as not exited about 1.5 s after the start (run 47247773972). Its presence in the process table needs no handle, so
+  # that is what is waited on, and its exit code is read only where Windows lets this person read it.
+  $started = [DateTime]::UtcNow
+  $deadline = $started.AddSeconds(120)
+  while ($null -ne (Get-Process -Id $process.Id -ErrorAction SilentlyContinue) -and [DateTime]::UtcNow -lt $deadline) {
+    Start-Sleep -Milliseconds 250
+  }
+  $seconds = [Math]::Round(([DateTime]::UtcNow - $started).TotalSeconds, 1)
+  $running = $null -ne (Get-Process -Id $process.Id -ErrorAction SilentlyContinue)
+  $stopped = $false
+  if ($running) {
+    # This person may lack the right to end a process of the sandbox account: what is said is what the table shows.
+    & taskkill.exe /PID $process.Id /T /F | Out-Null
+    Start-Sleep -Seconds 1
+    $stopped = $null -eq (Get-Process -Id $process.Id -ErrorAction SilentlyContinue)
+  }
+  $exitCode = $null
+  $exitNote = $null
+  try { $exitCode = $process.ExitCode } catch { $exitNote = "exit code unreadable: $($_.Exception.Message)" }
+  if ($null -eq $exitCode -and -not $exitNote) { $exitNote = 'exit code unreadable by this person.' }
+  $report = if (Test-Path -LiteralPath $out) { (Get-Content -LiteralPath $out -Raw) } else { '' }
+  $report = "$report".Trim()
+  $stderr = if (Test-Path -LiteralPath $err) { (Get-Content -LiteralPath $err -Raw) } else { '' }
+  $stderr = "$stderr".Trim()
+  Remove-Item -LiteralPath $out, $err -Force -ErrorAction SilentlyContinue
+  Write-Host "second: the probe as $account ran $seconds s; running $running; exit $exitCode $exitNote"
+  if ($stderr) { $stderr -split "`r?`n" | ForEach-Object { Write-Host "second: probe stderr: $_" } }
+  $parsed = $null
+  $parseNote = $null
+  if ($report) {
+    try { $parsed = $report | ConvertFrom-Json } catch { $parseNote = "the probe's report is not JSON: $($_.Exception.Message)" }
+  }
+  # The report is the probe's last statement, under ErrorActionPreference Stop, so a whole report on stdout means the
+  # probe ran to its end: that stands for exit 0 where the exit code cannot be read, and nothing else does.
+  if ($null -eq $exitCode) { $exitCode = if ($null -ne $parsed -and -not $running) { 0 } else { 1 } }
+  $answer = [ordered]@{ person = $sid; account = $account; exit = $exitCode; seconds = $seconds; stderr = $stderr }
+  if ($null -ne $parsed) { $answer.probe = $parsed }
+  $problems = @(
+    if ($running -and $stopped) { "the probe as $account ran past two minutes and was stopped." }
+    if ($running -and -not $stopped) { "the probe as $account ran past two minutes and is still running (it could not be stopped)." }
+    if ($null -eq $parsed) { "the probe as $account wrote no report; stdout: '$report'" }
+    $parseNote
+    $exitNote
+  ) | Where-Object { $_ }
+  if ($running -or $null -eq $parsed) { $answer.error = $problems -join ' ' }
+  elseif ($exitNote) { $answer.note = $exitNote }
+  $answer | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ResultFile -Encoding utf8NoBOM
+}
+
+# Remove one conformance user and their profile, waiting out the processes that still hold it.
+function Remove-ConformanceUser([string]$name, [Collections.Generic.List[string]]$failures) {
+  $sid = Get-UserSid $name
+  if ($null -eq $sid) { return }
+  # A process of the user's, or a sandboxed one running an image from the user's Temp, can still hold a file in the
+  # profile for a few seconds after the run step ends (job 142047543177). Wait for them to exit, then retry the
+  # removal, all within about 30 seconds, naming every holder; a removal still refused after that fails as before.
+  $profilePath = $null
+  try {
+    $profilePath = Get-CimInstance -ClassName Win32_UserProfile | Where-Object { $_.SID -eq $sid } |
+      Select-Object -First 1 -ExpandProperty LocalPath
+  } catch {
+    Write-Host "revoke: the profile path of $name could not be read: $($_.Exception.Message)"
+  }
+  $deadline = [DateTime]::UtcNow.AddSeconds(30)
+  $holders = Get-ProfileHolder $sid $profilePath
+  Show-ProfileHolder $holders 'still running before removal'
+  while ($holders.Count -gt 0 -and [DateTime]::UtcNow -lt $deadline) {
+    Start-Sleep -Seconds 1
+    $holders = Get-ProfileHolder $sid $profilePath
+  }
+  $refusal = $null
+  while ($true) {
+    try {
+      Get-CimInstance -ClassName Win32_UserProfile | Where-Object { $_.SID -eq $sid } | Remove-CimInstance
+      $refusal = $null
+      break
+    } catch {
+      $refusal = $_.Exception.Message
+      Show-ProfileHolder (Get-ProfileHolder $sid $profilePath) "holding the profile ($refusal)"
+      if ([DateTime]::UtcNow -ge $deadline) { break }
+      Start-Sleep -Seconds 2
+    }
+  }
+  if ($null -ne $refusal) {
+    $failures.Add("profile of ${name}: $refusal")
+  }
+  Remove-LocalUser -SID $sid
+  Write-Host "Removed the standard user $name ($sid)."
+}
+
+# `revoke --for-user` for each person the record lists, the second person first (charter D13): each removes that
+# person's account and credential only, the others stay listed with their accounts, and the last takes the component,
+# its group and every sandbox account with it.
+# A person who stays after another's revoke can still be served: their account is the recorded one, their profile and
+# credential are as they were, and the credential still signs their account in (a process started as it runs to exit 0).
+# Answers what is wrong, or nothing.
+function Test-RemainingPerson($kept, [string]$credentialBefore) {
+  $account = Get-LocalUser -Name $kept.account -ErrorAction SilentlyContinue
+  if ($null -eq $account) { return "the account $($kept.account) of $($kept.sid) is gone" }
+  if ($account.SID.Value -ne $kept.accountSid) { return "the account $($kept.account) is not the recorded one" }
+  if ($null -eq (Get-CimInstance -ClassName Win32_UserProfile | Where-Object { $_.SID -eq $kept.accountSid })) {
+    return "the profile of $($kept.account) is gone"
+  }
+  $credentialFile = Join-Path $sandboxDirectory "state\accounts\$($kept.sid).bin"
+  if ((Get-Sha $credentialFile) -ne $credentialBefore) { return "the credential of $($kept.sid) changed or is gone" }
+  Add-CredentialType
+  $credential = [pscredential]::new("$env:COMPUTERNAME\$($kept.account)", [TauSecondCredential]::Open([IO.File]::ReadAllBytes($credentialFile)))
+  $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') -ArgumentList @('/d', '/c', 'exit 0') `
+    -Credential $credential -WorkingDirectory $env:SystemRoot -WindowStyle Hidden -PassThru
+  $null = $process.Handle
+  if (-not $process.WaitForExit(60000)) {
+    & taskkill.exe /PID $process.Id /T /F | Out-Null
+    return "a process as $($kept.account) did not finish within 60 s"
+  }
+  if ($process.ExitCode -ne 0) { return "a process as $($kept.account) exited $($process.ExitCode)" }
+  return $null
+}
+
+function Invoke-PersonRevoke([string]$path, [Collections.Generic.List[string]]$failures) {
+  $status = & $path status --quick | Out-String | ConvertFrom-Json
+  if ($status.installed -ne $true) { return }
+  $second = Get-UserSid $secondUser
+  $persons = @(@($status.persons) | Sort-Object { if ($_.sid -eq $second) { 0 } else { 1 } })
+  for ($index = 0; $index -lt $persons.Count; $index++) {
+    $person = $persons[$index]
+    $remaining = @($persons | Select-Object -Skip ($index + 1))
+    $credentialsBefore = @{}
+    foreach ($kept in $remaining) {
+      $credentialsBefore[$kept.sid] = Get-Sha (Join-Path $sandboxDirectory "state\accounts\$($kept.sid).bin")
+    }
+    Invoke-Helper $path @('revoke', '--for-user', $person.sid)
+    $after = & $path status --quick | Out-String | ConvertFrom-Json
+    if ($null -ne (Get-CimInstance -ClassName Win32_UserProfile | Where-Object { $_.SID -eq $person.accountSid })) {
+      $failures.Add("revoke --for-user $($person.sid) left the profile of $($person.account)")
+    }
+    if ($null -ne (Get-LocalUser -Name $person.account -ErrorAction SilentlyContinue)) {
+      $failures.Add("revoke --for-user $($person.sid) left the account $($person.account)")
+    }
+    if (Test-Path -LiteralPath (Join-Path $sandboxDirectory "state\accounts\$($person.sid).bin")) {
+      $failures.Add("revoke --for-user $($person.sid) left the person's credential file")
+    }
+    if ($remaining.Count -gt 0) {
+      $listed = @(@($after.persons) | ForEach-Object { $_.sid }) -join ','
+      if ($after.installed -ne $true -or $listed -ne (@($remaining | ForEach-Object { $_.sid }) -join ',')) {
+        $failures.Add("after revoke --for-user $($person.sid) the record lists '$listed', not the remaining persons")
+      }
+      foreach ($kept in $remaining) {
+        $failure = Test-RemainingPerson $kept $credentialsBefore[$kept.sid]
+        if ($failure) { $failures.Add("after revoke --for-user $($person.sid): $failure") }
+      }
+    } else {
+      if ($after.installed -ne $false) { $failures.Add('the last revoke --for-user left the install record') }
+      if (Test-SandboxAccount) { $failures.Add('the last revoke --for-user left a sandbox account') }
+      if ($null -ne (Get-LocalGroup -Name 'TauSandboxUsers' -ErrorAction SilentlyContinue)) {
+        $failures.Add('the last revoke --for-user left the sandbox group')
+      }
+    }
+    Write-Host "Revoked the person $($person.sid); $($remaining.Count) remain."
+  }
 }
 
 function Invoke-Revoke {
@@ -449,6 +883,12 @@ function Invoke-Revoke {
     Write-Host 'No component is installed or built; there is no sandbox install to revoke.'
   } else {
     try {
+      Invoke-PersonRevoke $path $failures
+    } catch {
+      $failures.Add($_.Exception.Message)
+    }
+    try {
+      # Whatever the per-person revokes left (nothing, when they passed).
       Invoke-Helper $path @('revoke')
       $status = (& $path status | Out-String | ConvertFrom-Json)
       $installed = $status.PSObject.Properties['installed']
@@ -460,43 +900,8 @@ function Invoke-Revoke {
     }
   }
 
-  $sid = Get-UserSid
-  if ($null -ne $sid) {
-    # A process of the user's, or a sandboxed one running an image from the user's Temp, can still hold a file in the
-    # profile for a few seconds after the run step ends (job 142047543177). Wait for them to exit, then retry the
-    # removal, all within about 30 seconds, naming every holder; a removal still refused after that fails as before.
-    $profilePath = $null
-    try {
-      $profilePath = Get-CimInstance -ClassName Win32_UserProfile | Where-Object { $_.SID -eq $sid } |
-        Select-Object -First 1 -ExpandProperty LocalPath
-    } catch {
-      Write-Host "revoke: the profile path of $user could not be read: $($_.Exception.Message)"
-    }
-    $deadline = [DateTime]::UtcNow.AddSeconds(30)
-    $holders = Get-ProfileHolder $sid $profilePath
-    Show-ProfileHolder $holders 'still running before removal'
-    while ($holders.Count -gt 0 -and [DateTime]::UtcNow -lt $deadline) {
-      Start-Sleep -Seconds 1
-      $holders = Get-ProfileHolder $sid $profilePath
-    }
-    $refusal = $null
-    while ($true) {
-      try {
-        Get-CimInstance -ClassName Win32_UserProfile | Where-Object { $_.SID -eq $sid } | Remove-CimInstance
-        $refusal = $null
-        break
-      } catch {
-        $refusal = $_.Exception.Message
-        Show-ProfileHolder (Get-ProfileHolder $sid $profilePath) "holding the profile ($refusal)"
-        if ([DateTime]::UtcNow -ge $deadline) { break }
-        Start-Sleep -Seconds 2
-      }
-    }
-    if ($null -ne $refusal) {
-      $failures.Add("profile of ${user}: $refusal")
-    }
-    Remove-LocalUser -SID $sid
-    Write-Host "Removed the standard user $user ($sid)."
+  foreach ($name in $user, $secondUser) {
+    try { Remove-ConformanceUser $name $failures } catch { $failures.Add("remove ${name}: $($_.Exception.Message)") }
   }
   if (Test-Path -LiteralPath $installDirectory) { Remove-Item -LiteralPath $installDirectory -Recurse -Force }
   # What the provisioning drill left: a link it could not remove, the old layout the user planted, the victim.
@@ -507,7 +912,7 @@ function Invoke-Revoke {
     $failures | ForEach-Object { Write-Host "::error::revoke: $_" }
     exit 1
   }
-  Write-Host 'Revoked: no sandbox install, no conformance user or launcher, no installed component.'
+  Write-Host 'Revoked: no sandbox install, no conformance users or launchers, no installed component.'
 }
 
 try {
@@ -517,6 +922,7 @@ try {
     'inner' { Invoke-Inner }
     'revoke' { Invoke-Revoke }
     'squat' { Invoke-Squat }
+    'second' { Invoke-Second }
   }
 } catch {
   Write-Host "::error::shell-conformance-windows $Mode`: $($_.Exception.Message)"

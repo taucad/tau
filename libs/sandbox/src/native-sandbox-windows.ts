@@ -191,9 +191,10 @@ const fullStatusMilliseconds = 60_000;
 
 /*
  * `status --quick` (`windows-sandbox/README.md`, "Commands"): `{"installed":false}` before setup, else the install
- * record with `installed`, `persons`, `profilePresent` and the component's three protocol fields; the launcher adds its
- * own `launcherProtocol` to either. `accountPresent`, `volumeRootsGranted`, `firewallEnabled` and `rulesPresent` come
- * only without `--quick`.
+ * record with `installed`, `persons`, `currentPerson` (whether the record lists the Windows user asking, each person
+ * having their own sandbox account), `profilePresent` and the component's three protocol fields; the launcher adds its
+ * own `launcherProtocol` to either. `accountPresent` (the asking person's account), `volumeRootsGranted`,
+ * `firewallEnabled` and `rulesPresent` come only without `--quick`.
  */
 const protocolNumber = z.number().int().nonnegative();
 const statusSchema = z.looseObject({
@@ -208,6 +209,7 @@ const statusSchema = z.looseObject({
   protocol: protocolNumber.optional(),
   oldestSupportedLauncher: protocolNumber.optional(),
   persons: z.array(z.looseObject({ sid: z.string() })).optional(),
+  currentPerson: z.boolean().optional(),
 });
 
 const runHelper = async (
@@ -263,13 +265,16 @@ const stateOfStatus = (status: SandboxStatus, launcherProtocol: number): readonl
   if (status.installed !== true) {
     return ['not-provisioned', 'the sandbox has not been set up on this computer'];
   }
-  /*
-   * `persons` lists who the install serves, but not whether the person running this app is one of them (the host does
-   * not know its own SID here). A record listing anyone counts as provisioned; for anyone else the launcher's own
-   * refusal decides, and is logged with its state.
-   */
   if (status.persons?.length === 0) {
     return ['not-provisioned', 'the sandbox install lists no person'];
+  }
+  /*
+   * Each person has their own sandbox account (charter D8), so another person's setup provisions nobody else: the
+   * launcher says whether the record lists the Windows user running this app. A launcher from before it says nothing,
+   * and its own refusal then decides, logged with its state.
+   */
+  if (status.currentPerson === false) {
+    return ['not-provisioned', 'the sandbox is set up on this computer, but not for this Windows user'];
   }
   /* The launcher refuses a component from before the protocol `component-outdated`, as it does here. */
   if (

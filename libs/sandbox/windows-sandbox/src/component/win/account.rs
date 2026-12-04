@@ -1,4 +1,5 @@
-//! The local sandbox account and group (elevated `setup`/`revoke` only).
+//! The local sandbox accounts, one per person (`TauSandbox_<8 hex>`, `install::account_name`), and the group they all
+//! belong to (elevated `setup`/`revoke` only). Nothing here touches an account other than the one it is given.
 
 use std::ffi::c_void;
 
@@ -6,11 +7,11 @@ use windows_sys::Win32::Foundation::{
     ERROR_ALIAS_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_MEMBER_IN_ALIAS, ERROR_NO_SUCH_ALIAS, ERROR_SUCCESS,
 };
 use windows_sys::Win32::NetworkManagement::NetManagement::{
-    LG_INCLUDE_INDIRECT, LOCALGROUP_INFO_1, LOCALGROUP_MEMBERS_INFO_3, LOCALGROUP_USERS_INFO_0, MAX_PREFERRED_LENGTH,
-    NERR_GroupExists, NERR_GroupNotFound, NERR_UserExists, NERR_UserNotFound, NetApiBufferFree, NetLocalGroupAdd,
-    NetLocalGroupAddMembers, NetLocalGroupDel, NetUserAdd, NetUserDel, NetUserGetLocalGroups, NetUserSetInfo,
-    UF_DONT_EXPIRE_PASSWD, UF_PASSWD_CANT_CHANGE, UF_SCRIPT, USER_INFO_1, USER_INFO_1003, USER_INFO_1008,
-    USER_PRIV_USER,
+    LG_INCLUDE_INDIRECT, LOCALGROUP_INFO_1, LOCALGROUP_MEMBERS_INFO_1, LOCALGROUP_MEMBERS_INFO_3,
+    LOCALGROUP_USERS_INFO_0, MAX_PREFERRED_LENGTH, NERR_GroupExists, NERR_GroupNotFound, NERR_UserExists,
+    NERR_UserNotFound, NetApiBufferFree, NetLocalGroupAdd, NetLocalGroupAddMembers, NetLocalGroupDel,
+    NetLocalGroupGetMembers, NetUserAdd, NetUserDel, NetUserGetLocalGroups, NetUserSetInfo, UF_DONT_EXPIRE_PASSWD,
+    UF_PASSWD_CANT_CHANGE, UF_SCRIPT, USER_INFO_1, USER_INFO_1003, USER_INFO_1008, USER_PRIV_USER,
 };
 use windows_sys::Win32::System::Registry::{
     HKEY, HKEY_LOCAL_MACHINE, KEY_SET_VALUE, KEY_WRITE, REG_DWORD, REG_OPTION_NON_VOLATILE, RegCloseKey,
@@ -97,6 +98,38 @@ pub fn add_member(group: &str, member: &str) -> Result<()> {
         s if s == ERROR_MEMBER_IN_ALIAS => Ok(()),
         s => Err(Error::code(format!("NetLocalGroupAddMembers({group})"), s)),
     }
+}
+
+/// The names of the group's direct members; none when the group does not exist.
+pub fn members(group: &str) -> Result<Vec<String>> {
+    let group_w = wide(group);
+    let mut buf: *mut u8 = std::ptr::null_mut();
+    let mut read = 0u32;
+    let mut total = 0u32;
+    let status = unsafe {
+        NetLocalGroupGetMembers(
+            std::ptr::null(),
+            group_w.as_ptr(),
+            1,
+            &mut buf,
+            MAX_PREFERRED_LENGTH,
+            &mut read,
+            &mut total,
+            std::ptr::null_mut(),
+        )
+    };
+    if status == NERR_GroupNotFound || status == ERROR_NO_SUCH_ALIAS {
+        return Ok(Vec::new());
+    }
+    check_status(status, "NetLocalGroupGetMembers")?;
+    let names = unsafe {
+        std::slice::from_raw_parts(buf as *const LOCALGROUP_MEMBERS_INFO_1, read as usize)
+            .iter()
+            .map(|member| from_wide_ptr(member.lgrmi1_name))
+            .collect()
+    };
+    unsafe { NetApiBufferFree(buf as *const c_void) };
+    Ok(names)
 }
 
 /// Whether the account is a member, directly or not, of the local Administrators group.

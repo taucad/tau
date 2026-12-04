@@ -1,0 +1,20 @@
+{
+  "name": "oxlint",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/oxlint",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:tool"],
+  "targets": {
+    "test": {
+      "inputs": ["default", "^production", "serviceEnvironment", "{workspaceRoot}/packages/runtime/package.json"]
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "options": {
+        "cwd": "libs/oxlint",
+        "command": "tsc --noEmit -p tsconfig.json"
+      }
+    }
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "name": "api-e2e",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "tags": ["scope:api", "type:e2e"],
+  "implicitDependencies": ["api", "api-git-core", "api-git-mirror", "api-projects"],
+  "targets": {
+    "test:server-modes": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^build"],
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "command": "vitest run --config apps/api-e2e/vitest.server-modes.config.ts"
+      }
+    },
+    "test:git": {
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "Tau Hosted Remote in real processes (W18, W8): stock git and git-lfs against the built API on :4014 and a second process of the same build on :4016, sharing one Postgres and one MinIO and no disk \u2014 the deployed shape, and the proof of S2 across operating-system processes. The CLI build, Docker and db-migrate run ahead of vitest, the same split desktop-e2e uses; db-migrate runs with TAU_CLOUD_ENABLED=true so it publishes the development tariff the cloud-enabled API refuses to boot without. No `dependsOn` on `api:build`: that chain reaches `runtime:build`, which is red on Node 24 for a tsdown config-loader bug, so the global setup runs `vite build` in apps/api itself \u2014 the same choice desktop-e2e made and documented."
+      },
+      "options": {
+        "cwd": "{workspaceRoot}/apps/api-e2e",
+        "parallel": false,
+        "commands": [
+          "pnpm --dir ../.. exec nx run cli:build",
+          "docker compose -f ../../infra/docker-compose.yml up -d postgres redis minio minio-bootstrap",
+          "TAU_CLOUD_ENABLED=true pnpm --dir ../.. exec nx run api:db-migrate",
+          "../../node_modules/.bin/vitest run --config vitest.git.config.ts"
+        ],
+        "env": {
+          "TAU_E2E_API_URL": "http://localhost:4014",
+          "TAU_E2E_API_URL_SECONDARY": "http://localhost:4016"
+        }
+      }
+    },
+    "test:deletion-races": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "parallelism": false,
+      "metadata": {
+        "description": "Admitted Git and invitation races across two built API processes, with controlled S3/Redis transport and SQL barriers. Requires the guarded race-specific disposable database, buckets and ports."
+      },
+      "options": {
+        "cwd": "{workspaceRoot}/apps/api-e2e",
+        "command": "vitest run --config src/git/project-deletion-race.vitest.config.ts --maxWorkers=2",
+        "env": {
+          "TAU_E2E_EXTERNAL_SERVICES": "true",
+          "TAU_E2E_COMPLETED_ARTIFACT": "true"
+        }
+      }
+    },
+    "test:deletion": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "parallelism": false,
+      "metadata": {
+        "description": "Cloud project deletion against two freshly built API processes and the built CLI, using explicitly owned external PostgreSQL/Redis/MinIO services. Requires the completed-artifact acceptance environment; never bootstraps shared Compose services."
+      },
+      "options": {
+        "cwd": "{workspaceRoot}/apps/api-e2e",
+        "command": "vitest run --config vitest.deletion.config.ts --maxWorkers=2",
+        "env": {
+          "TAU_E2E_EXTERNAL_SERVICES": "true",
+          "TAU_E2E_COMPLETED_ARTIFACT": "true"
+        }
+      }
+    }
+  }
+}

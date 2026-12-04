@@ -1,0 +1,365 @@
+{
+  "name": "@taucad/runtime",
+  "version": "0.1.0-beta.9",
+  "description": "Multi-kernel CAD runtime framework for browser and Node.js",
+  "type": "module",
+  "sideEffects": false,
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/taucad/tau.git",
+    "directory": "packages/runtime"
+  },
+  "homepage": "https://github.com/taucad/tau/tree/main/packages/runtime#readme",
+  "bugs": {
+    "url": "https://github.com/taucad/tau/issues"
+  },
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "keywords": [
+    "cad",
+    "replicad",
+    "zoo",
+    "jscad",
+    "kernel",
+    "worker",
+    "wasm"
+  ],
+  "author": "Richard Fontein",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types/index.ts",
+    "./metadata": "./src/utils/package-info.ts",
+    "./client": "./src/client/index.ts",
+    "./schema": "./src/configuration/index.ts",
+    "./schema/zod": "./src/configuration/zod.ts",
+    "./config": "./src/config/index.ts",
+    "./config/node": "./src/config/node.ts",
+    "./job": "./src/jobs/index.ts",
+    "./machine": "./src/machines/index.ts",
+    "./host": "./src/host/index.ts",
+    "./host/node": "./src/host/node.ts",
+    "./preparation/node": "./src/preparation/node.ts",
+    "./worker": "./src/worker/index.ts",
+    "./plugin": "./src/plugins/plugin-entry.ts",
+    "./kernel": "./src/plugins/kernel-plugin-entry.ts",
+    "./middleware": "./src/plugins/middleware-entry.ts",
+    "./bundler": "./src/plugins/bundler-entry.ts",
+    "./transcoder": "./src/plugins/transcoder-entry.ts",
+    "./transport": "./src/transport/index.ts",
+    "./transport/in-process": "./src/transport/in-process.ts",
+    "./transport/web": "./src/transport/web.ts",
+    "./transport/node": "./src/transport/node.ts",
+    "./transport/websocket": "./src/transport/websocket.ts",
+    "./transport/websocket-host": "./src/transport/websocket-host.ts",
+    "./electron/main": "./src/electron/main.ts",
+    "./electron/preload": "./src/electron/preload.ts",
+    "./electron/renderer": "./src/electron/renderer.ts",
+    "./electron/utility": "./src/electron/utility.ts",
+    "./electron/vite": "./src/electron/vite.ts",
+    "./node": "./src/node.ts",
+    "./filesystem": "./src/filesystem/index.ts",
+    "./filesystem/node": "./src/filesystem/from-node-fs.ts",
+    "./filesystem/browser": "./src/filesystem/from-browser-fs.ts",
+    "./worker/web": "./src/worker/web.ts",
+    "./cross-origin-isolation": "./src/cross-origin-isolation/index.ts",
+    "./cross-origin-isolation/express": "./src/cross-origin-isolation/express.ts",
+    "./react-router": "./src/react-router/index.ts",
+    "./vite": "./src/vite/index.ts",
+    "./nextjs/config": "./src/nextjs/config.ts",
+    "./nextjs/browser-node-builtins": "./src/nextjs/browser-node-builtins.ts",
+    "./package.json": "./package.json",
+    "./machine/settings": "./src/machines/settings.ts"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs",
+        "default": "./dist/index.mjs"
+      },
+      "./worker/web": {
+        "types": "./dist/worker/web.d.mts",
+        "import": "./dist/worker/web.mjs",
+        "default": "./dist/worker/web.mjs"
+      },
+      "./types": {
+        "types": "./dist/types/index.d.mts",
+        "import": "./dist/types/index.mjs",
+        "default": "./dist/types/index.mjs"
+      },
+      "./metadata": {
+        "types": "./dist/utils/package-info.d.mts",
+        "import": "./dist/utils/package-info.mjs",
+        "default": "./dist/utils/package-info.mjs"
+      },
+      "./client": {
+        "types": "./dist/client/index.d.mts",
+        "import": "./dist/client/index.mjs",
+        "default": "./dist/client/index.mjs"
+      },
+      "./schema": {
+        "types": "./dist/configuration/index.d.mts",
+        "import": "./dist/configuration/index.mjs",
+        "default": "./dist/configuration/index.mjs"
+      },
+      "./schema/zod": {
+        "types": "./dist/configuration/zod.d.mts",
+        "import": "./dist/configuration/zod.mjs",
+        "default": "./dist/configuration/zod.mjs"
+      },
+      "./config": {
+        "types": "./dist/config/index.d.mts",
+        "import": "./dist/config/index.mjs",
+        "default": "./dist/config/index.mjs"
+      },
+      "./config/node": {
+        "types": "./dist/config/node.d.mts",
+        "import": "./dist/config/node.mjs",
+        "default": "./dist/config/node.mjs"
+      },
+      "./job": {
+        "types": "./dist/jobs/index.d.mts",
+        "import": "./dist/jobs/index.mjs",
+        "default": "./dist/jobs/index.mjs"
+      },
+      "./machine": {
+        "types": "./dist/machines/index.d.mts",
+        "import": "./dist/machines/index.mjs",
+        "default": "./dist/machines/index.mjs"
+      },
+      "./host": {
+        "types": "./dist/host/index.d.mts",
+        "import": "./dist/host/index.mjs",
+        "default": "./dist/host/index.mjs"
+      },
+      "./host/node": {
+        "types": "./dist/host/node.d.mts",
+        "import": "./dist/host/node.mjs",
+        "default": "./dist/host/node.mjs"
+      },
+      "./preparation/node": {
+        "types": "./dist/preparation/node.d.mts",
+        "import": "./dist/preparation/node.mjs",
+        "default": "./dist/preparation/node.mjs"
+      },
+      "./worker": {
+        "types": "./dist/worker/index.d.mts",
+        "import": "./dist/worker/index.mjs",
+        "default": "./dist/worker/index.mjs"
+      },
+      "./plugin": {
+        "types": "./dist/plugins/plugin-entry.d.mts",
+        "import": "./dist/plugins/plugin-entry.mjs",
+        "default": "./dist/plugins/plugin-entry.mjs"
+      },
+      "./kernel": {
+        "types": "./dist/plugins/kernel-plugin-entry.d.mts",
+        "import": "./dist/plugins/kernel-plugin-entry.mjs",
+        "default": "./dist/plugins/kernel-plugin-entry.mjs"
+      },
+      "./middleware": {
+        "types": "./dist/plugins/middleware-entry.d.mts",
+        "import": "./dist/plugins/middleware-entry.mjs",
+        "default": "./dist/plugins/middleware-entry.mjs"
+      },
+      "./bundler": {
+        "types": "./dist/plugins/bundler-entry.d.mts",
+        "import": "./dist/plugins/bundler-entry.mjs",
+        "default": "./dist/plugins/bundler-entry.mjs"
+      },
+      "./transcoder": {
+        "types": "./dist/plugins/transcoder-entry.d.mts",
+        "import": "./dist/plugins/transcoder-entry.mjs",
+        "default": "./dist/plugins/transcoder-entry.mjs"
+      },
+      "./transport": {
+        "types": "./dist/transport/index.d.mts",
+        "import": "./dist/transport/index.mjs",
+        "default": "./dist/transport/index.mjs"
+      },
+      "./transport/in-process": {
+        "types": "./dist/transport/in-process.d.mts",
+        "import": "./dist/transport/in-process.mjs",
+        "default": "./dist/transport/in-process.mjs"
+      },
+      "./transport/web": {
+        "types": "./dist/transport/web.d.mts",
+        "import": "./dist/transport/web.mjs",
+        "default": "./dist/transport/web.mjs"
+      },
+      "./transport/node": {
+        "types": "./dist/transport/node.d.mts",
+        "import": "./dist/transport/node.mjs",
+        "default": "./dist/transport/node.mjs"
+      },
+      "./transport/websocket": {
+        "types": "./dist/transport/websocket.d.mts",
+        "import": "./dist/transport/websocket.mjs",
+        "default": "./dist/transport/websocket.mjs"
+      },
+      "./transport/websocket-host": {
+        "types": "./dist/transport/websocket-host.d.mts",
+        "import": "./dist/transport/websocket-host.mjs",
+        "default": "./dist/transport/websocket-host.mjs"
+      },
+      "./electron/main": {
+        "types": "./dist/electron/main.d.mts",
+        "import": "./dist/electron/main.mjs",
+        "default": "./dist/electron/main.mjs"
+      },
+      "./electron/preload": {
+        "types": "./dist/electron/preload.d.mts",
+        "import": "./dist/electron/preload.mjs",
+        "default": "./dist/electron/preload.mjs"
+      },
+      "./electron/renderer": {
+        "types": "./dist/electron/renderer.d.mts",
+        "import": "./dist/electron/renderer.mjs",
+        "default": "./dist/electron/renderer.mjs"
+      },
+      "./electron/utility": {
+        "types": "./dist/electron/utility.d.mts",
+        "import": "./dist/electron/utility.mjs",
+        "default": "./dist/electron/utility.mjs"
+      },
+      "./electron/vite": {
+        "types": "./dist/electron/vite.d.mts",
+        "import": "./dist/electron/vite.mjs",
+        "default": "./dist/electron/vite.mjs"
+      },
+      "./node": {
+        "types": "./dist/node.d.mts",
+        "import": "./dist/node.mjs",
+        "default": "./dist/node.mjs"
+      },
+      "./filesystem": {
+        "types": "./dist/filesystem/index.d.mts",
+        "import": "./dist/filesystem/index.mjs",
+        "default": "./dist/filesystem/index.mjs"
+      },
+      "./filesystem/node": {
+        "types": "./dist/filesystem/from-node-fs.d.mts",
+        "import": "./dist/filesystem/from-node-fs.mjs",
+        "default": "./dist/filesystem/from-node-fs.mjs"
+      },
+      "./filesystem/browser": {
+        "types": "./dist/filesystem/from-browser-fs.d.mts",
+        "import": "./dist/filesystem/from-browser-fs.mjs",
+        "default": "./dist/filesystem/from-browser-fs.mjs"
+      },
+      "./cross-origin-isolation": {
+        "types": "./dist/cross-origin-isolation/index.d.mts",
+        "import": "./dist/cross-origin-isolation/index.mjs",
+        "default": "./dist/cross-origin-isolation/index.mjs"
+      },
+      "./cross-origin-isolation/express": {
+        "types": "./dist/cross-origin-isolation/express.d.mts",
+        "import": "./dist/cross-origin-isolation/express.mjs",
+        "default": "./dist/cross-origin-isolation/express.mjs"
+      },
+      "./react-router": {
+        "types": "./dist/react-router/index.d.mts",
+        "import": "./dist/react-router/index.mjs",
+        "default": "./dist/react-router/index.mjs"
+      },
+      "./vite": {
+        "types": "./dist/vite/index.d.mts",
+        "import": "./dist/vite/index.mjs",
+        "default": "./dist/vite/index.mjs"
+      },
+      "./nextjs/config": {
+        "types": "./dist/nextjs/config.d.mts",
+        "import": "./dist/nextjs/config.mjs",
+        "default": "./dist/nextjs/config.mjs"
+      },
+      "./nextjs/browser-node-builtins": {
+        "types": "./dist/nextjs/browser-node-builtins.d.mts",
+        "import": "./dist/nextjs/browser-node-builtins.mjs",
+        "default": "./dist/nextjs/browser-node-builtins.mjs"
+      },
+      "./package.json": "./package.json",
+      "./machine/settings": {
+        "types": "./dist/machines/settings.d.mts",
+        "import": "./dist/machines/settings.mjs",
+        "default": "./dist/machines/settings.mjs"
+      }
+    },
+    "imports": {}
+  },
+  "imports": {
+    "#*.js": "./src/*.ts",
+    "#*": "./src/*"
+  },
+  "dependencies": {
+    "@cfworker/json-schema": "catalog:",
+    "@json-structure/sdk": "catalog:",
+    "@msgpack/msgpack": "catalog:",
+    "@standard-schema/spec": "catalog:",
+    "@taucad/archive-core": "workspace:*",
+    "@taucad/cache-core": "workspace:*",
+    "@taucad/filesystem": "workspace:*",
+    "@taucad/kinematics": "workspace:*",
+    "@taucad/parameters": "workspace:*",
+    "@taucad/project-core": "workspace:*",
+    "@taucad/revisions": "workspace:*",
+    "@taucad/rpc": "workspace:*",
+    "@taucad/units": "workspace:*",
+    "@types/json-schema": "catalog:",
+    "cdn-resolve": "catalog:",
+    "deepmerge": "catalog:",
+    "minimatch": "^10.2.5",
+    "nanoid": "catalog:",
+    "source-map-js": "catalog:",
+    "strip-literal": "catalog:",
+    "type-fest": "catalog:",
+    "ws": "catalog:"
+  },
+  "peerDependencies": {
+    "@parcel/watcher": "catalog:",
+    "electron": ">=37.0.0",
+    "next": ">=15.3.0 <17.0.0",
+    "vite": "^7.0.0 || ^8.0.0",
+    "zod": "^4.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@parcel/watcher": {
+      "optional": true
+    },
+    "electron": {
+      "optional": true
+    },
+    "next": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@parcel/watcher": "catalog:",
+    "@taucad/archive-core": "workspace:*",
+    "@taucad/events": "workspace:*",
+    "@taucad/fs-bridge": "workspace:*",
+    "@taucad/json-schema": "workspace:*",
+    "@taucad/memory": "workspace:*",
+    "@taucad/nx": "workspace:*",
+    "@taucad/types": "workspace:*",
+    "@taucad/utils": "workspace:*",
+    "@types/ws": "^8.18.1",
+    "next": "catalog:next16",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  }
+}

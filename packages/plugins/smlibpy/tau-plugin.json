@@ -1,0 +1,739 @@
+{
+  "schemaVersion": 1,
+  "dependencies": {
+    "engine": [
+      {
+        "target": {
+          "runtime": "native",
+          "os": "darwin",
+          "arch": "arm64",
+          "minimumOsVersion": "11.0"
+        },
+        "files": [
+          {
+            "name": "python",
+            "integrity": "sha256-05BL1qByJG4Hqgva3umhToBSHkKpQ8CEgFn+sWooFtw=",
+            "byteLength": 25147663,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.13.15%2B20260901-aarch64-apple-darwin-install_only_stripped.tar.gz"
+              ]
+            },
+            "destination": "python",
+            "stripComponents": 1,
+            "unpackedByteLength": 64347794
+          },
+          {
+            "name": "coverage",
+            "integrity": "sha256-c6sWAfhNyAT3gS3Cl+k82ZOBFi2jnEcECoJ9To2v5js=",
+            "byteLength": 218575,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/72/4f/732fff31c119bb73b35236dd333030f32c4bfe909f445b423e6c7594f9a2/coverage-7.10.7-cp313-cp313-macosx_11_0_arm64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 749537
+          },
+          {
+            "name": "numpy",
+            "integrity": "sha256-UsgI+WSE9VcaXMhjd1zlAkfBffs7A2H47WtLBFb4AIA=",
+            "byteLength": 11896845,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/65/60/f2d208d366f263f39c6e69ed309290717aab41078b6d04c9be2a84fa2a07/numpy-2.5.2-cp313-cp313-macosx_11_0_arm64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 38436332
+          },
+          {
+            "name": "smlibpy",
+            "integrity": "sha256-y0wI0UvonKv7DUN+fhp5npczX0z0YnG4ILBwmCrJguw=",
+            "byteLength": 8315609,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f8/63/be80cb9af19aaec4add61a02f8ae836fddd6d1ffc6fa6b793fa31756c419/smlibpy-0.6.2-cp313-cp313-macosx_11_0_arm64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 20278387
+          },
+          {
+            "name": "worker.py",
+            "integrity": "sha256-vGUpp2p519juNYrXEdV5R7x8cbnkwKwHcHzNzZNnAaA=",
+            "byteLength": 40847,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/worker.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "smlibpy_materials.py",
+            "integrity": "sha256-4jMswH2V2CPn5oEnDDsJrQWFkXTNRfYCfiVSmvlL958=",
+            "byteLength": 6083,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/smlibpy_materials.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "smlibpy_mechanisms.py",
+            "integrity": "sha256-vcQ7wmVav3VTw4EThtVdl35jULPAwdeOtZdcRBCDJSg=",
+            "byteLength": 1387,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/smlibpy_mechanisms.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "analyzer.py",
+            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
+            "byteLength": 25276,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "glb.py",
+            "integrity": "sha256-0JTKuMOO0qgzULwBB8uwc1KfAeK5e2Q31lJp3EoBuCs=",
+            "byteLength": 13561,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/glb.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "model.py",
+            "integrity": "sha256-7MLKCwDx/eZw7b+kcOhECKDHyemy0nU+t+m6yRf/s5w=",
+            "byteLength": 6996,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/model.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "protocol.py",
+            "integrity": "sha256-L6YZea8O0gQwX1Tl5vUod9xus6BDWcpYnTpJXZAm4Wg=",
+            "byteLength": 13394,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/protocol.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          }
+        ]
+      },
+      {
+        "target": {
+          "runtime": "native",
+          "os": "darwin",
+          "arch": "x64",
+          "minimumOsVersion": "11.0"
+        },
+        "files": [
+          {
+            "name": "python",
+            "integrity": "sha256-9xKpFDyKXSSEOOx5IaC0jVSLyk8TN9M8aQ0owtBQQTc=",
+            "byteLength": 24912286,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.13.15%2B20260901-x86_64-apple-darwin-install_only_stripped.tar.gz"
+              ]
+            },
+            "destination": "python",
+            "stripComponents": 1,
+            "unpackedByteLength": 64850592
+          },
+          {
+            "name": "coverage",
+            "integrity": "sha256-mBplH1Q/KFSr07X8syY6rFgbGCCb5Jhjuldd5u30wU0=",
+            "byteLength": 218320,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/9a/94/b765c1abcb613d103b64fcf10395f54d69b0ef8be6a0dd9c524384892cc7/coverage-7.10.7-cp313-cp313-macosx_10_13_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 732763
+          },
+          {
+            "name": "numpy",
+            "integrity": "sha256-jky5p1TIoMYuqognOl+6M5H0phDR3uiTwHVdoxwIPxU=",
+            "byteLength": 16886595,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f5/d2/6b24738a0ef4557d189b150046cd07823c50e4273e8aebd651222e24306f/numpy-2.5.2-cp313-cp313-macosx_10_13_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 56660545
+          },
+          {
+            "name": "smlibpy",
+            "integrity": "sha256-3+Hb6o6boToC1zpYQLe8ho54lySwR0QfWqTQqEkIr+c=",
+            "byteLength": 9075530,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ea/48/17ff5eda9475fa1d49ef08b30a26416216e6565d8a49fa9b883c7a496cad/smlibpy-0.6.2-cp313-cp313-macosx_11_0_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 22488020
+          },
+          {
+            "name": "worker.py",
+            "integrity": "sha256-vGUpp2p519juNYrXEdV5R7x8cbnkwKwHcHzNzZNnAaA=",
+            "byteLength": 40847,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/worker.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "smlibpy_materials.py",
+            "integrity": "sha256-4jMswH2V2CPn5oEnDDsJrQWFkXTNRfYCfiVSmvlL958=",
+            "byteLength": 6083,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/smlibpy_materials.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "smlibpy_mechanisms.py",
+            "integrity": "sha256-vcQ7wmVav3VTw4EThtVdl35jULPAwdeOtZdcRBCDJSg=",
+            "byteLength": 1387,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/smlibpy_mechanisms.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "analyzer.py",
+            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
+            "byteLength": 25276,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "glb.py",
+            "integrity": "sha256-0JTKuMOO0qgzULwBB8uwc1KfAeK5e2Q31lJp3EoBuCs=",
+            "byteLength": 13561,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/glb.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "model.py",
+            "integrity": "sha256-7MLKCwDx/eZw7b+kcOhECKDHyemy0nU+t+m6yRf/s5w=",
+            "byteLength": 6996,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/model.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "protocol.py",
+            "integrity": "sha256-L6YZea8O0gQwX1Tl5vUod9xus6BDWcpYnTpJXZAm4Wg=",
+            "byteLength": 13394,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/protocol.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          }
+        ]
+      },
+      {
+        "target": {
+          "runtime": "native",
+          "os": "linux",
+          "arch": "arm64",
+          "libc": "glibc",
+          "minimumLibcVersion": "2.27"
+        },
+        "files": [
+          {
+            "name": "python",
+            "integrity": "sha256-Ac4M6Rif6urTKYq/ENTv6ZjFWkibPV04yk+D3afnl34=",
+            "byteLength": 29222533,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.13.15%2B20260901-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz"
+              ]
+            },
+            "destination": "python",
+            "stripComponents": 1,
+            "unpackedByteLength": 79034817
+          },
+          {
+            "name": "coverage",
+            "integrity": "sha256-x5Ek9wRloVDok0DeWWP5Nu6XCX0u92yGlwjEJIxjykk=",
+            "byteLength": 253447,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/b1/20/b6ea4f69bbb52dac0aebd62157ba6a9dddbfe664f5af8122dac296c3ee15/coverage-7.10.7-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1001446
+          },
+          {
+            "name": "numpy",
+            "integrity": "sha256-Cq3xO2AEjVAeBfppnvr3c04klPNJikwqVSHYImQDJPM=",
+            "byteLength": 15609566,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/29/f1/2a64a307d92c5d98f5255a4014eb43bb6103ee477087b61ecae44a3aa9b9/numpy-2.5.2-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 54106294
+          },
+          {
+            "name": "smlibpy",
+            "integrity": "sha256-s3ikpn/qQma5FmEjroCLELrinVWaUVWH7LcGAtAuIRo=",
+            "byteLength": 9832961,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d7/27/b77b7e16210e20177713a1af23271f72760028c8c4ff8a827c2c0cbeb0aa/smlibpy-0.6.2-cp313-cp313-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 23221272
+          },
+          {
+            "name": "worker.py",
+            "integrity": "sha256-vGUpp2p519juNYrXEdV5R7x8cbnkwKwHcHzNzZNnAaA=",
+            "byteLength": 40847,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/worker.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "smlibpy_materials.py",
+            "integrity": "sha256-4jMswH2V2CPn5oEnDDsJrQWFkXTNRfYCfiVSmvlL958=",
+            "byteLength": 6083,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/smlibpy_materials.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "smlibpy_mechanisms.py",
+            "integrity": "sha256-vcQ7wmVav3VTw4EThtVdl35jULPAwdeOtZdcRBCDJSg=",
+            "byteLength": 1387,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/smlibpy_mechanisms.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "analyzer.py",
+            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
+            "byteLength": 25276,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "glb.py",
+            "integrity": "sha256-0JTKuMOO0qgzULwBB8uwc1KfAeK5e2Q31lJp3EoBuCs=",
+            "byteLength": 13561,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/glb.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "model.py",
+            "integrity": "sha256-7MLKCwDx/eZw7b+kcOhECKDHyemy0nU+t+m6yRf/s5w=",
+            "byteLength": 6996,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/model.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "protocol.py",
+            "integrity": "sha256-L6YZea8O0gQwX1Tl5vUod9xus6BDWcpYnTpJXZAm4Wg=",
+            "byteLength": 13394,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/protocol.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          }
+        ]
+      },
+      {
+        "target": {
+          "runtime": "native",
+          "os": "linux",
+          "arch": "x64",
+          "libc": "glibc",
+          "minimumLibcVersion": "2.27"
+        },
+        "files": [
+          {
+            "name": "python",
+            "integrity": "sha256-imiaB3M3vqbRxLwLffHVL8qij19n5Q34v0F8Hj+diHQ=",
+            "byteLength": 34810677,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.13.15%2B20260901-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+              ]
+            },
+            "destination": "python",
+            "stripComponents": 1,
+            "unpackedByteLength": 98354555
+          },
+          {
+            "name": "coverage",
+            "integrity": "sha256-ELa6AKsRMqDORCj/aM9Qol79aECkLN9COcm5mq2Dvos=",
+            "byteLength": 252174,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a2/77/8c6d22bf61921a59bce5471c2f1f7ac30cd4ac50aadde72b8c48d5727902/coverage-7.10.7-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 820798
+          },
+          {
+            "name": "numpy",
+            "integrity": "sha256-Kbhv+KbMVWtH7GtksZSBXMgOa/Xu3MbN39ZTGMsLTu4=",
+            "byteLength": 16709995,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/7b/44/59a1eb68e773c4098d107ef34a0dbdeca501d72ffcfbff9a7707343921ce/numpy-2.5.2-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 57129209
+          },
+          {
+            "name": "smlibpy",
+            "integrity": "sha256-xc4ZF+6XKRADgGf1hEvSqoQYlT3zAnAZ37ZBqBkbvv0=",
+            "byteLength": 10720185,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/3b/a4/c3b55d7c4b740c5353561cd9343a95ddd4fbea0ed8f5e94962682925a914/smlibpy-0.6.2-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 26964805
+          },
+          {
+            "name": "worker.py",
+            "integrity": "sha256-vGUpp2p519juNYrXEdV5R7x8cbnkwKwHcHzNzZNnAaA=",
+            "byteLength": 40847,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/worker.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "smlibpy_materials.py",
+            "integrity": "sha256-4jMswH2V2CPn5oEnDDsJrQWFkXTNRfYCfiVSmvlL958=",
+            "byteLength": 6083,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/smlibpy_materials.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "smlibpy_mechanisms.py",
+            "integrity": "sha256-vcQ7wmVav3VTw4EThtVdl35jULPAwdeOtZdcRBCDJSg=",
+            "byteLength": 1387,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/smlibpy_mechanisms.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "analyzer.py",
+            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
+            "byteLength": 25276,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "glb.py",
+            "integrity": "sha256-0JTKuMOO0qgzULwBB8uwc1KfAeK5e2Q31lJp3EoBuCs=",
+            "byteLength": 13561,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/glb.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "model.py",
+            "integrity": "sha256-7MLKCwDx/eZw7b+kcOhECKDHyemy0nU+t+m6yRf/s5w=",
+            "byteLength": 6996,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/model.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "protocol.py",
+            "integrity": "sha256-L6YZea8O0gQwX1Tl5vUod9xus6BDWcpYnTpJXZAm4Wg=",
+            "byteLength": 13394,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/protocol.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          }
+        ]
+      },
+      {
+        "target": {
+          "runtime": "native",
+          "os": "win32",
+          "arch": "x64",
+          "minimumOsVersion": "10.0"
+        },
+        "files": [
+          {
+            "name": "python",
+            "integrity": "sha256-Y9JjqwFi80okGlbcWyg8ItbhMfVRYRfmqSE1DGm6fU8=",
+            "byteLength": 21936514,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.13.15%2B20260901-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
+              ]
+            },
+            "destination": "python",
+            "stripComponents": 1,
+            "unpackedByteLength": 62669961
+          },
+          {
+            "name": "coverage",
+            "integrity": "sha256-ysD9yhewNq84ganScpqFC3ZVPz9xbMsDYK1NvAazuEM=",
+            "byteLength": 221541,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/b1/b1/a75fd25df44eab52d1931e89980d1ada46824c7a3210be0d3c88a44aaa99/coverage-7.10.7-cp313-cp313-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 734304
+          },
+          {
+            "name": "numpy",
+            "integrity": "sha256-harMskGCwl34ka0OwzNYWWfhFSadXxsX8smuAFvJZlc=",
+            "byteLength": 12460532,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/15/20/f3489f86d81ea460b2bcdceaed094142ca6579f6be0ec527b781d39afe68/numpy-2.5.2-cp313-cp313-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 41694462
+          },
+          {
+            "name": "smlibpy",
+            "integrity": "sha256-lDpiMHAdJ8pMnbHdwDXOcpApLl4tQR40ch/prStfOcA=",
+            "byteLength": 9190571,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/b0/ce/243e0eab2f490ccba0866a120935446578eb79f8edcbb00bf4c98bd13b84/smlibpy-0.6.2-cp313-cp313-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 23886601
+          },
+          {
+            "name": "worker.py",
+            "integrity": "sha256-vGUpp2p519juNYrXEdV5R7x8cbnkwKwHcHzNzZNnAaA=",
+            "byteLength": 40847,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/worker.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "smlibpy_materials.py",
+            "integrity": "sha256-4jMswH2V2CPn5oEnDDsJrQWFkXTNRfYCfiVSmvlL958=",
+            "byteLength": 6083,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/smlibpy_materials.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "smlibpy_mechanisms.py",
+            "integrity": "sha256-vcQ7wmVav3VTw4EThtVdl35jULPAwdeOtZdcRBCDJSg=",
+            "byteLength": 1387,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/smlibpy_mechanisms.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "analyzer.py",
+            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
+            "byteLength": 25276,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "glb.py",
+            "integrity": "sha256-0JTKuMOO0qgzULwBB8uwc1KfAeK5e2Q31lJp3EoBuCs=",
+            "byteLength": 13561,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/glb.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "model.py",
+            "integrity": "sha256-7MLKCwDx/eZw7b+kcOhECKDHyemy0nU+t+m6yRf/s5w=",
+            "byteLength": 6996,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/model.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "protocol.py",
+            "integrity": "sha256-L6YZea8O0gQwX1Tl5vUod9xus6BDWcpYnTpJXZAm4Wg=",
+            "byteLength": 13394,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/protocol.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          }
+        ]
+      }
+    ]
+  },
+  "kernels": {
+    "smlibpy": {
+      "requires": [
+        "engine"
+      ],
+      "extensions": [
+        "py"
+      ]
+    }
+  }
+}

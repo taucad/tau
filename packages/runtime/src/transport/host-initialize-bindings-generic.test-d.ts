@@ -1,0 +1,43 @@
+/**
+ * Conformance test C13: `HostInitializeBindings<TExtra>` is generic
+ * over a `TExtra` map of transport-specific extensions and structurally
+ * equals `HostInitializeBindingsCore & TExtra`.
+ */
+
+import { describe, it, expectTypeOf } from 'vitest';
+import type {
+  HostInitializeBindings,
+  HostInitializeBindingsCore,
+  HostBinaryDeliveryBinding,
+  EncodedBinary,
+} from '#transport/runtime-transport.types.js';
+
+describe('HostInitializeBindings is generic (C13)', () => {
+  it('exposes the core shape on every transport', () => {
+    expectTypeOf<HostInitializeBindings>().toMatchTypeOf<HostInitializeBindingsCore>();
+    expectTypeOf<HostInitializeBindingsCore>().not.toHaveProperty('fileSystem');
+    expectTypeOf<HostInitializeBindingsCore>().toHaveProperty('binaryDelivery');
+  });
+
+  it('HostInitializeBindings<{}> is structurally HostInitializeBindingsCore', () => {
+    type Empty = HostInitializeBindings<Record<string, never>>;
+    expectTypeOf<Empty>().toMatchTypeOf<HostInitializeBindingsCore>();
+  });
+
+  it('extends with TExtra fields without losing the core shape', () => {
+    type WebWorkerExtra = {
+      readonly geometryPool: { readonly bytes: number };
+      readonly signalBuffer: SharedArrayBuffer;
+    };
+    type WebWorkerBindings = HostInitializeBindings<WebWorkerExtra>;
+
+    expectTypeOf<WebWorkerBindings>().toMatchTypeOf<HostInitializeBindingsCore>();
+    expectTypeOf<WebWorkerBindings>().toHaveProperty('geometryPool');
+    expectTypeOf<WebWorkerBindings>().toHaveProperty('signalBuffer');
+  });
+
+  it('HostBinaryDeliveryBinding.publishBytes returns EncodedBinary', () => {
+    expectTypeOf<HostBinaryDeliveryBinding['publishBytes']>().returns.toMatchTypeOf<EncodedBinary>();
+    expectTypeOf<HostBinaryDeliveryBinding['tier']>().toEqualTypeOf<'pool' | 'transfer' | 'copy'>();
+  });
+});

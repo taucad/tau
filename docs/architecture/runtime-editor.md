@@ -1,0 +1,27 @@
+# Kernel-Editor Reactive Architecture
+
+## Current integration
+
+The editor writes through the file-manager service. The project machine owns CAD units keyed by entry path and viewer demand; each active [`cadMachine`](../../apps/ui/app/machines/cad.machine.ts) connects a runtime client to a rooted filesystem view. A CAD unit opens a document for its entry path and a default view for display. The worker resolves source dependencies, evaluates a native handle, renders the view, and emits document and view events. The CAD unit translates those events into its display state and rendering projection. See [runtime-topology.md](runtime-topology.md) for the runtime document protocol and abort channel.
+
+The browser's [file-manager worker](../../apps/ui/app/machines/file-manager.worker.ts) owns workspace filesystem access, mounted providers, and the change bus. It exposes rooted, consumer-scoped filesystem bridges. The CAD unit obtains an `agent` view rooted at its selected project filesystem, so the kernel reads the same authored source view as the agent rather than the uncomposed working copy. The runtime receives only that filesystem capability and local paths; it has no project-route access.
+
+## Document and display lifecycle
+
+The CAD unit waits for the file-manager bridge, creates a client from the selected kernel options, subscribes to client state, capabilities, issues, logs, and telemetry, and calls `connect()`. For an entry path, it calls `client.open({ source: { path: entryPath }, parameters?, stage?, watch: true })`, creates `document.view()` for the default offer, and subscribes to `described`, `evaluated`, `progress`, `status`, and view `rendered`/`status` events. `document.evaluation()` waits for the initial admission. A successful rendering supplies the CAD unit's current artifact and issues; the project and viewer layers choose where to display it. No `setFile` or `geometryComputed` command crosses this boundary.
+
+Parameter actions become document updates. A committed sidecar change can stage the committed bytes; a preview supplies parameters; a scrub supplies transient parameters. An empty update can restore the committed inputs. A source-path change closes the old document and default view before opening the next source, while an obsolete asynchronous open is closed by its request identity. Parking a CAD unit releases its runtime client and watches but retains its displayed result and editor state; resuming reconnects and opens the current entry. On final teardown, subscriptions, view, document, and client are released. The [CAD machine implementation](../../apps/ui/app/machines/cad.machine.ts) owns these transitions.
+
+The worker's watched-document path is independent of parameter commands. An affected dependency change is reread through the rooted bridge, reconciled against file hashes, and routed to the documents whose watch paths contain it. The worker updates its cache and dependency watch union and starts a fresh evaluation; the document and default view then publish their own outcomes. A change to an unrelated source does not require every CAD unit to reevaluate. Watch events are an optimization, while source-revision checks guard freshness when a watch is absent or delayed. The [worker watch reconciliation](../../packages/runtime/src/framework/kernel-worker.ts) is authoritative for this behavior.
+
+## File tree and watch planes
+
+The file explorer and kernel subscribe for different purposes. The kernel's watch set follows document entry files and resolved dependencies in its rooted filesystem. The file tree uses the file-manager's user-facing composed view and its own change channel, so a tree refresh is not a render command. Both observe changes originating from the file service, subject to their respective rooted-view visibility rules.
+
+On project initialization, the [file-manager machine](../../apps/ui/app/machines/file-manager.machine.ts) reads the composed root directory and seeds [`FileTreeService`](../../apps/libs/fs-client/src/file-tree-service.ts) with those entries. Later file and directory changes update that service's tree projection; it can refresh an affected directory through `readDirectory` when needed. The kernel watch reconciliation separately maintains its dependency set. Neither path depends on a main-thread relay that sends every file write to every CAD unit.
+
+The file-manager worker composes rooted connections for `user`, `agent`, and `working-copy` consumers and applies the corresponding path policy before serving reads or mutations. Its change bus and coalescer route watch notifications. An overflow or reset requires consumers to reconcile from their filesystem authority rather than trust a partial event history; the runtime worker's watch handler has explicit reset handling. The [filesystem policy](../policy/filesystem-policy.md) governs the rooted and watch contracts.
+
+## Ownership boundary
+
+The project machine creates and routes CAD units and viewer demand. A CAD unit owns one runtime connection, its current document, a default view subscription, and UI-facing state. The runtime worker owns dependency discovery, cache invalidation, native evaluation, render and export operations, and native cancellation. The file-manager worker owns the filesystem authority and its change stream. Keeping these owners separate lets editor writes, watched source updates, parameter updates, and viewer subscriptions converge on one document's current evaluation without resurrecting the retired preview-render protocol.

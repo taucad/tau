@@ -1,0 +1,2888 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "options": {
+    "typeAware": true
+  },
+  "ignorePatterns": [
+    "repos/**",
+    "**/.claude/skills/**",
+    "**/.next/**",
+    "**/.next-*/**",
+    "**/assets/**",
+    "**/dist/**",
+    "**/dist-*/**",
+    "**/generated/**",
+    // `@taucad/api-extractor` output: eight kernels emit `agent/resources.{js,d.ts}` verbatim from
+    // their published API, and a generator is not edited to satisfy a style rule.
+    "**/agent/resources.js",
+    "**/agent/resources.d.ts",
+    "**/wasm/**",
+    // The PL7 service worker as shipped before FP1: minified build output kept verbatim for the boot suite.
+    "apps/ui-e2e/fixtures/service-worker/**",
+    "**/out-tsc/**",
+    "**/coverage/**",
+    "**/.nx/**",
+    "**/.cache/**",
+    "**/.react-router/**",
+    "**/.source/**",
+    "**/.netlify/**",
+    "**/*.prompt.example.*",
+    "**/*.prompt.example-multifile/**",
+    "**/public/**",
+    "**/content/docs/**",
+    "experiments/**",
+    // Compute-reuse baseline harness (charter W0): opt-in benchmark code
+    // reaching runtime-internal seams through a loader hook; outside tsconfig.
+    "apps/runtime-e2e/src/compute-baseline/harness/**",
+    // Pinned external CAD model sources are fixture bytes, not GeoSpec library code.
+    "**/*.jscad.js",
+    // Same class: PicoVoxel example sources are byte-pinned upstream ports (`provenance.json`
+    // hashes, `picovoxel-provenance.test.ts`). Only Tau's `main.ts` adapters and GeoSpec suites are linted.
+    "libs/tau-examples/src/kernels/picovoxel/*/*.ts",
+    "!libs/tau-examples/src/kernels/picovoxel/*/main.ts",
+    "!libs/tau-examples/src/kernels/picovoxel/*/*.geospec.ts",
+    "**/fixtures/scripts/**"
+  ],
+  "plugins": [
+    "unicorn",
+    "promise",
+    "import",
+    "node",
+    "typescript",
+    "react",
+    "vitest",
+    "jsx-a11y",
+    "react-perf",
+    "jsdoc"
+  ],
+  "jsPlugins": [
+    "./libs/oxlint/src/tau-lint.js",
+    { "name": "unicorn-js", "specifier": "eslint-plugin-unicorn" },
+    { "name": "node-js", "specifier": "eslint-plugin-n" },
+    "eslint-plugin-no-use-extend-native",
+    {
+      "name": "eslint-comments-js",
+      "specifier": "@eslint-community/eslint-plugin-eslint-comments"
+    },
+    { "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" },
+    "eslint-plugin-no-barrel-files",
+    {
+      "name": "enforce-uint8array-arraybuffer",
+      "specifier": "@protontech/eslint-plugin-enforce-uint8array-arraybuffer"
+    },
+    { "name": "react-js", "specifier": "eslint-plugin-react" }
+  ],
+  // Disable all category defaults so only explicitly listed rules in "rules" are active.
+  // This ensures full control over which rules run, matching the migrated ESLint config exactly.
+  "categories": {
+    "correctness": "off"
+  },
+  "env": {
+    "builtin": true
+  },
+  "rules": {
+    // Superseded by `unicorn/no-nested-ternary` which provides the same check with better messaging.
+    "no-nested-ternary": "off",
+    "unicorn/catch-error-name": "error",
+    "unicorn/consistent-assert": "error",
+    "unicorn/consistent-date-clone": "error",
+    "unicorn/consistent-empty-array-spread": "error",
+    "unicorn/consistent-existence-index-check": "error",
+    // Disabled: too restrictive for React codebases where helper functions inside components are idiomatic.
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/error-message": "error",
+    "unicorn/escape-case": "error",
+    "unicorn/explicit-length-check": "error",
+    "unicorn/filename-case": "error",
+    "unicorn/new-for-builtins": "error",
+    /*
+     * Disabled: oxlint doesn't recognize external plugin prefixes (e.g. `n/`, `import-x/`) in eslint-disable
+     * comments, so it incorrectly flags valid disable comments like `eslint-disable n/prefer-global/process`
+     * as "abusive". Replaced by `tau-lint/no-abusive-eslint-disable` which handles this correctly.
+     */
+    "unicorn/no-abusive-eslint-disable": "off",
+    "tau-lint/no-abusive-eslint-disable": "error",
+    // Require a description for each eslint-disable/oxlint-ignore comment. This informs co-authors about the rule and why it is being suppressed.
+    "tau-lint/require-disable-description": "error",
+    "tau-lint/require-ignore-description": "error",
+    "tau-lint/no-literal-const-assertion": "error",
+    "tau-lint/no-useless-catch-unknown": "error",
+    "tau-lint/no-auth-instance-outside-api-auth": "error",
+    "tau-lint/validate-jsdoc-codeblocks": "error",
+    "tau-lint/require-public-export-jsdoc": "warn",
+    "tau-lint/no-consecutive-jsdoc-blank-lines": "warn",
+    // Enabled per-file-type via overrides (only .tsx files). See docs/policy/color-policy.md.
+    "tau-lint/no-hardcoded-color": "off",
+    "tau-lint/no-time-unit-suffix": "error",
+    "tau-lint/no-bare-time-identifier": "error",
+    "tau-lint/no-async-iife": "error",
+    // Storage-policy Rule 0: direct indexedDB access only in allowlisted storage providers.
+    "tau-lint/no-bare-random-uuid": "error",
+    "tau-lint/no-direct-indexeddb": "error",
+    // Adaptive app deployment mode I8: a Cloud import() only through the one loader; no lazy() of Cloud code.
+    "tau-lint/no-cloud-import-outside-loader": "error",
+    // PL7 staging defects FP9: every import() and React lazy() in the web app's browser code goes through the one
+    // code-loading owner (`loadCode`, `lazyCode`), which never retries a failed load in the realm that failed it.
+    "tau-lint/code-loading-owner": "error",
+    "tau-lint/no-bare-rpc-error-code": "error",
+    "tau-lint/no-scene-override-material": "error",
+    "tau-lint/no-impl-in-index": "error",
+    "tau-lint/no-test-bridge-redeclaration": "error",
+    // TypeScript policy § 14: an id that crosses a boundary is a branded kind declared once with `@taucad/ids`.
+    // The projects not yet migrated are held at "warn" by the first overrides below, with a count baseline.
+    "tau-lint/branded-id-field": "error",
+    "tau-lint/branded-id-signature": "error",
+    "tau-lint/id-declaration": "error",
+    // A suite passes in any order; `shuffle: false` is never the fix. See docs/policy/testing-policy.md.
+    "tau-lint/no-pinned-test-order": "error",
+    "tau-lint/plugin-capability-filename": "error",
+    // First-party plugin surface (filename-scoped in each rule; each plugin's own lint enforces it on itself):
+    // named-only implementation modules, no default import of a plugin module, the package-named `definePlugin`
+    // binding, and no non-`const` type assertion in a kernel module. The cross-file entry re-export check is
+    // `assertPluginContractSurface` from `@taucad/runtime-testing`, called by each plugin's `index.test.ts`.
+    "tau-lint/no-plugin-default-export": "error",
+    "tau-lint/no-plugin-default-import": "error",
+    "tau-lint/require-plugin-package-binding": "error",
+    "tau-lint/no-kernel-type-assertion": "error",
+    "tau-lint/no-authored-pointer-cursor": "error",
+    "tau-lint/no-identity-selector": "error",
+    "tau-lint/no-inline-actor-selector": "error",
+    // Agent substrate contract (docs/policy/xstate-policy.md, MC-R1–MC-R30). No options, so no override can replace them.
+    "tau-lint/xstate-contract": "error",
+    "unicorn/no-accessor-recursion": "error",
+    "unicorn/no-anonymous-default-export": "error",
+    "unicorn/no-array-callback-reference": "error",
+    "unicorn/no-array-for-each": "error",
+    "unicorn/no-array-method-this-argument": "error",
+    "unicorn/no-array-reduce": "error",
+    "unicorn/no-await-expression-member": "error",
+    "unicorn/no-await-in-promise-methods": "error",
+    "unicorn/no-console-spaces": "error",
+    "unicorn/no-document-cookie": "error",
+    "unicorn/no-empty-file": "error",
+    "unicorn/no-hex-escape": "error",
+    "unicorn/no-instanceof-builtins": "error",
+    "unicorn/no-invalid-fetch-options": "error",
+    "unicorn/no-invalid-remove-event-listener": "error",
+    "unicorn/no-length-as-slice-end": "error",
+    "unicorn/no-lonely-if": "error",
+    "unicorn/no-magic-array-flat-depth": "error",
+    "unicorn/no-negated-condition": "error",
+    "unicorn/no-negation-in-equality-check": "error",
+    "unicorn/no-new-array": "error",
+    "unicorn/no-new-buffer": "error",
+    // Disabled: DOM APIs, JSON, and many third-party libraries use `null` extensively. Banning it causes
+    // excessive friction without meaningful safety gains in a codebase that interacts with browser/DOM APIs.
+    "unicorn/no-null": "off",
+    "unicorn/no-object-as-default-parameter": "error",
+    "unicorn/no-process-exit": "error",
+    "unicorn/no-single-promise-in-promise-methods": "error",
+    "unicorn/no-static-only-class": "error",
+    "unicorn/no-thenable": "error",
+    "unicorn/no-this-assignment": "error",
+    "unicorn/no-typeof-undefined": "error",
+    "unicorn/no-unnecessary-await": "error",
+    "unicorn/no-unreadable-array-destructuring": "error",
+    "unicorn/no-unreadable-iife": "error",
+    "unicorn/no-useless-fallback-in-spread": "error",
+    "unicorn/no-useless-length-check": "error",
+    "unicorn/no-useless-promise-resolve-reject": "error",
+    "unicorn/no-useless-spread": "error",
+    "unicorn/no-useless-switch-case": "error",
+    // Disabled: conflicts with `consistent-return` and explicit `return undefined` patterns.
+    // Explicit `undefined` improves readability in functions with multiple return paths.
+    "unicorn/no-useless-undefined": "off",
+    "unicorn/no-zero-fractions": "error",
+    "unicorn/numeric-separators-style": "error",
+    "unicorn/prefer-add-event-listener": "error",
+    "unicorn/prefer-array-find": "error",
+    "unicorn/prefer-array-flat-map": "error",
+    "unicorn/prefer-array-flat": "error",
+    "unicorn/prefer-array-index-of": "error",
+    "unicorn/prefer-array-some": "error",
+    "unicorn/prefer-at": "error",
+    "unicorn/prefer-blob-reading-methods": "error",
+    "unicorn/prefer-code-point": "error",
+    "unicorn/prefer-date-now": "error",
+    "unicorn/prefer-default-parameters": "error",
+    "unicorn/prefer-dom-node-append": "error",
+    "unicorn/prefer-dom-node-dataset": "error",
+    "unicorn/prefer-dom-node-remove": "error",
+    "unicorn/prefer-dom-node-text-content": "error",
+    "unicorn/prefer-event-target": "error",
+    "unicorn/prefer-global-this": "error",
+    "unicorn/prefer-includes": "error",
+    "unicorn/prefer-keyboard-event-key": "error",
+    "unicorn/prefer-logical-operator-over-ternary": "error",
+    "unicorn/prefer-math-min-max": "error",
+    "unicorn/prefer-math-trunc": "error",
+    "unicorn/prefer-modern-dom-apis": "error",
+    "unicorn/prefer-modern-math-apis": "error",
+    "unicorn/prefer-module": "error",
+    "unicorn/prefer-native-coercion-functions": "error",
+    "unicorn/prefer-negative-index": "error",
+    "unicorn/prefer-node-protocol": "error",
+    "unicorn/prefer-number-properties": "error",
+    "unicorn/prefer-object-from-entries": "error",
+    "unicorn/prefer-optional-catch-binding": "error",
+    "unicorn/prefer-prototype-methods": "error",
+    "unicorn/prefer-query-selector": "error",
+    "unicorn/prefer-reflect-apply": "error",
+    "unicorn/prefer-regexp-test": "error",
+    "unicorn/prefer-set-has": "error",
+    "unicorn/prefer-set-size": "error",
+    "unicorn/prefer-spread": "error",
+    "unicorn/prefer-string-raw": "error",
+    "unicorn/prefer-string-replace-all": "error",
+    "unicorn/prefer-string-slice": "error",
+    "unicorn/prefer-string-starts-ends-with": "error",
+    "unicorn/prefer-string-trim-start-end": "error",
+    "unicorn/prefer-structured-clone": "error",
+    "unicorn/prefer-ternary": ["error", "only-single-line"],
+    "unicorn/prefer-top-level-await": "error",
+    "unicorn/prefer-type-error": "error",
+    "unicorn/relative-url-style": "error",
+    "unicorn/require-array-join-separator": "error",
+    "unicorn/require-number-to-fixed-digits-argument": "error",
+    // Disabled: XO default. The `targetOrigin` parameter is often intentionally omitted when posting
+    // messages within same-origin contexts (e.g. web workers), where specifying it adds no security value.
+    "unicorn/require-post-message-target-origin": "off",
+    "unicorn/switch-case-braces": "error",
+    "unicorn/text-encoding-identifier-case": "error",
+    "unicorn/throw-new-error": "error",
+    "promise/param-names": "error",
+    "promise/no-return-wrap": [
+      "error",
+      {
+        "allowReject": true
+      }
+    ],
+    "promise/no-new-statics": "error",
+    "promise/prefer-await-to-then": ["error", { "strict": false }],
+    "promise/prefer-catch": "error",
+    "promise/valid-params": "error",
+    // Disabled: TypeScript's own module resolution handles default import validation.
+    // This rule produces false positives with TypeScript's `esModuleInterop` and `allowSyntheticDefaultImports`.
+    "import/default": "off",
+    // Ensure imports with `type` modifier are also checked to include an extension.
+    "import/extensions": [
+      "error",
+      "always",
+      {
+        "ignorePackages": true,
+        "checkTypeImports": true
+      }
+    ],
+    // Ensure that import type side effects are prevented when using `verbatimModuleSyntax: true`.
+    "import/consistent-type-specifier-style": ["error", "prefer-top-level"],
+    "import/first": "error",
+    // Disabled: TypeScript's own module resolution validates namespace access.
+    // This rule is slow and produces false positives with TypeScript namespaces and re-exports.
+    "import/namespace": "off",
+    "import/no-absolute-path": "error",
+    "import/no-anonymous-default-export": "error",
+    "import/no-named-default": "error",
+    "import/no-webpack-loader-syntax": "error",
+    "import/no-self-import": "error",
+    "import/no-cycle": [
+      "error",
+      {
+        "ignoreExternal": true
+      }
+    ],
+    "import/no-amd": "error",
+    // Ensure that duplicate imports have separate lines for `type` and non-modifier imports.
+    "import/no-duplicates": [
+      "error",
+      {
+        "prefer-inline": false
+      }
+    ],
+    "import/no-empty-named-blocks": "error",
+    "import/no-mutable-exports": "error",
+    "import/no-named-as-default-member": "error",
+    "import/no-named-as-default": "error",
+    "import/no-unassigned-import": [
+      "error",
+      {
+        "allow": [
+          "@babel/polyfill",
+          "**/register",
+          "**/register.*",
+          "**/register/**",
+          "**/register/**.*",
+          "**/*.css",
+          "**/*.scss",
+          "**/*.sass",
+          "**/*.less"
+        ]
+      }
+    ],
+    "for-direction": "error",
+    "no-async-promise-executor": "error",
+    "no-await-in-loop": "error",
+    "no-compare-neg-zero": "error",
+    "no-cond-assign": "error",
+    "no-constant-condition": "error",
+    "no-control-regex": "error",
+    "no-debugger": "error",
+    "no-dupe-else-if": "error",
+    "no-dupe-keys": "error",
+    "no-duplicate-case": "error",
+    "no-empty-character-class": "error",
+    "no-empty": [
+      "error",
+      {
+        "allowEmptyCatch": true
+      }
+    ],
+    "no-empty-static-block": "error",
+    "no-ex-assign": "error",
+    "no-extra-boolean-cast": "error",
+    "no-func-assign": "error",
+    "no-import-assign": "error",
+    "no-inner-declarations": "error",
+    "no-invalid-regexp": "error",
+    "no-irregular-whitespace": "error",
+    "no-loss-of-precision": "error",
+    "no-misleading-character-class": "error",
+    "no-obj-calls": "error",
+    "no-promise-executor-return": "error",
+    "no-prototype-builtins": "error",
+    "no-regex-spaces": "error",
+    "no-setter-return": "error",
+    "no-sparse-arrays": "error",
+    "no-template-curly-in-string": "error",
+    "no-unsafe-finally": "error",
+    "no-unsafe-negation": [
+      "error",
+      {
+        "enforceForOrderingRelations": true
+      }
+    ],
+    "no-unsafe-optional-chaining": [
+      "error",
+      {
+        "disallowArithmeticOperators": true
+      }
+    ],
+    "no-useless-backreference": "error",
+    "use-isnan": "error",
+    "valid-typeof": [
+      "error",
+      {
+        "requireStringLiterals": false
+      }
+    ],
+    "accessor-pairs": [
+      "error",
+      {
+        "enforceForClassMembers": true
+      }
+    ],
+    "array-callback-return": [
+      "error",
+      {
+        "allowImplicit": true
+      }
+    ],
+    "block-scoped-var": "error",
+    "complexity": "warn",
+    // Disabled: superseded by `@typescript-eslint/switch-exhaustiveness-check` which provides
+    // type-aware exhaustiveness checking instead of requiring a meaningless `default` clause.
+    "default-case": "off",
+    "default-case-last": "error",
+    /*
+     * Enforce that curly braces are used in all control flow statements. This improves readability.
+     * For example:
+     *   if (condition) {
+     *     // ...
+     *   }
+     * instead of:
+     *   if (condition)
+     *     // ...
+     */
+    "curly": ["error", "all"],
+    "eqeqeq": "error",
+    "grouped-accessor-pairs": ["error", "getBeforeSet"],
+    "guard-for-in": "error",
+    "no-alert": "error",
+    "no-caller": "error",
+    "no-case-declarations": "error",
+    "no-constructor-return": "error",
+    "no-else-return": [
+      "error",
+      {
+        "allowElseIf": false
+      }
+    ],
+    "no-empty-pattern": "error",
+    "no-eq-null": "error",
+    "no-eval": "error",
+    "no-extend-native": "error",
+    "no-extra-bind": "error",
+    "no-extra-label": "error",
+    "no-fallthrough": "error",
+    "no-global-assign": "error",
+    "no-implicit-coercion": "error",
+    "no-iterator": "error",
+    "no-labels": "error",
+    "no-lone-blocks": "error",
+    "no-multi-str": "error",
+    "no-new-func": "error",
+    "no-new-wrappers": "error",
+    "no-nonoctal-decimal-escape": "error",
+    "no-object-constructor": "error",
+    "no-new": "error",
+    "no-proto": "error",
+    "no-redeclare": "error",
+    "no-return-assign": ["error", "always"],
+    "no-script-url": "error",
+    "no-self-assign": [
+      "error",
+      {
+        "props": true
+      }
+    ],
+    "no-self-compare": "error",
+    "no-sequences": "error",
+    // Disabled: superseded by `@typescript-eslint/only-throw-error` which is the type-aware
+    // version of this rule and handles TypeScript-specific patterns correctly.
+    "no-throw-literal": "off",
+    "no-unmodified-loop-condition": "error",
+    "no-unused-expressions": "error",
+    "no-unused-labels": "error",
+    "no-useless-call": "error",
+    "no-useless-catch": "error",
+    "no-useless-concat": "error",
+    "no-useless-escape": "error",
+    "no-useless-return": "error",
+    "no-void": [
+      "error",
+      {
+        "allowAsStatement": true
+      }
+    ],
+    "no-warning-comments": "warn",
+    "no-with": "error",
+    // Disabled: superseded by `@typescript-eslint/prefer-promise-reject-errors` which is the
+    // type-aware version of this rule that works correctly with TypeScript's Promise types.
+    "prefer-promise-reject-errors": "off",
+    "radix": "error",
+    "yoda": "error",
+    "no-delete-var": "error",
+    "no-label-var": "error",
+    "no-restricted-globals": [
+      "error",
+      "event",
+      {
+        "name": "atob",
+        "message": "This API is deprecated. Use https://github.com/sindresorhus/uint8array-extras instead."
+      },
+      {
+        "name": "btoa",
+        "message": "This API is deprecated. Use https://github.com/sindresorhus/uint8array-extras instead."
+      }
+    ],
+    "no-shadow-restricted-names": "error",
+    // Disabled: TypeScript's own `noUnusedLocals`/`noUnusedParameters` compiler options handle this.
+    // The ESLint rule produces false positives with type-only imports and ambient declarations.
+    "no-unused-vars": "off",
+    /*
+     * Use absolute imports instead of relative imports.
+     * Exception: relative imports of React-Router route types are allowed,
+     * e.g. `import type { Route } from './+types/route.js';`
+     */
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          "error",
+          "domain",
+          "freelist",
+          "smalloc",
+          "punycode",
+          "sys",
+          "querystring",
+          "colors",
+          {
+            "name": "react-router",
+            "allowTypeImports": true,
+            "importNames": [
+              "UNSAFE_DataRouterContext",
+              "UNSAFE_DataRouterStateContext",
+              "UNSAFE_FetchersContext",
+              "UNSAFE_FrameworkContext",
+              "UNSAFE_LocationContext",
+              "UNSAFE_NavigationContext",
+              "UNSAFE_RouteContext",
+              "UNSAFE_ViewTransitionContext"
+            ],
+            "message": "React Router's private contexts change shape in minor releases (8.4 split the state context). Use the public hooks (useNavigation, useLocation, useRouteLoaderData). The exceptions are the live router reads in project-route-intent.tsx (RD9 amendment) and use-workspace-frame-state.ts (A15b2, F11)."
+          },
+          {
+            "name": "lucide-react",
+            "importNames": [
+              "Ellipsis",
+              "EllipsisIcon",
+              "LucideEllipsis",
+              "EllipsisVertical",
+              "EllipsisVerticalIcon",
+              "LucideEllipsisVertical",
+              "MoreHorizontal",
+              "MoreHorizontalIcon",
+              "LucideMoreHorizontal",
+              "MoreVertical",
+              "MoreVerticalIcon",
+              "LucideMoreVertical"
+            ],
+            "message": "Draw an overflow (More) button with MoreIcon from @taucad/ui/components/more-icon, so the glyph changes in one place."
+          },
+          {
+            "name": "@nx/vite/plugins/nx-tsconfig-paths.plugin",
+            "message": "nxViteTsPaths applies tsconfig paths to every importer before Vite's resolver. Resolve # through package.json#imports, or add a scoped resolve.alias. See docs/research/scoped-hash-import-resolution.md."
+          }
+        ],
+        "patterns": [
+          {
+            "group": ["cadmpeg-ts", "cadmpeg-ts/**", "!cadmpeg-ts/core", "!cadmpeg-ts/digests", "!cadmpeg-ts/formats"],
+            "message": "Import cadmpeg-ts only through its engine-free entries cadmpeg-ts/core, cadmpeg-ts/digests and cadmpeg-ts/formats. The default entry and cadmpeg-ts/wasm/* name all 13 engines, so a bundler copies every one into each build that imports them (cadmpeg engine delivery charter D16, I1)."
+          },
+          {
+            "regex": "^\\.",
+            "allowImportNamePattern": "^Route$",
+            "message": "Use absolute imports instead of relative imports. For example, instead of `import { hexToRgb } from './utils/color.utils'`, use `import { hexToRgb } from '#utils/color.utils'`."
+          }
+        ]
+      }
+    ],
+    "capitalized-comments": [
+      "error",
+      "always",
+      {
+        "ignorePattern": "pragma|ignore|prettier-ignore|webpack\\w+:|c8|v8 ignore|type-coverage:|async-iife:|ponytail:",
+        "ignoreInlineComments": true,
+        "ignoreConsecutiveComments": true
+      }
+    ],
+    // Disabled: oxlint's implementation has a bug where it incorrectly flags function *declarations*
+    // (including overload signatures). The rule should only target unnamed function *expressions*.
+    // ESLint continues to enforce this rule correctly. Re-enable when oxlint fixes the bug.
+    "func-names": "off",
+    "max-depth": "warn",
+    "max-lines": [
+      "warn",
+      {
+        "max": 1500,
+        "skipComments": true
+      }
+    ],
+    // Allow up to 5 nested callbacks. This is useful for test files with nested describe/it blocks.
+    "max-nested-callbacks": [
+      "error",
+      {
+        "max": 5
+      }
+    ],
+    "max-params": [
+      "error",
+      {
+        "max": 3
+      }
+    ],
+    "new-cap": [
+      "error",
+      {
+        "newIsCap": true,
+        "capIsNew": true
+      }
+    ],
+    "no-array-constructor": "error",
+    "no-bitwise": "error",
+    "no-lonely-if": "error",
+    "no-multi-assign": "error",
+    "no-unneeded-ternary": "error",
+    "operator-assignment": ["error", "always"],
+    "prefer-exponentiation-operator": "error",
+    "prefer-object-spread": "error",
+    "unicode-bom": ["error", "never"],
+    "constructor-super": "error",
+    "no-class-assign": "error",
+    "no-const-assign": "error",
+    "no-constant-binary-expression": "error",
+    "no-dupe-class-members": "error",
+    "no-new-native-nonconstructor": "error",
+    "no-this-before-super": "error",
+    "no-useless-computed-key": [
+      "error",
+      {
+        "enforceForClassMembers": true
+      }
+    ],
+    "no-useless-constructor": "error",
+    "no-useless-rename": "error",
+    "no-var": "error",
+    "prefer-const": [
+      "error",
+      {
+        "destructuring": "all"
+      }
+    ],
+    "prefer-destructuring": [
+      "error",
+      {
+        "VariableDeclarator": {
+          "array": false,
+          "object": true
+        },
+        "AssignmentExpression": {
+          "array": false,
+          "object": false
+        }
+      },
+      {
+        "enforceForRenamedProperties": false
+      }
+    ],
+    "prefer-numeric-literals": "error",
+    "prefer-object-has-own": "error",
+    "prefer-rest-params": "error",
+    "prefer-spread": "error",
+    "require-yield": "error",
+    "symbol-description": "error",
+    "node/no-new-require": "error",
+    "node/no-path-concat": "error",
+    "@typescript-eslint/adjacent-overload-signatures": "error",
+    "@typescript-eslint/array-type": [
+      "error",
+      {
+        "default": "array-simple"
+      }
+    ],
+    "@typescript-eslint/await-thenable": "error",
+    "@typescript-eslint/ban-ts-comment": [
+      "error",
+      {
+        "ts-expect-error": "allow-with-description",
+        "minimumDescriptionLength": 4
+      }
+    ],
+    "@typescript-eslint/ban-tslint-comment": "error",
+    "@typescript-eslint/no-restricted-types": [
+      "error",
+      {
+        "types": {
+          "AppLoadContext": {
+            "message": "React Router 8 removes AppLoadContext: with middleware on, loaders, actions and the entry take a RouterContextProvider (RR3). Type the context as RouterContextProvider and read per-request values through createContext keys.",
+            "fixWith": "RouterContextProvider"
+          },
+          "object": {
+            "message": "The `object` type is hard to use. Use `Record<string, unknown>` instead. See: https://github.com/typescript-eslint/typescript-eslint/pull/848",
+            "fixWith": "Record<string, unknown>"
+          },
+          "null": {
+            "message": "Use `undefined` instead. See: https://github.com/sindresorhus/meta/issues/7",
+            "fixWith": "undefined"
+          },
+          "Buffer": {
+            "message": "Use Uint8Array instead. See: https://sindresorhus.com/blog/goodbye-nodejs-buffer",
+            "suggest": ["Uint8Array"]
+          },
+          "[]": "Don't use the empty array type `[]`. It only allows empty arrays. Use `SomeType[]` instead.",
+          "[[]]": "Don't use `[[]]`. It only allows an array with a single element which is an empty array. Use `SomeType[][]` instead.",
+          "[[[]]]": "Don't use `[[[]]]`. Use `SomeType[][][]` instead.",
+          "[[[[]]]]": "ur drunk 🤡",
+          "[[[[[]]]]]": "🦄💥"
+        }
+      }
+    ],
+    "@typescript-eslint/class-literal-property-style": ["error", "getters"],
+    "@typescript-eslint/consistent-generic-constructors": ["error", "constructor"],
+    "@typescript-eslint/consistent-indexed-object-style": "error",
+    "default-param-last": "error",
+    "@typescript-eslint/consistent-type-assertions": [
+      "error",
+      {
+        "assertionStyle": "as",
+        "objectLiteralTypeAssertions": "allow-as-parameter"
+      }
+    ],
+    "@typescript-eslint/consistent-type-definitions": ["error", "type"],
+    /*
+     * Enforce that the `type` keyword is used when importing types, e.g. `import type { Foo } from './foo'`.
+     * This ensures the compiler receives a hint to discard type values when they are present in import statements,
+     * alongside explicit, uniform import styles.
+     */
+    "@typescript-eslint/consistent-type-imports": [
+      "error",
+      {
+        "prefer": "type-imports",
+        "fixStyle": "separate-type-imports"
+      }
+    ],
+    // Enforce that `any` is not used.
+    "@typescript-eslint/no-explicit-any": [
+      "error",
+      {
+        "fixToUnknown": true,
+        "ignoreRestArgs": true
+      }
+    ],
+    /*
+     * Require explicit return and argument types on exported functions' and classes' public class methods.
+     * Note: This may feel cumbersome at first, especially for React components, but it is a good practice to enforce
+     * type safety and readability, especially when dealing with downstream consumers who are sensitive to type changes.
+     * Furthermore this rule does not expose an ignore option.
+     * @see https://github.com/typescript-eslint/typescript-eslint/issues/4208
+     */
+    "@typescript-eslint/explicit-module-boundary-types": [
+      "error",
+      {
+        "allowTypedFunctionExpressions": true,
+        "allowHigherOrderFunctions": true,
+        "allowDirectConstAssertionInArrowFunctions": true
+      }
+    ],
+    "@typescript-eslint/no-base-to-string": "error",
+    "@typescript-eslint/no-array-delete": "error",
+    "@typescript-eslint/no-confusing-void-expression": "error",
+    "@typescript-eslint/no-deprecated": "error",
+    "@typescript-eslint/no-duplicate-enum-values": "error",
+    "@typescript-eslint/no-duplicate-type-constituents": "error",
+    "@typescript-eslint/no-dynamic-delete": "error",
+    "no-empty-function": "error",
+    "@typescript-eslint/no-empty-interface": [
+      "error",
+      {
+        "allowSingleExtends": true
+      }
+    ],
+    "@typescript-eslint/no-empty-object-type": "error",
+    "@typescript-eslint/no-extra-non-null-assertion": "error",
+    "no-loop-func": "error",
+    "@typescript-eslint/no-extraneous-class": [
+      "error",
+      {
+        "allowConstructorOnly": false,
+        "allowEmpty": false,
+        "allowStaticOnly": false,
+        "allowWithDecorator": true
+      }
+    ],
+    "@typescript-eslint/no-floating-promises": [
+      "error",
+      {
+        "checkThenables": true,
+        "ignoreVoid": true,
+        "ignoreIIFE": true
+      }
+    ],
+    "@typescript-eslint/no-for-in-array": "error",
+    "@typescript-eslint/no-inferrable-types": "error",
+    "@typescript-eslint/no-meaningless-void-operator": "error",
+    "@typescript-eslint/no-misused-new": "error",
+    "@typescript-eslint/no-misused-promises": [
+      "error",
+      {
+        "checksConditionals": true,
+        "checksVoidReturn": false
+      }
+    ],
+    "@typescript-eslint/no-namespace": "error",
+    "@typescript-eslint/no-non-null-asserted-nullish-coalescing": "error",
+    "@typescript-eslint/no-non-null-asserted-optional-chain": "error",
+    "@typescript-eslint/no-require-imports": "error",
+    "@typescript-eslint/no-this-alias": [
+      "error",
+      {
+        "allowDestructuring": true
+      }
+    ],
+    "@typescript-eslint/only-throw-error": [
+      "error",
+      {
+        "allowThrowingUnknown": true,
+        "allowThrowingAny": false
+      }
+    ],
+    "@typescript-eslint/no-unnecessary-boolean-literal-compare": "error",
+    "@typescript-eslint/no-unnecessary-parameter-property-assignment": "error",
+    "@typescript-eslint/no-unnecessary-type-arguments": "error",
+    "@typescript-eslint/no-unnecessary-type-assertion": ["error", { "checkLiteralConstAssertions": true }],
+    "@typescript-eslint/no-unnecessary-type-constraint": "error",
+    "@typescript-eslint/no-unsafe-argument": "error",
+    "@typescript-eslint/no-unsafe-assignment": "error",
+    "@typescript-eslint/no-unsafe-call": "error",
+    "@typescript-eslint/no-unsafe-declaration-merging": "error",
+    "@typescript-eslint/no-unsafe-enum-comparison": "error",
+    "@typescript-eslint/no-unsafe-function-type": "error",
+    "@typescript-eslint/no-unsafe-return": "error",
+    "@typescript-eslint/no-useless-empty-export": "error",
+    "@typescript-eslint/no-wrapper-object-types": "error",
+    "@typescript-eslint/non-nullable-type-assertion-style": "error",
+    "@typescript-eslint/parameter-properties": [
+      "error",
+      {
+        "prefer": "parameter-property"
+      }
+    ],
+    "@typescript-eslint/prefer-as-const": "error",
+    "@typescript-eslint/prefer-for-of": "error",
+    "@typescript-eslint/prefer-function-type": "error",
+    "@typescript-eslint/prefer-includes": "error",
+    "@typescript-eslint/prefer-literal-enum-member": "error",
+    "@typescript-eslint/prefer-namespace-keyword": "error",
+    "@typescript-eslint/prefer-nullish-coalescing": [
+      "error",
+      {
+        "ignoreTernaryTests": false,
+        "ignoreConditionalTests": false,
+        "ignoreMixedLogicalExpressions": false
+      }
+    ],
+    "@typescript-eslint/prefer-promise-reject-errors": "error",
+    "@typescript-eslint/prefer-reduce-type-parameter": "error",
+    "@typescript-eslint/promise-function-async": "error",
+    "@typescript-eslint/restrict-plus-operands": [
+      "error",
+      {
+        "allowAny": false
+      }
+    ],
+    "@typescript-eslint/restrict-template-expressions": [
+      "error",
+      {
+        "allowNumber": true
+      }
+    ],
+    "@typescript-eslint/return-await": "error",
+    "@typescript-eslint/require-array-sort-compare": [
+      "error",
+      {
+        "ignoreStringArrays": true
+      }
+    ],
+    // Disabled: exhaustive switch checking is enforced manually via the `never` narrowing pattern
+    // (assign to `never` in `default` and throw) rather than through a lint rule.
+    "@typescript-eslint/switch-exhaustiveness-check": "off",
+    "@typescript-eslint/triple-slash-reference": [
+      "error",
+      {
+        "path": "never",
+        "types": "never",
+        "lib": "never"
+      }
+    ],
+    "@typescript-eslint/prefer-return-this-type": "error",
+    "@typescript-eslint/unified-signatures": [
+      "error",
+      {
+        "ignoreDifferentlyNamedParameters": true
+      }
+    ],
+    "@typescript-eslint/use-unknown-in-catch-callback-variable": "error",
+    // Disabled: superseded by `import/no-duplicates` which handles type imports correctly
+    // and supports the `prefer-inline` option for controlling type-only import merging.
+    "no-duplicate-imports": "off",
+    "react/button-has-type": "error",
+    "react/checked-requires-onchange-or-readonly": "error",
+    "react/forward-ref-uses-ref": "error",
+    "react/iframe-missing-sandbox": "error",
+    "react/no-array-index-key": "error",
+    "react/no-children-prop": "error",
+    "react/no-danger": "error",
+    "react/no-danger-with-children": "error",
+    "react/no-direct-mutation-state": "error",
+    "react/no-find-dom-node": "error",
+    "react/no-is-mounted": "error",
+    "react/no-namespace": "error",
+    "react/no-redundant-should-component-update": "error",
+    "react/no-render-return-value": "error",
+    "react/no-string-refs": [
+      "error",
+      {
+        "noTemplateLiterals": true
+      }
+    ],
+    "react/no-this-in-sfc": "error",
+    "react/no-unescaped-entities": "error",
+    // Disabled as TypeScript will check unknown properties. It can cause false positives for custom-elements.
+    "react/no-unknown-property": "off",
+    "react/no-unsafe": "error",
+    "react/react-in-jsx-scope": "error",
+    "react/self-closing-comp": "error",
+    "react/state-in-constructor": ["error", "never"],
+    "react/style-prop-object": [
+      "error",
+      {
+        "allow": ["FormattedNumber"]
+      }
+    ],
+    "react/void-dom-elements-no-children": "error",
+    "react/jsx-boolean-value": "error",
+    "react/jsx-key": [
+      "error",
+      {
+        "checkFragmentShorthand": true,
+        "checkKeyMustBeforeSpread": true,
+        "warnOnDuplicates": true
+      }
+    ],
+    "react/jsx-no-comment-textnodes": "error",
+    "react/jsx-no-constructed-context-values": "error",
+    "react/jsx-no-duplicate-props": "error",
+    "react/jsx-no-script-url": [
+      "error",
+      {
+        "includeFromSettings": true
+      }
+    ],
+    "react/jsx-no-target-blank": [
+      "error",
+      {
+        "warnOnSpreadAttributes": true,
+        "forms": true
+      }
+    ],
+    "react/jsx-no-undef": "error",
+    "react/jsx-no-useless-fragment": "error",
+    "react/jsx-curly-brace-presence": [
+      "error",
+      {
+        "props": "never",
+        "children": "never",
+        "propElementValues": "always"
+      }
+    ],
+    "react/jsx-fragments": ["error", "syntax"],
+    "react/jsx-pascal-case": "error",
+    "react/jsx-props-no-spread-multi": "error",
+    "promise/no-return-in-finally": "error",
+
+    "unicorn-js/better-regex": "error",
+    // Disabled: not implemented in oxlint natively and adds friction without strong value.
+    // TODO comments are tracked via `no-warning-comments` (as warnings) instead.
+    "unicorn-js/expiring-todo-comments": "off",
+    "unicorn-js/no-array-push-push": "error",
+    "unicorn-js/no-for-loop": "error",
+    "unicorn-js/no-named-default": "error",
+    "unicorn-js/no-unnecessary-polyfills": "error",
+    "unicorn-js/prefer-export-from": "error",
+    "unicorn-js/prefer-switch": "error",
+    "unicorn-js/prevent-abbreviations": [
+      "error",
+      {
+        "checkFilenames": true,
+        "replacements": {
+          "props": false,
+          "params": false,
+          "env": false,
+          "ref": false,
+          "db": false,
+          "dev": false,
+          "utils": false,
+          "lib": false,
+          "docs": false,
+          "args": false,
+          "dir": { "directory": true, "direction": false },
+          "dirs": { "directories": true, "directions": false }
+        },
+        "ignore": ["^[ij]$", "^i\\d+$"]
+      }
+    ],
+    // Disabled: XO default. Enforcing specific import styles (default vs named vs namespace)
+    // is too opinionated — the choice depends on the module's API design, not a blanket rule.
+    "unicorn-js/import-style": "off",
+
+    "node-js/no-unpublished-bin": "error",
+    "node-js/no-mixed-requires": "error",
+    "node-js/process-exit-as-throw": "error",
+    "node-js/no-deprecated-api": "error",
+    "node-js/prefer-global/buffer": "error",
+    "node-js/prefer-global/console": "error",
+    // Ideally ["error", "never"] to require explicit `import process from 'node:process'`,
+    // but the "never" option relies on ESLint scope analysis to detect bare `process` global
+    // references, which doesn't work through oxlint's jsPlugin adapter. Only "always" mode
+    // (flag `require("process")`) works via jsPlugins. Revisit when oxlint supports this natively.
+    "node-js/prefer-global/process": "off",
+    "node-js/prefer-global/text-decoder": "error",
+    "node-js/prefer-global/text-encoder": "error",
+    "node-js/prefer-global/url-search-params": "error",
+    "node-js/prefer-global/url": "error",
+    "node-js/prefer-promises/dns": "error",
+    "node-js/prefer-promises/fs": "error",
+
+    "no-use-extend-native/no-use-extend-native": "error",
+
+    "eslint-comments-js/disable-enable-pair": ["error", { "allowWholeFile": true }],
+    "eslint-comments-js/no-aggregating-enable": "error",
+    "eslint-comments-js/no-duplicate-disable": "error",
+    "eslint-comments-js/no-unused-disable": "error",
+    "eslint-comments-js/no-unused-enable": "error",
+    // Require a description for each ESLint rule comment. This informs co-authors about the rule and why it is being applied.
+    "eslint-comments-js/require-description": ["error", { "ignore": [] }],
+
+    // --- JSDoc correctness (global) ---
+    // Validates @access values are one of public|private|protected|package — catches typos like @access internal.
+    "jsdoc/check-access": "error",
+    // Void tags (@internal, @override, @abstract, @readonly, etc.) must have no body text.
+    "jsdoc/empty-tags": "error",
+    // Every @param tag must include a name — catches bare "@param - description" with no identifier.
+    "jsdoc/require-param-name": "error",
+    // @param names must match the function signature. checkDestructured:false skips sub-properties
+    // (e.g. @param options.key) since TypeScript types document the shape.
+    "jsdoc-js/check-param-names": ["error", { "checkDestructured": false }],
+    // Prohibits {Type} annotations in JSDoc — TypeScript already provides types; duplicating them
+    // in comments drifts out of sync and clutters IDE tooltips.
+    "jsdoc-js/no-types": "error",
+
+    "no-barrel-files/no-barrel-files": "error",
+
+    "enforce-uint8array-arraybuffer/enforce-uint8array-arraybuffer": "error",
+
+    "import/export": "error",
+    "import/named": "error",
+    "getter-return": "error",
+    "no-unreachable": "error",
+    // Disabled: TypeScript's compiler handles undefined variable detection far more accurately.
+    // This rule produces false positives on type-level declarations, namespaces, global augmentation,
+    // and ambient modules. Standard @typescript-eslint recommendation for TS projects.
+    "no-undef": "off",
+    "@typescript-eslint/dot-notation": "error",
+    "@typescript-eslint/consistent-type-exports": "error",
+    "@typescript-eslint/no-unnecessary-qualifier": "error",
+    "@typescript-eslint/prefer-find": "error",
+    "@typescript-eslint/prefer-optional-chain": "error",
+    "@typescript-eslint/prefer-readonly": "error",
+    "@typescript-eslint/prefer-string-starts-ends-with": "error",
+    "@typescript-eslint/prefer-regexp-exec": "error",
+    /*
+     * Enforce that unnecessary conditions are not used. This improves readability and reduces perceived cyclomatic complexity.
+     * For example:
+     *   function bar<T>(arg: string) {
+     *     // Arg can never be nullish
+     *     return arg?.length; // Therefore `?.` is unnecessary
+     *   }
+     */
+    "@typescript-eslint/no-unnecessary-condition": "error"
+  },
+  "overrides": [
+    // Debt: branded-ids (TypeScript policy § 14). Files whose casts, type guards and hand-written kinds predate
+    // `tau-lint/id-declaration`, one entry per owning work package; projects whose ids are not yet kinds, one entry each
+    // at "warn" so the debt stays visible in editors. `scripts/src/branded-id-baseline.json` holds each file's count,
+    // which may only go down, and each entry's owner. The owner deletes its entries as it migrates; the last deletes
+    // the list. A project not listed here is held at "error".
+    // Debt: branded-ids ID1
+    {
+      "files": ["packages/core/project/src/revision-id.ts"],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID2
+    {
+      "files": [
+        "apps/libs/api-llm-gateway/src/providers/provider-gateway.ts",
+        "apps/libs/chat-ui/src/db/composer-record-store.ts",
+        "apps/libs/chat-ui/src/hooks/chat-persistence.machine.ts",
+        "libs/chat/src/schemas/agent-config.schema.ts",
+        "libs/chat/src/schemas/tools/arrange-workbench.tool.schema.ts",
+        "libs/chat/src/schemas/tools/pose-model.tool.schema.ts",
+        "libs/chat/src/schemas/tools/source-revision.schema.ts",
+        "packages/agent-host/src/wire/commands.schema.ts",
+        "packages/agent-plugin/app/lane-store.ts",
+        "packages/agent-plugin/app/viewer-page.tsx"
+      ],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID3
+    {
+      "files": [
+        "packages/revisions/src/native-git-adapter.ts",
+        "packages/revisions/src/native-git.types.ts",
+        "packages/revisions/src/revision-log-order.ts"
+      ],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID4
+    {
+      "files": [
+        "packages/core/cache/src/digest.ts",
+        "packages/core/cache/src/testing.ts",
+        "packages/core/cache/src/types.ts"
+      ],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID5
+    {
+      "files": [
+        "apps/libs/editor-ui/src/lib/kcl-language/lsp/codec/stream-demuxer.ts",
+        "libs/fs-bridge/src/filesystem-bridge-protocol.ts",
+        "packages/workbench-panes/src/lane/pane-lane.tsx",
+        "packages/workbench/src/records.schema.ts",
+        "packages/workbench/src/records.ts"
+      ],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID6
+    {
+      "files": ["packages/jobs/src/job-artifact-store.ts"],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID7
+    {
+      "files": ["apps/libs/api-billing/src/billing-payment-contract.ts", "apps/libs/billing/src/financial-wire.ts"],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID8
+    {
+      "files": [
+        "apps/runtime-e2e/src/parameter-authority-conflict.test.ts",
+        "packages/runtime/src/cache/compute-engine-conformance.test.ts",
+        "packages/runtime/src/cache/indexeddb-compute-engine.ts",
+        "packages/runtime/src/cache/kernel-compute-runtime.test.ts",
+        "packages/runtime/src/cache/project-compute-store.ts",
+        "packages/runtime/src/cache/sqlite-compute-engine.ts",
+        "packages/runtime/src/client/runtime-document-client-core.ts",
+        "packages/runtime/src/client/runtime-document.types.ts",
+        "packages/runtime/src/framework/error-enrichment.ts",
+        "packages/runtime/src/framework/kernel-worker.ts",
+        "packages/runtime/src/host/node-machine-operations.ts",
+        "packages/runtime/src/host/node-machine-store.test.ts",
+        "packages/runtime/src/host/node-machine-store.ts",
+        "packages/runtime/src/host/node.test.ts",
+        "packages/runtime/src/jobs/job-contract.ts",
+        "packages/runtime/src/machines/machine-channel.ts",
+        "packages/runtime/src/machines/machine-directory.test.ts",
+        "packages/runtime/src/machines/machine-jobs.ts",
+        "packages/runtime/src/machines/settings.ts",
+        "packages/runtime/src/types/runtime-wire-common.schemas.ts",
+        "packages/runtime/src/types/runtime.types.ts"
+      ],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID9
+    {
+      "files": [
+        "apps/api/app/api/repositories/repositories.service.ts",
+        "apps/api/app/api/telemetry/runtime-ingest.service.ts",
+        "apps/libs/preferences/src/person-field.ts",
+        "apps/libs/settings-ui/src/components/settings/settings-catalogue.ts",
+        "apps/ui-e2e/src/support/chat-attachments.ts",
+        "apps/ui-e2e/src/support/serve-ui-build.test.ts",
+        "apps/ui/app/components/geometry/converter/converter.tsx",
+        "apps/ui/app/components/geometry/loader/glass-prism-controller.ts",
+        "apps/ui/app/components/geometry/loader/metal-morph-shapes.ts",
+        "apps/ui/app/components/onboarding/setup-kernel-languages.ts",
+        "apps/ui/app/components/onboarding/setup-model.ts",
+        "apps/ui/app/components/onboarding/setup-question-steps.tsx",
+        "apps/ui/app/components/onboarding/setup-viewer-step.tsx",
+        "apps/ui/app/components/printer/printer-plates.ts",
+        "apps/ui/app/components/printer/printer-viewer.tsx",
+        "apps/ui/app/components/tour/tour-anchors.tsx",
+        "apps/ui/app/constants/kernel-worker.constants.ts",
+        "apps/ui/app/lib/sentry-event.lib.ts",
+        "apps/ui/app/routes/community/route.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-interface-mobile.test.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-interface-mobile.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-print-prepare.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-print-program.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/project-workspace-provider.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/use-chat-interface-state.ts",
+        "apps/ui/app/routes/w.$workspace.$project/workbench-layout-controller.shim.ts",
+        "apps/ui/app/routes/welcome/route.tsx",
+        "apps/ui/app/runtime/project-runtime.layout.ts",
+        "apps/ui/app/workbench-records/pane-titles.ts",
+        "apps/ui/app/workbench-records/workbench-layout.machine.conformance.test.ts",
+        "apps/ui/app/workbench-records/workbench-layout.machine.ts",
+        "apps/www/src/download-page.tsx",
+        "libs/tau-examples/src/kernel-binding.test.ts",
+        "libs/tau-examples/src/kernels/replicad/six-axis-arm/main.ts",
+        "libs/telemetry/src/ingest.ts",
+        "libs/telemetry/src/runtime-ingest.ts",
+        "libs/types/src/constants/kernel.constants.ts",
+        "libs/types/src/desktop-agent-sign-in.ts",
+        "libs/types/src/schemas/workspace-marker.schema.ts",
+        "libs/types/src/types/machine-settings.types.ts",
+        "libs/types/src/types/publication.types.ts",
+        "packages/host/src/mcp-viewer-export.ts",
+        "packages/host/src/rtsps-still.test.ts",
+        "packages/parameters/src/manifest.ts",
+        "packages/plugins/bambu/models/x1c/plate.ts",
+        "packages/plugins/build123d/src/build123d.kernel.test.ts",
+        "packages/plugins/build123d/src/build123d.protocol.ts",
+        "packages/plugins/smlibpy/src/smlibpy.kernel.test.ts",
+        "packages/plugins/smlibpy/src/smlibpy.protocol.ts",
+        "packages/viewer/src/graphics/three/materials/line2.material.ts",
+        "packages/viewer/src/utils/object.ts"
+      ],
+      "rules": { "tau-lint/id-declaration": "warn" }
+    },
+    // Debt: branded-ids ID9
+    {
+      "files": ["apps/api/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    {
+      "files": ["apps/desktop/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID2
+    { "files": ["apps/libs/agent-host-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID2
+    {
+      "files": ["apps/libs/api-agent-observability/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID7
+    { "files": ["apps/libs/api-auth/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID7
+    {
+      "files": ["apps/libs/api-billing/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID2
+    {
+      "files": ["apps/libs/api-chat/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID7
+    {
+      "files": ["apps/libs/api-database/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID7
+    { "files": ["apps/libs/api-email/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID3
+    {
+      "files": ["apps/libs/api-git-core/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID3
+    { "files": ["apps/libs/api-git-mirror/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID1
+    {
+      "files": ["apps/libs/api-hosts/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID2
+    {
+      "files": ["apps/libs/api-llm-gateway/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID1
+    { "files": ["apps/libs/api-object-storage/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["apps/libs/api-observability/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID1
+    {
+      "files": ["apps/libs/api-projects/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["apps/libs/api-redis/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["apps/libs/api-testing/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID7
+    {
+      "files": ["apps/libs/billing/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID7
+    {
+      "files": ["apps/libs/billing-ui/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID2
+    { "files": ["apps/libs/chat-surfaces/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID2
+    {
+      "files": ["apps/libs/chat-ui/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["apps/libs/desktop-services-host/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID5
+    { "files": ["apps/libs/editor-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID5
+    {
+      "files": ["apps/libs/files-ui/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID5
+    { "files": ["apps/libs/lsp-fs/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
+    // Debt: branded-ids ID1
+    { "files": ["apps/libs/project-library/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID1
+    { "files": ["apps/libs/project-workspace/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID1
+    { "files": ["apps/libs/publish-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID3
+    { "files": ["apps/libs/revisions-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["apps/libs/settings-ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID1
+    { "files": ["apps/libs/share/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["apps/libs/ui-core/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["apps/libs/ui-kit/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["apps/r2-audit/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["apps/ui/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID2
+    {
+      "files": ["libs/agent-observability/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID2
+    {
+      "files": ["libs/agent-tools/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["libs/api-extractor/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID2
+    {
+      "files": ["libs/chat/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["libs/file-links/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID5
+    { "files": ["libs/fs-bridge/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["libs/sandbox/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["libs/shell-service/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["libs/tau-examples/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["libs/telemetry/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    {
+      "files": ["libs/types/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["libs/vite/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["libs/xstate-testing/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID2
+    {
+      "files": ["packages/agent-host/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID2
+    { "files": ["packages/agent-plugin/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/camera/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/cli/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/core/bundler/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID4
+    { "files": ["packages/core/cache/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/core/dotnet-kernel/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/core/geometry/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/core/native-process/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID1
+    { "files": ["packages/core/project/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/core/python-kernel/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID5
+    {
+      "files": ["packages/filesystem/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/host/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID6
+    { "files": ["packages/jobs/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/kinematics/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID2
+    {
+      "files": ["packages/mcp/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/parameters/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/bambu/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/plugins/build123d/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/cadmpeg/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/carvera/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/grbl/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/plugins/image/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/middleware/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/plugins/picogk/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/replicad/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/plugins/slicer/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/smlib/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    {
+      "files": ["packages/plugins/smlibpy/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/tscircuit/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/plugins/zoo/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID3
+    {
+      "files": ["packages/revisions/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID9
+    { "files": ["packages/rpc/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID8
+    {
+      "files": ["packages/runtime/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID8
+    { "files": ["packages/runtime-testing/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/spatial/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/ui/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/viewer/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID9
+    { "files": ["packages/warehouse/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    // Debt: branded-ids ID5
+    {
+      "files": ["packages/workbench/**"],
+      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
+    },
+    // Debt: branded-ids ID5
+    { "files": ["packages/workbench-panes/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      // Debt for the UI state review's U2 (stable boundaries): the identity selectors that predate
+      // `tau-lint/no-identity-selector` (U1). Each file leaves this list when its reader names its facet.
+      "files": ["apps/ui/app/hooks/active-chat-provider.tsx", "apps/ui/app/routes/import.$/route.tsx"],
+      "rules": {
+        "tau-lint/no-identity-selector": "off"
+      }
+    },
+    {
+      // Generated standalone CAD projects must keep relative imports when copied outside this workspace.
+      "files": ["packages/warehouse/parts/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "cadmpeg-ts",
+                  "cadmpeg-ts/**",
+                  "!cadmpeg-ts/core",
+                  "!cadmpeg-ts/digests",
+                  "!cadmpeg-ts/formats"
+                ],
+                "message": "Import cadmpeg-ts only through its engine-free entries cadmpeg-ts/core, cadmpeg-ts/digests and cadmpeg-ts/formats. The default entry and cadmpeg-ts/wasm/* name all 13 engines, so a bundler copies every one into each build that imports them (cadmpeg engine delivery charter D16, I1)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // The compiler reports a real redeclaration (ts(2451)); the core rule only misreads a
+      // type and a same-named value (`type Placement` + `const Placement`). Mirrors
+      // typescript-eslint's `eslint-recommended`.
+      "files": ["**/*.{ts,tsx,mts,cts}"],
+      "rules": {
+        "no-redeclare": "off"
+      }
+    },
+    {
+      /*
+       * NestJS overrides:
+       * - consistent-type-imports: off — DI requires runtime imports, type-only imports would break injection.
+       * - max-params: off — Constructor dependency injection requires many parameters.
+       * - new-cap exceptions — Decorators like @Injectable(), @Controller() etc. are called without `new`.
+       */
+      "files": [
+        "apps/api/**/*.service.ts",
+        "apps/api/**/*.controller.ts",
+        "apps/api/**/*.module.ts",
+        "apps/api/**/*.guard.ts",
+        "apps/api/**/*.gateway.ts",
+        "apps/api/**/*.interceptor.ts",
+        "apps/api/**/*.filter.ts",
+        "apps/api/**/*.pipe.ts",
+        "apps/api/**/*.provider.ts",
+        "apps/api/**/*.resolver.ts",
+        "apps/api/**/*.middleware.ts",
+        "apps/api/**/testing/*.ts",
+        "apps/libs/api-*/**/*.service.ts",
+        "apps/libs/api-*/**/*.controller.ts",
+        "apps/libs/api-*/**/*.module.ts",
+        "apps/libs/api-*/**/*.guard.ts",
+        "apps/libs/api-*/**/*.gateway.ts",
+        "apps/libs/api-*/**/*.interceptor.ts",
+        "apps/libs/api-*/**/*.filter.ts",
+        "apps/libs/api-*/**/*.pipe.ts",
+        "apps/libs/api-*/**/*.provider.ts",
+        "apps/libs/api-*/**/*.resolver.ts",
+        "apps/libs/api-*/**/*.middleware.ts",
+        "apps/libs/api-*/**/testing/*.ts"
+      ],
+      "rules": {
+        "@typescript-eslint/consistent-type-imports": "off",
+        "max-params": "off",
+        "new-cap": [
+          "error",
+          {
+            "capIsNewExceptions": [
+              "Injectable",
+              "LlmGatewayPrincipal",
+              "Module",
+              "Controller",
+              "Get",
+              "Post",
+              "Put",
+              "Delete",
+              "Patch",
+              "Options",
+              "Head",
+              "All",
+              "Body",
+              "Param",
+              "Query",
+              "Res",
+              "Req",
+              "HttpCode",
+              "Ip",
+              "Inject",
+              "Global",
+              "UseGuards",
+              "UsePipes",
+              "UseInterceptors",
+              "UseFilters",
+              "Catch",
+              "ZodSerializerDto",
+              "Sse",
+              "WebSocketGateway",
+              "User",
+              "UseAuth",
+              "OptionalAuth",
+              "Span"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/ui/react-router.config.ts"],
+      "rules": {
+        "import/extensions": "off",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "cadmpeg-ts",
+                  "cadmpeg-ts/**",
+                  "!cadmpeg-ts/core",
+                  "!cadmpeg-ts/digests",
+                  "!cadmpeg-ts/formats"
+                ],
+                "message": "Import cadmpeg-ts only through its engine-free entries cadmpeg-ts/core, cadmpeg-ts/digests and cadmpeg-ts/formats. The default entry and cadmpeg-ts/wasm/* name all 13 engines, so a bundler copies every one into each build that imports them (cadmpeg engine delivery charter D16, I1)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/ui/app/**/*.{ts,tsx}",
+        "apps/libs/project-workspace/src/**/*.{ts,tsx}",
+        "apps/libs/files-ui/src/**/*.{ts,tsx}",
+        "apps/libs/project-library/src/**/*.{ts,tsx}",
+        "apps/libs/chat-surfaces/src/**/*.{ts,tsx}",
+        "apps/libs/editor-ui/src/**/*.{ts,tsx}",
+        "apps/libs/revisions-ui/src/**/*.{ts,tsx}",
+        "apps/libs/settings-ui/src/**/*.{ts,tsx}",
+        "apps/libs/publish-ui/src/**/*.{ts,tsx}",
+        "apps/libs/billing-ui/src/**/*.{ts,tsx}",
+        "apps/libs/ui-core/src/**/*.{ts,tsx}"
+      ],
+      // Tests and route entries retain the uncompiled React Router/Vitest transform paths.
+      "excludeFiles": [
+        "apps/ui/app/**/*.{test,spec}.{ts,tsx}",
+        "apps/libs/project-workspace/src/**/*.{test,spec}.{ts,tsx}",
+        "apps/libs/files-ui/src/**/*.{test,spec}.{ts,tsx}",
+        "apps/libs/project-library/src/**/*.{test,spec}.{ts,tsx}",
+        "apps/libs/chat-surfaces/src/**/*.{test,spec}.{ts,tsx}",
+        "apps/libs/editor-ui/src/**/*.{test,spec}.{ts,tsx}",
+        "apps/libs/revisions-ui/src/**/*.{test,spec}.{ts,tsx}",
+        "apps/libs/settings-ui/src/**/*.{test,spec}.{ts,tsx}",
+        "apps/libs/publish-ui/src/**/*.{test,spec}.{ts,tsx}",
+        "apps/libs/billing-ui/src/**/*.{test,spec}.{ts,tsx}",
+        "apps/libs/ui-core/src/**/*.{test,spec}.{ts,tsx}",
+        "apps/ui/app/root.{ts,tsx}",
+        "apps/ui/app/routes/*.{ts,tsx}",
+        "apps/ui/app/routes/**/route.{ts,tsx}"
+      ],
+      "rules": {
+        "react/error-boundaries": "error",
+        "react/globals": "error",
+        "react/immutability": "error",
+        "react/incompatible-library": "error",
+        "react/preserve-manual-memoization": "error",
+        "react/purity": "error",
+        "react/refs": "error",
+        "react/set-state-in-effect": "error",
+        "react/set-state-in-render": "error",
+        "react/static-components": "error",
+        "react/unsupported-syntax": "error",
+        "react/use-memo": "error",
+        "react/void-use-memo": "error"
+      }
+    },
+    {
+      // Declaration files declare types/interfaces for consumers — variables are "used" by importers, not locally.
+      "files": ["**/*.d.ts"],
+      "rules": {
+        "no-unused-vars": "off"
+      },
+      "plugins": ["typescript"]
+    },
+    {
+      // Type test files use `expectTypeOf()` patterns that involve unsafe calls and void expressions by design.
+      "files": ["**/*.test-d.ts"],
+      "rules": {
+        "@typescript-eslint/no-unsafe-call": "off",
+        "@typescript-eslint/no-confusing-void-expression": "off"
+      },
+      "plugins": ["typescript"]
+    },
+    {
+      // JSX component rules — React is a global variable and boolean props must use positive prefixes.
+      "files": ["**/*.tsx"],
+      "rules": {
+        "react/react-in-jsx-scope": "off",
+        /*
+         * Boolean property prefixes.
+         *
+         * Rules:
+         * - Names MUST always use the positive form of the word, never the antonym.
+         *
+         * Good vs Bad Examples:
+         * - isEnabled, not isDisabled
+         * - isVisible, not isHidden
+         * - shouldShow, not shouldHide
+         * - enableButton, not disableButton
+         * - makeDefault, not destroyDefault
+         * - withLabel, not withoutLabel
+         *
+         * More Usage Examples:
+         * `is`: isEnabled, isActive, isSelected
+         * `has`: hasValue, hasSelection, hasContent
+         * `as`: asChild
+         * `should`: shouldRender, shouldUpdate, shouldAnimate
+         * `enable`: enableEditing, enableDragging, enableZoom
+         * `make`: makeDefault, makeHandler, makeValidator
+         * `with`: withTheme, withContext, withRouter, withLabel
+         */
+        "react-js/boolean-prop-naming": [
+          "error",
+          {
+            "rule": "^(is|has|as|should|enable|make|with)[A-Z]([A-Za-z0-9]?)+$",
+            "validateNested": true
+          }
+        ]
+      },
+      "plugins": ["react"]
+    },
+    {
+      /*
+       * Packages MUST declare all their dependencies in the package.json, as they are
+       * published and consumers will not have access to the monorepo.
+       * Additionally, packages require JSDoc documentation for public API surfaces.
+       */
+      "files": ["packages/**/*.{ts,tsx}"],
+      "rules": {
+        // --- JSDoc completeness (packages only) ---
+        // See docs/policy/library-api-policy.md §13 for the full JSDoc standards.
+
+        // Every function parameter must have a @param tag. Destructured params are skipped —
+        // TypeScript types document the shape, so @param { a, b }: Options adds nothing.
+        "jsdoc/require-param": [
+          "warn",
+          {
+            "checkDestructured": false,
+            "checkDestructuredRoots": false,
+            "checkConstructors": false
+          }
+        ],
+        // Bare @param tags with no description are useless in IDE tooltips.
+        "jsdoc/require-param-description": "warn",
+        // Non-void functions must have @returns so the consumer knows what they get back.
+        "jsdoc/require-returns": [
+          "warn",
+          {
+            "checkConstructors": false
+          }
+        ],
+        // Bare @returns with no description is as unhelpful as omitting the tag entirely.
+        "jsdoc/require-returns-description": "warn",
+        // Validates tag names. Custom tags used by vitest and the runtime filesystem marker are allowlisted.
+        "jsdoc/check-tag-names": [
+          "error",
+          {
+            "definedTags": ["vitest-environment", "remarks", "internal"]
+          }
+        ],
+        // Every exported function, class, method, type alias, and interface must have a JSDoc block.
+        // This is the primary coverage gate — the remaining rules ensure that block is useful.
+        "jsdoc-js/require-jsdoc": [
+          "warn",
+          {
+            "publicOnly": true,
+            "require": {
+              "FunctionDeclaration": true,
+              "MethodDefinition": true,
+              "ClassDeclaration": true
+            },
+            "contexts": ["TSTypeAliasDeclaration", "TSInterfaceDeclaration"],
+            "checkConstructors": false
+          }
+        ],
+        // A JSDoc block with only tags and no description wastes the most visible tooltip real estate.
+        "jsdoc-js/require-description": [
+          "warn",
+          {
+            "contexts": [
+              "FunctionDeclaration",
+              "MethodDefinition",
+              "ClassDeclaration",
+              "TSTypeAliasDeclaration",
+              "TSInterfaceDeclaration"
+            ]
+          }
+        ],
+        // Enforces the TSDoc dash separator: @param name - description. Auto-fixable.
+        "jsdoc-js/require-hyphen-before-param-description": ["warn", "always"],
+        // Flags descriptions that merely restate the symbol name (e.g. "The user id" on `userId`).
+        // Policy §13 "Don't echo the name" — the IDE already shows the name, the description must add value.
+        "jsdoc-js/informative-docs": "warn",
+        // Catches empty JSDoc blocks (/** */) that satisfy require-jsdoc but carry zero information.
+        "jsdoc-js/no-blank-blocks": "warn",
+        // Enforces eslint-plugin-jsdoc's default tag order, including the visibility tags:
+        // @template → @internal → @param → @returns → @throws → @public → @see → @example.
+        // Only checks order, not spacing between groups (formatting is handled by oxfmt).
+        "jsdoc-js/sort-tags": [
+          "warn",
+          {
+            "reportTagGroupSpacing": false,
+            "reportIntraTagGroupSpacing": false
+          }
+        ]
+      },
+      "plugins": ["jsdoc"]
+    },
+    {
+      // React components in the design system always return an element; a
+      // `@returns` on each one restates the signature without adding meaning.
+      "files": ["packages/ui/src/components/**/*.tsx"],
+      "rules": {
+        "jsdoc/require-returns": "off",
+        "jsdoc/require-returns-description": "off",
+        "jsdoc-js/sort-tags": "off"
+      },
+      "plugins": ["jsdoc"]
+    },
+    {
+      // Test files are not part of the published API — JSDoc enforcement is unnecessary.
+      "files": ["packages/**/*.test.{ts,tsx}", "packages/**/*.test-d.{ts,tsx}"],
+      "rules": {
+        "jsdoc/require-param": "off",
+        "jsdoc/require-returns": "off",
+        "jsdoc/require-param-description": "off",
+        "jsdoc/require-returns-description": "off",
+        "jsdoc-js/require-jsdoc": "off",
+        "jsdoc-js/require-description": "off",
+        "jsdoc-js/require-hyphen-before-param-description": "off",
+        "jsdoc-js/informative-docs": "off",
+        "jsdoc-js/no-blank-blocks": "off",
+        "jsdoc-js/sort-tags": "off"
+      },
+      "plugins": ["jsdoc"]
+    },
+    {
+      // Package entry points need barrel file imports. `apps/ui/app/lib/`
+      // is the UI app's internal package-equivalent layer (each subdirectory
+      // behaves like a libs/-style local package without being extracted),
+      // so its `index.ts` aggregators inherit the same exemption.
+      "files": ["{packages,libs,apps/libs}/**/index.ts", "apps/ui/app/lib/**/index.ts"],
+      "rules": {
+        "no-barrel-files/no-barrel-files": "off"
+      }
+    },
+    {
+      /*
+       * `@taucad/runtime` exposes several subpath entry points that intentionally
+       * aggregate symbols (worker bootstrap facades, filesystem surface shims,
+       * transport projections). Consumers import these modules directly; keeping
+       * the re-exports localized avoids duplicating the policy exception on
+       * every downstream import site.
+       */
+      "files": [
+        "packages/runtime/src/node.ts",
+        "packages/runtime/src/vm.ts",
+        "packages/runtime/src/filesystem/runtime-filesystem.ts",
+        "packages/runtime/src/transport/in-process-transport.ts",
+        "packages/runtime/src/transport/transport-projections.ts"
+      ],
+      "rules": {
+        "no-barrel-files/no-barrel-files": "off"
+      }
+    },
+    {
+      "files": ["packages/runtime/src/transport/_internal/abort-channel.ts"],
+      "rules": {
+        "no-await-in-loop": "off",
+        "no-unmodified-loop-condition": "off",
+        "@typescript-eslint/no-unnecessary-condition": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/runtime/**/*.integration.test.ts",
+        "packages/runtime/src/kernels/zoo/kcl-utils-reconnect.test.ts",
+        "packages/runtime/src/filesystem/from-browser-fs.ts"
+      ],
+      "rules": {
+        "no-await-in-loop": "off",
+        "@typescript-eslint/no-extraneous-class": "off"
+      }
+    },
+    {
+      // iOS Safari zooms on focus into a typed field under 16px (UI Policy, "Editable text on a touch screen"): a raw
+      // field under 16px sets a coarse-pointer size of 16px or more, and a primitive is never lowered below it.
+      "files": ["apps/**/*.tsx", "packages/**/*.tsx", "libs/**/*.tsx"],
+      "excludeFiles": ["**/*.{test,spec}.tsx", "**/*.fixture.tsx", "apps/ui/app/routes/?__e2e?.*/**", "apps/*-e2e/**"],
+      "rules": {
+        "tau-lint/require-coarse-pointer-field-text": "error"
+      }
+    },
+    {
+      // CI always mandates the shared components (UI Policy, "One component per repeated piece"). A control, label or
+      // table in product code is a shared @taucad/ui component (docs/architecture/ui-components.md), and a typed field
+      // is the Input or Textarea primitive; no-raw-text-field owns text-taking inputs and no-raw-ui-element every other
+      // raw element. The primitives under packages/ui/src/components and apps/libs/ui-kit/src/components render the raw
+      // element and are the exempt paths. There is no in-place exception: a disable comment naming either rule is an
+      // error. Each project's raw-ui-element.ceiling.json (reviewed by its owner through CODEOWNERS) holds legacy
+      // ceilings, which only go down, and technical exceptions, each with an exact count and its reason.
+      "files": ["apps/**/*.tsx", "packages/**/*.tsx", "libs/**/*.tsx"],
+      "excludeFiles": [
+        "**/*.{test,spec}.tsx",
+        "**/*.fixture.tsx",
+        "apps/ui/app/routes/?__e2e?.*/**",
+        "apps/*-e2e/**",
+        "packages/ui/src/components/**",
+        "apps/libs/ui-kit/src/components/**"
+      ],
+      "rules": {
+        "tau-lint/no-raw-text-field": "error",
+        "tau-lint/no-raw-ui-element": "error"
+      }
+    },
+    {
+      // ButtonBase is the unstyled button for a whole surface with its own content; a text label or a single icon is
+      // Button. The primitives under packages/ui/src/components define both and are exempt.
+      "files": ["apps/**/*.tsx", "packages/**/*.tsx", "libs/**/*.tsx"],
+      "excludeFiles": [
+        "**/*.{test,spec}.tsx",
+        "**/*.fixture.tsx",
+        "apps/ui/app/routes/?__e2e?.*/**",
+        "apps/*-e2e/**",
+        "packages/ui/src/components/**"
+      ],
+      "rules": {
+        "tau-lint/no-trivial-button-base": "error"
+      }
+    },
+    {
+      "files": ["packages/runtime/**/*.test-d.ts"],
+      "rules": {
+        "@typescript-eslint/no-deprecated": "off",
+        "@typescript-eslint/consistent-type-assertions": "off",
+        "no-empty-function": "off",
+        "promise/prefer-await-to-then": "off"
+      }
+    },
+    {
+      // CAD examples may not always follow typical conventions. For example, it's
+      // easier to read d_x rather than dX, so we relax the rules here.
+      // Multi-file Tau examples are also editor-loadable fixture trees, so they
+      // use local relative imports rather than Tau-only package aliases. Bundler
+      // fixtures also author `.tsx`/`.js`/`.jsx` modules, pragma JSX and directory
+      // index imports that the library tsconfig cannot type, so `any` operands are
+      // warnings like the other unsafe-`any` rules.
+      "files": [
+        "libs/tau-examples/src/kernels/**/*.{ts,tsx,js,jsx}",
+        "libs/tau-examples/src/standalone/**/*.{ts,tsx,mjs}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "cadmpeg-ts",
+                  "cadmpeg-ts/**",
+                  "!cadmpeg-ts/core",
+                  "!cadmpeg-ts/digests",
+                  "!cadmpeg-ts/formats"
+                ],
+                "message": "Import cadmpeg-ts only through its engine-free entries cadmpeg-ts/core, cadmpeg-ts/digests and cadmpeg-ts/formats. The default entry and cadmpeg-ts/wasm/* name all 13 engines, so a bundler copies every one into each build that imports them (cadmpeg engine delivery charter D16, I1)."
+              }
+            ]
+          }
+        ],
+        "tau-lint/no-impl-in-index": "off",
+        "react/react-in-jsx-scope": "off",
+        "@typescript-eslint/restrict-plus-operands": "warn",
+        "import/extensions": "off",
+        "import/consistent-type-specifier-style": "off",
+        "no-barrel-files/no-barrel-files": "off",
+        "unicorn-js/prefer-export-from": "off",
+        "unicorn-js/prevent-abbreviations": [
+          "warn",
+          {
+            "replacements": {
+              "params": false
+            }
+          }
+        ],
+        "unicorn/no-array-callback-reference": "warn",
+        "@typescript-eslint/explicit-module-boundary-types": "off",
+        "@typescript-eslint/no-unsafe-assignment": "warn",
+        "@typescript-eslint/no-unsafe-call": "warn",
+        "@typescript-eslint/no-restricted-types": "warn",
+        "@typescript-eslint/no-unsafe-return": "warn",
+        "max-params": "warn"
+      },
+      "plugins": ["typescript"]
+    },
+    {
+      // Hooks are below components and routes; W1 removes the billing exceptions.
+      "files": ["apps/ui/app/hooks/**/*.{ts,tsx,mts,cts}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              "error",
+              "domain",
+              "freelist",
+              "smalloc",
+              "punycode",
+              "sys",
+              "querystring",
+              "colors",
+              {
+                "name": "react-router",
+                "allowTypeImports": true,
+                "importNames": [
+                  "UNSAFE_DataRouterContext",
+                  "UNSAFE_DataRouterStateContext",
+                  "UNSAFE_FetchersContext",
+                  "UNSAFE_FrameworkContext",
+                  "UNSAFE_LocationContext",
+                  "UNSAFE_NavigationContext",
+                  "UNSAFE_RouteContext",
+                  "UNSAFE_ViewTransitionContext"
+                ],
+                "message": "React Router's private contexts change shape in minor releases (8.4 split the state context). Use the public hooks (useNavigation, useLocation, useRouteLoaderData). The exceptions are the live router reads in project-route-intent.tsx (RD9 amendment) and use-workspace-frame-state.ts (A15b2, F11)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "cadmpeg-ts",
+                  "cadmpeg-ts/**",
+                  "!cadmpeg-ts/core",
+                  "!cadmpeg-ts/digests",
+                  "!cadmpeg-ts/formats"
+                ],
+                "message": "Import cadmpeg-ts only through its engine-free entries cadmpeg-ts/core, cadmpeg-ts/digests and cadmpeg-ts/formats. The default entry and cadmpeg-ts/wasm/* name all 13 engines, so a bundler copies every one into each build that imports them (cadmpeg engine delivery charter D16, I1)."
+              },
+              {
+                "group": ["#components/*", "#routes/*"],
+                "message": "Hooks must not import from UI components or routes. Move the dependency down or inject it."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Infrastructure layers may not depend on hooks, components, or routes.
+      "files": [
+        "apps/ui/app/machines/**/*.{ts,tsx,mts,cts}",
+        "apps/ui/app/lib/**/*.{ts,tsx,mts,cts}",
+        "apps/ui/app/services/**/*.{ts,tsx,mts,cts}",
+        "apps/ui/app/utils/**/*.{ts,tsx,mts,cts}",
+        "apps/ui/app/constants/**/*.{ts,tsx,mts,cts}",
+        "apps/ui/app/filesystem/**/*.{ts,tsx,mts,cts}",
+        "apps/ui/app/db/**/*.{ts,tsx,mts,cts}",
+        "apps/ui/app/workers/**/*.{ts,tsx,mts,cts}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              "error",
+              "domain",
+              "freelist",
+              "smalloc",
+              "punycode",
+              "sys",
+              "querystring",
+              "colors",
+              {
+                "name": "react-router",
+                "allowTypeImports": true,
+                "importNames": [
+                  "UNSAFE_DataRouterContext",
+                  "UNSAFE_DataRouterStateContext",
+                  "UNSAFE_FetchersContext",
+                  "UNSAFE_FrameworkContext",
+                  "UNSAFE_LocationContext",
+                  "UNSAFE_NavigationContext",
+                  "UNSAFE_RouteContext",
+                  "UNSAFE_ViewTransitionContext"
+                ],
+                "message": "React Router's private contexts change shape in minor releases (8.4 split the state context). Use the public hooks (useNavigation, useLocation, useRouteLoaderData). The exceptions are the live router reads in project-route-intent.tsx (RD9 amendment) and use-workspace-frame-state.ts (A15b2, F11)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "cadmpeg-ts",
+                  "cadmpeg-ts/**",
+                  "!cadmpeg-ts/core",
+                  "!cadmpeg-ts/digests",
+                  "!cadmpeg-ts/formats"
+                ],
+                "message": "Import cadmpeg-ts only through its engine-free entries cadmpeg-ts/core, cadmpeg-ts/digests and cadmpeg-ts/formats. The default entry and cadmpeg-ts/wasm/* name all 13 engines, so a bundler copies every one into each build that imports them (cadmpeg engine delivery charter D16, I1)."
+              },
+              {
+                "group": ["#components/*", "#hooks/*", "#routes/*"],
+                "message": "Infrastructure must not import from hooks, UI components, or routes. Move the dependency down or inject it."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Current auth component inversion. -- W5
+      "files": ["apps/ui/app/utils/magic-link-plugin.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "cadmpeg-ts",
+                  "cadmpeg-ts/**",
+                  "!cadmpeg-ts/core",
+                  "!cadmpeg-ts/digests",
+                  "!cadmpeg-ts/formats"
+                ],
+                "message": "Import cadmpeg-ts only through its engine-free entries cadmpeg-ts/core, cadmpeg-ts/digests and cadmpeg-ts/formats. The default entry and cadmpeg-ts/wasm/* name all 13 engines, so a bundler copies every one into each build that imports them (cadmpeg engine delivery charter D16, I1)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Current graphics inversions. -- W3
+      "files": [
+        "apps/ui/app/machines/resolve-screenshot-overlay.ts",
+        "apps/ui/app/machines/screenshot-capability.machine.test.ts",
+        "apps/ui/app/machines/screenshot-capability.machine.ts",
+        "apps/ui/app/machines/screenshot-capability.utils.test.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "cadmpeg-ts",
+                  "cadmpeg-ts/**",
+                  "!cadmpeg-ts/core",
+                  "!cadmpeg-ts/digests",
+                  "!cadmpeg-ts/formats"
+                ],
+                "message": "Import cadmpeg-ts only through its engine-free entries cadmpeg-ts/core, cadmpeg-ts/digests and cadmpeg-ts/formats. The default entry and cadmpeg-ts/wasm/* name all 13 engines, so a bundler copies every one into each build that imports them (cadmpeg engine delivery charter D16, I1)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Current file/telemetry inversion. -- W4
+      "files": ["apps/ui/app/utils/workspace-telemetry.utils.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "cadmpeg-ts",
+                  "cadmpeg-ts/**",
+                  "!cadmpeg-ts/core",
+                  "!cadmpeg-ts/digests",
+                  "!cadmpeg-ts/formats"
+                ],
+                "message": "Import cadmpeg-ts only through its engine-free entries cadmpeg-ts/core, cadmpeg-ts/digests and cadmpeg-ts/formats. The default entry and cadmpeg-ts/wasm/* name all 13 engines, so a bundler copies every one into each build that imports them (cadmpeg engine delivery charter D16, I1)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Current chat inversions. -- W6
+      "files": [
+        "apps/ui/app/hooks/use-chat.tsx",
+        "apps/ui/app/lib/skill-resolver.ts",
+        "apps/ui/app/lib/system-skills-catalog.test.ts",
+        "apps/ui/app/services/chat-session-store.ts",
+        "apps/ui/app/utils/chat.utils.test.ts",
+        "apps/ui/app/utils/chat.utils.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "cadmpeg-ts",
+                  "cadmpeg-ts/**",
+                  "!cadmpeg-ts/core",
+                  "!cadmpeg-ts/digests",
+                  "!cadmpeg-ts/formats"
+                ],
+                "message": "Import cadmpeg-ts only through its engine-free entries cadmpeg-ts/core, cadmpeg-ts/digests and cadmpeg-ts/formats. The default entry and cadmpeg-ts/wasm/* name all 13 engines, so a bundler copies every one into each build that imports them (cadmpeg engine delivery charter D16, I1)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Current publish/import inversions. -- W9
+      "files": ["apps/ui/app/lib/github-api.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "cadmpeg-ts",
+                  "cadmpeg-ts/**",
+                  "!cadmpeg-ts/core",
+                  "!cadmpeg-ts/digests",
+                  "!cadmpeg-ts/formats"
+                ],
+                "message": "Import cadmpeg-ts only through its engine-free entries cadmpeg-ts/core, cadmpeg-ts/digests and cadmpeg-ts/formats. The default entry and cadmpeg-ts/wasm/* name all 13 engines, so a bundler copies every one into each build that imports them (cadmpeg engine delivery charter D16, I1)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Current settings inversion. -- W10
+      "files": ["apps/ui/app/constants/route.constants.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "cadmpeg-ts",
+                  "cadmpeg-ts/**",
+                  "!cadmpeg-ts/core",
+                  "!cadmpeg-ts/digests",
+                  "!cadmpeg-ts/formats"
+                ],
+                "message": "Import cadmpeg-ts only through its engine-free entries cadmpeg-ts/core, cadmpeg-ts/digests and cadmpeg-ts/formats. The default entry and cadmpeg-ts/wasm/* name all 13 engines, so a bundler copies every one into each build that imports them (cadmpeg engine delivery charter D16, I1)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // libcascade exposes generated OCCT/Emscripten names whose constructor
+      // and factory conventions intentionally do not match JavaScript new-cap
+      // heuristics.
+      "files": [
+        "libs/tau-examples/src/kernels/opencascade/**/*.ts",
+        "libs/tau-examples/src/standalone/opencascadejs/*.{ts,mjs}"
+      ],
+      "rules": {
+        "new-cap": "off"
+      }
+    },
+    {
+      // Agent skill folders are self-contained units (SKILL.md + scripts +
+      // references travel together into agent harnesses), so sibling relative
+      // imports are their contract — same reasoning as examples/**. The
+      // `.claude/skills` symlink twin is ignored outright (ignorePatterns)
+      // to avoid double-linting the same files.
+      "files": ["**/.agents/skills/**/*.{ts,mts}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": ["error", "domain", "freelist", "smalloc", "punycode", "sys", "querystring", "colors"]
+          }
+        ]
+      }
+    },
+    {
+      /*
+       * Standalone examples (e.g. `examples/electron-tau`) model what a downstream
+       * consumer wires up, not what an internal Tau library writes:
+       *   - Bucket A: relative imports (`./foo.js`) and the `.js`-extension contract
+       *     are Tau-internal module-resolution conventions; consumers use whatever
+       *     style their bundler prefers, so we turn these off in examples/**.
+       *   - Bucket C: shorthand abbreviations / explicit return-type boilerplate
+       *     are downgraded to `warn` (mirrors `libs/tau-examples` precedent).
+       * Bucket B (genuine code-quality issues) stays at `error` and is fixed in
+       * source.
+       */
+      "files": ["examples/**/*.{ts,tsx,mts,cts}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "cadmpeg-ts",
+                  "cadmpeg-ts/**",
+                  "!cadmpeg-ts/core",
+                  "!cadmpeg-ts/digests",
+                  "!cadmpeg-ts/formats"
+                ],
+                "message": "Import cadmpeg-ts only through its engine-free entries cadmpeg-ts/core, cadmpeg-ts/digests and cadmpeg-ts/formats. The default entry and cadmpeg-ts/wasm/* name all 13 engines, so a bundler copies every one into each build that imports them (cadmpeg engine delivery charter D16, I1)."
+              }
+            ]
+          }
+        ],
+        "import/extensions": "off",
+        "unicorn-js/prevent-abbreviations": [
+          "warn",
+          {
+            "replacements": {
+              "params": false
+            }
+          }
+        ],
+        "@typescript-eslint/explicit-module-boundary-types": "warn"
+      }
+    },
+    {
+      /*
+       * Cross-framework E2E fixtures are standalone consumer applications
+       * compiled independently by Next.js, Vite, and Electron Vite. Their
+       * portable local imports follow each host bundler rather than Tau's
+       * production-app `#alias` and emitted `.js` conventions.
+       */
+      "files": ["apps/react-e2e/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": ["error", "domain", "freelist", "smalloc", "punycode", "sys", "querystring", "colors"]
+          }
+        ],
+        "import/extensions": "off"
+      }
+    },
+    {
+      /*
+       * CJS compatibility shims deliberately check globals like `globalThis.__dirname === undefined`
+       * where TypeScript types say the value is always `string`. The types are wrong — at runtime
+       * these globals ARE undefined in worker/ESM contexts. Type-aware rules produce guaranteed
+       * false positives here.
+       */
+      "files": ["**/*.cjs"],
+      "rules": {
+        "@typescript-eslint/no-unnecessary-condition": "off",
+        "@typescript-eslint/prefer-nullish-coalescing": "off",
+        "@typescript-eslint/promise-function-async": "off"
+      }
+    },
+    {
+      // CLI scripts legitimately need `process.exit()` for signaling exit codes.
+      "files": ["**/scripts/**/*.mts", "**/scripts/**/*.ts"],
+      "rules": {
+        "unicorn/no-process-exit": "off"
+      }
+    },
+    {
+      // JS plugin files use JSDoc for types — disabling type-annotation rules that assume TypeScript.
+      "files": ["**/*.js"],
+      "rules": {
+        "jsdoc-js/no-types": "off"
+      }
+    },
+    {
+      // The oxlint JS plugin uses relative imports between rule files and shared utils.
+      // Type-aware rules produce false positives in .js files (JSON.parse → any, ESTree AST types).
+      "files": ["libs/oxlint/src/**/*.js"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "cadmpeg-ts",
+                  "cadmpeg-ts/**",
+                  "!cadmpeg-ts/core",
+                  "!cadmpeg-ts/digests",
+                  "!cadmpeg-ts/formats"
+                ],
+                "message": "Import cadmpeg-ts only through its engine-free entries cadmpeg-ts/core, cadmpeg-ts/digests and cadmpeg-ts/formats. The default entry and cadmpeg-ts/wasm/* name all 13 engines, so a bundler copies every one into each build that imports them (cadmpeg engine delivery charter D16, I1)."
+              }
+            ]
+          }
+        ],
+        "@typescript-eslint/no-unsafe-assignment": "off",
+        "@typescript-eslint/no-unsafe-argument": "off",
+        "@typescript-eslint/no-unsafe-call": "off",
+        "@typescript-eslint/no-unsafe-return": "off",
+        "@typescript-eslint/no-unnecessary-condition": "off",
+        "@typescript-eslint/no-unnecessary-type-assertion": "off",
+        "@typescript-eslint/prefer-optional-chain": "off",
+        "@typescript-eslint/no-duplicate-type-constituents": "off"
+      }
+    },
+    {
+      // Public package exports are pre-1.0 contracts; missing @public is an error before release.
+      "files": ["packages/**/*.{ts,tsx,mts,cts}"],
+      "rules": {
+        "tau-lint/require-public-export-jsdoc": "error"
+      }
+    },
+    {
+      // Runtime framework production modules must split before they exceed the workspace ceiling.
+      "files": ["packages/runtime/src/framework/**/*.{ts,tsx,mts,cts}"],
+      "rules": {
+        "max-lines": [
+          "error",
+          {
+            "max": 1500,
+            "skipComments": true
+          }
+        ]
+      }
+    },
+    {
+      // Test modules follow testing-policy structure instead of the production-module ceiling.
+      "files": ["packages/runtime/src/framework/**/*.test.{ts,tsx,mts,cts}"],
+      "rules": {
+        "max-lines": "off"
+      }
+    },
+    {
+      // Ratified exception: the stateful kernel orchestrator is split only by a dedicated refactor.
+      "files": ["packages/runtime/src/framework/kernel-worker.ts"],
+      "rules": {
+        "max-lines": [
+          "warn",
+          {
+            "max": 1500,
+            "skipComments": true
+          }
+        ]
+      }
+    },
+    {
+      // Apps are excluded from JSDoc codeblock validation and @public export enforcement.
+      // Only libs/ and packages/ need compile-checked public API documentation.
+      "files": ["apps/**/*.{ts,tsx}"],
+      "rules": {
+        "tau-lint/validate-jsdoc-codeblocks": "off",
+        "tau-lint/require-public-export-jsdoc": "off"
+      }
+    },
+    {
+      // Color policy enforcement: flag hardcoded hex/rgb/hsl in component files.
+      // Scoped to .tsx only — .ts files like color.constants.ts legitimately contain color values.
+      // See docs/policy/color-policy.md for the full color system rules.
+      "files": ["**/*.tsx"],
+      "rules": {
+        "tau-lint/no-hardcoded-color": "warn"
+      }
+    },
+    {
+      // Revisions-policy Rule 1: engineering vocabulary never reaches product copy.
+      // Scoped to the UI app, the only place that authors words a person reads.
+      // See docs/policy/revisions-policy.md Rule 1.
+      "files": [
+        "apps/ui/app/**/*.{ts,tsx}",
+        "apps/libs/project-workspace/src/**/*.{ts,tsx}",
+        "apps/libs/files-ui/src/**/*.{ts,tsx}",
+        "apps/libs/project-library/src/**/*.{ts,tsx}",
+        "apps/libs/chat-surfaces/src/**/*.{ts,tsx}",
+        "apps/libs/editor-ui/src/**/*.{ts,tsx}",
+        "apps/libs/revisions-ui/src/**/*.{ts,tsx}",
+        "apps/libs/settings-ui/src/**/*.{ts,tsx}",
+        "apps/libs/publish-ui/src/**/*.{ts,tsx}",
+        "apps/libs/billing-ui/src/**/*.{ts,tsx}",
+        "apps/libs/ui-core/src/**/*.{ts,tsx}",
+        "apps/libs/agent-host-ui/src/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "tau-lint/no-engineering-vocabulary-in-copy": "error"
+      }
+    },
+    {
+      // Host attachment reliability HA-I8 (HA5): the chat's recovery copy names a physical residual and its action,
+      // never "host", "attach" or a connection failure. The chat's error, residual, queue and sidebar surfaces and the
+      // page's code-to-card map, and the admission and placement reasons a refused turn words. Tests are fixtures.
+      "files": [
+        "apps/ui/app/routes/w.$workspace.$project/chat-error*.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-residual.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-history.tsx",
+        "apps/ui/app/components/chat/chat-message-queue.tsx",
+        "apps/ui/app/hooks/use-sidebar-status.ts",
+        "apps/libs/chat-ui/src/components/chat-message-queue-view.tsx",
+        "apps/libs/chat-ui/src/utils/chat-error-card.ts",
+        "apps/ui/app/chat-clients/_internal/use-turn-admission.ts",
+        "apps/ui/app/hooks/use-cad-agent-config.ts",
+        "apps/ui/app/lib/agent-host-placement.ts"
+      ],
+      "excludeFiles": ["**/*.test.tsx", "**/*.test.ts"],
+      "rules": {
+        "tau-lint/no-systemic-chat-copy": "error"
+      }
+    },
+    {
+      // History, Versions and Branch Graph (C8, M11): a save is a history entry with no number, so product copy never
+      // says "revision" or `Rev` and a digit. JSX text, toast copy and the two copy modules. Tests are fixtures, not copy.
+      // See docs/policy/revisions-policy.md Rule 1.
+      "files": [
+        "apps/ui/app/**/*.{ts,tsx}",
+        "apps/libs/project-workspace/src/**/*.{ts,tsx}",
+        "apps/libs/files-ui/src/**/*.{ts,tsx}",
+        "apps/libs/project-library/src/**/*.{ts,tsx}",
+        "apps/libs/chat-surfaces/src/**/*.{ts,tsx}",
+        "apps/libs/editor-ui/src/**/*.{ts,tsx}",
+        "apps/libs/revisions-ui/src/**/*.{ts,tsx}",
+        "apps/libs/settings-ui/src/**/*.{ts,tsx}",
+        "apps/libs/publish-ui/src/**/*.{ts,tsx}",
+        "apps/libs/billing-ui/src/**/*.{ts,tsx}",
+        "apps/libs/ui-core/src/**/*.{ts,tsx}",
+        "apps/libs/agent-host-ui/src/**/*.{ts,tsx}"
+      ],
+      "excludeFiles": ["**/*.{test,spec}.{ts,tsx}", "**/*.test-harness.{ts,tsx}", "**/*.stories.{ts,tsx}"],
+      "rules": {
+        "tau-lint/no-save-revision-in-copy": "error"
+      }
+    },
+    {
+      // Overlays share z-50 and stack by open order (each portals to the end of <body> as it opens). A surface raised
+      // above that layer forces everything opened from it to be raised too, and the one that is missed opens behind it.
+      "files": [
+        "apps/ui/app/**/*.{ts,tsx}",
+        "apps/libs/project-workspace/src/**/*.{ts,tsx}",
+        "apps/libs/files-ui/src/**/*.{ts,tsx}",
+        "apps/libs/project-library/src/**/*.{ts,tsx}",
+        "apps/libs/chat-surfaces/src/**/*.{ts,tsx}",
+        "apps/libs/editor-ui/src/**/*.{ts,tsx}",
+        "apps/libs/revisions-ui/src/**/*.{ts,tsx}",
+        "apps/libs/settings-ui/src/**/*.{ts,tsx}",
+        "apps/libs/publish-ui/src/**/*.{ts,tsx}",
+        "apps/libs/billing-ui/src/**/*.{ts,tsx}",
+        "apps/libs/ui-core/src/**/*.{ts,tsx}",
+        "apps/libs/agent-host-ui/src/**/*.{ts,tsx}",
+        "packages/ui/src/**/*.{ts,tsx}"
+      ],
+      "excludeFiles": ["**/*.{test,spec}.{ts,tsx}"],
+      "rules": {
+        "tau-lint/no-raised-overlay-layer": "error"
+      }
+    },
+    {
+      // Permanent: the WebXR DOM overlay must paint over everything the browser composites for the session.
+      "files": ["apps/ui/app/components/cad/ar-webxr-session.ts"],
+      "rules": {
+        "tau-lint/no-raised-overlay-layer": "off"
+      }
+    },
+    {
+      // UI Policy §3 (docs/policy/ui-policy.md): the heading scale owns size, weight, line height and
+      // tracking on headings and title slots. Every app library renders headings, so the scope is wider
+      // than the Page Composition gates below.
+      "files": ["apps/ui/app/**/*.tsx", "apps/libs/*/src/**/*.tsx", "packages/ui/src/**/*.tsx"],
+      "excludeFiles": ["**/*.{test,spec}.tsx", "apps/ui/app/routes/?__e2e?.*/**"],
+      "rules": {
+        "tau-lint/no-raw-heading-type": "error"
+      }
+    },
+    {
+      // Page Composition Policy gates (docs/policy/page-composition-policy.md, Enforcement).
+      // Product page components only: tests and `[__e2e]` fixture routes author no product copy.
+      // Autofixable rules are errors; judgment rules warn for one release, then become errors.
+      "files": [
+        "apps/ui/app/**/*.tsx",
+        "apps/libs/project-workspace/src/**/*.tsx",
+        "apps/libs/files-ui/src/**/*.tsx",
+        "apps/libs/project-library/src/**/*.tsx",
+        "apps/libs/chat-surfaces/src/**/*.tsx",
+        "apps/libs/editor-ui/src/**/*.tsx",
+        "apps/libs/revisions-ui/src/**/*.tsx",
+        "apps/libs/settings-ui/src/**/*.tsx",
+        "apps/libs/publish-ui/src/**/*.tsx",
+        "apps/libs/billing-ui/src/**/*.tsx",
+        "apps/libs/ui-core/src/**/*.tsx",
+        "packages/ui/src/**/*.tsx"
+      ],
+      "excludeFiles": ["**/*.{test,spec}.tsx", "apps/ui/app/routes/?__e2e?.*/**"],
+      "rules": {
+        "tau-lint/no-ascii-ellipsis": "error",
+        "tau-lint/require-accessible-name": "warn",
+        "tau-lint/no-label-replacing-loader": "warn",
+        "tau-lint/no-arbitrary-pixel-size": "error",
+        "tau-lint/no-accent-hover": "warn",
+        "tau-lint/no-button-size-override": "warn",
+        // The jsx-a11y subset that fits Tau's patterns (Page Composition Policy Rules 7 and 13).
+        // Left off: prefer-tag-over-role (codified role="status"), anchor-is-valid (Link `to`),
+        // no-autofocus (UX Policy inline editors), control-has-associated-label and
+        // label-has-associated-control (cannot see Button/SearchInput; require-accessible-name covers them).
+        "jsx-a11y/tabindex-no-positive": "error",
+        "jsx-a11y/no-noninteractive-tabindex": "error",
+        "jsx-a11y/aria-props": "error",
+        "jsx-a11y/aria-proptypes": "error",
+        "jsx-a11y/aria-role": "error",
+        "jsx-a11y/role-has-required-aria-props": "error",
+        "jsx-a11y/role-supports-aria-props": "error",
+        "jsx-a11y/alt-text": "error",
+        "jsx-a11y/heading-has-content": "error",
+        "jsx-a11y/anchor-has-content": "error",
+        "jsx-a11y/iframe-has-title": "error",
+        "jsx-a11y/no-access-key": "error"
+      }
+    },
+    {
+      // Static `new URL(literal, import.meta.url)` invariant for the runtime.
+      // Computed first arguments silently opt out of
+      // bundler asset emission and break downstream consumers.
+      // See docs/research/runtime-zero-config-bundling.md (Finding 1, R5).
+      "files": ["packages/runtime/src/**/*.{ts,tsx}"],
+      "rules": {
+        "tau-lint/static-import-meta-url": "error"
+      }
+    },
+    {
+      // Agent substrate owner machines in published packages (docs/policy/xstate-policy.md, MC-R1–MC-R30).
+      // `portable`: MC-R2 import boundary. `spec`: the owner has a TLA+ spec, so MC-R27 (`transitionMeta`) applies.
+      "files": [
+        "packages/revisions/src/*.machine.ts",
+        "packages/agent-host/src/**/*.machine.ts",
+        "packages/agent-host/src/**/*.logic.ts",
+        "packages/host/src/**/*.machine.ts"
+      ],
+      "rules": {
+        "tau-lint/xstate-owner-machine": ["error", { "portable": true, "spec": true }]
+      }
+    },
+    {
+      // Agent substrate owner machines in the UI (MC-Q5: owner mode, not portable; no spec yet, so no MC-R27).
+      "files": [
+        "apps/ui/app/machines/{chat-session,project-session,sessions,composer-record}.machine.ts",
+        "apps/ui/app/machines/*.logic.ts",
+        "apps/ui/app/hooks/{chat-persistence,draft}.machine.ts"
+      ],
+      "rules": {
+        "tau-lint/xstate-owner-machine": "error"
+      }
+    },
+    /*
+     * Ratchet (MC-S6). Each entry lists exactly the message ids its files violate today; overrides replace
+     * options, so each restates the full options. The owning change deletes its entry. Keep these after the
+     * owner globs above: the last matching override wins.
+     */
+    {
+      // Ratchet, W5 (revisions machines).
+      "files": ["packages/revisions/src/*.machine.ts"],
+      "rules": {
+        "tau-lint/xstate-owner-machine": [
+          "error",
+          { "portable": true, "spec": true, "pending": ["rootOnError", "version", "transitionMeta"] }
+        ]
+      }
+    },
+    {
+      // Ratchet, W5.
+      "files": ["packages/revisions/src/sync.machine.ts"],
+      "rules": {
+        "tau-lint/xstate-owner-machine": [
+          "error",
+          { "portable": true, "spec": true, "pending": ["impure", "rootOnError", "version", "transitionMeta"] }
+        ]
+      }
+    },
+    {
+      // Ratchet, W5.
+      "files": ["packages/revisions/src/project-revisions.machine.ts"],
+      "rules": {
+        "tau-lint/xstate-owner-machine": [
+          "error",
+          {
+            "portable": true,
+            "spec": true,
+            "pending": ["rootOnError", "snapshotRead", "spawnByKey", "version", "transitionMeta"]
+          }
+        ]
+      }
+    },
+    {
+      // Ratchet, W9: `admitTurn` and `settleTurn` are deleted in PV-S13.
+      "files": ["apps/ui/app/machines/chat-session.machine.ts"],
+      "rules": {
+        "tau-lint/xstate-owner-machine": ["error", { "pending": ["fromSafeAsync"] }]
+      }
+    },
+    {
+      /*
+       * D22: a mutation convenience awaited in a loop is one changeset per
+       * iteration. Collect the entries and `apply` them as one changeset. The
+       * provider layer's own primitives and tests are exempt.
+       */
+      "files": ["packages/filesystem/src/**/*.ts", "libs/fs-bridge/src/**/*.ts"],
+      "rules": {
+        "tau-lint/no-awaited-mutation-in-loop": "error"
+      }
+    },
+    {
+      "files": ["packages/filesystem/src/backend/**", "**/*.test.ts", "**/*.bench.ts", "**/test-utils/**"],
+      "rules": {
+        "tau-lint/no-awaited-mutation-in-loop": "off"
+      }
+    },
+    {
+      /*
+       * Guard G1 of the progressive loading architecture (Brain research/progressive-loading-architecture.md):
+       * a heavy module is loaded only through import(). `modules` is the heavy list of
+       * apps/ui/scripts/critical-path.mts, and apps/ui/app/lib/critical-graph.node.test.ts (G2) holds it
+       * equal, holds every `deferredLeaves` entry off each route class's static graph and every `known`
+       * entry on one. Scope: the web UI and the app libraries it composes; tests, workers and server
+       * modules are never in a document's interactive tier.
+       */
+      "files": [
+        "apps/ui/app/**/*.{ts,tsx}",
+        "apps/libs/chat-ui/src/**/*.{ts,tsx}",
+        "apps/libs/chat-surfaces/src/**/*.{ts,tsx}",
+        "apps/libs/editor-ui/src/**/*.{ts,tsx}",
+        "apps/libs/project-workspace/src/**/*.{ts,tsx}",
+        "apps/libs/revisions-ui/src/**/*.{ts,tsx}",
+        "apps/libs/ui-core/src/**/*.{ts,tsx}",
+        "apps/libs/agent-host-ui/src/**/*.{ts,tsx}",
+        "apps/libs/ui-kit/src/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "tau-lint/no-static-heavy-import": [
+          "error",
+          {
+            "modules": [
+              "ai",
+              "ai/*",
+              "@ai-sdk/*",
+              "three",
+              "three/*",
+              "@react-three/*",
+              "@taucad/runtime",
+              "@taucad/assimp",
+              "@taucad/assimp/*",
+              "@taucad/brep",
+              "@taucad/brep/*",
+              "@taucad/build123d",
+              "@taucad/build123d/*",
+              "@taucad/esbuild",
+              "@taucad/esbuild/*",
+              "@taucad/jscad",
+              "@taucad/jscad/*",
+              "@taucad/manifold",
+              "@taucad/manifold/*",
+              "@taucad/opencascade",
+              "@taucad/opencascade/*",
+              "@taucad/openrscad",
+              "@taucad/openrscad/*",
+              "@taucad/picogk",
+              "@taucad/picogk/*",
+              "@taucad/picovoxel",
+              "@taucad/picovoxel/*",
+              "@taucad/replicad",
+              "@taucad/replicad/*",
+              "@taucad/rolldown",
+              "@taucad/rolldown/*",
+              "@taucad/smlib",
+              "@taucad/smlib/*",
+              "@taucad/smlibpy",
+              "@taucad/smlibpy/*",
+              "@taucad/tscircuit",
+              "@taucad/tscircuit/*",
+              "@taucad/zoo",
+              "@taucad/zoo/*",
+              "@codemirror/*",
+              "posthog-js",
+              "posthog-js/*",
+              "@sentry/react"
+            ],
+            // Reached only through a dynamic import: the editor, the viewer tier, the printer
+            // viewer and the part visuals (PL5), the viewer's loaders and debug tools, the language services, the
+            // conversion and preview routes and the e2e fixtures.
+            "deferredLeaves": [
+              "apps/libs/editor-ui/src/components/code/code-editor-view.client.tsx",
+              "apps/libs/editor-ui/src/components/code/editor-definition.ts",
+              "apps/libs/editor-ui/src/components/code/editor-language-features.ts",
+              "apps/libs/editor-ui/src/components/code/editor-lint.ts",
+              "apps/libs/editor-ui/src/components/code/editor-search-panel.tsx",
+              "apps/libs/editor-ui/src/components/code/editor-surface-theme.ts",
+              "apps/libs/editor-ui/src/components/code/json-depth-highlighting.ts",
+              "apps/libs/editor-ui/src/lib/csharp-language/",
+              "apps/libs/editor-ui/src/lib/json-language/",
+              "apps/libs/editor-ui/src/lib/kcl-language/",
+              "apps/libs/editor-ui/src/lib/openscad-language/",
+              "apps/libs/editor-ui/src/lib/typescript-language/",
+              "apps/libs/ui-core/src/lib/lsp-completion-apply.ts",
+              "apps/libs/ui-core/src/services/headless-capture-presentation.ts",
+              "apps/ui/app/components/cad/ar-webxr-scene.ts",
+              "apps/ui/app/components/geometry/debug/",
+              "apps/ui/app/components/geometry/loader/glass-prism-controller.ts",
+              "apps/ui/app/components/geometry/loader/glass-prism-light-sheet.ts",
+              "apps/ui/app/components/geometry/loader/glass-prism-material.node.ts",
+              "apps/ui/app/components/geometry/loader/glass-prism.constants.ts",
+              "apps/ui/app/components/geometry/loader/metal-morph-controller.ts",
+              "apps/ui/app/components/geometry/loader/metal-morph-environment.ts",
+              "apps/ui/app/components/geometry/loader/metal-morph-material.node.ts",
+              "apps/ui/app/components/geometry/loader/metal-morph.constants.ts",
+              "apps/ui/app/components/geometry/loader/showcase-capture.ts",
+              "apps/ui/app/components/geometry/loader/showcase-post.ts",
+              "apps/ui/app/components/printer/printer-camera-controls.tsx",
+              "apps/ui/app/components/printer/printer-filament-material.node.ts",
+              "apps/ui/app/components/printer/printer-filament-material.ts",
+              "apps/ui/app/components/printer/printer-hardware.ts",
+              "apps/ui/app/components/printer/printer-plate-surface.ts",
+              "apps/ui/app/components/printer/printer-plates.ts",
+              "apps/ui/app/components/printer/printer-scene.tsx",
+              "apps/ui/app/components/printer/printer-toolpath.ts",
+              "apps/ui/app/hooks/rpc-handlers.ts",
+              "apps/ui/app/lib/kcl-language/",
+              "apps/ui/app/lib/sentry-stack-parser.ts",
+              "apps/ui/app/lib/sentry-tracing.lib.ts",
+              "apps/ui/app/lib/sentry.lib.ts",
+              "apps/ui/app/routes/[__e2e].onshape-render-profile/",
+              "apps/ui/app/routes/[__e2e].remote-host/",
+              "apps/ui/app/routes/[__e2e].shader-fixture/",
+              "apps/ui/app/routes/convert/",
+              "apps/ui/app/routes/w.$workspace.$project/chat-converter.tsx",
+              "apps/ui/app/routes/w.$workspace.$project/chat-editor-code-viewer.tsx",
+              "apps/ui/app/routes/w.$workspace.$project/chat-print-prepare.tsx",
+              "apps/ui/app/routes/w.$workspace.$project/chat-viewer.tsx",
+              "apps/ui/app/routes/w.$workspace.$project_.preview/",
+              "apps/ui/app/runtime/ui-runtime.definition.ts",
+              "apps/ui/app/runtime/usdz-runtime.definition.ts",
+              "apps/ui/app/services/headless-capture.ts",
+              "apps/ui/app/services/part-thumbnail-visual.ts",
+              "apps/ui/app/workers/geospec-runner.impl.ts"
+            ],
+            "known": []
+          }
+        ]
+      }
+    }
+  ],
+  "settings": {
+    // Let jsx-a11y see the design-system primitives as the elements they render.
+    "jsx-a11y": {
+      "components": {
+        "Button": "button",
+        "Input": "input",
+        "SearchInput": "input",
+        "Link": "a",
+        "NavLink": "a"
+      }
+    },
+    "jsdoc": {
+      "definedTags": ["vitest-environment", "remarks", "internal"]
+    }
+  }
+}

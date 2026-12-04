@@ -1,0 +1,336 @@
+/**
+ * The one-line sidebar row both projects and chats are built from (sidebar v2
+ * D1, D7, D13, D15, D17).
+ *
+ * - The name runs to the row's edge and dissolves there (`fade-row`,
+ *   `fade-label`, `fade-action` — the shared owner in `@taucad/ui` tokens).
+ * - The actions sit absolutely over the dissolved tail, so revealing them never
+ *   moves the name; fine pointers see them on hover or focus, coarse pointers
+ *   always (I3).
+ * - The row's sentence is its link's `aria-describedby` text, with an optional tooltip.
+ * - A row being renamed carries the focus outline; the field inside draws none.
+ */
+
+import type { ComponentProps, ComponentType, ReactNode } from 'react';
+import { CircleAlert } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
+import { Link } from 'react-router';
+import { Button } from '@taucad/ui/components/button';
+import { Skeleton } from '@taucad/ui/components/skeleton';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@taucad/ui/components/context-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@taucad/ui/components/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
+import { nestedActionVariants } from '@taucad/ui/components/nested-action.variants';
+import { cn } from '@taucad/ui/utils/cn';
+import { warmProjectWorkspace } from '#lib/project-workspace-warmup.js';
+
+/*
+ * `--fade-scrim-into` follows the row's own background, so the actions' scrim
+ * matches it at rest (coarse pointers) and on hover, focus and active. An open
+ * menu keeps the row lit: the actions menu through its trigger, the context
+ * menu through the row's own `data-state`.
+ */
+const rowClass =
+  'group/row fade-row flex h-7 w-full min-w-0 items-center gap-1 rounded-md pr-0.5 pl-0.5 text-sm text-sidebar-foreground [--fade-scrim-into:var(--sidebar-background)] focus-within:bg-sidebar-accent focus-within:[--fade-scrim-into:var(--sidebar-accent)] hover:bg-sidebar-accent hover:[--fade-scrim-into:var(--sidebar-accent)] data-[active=true]:bg-sidebar-accent data-[active=true]:[--fade-scrim-into:var(--sidebar-accent)] has-[:is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]]:bg-sidebar-accent has-[:is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]]:[--fade-scrim-into:var(--sidebar-accent)] data-[state=open]:bg-sidebar-accent data-[state=open]:[--fade-scrim-into:var(--sidebar-accent)] pointer-coarse:[--fade-label-size:var(--fade-label-size-actions)]';
+
+/**
+ * The row's class. Renaming moves the focus outline onto the row (D17): the
+ * editor owns focus while it is mounted, and a field the editor focuses itself
+ * does not reliably report `:focus-visible`.
+ *
+ * @param isEditing - Whether the row's name is being edited.
+ * @returns The row's class.
+ * @public
+ */
+export const sidebarRowClass = (isEditing: boolean): string => cn(rowClass, isEditing && 'focus-outline');
+
+/** The inline editor inside a renamed row: no Save button, no outline of its own. @public */
+export const sidebarRowEditorClass =
+  'h-7 min-w-0 flex-1 [&_[data-slot=input]]:h-7 [&_[data-slot=input]]:focus-visible:outline-none [&_[data-slot=save-button]]:hidden';
+
+/** A 24 px icon control inside a row. @public */
+export const sidebarRowButtonClass = nestedActionVariants({ className: 'size-6 shrink-0 text-muted-foreground' });
+
+/** The classes that show a row's actions only once the row is reached (I3). */
+const revealOnReach =
+  'hidden group-focus-within/row:flex group-hover/row:flex has-[:is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]]:flex pointer-coarse:flex';
+
+/**
+ * The classes that hide a row's resting status once the row is reached, so its actions take the same place.
+ * Coarse pointers show the actions at rest, so they keep the status beside them.
+ */
+const hideOnReach =
+  'flex pointer-fine:group-focus-within/row:hidden pointer-fine:group-hover/row:hidden pointer-fine:group-has-[:is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]]/row:hidden';
+
+/**
+ * The actions slot, over the dissolved tail of the name (D13, D15).
+ *
+ * A row's standing status (a project's sync exception) sits in the same slot and stays shown at rest; the actions
+ * join it once the row is reached. With `shouldReplaceStatus`, a status (a chat's mark) instead gives its place to the
+ * actions once the row is reached, as a chat list's trailing dot gives way to its More button. Either way the slot
+ * is over the name, so nothing it shows moves the name.
+ *
+ * @param props - The row's controls, its standing status, if any, and whether the actions replace it.
+ * @returns The slot.
+ * @public
+ */
+export function SidebarRowActions({
+  children,
+  status,
+  shouldReplaceStatus = false,
+}: {
+  readonly children: ReactNode;
+  readonly status?: ReactNode;
+  /** The actions take the status's place once the row is reached, instead of joining it. */
+  readonly shouldReplaceStatus?: boolean;
+}): React.JSX.Element {
+  /* An action is not the row: its clicks — and those of a menu it opens, which
+   * bubble back through the portal — never select, open or rename the row. */
+  const stop = (event: React.SyntheticEvent): void => {
+    event.stopPropagation();
+  };
+  const hasStatus = status !== undefined && status !== null && status !== false;
+  return (
+    /* An open menu moves focus into its portal and the pointer off the row; the
+     * slot stays shown so the menu keeps an anchor instead of jumping to (0,0). */
+    <span
+      data-slot='row-actions'
+      className={cn(
+        'fade-action absolute inset-y-0 right-0.5 items-center rounded-r-md bg-(--fade-scrim-into)',
+        hasStatus ? 'flex' : revealOnReach,
+      )}
+      onClick={stop}
+      onDoubleClick={stop}
+    >
+      {hasStatus && shouldReplaceStatus ? <span className={cn('items-center', hideOnReach)}>{status}</span> : null}
+      {hasStatus && !shouldReplaceStatus ? status : null}
+      {/* One wrapper either way, so a status coming or going never remounts the actions. */}
+      <span className={cn('items-center', hasStatus ? revealOnReach : 'flex')}>{children}</span>
+    </span>
+  );
+}
+
+type SidebarRowMenuItemProps = Pick<
+  ComponentProps<typeof DropdownMenuItem>,
+  'aria-label' | 'children' | 'disabled' | 'onSelect' | 'variant'
+>;
+
+/** The menu parts a row's items are written against, so one list serves both menus. @public */
+export type SidebarRowMenuParts = {
+  readonly Item: ComponentType<SidebarRowMenuItemProps>;
+  readonly Separator: ComponentType;
+};
+
+/** A row's menu items, rendered into the actions menu and the context menu alike. @public */
+export type SidebarRowMenuItems = (parts: SidebarRowMenuParts) => ReactNode;
+
+const dropdownParts: SidebarRowMenuParts = { Item: DropdownMenuItem, Separator: DropdownMenuSeparator };
+const contextParts: SidebarRowMenuParts = { Item: ContextMenuItem, Separator: ContextMenuSeparator };
+
+/**
+ * The row's menu, on right-click (or long press) anywhere on the row as well as
+ * on its actions button — the file tree's two ways in.
+ *
+ * @param props - The row, its items, and whether the menu is available.
+ * @returns The row, wrapped.
+ * @public
+ */
+export function SidebarRowContextMenu({
+  items,
+  isDisabled,
+  className,
+  children,
+}: {
+  readonly items: SidebarRowMenuItems;
+  /** A row being renamed keeps the field's own context menu. */
+  readonly isDisabled: boolean;
+  readonly className: string;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild disabled={isDisabled}>
+        {children}
+      </ContextMenuTrigger>
+      <ContextMenuContent className={className}>{items(contextParts)}</ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+/**
+ * The row's actions button and its menu.
+ *
+ * @param props - The row's name, its items, where the menu opens, and whether a phone opens it in a drawer.
+ * @returns The button and its menu.
+ * @public
+ */
+export function SidebarRowMenuButton({
+  name,
+  items,
+  className,
+  side = 'right',
+  align = 'start',
+  isResponsive = false,
+}: {
+  readonly name: string;
+  readonly items: SidebarRowMenuItems;
+  readonly className: string;
+  readonly side?: ComponentProps<typeof DropdownMenuContent>['side'];
+  readonly align?: ComponentProps<typeof DropdownMenuContent>['align'];
+  /**
+   * Open the items in a bottom drawer on a phone, as touch rows, as the sidebar's rows do.
+   */
+  readonly isResponsive?: boolean;
+}): React.JSX.Element {
+  return (
+    <DropdownMenu isResponsive={isResponsive}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type='button'
+          variant='ghost'
+          size='icon'
+          className={sidebarRowButtonClass}
+          aria-label={`More actions for ${name}`}
+        >
+          <MoreIcon aria-hidden className='size-3.5' />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent drawerTitle={name} side={side} align={align} className={className}>
+        {items(dropdownParts)}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * The row's name link, with an accessible sentence and optional tooltip.
+ *
+ * A pending route only sets `aria-busy` here; its spinner belongs to the row's
+ * status slot (`StatusMark`), so loading never moves the name.
+ *
+ * @param props - The link's target and state, the name, and the sentence.
+ * @returns The link, its description and optional tooltip.
+ * @public
+ */
+export function SidebarRowLink({
+  to,
+  name,
+  sentence,
+  descriptionId,
+  isActive,
+  isPending,
+  hasTooltip = true,
+  onClick,
+  state,
+}: {
+  readonly to: string;
+  readonly name: string;
+  readonly sentence: string | undefined;
+  readonly descriptionId: string;
+  readonly isActive: boolean;
+  readonly isPending: boolean;
+  readonly hasTooltip?: boolean;
+  readonly onClick?: () => void;
+  readonly state?: { readonly openChat: true };
+}): React.JSX.Element {
+  const link = (
+    <Link
+      to={to}
+      state={state}
+      aria-current={isActive ? 'page' : undefined}
+      aria-busy={isPending}
+      aria-describedby={sentence === undefined ? undefined : descriptionId}
+      className='flex h-full min-w-0 flex-1 items-center rounded-sm outline-hidden focus-visible:focus-outline'
+      /* Warm the project shell on navigation intent; source panes load their editor when mounted. */
+      onPointerEnter={warmProjectWorkspace}
+      onPointerDown={warmProjectWorkspace}
+      onFocus={warmProjectWorkspace}
+      onClick={onClick}
+    >
+      <span className='fade-label flex-1'>{name}</span>
+    </Link>
+  );
+  if (sentence === undefined) {
+    return link;
+  }
+  return (
+    <>
+      {hasTooltip ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{link}</TooltipTrigger>
+          <TooltipContent side='right'>{sentence}</TooltipContent>
+        </Tooltip>
+      ) : (
+        link
+      )}
+      <span id={descriptionId} className='sr-only'>
+        {sentence}
+      </span>
+    </>
+  );
+}
+
+/**
+ * A list load failure, including a failure while previous rows remain visible (D6, D18).
+ *
+ * Metadata owners can supply an explicit Retry action. Other lists retain their
+ * query's automatic recovery when the window regains focus or source files change.
+ * Failed runs are retried from the chat, where `continueChat` owns recovery.
+ *
+ * @param props - What failed to load and its optional metadata recovery action.
+ * @returns The row's content.
+ * @public
+ */
+export function SidebarFailureRow({
+  what,
+  onRetry,
+}: {
+  readonly what: string;
+  readonly onRetry?: () => void;
+}): React.JSX.Element {
+  return (
+    <div
+      data-slot='failure-row'
+      className='flex h-7 w-full min-w-0 items-center gap-1 pr-0.5 pl-0.5 text-sm text-muted-foreground'
+    >
+      <span className='flex size-6 shrink-0 items-center justify-center'>
+        <CircleAlert aria-hidden className='size-3.5 shrink-0 text-feature' />
+      </span>
+      <span className='fade-label flex-1'>{`Couldn't load ${what}`}</span>
+      {onRetry ? (
+        <Button type='button' variant='ghost' size='xs' aria-label={`Retry loading ${what}`} onClick={onRetry}>
+          Retry
+        </Button>
+      ) : (
+        <span className='sr-only'>Tau tries again when you return to this window.</span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One loading row: a bar that sits exactly where the real row's name starts.
+ *
+ * @param props - The row's class, for a list whose names start elsewhere.
+ * @returns The row's content.
+ * @public
+ */
+export function SidebarRowSkeleton({ className }: { readonly className?: string }): React.JSX.Element {
+  return (
+    <div className={cn('flex h-7 items-center pr-2 pl-7.5', className)}>
+      <Skeleton className='h-3.5 flex-1' />
+    </div>
+  );
+}

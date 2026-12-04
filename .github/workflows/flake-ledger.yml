@@ -1,0 +1,226 @@
+# Flake ledger v2 ingestion (CI flake quarantine blueprint, FQ-2; Brain research/ci-flake-quarantine-blueprint.md,
+# D2 and D3).
+#
+# When a `ci.yml` run of the merge queue or of a push to `main` completes, this reads the `test-outcomes-*` artifacts
+# FQ-1's test lanes upload and counts every test execution into the ledger state: executions, failures, retried
+# passes and flake events per test identity and variant (a pass and a failure of one test on one Nx task hash, inside
+# one task or across runs; or on the next run of the same unchanged pull request). A row a cache replay restored
+# carries the ids of the run that executed it and is counted once.
+#
+# The state is `ledger.json` on the `flake-ledger` branch, which only this workflow writes, through the Git data API:
+# each ingestion is one commit on the state it read, and the ref moves fast-forward only. It is evidence for the
+# weekly report (`ci-queue-health.yml`) and the quarantine entry rule below; nothing gates on it. Renamed tests are
+# joined through `aliases` in `scripts/src/flake-ledger.json` on `main`, and events recorded in error are dropped
+# through its `retractions` (testing policy § 16.3).
+#
+# Each invocation catches up on every completed run of the last 72 hours it has not ingested, so a run the
+# concurrency group dropped (a pending run is replaced by a newer one) is ingested by the next, and the daily schedule
+# covers a quiet day.
+#
+# Then it applies the entry rule (FQ-6, testing policy § 16.3): every test with two flake events in its last 80
+# executions, or three in 230, whose newest execution did not fail every attempt, outside the never-quarantine set and
+# inside the caps (8 a project, 20 in the workspace), gets an owner issue (label `flake`; an open one is linked) and
+# an entry in its project's `quarantine.json`, for 14 days. The entries go on one `flake-quarantine/*` branch that
+# changes only `quarantine.json` files; its pull request auto-merges through the queue when the proposed tree passes
+# `validate-quarantine`. A never-quarantine offender gets the owner issue and keeps gating. If the token may not open
+# pull requests (the repository does not let Actions create them), the issues name the branch to open instead.
+#
+# Then it releases and expires entries (FQ-9, testing policy § 16.3 and § 16.5). The ingestion counts each quarantined
+# test's gating executions (shadow rows excluded) toward the release bar: 100 consecutive passes after a linked fix
+# lands (a merged `flake/<issue>` pull request, or one labelled `flake` that references the owner issue), or 300
+# without one, over at least two days. An entry that meets it is removed on a `flake-release/*` branch and its owner
+# issue closes once the removal lands; one at or past its `expires` day (14, or 28 after the one operator renewal) is
+# removed on a `flake-expiry/*` branch, the test gates again and its issue goes to the operator, whom the nightly
+# watchdog pages through its existing alert route. The automation never renews an entry. A test that meets the entry
+# rule within 30 days of its release re-enters as the same entry and goes back to the flake agent as a new first
+# attempt (autonomous flake blueprint D13).
+#
+# Then it routes escalations (W9, D12): `flake:needs-operator` on an open owner issue is the only escalation, and this
+# job, as the bot, assigns the issue's owner and @-mentions them in one comment per labelling
+# (`ci-flake-escalation-cli.ts`).
+#
+# The workflow token (`actions: read` lists runs and downloads artifacts, `contents: write` writes the state branch,
+# which the `flake-ledger-writer` ruleset keeps to `github-actions[bot]`) does the ingestion and the metrics. The entry
+# and the release/expiry steps write with a `tau-flake-bot` App token when the main-only `flake-bot` environment holds
+# the App's secrets (`FLAKE_BOT_APP_ID`, `FLAKE_BOT_APP_PRIVATE_KEY`; tau-cloud `stacks/repo/tau`): minted after the
+# ingestion for `tau` alone with `contents: write` (the `flake-*` branches; the `main` ruleset keeps `main` out of its
+# reach), `issues: write` (the owner issues) and `pull-requests: write` (the pull requests and their auto-merge). A
+# pull request the App opens starts CI, so an entry or removal that validates lands through the merge queue without a
+# person. The App never approves: the `main` ruleset requires no approval. Without the secrets the mint step is
+# skipped and both steps fall back to the workflow token, as before the App: the branch is pushed and each owner issue
+# names it with a compare link. Deleting either secret is the kill switch. Markers are read from issue comments only
+# when `FLAKE_BOT_LOGIN` (default `tau-flake-bot[bot]`) or `github-actions[bot]` wrote them. The environment admits
+# only `main`, the ref of every `workflow_run` and `schedule` run; a dispatch from another ref is refused. Outcome
+# rows come from pull-request code in the queue: they are parsed as data, field by field, and never executed; test
+# names and errors reach the issues only as inert text.
+#
+# Shadow rows (FQ-13): the suites a project lists in its `test:e2e:shadow` target are counted from the same outcome
+# rows, so every `project.json` is checked out too. The count against the Q1 bar (100 consecutive passing runs) is kept
+# in the state, and `shadow-row-promotion.yml` proposes the promotion of a row that meets it. A test's flake events in
+# a shadow row never count toward the quarantine entry rule: the row gates nothing.
+#
+# Last, it writes the flake quarantine metrics table (FQ-11, blueprint D9) to the job summary on every run: the rows
+# the ledger state, the `quarantine.json` files and the owner issues give. The rows that need every merge-group run's
+# jobs are the weekly `ci-queue-health.yml` report's, which shows them all; the nightly watchdog alerts on a red run of
+# this job, an expired entry, a full debt, a never-quarantine flake and a stuck inbox issue. From the same rows it
+# rewrites the "Flake inbox" dashboard issue's body (W12), silently: there is no digest.
+name: Flake ledger
+
+on:
+  workflow_run:
+    # `Release desktop to staging` (staging CD R5, Brain research/desktop-staging-cd.md): the candidate gate's shell and
+    # native rows upload `test-outcomes-*` as the CI lanes do, so their flakes reach the ledger and its owner issues.
+    workflows: [CI, Release desktop to staging]
+    types: [completed]
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: CI run ids to ingest, space-separated; empty catches up on the last 72 hours
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  ingest:
+    name: Ingest test outcomes
+    # Only the merge queue, `main` and the staging candidate gate (which runs only on `main` commits) feed the ledger; a
+    # pull request's run is skipped before a runner starts.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      github.event.workflow_run.event == 'merge_group' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main') ||
+      (github.event.workflow_run.path == '.github/workflows/release-desktop-staging.yml' &&
+       github.event.workflow_run.head_branch == 'main')
+    # On the job, not the workflow: a pull request's run, skipped by the condition above, then never takes the place
+    # of a pending ingestion in the group.
+    concurrency:
+      group: flake-ledger
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Main only (tau-cloud `stacks/repo/tau`, `can_admins_bypass = false`): the `tau-flake-bot` key. No deployment
+    # record: the job only reads the environment's secrets.
+    environment:
+      name: flake-bot
+      deployment: false
+    # The workflow token stays the fallback, so it keeps every permission the entry and release steps write with.
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      # Whether the App's two secrets are set, without exposing either to a step that does not mint the token.
+      FLAKE_BOT_CONFIGURED: ${{ secrets.FLAKE_BOT_APP_ID != '' && secrets.FLAKE_BOT_APP_PRIVATE_KEY != '' }}
+      # The App's bot account, whose issue comments count as the automation's markers with `github-actions[bot]`'s.
+      FLAKE_BOT_LOGIN: ${{ vars.FLAKE_BOT_LOGIN || 'tau-flake-bot[bot]' }}
+    steps:
+      - name: Checkout the ledger scripts
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/package.json
+            scripts/src/ci-flake-ledger.ts
+            scripts/src/ci-flake-ledger-state.ts
+            scripts/src/ci-flake-ledger-ingest-cli.ts
+            scripts/src/ci-flake-ledger-store.ts
+            scripts/src/ci-github-client.ts
+            scripts/src/ci-queue-health.ts
+            scripts/src/ci-shadow-rows.ts
+            scripts/src/flake-ledger.json
+            scripts/src/ci-flake-quarantine-entry.ts
+            scripts/src/ci-flake-quarantine-entry-cli.ts
+            scripts/src/ci-flake-quarantine-release.ts
+            scripts/src/ci-flake-quarantine-release-cli.ts
+            scripts/src/ci-flake-metrics.ts
+            scripts/src/ci-flake-metrics-cli.ts
+            scripts/src/ci-flake-metrics-inbox.ts
+            scripts/src/ci-flake-escalation-cli.ts
+            scripts/src/validate-quarantine.ts
+            scripts/src/flake-regression.ts
+            scripts/src/flake-repro.ts
+            tools/vitest-ci/package.json
+            tools/vitest-ci/src/quarantine.ts
+            project.json
+            quarantine.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '26.13.1'
+
+      # `@taucad/vitest-ci/quarantine` imports only `node:` modules, so it is linked as pnpm links it, without an
+      # install. The ingestion reads the entries on `main` with it to count their release bar.
+      - name: Link the quarantine module
+        run: |
+          mkdir -p node_modules/@taucad
+          ln -sfn ../../tools/vitest-ci node_modules/@taucad/vitest-ci
+
+      - name: Ingest test outcomes
+        id: ingest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # A staging gate run's completion starts the same 72-hour discovery, which lists the gate's cuts with CI's runs.
+          RUNS: ${{ inputs.runs || '' }}
+        run: node scripts/src/ci-flake-ledger-ingest-cli.ts --runs "$RUNS" --lookback-hours 72 --max-runs 30
+
+      # A `tau-flake-bot` token for the entry and release steps, minted after the ingestion so its hour covers them.
+      # Skipped while the `flake-bot` environment lacks the App's secrets: both steps then use the workflow token. A
+      # mint that fails (the App uninstalled, a revoked key) turns the job red, and both steps still run with the
+      # workflow token.
+      - name: Mint the tau-flake-bot token
+        id: flake-bot
+        if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' && env.FLAKE_BOT_CONFIGURED == 'true' }}
+        uses: actions/create-github-app-token@064492a9a1762067169d50c792a7dc02bc3d1254 # v2.0.0
+        with:
+          app-id: ${{ secrets.FLAKE_BOT_APP_ID }}
+          private-key: ${{ secrets.FLAKE_BOT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: tau
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
+      # The entry step reads the state the ingestion wrote, only after a complete ingestion: a partial one may lack a
+      # newer failure of a test it would otherwise quarantine. The next ingestion that completes runs it again. The
+      # checkout carries every `project.json` and `quarantine.json`; the test files an entry names are read at the
+      # checkout's commit through the API.
+      - name: Open quarantine entries
+        if: ${{ steps.ingest.outcome == 'success' }}
+        env:
+          GITHUB_TOKEN: ${{ steps.flake-bot.outputs.token || github.token }}
+        run: node scripts/src/ci-flake-quarantine-entry-cli.ts
+
+      # Release and expiry read the count the ingestion wrote. An expiry is due on its day, so neither a failed entry
+      # step nor a failed or partial ingestion holds it back (the failed step still turns the job red). A test is
+      # released only when the ingestion succeeded and counted every pending run (`complete`): a run it did not count
+      # may hold a failure.
+      - name: Release and expire quarantine entries
+        if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' }}
+        env:
+          GITHUB_TOKEN: ${{ steps.flake-bot.outputs.token || github.token }}
+          INGEST_COMPLETE: ${{ steps.ingest.outcome == 'success' && steps.ingest.outputs.complete == 'true' }}
+        run: node scripts/src/ci-flake-quarantine-release-cli.ts --releases "$INGEST_COMPLETE"
+
+      # Escalation routing (W9, D12): each open owner issue labelled `flake:needs-operator` gets its owner assigned and
+      # one comment that @-mentions them, as the bot, once per labelling. The agents act as the operator's account and
+      # cannot notify it; this step can. It reads only labels and comments, so it runs whatever the steps before did.
+      - name: Route escalations to the owner
+        if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' }}
+        env:
+          GITHUB_TOKEN: ${{ steps.flake-bot.outputs.token || github.token }}
+        run: node scripts/src/ci-flake-escalation-cli.ts
+
+      # The D9 table (FQ-11), whatever the steps before it did: it reads the state as it now stands. `--dashboard`
+      # rewrites the body of the pinned "Flake inbox" issue from the same rows (W12; no digest, operator decision E3 B):
+      # it never comments, mentions or assigns, so it notifies nobody. Closing that issue stops it.
+      - name: Report the flake quarantine metrics
+        if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/src/ci-flake-metrics-cli.ts --dashboard

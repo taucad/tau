@@ -1,0 +1,301 @@
+/**
+ * The Mobile UI Policy probe (A8): what every visible control on a surface draws and what a tap reaches, read from the
+ * live page rather than from screenshots. For each control it records the drawn box, the hit box a tap reaches (found
+ * with `elementsFromPoint` stepping out from each edge), whether a tap at each edge of the drawn box reaches it, the
+ * computed radius, `corner-shape`, fill and border, and whether a trigger is open.
+ *
+ * The surfaces it runs over are described once each in `mobile-surfaces/<surface>.ts`: how to open each state, the
+ * numbers it draws today, its `status` (`legacy` until its package migrates it) and the regions a pull request may
+ * change on desktop (`intendedDesktopChanges`, read by `desktop-diff.ts`). `mobile-ui-policy.test.ts` probes every
+ * manifest at the eight viewports of A8; `desktop-pixel-diff.test.ts` sweeps them at 1440×900 and 1024×768.
+ *
+ * The probe runs inside the page (`page.evaluate`), so it imports nothing and its result is plain data.
+ */
+
+/** One step that brings a surface to a state. Selectors are CSS, resolved in the page. */
+export type SurfaceStep =
+  /* `button: 'right'` opens a context menu. */
+  | Readonly<{ click: string; button?: 'right' }>
+  | Readonly<{ press: string }>
+  | Readonly<{ hover: string }>
+  | Readonly<{ waitFor: string }>;
+
+/** A drawn size a surface promises for the controls a selector names, in CSS pixels, at a group of viewports. */
+export type SurfaceExpectation = Readonly<{
+  /** What the controls are, for the report (an audit row such as `T29` where there is one). */
+  name: string;
+  /** The controls, as a CSS selector. */
+  selector: string;
+  /** The viewports it holds at: phone widths (under 768px, with touch) or desktop ones. */
+  at: 'phone' | 'desktop';
+  /** The drawn height of each, within half a pixel. */
+  height?: number;
+  /** The drawn width of each, within half a pixel. */
+  width?: number;
+  /** The least drawn height of each, where a surface promises a floor rather than a size. */
+  minHeight?: number;
+  /** How many there must be at least, so an empty surface never passes. */
+  minCount: number;
+}>;
+
+/** A region a pull request is allowed to change on desktop, or whose content only moves (`shift`). */
+export type IntendedDesktopChange = Readonly<{
+  /** The intended-change id (`D3`) the region belongs to. */
+  id: string;
+  /** The region, as a CSS selector resolved in the branch's page. */
+  selector: string;
+  /** Where its content moves, in the branch relative to the base: compared after the shift, never exempted. */
+  shift?: Readonly<{ dx: number; dy: number }>;
+}>;
+
+/** One state of a surface: how to reach it, from a fresh page at `path`. */
+export type SurfaceState = Readonly<{
+  name: string;
+  /** Steps run after the surface's page settles. */
+  steps: readonly SurfaceStep[];
+  /** What must be visible once the state is reached. */
+  ready: string;
+}>;
+
+/** One surface of the product, as the probe and the pixel diff see it (A8). */
+export type MobileSurface = Readonly<{
+  id: string;
+  /** `legacy` until a package migrates it: it must not get worse. `migrated` passes Rules 1–4 and 8. */
+  status: 'legacy' | 'migrated';
+  /** A route to open first that seeds what the surface shows, such as a project for the Recents rows. */
+  seed?: string;
+  /** The route the surface is on; left out, the surface is where its seed route lands (a seeded project). */
+  path?: string;
+  /** The element whose controls are probed and swept. */
+  scope: string;
+  /** The viewport widths the surface is drawn at as described, where it is not every width (the desktop sidebar). */
+  widths?: Readonly<{ min?: number; max?: number }>;
+  states: readonly SurfaceState[];
+  expectations: readonly SurfaceExpectation[];
+  /** The controls the desktop sweep hovers and focuses, inside `scope`; at least `minSweep` of them. */
+  sweep: Readonly<{ selector: string; minSweep: number }>;
+  /** Elements whose pixels are not the product's to compare (a WebGL canvas, a live clock), hidden in both builds. */
+  masks?: readonly string[];
+  intendedDesktopChanges: readonly IntendedDesktopChange[];
+}>;
+
+/** The viewports of A8. */
+export const probeViewports = [
+  { width: 320, height: 640, touch: true },
+  { width: 360, height: 800, touch: true },
+  { width: 375, height: 812, touch: true },
+  { width: 390, height: 844, touch: true },
+  { width: 768, height: 1024, touch: true },
+  { width: 1024, height: 768, touch: true },
+  { width: 600, height: 800, touch: false },
+  { width: 1440, height: 900, touch: false },
+] as const;
+
+export type ProbeViewport = (typeof probeViewports)[number];
+
+/** A box in CSS pixels. */
+export type ProbeBox = Readonly<{ left: number; top: number; width: number; height: number }>;
+
+/** What one control draws and what a tap reaches. */
+export type ProbedControl = Readonly<{
+  /** Its accessible name, or its text, or its tag. */
+  name: string;
+  /** The first `SurfaceExpectation.selector` it matches, if any. */
+  matches: readonly string[];
+  drawn: ProbeBox;
+  /** The box a tap reaches: the drawn box grown by how far outside each edge `elementsFromPoint` still lands in it. */
+  hit: ProbeBox;
+  /** Whether a tap one pixel inside each edge of the drawn box reaches it (top, right, bottom, left). */
+  edgesReach: readonly [boolean, boolean, boolean, boolean];
+  radius: string;
+  cornerShape: string;
+  fill: string;
+  border: string;
+  borderWidth: string;
+  /** Whether it is a trigger whose surface is open (`aria-expanded=true` with a popup). */
+  open: boolean;
+  /** The inset ring it draws, from `box-shadow`, while open. */
+  ring: string;
+  /** Disabled: it takes no tap, so Rule 1's checks of where a tap lands skip it. */
+  disabled: boolean;
+}>;
+
+export type ProbeReport = Readonly<{
+  viewport: Readonly<{ width: number; height: number }>;
+  controls: readonly ProbedControl[];
+}>;
+
+/**
+ * Probes the controls inside `scope`; run it with `page.evaluate(probeControls, { scope, selectors })`.
+ *
+ * @param argument - The scope selector and the expectation selectors to tag matches with.
+ * @param argument.scope - The element whose controls are probed.
+ * @param argument.selectors - The expectation selectors each control is checked against.
+ * @returns The report.
+ */
+export const probeControls = (argument: {
+  readonly scope: string;
+  readonly selectors: readonly string[];
+}): ProbeReport => {
+  const actionSelector = [
+    'button',
+    'a[href]',
+    'input:not([type=hidden])',
+    'textarea',
+    '[role="button"]',
+    '[role="tab"]',
+    '[role="switch"]',
+    '[role="checkbox"]',
+    '[role="radio"]',
+    '[role="menuitem"]',
+    '[role="option"]',
+    '[role="combobox"]',
+    '[contenteditable="true"]',
+  ].join(',');
+  /* How far past each edge the hit box is searched: past the 44px target from a 16px control. */
+  const reachLimit = 16;
+  const root = document.querySelector(argument.scope) ?? document.body;
+
+  const reaches = (control: Element, x: number, y: number): boolean => {
+    if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) {
+      return false;
+    }
+    const [top] = document.elementsFromPoint(x, y);
+    return top !== undefined && (top === control || control.contains(top));
+  };
+
+  const outward = (control: Element, from: (step: number) => readonly [number, number]): number => {
+    let reach = 0;
+    for (let step = 1; step <= reachLimit; step += 1) {
+      const [x, y] = from(step);
+      if (!reaches(control, x, y)) {
+        break;
+      }
+      reach = step;
+    }
+    return reach;
+  };
+
+  const disabledSelector = ':disabled, [aria-disabled="true"], [data-disabled="true"]';
+  const controls = [...root.querySelectorAll(actionSelector)].filter((element) => {
+    const box = element.getBoundingClientRect();
+    return (
+      box.width > 0 &&
+      box.height > 0 &&
+      element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+      box.bottom > 0 &&
+      box.top < window.innerHeight &&
+      box.right > 0 &&
+      box.left < window.innerWidth
+    );
+  });
+
+  return {
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    controls: controls.map((control) => {
+      const box = control.getBoundingClientRect();
+      const style = getComputedStyle(control);
+      const midX = box.left + box.width / 2;
+      const midY = box.top + box.height / 2;
+      const top = outward(control, (step) => [midX, box.top - step]);
+      const right = outward(control, (step) => [box.right - 1 + step, midY]);
+      const bottom = outward(control, (step) => [midX, box.bottom - 1 + step]);
+      const left = outward(control, (step) => [box.left - step, midY]);
+      const isOpen =
+        control.getAttribute('aria-expanded') === 'true' &&
+        (control.hasAttribute('aria-haspopup') || control.getAttribute('role') === 'combobox');
+      const text = control.textContent.trim().slice(0, 40);
+      return {
+        name: control.getAttribute('aria-label') ?? (text === '' ? control.tagName.toLowerCase() : text),
+        matches: argument.selectors.filter((selector) => control.matches(selector)),
+        drawn: { left: box.left, top: box.top, width: box.width, height: box.height },
+        hit: {
+          left: box.left - left,
+          top: box.top - top,
+          width: box.width + left + right,
+          height: box.height + top + bottom,
+        },
+        edgesReach: [
+          reaches(control, midX, box.top + 1),
+          reaches(control, box.right - 2, midY),
+          reaches(control, midX, box.bottom - 2),
+          reaches(control, box.left + 1, midY),
+        ],
+        radius: style.borderTopLeftRadius,
+        cornerShape: style.getPropertyValue('corner-shape'),
+        fill: style.backgroundColor,
+        border: style.borderTopColor,
+        borderWidth: style.borderTopWidth,
+        open: isOpen,
+        ring: isOpen ? style.boxShadow : '',
+        disabled: control.matches(disabledSelector),
+      };
+    }),
+  };
+};
+
+/** Why an expectation of a surface does not hold in a report, one line each. */
+export const unmetExpectations = (
+  report: ProbeReport,
+  expectations: readonly SurfaceExpectation[],
+  at: 'phone' | 'desktop',
+): string[] => {
+  const problems: string[] = [];
+  for (const expectation of expectations.filter((candidate) => candidate.at === at)) {
+    const matched = report.controls.filter((control) => control.matches.includes(expectation.selector));
+    if (matched.length < expectation.minCount) {
+      problems.push(`${expectation.name}: ${matched.length} found, at least ${expectation.minCount} expected`);
+    }
+    for (const control of matched) {
+      const { width, height } = control.drawn;
+      if (expectation.height !== undefined && Math.abs(height - expectation.height) > 0.5) {
+        problems.push(`${expectation.name} "${control.name}": ${height}px high, ${expectation.height} expected`);
+      }
+      if (expectation.width !== undefined && Math.abs(width - expectation.width) > 0.5) {
+        problems.push(`${expectation.name} "${control.name}": ${width}px wide, ${expectation.width} expected`);
+      }
+      if (expectation.minHeight !== undefined && height < expectation.minHeight - 0.5) {
+        problems.push(`${expectation.name} "${control.name}": ${height}px high, under ${expectation.minHeight}`);
+      }
+    }
+  }
+  return problems;
+};
+
+/**
+ * Rules 1–3 for a migrated surface at a touch viewport: each control's hit box is at least 44px on both axes or
+ * meets its neighbour's, its drawn height is one of the phone sizes (44 chrome, 36 control, 24 chip), and a round
+ * control draws a full radius with `corner-shape: round`. Rule 4 and Rule 8 read the fill, border and ring the report
+ * records against the surface's tokens, which the surface's package names when it migrates.
+ *
+ * @returns One line per control that breaks a rule.
+ */
+export const ruleViolations = (report: ProbeReport): string[] => {
+  const problems: string[] = [];
+  for (const control of report.controls) {
+    const { drawn, hit } = control;
+    if (hit.width < 44 - 0.5 || hit.height < 44 - 0.5) {
+      const tiled = report.controls.some(
+        (other) =>
+          other !== control &&
+          Math.abs(other.hit.left - (hit.left + hit.width)) <= 0.5 + Number.EPSILON &&
+          Math.abs(other.drawn.top - drawn.top) <= 0.5,
+      );
+      if (!tiled) {
+        problems.push(`Rule 1 "${control.name}": hit box ${hit.width}×${hit.height}`);
+      }
+    }
+    if (![44, 36, 24].some((size) => Math.abs(drawn.height - size) <= 0.5)) {
+      problems.push(`Rule 2 "${control.name}": drawn ${drawn.height}px high`);
+    }
+    /* Chromium serializes a computed `corner-shape: round` as `superellipse(1)`. */
+    const isRound = control.cornerShape === 'round' || control.cornerShape === 'superellipse(1)';
+    if (Number.parseFloat(control.radius) >= drawn.height / 2 - 0.5 && !isRound) {
+      problems.push(`Rule 3 "${control.name}": full radius without corner-shape: round`);
+    }
+    if (!control.disabled && !control.edgesReach.every(Boolean)) {
+      problems.push(`Rule 1 "${control.name}": a tap inside its drawn box reaches another control`);
+    }
+  }
+  return problems;
+};

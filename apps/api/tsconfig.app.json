@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "types": ["node"],
+    "target": "ESNext",
+    "outDir": "./out-tsc/lib",
+    "erasableSyntaxOnly": false // Incompatible with NestJS dependency injection.
+  },
+  "include": ["app/**/*.ts", "../libs/api-core/src/types/environment.d.ts"],
+  "exclude": ["app/**/*.spec.ts", "app/**/*.test.ts"]
+}

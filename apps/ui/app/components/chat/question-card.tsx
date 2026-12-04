@@ -179,6 +179,9 @@ function QuestionFooter({ timer, secondary, primary }: FooterProperties): React.
   );
 }
 
+/** The letter a row's badge shows: A for the first option, then B, C and on. */
+const optionLetter = (index: number): string => String.fromCodePoint(65 + (index % 26));
+
 const rowClassName = (isChecked: boolean, isOpen: boolean): string =>
   cn(
     // A Label: its own type (`text-sm leading-none font-medium`) gives way to the row's spans.
@@ -188,6 +191,18 @@ const rowClassName = (isChecked: boolean, isOpen: boolean): string =>
     isChecked && 'bg-foreground/6',
     !isOpen && !isChecked && 'opacity-60',
   );
+
+/** The square letter badge that leads each row on desktop; phones leave it out to keep the row narrow. */
+function LetterBadge({ index }: { readonly index: number }): React.JSX.Element {
+  return (
+    <span
+      aria-hidden='true'
+      className='hidden size-6 shrink-0 place-items-center rounded-md bg-foreground/7 text-xs font-medium text-muted-foreground md:grid'
+    >
+      {optionLetter(index)}
+    </span>
+  );
+}
 
 /**
  * What closes a row: a quiet tick once chosen when only one answer counts, or a checkbox that starts as an empty
@@ -435,6 +450,7 @@ function ChoiceBody({
                 choose(index);
               }}
             />
+            <LetterBadge index={index} />
             <RowText
               label={option.label}
               description={option.description}
@@ -456,12 +472,13 @@ function ChoiceBody({
                 label='Other: answer in your own words'
                 onToggle={chooseOther}
               />
+              <LetterBadge index={question.options.length} />
               <RowText label='Other' description={undefined} />
               <RowCheck isShown={isOther} isMultiple={multiple} />
             </Label>
           ) : null}
           {isOther ? (
-            <div className={cn('px-3 pb-2.5', !hasOptions && 'pt-0.5')}>
+            <div className={cn('px-3 pb-2.5', hasOptions ? 'md:pl-12' : 'pt-0.5')}>
               <QuestionTextAnswer
                 draft={draft}
                 onDraftChange={setDraft}
@@ -717,6 +734,7 @@ function SettledCard({
                       key={`${String(row.index)}:${row.label}`}
                       className='flex items-center gap-3 rounded-lg bg-foreground/6 px-3 py-2.5'
                     >
+                      {row.index === undefined ? null : <LetterBadge index={row.index} />}
                       <RowText
                         label={row.label}
                         description={row.description}

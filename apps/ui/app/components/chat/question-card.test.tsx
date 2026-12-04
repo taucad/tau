@@ -532,8 +532,8 @@ describe('QuestionCard · settled', () => {
 
     const definitions = screen.getAllByRole('definition');
     expect(definitions).toHaveLength(2);
-    // The chosen rows keep the options' order.
-    expect(definitions[0]).toHaveTextContent('InterferenceHole alignment');
+    // The chosen rows keep the options' order, each led by its letter.
+    expect(definitions[0]).toHaveTextContent('AInterferenceCHole alignment');
     expect(definitions[1]).toHaveTextContent('120 mm');
   });
 

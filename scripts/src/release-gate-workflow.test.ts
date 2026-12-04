@@ -229,6 +229,34 @@ describe('release-gate.yml', () => {
     expect(sweep?.if).toBe("needs.reuse.result == 'success' && needs.reuse.outputs.run-id == ''");
   });
 
+  it("should give every sweep lane an arm in both of the sweep's lane case statements", () => {
+    /*
+     * Gate runs from 47256516329 on failed `Release sweep (writer-corpus)` with `Unknown lane writer-corpus`: the
+     * lane had a run arm but no arm in the pinned-downloads step, whose catch-all fails the lane.
+     */
+    const { sweep } = gate.jobs;
+    const lanes = sweep?.strategy?.matrix?.lane ?? [];
+    const arms = (name: string): readonly string[] => {
+      const run = sweep?.steps?.find((step) => step.name === name)?.run ?? '';
+      return [...run.matchAll(/^ {0,12}([a-z][\w*|-]*)\)/gmu)].flatMap((match) => (match[1] ?? '').split('|'));
+    };
+    for (const name of ["Find the lane's pinned downloads", "Run the lane's tasks"]) {
+      const patterns = arms(name);
+      expect(patterns).not.toEqual([]);
+      for (const lane of lanes) {
+        expect(
+          patterns.some((pattern) =>
+            pattern.endsWith('*') ? lane.startsWith(pattern.slice(0, -1)) : pattern === lane,
+          ),
+          `${name}: ${lane}`,
+        ).toBe(true);
+      }
+    }
+    const pins = sweep?.steps?.find((step) => step.name === "Find the lane's pinned downloads")?.run ?? '';
+    /* The writer-corpus lane's pins come from the graph of the very task it runs. */
+    expect(pins).toContain('writer-corpus) pnpm nx run-many -t check-writer-corpus --graph="$graph" > /dev/null ;;');
+  });
+
   it('should run the whole formal matrix beside the sweep, with this run id as the seed source', () => {
     const { formal } = gate.jobs;
     expect(formal?.uses).toBe('./.github/workflows/formal-nightly.yml');

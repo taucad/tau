@@ -4,7 +4,7 @@
 
 Look a control or repeated piece up here before building it. Use the shared component; if none fits, extend the shared library with a variant instead of styling a raw element ([UI Policy §5](../policy/ui-policy.md#one-component-per-repeated-piece)). The lint rule `tau-lint/no-raw-ui-element` links here; `tau-lint/no-raw-text-field` covers raw typed fields.
 
-This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 76 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
+This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 80 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
 
 ## Text fields and forms
 
@@ -80,7 +80,10 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 
 - `@taucad/ui/components/button`: Render a native button or slot.
   - Exports: `Button`, `buttonVariants`
-  - Variants (`buttonVariants`): variant `default`, `destructive`, `outline`, `overlay`, `secondary`, `neutral`, `ghost`, `link`, `nested` (default `default`); size `default`, `xs`, `sm`, `lg`, `icon`, `icon-2xs`, `icon-xs`, `icon-sm`, `icon-lg`, `icon-touch`, `touch`, `inline` (default `default`)
+  - Variants (`buttonClassVariants`): variant `default`, `destructive`, `outline`, `overlay`, `secondary`, `neutral`, `ghost`, `link`, `nested`, `muted`, `inverse` (default `default`); size `default`, `xs`, `sm`, `lg`, `dense`, `icon`, `icon-2xs`, `icon-xs`, `icon-sm`, `icon-lg`, `icon-touch`, `touch`, `inline` (default `default`); shape `default`, `round`; surface `none`, `chrome`, `floating`, `card`, `toolbar`, `content`; phoneSize `chrome`, `control`, `chip`
+- `@taucad/ui/components/control-surface`: Names the surface, and optionally the control size, once for every `Button`, field and segmented group inside a container: a card, a pane body, a form or a header slot.
+  - Exports: `ControlSurface`, `useControlSize`, `useControlSurface`
+  - Types: `ControlSize`, `Surface`
 - `@taucad/ui/components/button-base`: An unstyled native button that owns behaviour only: `type='button'` by default, the shared focus outline, the disabled state and `asChild`.
   - Exports: `buttonBaseClass`, `ButtonBase`
   - Types: `ButtonBaseProperties`
@@ -91,7 +94,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Exports: `MoreIcon`
 - `@taucad/ui/components/button-group`: Group related controls under native `group` semantics.
   - Exports: `ButtonGroup`, `ButtonGroupSeparator`, `ButtonGroupText`, `buttonGroupVariants`
-  - Variants (`buttonGroupVariants`): orientation `horizontal`, `vertical` (default `horizontal`)
+  - Variants (`buttonGroupVariants`): orientation `horizontal`, `vertical` (default `horizontal`); appearance `joined`, `capsule` (default `joined`)
 - `@taucad/ui/components/copy-button`: Copy text to the clipboard from a button that confirms the copy with a tick, and reports a failed copy in its tooltip.
   - Exports: `CopyButton`
   - Types: `CopyButtonProperties`
@@ -100,6 +103,8 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Variants (`toggleVariants`): variant `default`, `outline` (default `default`); size `default`, `xs`, `sm`, `lg` (default `default`)
 - `@taucad/ui/components/toggle-group`: Render the APG toolbar-style group of single- or multiple-selection toggle buttons.
   - Exports: `ToggleGroup`, `ToggleGroupItem`
+- `@taucad/ui/components/segmented.variants`: Classes for a segmented group's track at phone width.
+  - Exports: `segmentedTrackClass`, `segmentedItemClass`, `segmentedSelectedClass`, `segmentedPressedClass`
 - `@taucad/ui/components/actions`: A revision surface's one actions button: extra small, outline unless it is the place's primary, and its verb led by a 14 px glyph.
   - Exports: `disclosureMotion`, `ActionButton`, `DetailsToggle`, `ActionsRow`
   - Types: `ActionButtonProps`
@@ -141,7 +146,8 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/sheet`: Owns the open state and focus lifecycle for a side sheet.
   - Exports: `Sheet`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription`
 - `@taucad/ui/components/drawer`: Owns the open state and gesture lifecycle for a drawer.
-  - Exports: `drawerActionClass`, `drawerBarTitleClass`, `drawerGrabStrip`, `DrawerAction`, `DrawerBar`, `Drawer`, `DrawerNestedRoot`, `DrawerPortal`, `DrawerOverlay`, `DrawerTrigger`, `DrawerClose`, `DrawerHandle`, `DrawerContent`, `DrawerHeader`, `DrawerFooter`, `DrawerTitle`, `DrawerDescription`, `DrawerList`, `DrawerDivider`, `drawerListItemClass`, `drawerRowAttributes`, `drawerRowClass`, `useIsInsideDrawer`
+  - Exports: `drawerActionClass`, `drawerBarTitleClass`, `drawerGrabStrip`, `DrawerAction`, `DrawerBar`, `Drawer`, `DrawerNestedRoot`, `DrawerPortal`, `DrawerOverlay`, `DrawerTrigger`, `DrawerClose`, `DrawerHandle`, `DrawerContent`, `DrawerHeader`, `DrawerFooter`, `DrawerTitle`, `DrawerDescription`, `DrawerList`, `DrawerDivider`, `DrawerGroup`, `DrawerGroupLabel`, `drawerListItemClass`, `drawerRowAttributes`, `drawerRowClass`, `useIsInsideDrawer`
+  - Types: `DrawerPlacement`
 - `@taucad/ui/components/popover`: Coordinate an anchored non-modal surface.
   - Exports: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`
 - `@taucad/ui/components/popover.variants`: Build shared chrome for transient anchored and pointer-positioned surfaces.
@@ -163,6 +169,12 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/card`: Render a visual content surface.
   - Exports: `Card`, `CardHeader`, `CardFooter`, `CardTitle`, `CardAction`, `CardDescription`, `CardContent`
   - Types: `CardTitleProps`
+- `@taucad/ui/components/header-bar`: A phone header laid out as start, centre and end (Mobile UI Policy, Rule 6).
+  - Exports: `HeaderBar`
+  - Types: `HeaderBarProperties`
+- `@taucad/ui/components/density-context`: Sets the density for the rows, labels, fields, search fields and badges inside a container.
+  - Exports: `DensityProvider`, `useDensity`
+  - Types: `Density`
 - `@taucad/ui/components/accordion`: Render the APG accordion pattern.
   - Exports: `Accordion`, `AccordionItem`, `AccordionTrigger`, `AccordionContent`
 - `@taucad/ui/components/collapsible`: Render the APG disclosure pattern.
@@ -247,7 +259,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Variants (`headingVariants`): variant `display`, `page`, `section`, `title`, `item`, `label`, `overline`
 - `@taucad/ui/components/badge`: Render a compact status label.
   - Exports: `Badge`, `badgeVariants`
-  - Variants (`badgeVariants`): variant `default`, `secondary`, `destructive`, `outline` (default `default`)
+  - Variants (`badgeVariants`): variant `default`, `secondary`, `destructive`, `outline`, `muted`, `emphasis`, `warning` (default `default`); density `sheet`, `pane`
 - `@taucad/ui/components/format-badge`: A CAD or mesh file format's badge: its extension in white on a rounded square of the extension's colour, as the Tau app badges model files.
   - Exports: `FormatBadge`, `FormatFileIcon`
 - `@taucad/ui/components/avatar`: Render an image with a delayed fallback.

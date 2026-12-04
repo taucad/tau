@@ -51,7 +51,12 @@ export default defineConfig({
          keeps the fine pointer its `hover:` styles need. */
       instances: [
         { browser: 'chromium', exclude: coarsePointerSuites },
-        { browser: 'chromium', name: 'chromium-coarse', include: coarsePointerSuites },
+        {
+          browser: 'chromium',
+          name: 'chromium-coarse',
+          include: coarsePointerSuites,
+          provider: playwright({ launchOptions: { channel: 'chromium' } }),
+        },
       ],
     },
   },

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-04T10:14:49.660Z",
+  "updatedAt": "2026-12-04T10:21:02.104Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -17342,6 +17342,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 47313645282,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3325",
+      "sha": "19fce0123ccc13219609b3a268159f4e9865c315",
+      "at": "2026-12-04T10:20:50Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1795,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -18915,25 +18928,25 @@
       }
     },
     "scripts:test": {
-      "executions": 548,
-      "tests": 848633,
+      "executions": 549,
+      "tests": 850370,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-04T10:04:38Z",
+      "lastSeen": "2026-12-04T10:20:50Z",
       "targets": {
-        "test linux-x64": 502
+        "test linux-x64": 503
       }
     },
     "scripts:test:e2e": {
-      "executions": 581,
-      "tests": 33698,
+      "executions": 582,
+      "tests": 33756,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-04T10:04:38Z",
+      "lastSeen": "2026-12-04T10:20:50Z",
       "targets": {
-        "test:e2e linux-x64": 536
+        "test:e2e linux-x64": 537
       }
     },
     "settings-ui:test": {
@@ -38577,18 +38590,18 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-04T10:04:38Z",
+      "lastSeen": "2026-12-04T10:20:50Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 508,
+      "executions": 509,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 503,
+      "passStreak": 504,
       "variants": {
         "linux-x64": {
-          "executions": 508,
+          "executions": 509,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-04T10:04:38Z"
+          "lastSeen": "2026-12-04T10:20:50Z"
         }
       },
       "events": [],
@@ -38631,14 +38644,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 15596859915195023692",
         "linux-x64 15433963690430441216",
         "linux-x64 14125530022649243535",
         "linux-x64 11648679376986382029",
         "linux-x64 15628573553495268862",
         "linux-x64 12058826074041890079",
         "linux-x64 15757460625775675084",
-        "linux-x64 2919179679798903527"
+        "linux-x64 2919179679798903527",
+        "linux-x64 3541247410810835180"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -163670,7 +163683,8 @@
     47279875512,
     47279953409,
     47291938778,
-    47311139603
+    47311139603,
+    47313645282
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #3156 2026-12-03": {

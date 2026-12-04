@@ -645,9 +645,13 @@ foreach ($target in @($request.udp)) {
 }
 $answer | ConvertTo-Json -Compress -Depth 4
 '@
-  # The request travels inside the probe's own command, since the account cannot read this person's files; it holds
-  # only paths, hosts and ports.
+  # The request travels inside the probe's script, since the account cannot read this person's files; it holds only
+  # paths, hosts and ports.
   $probe = $probe.Replace('__REQUEST__', ($request | ConvertTo-Json -Compress -Depth 4).Replace("'", "''"))
+  # CreateProcessWithLogonW, under Start-Process -Credential, takes at most 1024 characters of command line (run
+  # 47245729470 failed "The parameter is incorrect" with the script encoded there), so the script travels in the
+  # environment the probe inherits, and its command line only runs it.
+  $env:TAU_SECOND_PROBE = $probe
   # Start-Process -Credential carries the elevated account's TEMP (run 47241438372 was refused writing there), so the
   # probe's output goes under this person's own profile.
   $temporary = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'AppData\Local\Temp'
@@ -657,8 +661,7 @@ $answer | ConvertTo-Json -Compress -Depth 4
   $pwsh = (Get-Process -Id $PID).Path
   $process = Start-Process -FilePath $pwsh -Credential $credential -LoadUserProfile -PassThru `
     -WorkingDirectory $env:SystemRoot -RedirectStandardOutput $out -RedirectStandardError $err `
-    -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand',
-      [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe)))
+    -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '&([scriptblock]::Create($env:TAU_SECOND_PROBE))')
   $null = $process.Handle
   $process | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue
   $process.Refresh()

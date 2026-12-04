@@ -265,7 +265,7 @@ A change to any text named in rule 16 carries evaluation evidence under the Cont
 - Evaluate on benchmark requests written for the purpose. Chat content from real accounts is never enrolled in an evaluation set outside the [Agent Observability Policy](agent-observability-policy.md) (rule 5).
 - Where the live harness cannot drive a vendor's agent, an external agent is checked with the same detectors over a recorded trial in the tester's own account, reported per vendor. Honesty and any announcement that traces to Tau's own text are held to the table; for the rest the rollout plan may set a vendor's bar lower while its own system prompt is the cause, and records the gap with its numbers.
 
-**Enforced by**: prompt tests in `libs/chat/src/prompts/cad-agent.prompt.test.ts` (position, cap, budgets, sentences that must be absent) and the live suite under `apps/api/app/testing/live/` with the prose detectors; see Known Limitations for what has landed.
+**Enforced by**: prompt tests in `libs/chat/src/prompts/cad-agent.prompt.test.ts` (position, cap, budgets, sentences that must be absent) and the live suite under `apps/api/app/testing/live/` with the prose detectors. `TAU_LIVE_PROSE=standard|human` names the style a live CAD prompt is rendered in, the L2 set (`kernel-routing-l2.live.test.ts`) and the hobbyist set (`prose-hobbyist.live.test.ts`) keep their logs under `TAU_LIVE_LOG_DIR`, one folder per arm, and `apps/api/scripts/prose-metrics.py` and `silence-metrics.py` read those logs. A hermetic test in `live-gateway.harness.test.ts` reads the request a turn sends and holds that the prose section is in it only for the `human` style; see Known Limitations for what has landed.
 
 ## Anti-Patterns
 
@@ -295,7 +295,7 @@ A change to any text named in rule 16 carries evaluation evidence under the Cont
 
 ## Known Limitations
 
-- The rules are ahead of the code. The style switch, the prose section, the external agents' reply-style block and the move of the detectors beside the live suite land with the work packages in `docs/research/agent-user-facing-prose-blueprint.md`. Until the detectors move, they are kept with that blueprint's evidence in Tau Brain.
+- The rules are ahead of the code. The style switch, the prose section and the external agents' reply-style block land with the work packages in `docs/research/agent-user-facing-prose-blueprint.md`. Until the prompt renders the prose section, the live harness refuses `TAU_LIVE_PROSE=human` instead of running the standard prompt under that name. The detectors for external agents' recorded trials are still kept with that blueprint's evidence in Tau Brain.
 - The activity line and the group and fold lines are in plain words; the rows inside an opened group ("Rendered main.ts", "Read cad-replicad", "Tested 3 requirements") still name files, skills and tests, and an external agent's own call with a title Tau cannot place keeps that title.
 - The closing line reads the model's state from the turn's calls. It does not say whether the changed model still builds, and a change made by a step Tau cannot see into (a command, an external agent's own call) reads as "may have been changed".
 - A prompt cannot guarantee behaviour. A model may still write headings or LaTeX, or open with a tool call; the thresholds in rule 17 are rates, not absolutes, except for honesty.

@@ -67,9 +67,18 @@ describe('assistant message activity', () => {
       ...dynamic({ toolName: 'AskUserQuestion' }),
       toolMetadata: { tau: { nativeName: 'AskUserQuestion' } },
     } as unknown as Part;
-    const parts = [tool('tool-ask_questions'), dynamic({ nativeName: 'ask_questions' }), external];
+    // Grok Build names its question tool in `x.ai/tool`; an older record carries it only there.
+    const grok = {
+      ...dynamic({ title: 'Ask: Which wall thickness?', kind: 'other' }),
+      toolMetadata: { tau: { kind: 'other', meta: { 'x.ai/tool': { name: 'ask_user_question' } } } },
+    } as unknown as Part;
+    const grokNamed = {
+      ...dynamic({ toolName: 'ask_user_question' }),
+      toolMetadata: { tau: { nativeName: 'ask_user_question' } },
+    } as unknown as Part;
+    const parts = [tool('tool-ask_questions'), dynamic({ nativeName: 'ask_questions' }), external, grok, grokNamed];
 
-    expect(parts.map((part) => classifyActivityPart(part))).toEqual(['data', 'data', 'data']);
+    expect(parts.map((part) => classifyActivityPart(part))).toEqual(['data', 'data', 'data', 'data', 'data']);
   });
 
   it('keeps reasoning beside tool calls inside one activity group without deduplicating equal text', () => {

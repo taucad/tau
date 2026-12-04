@@ -16,6 +16,7 @@
 import type { MyMessagePart, TodoItem, TodoItemStatus } from '@taucad/chat';
 import { updateTodosInputSchema } from '@taucad/chat';
 import { isRecord } from '@taucad/utils/schema';
+import { agentToolName } from '#utils/agent-tool-name.js';
 
 /** The list the task card draws, and the part that carries it. */
 export type TaskList = {
@@ -64,17 +65,6 @@ const isTauMcpTaskListCall = (part: MyMessagePart): boolean => {
   return tau?.['presentation'] === 'tau-mcp' && tau['nativeName'] === 'update_todos';
 };
 
-/** The agent's own name for an external call: the host's reading, else Grok's canonical `x.ai/tool` identity. */
-const externalToolName = (part: MyMessagePart): string | undefined => {
-  const tau = tauFacts(part);
-  const nativeName = tau?.['nativeName'];
-  if (typeof nativeName === 'string') {
-    return nativeName;
-  }
-  const grokTool = isRecord(tau?.['meta']) ? tau['meta']['x.ai/tool'] : undefined;
-  return isRecord(grokTool) && typeof grokTool['name'] === 'string' ? grokTool['name'] : undefined;
-};
-
 /**
  * Whether a part carries a task list, whatever its state: such a part is never drawn as activity, because the chat's
  * latest list is drawn as the task card instead.
@@ -96,7 +86,7 @@ export const isTaskListPart = (part: MyMessagePart): boolean => {
   if (isTauMcpTaskListCall(part)) {
     return true;
   }
-  const name = externalToolName(part);
+  const name = agentToolName(part);
   return name !== undefined && agentTaskListToolNames.has(name);
 };
 

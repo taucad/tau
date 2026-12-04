@@ -10,6 +10,7 @@ import type { MyMessagePart } from '@taucad/chat';
 import { isRecord } from '@taucad/utils/schema';
 import { agentApprovalToolName } from '#services/agent-host-event-projection.js';
 import { summarizeExternalCall } from '#utils/external-call-summary.js';
+import { agentToolName } from '#utils/agent-tool-name.js';
 import { isQuestionTool } from '#utils/question-tool.js';
 import { isTaskListPart } from '#utils/task-list-source.js';
 
@@ -261,7 +262,7 @@ export const classifyActivityPart = (part: MyMessagePart): ActivityCategory => {
     }
     const nativeName = tauMcpToolName(part);
     /* A question is a decision, never folded into routine activity (agent questions blueprint D7). */
-    if (isQuestionTool(nativeName ?? tauFacts(part)?.['nativeName'])) {
+    if (isQuestionTool(nativeName ?? agentToolName(part))) {
       return 'data';
     }
     return nativeName === 'export_model' || nativeName === 'export_geometry' || nativeName === 'arrange_workbench'

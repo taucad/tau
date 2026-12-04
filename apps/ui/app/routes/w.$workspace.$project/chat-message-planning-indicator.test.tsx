@@ -147,7 +147,7 @@ describe('ChatMessagePlanning', () => {
     ]);
     view.rerender(<ChatMessagePlanning />);
     expect(indicator()).toHaveTextContent('Checking the part');
-    expect(indicator()).not.toHaveTextContent(/files|tests|tools/iu);
+    expect(indicator()?.textContent).not.toMatch(/files|tests|tools/iu);
   });
 
   it('should keep the timer visible during approval and reconnect waits', () => {

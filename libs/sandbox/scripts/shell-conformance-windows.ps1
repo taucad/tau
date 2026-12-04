@@ -531,9 +531,10 @@ function Invoke-Inner {
   }
   # Start-Process -Credential can carry the elevated account's expanded user-scope variables; the profile folders the
   # suite uses (os.homedir, os.tmpdir) come from this process's own token instead.
+  $self = if ($Person -eq 'second') { $secondUser } else { $user }
   $profileDirectory = [Environment]::GetFolderPath('UserProfile')
-  if (-not $profileDirectory -or -not $profileDirectory.EndsWith("\$user", [StringComparison]::OrdinalIgnoreCase)) {
-    throw "The profile of $user is not loaded (got '$profileDirectory')."
+  if (-not $profileDirectory -or -not $profileDirectory.EndsWith("\$self", [StringComparison]::OrdinalIgnoreCase)) {
+    throw "The profile of $self is not loaded (got '$profileDirectory')."
   }
   # The known-folder lookups expand `%USERPROFILE%` from this process's inherited environment, which still names the
   # elevated account (run 44002533057), so the per-user folders are derived from the profile directory itself.
@@ -549,7 +550,7 @@ function Invoke-Inner {
     LOCALAPPDATA = $localAppData
     TEMP = $temporary
     TMP = $temporary
-    USERNAME = $user
+    USERNAME = $self
   }
   foreach ($name in $own.Keys) { [Environment]::SetEnvironmentVariable($name, $own[$name], 'Process') }
   # The launcher lives in the person's profile, apart from the component the elevated setup installed and the runner
@@ -647,7 +648,11 @@ $answer | ConvertTo-Json -Compress -Depth 4
   # The request travels inside the probe's own command, since the account cannot read this person's files; it holds
   # only paths, hosts and ports.
   $probe = $probe.Replace('__REQUEST__', ($request | ConvertTo-Json -Compress -Depth 4).Replace("'", "''"))
-  $out = Join-Path $env:TEMP "tau-second-probe-$([guid]::NewGuid().ToString('N')).out"
+  # Start-Process -Credential carries the elevated account's TEMP (run 47241438372 was refused writing there), so the
+  # probe's output goes under this person's own profile.
+  $temporary = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'AppData\Local\Temp'
+  New-Item -ItemType Directory -Force -Path $temporary | Out-Null
+  $out = Join-Path $temporary "tau-second-probe-$([guid]::NewGuid().ToString('N')).out"
   $err = "$out.err"
   $pwsh = (Get-Process -Id $PID).Path
   $process = Start-Process -FilePath $pwsh -Credential $credential -LoadUserProfile -PassThru `

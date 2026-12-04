@@ -22,7 +22,7 @@
     "withdrawTurn"
   ],
   "specs": {
-    "MessageQueue.tla": "ef08547f22ad93823e6228a44ea2348afff4ffd2d4f51a71765e442a765e893c",
+    "MessageQueue.tla": "4aa0d591ea1a5511688c7d5452fc745ccf643e3a7c003a2294782f86da2990e4",
     "QueuePlacement.tla": "3d0a18205f13f7ed448ecfac274b418ad2e8a67ab9ca0a3e4bf83840914e48c5"
   },
   "tables": {
@@ -55,7 +55,7 @@
     "QueuePlacement.cross-host-replay.cfg": "507e578d96b08b85d0ee49b168dc7a8675482dba6106c6cda5453feb4ad0c2c0",
     "QueuePlacement.target.cfg": "b4aa19007cf832d8029dbcd5423c22fb7e571d3958c03d3a426781489ddf8877",
     "QueuePlacement.unscoped-rebase.cfg": "487bb85bad45f03a17631de6afcad8b44ac933198f40824630da3048dc5f22a8",
-    "expected.json": "03155dfe38409183da6446c5d2aeb44519dbb377b000faa34ae7ca111d4807db"
+    "expected.json": "cfa7b1b18e9244d9caec492a8b2a01a160137fdad6e84fe7b2ca49774ebee3ac"
   },
   "versions": {
     "chat-message-queue": "1",

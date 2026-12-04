@@ -306,8 +306,11 @@ Present(t) == /\ t \in s.alive /\ ~s.fresh[t] /\ s' = ShowIn(s, t)
 \* A tab continues the run its observation holds failed or cancelled (`chat-turn-host.tsx` admits a `continue` only on a
 \* caught-up read). Its turn is that run at the attempt its observation holds (D8). The host takes it when the log still
 \* holds the run stopped, and the run's next attempt starts; a stale observation's refusal changes nothing.
+\* A tab between its `Prepare` and its first `Deliver` does not continue: as built `queued.admitting` has no
+\* `requestTurn` handler, the run-level `requestTurn` re-enters admitting and aborts it, and `dispatched` holds the gesture.
 ResumeRun(t) == LET r == s.observed[t].run
                 IN /\ ResumeRuns /\ t \in s.alive /\ s.turn[t].run = None /\ Stopped(s.observed[t].phase)
+                   /\ s.firstTry # t
                    /\ r = s.active /\ Stopped(s.phase[r]) /\ s.attempt[r] < MaxAttempt
                    /\ s' = [s EXCEPT !.phase[r] = "running", !.attempt[r] = @ + 1,
                         !.turn[t] = [run |-> r, attempt |-> s.observed[t].attempt], !.fresh[t] = PresentById]

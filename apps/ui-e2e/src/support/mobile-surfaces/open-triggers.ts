@@ -1,6 +1,6 @@
 import type { IntendedDesktopChange, MobileSurface, SurfaceState } from '#support/mobile-probe.js';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
-import { composerBarChanges, composerPickerChanges } from './composer.ts';
+import { composerBarChanges, composerPickerChanges, tabListSearchChanges } from './composer.ts';
 
 /*
  * Rule 8's desktop states (WP2): a trigger opened, with the pointer moved off it, on the pages the other manifests
@@ -53,7 +53,7 @@ export const openTriggersHomeSurface: MobileSurface = {
       ready: '[role="menu"]',
     },
     opened('composer-agent-picker', '[data-slot="sidebar-inset"] [data-slot="agent-trigger"]'),
-    opened('composer-add', '[data-slot="sidebar-inset"] [aria-label="Add context"]'),
+    opened('composer-add', '[data-slot="sidebar-inset"] :is([aria-label="Add"], [aria-label="Add context"])'),
     opened('sort', '[data-slot="sidebar-inset"] [aria-label="Sort"]'),
     opened('view-mode', '[data-slot="sidebar-inset"] [aria-label="View mode"]'),
     opened('card-actions', '[data-slot="sidebar-inset"] [aria-label^="Actions for"]'),
@@ -114,7 +114,7 @@ export const openTriggersPanesSurface: MobileSurface = {
   expectations: [],
   sweep: noSweep,
   masks: projectMasks,
-  intendedDesktopChanges: openTriggerChanges,
+  intendedDesktopChanges: [...openTriggerChanges, ...composerBarChanges, ...tabListSearchChanges],
 };
 
 /** The Settings dialog's General page: its theme and accent pickers. */

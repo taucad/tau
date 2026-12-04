@@ -2,7 +2,7 @@ import type { MobileSurface } from '#support/mobile-probe.js';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
 import { openTriggerChanges } from './open-triggers.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
-import { composerBarChanges } from './composer.ts';
+import { composerBarChanges, tabListSearchChanges } from './composer.ts';
 
 /**
  * The phone project shell's floors that `mobile-visual-matrix.spec.ts` holds (W1–W11): today's numbers, unchanged by
@@ -66,5 +66,5 @@ export const projectSurface: MobileSurface = {
   masks: ['canvas', 'output[aria-label="Render-loop submission FPS"]'],
   /* Hovering the Workbench lane's toggle opens its tab list: an open trigger (Rule 8). */
   /* The composer's bar (WP3). */
-  intendedDesktopChanges: [...openTriggerChanges, ...composerBarChanges],
+  intendedDesktopChanges: [...openTriggerChanges, ...composerBarChanges, ...tabListSearchChanges],
 };

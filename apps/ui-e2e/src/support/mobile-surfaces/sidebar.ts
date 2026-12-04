@@ -1,4 +1,6 @@
 import type { MobileSurface } from '#support/mobile-probe.js';
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
+import { composerBarChanges } from './composer.ts';
 
 /**
  * The desktop sidebar on Home, seeded with one project so its Recents list has rows (the rows a sabotaged tint or
@@ -32,5 +34,6 @@ export const sidebarSurface: MobileSurface = {
     },
   ],
   sweep: { selector: 'button, a[href]', minSweep: 5 },
-  intendedDesktopChanges: [],
+  /* Home's composer shows behind it: its bar's intended changes (WP3). */
+  intendedDesktopChanges: composerBarChanges,
 };

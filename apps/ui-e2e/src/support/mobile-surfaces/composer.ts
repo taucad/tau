@@ -13,6 +13,21 @@ export const composerBarChanges: readonly IntendedDesktopChange[] = [
   { id: 'D15', selector: composerBar },
   { id: 'D6', selector: `${composerBar} :is([aria-label="Send"], [aria-label="Stop"])` },
   { id: 'D8', selector: `${composerBar} [data-slot="agent-trigger"]` },
+  /* The tooltips of the + (D14: "Add" becomes "Add context") and of the model pill (D8: it moves beside the +). */
+  {
+    id: 'D14',
+    selector: '[data-radix-popper-content-wrapper]:has([data-slot="tooltip-content"]:text-matches("^Add( context)?$"))',
+  },
+  {
+    id: 'D8',
+    selector:
+      '[data-radix-popper-content-wrapper]:has([data-slot="tooltip-content"]:text-matches("^Agent and model:"))',
+  },
+];
+
+/** D25: the Workbench tab list, whose search shows only above 8 tabs (OP91). Its open popover. */
+export const tabListSearchChanges: readonly IntendedDesktopChange[] = [
+  { id: 'D25', selector: '[data-radix-popper-content-wrapper]:has([data-slot="command"]):has-text("Open tabs")' },
 ];
 
 /**
@@ -37,7 +52,8 @@ export const composerSurface: MobileSurface = {
   path: '/',
   scope: `[data-slot="sidebar-inset"] ${composerBar}`,
   states: [
-    { name: 'rest', steps: [], ready: `${composerBar} [aria-label="Add context"]` },
+    /* The base build names the + "Add" (D14); the ready check runs in both builds. */
+    { name: 'rest', steps: [], ready: `${composerBar} :is([aria-label="Add"], [aria-label="Add context"])` },
     {
       name: 'focused',
       steps: [

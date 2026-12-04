@@ -381,10 +381,14 @@ account, its profile, firewall rules and WFP filters scoped to that account, the
 `%ProgramData%\Tau\Sandbox` (its runner, record v1 and password file). While the `TauSandbox` account exists, `plan`
 answers `migrate` and `status` (quick or full, with or without a v2 record) carries `legacyInstall: true`, which a host
 reads as `needs-repair` with the reason `migrate: …`; the account is the one sign of a v1 install a standard user cannot
-fake. One `setup` converts it: it serves the person from the v2 layout as above (the rules and filters carry the names
-and keys v1 used, so they are re-scoped to the group in place, and the volume capability's grants carry over), writes
-record v2, and only then removes the `TauSandbox` account and its profile and `%ProgramData%\Tau\Sandbox`
-(`src/component/win/legacy.rs`). The folder goes only when it and `Tau` above it are real folders owned by
+fake. Only this machine's own `TauSandbox` counts: it is looked up as `<computer>\TauSandbox` and the domain the lookup
+reports is checked, so a domain account of that name, and its cached profile, are never taken for it. One `setup`
+converts it: it serves the person from the v2 layout as above (the rules and filters carry the names and keys v1 used,
+so they are re-scoped to the group in place, and the volume capability's grants carry over), writes record v2, and only
+then removes the `TauSandbox` profile, then the account, then `%ProgramData%\Tau\Sandbox`
+(`src/component/win/legacy.rs`). When the profile or the account cannot be removed, `setup` fails there and the account
+stays, so `plan` still answers `migrate` and the next `setup` retries; a sign-in list entry left after the account is
+gone is reported (`migrated.account.unhide`), not an error. The folder goes only when it and `Tau` above it are real folders owned by
 Administrators or SYSTEM, checked without following a reparse point and held open meanwhile; otherwise it is left as it
 is, and `setup` says so on stderr and in its answer. The answer then carries `migrated`:
 `{"account":{"name":"TauSandbox","state":"removed"},"folder":{"path":…,"state":"removed"|"left"|"absent","reason"?,"record"?}}`,

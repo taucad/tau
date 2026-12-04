@@ -4,7 +4,9 @@
 //! and WFP filters scoped to that account, the volume capability's root grants, and `%ProgramData%\Tau\Sandbox`
 //! (`install::LEGACY_ACCOUNT`, `install::legacy_dirs`). `setup` re-scopes the rules and filters to the group in place
 //! (same names and keys) and keeps the volume grants (same capability); once the person's own account and the v2
-//! record are in place, [`retire`] removes the rest: the account and its profile, then the folder. The folder goes only
+//! record are in place, [`retire`] removes the rest: the profile, then the account, then the folder. The account is
+//! this machine's own `TauSandbox` only, never a domain account of that name; while it stays, `plan` and `status` find
+//! the v1 install and the next `setup` retries, so a failure before it is gone fails `setup`. The folder goes only
 //! when it and `Tau` above it are real folders owned by Administrators or SYSTEM, the same test the protected layout
 //! passes (`layout.rs`): anyone may create a folder under `%ProgramData%`, and one that is a link or someone else's is
 //! left as it is, and said so. Nothing read from the v1 record names what is removed.
@@ -108,24 +110,26 @@ fn retire_folder() -> Value {
     value
 }
 
-/// Remove what a v1 install leaves once `setup` has served the person from the v2 layout: the `TauSandbox` account and
-/// its profile, then `%ProgramData%\Tau\Sandbox` (see the module). `Ok(None)` when there was no v1 install; otherwise
-/// what was done, for `setup`'s answer. Fails only when the account stays, since `plan` and `status` would still find a
-/// v1 install; a folder left behind is reported, never an error.
+/// Remove what a v1 install leaves once `setup` has served the person from the v2 layout: the `TauSandbox` account's
+/// profile, then the account, then `%ProgramData%\Tau\Sandbox` (see the module). Only this machine's own `TauSandbox`
+/// is the v1 account ([`Sid::lookup_local`]); a domain account of that name, and its cached profile, are never touched.
+/// `Ok(None)` when there was no v1 install; otherwise what was done, for `setup`'s answer. Fails when the profile or
+/// the account cannot be removed, before anything else goes: the account stays, `plan` and `status` still find a v1
+/// install, and the next `setup` retries. The account's sign-in list entry, which outlives it harmlessly, and a folder
+/// left behind are reported, never an error.
 pub fn retire() -> Result<Option<Value>> {
-    let account = Sid::lookup(LEGACY_ACCOUNT)?;
+    let account = Sid::lookup_local(LEGACY_ACCOUNT)?;
+    let mut unhide_error = None;
     if let Some(sid) = &account {
-        let mut errors = Vec::new();
-        for result in [profile::remove(sid), account::delete_user(LEGACY_ACCOUNT), account::unhide(LEGACY_ACCOUNT)] {
-            if let Err(err) = result {
-                errors.push(err.to_string());
-            }
-        }
-        if !errors.is_empty() {
-            return Err(Error::msg(format!(
-                "the v1 sandbox account {LEGACY_ACCOUNT} could not be removed: {}",
-                errors.join("; ")
-            )));
+        let failed =
+            |err: Error| Error::msg(format!("the v1 sandbox account {LEGACY_ACCOUNT} could not be removed: {err}"));
+        profile::remove(sid).map_err(failed)?;
+        account::delete_user(LEGACY_ACCOUNT).map_err(failed)?;
+        if let Err(err) = account::unhide(LEGACY_ACCOUNT) {
+            eprintln!(
+                "tau-sandbox-component setup: {LEGACY_ACCOUNT} was removed, but not its sign-in list entry: {err}"
+            );
+            unhide_error = Some(err.to_string());
         }
     }
     let folder = retire_folder();
@@ -138,8 +142,12 @@ pub fn retire() -> Result<Option<Value>> {
             folder["reason"].as_str().unwrap_or_default()
         );
     }
-    Ok(Some(json!({
+    let mut value = json!({
         "account": { "name": LEGACY_ACCOUNT, "state": if account.is_some() { "removed" } else { "absent" } },
         "folder": folder,
-    })))
+    });
+    if let Some(err) = unhide_error {
+        value["account"]["unhide"] = err.into();
+    }
+    Ok(Some(value))
 }

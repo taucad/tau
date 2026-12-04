@@ -57,6 +57,17 @@ pub const LEGACY_ACCOUNT: &str = "TauSandbox";
 pub const LEGACY_VENDOR_DIR: &str = "Tau";
 pub const LEGACY_INSTALL_DIR: &str = "Sandbox";
 
+/// `<computer>\<name>`: a name `LookupAccountNameW` resolves only in this machine's own account database. An
+/// unqualified name falls back to the domain, where a `DOMAIN\TauSandbox` is someone else's account.
+pub fn machine_qualified(computer: &str, name: &str) -> String {
+    format!("{computer}\\{name}")
+}
+
+/// Whether the account domain `LookupAccountNameW` reported is this machine's (NetBIOS names, compared ignoring case).
+pub fn is_machine_domain(domain: &str, computer: &str) -> bool {
+    !computer.is_empty() && domain.eq_ignore_ascii_case(computer)
+}
+
 /// `<program data>\Tau` and `<program data>\Tau\Sandbox`.
 pub fn legacy_dirs(program_data: &str) -> (String, String) {
     let vendor = format!("{}\\{LEGACY_VENDOR_DIR}", program_data.trim_end_matches('\\'));
@@ -755,6 +766,16 @@ mod tests {
             legacy_dirs("C:\\ProgramData\\"),
             ("C:\\ProgramData\\Tau".to_owned(), "C:\\ProgramData\\Tau\\Sandbox".to_owned())
         );
+    }
+
+    #[test]
+    fn only_the_machine_s_own_tau_sandbox_is_the_v1_account() {
+        assert_eq!(machine_qualified("WORKSTATION-7", LEGACY_ACCOUNT), "WORKSTATION-7\\TauSandbox");
+        assert!(is_machine_domain("WORKSTATION-7", "WORKSTATION-7"));
+        assert!(is_machine_domain("workstation-7", "WORKSTATION-7"));
+        // A domain account of the same name, which an unqualified lookup can fall back to, is not it.
+        assert!(!is_machine_domain("CONTOSO", "WORKSTATION-7"));
+        assert!(!is_machine_domain("", ""));
     }
 
     #[test]

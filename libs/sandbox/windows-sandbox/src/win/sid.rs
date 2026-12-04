@@ -6,11 +6,12 @@ use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_NONE_MAPPE
 use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSidToSidW};
 use windows_sys::Win32::Security::{
     GetLengthSid, GetTokenInformation, IsValidSid, LookupAccountNameW, PSID, SID_AND_ATTRIBUTES, SID_NAME_USE,
-    TOKEN_GROUPS, TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TOKEN_USER, TokenGroups, TokenUser,
+    SidTypeUser, TOKEN_GROUPS, TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TOKEN_USER, TokenGroups, TokenUser,
 };
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
-use super::util::{Error, Local, Owned, Result, check, from_wide_ptr, wide};
+use super::util::{Error, Local, Owned, Result, check, computer_name, from_wide_ptr, wide};
+use crate::install::{is_machine_domain, machine_qualified};
 
 pub const EVERYONE: &str = "S-1-1-0";
 pub const ADMINISTRATORS: &str = "S-1-5-32-544";
@@ -54,6 +55,22 @@ impl Sid {
 
     /// The SID of a local account or group, `None` when the name is unknown.
     pub fn lookup(name: &str) -> Result<Option<Self>> {
+        Ok(Self::resolve(name)?.map(|(sid, _, _)| sid))
+    }
+
+    /// The SID of this machine's own user account `name`, `None` when it has none. The name is qualified with the
+    /// computer name and the domain the lookup reports is checked, so a domain account of the same name, which an
+    /// unqualified lookup falls back to, is never taken for it.
+    pub fn lookup_local(name: &str) -> Result<Option<Self>> {
+        let computer = computer_name()?;
+        Ok(match Self::resolve(&machine_qualified(&computer, name))? {
+            Some((sid, domain, kind)) if kind == SidTypeUser && is_machine_domain(&domain, &computer) => Some(sid),
+            _ => None,
+        })
+    }
+
+    /// `LookupAccountNameW`: the SID, its account domain and its kind, `None` when the name is unknown.
+    fn resolve(name: &str) -> Result<Option<(Self, String, SID_NAME_USE)>> {
         let name_w = wide(name);
         let mut sid_len = 0u32;
         let mut domain_len = 0u32;
@@ -92,7 +109,8 @@ impl Sid {
             },
             "LookupAccountNameW",
         )?;
-        Ok(Some(Self(sid)))
+        let domain = String::from_utf16_lossy(&domain[..domain_len as usize]);
+        Ok(Some((Self(sid), domain, use_)))
     }
 }
 

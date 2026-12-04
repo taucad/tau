@@ -9,7 +9,9 @@ use windows_sys::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT, GetConsoleWindow, SetConsoleCtrlHandler};
 use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
-use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
+use windows_sys::Win32::System::SystemInformation::{
+    ComputerNameNetBIOS, GetComputerNameExW, GetSystemWindowsDirectoryW,
+};
 use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, FOLDERID_ProgramFiles, SHGetKnownFolderPath};
 use windows_sys::core::{GUID, PWSTR};
 
@@ -150,6 +152,14 @@ pub fn program_files() -> Result<String> {
 /// `%ProgramData%`, where only a v1 install (charter W6) put anything of the sandbox.
 pub fn program_data() -> Result<String> {
     known_folder(&FOLDERID_ProgramData, "ProgramData")
+}
+
+/// This machine's NetBIOS name: the account domain of its local accounts.
+pub fn computer_name() -> Result<String> {
+    let mut buf = [0u16; 64];
+    let mut len = buf.len() as u32;
+    check(unsafe { GetComputerNameExW(ComputerNameNetBIOS, buf.as_mut_ptr(), &mut len) }, "GetComputerNameExW")?;
+    Ok(String::from_utf16_lossy(&buf[..len as usize]))
 }
 
 pub fn system_root() -> Result<String> {

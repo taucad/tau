@@ -25,11 +25,12 @@ pub fn runner_path() -> Result<PathBuf> {
     Ok(PathBuf::from(install::runner_path(&program_files()?)))
 }
 
-/// Whether a v1 install's shared `TauSandbox` account is still there: the one sign of a v1 install a standard user
+/// Whether a v1 install's shared `TauSandbox` account is still there (this machine's own; a domain account of that name
+/// is not it): the one sign of a v1 install a standard user
 /// cannot fake (a folder under `%ProgramData%` anyone may create). Its `setup` converts it (`plan` answers `migrate`,
 /// `status` says `legacyInstall`, which the app reads as `needs-repair`).
 pub fn legacy_install() -> bool {
-    Sid::lookup(install::LEGACY_ACCOUNT).ok().flatten().is_some()
+    Sid::lookup_local(install::LEGACY_ACCOUNT).ok().flatten().is_some()
 }
 
 /// The install record, `None` when there is none.

@@ -1,0 +1,45 @@
+import type { MobileSurface } from '#support/mobile-probe.js';
+
+/*
+ * WP5's dialog chrome: a `Dialog` with a `DialogFooter`, the Cookie preferences dialog opened from Settings' Data
+ * controls page. On a phone its Close and its footer's buttons are 44px chrome capsules; on desktop nothing differs,
+ * so it carries no intended change and the pixel diff shoots it at every desktop width.
+ */
+
+const footerDialog = '[data-slot="dialog-content"]:has([data-slot="dialog-footer"])';
+
+export const dialogSurface: MobileSurface = {
+  id: 'dialog',
+  status: 'migrated',
+  path: '/?settings=data-controls',
+  scope: footerDialog,
+  states: [
+    {
+      name: 'cookie-preferences',
+      steps: [
+        { waitFor: '[role="dialog"] button:has-text("Manage")' },
+        { click: '[role="dialog"] button:has-text("Manage")' },
+      ],
+      ready: footerDialog,
+    },
+  ],
+  expectations: [
+    {
+      name: 'Dialog Close (chrome circle)',
+      selector: `${footerDialog} [data-slot="dialog-close"]`,
+      at: 'phone',
+      height: 44,
+      width: 44,
+      minCount: 1,
+    },
+    {
+      name: 'Dialog footer button',
+      selector: `${footerDialog} [data-slot="dialog-footer"] button`,
+      at: 'phone',
+      height: 44,
+      minCount: 2,
+    },
+  ],
+  sweep: { selector: 'button, [role="switch"]', minSweep: 2 },
+  intendedDesktopChanges: [],
+};

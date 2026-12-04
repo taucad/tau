@@ -2172,4 +2172,31 @@ describe('ProjectIndexes compare over an evicted index', () => {
     indexes.dispose();
     writer.dispose();
   });
+
+  it('should not compare a cold root again once the indexes close while its open walks', async () => {
+    const { provider } = await durableRoot();
+    await provider.writeFile('project/a.txt', 'a');
+    const indexes = indexesOver(provider);
+    const listing = Promise.withResolvers<void>();
+    const listed = Promise.withResolvers<void>();
+    const readdirWithStats = provider.readdirWithStats.bind(provider);
+    let listings = 0;
+    vi.spyOn(provider, 'readdirWithStats').mockImplementation(async (path) => {
+      const rows = await readdirWithStats(path);
+      if (path === 'project' && ++listings === 1) {
+        listed.resolve();
+        await listing.promise;
+      }
+      return rows;
+    });
+
+    const compared = indexes.compare('/project');
+    await listed.promise;
+    indexes.dispose();
+    listing.resolve();
+
+    await expect(compared).resolves.toStrictEqual({ checked: 0, mismatched: [], racy: [] });
+    expect(listings).toBe(1);
+    expect(indexes.get('/project')).toBeUndefined();
+  });
 });

@@ -94,6 +94,9 @@ export class ChatRatings {
   readonly #reading = new Set<string>();
   /* How many writes this page published per project: a read that left before one is older than what is shown. */
   readonly #writes = new Map<string, number>();
+  /* Per project: how many reads this page started, and the latest of them to show: an earlier read never shows after. */
+  readonly #readsStarted = new Map<string, number>();
+  readonly #readShown = new Map<string, number>();
   readonly #changes = new Map<string, Topic<void>>();
   readonly #deliveries = new Map<string, RatingDelivery>();
   /* One delivery pass at a time per project, so an entry is not delivered twice at once by this page. */
@@ -233,11 +236,17 @@ export class ChatRatings {
     this.#show(projectId, record);
   }
 
-  /** Called as a read leaves: shows its record only if no write was published meanwhile. */
+  /**
+   * Called as a read leaves: shows its record only if no write was published meanwhile, and no read that left after it
+   * was shown already.
+   */
   #readPublisher(projectId: string): (record: ChatRatingRecord) => void {
     const writes = this.#writes.get(projectId) ?? 0;
+    const read = (this.#readsStarted.get(projectId) ?? 0) + 1;
+    this.#readsStarted.set(projectId, read);
     return (record) => {
-      if ((this.#writes.get(projectId) ?? 0) === writes) {
+      if ((this.#writes.get(projectId) ?? 0) === writes && read > (this.#readShown.get(projectId) ?? 0)) {
+        this.#readShown.set(projectId, read);
         this.#show(projectId, record);
       }
     };

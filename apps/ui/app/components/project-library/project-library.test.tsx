@@ -2663,7 +2663,8 @@ describe('ProjectLibrary', () => {
 
       fireEvent.click(filter);
       const list = await screen.findByRole('listbox');
-      expect(filter).toHaveAttribute('aria-expanded', 'true');
+      // The picker loads on the first press and takes over the trigger, now its popover's.
+      expect(screen.getByRole('button', { name: 'Filter' })).toHaveAttribute('aria-expanded', 'true');
       const sort = within(list).getByRole('group', { name: 'Sort' });
       const view = within(list).getByRole('group', { name: 'View' });
       expect(within(within(sort).getByRole('option', { name: /^Name/u })).getByLabelText('Ascending')).toBeVisible();

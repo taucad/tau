@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { useRef } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import type { Column, ColumnDef, Table as TanstackTable } from '@tanstack/react-table';
 import { flexRender } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@taucad/ui/components/table';
 import { Button } from '@taucad/ui/components/button';
-import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
+import type { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
 import type { ControlSize } from '@taucad/ui/components/control-surface';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@taucad/ui/components/select';
@@ -666,6 +666,18 @@ function FilterOptionLabel({ option }: { readonly option: DataTableFilterOption 
  * @param props - The table, the groups after Sort, whether to list the columns, and the phone control size.
  * @returns The filter control.
  */
+/**
+ * The filter's picker, loaded on the first press: a list page paints its toolbar without the popover and drawer code,
+ * which stays out of the page's interactive tier (critical budget, G3).
+ */
+const FilterPicker = lazy(async () => {
+  const { ComboBoxResponsive: Picker } = await import('@taucad/ui/components/combobox-responsive');
+  return { default: Picker<DataTableFilterOption> };
+});
+
+/** The picker's properties, as `ComboBoxResponsive` takes them for filter rows. */
+type FilterPickerProperties = ComponentProps<typeof ComboBoxResponsive<DataTableFilterOption>>;
+
 export function DataTableFilter<Data>({
   table,
   groups = [],
@@ -674,6 +686,9 @@ export function DataTableFilter<Data>({
 }: DataTableFilterProps<Data>): ReactNode {
   // TanStack keeps its state on a stable `table` object, so the React Compiler would cache these reads forever.
   'use no memo';
+  const [isOpen, setIsOpen] = useState(false);
+  /* The picker loads on the first press and stays mounted after, so its open state and focus return are its own. */
+  const [isPickerLoaded, setIsPickerLoaded] = useState(false);
   const sortingState = table.getState().sorting[0];
   const sortGroup: DataTableFilterGroup = {
     name: 'Sort',
@@ -710,28 +725,49 @@ export function DataTableFilter<Data>({
   const allGroups = [sortGroup, ...groups, ...(hasColumns ? [columnsGroup] : [])];
   const options = new Map(allGroups.flatMap((group) => group.options.map((option) => [option.value, option])));
 
-  return (
-    <ComboBoxResponsive<DataTableFilterOption>
-      /* Names the surface it opens, popover or drawer, for the harness's D10 region. */
-      data-slot='data-table-filter'
-      title='Filter'
-      description='Sort the list and choose how it is shown.'
-      className='w-56'
-      popoverProperties={{ align: 'end' }}
-      groupedItems={allGroups.map((group) => ({ name: group.name, items: [...group.options] }))}
-      getValue={(option) => option.value}
-      renderLabel={(option) => <FilterOptionLabel option={option} />}
-      /* The page's own search field searches the list; the filter's few rows need none (OP91). */
-      isSearchEnabled={false}
-      shouldCloseOnSelect={(value) => options.get(value)?.keepsOpen !== true}
-      onSelect={(value) => {
-        options.get(value)?.onSelect();
-      }}
-    >
-      <Button variant='outline' size='icon' surface='chrome' controlSize={controlSize} aria-label='Filter'>
-        {/* OP67: the filter glyph is the funnel; 20px beside a page's search field on a phone, as its glyph. */}
-        <Funnel aria-hidden className='size-4 max-md:size-5' />
-      </Button>
-    </ComboBoxResponsive>
+  const pickerProperties: Omit<FilterPickerProperties, 'children'> = {
+    title: 'Filter',
+    description: 'Sort the list and choose how it is shown.',
+    className: 'w-56',
+    popoverProperties: { align: 'end' },
+    groupedItems: allGroups.map((group) => ({ name: group.name, items: [...group.options] })),
+    getValue: (option) => option.value,
+    renderLabel: (option) => <FilterOptionLabel option={option} />,
+    /* The page's own search field searches the list; the filter's few rows need none (OP91). */
+    isSearchEnabled: false,
+    isOpen,
+    onOpenChange: setIsOpen,
+    shouldCloseOnSelect: (value) => options.get(value)?.keepsOpen !== true,
+    onSelect: (value) => {
+      options.get(value)?.onSelect();
+    },
+  };
+  /* Until the picker loads, the trigger opens it itself and announces the dialog it will open. */
+  const standIn = isPickerLoaded
+    ? {}
+    : {
+        'aria-haspopup': 'dialog' as const,
+        'aria-expanded': false,
+        onClick: () => {
+          setIsPickerLoaded(true);
+          setIsOpen(true);
+        },
+      };
+  const trigger = (
+    <Button variant='outline' size='icon' surface='chrome' controlSize={controlSize} aria-label='Filter' {...standIn}>
+      {/* OP67: the filter glyph is the funnel; 20px beside a page's search field on a phone, as its glyph. */}
+      <Funnel aria-hidden className='size-4 max-md:size-5' />
+    </Button>
+  );
+
+  return isPickerLoaded ? (
+    <Suspense fallback={trigger}>
+      {/* `data-slot` names the surface it opens, popover or drawer, for the harness's D10 region. */}
+      <FilterPicker data-slot='data-table-filter' {...pickerProperties}>
+        {trigger}
+      </FilterPicker>
+    </Suspense>
+  ) : (
+    trigger
   );
 }

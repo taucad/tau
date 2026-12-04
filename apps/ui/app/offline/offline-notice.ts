@@ -1,9 +1,9 @@
 /**
  * Tau's own offline notice (offline-first course review Q4 A): the one static page the service worker answers, only when
  * the navigation fails, for a page that needs what the device cannot reach (sign-in and connection hand-offs, imports,
- * a machine, the not-found page, any URL no page claims). It is written by the build (`scripts/write-offline-notice.ts`)
- * from the Home shell's stylesheets and theme script, so it draws as Tau does and runs no app code: no hydration, so it
- * can stand for any URL.
+ * a machine, a page whose route the precache refuses (`/convert`, a heavy family), the not-found page, any URL no page
+ * claims). It is written by the build (`scripts/write-offline-notice.ts`) from the Home shell's stylesheets and theme
+ * script, so it draws as Tau does and runs no app code: no hydration, so it can stand for any URL.
  *
  * It lives under `app/` so the stylesheet's source scan sees its classes. It imports only the copy module, so the build
  * script can read it before app aliases exist.

@@ -221,9 +221,9 @@ const homeClass: StaticShellClass = {
 /**
  * Tau's own offline notice (offline-first course review Q4 A): one static page, written by the build
  * (`scripts/write-offline-notice.ts`, `app/offline/offline-notice.ts`) and answered `offline-only` for every navigation
- * no other worker class answers: a page that needs the server, a parameterised page with no shell, the not-found page
- * and any URL no page claims. It owns no route and runs no app code, so it can stand for any URL; it is last in the
- * registry, so the worker tries it last.
+ * no other worker class answers: a page that needs the server, a parameterised page with no shell, a page whose route
+ * the precache refuses (`/convert`, a heavy family), the not-found page and any URL no page claims. It owns no route
+ * and runs no app code, so it can stand for any URL; it is last in the registry, so the worker tries it last.
  */
 const offlineNoticeClass: DocumentRouteClass = {
   id: 'offline-notice',

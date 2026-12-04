@@ -159,31 +159,38 @@ const source = (overrides: Partial<HostMemorySource>): HostMemorySource => ({
   readFile: files({}),
   ...overrides,
 });
-// This test host's own cgroup v1 layout: a 13.4 GiB limit whose usage is mostly page cache.
+// This test host's own cgroup v1 layout during a rover-wheel run: a 13.4 GiB limit whose usage is mostly page cache, and
+// most of that cache on the active list.
 const v1Path = '/process_api/01a242ba/claude-code-bash';
+const v1Stat = `/sys/fs/cgroup/memory${v1Path}/memory.stat`;
 const v1 = {
   '/proc/self/cgroup': `9:name=systemd:/\n4:memory:${v1Path}\n0::/\n`,
   [`/sys/fs/cgroup/memory${v1Path}/memory.limit_in_bytes`]: '14338465792\n',
-  [`/sys/fs/cgroup/memory${v1Path}/memory.usage_in_bytes`]: '8524509184\n',
-  [`/sys/fs/cgroup/memory${v1Path}/memory.stat`]:
-    'cache 6652751872\nrss 925990912\ninactive_file 2972184576\ntotal_cache 6652751872\ntotal_inactive_file 2972184576\n',
+  [`/sys/fs/cgroup/memory${v1Path}/memory.usage_in_bytes`]: '8433020928\n',
+  [v1Stat]:
+    'cache 5534605312\nrss 2898415616\ninactive_file 389156864\nactive_file 5019709440\n' +
+    'total_cache 5534605312\ntotal_rss 2898415616\ntotal_inactive_file 389156864\ntotal_active_file 5019709440\n',
   '/sys/fs/cgroup/memory/process_api/01a242ba/memory.limit_in_bytes': '9223372036854771712\n',
   '/sys/fs/cgroup/memory/process_api/01a242ba/memory.usage_in_bytes': '9275781120\n',
   '/sys/fs/cgroup/memory/memory.limit_in_bytes': '9223372036854771712\n',
   '/sys/fs/cgroup/memory/memory.usage_in_bytes': '8371523584\n',
 };
+const v1Available = 14_338_465_792 - (8_433_020_928 - (389_156_864 + 5_019_709_440));
 
 describe('PicoGK host memory readers', () => {
-  it('should read a cgroup v1 limit less usage without its inactive file cache', () => {
-    // 14,338,465,792 − (8,524,509,184 − 2,972,184,576): about 8.2 GiB, where limit − usage is 5.4 GiB.
-    expect(linuxCgroupAvailable(files(v1))).toBe(14_338_465_792 - (8_524_509_184 - 2_972_184_576));
-    // Without the inactive split, all file cache is reclaimable.
-    const cacheOnly = { ...v1, [`/sys/fs/cgroup/memory${v1Path}/memory.stat`]: 'cache 6652751872\nrss 925990912\n' };
-    expect(linuxCgroupAvailable(files(cacheOnly))).toBe(14_338_465_792 - (8_524_509_184 - 6_652_751_872));
-    // Without a stat, usage counts whole; usage under the reclaimable bytes counts as none.
-    const noStat = { ...v1, [`/sys/fs/cgroup/memory${v1Path}/memory.stat`]: 'rss 1\n' };
-    expect(linuxCgroupAvailable(files(noStat))).toBe(14_338_465_792 - 8_524_509_184);
-    const allCache = { ...v1, [`/sys/fs/cgroup/memory${v1Path}/memory.stat`]: 'total_inactive_file 9999999999\n' };
+  it('should read a cgroup v1 limit less usage without its file cache', () => {
+    // About 10.5 GiB, where limit − usage is 5.5 GiB and leaving out inactive file pages alone gives 5.9 GiB.
+    expect(linuxCgroupAvailable(files(v1))).toBe(v1Available);
+    // A stat without hierarchical totals reads the cgroup's own lists.
+    const local = { ...v1, [v1Stat]: 'inactive_file 389156864\nactive_file 5019709440\n' };
+    expect(linuxCgroupAvailable(files(local))).toBe(v1Available);
+    // Without the active and inactive split, the cache total is reclaimable.
+    const cacheOnly = { ...v1, [v1Stat]: 'cache 5534605312\nrss 2898415616\n' };
+    expect(linuxCgroupAvailable(files(cacheOnly))).toBe(14_338_465_792 - (8_433_020_928 - 5_534_605_312));
+    // Without a stat, usage counts whole; usage under the file cache counts as none.
+    const noStat = { ...v1, [v1Stat]: 'rss 1\n' };
+    expect(linuxCgroupAvailable(files(noStat))).toBe(14_338_465_792 - 8_433_020_928);
+    const allCache = { ...v1, [v1Stat]: 'total_inactive_file 0\ntotal_active_file 9999999999\n' };
     expect(linuxCgroupAvailable(files(allCache))).toBe(14_338_465_792);
     // A host-namespace path the container cannot see falls back to the mount's root, which sets no limit here.
     expect(linuxCgroupAvailable(files({ '/proc/self/cgroup': '4:memory:/elsewhere\n' }))).toBeUndefined();
@@ -196,11 +203,11 @@ describe('PicoGK host memory readers', () => {
       '/sys/fs/cgroup/user.slice/app.scope/memory.current': `${3 * gibibyte}\n`,
       '/sys/fs/cgroup/user.slice/memory.max': `${4 * gibibyte}\n`,
       '/sys/fs/cgroup/user.slice/memory.current': `${3.5 * gibibyte}\n`,
-      '/sys/fs/cgroup/user.slice/memory.stat': `anon ${gibibyte}\nfile ${2 * gibibyte}\ninactive_file ${1.5 * gibibyte}\n`,
+      '/sys/fs/cgroup/user.slice/memory.stat': `anon ${gibibyte}\nfile ${2 * gibibyte}\nactive_file ${0.25 * gibibyte}\ninactive_file ${1.5 * gibibyte}\n`,
     };
-    // The slice's 4 GiB limit binds: 4 − (3.5 − 1.5) = 2 GiB.
-    expect(linuxCgroupAvailable(files(v2))).toBe(2 * gibibyte);
-    // Without inactive_file the stat's file total is reclaimable: 4 − (3.5 − 2) = 2.5 GiB.
+    // The slice's 4 GiB limit binds: 4 − (3.5 − (0.25 + 1.5)) = 2.25 GiB.
+    expect(linuxCgroupAvailable(files(v2))).toBe(2.25 * gibibyte);
+    // Without the file lists the stat's file total is reclaimable: 4 − (3.5 − 2) = 2.5 GiB.
     const fileOnly = { ...v2, '/sys/fs/cgroup/user.slice/memory.stat': `anon ${gibibyte}\nfile ${2 * gibibyte}\n` };
     expect(linuxCgroupAvailable(files(fileOnly))).toBe(2.5 * gibibyte);
     // A process in no limited cgroup, or one whose cgroup cannot be read.
@@ -211,8 +218,8 @@ describe('PicoGK host memory readers', () => {
 
   it('should read each platform from the source that counts reclaimable memory as available', () => {
     // Linux: MemAvailable within the cgroup, not the cgroup's limit − usage (0.2 GiB here, page cache counted as used).
-    expect(createHostMemory(source({ readFile: files(v1) })).available()).toBe(
-      14_338_465_792 - (8_524_509_184 - 2_972_184_576),
+    expect(createHostMemory(source({ freemem: () => 12 * gibibyte, readFile: files(v1) })).available()).toBe(
+      v1Available,
     );
     expect(createHostMemory(source({ freemem: () => 4 * gibibyte, readFile: files(v1) })).available()).toBe(
       4 * gibibyte,

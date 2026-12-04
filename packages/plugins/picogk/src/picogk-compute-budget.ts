@@ -100,22 +100,46 @@ const parseBytes = (text: string | undefined): number | undefined => {
   return bytes < unlimited ? bytes : undefined;
 };
 
-const statField = (stat: string | undefined, names: readonly string[]): number | undefined => {
-  for (const name of names) {
-    const line = stat?.split('\n').find((entry) => entry.startsWith(`${name} `));
-    const value = parseBytes(line?.slice(name.length + 1));
+const statField = (stat: string | undefined, name: string): number | undefined =>
+  parseBytes(
+    stat
+      ?.split('\n')
+      .find((entry) => entry.startsWith(`${name} `))
+      ?.slice(name.length + 1),
+  );
+
+/**
+ * The file cache a cgroup's stat reports: its active and inactive file pages from the first prefix that has both, else
+ * the first whole-cache total it offers. Shared memory sits on the anonymous lists, so the file lists leave it out.
+ * @param stat - The cgroup's `memory.stat`.
+ * @param prefixes - Stat prefixes to try, hierarchical first (`total_` on cgroup v1).
+ * @param totals - Whole-cache totals to fall back to.
+ * @returns The reclaimable file cache, or zero when the stat reports none.
+ */
+const fileCache = (stat: string | undefined, prefixes: readonly string[], totals: readonly string[]): number => {
+  for (const prefix of prefixes) {
+    const active = statField(stat, `${prefix}active_file`),
+      inactive = statField(stat, `${prefix}inactive_file`);
+    if (active !== undefined && inactive !== undefined) {
+      return active + inactive;
+    }
+  }
+  for (const total of totals) {
+    const value = statField(stat, total);
     if (value !== undefined) {
       return value;
     }
   }
-  return undefined;
+  return 0;
 };
 
 /**
  * The memory a Linux cgroup still allows: at each level from the process's own cgroup to the root that sets a limit,
- * the limit less usage, where usage leaves out reclaimable file cache (inactive file pages, else all file cache when the
- * stat offers no split). The kernel charges page cache to a cgroup, so limit minus raw usage (what
- * `process.availableMemory()` reports) falls towards zero as files are read, though the cache is reclaimed on demand.
+ * the limit less usage, where usage leaves out the file cache (its active and inactive file pages, else the stat's
+ * cache total). The kernel charges page cache to a cgroup, so limit minus raw usage (what `process.availableMemory()`
+ * reports) falls towards zero as files are read, though the cache is reclaimed on demand. MemAvailable counts both file
+ * lists as available too: leaving out only inactive file pages still read 1.1 GiB on a container where MemAvailable was
+ * 7.4 GiB, because a rebuilt project's files sit on the active list.
  * @internal
  * @param readFile - Reads `/proc/self/cgroup` and the cgroup's memory files.
  * @returns The bytes the tightest limit still allows, or undefined when no level sets one.
@@ -135,9 +159,10 @@ export const linuxCgroupAvailable = (readFile: HostMemorySource['readFile']): nu
       ? {
           limit: 'memory.limit_in_bytes',
           usage: 'memory.usage_in_bytes',
-          reclaimable: ['total_inactive_file', 'inactive_file', 'total_cache', 'cache'],
+          prefixes: ['total_', ''],
+          totals: ['total_cache', 'cache'],
         }
-      : { limit: 'memory.max', usage: 'memory.current', reclaimable: ['inactive_file', 'file'] };
+      : { limit: 'memory.max', usage: 'memory.current', prefixes: [''], totals: ['file'] };
   const path = (version === 1 ? v1 : v2)!.split(':').slice(2).join(':');
   let available: number | undefined;
   // Each ancestor's limit applies too; a level whose files are missing (a container without its own cgroup namespace
@@ -150,7 +175,7 @@ export const linuxCgroupAvailable = (readFile: HostMemorySource['readFile']): nu
     if (limit === undefined || usage === undefined) {
       continue;
     }
-    const reclaimable = statField(readFile(`${directory}/memory.stat`), files.reclaimable) ?? 0;
+    const reclaimable = fileCache(readFile(`${directory}/memory.stat`), files.prefixes, files.totals);
     const allowed = Math.max(0, limit - Math.max(0, usage - reclaimable));
     available = available === undefined ? allowed : Math.min(available, allowed);
   }

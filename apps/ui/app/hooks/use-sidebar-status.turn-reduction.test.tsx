@@ -18,7 +18,7 @@ import type { HostCommand } from '@taucad/agent-host/wire';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import type { ChatTurnGesture } from '#machines/chat-session.machine.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
-import { lifecycleRow, logRow, publishLogRows } from '#machines/chat-projection.fixture.js';
+import { lifecycleRow, logRow, publishLogPage, publishLogRows } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
@@ -166,6 +166,9 @@ const createDevice = () => {
     lock: new KeyedMutex<string>(),
     /** How many times each chat's record was read through `getChat`. */
     reads: new Map<string, number>(),
+    /** While set, every `chat.json` write a tab makes waits for it: a slow disk. `onGated` hears each write held. */
+    writeGate: undefined as Promise<void> | undefined,
+    onGated: undefined as (() => void) | undefined,
   };
 };
 type Device = ReturnType<typeof createDevice>;
@@ -180,6 +183,10 @@ const createStore = (device: Device): Store => {
     }),
     chatRecordsOf: () => ({
       patchChat: vi.fn(async (chatId: string, key: keyof ChatEntity, value: unknown) => {
+        if (device.writeGate !== undefined) {
+          device.onGated?.();
+          await device.writeGate;
+        }
         device.patch(chatId, key, value);
       }) as never,
       touchChatRecency: vi.fn(async () => undefined),
@@ -231,6 +238,10 @@ type TabOptions = Readonly<{
   observes?: boolean;
   /** The run a `continue` resumes, as the turn host admits it from the log's current run. */
   resumes?: string;
+  /** Told of each gesture the admission is asked to admit, before it answers. */
+  onGesture?: (gesture: ChatTurnGesture) => void;
+  /** Run while the chat's first load is still under way, after the session is acquired. */
+  whileLoading?: (store: Store) => Promise<void>;
 }>;
 
 type Tab = Readonly<{
@@ -249,7 +260,7 @@ let commandSequence = 0;
 
 /** Open the chat in one tab, as its route would: acquire the session, publish the connector and the admission. */
 const openTab = async (device: Device, chatId: string, options: TabOptions = {}): Promise<Tab> => {
-  const { answer = applied, admits = true, refuses, observes = false, resumes } = options;
+  const { answer = applied, admits = true, refuses, observes = false, resumes, onGesture, whileLoading } = options;
   const store = createStore(device);
   const calls = new Map<string, number>();
   const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (command) => {
@@ -264,6 +275,7 @@ const openTab = async (device: Device, chatId: string, options: TabOptions = {})
     );
   const admit = (): (() => void) =>
     publishChatTurnAdmission(chatId, async (gesture) => {
+      onGesture?.(gesture);
       if (refuses !== undefined) {
         throw refuses;
       }
@@ -309,6 +321,7 @@ const openTab = async (device: Device, chatId: string, options: TabOptions = {})
   let unadmit = observes && admits ? admit() : () => undefined;
   const stopObserving = observes ? store.observe(chatId, projectId) : () => undefined;
   const session = store.acquire(chatId, projectId);
+  await whileLoading?.(store);
   await vi.waitFor(() => {
     expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
   });
@@ -1900,6 +1913,178 @@ describe('TD4’s wake table: the row repaints on each fact alone', () => {
       expect(text()).not.toContain('Failed');
     } finally {
       stopObserving();
+    }
+  });
+});
+
+// ===========================================================================
+// Review round 1: three edge cases
+// ===========================================================================
+
+describe('review round 1: the edge cases', () => {
+  it('rule 2: this page’s accepted start still reads Queued while its gate replays another tab’s entry answered CHAT_RUN_LIVE', async () => {
+    const chatId = 'chat_review_own_start';
+    const device = createDevice();
+    const tab = await openTab(device, chatId, {
+      answer: (command) => (command.commandId === 'req_s' ? chatRunLive(command) : applied(command)),
+    });
+    const log = createLog(chatId, tab.store);
+    log.read([admitted(0, 'run_z'), lifecycleRow(1, 'running', 'run_z'), lifecycleRow(2, 'completed', 'run_z')]);
+    const row = renderRow(tab, chatId);
+    try {
+      /* This page's own turn: its start is accepted and its run is not folded yet. */
+      await act(async () => {
+        await tab.store.requestTurn(chatId, regenerate);
+      });
+      await vi.waitFor(() => {
+        expect(sent(tab)).toHaveLength(1);
+      }, bound);
+      await settle();
+      await waitFor(() => {
+        expect(row.text()).toBe('Queued [running]');
+      }, bound);
+      /* Another tab prepares a send S, which its host makes wait, and goes. */
+      const other = await openTab(device, chatId, { answer: writerLocked });
+      log.join(other.store);
+      await act(async () => {
+        await other.store.requestTurn(chatId, send('s'));
+      });
+      await vi.waitFor(() => {
+        expect(sent(other)).toEqual(['req_s']);
+      }, bound);
+      other.close();
+      tab.readmit();
+      /* This page's queue advances: its gate replays S, answered CHAT_RUN_LIVE, a host wait on S's command. */
+      act(() => {
+        tab.store.get(chatId)?.messageQueueRef.send({ type: 'refresh' });
+      });
+      await vi.waitFor(
+        () => {
+          expect(sent(tab)).toContain('req_s');
+        },
+        { timeout: 5000 },
+      );
+      await settle();
+      expect(row.text()).toBe('Queued [running]');
+    } finally {
+      tab.close();
+    }
+  }, 20_000);
+
+  it('rule 3: an unopened chat whose log is not caught up reads plain over a refusal that log would retire', async () => {
+    const chatId = 'chat_review_unopened_paged';
+    const store = createStore(createDevice());
+    const stopObserving = store.observe(chatId, projectId);
+    /* The listed refusal was made over run A; the log runs on to a later run R, past this first page. */
+    const refusal: ChatError = {
+      category: 'generic',
+      title: 'Error',
+      message: 'This chat is not ready to run a turn yet.',
+      requestId: 'gesture:paged',
+      details: { refusedAt: 'run_a:1', refusedGesture: 'send' },
+    };
+    act(() => {
+      publishLogPage(
+        store,
+        chatId,
+        [admitted(0, 'run_a'), lifecycleRow(1, 'running', 'run_a'), lifecycleRow(2, 'completed', 'run_a')],
+        { cursor: 0, endCursor: 6 },
+      );
+    });
+    const status = (() => {
+      let read: ChatSidebarStatus | undefined;
+      function Probe(): undefined {
+        read = useChatSidebarStatus(projectId, chatId, refusal);
+        return undefined;
+      }
+      const probe = render(
+        <tabs.context.Provider value={store}>
+          <Probe />
+        </tabs.context.Provider>,
+      );
+      probe.unmount();
+      return read;
+    })();
+    try {
+      expect(status?.state).toBe('idle');
+    } finally {
+      stopObserving();
+    }
+  });
+
+  it('the seed: a refusal of a pending seed that settles during the load’s clear of an older one still shows', async () => {
+    const chatId = 'chat_review_seed_refused';
+    const device = createDevice();
+    const seed: MyUIMessage = {
+      id: 'msg_seed',
+      role: 'user',
+      parts: [{ type: 'text', text: 'Make a cube' }],
+      metadata: { status: 'pending' },
+    };
+    device.records.set(chatId, {
+      ...device.record(chatId),
+      messages: [seed],
+      startupRequest: {
+        id: 'req_seed',
+        kind: 'regenerate-tail',
+        messageId: seed.id,
+        message: seed,
+        source: 'homepage-initial-message',
+        createdAt: 1,
+      },
+      error: {
+        category: 'generic',
+        title: 'Error',
+        message: 'An older refusal.',
+        requestId: 'gesture:older',
+        details: { refusedAt: 'unread', refusedGesture: 'send' },
+      },
+    } as ChatEntity);
+    /* A slow disk: the load's clear of the older refusal waits while the seed's admission is refused. */
+    const disk = Promise.withResolvers<void>();
+    device.writeGate = disk.promise;
+    const asked = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    device.onGated = () => {
+      held.resolve();
+    };
+    const log = createLog(chatId);
+    const tab = await openTab(device, chatId, {
+      observes: true,
+      refuses: new Error('This model is not available right now.'),
+      onGesture: () => {
+        asked.resolve();
+      },
+      /* The log is read while the load's clear waits on the disk, so the seed is admitted, and refused, inside the
+       * load. */
+      whileLoading: async (store) => {
+        /* A load that writes nothing (as `main` built it) holds nothing: the log is read once it ends. */
+        await Promise.race([
+          held.promise,
+          vi.waitFor(
+            () => {
+              expect(store.get(chatId)?.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
+            },
+            { timeout: 3000 },
+          ),
+        ]);
+        /* The load's remote read finishes first; then the log's answer makes it read and the seed is admitted. */
+        await settle();
+        await settle();
+        log.join(store);
+        await asked.promise;
+        await settle();
+        device.writeGate = undefined;
+        disk.resolve();
+      },
+    });
+    const row = renderRow(tab, chatId);
+    try {
+      await waitFor(() => {
+        expect(row.text()).toBe('Failed · This model is not available right now. [failed]');
+      }, bound);
+    } finally {
+      tab.close();
     }
   });
 });

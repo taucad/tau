@@ -1,13 +1,20 @@
 /**
  * The NSIS include the per-user Windows installer is built with (`scripts/package-windows.mts`): the `tau:` protocol
- * handler, and the uninstaller's removal of the Windows sandbox (operator decision 2026-11-27).
+ * handler, provisioning of Tau's Windows sandbox at install, and the uninstaller's removal of it.
  *
- * The installer itself never elevates (`allowElevation: false`): the sandbox's one-time `setup` runs on the first shell,
- * Terminal or native-kernel use. A real uninstall, never the old uninstaller an update runs (`--updated`), runs the
- * bundled helper's `revoke` elevated (one administrator prompt) when the helper's install record exists, removing the
- * sandbox account, its profile and group, the firewall rules and WFP filters, the volume-root grants and the record
- * (`libs/sandbox/windows-sandbox/README.md`, Subcommands). It runs before the app's files are removed, so the helper is
- * still in place. A declined prompt leaves the sandbox in place and the uninstall continues.
+ * Install (Windows sandbox target state, D2, W3). The installer itself runs as the person (`allowElevation: false`).
+ * Before anything elevates it reads the person's SID from its own token, then runs the bundled component's `plan --for-
+ * user <SID>` unelevated. On a fresh install whose plan is `provision` it starts one elevated child, `setup --for-user
+ * <SID>`, through `ExecShellWait "runas"`: one prompt, naming Tau Sandbox Setup and its publisher. Whatever the prompt
+ * comes to (approved, declined, cancelled, or no administrator to approve it) the install completes; without setup the
+ * app starts with the sandbox `not-provisioned` and says so where it is needed. An update (`--updated`) never elevates
+ * (Q1): a component upgrade is the app's "Set up Tau's sandbox" action, on a click.
+ *
+ * Uninstall. A real uninstall, never the old uninstaller an update runs (`--updated`), runs the bundled launcher's
+ * `revoke` elevated (one administrator prompt) when the install record exists, removing the sandbox account, its
+ * profile and group, the firewall rules and WFP filters, the volume-root grants and the record
+ * (`libs/sandbox/windows-sandbox/README.md`, Subcommands). It runs before the app's files are removed, so the launcher
+ * is still in place. A declined prompt leaves the sandbox in place and the uninstall continues.
  *
  * @module
  */
@@ -18,11 +25,46 @@
  */
 const installRecord = String.raw`Tau\Sandbox\state\install.json`;
 
-/** The bundled helper, relative to the installation directory (`windowsShellSandboxEnvironment`). */
-const helper = String.raw`resources\windows-sandbox\win32-x64\tau-windows-sandbox.exe`;
+/** The bundled sandbox payload, relative to the installation directory (`windowsShellSandboxEnvironment`). */
+const payload = String.raw`resources\windows-sandbox\win32-x64`;
+
+/** The launcher, which hands `revoke` to the component beside it. */
+const launcher = String.raw`${payload}\tau-sandbox-launcher.exe`;
+
+/** The component: `plan` and `setup` run from here, the same payload the app's Set up action runs. */
+const component = String.raw`${payload}\tau-sandbox-component.exe`;
 
 /** An NSIS compile-time symbol reference, kept out of JavaScript's template syntax. */
 const symbol = (name: string): string => ['$', '{', name, '}'].join('');
+
+/**
+ * The person's SID from the installer's own token (`TOKEN_USER`), as `S-1-…` in `$R1`, or empty when it cannot be read.
+ * The installer runs unelevated as the person, so this is whose sandbox account setup creates, fixed before the prompt
+ * an administrator may answer.
+ */
+const readInstallingSid = [
+  '    StrCpy $R1 ""',
+  "    System::Call 'kernel32::GetCurrentProcess() p .R2'",
+  "    System::Call 'advapi32::OpenProcessToken(p R2, i 8, *p .R3) i .R0'",
+  `    ${symbol('if')} $R0 != 0`,
+  "      System::Call 'advapi32::GetTokenInformation(p R3, i 1, p 0, i 0, *i .R4)'",
+  `      ${symbol('if')} $R4 > 0`,
+  '        System::Alloc $R4',
+  '        Pop $R5',
+  "        System::Call 'advapi32::GetTokenInformation(p R3, i 1, p R5, i R4, *i .R4) i .R0'",
+  `        ${symbol('if')} $R0 != 0`,
+  "          System::Call '*$R5(p .R6)'",
+  "          System::Call 'advapi32::ConvertSidToStringSidW(p R6, *p .R7) i .R0'",
+  `          ${symbol('if')} $R0 != 0`,
+  `            System::Call 'kernel32::lstrcpynW(w .R1, p R7, i ${symbol('NSIS_MAX_STRLEN')})'`,
+  "            System::Call 'kernel32::LocalFree(p R7)'",
+  `          ${symbol('endIf')}`,
+  `        ${symbol('endIf')}`,
+  '        System::Free $R5',
+  `      ${symbol('endIf')}`,
+  "      System::Call 'kernel32::CloseHandle(p R3)'",
+  `    ${symbol('endIf')}`,
+];
 
 /**
  * The include's text.
@@ -36,6 +78,39 @@ export const windowsInstallerInclude = (input: Readonly<{ protocolKey: string; n
     `  WriteRegStr HKCU "${input.protocolKey}" "" "URL:${input.name}"`,
     `  WriteRegStr HKCU "${input.protocolKey}" "URL Protocol" ""`,
     String.raw`  WriteRegStr HKCU "${input.protocolKey}\shell\open\command" "" '"$INSTDIR\Tau.exe" "%1"'`,
+    // A fresh install provisions the sandbox; an update never elevates (Q1).
+    `  ${symbol('ifNot')} ${symbol('isUpdated')}`,
+    `  ${symbol('andIf')} ${symbol('FileExists')} "$INSTDIR\\${component}"`,
+    '    Push $R0',
+    '    Push $R1',
+    '    Push $R2',
+    '    Push $R3',
+    '    Push $R4',
+    '    Push $R5',
+    '    Push $R6',
+    '    Push $R7',
+    ...readInstallingSid,
+    `    ${symbol('if')} $R1 != ""`,
+    `      nsExec::ExecToStack '"$INSTDIR\\${component}" plan --for-user $R1'`,
+    '      Pop $R0',
+    '      Pop $R2',
+    '      StrCpy $R2 $R2 9',
+    `      ${symbol('if')} $R0 == 0`,
+    `      ${symbol('andIf')} $R2 == "provision"`,
+    // One prompt. Declined, cancelled or failed, the install still completes and the app starts not-provisioned.
+    `        ExecShellWait "runas" "$INSTDIR\\${component}" "setup --for-user $R1" SW_HIDE`,
+    `      ${symbol('endIf')}`,
+    `    ${symbol('endIf')}`,
+    '    ClearErrors',
+    '    Pop $R7',
+    '    Pop $R6',
+    '    Pop $R5',
+    '    Pop $R4',
+    '    Pop $R3',
+    '    Pop $R2',
+    '    Pop $R1',
+    '    Pop $R0',
+    `  ${symbol('endIf')}`,
     '!macroend',
     '!macro customUnInstall',
     '  Push $0',
@@ -49,8 +124,8 @@ export const windowsInstallerInclude = (input: Readonly<{ protocolKey: string; n
     '    ReadEnvStr $1 ProgramW6432',
     '    StrCmp $1 "" tau_sandbox_revoked',
     `    IfFileExists "$1\\${installRecord}" 0 tau_sandbox_revoked`,
-    `    IfFileExists "$INSTDIR\\${helper}" 0 tau_sandbox_revoked`,
-    `    ExecShellWait "runas" "$INSTDIR\\${helper}" "revoke" SW_HIDE`,
+    `    IfFileExists "$INSTDIR\\${launcher}" 0 tau_sandbox_revoked`,
+    `    ExecShellWait "runas" "$INSTDIR\\${launcher}" "revoke" SW_HIDE`,
     '    ClearErrors',
     '    tau_sandbox_revoked:',
     '    Pop $1',

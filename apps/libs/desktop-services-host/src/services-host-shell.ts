@@ -213,7 +213,7 @@ const enabledWindowsSandboxHelper = (environment: HostEnvironment): string | und
 };
 
 /** What the shell says, beside the in-place message, while the sandbox waits for its setup. */
-const windowsSetupRecovery = 'The shell and the Terminal are off on this PC until Tau\'s sandbox is set up.';
+const windowsSetupRecovery = "The shell and the Terminal are off on this PC until Tau's sandbox is set up.";
 
 /**
  * Why an enabled Windows sandbox has no shell: its state is one setup repairs. The message is the charter's in-place
@@ -272,9 +272,7 @@ const windowsStateAnswer = (reading: WindowsSandboxStateReading): ShellUnavailab
  * @returns The `provisioning-required` answer, or the probe unchanged.
  */
 const withRepairOffered = (probe: ShellProbe): ShellProbe =>
-  probe.status === 'unavailable' &&
-  probe.code === 'sandbox-unavailable' &&
-  probe.message.includes(windowsSetupRepairs)
+  probe.status === 'unavailable' && probe.code === 'sandbox-unavailable' && probe.message.includes(windowsSetupRepairs)
     ? windowsSetupNeeded(
         'needs-repair',
         probe.diagnostic === undefined ? probe.message : `${probe.message}\n${probe.diagnostic}`,
@@ -469,29 +467,29 @@ export const createDesktopShell = (options: DesktopShellOptions): DesktopShell =
           ? noProvider(platform)
           : (windowsAnswer ??
             (await probeHostShell({
-                /* One sandbox account serves every Windows launch: one Terminal, and agent calls one at a time (A23). */
-                ...(platform === 'win32' ? { maxTerminals: 1, maxExecutions: 1 } : {}),
-                provider,
-                checkouts,
-                appDataRoots: options.appDataRoots,
-                projectRoots: () => [...new Set([...checkouts.projects.keys(), ...(options.projectRoots?.() ?? [])])],
-                platform,
-                ...(options.home === undefined ? {} : { home: options.home }),
-                ...(options.toolchain === undefined ? {} : { toolchain: options.toolchain }),
-                permissionModeOf,
-                /* I7: an earlier host's agent receipts wait for the project whose run records still name them. */
-                projectExecutions: () =>
-                  [...checkouts.projects.values()].flatMap((projectCheckouts) =>
-                    projectCheckouts.executions === undefined ? [] : [projectCheckouts.executions],
-                  ),
-              }).catch(
-                (error: unknown): ShellUnavailable => ({
-                  status: 'unavailable',
-                  code: 'sandbox-unavailable',
-                  message: `The shell sandbox could not be checked: ${error instanceof Error ? error.message : String(error)}`,
-                  recovery: 'Restart Tau. If it happens again, reinstall Tau to restore its sandbox components.',
-                }),
-              )));
+              /* One sandbox account serves every Windows launch: one Terminal, and agent calls one at a time (A23). */
+              ...(platform === 'win32' ? { maxTerminals: 1, maxExecutions: 1 } : {}),
+              provider,
+              checkouts,
+              appDataRoots: options.appDataRoots,
+              projectRoots: () => [...new Set([...checkouts.projects.keys(), ...(options.projectRoots?.() ?? [])])],
+              platform,
+              ...(options.home === undefined ? {} : { home: options.home }),
+              ...(options.toolchain === undefined ? {} : { toolchain: options.toolchain }),
+              permissionModeOf,
+              /* I7: an earlier host's agent receipts wait for the project whose run records still name them. */
+              projectExecutions: () =>
+                [...checkouts.projects.values()].flatMap((projectCheckouts) =>
+                  projectCheckouts.executions === undefined ? [] : [projectCheckouts.executions],
+                ),
+            }).catch(
+              (error: unknown): ShellUnavailable => ({
+                status: 'unavailable',
+                code: 'sandbox-unavailable',
+                message: `The shell sandbox could not be checked: ${error instanceof Error ? error.message : String(error)}`,
+                recovery: 'Restart Tau. If it happens again, reinstall Tau to restore its sandbox components.',
+              }),
+            )));
       /* A refusal the launcher's own setup repairs (a removed account) offers Set up as well. */
       const outcome = helper === undefined ? probed : withRepairOffered(probed);
       /* A probe that leaves no shell drops its provider (a later probe makes a new one), so the custody it still holds,

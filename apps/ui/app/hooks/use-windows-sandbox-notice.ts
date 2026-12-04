@@ -5,7 +5,8 @@ import { windowsSandboxMessage, windowsSandboxSetupStateOf } from '@taucad/types
 import type { DesktopSandboxBridge } from '@taucad/types/desktop-sandbox';
 
 /** The way on that needs no sandbox (charter, No administrator available): kernels that run inside Tau itself. */
-export const windowsSandboxKernelAlternative = 'Kernels that run inside Tau, such as Replicad and OpenSCAD, still work.';
+export const windowsSandboxKernelAlternative =
+  'Kernels that run inside Tau, such as Replicad and OpenSCAD, still work.';
 
 /**
  * The in-place notice for a native kernel Tau's Windows sandbox refused (Windows sandbox target state, W3; I2, UX03).
@@ -51,7 +52,5 @@ export const useWindowsSandboxNotice = (
   if (sandbox === undefined) {
     return { message };
   }
-  return isSettingUp
-    ? { message, actionLabel: 'Setting up…' }
-    : { message, actionLabel: 'Set up', onAct: setUp };
+  return isSettingUp ? { message, actionLabel: 'Setting up…' } : { message, actionLabel: 'Set up', onAct: setUp };
 };

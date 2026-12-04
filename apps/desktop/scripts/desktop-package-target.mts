@@ -132,7 +132,7 @@ export const desktopPackageOmissions = (
  * Why this package may not be assembled, when a Windows distribution archive would ship without the shell sandbox
  * helper, or with one its NOTICE and manifest do not describe.
  *
- * Without `tau-windows-sandbox.exe` a Windows install has no contained shell and no Terminal at all: Tau never starts an
+ * Without `tau-sandbox-launcher.exe` a Windows install has no contained shell and no Terminal at all: Tau never starts an
  * uncontained one. The installer and its signing step (`package-windows.mts`) are built from this archive, so the
  * archive is where the helper must be present, with the NOTICE for the Rust crates it links and the manifest whose
  * digest names this very executable. A development package (no `--archive`) still assembles and names the omission.
@@ -156,7 +156,7 @@ export const desktopWindowsSandboxRefusal = (
     return undefined;
   }
   const problems = [
-    helper.executable ? [] : ['tau-windows-sandbox.exe is missing'],
+    helper.executable ? [] : ['tau-sandbox-launcher.exe is missing'],
     helper.notice ? [] : ['NOTICE is missing'],
     !helper.executable || helper.manifestMatches ? [] : ["manifest.json does not name this helper's sha256"],
   ]

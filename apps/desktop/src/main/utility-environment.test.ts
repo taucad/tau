@@ -429,21 +429,21 @@ describe('windowsShellSandboxEnvironment', () => {
     await mkdir(join(resources, 'windows-sandbox', 'win32-x64'), {
       recursive: true,
     });
-    await writeFile(join(resources, 'windows-sandbox', 'win32-x64', 'tau-windows-sandbox.exe'), 'MZ');
+    await writeFile(join(resources, 'windows-sandbox', 'win32-x64', 'tau-sandbox-launcher.exe'), 'MZ');
     return resources;
   };
 
   it('should point the services utility at the helper a Windows build carries, with the sandbox on by default', async () => {
     const resources = await resourcesWithHelper();
     expect(windowsShellSandboxEnvironment(resources, {}, win32)).toEqual({
-      TAU_WINDOWS_SANDBOX_HELPER: join(resources, 'windows-sandbox/win32-x64/tau-windows-sandbox.exe'),
+      TAU_WINDOWS_SANDBOX_HELPER: join(resources, 'windows-sandbox/win32-x64/tau-sandbox-launcher.exe'),
       TAU_WINDOWS_SHELL_SANDBOX: '1',
     });
   });
 
   it('should turn the sandbox off only when main was started with TAU_WINDOWS_SHELL_SANDBOX=0', async () => {
     const resources = await resourcesWithHelper();
-    const helper = join(resources, 'windows-sandbox/win32-x64/tau-windows-sandbox.exe');
+    const helper = join(resources, 'windows-sandbox/win32-x64/tau-sandbox-launcher.exe');
     expect(windowsShellSandboxEnvironment(resources, { TAU_WINDOWS_SHELL_SANDBOX: '0' }, win32)).toEqual({
       TAU_WINDOWS_SANDBOX_HELPER: helper,
     });

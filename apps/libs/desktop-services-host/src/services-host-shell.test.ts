@@ -324,7 +324,7 @@ describe('desktopShellProvider', () => {
     });
 
     it.skipIf(process.platform === 'win32')(
-      "shows the administrator message while the sandbox is not set up, and starts no setup (W3, D3)",
+      'shows the administrator message while the sandbox is not set up, and starts no setup (W3, D3)',
       async () => {
         const environment = { TAU_WINDOWS_SHELL_SANDBOX: '1', TAU_WINDOWS_SANDBOX_HELPER: await statusHelper(false) };
 

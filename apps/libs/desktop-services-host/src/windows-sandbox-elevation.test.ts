@@ -6,6 +6,7 @@
  * stand-in that answers `status --quick` only, so the rows run on every host; the installer half of UX02 is
  * `apps/desktop/src/shared/windows-installer-include.test.ts`.
  */
+import type * as childProcess from 'node:child_process';
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,7 +24,7 @@ import { createWindowsSandboxSetUpAction, resolveDesktopWindowsNativeSandbox } f
 const started = vi.hoisted(() => ({ all: [] as Array<readonly string[]>, elevations: [] as Array<readonly string[]> }));
 
 vi.mock('node:child_process', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:child_process')>();
+  const actual = await importOriginal<typeof childProcess>();
   const note = (file: unknown, arguments_: unknown): void => {
     const command = [String(file), ...(Array.isArray(arguments_) ? arguments_.map(String) : [])];
     started.all.push(command);
@@ -35,18 +36,20 @@ vi.mock('node:child_process', async (importOriginal) => {
     ...actual,
     spawn: ((file: string, arguments_: readonly string[], ...rest: unknown[]) => {
       note(file, arguments_);
-      return Reflect.apply(actual.spawn, undefined, [file, arguments_, ...rest]);
+      return Reflect.apply(actual.spawn, undefined, [file, arguments_, ...rest]) as ReturnType<typeof actual.spawn>;
     }) as typeof actual.spawn,
     /* Answered here: neither `whoami.exe` nor Windows PowerShell exists on every host. */
     execFile: ((file: string, arguments_: readonly string[], ...rest: unknown[]) => {
       note(file, arguments_);
       const callback = rest.findLast((value) => typeof value === 'function') as
-        | ((error: Error | null, stdout: string, stderr: string) => void)
+        | ((...answer: unknown[]) => void)
         | undefined;
+      const stdout = file.endsWith('whoami.exe') ? '"desktop-1\\person","S-1-5-21-1-2-3-1001"\r\n' : '';
       queueMicrotask(() => {
-        callback?.(null, file.endsWith('whoami.exe') ? '"desktop-1\\person","S-1-5-21-1-2-3-1001"\r\n' : '', '');
+        /* Node answers success with a null error. */
+        callback?.(JSON.parse('null'), stdout, '');
       });
-      return {} as ReturnType<typeof actual.execFile>;
+      return undefined as unknown as ReturnType<typeof actual.execFile>;
     }) as typeof actual.execFile,
   };
 });
@@ -81,6 +84,7 @@ beforeEach(async () => {
     // oxlint-disable-next-line no-await-in-loop -- fixture setup.
     await mkdir(join(root, folder));
   }
+  await writeFile(join(root, 'closure', 'python.exe'), '');
   environment = { TAU_WINDOWS_SHELL_SANDBOX: '1', TAU_WINDOWS_SANDBOX_HELPER: launcher };
 });
 
@@ -109,7 +113,7 @@ const composeMain = () => {
 
 /* A native kernel's first render: one contained worker launch, as the kernel utility asks for it. */
 const nativeRender = async (): Promise<unknown> => {
-  const platform = process.platform;
+  const { platform } = process;
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
   try {
     return await launchInNativeSandbox({

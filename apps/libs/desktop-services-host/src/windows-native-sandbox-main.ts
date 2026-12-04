@@ -173,7 +173,8 @@ export const createWindowsSandboxSetUpAction = (
   const environment = options.environment ?? process.env;
   const readState =
     options.readState ??
-    (async () => readWindowsNativeSandboxState({ helperPath: sandbox.helperPath, journalDirectory: sandbox.journalDirectory }));
+    (async () =>
+      readWindowsNativeSandboxState({ helperPath: sandbox.helperPath, journalDirectory: sandbox.journalDirectory }));
   const elevate =
     options.runSetup ?? (async (componentPath: string) => runWindowsSandboxSetup(componentPath, { environment }));
   const log = (detail: Readonly<Record<string, unknown>>, level?: 'info' | 'warn'): void => {
@@ -197,7 +198,7 @@ export const createWindowsSandboxSetUpAction = (
     const componentPath = join(dirname(sandbox.helperPath), windowsSandboxComponentName);
     if (!existsSync(componentPath)) {
       log({ status: 'failed', state: before.state, reason: 'no component beside the launcher' }, 'warn');
-      return { status: 'not-set-up', reason: 'failed', message: "This Tau has no sandbox component to set up." };
+      return { status: 'not-set-up', reason: 'failed', message: 'This Tau has no sandbox component to set up.' };
     }
     log({ status: 'started', state: before.state });
     const outcome = await elevate(componentPath);
@@ -218,17 +219,22 @@ export const createWindowsSandboxSetUpAction = (
     return { status: 'set-up' };
   };
 
+  /* One run at a time: a click while it runs joins it, and nothing stays behind once it settles. */
+  const guarded = async (): Promise<WindowsSandboxSetUpOutcome> => {
+    try {
+      return await once();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      log({ status: 'failed', message }, 'warn');
+      return { status: 'not-set-up', reason: 'failed', message };
+    } finally {
+      running = undefined;
+    }
+  };
+
   return {
     setUp: async () => {
-      running ??= once()
-        .catch((error: unknown): WindowsSandboxSetUpOutcome => {
-          const message = error instanceof Error ? error.message : String(error);
-          log({ status: 'failed', message }, 'warn');
-          return { status: 'not-set-up', reason: 'failed', message };
-        })
-        .finally(() => {
-          running = undefined;
-        });
+      running ??= guarded();
       return running;
     },
   };

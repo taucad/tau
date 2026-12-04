@@ -429,7 +429,7 @@ person in the record.
   "firewallRules": ["…"],
   "wfpFilters": ["tau_sandbox_wfp_block_connect_v4", "…"],
   "runner": "C:\\Program Files\\Tau\\Sandbox\\tau-sandbox-component.exe",
-  "componentVersion": 4,
+  "componentVersion": 5,
   "protocol": 1,
   "oldestSupportedLauncher": 1
 }

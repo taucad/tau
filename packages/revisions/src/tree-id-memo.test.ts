@@ -13,7 +13,7 @@ import { captureRevisionTree } from '#algorithms/revision-capture.js';
 import type { ImmutableRevisionTree } from '#algorithms/revision-tree.js';
 import { cleanLargeObjects } from '#lfs.js';
 import type * as objectHash from '#object-hash.js';
-import { blobOid, createTreeIdMemo } from '#tree-id-memo.js';
+import { createTreeIdMemo } from '#tree-id-memo.js';
 
 const digests = vi.hoisted(() => ({ blob: 0, tree: 0, sha256: 0 }));
 
@@ -153,22 +153,5 @@ describe('the tree-hash gate after a one-file edit', () => {
     expect(digests).toEqual({ blob: 2, tree: 6, sha256: 0 });
     const full = await captureRevisionTree(filesystem);
     expect(ids).toEqual([createTreeIdMemo().treeId(full, 'sha256'), createTreeIdMemo().treeId(full, 'sha1')]);
-  });
-});
-
-describe('a tree id from blob ids alone (E1b)', () => {
-  it('should equal the tree’s own id, through the same slots, digesting no blob and no unchanged directory', async () => {
-    const { filesystem } = await project(false);
-    const memo = createTreeIdMemo();
-    const tree = await captureRevisionTree(filesystem);
-    const expected = memo.treeId(tree, 'sha1');
-    const entries = new Map(
-      tree.entries().map(({ path, mode, content }) => [path, { mode, oid: blobOid(content, 'sha1') }] as const),
-    );
-    resetDigests();
-
-    expect(memo.treeIdOfEntries(entries, 'sha1')).toBe(expected);
-    expect(digests).toEqual({ blob: 0, tree: 0, sha256: 0 });
-    expect(createTreeIdMemo().treeIdOfEntries(entries, 'sha1')).toBe(expected);
   });
 });

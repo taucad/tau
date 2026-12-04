@@ -10,7 +10,9 @@ import type { MyMessagePart } from '@taucad/chat';
 import { isRecord } from '@taucad/utils/schema';
 import { agentApprovalToolName } from '#services/agent-host-event-projection.js';
 import { summarizeExternalCall } from '#utils/external-call-summary.js';
+import { agentToolName } from '#utils/agent-tool-name.js';
 import { isQuestionTool } from '#utils/question-tool.js';
+import { isTaskListPart } from '#utils/task-list-source.js';
 
 export type ActivityCategory = 'text' | 'reasoning' | 'research' | 'write' | 'data' | 'skip';
 
@@ -71,7 +73,8 @@ const staticFamilies = new Map<string, ActivityFamily>([
   ['tool-screenshot', 'screenshot'],
   ['tool-test_model', 'test'],
   ['tool-shell', 'execute'],
-  // The tray above the composer owns the live task list; an update is one more routine row of the turn's record.
+  // The chat's latest task-list update stands on its own as the task card and a superseded one is not drawn
+  // (`groupAssistantParts`); the family still names an update in a cue or a summary built from the parts directly.
   ['tool-update_todos', 'plan'],
 ]);
 
@@ -259,7 +262,7 @@ export const classifyActivityPart = (part: MyMessagePart): ActivityCategory => {
     }
     const nativeName = tauMcpToolName(part);
     /* A question is a decision, never folded into routine activity (agent questions blueprint D7). */
-    if (isQuestionTool(nativeName ?? tauFacts(part)?.['nativeName'])) {
+    if (isQuestionTool(nativeName ?? agentToolName(part))) {
       return 'data';
     }
     return nativeName === 'export_model' || nativeName === 'export_geometry' || nativeName === 'arrange_workbench'
@@ -433,9 +436,18 @@ export const findLastMeaningfulPartIndex = (parts: readonly MyMessagePart[]): nu
  *
  * Reasoning between or beside tool calls belongs to that activity group, so a
  * thought never splits one semantic summary. A run with no tool call stays a
- * standalone reasoning group.
+ * standalone reasoning group. The promoted part (the chat's latest task list,
+ * from any agent) stands on its own, so the activity around it splits in two;
+ * every other task-list part is left out.
+ *
+ * @param parts - The message's parts.
+ * @param options - `promotedPart` is the one part drawn as a standalone card instead of an activity row.
+ * @returns The groups, in order.
  */
-export const groupAssistantParts = (parts: readonly MyMessagePart[]): ActivityGroup[] => {
+export const groupAssistantParts = (
+  parts: readonly MyMessagePart[],
+  options: { readonly promotedPart?: MyMessagePart } = {},
+): ActivityGroup[] => {
   const groups: ActivityGroup[] = [];
   let pendingParts: MyMessagePart[] = [];
   let pendingIndices: number[] = [];
@@ -458,8 +470,11 @@ export const groupAssistantParts = (parts: readonly MyMessagePart[]): ActivityGr
     pendingIndices = [];
   };
 
+  /* The chat's latest task list is its task card; every other task-list part draws nothing and splits nothing. */
+  const categoryOf = (part: MyMessagePart): ActivityCategory =>
+    part === options.promotedPart ? 'data' : isTaskListPart(part) ? 'skip' : cachedCategory(part);
   for (const [partIndex, part] of parts.entries()) {
-    const category = cachedCategory(part);
+    const category = categoryOf(part);
     if (category === 'skip') {
       continue;
     }

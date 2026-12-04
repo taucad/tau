@@ -42,9 +42,10 @@ import type {
 import { createNodeAttachmentReader } from '@taucad/agent-host/node';
 import { createSkillBundleRegistry } from '@taucad/agent-tools/registry';
 import { tauMcpInstructions } from '@taucad/mcp';
-import { tauMcpKernelDigest } from '@taucad/chat/prompts/kernel-routing-digest';
+import { tauMcpKernelDigest, tauMcpKernelDigestHuman } from '@taucad/chat/prompts/kernel-routing-digest';
 import { isRecord } from '@taucad/utils/schema';
 import type { QuestionRecordFileSystem } from '@taucad/chat/rpc';
+import { replyStyleBlock, replyStyleSent } from '#acp/reply-style.js';
 
 import { failureError } from '#acp/acp-session.machine.js';
 import type { AcpFailure, AcpTurnResult } from '#acp/acp-session.machine.js';
@@ -346,21 +347,45 @@ const contextBlock = (uri: string, mimeType: string, text: string): ContentBlock
  * This content is transmitted to the vendor, exactly like the tree the agent
  * already reads.
  *
+ * Under the `human` prose style (agent user-facing prose blueprint, C9) the guidance carries the digest that asks for no
+ * kernel announcement, and the reply-style block is the last of Tau's blocks, so nothing Tau sends after it
+ * contradicts it. A vendor session is sent the block once: with the guidance on its first prompt, and for a session
+ * that began without it (a chat older than the style, or a turn under `standard`) with the guidance again on its
+ * first `human` prompt. With no style in the admission every block is as it always was.
+ *
  * @param config - The admission config the client sent for this turn.
  * @param first - Whether this is the first prompt on the vendor session.
+ * @param styled - Whether the vendor session has already been sent the reply-style block.
  * @returns The resource blocks, or none when the client sent no context.
  */
 /** The MCP instructions and the kernel routing digest (automatic kernel selection blueprint D4): an ACP agent reaches no
  * plugin skill, so the digest is what tells it how to choose a kernel for an entry-less project. */
-const agentGuidance = `${tauMcpInstructions}\n\n${tauMcpKernelDigest}`;
+const agentGuidance = {
+  standard: `${tauMcpInstructions}\n\n${tauMcpKernelDigest}`,
+  human: `${tauMcpInstructions}\n\n${tauMcpKernelDigestHuman}`,
+} as const;
 
-const cadContextBlocks = (config: ExternalAgentTurn['config'], first: boolean): readonly ContentBlock[] => {
+/**
+ * The prose style of a turn whose admission names none. A client sends the field only to override this default, so
+ * cutting the style over for every person is this one value (and a host release), with no client sending anything.
+ */
+const defaultProseStyle: keyof typeof agentGuidance = 'standard';
+
+const cadContextBlocks = (
+  config: ExternalAgentTurn['config'],
+  first: boolean,
+  styled: boolean,
+): readonly ContentBlock[] => {
   if (!config) {
     return [];
   }
   const skills = config.clientContext?.skills ?? [];
+  const proseStyle = config.proseStyle ?? defaultProseStyle;
+  const sendsReplyStyle = proseStyle === 'human' && !styled;
   return [
-    ...(first ? [contextBlock('tau://agent-guidance', 'text/markdown', agentGuidance)] : []),
+    ...(first || sendsReplyStyle
+      ? [contextBlock('tau://agent-guidance', 'text/markdown', agentGuidance[proseStyle])]
+      : []),
     ...(skills.length === 0
       ? []
       : [
@@ -373,6 +398,7 @@ const cadContextBlocks = (config: ExternalAgentTurn['config'], first: boolean): 
     ...(config.snapshot === undefined
       ? []
       : [contextBlock('tau://snapshot', 'application/json', JSON.stringify(config.snapshot))]),
+    ...(sendsReplyStyle ? [replyStyleBlock] : []),
   ];
 };
 
@@ -506,12 +532,13 @@ export const handoffBlocks = (turn: ExternalAgentTurn, sessionId: string | undef
  * The prompt this turn sends, as content blocks.
  *
  * @param turn - The turn whose message carries the prompt.
- * @param first - Whether this is the first prompt of a fresh vendor session.
+ * @param session - Whether this is the first prompt of a fresh vendor session, and whether the session has already
+ *   been sent the reply-style block.
  * @returns The blocks, or `undefined` when this turn only reattaches.
  */
 const promptBlocksOf = (
   turn: ExternalAgentTurn,
-  first: boolean,
+  { first, styled }: { readonly first: boolean; readonly styled: boolean },
   handoff: readonly ContentBlock[] = [],
 ): readonly ContentBlock[] | undefined => {
   const { content } = turn.message ?? {};
@@ -534,7 +561,7 @@ const promptBlocksOf = (
   }
   /* The user's own blocks lead: a vendor names its mirrored thread after the
    * prompt's first text (Codex titled every Tau thread "tau://agent-guidance…"). */
-  return [...blocks, ...handoff, ...cadContextBlocks(turn.config, first)];
+  return [...blocks, ...handoff, ...cadContextBlocks(turn.config, first, styled)];
 };
 
 /**
@@ -1041,14 +1068,16 @@ export const createAcpExternalAgentPort = (options: AcpExternalAgentPortOptions)
           ...(configuration === undefined ? {} : { configuration }),
           prompt: {
             /* A vendor session Tau has not prompted before has never seen Tau's CAD
-             * context, so its prompt carries it (V12). */
-            fresh: promptBlocksOf(materialized, true, handoffBlocks(turn, undefined)),
+             * context, so its prompt carries it (V12), the reply style included. */
+            fresh: promptBlocksOf(materialized, { first: true, styled: false }, handoffBlocks(turn, undefined)),
             /* Reattached to the session the agent stopped in: it still holds the
-             * turn, so a resume with no message nudges it on (R9/S11). */
+             * turn, so a resume with no message nudges it on (R9/S11). The machine
+             * takes this prompt only for the session the record names, so the
+             * record's mark says whether that session has the reply style. */
             reattached:
               promptBlocksOf(
                 materialized,
-                false,
+                { first: false, styled: replyStyleSent(ownedState) },
                 acpSessionId === undefined ? [] : handoffBlocks(turn, acpSessionId),
               ) ??
               (stopRecorded(turn) ? [{ type: 'text', text: continuationPrompt } satisfies ContentBlock] : undefined),

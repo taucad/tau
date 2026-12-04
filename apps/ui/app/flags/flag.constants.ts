@@ -146,6 +146,13 @@ export const flagRegistry = {
     label: 'Comment pins',
     description: 'Pin numbered comments on the model and mark up images for the chat',
   },
+  humanProse: {
+    showInExperimental: false,
+    schema: z.boolean().default(false),
+    posthogKey: 'human-prose',
+    label: 'Human-friendly replies',
+    description: "The agent's replies talk about the part and its practical effects in plain language",
+  },
   admissionOrder: {
     showInExperimental: false,
     schema: z.boolean().default(false),

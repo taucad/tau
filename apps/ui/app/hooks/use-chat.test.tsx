@@ -611,7 +611,12 @@ describe('hooks resolution rules', () => {
 
   it("derives the chat's one task card source once per transcript, from its latest valid task-list update", () => {
     const update = (toolCallId: string, input: unknown): MyUIMessage['parts'][number] =>
-      ({ type: 'tool-update_todos', toolCallId, state: 'input-available', input }) as MyUIMessage['parts'][number];
+      ({
+        type: 'tool-update_todos',
+        toolCallId,
+        state: 'input-available',
+        input,
+      }) as unknown as MyUIMessage['parts'][number];
     const list = { chatId: 'chat_01', items: [{ id: 'a', title: 'Model the pyramid', status: 'pending' }] };
     const older: MyUIMessage = { id: 'older', role: 'assistant', parts: [update('todos-1', list)] };
     const newer: MyUIMessage = { id: 'newer', role: 'assistant', parts: [update('todos-2', { chatId: 'chat_01' })] };

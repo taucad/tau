@@ -256,13 +256,22 @@ export const cleanLargeObjects = (
     [...files].flatMap(([path, { content }]) => (isAttributesPath(path) ? [[path, decoder.decode(content)]] : [])),
   );
   /* What a parent held at a path, when this content is that very thing (rule 13): the first parent that
-   * holds it as a blob or as its pointer decides. Asked only where it decides. */
-  const kept = (path: string, content: Uint8Array<ArrayBuffer>): 'pointer' | 'blob' | undefined => {
+   * holds it as a blob or as its pointer decides. Asked only where it decides. A path the attributes track
+   * asks for its pointer first (X2 O6): where the first parent holds that, it decides, and the content is
+   * never hashed as a blob. The answer is the same either way. */
+  const kept = (
+    path: string,
+    content: Uint8Array<ArrayBuffer>,
+    pointerFirst = false,
+  ): 'pointer' | 'blob' | undefined => {
     const held = options.basis?.blobs.get(path);
     if (held === undefined) {
       return undefined;
     }
     const { format } = options.basis!;
+    if (pointerFirst && held[0] === blobOid(pointerOf(content).bytes, format)) {
+      return 'pointer';
+    }
     const asBlob = blobOid(content, format);
     for (const oid of held) {
       if (oid === asBlob) {
@@ -323,7 +332,8 @@ export const cleanLargeObjects = (
       continue;
     }
     /* Unchanged content keeps the parent's representation; anything else, the attributes'. Every hash is memoised. */
-    const wanted = kept(path, file.content) ?? (matches(path) ? 'pointer' : 'blob');
+    const tracked = matches(path);
+    const wanted = kept(path, file.content, tracked) ?? (tracked ? 'pointer' : 'blob');
     if (wanted === 'blob') {
       continue;
     }

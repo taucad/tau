@@ -200,7 +200,7 @@ it('should evaluate, test, capture and export shell-authored bytes through one r
     }
     phase = 'captured image';
     // The finished turn rests folded behind its "Worked for …" line (#2860), and its only capture is a group of one,
-    // which stands as its own line with no "Captured images" header (#2816).
+    // which stands as its own line with no "Looked at the part" header (#2816).
     await page
       .getByRole('button', { name: /^Worked\b/u })
       .last()

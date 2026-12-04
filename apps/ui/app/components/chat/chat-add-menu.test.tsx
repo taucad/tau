@@ -92,7 +92,13 @@ const permission = {
   current: { value: 'ask', name: 'Ask', icon: Hand },
   options: [
     { value: 'ask', name: 'Ask', description: 'Asks first.', icon: Hand },
-    { value: 'bypass', name: 'Bypass', description: 'Grants without asking.', icon: ShieldAlert, tone: 'text-warning' },
+    {
+      value: 'bypass',
+      name: 'Bypass approvals',
+      description: 'Grants without asking.',
+      icon: ShieldAlert,
+      tone: 'text-warning',
+    },
   ],
   select: vi.fn((value: string): 'applied' | 'confirming' => (value === 'bypass' ? 'confirming' : 'applied')),
 };
@@ -267,7 +273,7 @@ describe('ChatAddMenu', () => {
     expect(row).toHaveTextContent('PermissionAsk');
     expect(row.querySelector('svg')).toHaveClass('lucide-shield');
     await openView(user, /^Permission/u);
-    expect(options()).toEqual(['Back', 'AskAsks first.', 'BypassGrants without asking.']);
+    expect(options()).toEqual(['Back', 'AskAsks first.', 'Bypass approvalsGrants without asking.']);
     await user.click(screen.getByRole('option', { name: /^Bypass/u }));
     expect(permission.select).toHaveBeenCalledWith('bypass');
     await waitFor(() => {
@@ -279,7 +285,8 @@ describe('ChatAddMenu', () => {
 
   it('finds a permission mode from the top level by the name its row shows', async () => {
     const user = await open(undefined, { withPermission: true });
-    await user.type(screen.getByRole('combobox'), 'Bypass');
+    /* A word of the displayed name that the value `bypass` lacks, so only the row's keywords can match it. */
+    await user.type(screen.getByRole('combobox'), 'approvals');
     const group = screen.getByRole('group', { name: 'Permission' });
     expect(within(group).getByRole('option', { name: /^Bypass/u })).toBeInTheDocument();
     await user.keyboard('{Enter}');

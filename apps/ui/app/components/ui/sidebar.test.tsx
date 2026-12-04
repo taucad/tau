@@ -196,7 +196,7 @@ describe('SidebarTrigger', () => {
     expect(document.activeElement).not.toBe(trigger);
   });
 
-  it('does not refocus the trigger, and so raise its tooltip, after a tap closes the phone sidebar sheet', async () => {
+  it('returns focus to the trigger without raising a tooltip after a tap closes the phone sidebar', async () => {
     mobile.value = true;
     renderPhoneSidebar();
     const { trigger } = await openByKeyboard();
@@ -206,7 +206,7 @@ describe('SidebarTrigger', () => {
     fireEvent.click(row);
     await waitForClosed();
 
-    expect(document.activeElement).not.toBe(trigger);
+    expect(document.activeElement).toBe(trigger);
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 });

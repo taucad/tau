@@ -39,11 +39,19 @@ import { warmProjectWorkspace } from '#lib/project-workspace-warmup.js';
 /*
  * `--fade-scrim-into` follows the row's own background, so the actions' scrim
  * matches it at rest (coarse pointers) and on hover, focus and active. An open
- * menu keeps the row lit: the actions menu through its trigger, the context
- * menu through the row's own `data-state`.
+ * menu keeps the row lit (Rule 8): the actions menu through its trigger
+ * (`has-trigger-open:`), the context menu through the row itself
+ * (`trigger-open:`).
+ *
+ * Under touch and at phone width the row takes the sidebar's row metrics (Rule
+ * 11, OP25, OP40): a 40 px fill with a 12 px radius and the `sheet` row text on
+ * a phone, a 36 px fill under a coarse pointer from `md` up.
  */
-const rowClass =
-  'group/row fade-row flex h-7 w-full min-w-0 items-center gap-1 rounded-md pr-0.5 pl-0.5 text-sm text-sidebar-foreground [--fade-scrim-into:var(--sidebar-background)] focus-within:bg-sidebar-accent focus-within:[--fade-scrim-into:var(--sidebar-accent)] hover:bg-sidebar-accent hover:[--fade-scrim-into:var(--sidebar-accent)] data-[active=true]:bg-sidebar-accent data-[active=true]:[--fade-scrim-into:var(--sidebar-accent)] has-[:is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]]:bg-sidebar-accent has-[:is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]]:[--fade-scrim-into:var(--sidebar-accent)] data-[state=open]:bg-sidebar-accent data-[state=open]:[--fade-scrim-into:var(--sidebar-accent)] pointer-coarse:[--fade-label-size:var(--fade-label-size-actions)]';
+const rowClass = cn(
+  'group/row fade-row flex h-7 w-full min-w-0 items-center gap-1 rounded-md pr-0.5 pl-0.5 text-sm text-sidebar-foreground [--fade-scrim-into:var(--sidebar-background)] focus-within:bg-sidebar-accent focus-within:[--fade-scrim-into:var(--sidebar-accent)] hover:bg-sidebar-accent hover:[--fade-scrim-into:var(--sidebar-accent)] data-[active=true]:bg-sidebar-accent data-[active=true]:[--fade-scrim-into:var(--sidebar-accent)] has-trigger-open:bg-sidebar-accent has-trigger-open:[--fade-scrim-into:var(--sidebar-accent)] trigger-open:bg-sidebar-accent trigger-open:[--fade-scrim-into:var(--sidebar-accent)] pointer-coarse:[--fade-label-size:var(--fade-label-size-actions)]',
+  'max-md:h-10 max-md:gap-px max-md:rounded-[calc(var(--spacing)*3)] max-md:pl-px max-md:text-(length:--text-row) max-md:leading-(--text-row--line-height)',
+  'md:pointer-coarse:h-9 md:pointer-coarse:rounded-[calc(var(--spacing)*3)] md:pointer-coarse:pl-1',
+);
 
 /**
  * The row's class. Renaming moves the focus outline onto the row (D17): the
@@ -60,19 +68,26 @@ export const sidebarRowClass = (isEditing: boolean): string => cn(rowClass, isEd
 export const sidebarRowEditorClass =
   'h-7 min-w-0 flex-1 [&_[data-slot=input]]:h-7 [&_[data-slot=input]]:focus-visible:outline-none [&_[data-slot=save-button]]:hidden';
 
-/** A 24 px icon control inside a row. @public */
-export const sidebarRowButtonClass = nestedActionVariants({ className: 'size-6 shrink-0 text-muted-foreground' });
+/**
+ * A 24 px icon control inside a row. At phone width it is a `control` box that draws nothing at rest, its glyph 16 px
+ * (an 18 px ⋯ through {@link SidebarRowMenuButton}), with a 44 px target; from `md` up under a coarse pointer its target
+ * is 32×40 (Rule 1, OP25, OP40). @public
+ */
+export const sidebarRowButtonClass = nestedActionVariants({
+  className:
+    'size-6 shrink-0 text-muted-foreground max-md:size-(--control-size) max-md:[--touch-reach-block:calc(var(--spacing)*1)] max-md:[--touch-reach-inline:calc(var(--spacing)*1)] md:pointer-coarse:[--touch-reach-inline:calc(var(--spacing)*1)] md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*2)]',
+});
 
 /** The classes that show a row's actions only once the row is reached (I3). */
 const revealOnReach =
-  'hidden group-focus-within/row:flex group-hover/row:flex has-[:is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]]:flex pointer-coarse:flex';
+  'hidden group-focus-within/row:flex group-hover/row:flex has-trigger-open:flex pointer-coarse:flex';
 
 /**
  * The classes that hide a row's resting status once the row is reached, so its actions take the same place.
  * Coarse pointers show the actions at rest, so they keep the status beside them.
  */
 const hideOnReach =
-  'flex pointer-fine:group-focus-within/row:hidden pointer-fine:group-hover/row:hidden pointer-fine:group-has-[:is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]]/row:hidden';
+  'flex pointer-fine:group-focus-within/row:hidden pointer-fine:group-hover/row:hidden pointer-fine:group-has-trigger-open/row:hidden';
 
 /**
  * The actions slot, over the dissolved tail of the name (D13, D15).
@@ -108,7 +123,7 @@ export function SidebarRowActions({
     <span
       data-slot='row-actions'
       className={cn(
-        'fade-action absolute inset-y-0 right-0.5 items-center rounded-r-md bg-(--fade-scrim-into)',
+        'fade-action absolute inset-y-0 right-0.5 items-center rounded-r-md bg-(--fade-scrim-into) max-md:right-1 max-md:rounded-r-[calc(var(--spacing)*3)]',
         hasStatus ? 'flex' : revealOnReach,
       )}
       onClick={stop}
@@ -204,7 +219,7 @@ export function SidebarRowMenuButton({
           className={sidebarRowButtonClass}
           aria-label={`More actions for ${name}`}
         >
-          <MoreIcon aria-hidden className='size-3.5' />
+          <MoreIcon aria-hidden className='size-3.5 max-md:size-4.5' />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent drawerTitle={name} side={side} align={align} className={className}>

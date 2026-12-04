@@ -2,7 +2,7 @@
  * The project's phone top bar and project sheet (charter D2, D3, EQ2 = H1).
  *
  * Below `md` the project has one 48px bar with three controls: the sidebar
- * (`PanelLeft`, the left sheet), the project title with its one-line status
+ * (the two-stroke glyph, the sidebar), the project title with its one-line status
  * line, which opens the project sheet, and Share. Revisions, Export and Details
  * live once in the project sheet (and in All), never beside Share (I4). The
  * status line reads every fact from the owners the desktop header reads —
@@ -10,7 +10,7 @@
  * the desktop cannot disagree about save state (one owner, RA11).
  */
 import { useCallback, useId, useRef, useState } from 'react';
-import { Check, ChevronDown, CircleAlert, GitBranch, GitMerge, History, Info, PanelLeft, X } from 'lucide-react';
+import { Check, ChevronDown, CircleAlert, GitBranch, GitMerge, History, Info, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSelector } from '@xstate/react';
 import { Button } from '@taucad/ui/components/button';
@@ -491,9 +491,8 @@ export function MobileProjectTopBar(): React.JSX.Element {
       </span>
       {/* I3: on a phone the bar's three controls are 40px, as the shell pages' phone bar (D11). */}
       {isDesktop ? null : (
-        <SidebarTrigger className='size-10'>
-          <PanelLeft aria-hidden data-slot='sidebar-panel-icon' className='size-5' />
-        </SidebarTrigger>
+        /* OP13: the sidebar's chrome circle with the two-stroke glyph. */
+        <SidebarTrigger surface='chrome' controlSize='chrome' />
       )}
       <ButtonBase
         ref={titleRef}

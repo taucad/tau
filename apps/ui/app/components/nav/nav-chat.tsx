@@ -1,65 +1,81 @@
-import { PackagePlus } from 'lucide-react';
-import { NavLink, useMatch, useNavigate } from 'react-router';
-import { SidebarGroup, SidebarMenuButton } from '#components/ui/sidebar.js';
+import { Plus } from 'lucide-react';
+import { Link, NavLink, useMatch, useNavigate } from 'react-router';
+import { SidebarMenuButton, SidebarMenuItem } from '#components/ui/sidebar.js';
+import { Button } from '@taucad/ui/components/button';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { Loader } from '@taucad/ui/components/loader';
-import { cn } from '@taucad/ui/utils/cn';
 
 /** Starts a project from the Home chat composer; "Build from code" there opens `/projects/new`. */
 const newProjectState = { focusChatComposer: true } as const;
 const newProjectKeyCombination = { key: 'n', ctrlKey: true } as const;
 
 /**
- * The sidebar's New project button.
- *
- * @param props - `isCompact` tightens the desktop app's row; `isTouchSized` gives the phone sheet its 44px target
- * (canvas SB-02, I3), where the keyboard chip already stays hidden.
- * @returns The button.
+ * Ctrl+N starts a new project from anywhere; on Home it replaces the entry, so repeated presses do not stack history.
  */
-export function NavChat({
-  isCompact = false,
-  isTouchSized = false,
-}: {
-  readonly isCompact?: boolean;
-  readonly isTouchSized?: boolean;
-}): React.JSX.Element {
+function useNewProjectShortcut(): void {
   const navigate = useNavigate();
   const isMatch = useMatch('/');
-  const { formattedKeyCombination } = useKeybinding(newProjectKeyCombination, () => {
-    // Already there: replace, so repeated presses do not stack history entries.
+  useKeybinding(newProjectKeyCombination, () => {
     void navigate('/', { replace: Boolean(isMatch), state: newProjectState });
   });
+}
+
+/**
+ * The sidebar's New row (Rule 11): a plain row with a plus, the visible label "New" and the accessible name "New
+ * project". It is an action, not a destination, so it never takes the current-page fill, on Home included. Its
+ * shortcut hint shows on hover and keyboard focus (Rule 9); the row carries the shortcut for assistive technology.
+ *
+ * @returns The row.
+ */
+export function NavChat(): React.JSX.Element {
+  useNewProjectShortcut();
   return (
-    // Elevate the sidebar group above the other items to ensure the new project button is always clickable
-    <SidebarGroup className={cn('z-10 px-0', isCompact && 'py-0')}>
-      <NavLink end to='/' state={newProjectState}>
-        {({ isActive, isPending }) => (
-          <SidebarMenuButton
-            asChild
-            isActive={isActive}
-            tooltip={{
-              children: (
-                <>
-                  New project{` `}
-                  <KeyShortcut variant='tooltip' className='ml-1'>
-                    {formattedKeyCombination}
-                  </KeyShortcut>
-                </>
-              ),
-            }}
-            variant='outline'
-            size={isTouchSized ? 'lg' : 'default'}
-          >
+    <SidebarMenuItem>
+      {/* An action, not a page: `aria-current` stays off on Home, where NavLink would otherwise mark it current. */}
+      <NavLink
+        end
+        to='/'
+        state={newProjectState}
+        aria-label='New project'
+        aria-keyshortcuts='Control+N'
+        aria-current={false}
+      >
+        {({ isPending }) => (
+          <SidebarMenuButton asChild>
             <span>
-              {isPending ? <Loader /> : <PackagePlus className='size-4 shrink-0' />}
-              <span className='flex-1 whitespace-nowrap'>New project</span>
+              {isPending ? <Loader /> : <Plus aria-hidden className='size-4 shrink-0' />}
+              <span className='flex-1 whitespace-nowrap'>New</span>
               {/* Drawn at first paint, so it carries both platforms' labels (I7): it keeps its box through hydration. */}
-              <KeyShortcut className='ml-2 shrink-0' combination={newProjectKeyCombination} />
+              <KeyShortcut
+                aria-hidden
+                variant='ghost'
+                reveal='row'
+                className='ml-2 shrink-0'
+                combination={newProjectKeyCombination}
+              />
             </span>
           </SidebarMenuButton>
         )}
       </NavLink>
-    </SidebarGroup>
+    </SidebarMenuItem>
+  );
+}
+
+/**
+ * The phone sidebar's primary capsule (Rule 7, OP39): "New project" at the bottom bar's trailing end. Its size and
+ * shape come from the bar's chrome surface.
+ *
+ * @returns The capsule.
+ */
+export function NewProjectCapsule(): React.JSX.Element {
+  useNewProjectShortcut();
+  return (
+    <Button asChild data-slot='new-project-capsule' className='max-md:text-[15px]'>
+      <Link to='/' state={newProjectState}>
+        <Plus aria-hidden />
+        New project
+      </Link>
+    </Button>
   );
 }

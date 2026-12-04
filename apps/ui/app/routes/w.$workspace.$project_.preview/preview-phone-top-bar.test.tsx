@@ -10,8 +10,8 @@ import { PreviewPhoneTopBar } from '#routes/w.$workspace.$project_.preview/previ
 const settings = vi.hoisted(() => ({ open: false }));
 
 vi.mock('#components/ui/sidebar.js', () => ({
-  SidebarTrigger: ({ className }: { readonly className?: string }) => (
-    <button type='button' aria-label='Open sidebar' className={className} />
+  SidebarTrigger: ({ className, surface }: { readonly className?: string; readonly surface?: string }) => (
+    <button type='button' aria-label='Open sidebar' data-surface={surface} className={className} />
   ),
 }));
 vi.mock('#routes/w.$workspace.$project_.preview/project-settings-dialog.js', () => ({
@@ -50,7 +50,9 @@ describe('PreviewPhoneTopBar (HDR-12, D11)', () => {
       'Workbench',
       'More preview actions',
     ]);
-    for (const button of buttons) {
+    // OP13: the sidebar is the 44px chrome circle; the bar's own controls stay 40px.
+    expect(buttons[0]).toHaveAttribute('data-surface', 'chrome');
+    for (const button of buttons.slice(1)) {
       expect(button).toHaveClass('size-10');
     }
     expect(crumb).toHaveClass('h-10');

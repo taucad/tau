@@ -186,7 +186,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Exports: `ResponsiveTabs`
   - Types: `ResponsiveTabItem`
   - No doc comment: `ResponsiveTabItem`
-- `@taucad/ui/components/sidebar`: Renders a responsive desktop sidebar or mobile sheet.
+- `@taucad/ui/components/sidebar`: Renders a responsive desktop sidebar, or at phone width a fixed layer the page slides away from (a push-reveal).
   - Exports: `Sidebar`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarProvider`, `SidebarRail`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`
   - Variants (`sidebarMenuButtonVariants`): variant `default`, `outline` (default `default`); size `default`, `sm`, `lg` (default `default`)
 - `@taucad/ui/components/resizable`: Lay out resizable panels along one axis.
@@ -285,7 +285,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/key-shortcut`: Renders a key combination with proper styling
   - Exports: `KeyShortcut`
   - Types: `KeyShortcutProperties`
-  - Variants (`keyboardShortcutVariants`): variant `tooltip`, `ghost`, `default` (default `default`); tracking `normal`, `tight` (default `normal`)
+  - Variants (`keyboardShortcutVariants`): variant `tooltip`, `ghost`, `default` (default `default`); tracking `normal`, `tight` (default `normal`); reveal `always`, `row` (default `always`)
 - `@taucad/ui-kit/components/image-preview`: _No doc comment._
   - Exports: `ImagePreview`, `ImagePreviewTrigger`, `ImagePreviewImage`
   - No doc comment: `ImagePreview`, `ImagePreviewTrigger`, `ImagePreviewImage`

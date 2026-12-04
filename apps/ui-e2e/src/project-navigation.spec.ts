@@ -562,9 +562,8 @@ test('project and chat rows reveal their actions over a dissolving name', async 
     const search = [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
       button.textContent.trim().startsWith('Search'),
     );
-    const newProject = [...document.querySelectorAll<HTMLElement>('[data-sidebar="menu-button"]')].find((button) =>
-      button.textContent.includes('New project'),
-    );
+    /* D3: the row reads "New"; its link carries the name "New project". */
+    const newProject = document.querySelector<HTMLElement>('a[aria-label="New project"] [data-sidebar="menu-button"]');
     /* `ProjectsLabel` appends a `N live` count beside the word whenever a
      * project is open (`project-navigation.tsx`), so the label reads
      * `Recents1 live` here. It is the sidebar's only group label. */

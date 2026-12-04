@@ -38,6 +38,7 @@ import { useFeatureState } from '#flags/use-feature.js';
 import { setupEntryCopy } from '#components/onboarding/setup-copy.js';
 import { setupHref } from '#components/onboarding/setup-entry.js';
 import { TourHelpMenuItem } from '#components/tour/tour-menu.js';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 
 /**
  * Nav user button: delegates avatar, sign-in/up/out chrome to the registry
@@ -48,6 +49,7 @@ import { TourHelpMenuItem } from '#components/tour/tour-menu.js';
  * dialog instead (Tau's settings live in a modal, not a dedicated route).
  */
 export function NavUser(): React.JSX.Element {
+  const isMobile = useIsMobile();
   const isOnline = useNetworkConnectivity();
   const { open: openSettings } = useSettingsDialog();
   const [isCookiePreferencesOpen, setIsCookiePreferencesOpen] = useState(false);
@@ -156,6 +158,73 @@ export function NavUser(): React.JSX.Element {
     </DropdownMenuItem>,
   ];
 
+  const accountLinks = [
+    ...(isOnline
+      ? []
+      : [
+          <DropdownMenuItem key='offline' disabled>
+            <WifiOff />
+            You’re offline. Some features need a connection.
+          </DropdownMenuItem>,
+        ]),
+    <NavBillingItem key='billing' />,
+    { label: 'Files', href: '/files', icon: <Files /> },
+    <DropdownMenuItem
+      key='settings'
+      onSelect={() => {
+        openSettings('general');
+      }}
+    >
+      <Settings />
+      Settings
+    </DropdownMenuItem>,
+  ];
+  const version = (
+    <DropdownMenuLabel key='version' className='font-normal text-muted-foreground'>
+      Tau v{metaConfig.version}
+    </DropdownMenuLabel>
+  );
+  const offlineMark = isOnline ? null : (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          role='status'
+          aria-label='Offline'
+          className='absolute top-1 left-5 size-1.5 rounded-full border border-sidebar bg-feature'
+        />
+      </TooltipTrigger>
+      <TooltipContent side='top'>You’re offline. Some features need a connection.</TooltipContent>
+    </Tooltip>
+  );
+
+  /* Rule 7 (OP39): on a phone the account is the bottom bar's chrome circle, and Help moves into its drawer. */
+  if (isMobile) {
+    return (
+      <div className='relative shrink-0'>
+        <UserButton
+          size='chrome'
+          align='start'
+          side='top'
+          sideOffset={8}
+          shouldHideSettings
+          header={<NavCreditsMeter />}
+          links={[
+            ...accountLinks,
+            <DropdownMenuSeparator key='help-separator' />,
+            <DropdownMenuLabel key='help-label' className='font-normal text-muted-foreground'>
+              Help
+            </DropdownMenuLabel>,
+            ...helpItems,
+            <DropdownMenuSeparator key='version-separator' />,
+            version,
+          ]}
+        />
+        {offlineMark}
+        <CookiePreferencesDialog isOpen={isCookiePreferencesOpen} onOpenChange={setIsCookiePreferencesOpen} />
+      </div>
+    );
+  }
+
   /* Server-rendered at its final 38px height: the account trigger draws avatar and name skeletons
      until the session is known, so the footer never appears late. */
   return (
@@ -170,56 +239,20 @@ export function NavUser(): React.JSX.Element {
           sideOffset={8}
           shouldHideSettings
           header={<NavCreditsMeter />}
-          links={[
-            ...(isOnline
-              ? []
-              : [
-                  <DropdownMenuItem key='offline' disabled>
-                    <WifiOff />
-                    You’re offline. Some features need a connection.
-                  </DropdownMenuItem>,
-                ]),
-            <NavBillingItem key='billing' />,
-            { label: 'Files', href: '/files', icon: <Files /> },
-            <DropdownMenuItem
-              key='settings'
-              onSelect={() => {
-                openSettings('general');
-              }}
-            >
-              <Settings />
-              Settings
-            </DropdownMenuItem>,
-          ]}
+          links={accountLinks}
         />
-        {isOnline ? null : (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                role='status'
-                aria-label='Offline'
-                className='absolute top-1 left-5 size-1.5 rounded-full border border-sidebar bg-feature'
-              />
-            </TooltipTrigger>
-            <TooltipContent side='top'>You’re offline. Some features need a connection.</TooltipContent>
-          </Tooltip>
-        )}
+        {offlineMark}
       </div>
       <DropdownMenu isResponsive>
         <DropdownMenuTrigger asChild>
-          <Button
-            aria-label='Help'
-            variant='ghost'
-            size='icon-sm'
-            className='size-7 text-muted-foreground data-[state=open]:bg-accent/50'
-          >
+          <Button aria-label='Help' variant='ghost' size='icon-sm' className='size-7 text-muted-foreground'>
             <CircleHelp />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent drawerTitle='Help' side='top' align='end' sideOffset={8} className='min-w-52'>
           {helpItems}
           <DropdownMenuSeparator />
-          <DropdownMenuLabel className='font-normal text-muted-foreground'>Tau v{metaConfig.version}</DropdownMenuLabel>
+          {version}
         </DropdownMenuContent>
       </DropdownMenu>
       <CookiePreferencesDialog isOpen={isCookiePreferencesOpen} onOpenChange={setIsCookiePreferencesOpen} />

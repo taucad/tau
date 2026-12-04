@@ -8,16 +8,22 @@ import { cn } from '#utils/cn.js';
 import { nestedActionVariants } from '#components/nested-action.variants.js';
 import { Button } from '#components/button.js';
 import { Input } from '#components/input.js';
+import { DensityProvider } from '#components/density-context.js';
 import { Separator } from '#components/separator.js';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '#components/sheet.js';
 import { Skeleton } from '#components/skeleton.js';
+import {
+  revealDistance,
+  revealInsetClass,
+  SidebarRevealLayer,
+  useEdgeSwipe,
+  useSidebarRevealController,
+} from '#components/sidebar-reveal.js';
+import type { SidebarRevealValue } from '#components/sidebar-reveal.js';
 import { Tooltip, TooltipContent, TooltipTrigger } from '#components/tooltip.js';
 
 const sidebarDefaultOpen = true;
 const sidebarDefaultKeyboardShortcutKey = 'b';
 const sidebarWidth = 'calc(var(--spacing) * 56)';
-/** The phone sheet keeps at least 48px of the page visible to tap out, even at 320px. */
-const sidebarWidthMobile = 'min(calc(var(--spacing) * 72), calc(100% - var(--spacing) * 12))';
 const sidebarWidthIcon = 'calc(var(--spacing) * 2)';
 
 type SidebarContextProperties = {
@@ -30,6 +36,8 @@ type SidebarContextProperties = {
   keyboardShortcutKey: string | undefined;
   toggleSidebar: () => void;
 };
+
+const SidebarRevealContext = React.createContext<SidebarRevealValue | undefined>(undefined);
 
 type CssVariableProperties = React.CSSProperties & Record<`--${string}`, number | string | undefined>;
 
@@ -84,6 +92,8 @@ function SidebarProvider({
 }): React.JSX.Element {
   const isMobile = useIsMobile();
   const [openMobile, setOpenMobile] = React.useState(false);
+  const reveal = useSidebarRevealController(setOpenMobile);
+  useEdgeSwipe(reveal, isMobile && !openMobile);
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen);
 
   const open = openProperty ?? uncontrolledOpen;
@@ -148,28 +158,33 @@ function SidebarProvider({
 
   return (
     <SidebarContext.Provider value={contextValue}>
-      <div
-        data-slot='sidebar-wrapper'
-        style={
-          {
-            '--sidebar-width': sidebarWidth,
-            '--sidebar-width-icon': sidebarWidthIcon,
-            '--sidebar-width-current': isMobile ? sidebarWidthMobile : open ? sidebarWidth : sidebarWidthIcon,
-            '--sidebar-padding-offset': open ? sidebarWidth : '0px',
-            ...style,
-          } as CssVariableProperties
-        }
-        className={cn('group/sidebar-wrapper flex min-h-svh w-full', className)}
-        {...properties}
-      >
-        {children}
-      </div>
+      <SidebarRevealContext.Provider value={reveal}>
+        <div
+          data-slot='sidebar-wrapper'
+          /* The phone push-reveal's state, which slides the page (`SidebarInset`). */
+          data-sidebar-reveal={isMobile ? (openMobile ? 'open' : 'closed') : undefined}
+          style={
+            {
+              '--sidebar-width': sidebarWidth,
+              '--sidebar-width-icon': sidebarWidthIcon,
+              '--sidebar-width-current': isMobile ? revealDistance : open ? sidebarWidth : sidebarWidthIcon,
+              '--sidebar-padding-offset': open ? sidebarWidth : '0px',
+              '--sidebar-reveal-distance': revealDistance,
+              ...style,
+            } as CssVariableProperties
+          }
+          className={cn('group/sidebar-wrapper flex min-h-svh w-full', className)}
+          {...properties}
+        >
+          {children}
+        </div>
+      </SidebarRevealContext.Provider>
     </SidebarContext.Provider>
   );
 }
 
 /**
- * Renders a responsive desktop sidebar or mobile sheet.
+ * Renders a responsive desktop sidebar, or at phone width a fixed layer the page slides away from (a push-reveal).
  *
  * @public
  * @example <caption>Render an icon-collapsible sidebar.</caption>
@@ -193,28 +208,7 @@ function Sidebar({
   readonly collapsible?: 'offcanvas' | 'icon' | 'none';
 }): React.JSX.Element {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
-  /* What opened the phone sheet. Its trigger is not a dialog trigger, so Radix has nowhere to return focus to. */
-  const opener = React.useRef<HTMLElement | undefined>(undefined);
-  /* Whether the person last used the keyboard: only a keyboard close hands focus back to the phone sheet's opener, since
-     refocusing the trigger after a tap would raise its tooltip. */
-  const isKeyboardInput = React.useRef(false);
-  React.useEffect(() => {
-    if (!isMobile) {
-      return undefined;
-    }
-    const onKeyDown = (): void => {
-      isKeyboardInput.current = true;
-    };
-    const onPointerDown = (): void => {
-      isKeyboardInput.current = false;
-    };
-    document.addEventListener('keydown', onKeyDown, true);
-    document.addEventListener('pointerdown', onPointerDown, true);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown, true);
-      document.removeEventListener('pointerdown', onPointerDown, true);
-    };
-  }, [isMobile]);
+  const reveal = React.useContext(SidebarRevealContext);
 
   if (collapsible === 'none') {
     return (
@@ -228,48 +222,17 @@ function Sidebar({
     );
   }
 
-  if (isMobile) {
+  if (isMobile && reveal) {
+    /* Rule 11 (OP70): at phone width the page pushes to reveal a fixed sidebar layer under it, with no Close. */
     return (
-      <Sheet open={openMobile} onOpenChange={setOpenMobile} {...properties}>
-        <SheetContent
-          scroll='contained'
-          data-sidebar='sidebar'
-          data-slot='sidebar'
-          data-mobile='true'
-          // The sidebar's own shortcuts (toggle, search) still work inside it; other app shortcuts stay off (keyboard.tsx).
-          data-shortcut-scope='sidebar'
-          className='w-(--sidebar-width) bg-sidebar text-sidebar-foreground outline-none [&>button]:hidden'
-          style={{ '--sidebar-width': sidebarWidthMobile } as CssVariableProperties}
-          side={side}
-          onOpenAutoFocus={(event) => {
-            /* The sheet itself takes focus, so a keyboard user is inside the modal the page is hidden behind; not its
-               first control, which would raise that control's tooltip on every tap. */
-            event.preventDefault();
-            opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
-            if (event.currentTarget instanceof HTMLElement) {
-              event.currentTarget.focus({ preventScroll: true });
-            }
-          }}
-          onCloseAutoFocus={(event) => {
-            /* Back to what opened the sheet after a keyboard close, while it is still on the page and nothing else has
-               taken focus (a link's route may have focused its own field, such as a new chat's composer). */
-            event.preventDefault();
-            const sheet = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
-            const focused = document.activeElement;
-            const isFocusUnclaimed = !focused || focused === document.body || sheet?.contains(focused) === true;
-            if (isKeyboardInput.current && isFocusUnclaimed && opener.current?.isConnected) {
-              opener.current.focus({ preventScroll: true });
-            }
-            opener.current = undefined;
-          }}
-        >
-          <SheetHeader className='sr-only'>
-            <SheetTitle>Sidebar</SheetTitle>
-            <SheetDescription>Displays the mobile sidebar.</SheetDescription>
-          </SheetHeader>
-          <div className='flex size-full flex-col'>{children}</div>
-        </SheetContent>
-      </Sheet>
+      <SidebarRevealLayer isOpen={openMobile} reveal={reveal} side={side} onOpenChange={setOpenMobile}>
+        {/* Rule 13 (OP37): the sidebar is navigation, the `sheet` tier. */}
+        <DensityProvider density='sheet'>
+          <div className={cn('flex size-full flex-col', className)} {...properties}>
+            {children}
+          </div>
+        </DensityProvider>
+      </SidebarRevealLayer>
     );
   }
 
@@ -339,8 +302,8 @@ function SidebarTrigger({
           data-slot='sidebar-trigger'
           data-open={open}
           variant='ghost'
-          size='icon'
-          className={cn('size-7', open ? 'cursor-w-resize' : 'cursor-e-resize', className)}
+          size='icon-sm'
+          className={cn(open ? 'cursor-w-resize' : 'cursor-e-resize', className)}
           onClick={(event) => {
             onClick?.(event);
             toggleSidebar();
@@ -402,7 +365,8 @@ function SidebarRail({ className, ...properties }: React.ComponentProps<'button'
 }
 
 /**
- * Renders the main-page surface beside an inset sidebar.
+ * Renders the main-page surface beside an inset sidebar. At phone width it is the page that slides to reveal the
+ * sidebar.
  *
  * @public
  * @example <caption>Render sidebar-adjacent page content.</caption>
@@ -413,12 +377,32 @@ function SidebarRail({ className, ...properties }: React.ComponentProps<'button'
  * createElement(SidebarInset, null, 'Page content');
  * ```
  */
-function SidebarInset({ className, ...properties }: React.ComponentProps<'main'>): React.JSX.Element {
+function SidebarInset({ className, ref, ...properties }: React.ComponentProps<'main'>): React.JSX.Element {
+  const { isMobile, openMobile } = useSidebar();
+  const reveal = React.useContext(SidebarRevealContext);
+  const setInset = React.useCallback<React.RefCallback<HTMLElement>>(
+    (element) => {
+      reveal?.setInset(element);
+      if (typeof ref === 'function') {
+        ref(element);
+      } else if (ref) {
+        ref.current = element;
+      }
+    },
+    [reveal, ref],
+  );
+  const isCovered = isMobile && openMobile;
+
   return (
     <main
+      ref={setInset}
       data-slot='sidebar-inset'
+      /* While the phone sidebar is open the page takes no input: its visible strip is the sidebar's close target. */
+      inert={isCovered || undefined}
+      aria-hidden={isCovered || undefined}
       className={cn(
         'relative flex w-full flex-1 flex-col bg-background',
+        revealInsetClass,
         'md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2',
         className,
       )}
@@ -491,7 +475,13 @@ function SidebarFooter({ className, ...properties }: React.ComponentProps<'div'>
     <div
       data-slot='sidebar-footer'
       data-sidebar='footer'
-      className={cn('flex flex-col gap-2 p-0.5', className)}
+      className={cn(
+        'flex flex-col gap-2 p-0.5',
+        /* Rule 11 (OP71): at phone width the bottom bar sits on the sidebar's content edges, its bottom gap equal to its
+           side one above the safe area: one token, `--sidebar-content-inset`, set by the phone layer. */
+        'in-data-[mobile=true]:flex-row in-data-[mobile=true]:items-center in-data-[mobile=true]:border-t in-data-[mobile=true]:px-(--sidebar-content-inset) in-data-[mobile=true]:pt-2 in-data-[mobile=true]:pb-[calc(var(--sidebar-content-inset)+env(safe-area-inset-bottom))]',
+        className,
+      )}
       {...properties}
     />
   );
@@ -604,6 +594,14 @@ function SidebarGroupLabel({
   );
 }
 
+/*
+ * Rule 1 and Rule 2 (OP25, OP27): a row's trailing action (the ⋯, an expand chevron) grows its hit area through
+ * `touch-target`. At phone width it is a `control` box that draws nothing at rest, its 18 px glyph reaching 44 px; from
+ * `md` up under a coarse pointer it stays 20 px with a 32×40 target (OP40); under a fine pointer it is unchanged.
+ */
+const sidebarActionTouchClass =
+  'touch-target max-md:size-(--control-size) max-md:touch-reach-1 max-md:[&>svg]:size-4.5 md:pointer-coarse:[--touch-reach-inline:calc(var(--spacing)*1.5)] md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*2.5)]';
+
 /**
  * Positions a compact action beside a sidebar-group label.
  *
@@ -632,8 +630,7 @@ function SidebarGroupAction({
       className={cn(
         nestedActionVariants(),
         'absolute top-1/2 right-3 flex aspect-square w-5 -translate-y-1/2 items-center justify-center rounded-md p-0 text-sidebar-foreground outline-hidden transition-transform focus-visible:focus-outline [&>svg]:size-4 [&>svg]:shrink-0',
-        // Increases the hit area of the button on mobile.
-        'after:absolute after:-inset-2 md:after:hidden',
+        sidebarActionTouchClass,
         'group-data-[collapsible=icon]:hidden',
         className,
       )}
@@ -682,7 +679,12 @@ function SidebarMenu({ className, ...properties }: React.ComponentProps<'ul'>): 
     <ul
       data-slot='sidebar-menu'
       data-sidebar='menu'
-      className={cn('flex w-full min-w-0 flex-col gap-0.5', className)}
+      className={cn(
+        'flex w-full min-w-0 flex-col gap-0.5',
+        /* Rule 11 (OP25, OP40): a sidebar row is its fill plus 4, so rows sit 4 px apart at phone width and under touch. */
+        'in-data-[slot=sidebar]:max-md:gap-1 in-data-[slot=sidebar]:pointer-coarse:gap-1',
+        className,
+      )}
       {...properties}
     />
   );
@@ -705,11 +707,24 @@ function SidebarMenuItem({ className, ...properties }: React.ComponentProps<'li'
     <li
       data-slot='sidebar-menu-item'
       data-sidebar='menu-item'
-      className={cn('group/menu-item relative', className)}
+      /* `group/key-hint`: a row's shortcut hint shows while the row is hovered or holds keyboard focus (Rule 9). */
+      className={cn('group/menu-item group/key-hint relative', className)}
       {...properties}
     />
   );
 }
+
+/*
+ * Rule 11 (OP25, OP37, OP40): a sidebar row's metrics under touch and at phone width, inside a sidebar only. Phone: a
+ * 40 px fill with a 12 px radius, its 18 px icon (stroke 1.75) 10 px in and its label after a 10 px gap in the `sheet`
+ * tier's row text; wide under a coarse pointer: a 36 px fill, the 16 px icon 8 px in. Either way the row reaches 2 px past
+ * its fill, so its target is the pitch (44, 40). The fine-pointer desktop row is unchanged.
+ */
+const sidebarRowTouchClass = cn(
+  'touch-target [--touch-reach-block:calc(var(--spacing)*0.5)] pointer-coarse:overflow-visible',
+  'in-data-[slot=sidebar]:max-md:h-10 in-data-[slot=sidebar]:max-md:gap-2.5 in-data-[slot=sidebar]:max-md:rounded-[calc(var(--spacing)*3)] in-data-[slot=sidebar]:max-md:px-2.5 in-data-[slot=sidebar]:max-md:text-(length:--text-row) in-data-[slot=sidebar]:max-md:leading-(--text-row--line-height) in-data-[slot=sidebar]:max-md:font-normal in-data-[slot=sidebar]:max-md:[&>svg]:size-4.5 in-data-[slot=sidebar]:max-md:[&>svg]:stroke-[1.75]',
+  'in-data-[slot=sidebar]:md:pointer-coarse:h-9 in-data-[slot=sidebar]:md:pointer-coarse:rounded-[calc(var(--spacing)*3)] in-data-[slot=sidebar]:md:pointer-coarse:pl-2',
+);
 
 const sidebarMenuButtonVariants = cva(
   'peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md py-2 text-left text-sm outline-hidden transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:focus-outline active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:text-foreground trigger-open:bg-sidebar-accent trigger-open:text-sidebar-accent-foreground trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring) group-data-[collapsible=icon]:size-7! px-1.5 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0',
@@ -717,11 +732,12 @@ const sidebarMenuButtonVariants = cva(
     variants: {
       variant: {
         default: 'hover:bg-sidebar-accent',
+        /** @deprecated No navigation row is outlined (Rule 11): use `default`. */
         outline:
           'bg-background border-sidebar-border border hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
       },
       size: {
-        default: 'h-7 text-sm',
+        default: cn('h-7 text-sm', sidebarRowTouchClass),
         sm: 'h-7 text-xs',
         lg: 'h-11 text-sm group-data-[collapsible=icon]:p-0!',
       },
@@ -822,8 +838,7 @@ function SidebarMenuAction({
       className={cn(
         nestedActionVariants(),
         'absolute top-1/2 right-1 flex aspect-square w-5 -translate-y-1/2 items-center justify-center rounded-md p-0 text-sidebar-foreground outline-hidden transition-transform peer-hover/menu-button:text-sidebar-accent-foreground focus-visible:focus-outline [&>svg]:size-4 [&>svg]:shrink-0',
-        // Increases the hit area of the button on mobile.
-        'after:absolute after:-inset-2 md:after:hidden',
+        sidebarActionTouchClass,
         'group-data-[collapsible=icon]:hidden',
         shouldShowOnHover &&
           'group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-[active=true]/menu-button:text-sidebar-accent-foreground trigger-open:opacity-100 md:opacity-0',

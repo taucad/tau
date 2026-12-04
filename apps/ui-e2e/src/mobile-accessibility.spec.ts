@@ -583,11 +583,11 @@ describe('phone project route accessibility (T6)', () => {
       await target.click(selectors.getByRole('button', { name: 'Open sidebar', exact: true }), { touch: true });
       await target.expectVisible(sidebarSheet());
       await sweep('sidebar sheet', report);
-      // A sidebar menu opens in a drawer above the sheet on a phone.
-      await target.click(sidebarSheet().getByRole('button', { name: 'Help', exact: true }), { touch: true });
-      const helpDrawer = selectors.getByRole('dialog', { name: 'Help', exact: true });
+      // A sidebar menu opens in a drawer above the sheet on a phone; Help lives in the account's (OP39).
+      await target.click(sidebarSheet().getByRole('button', { name: 'Account', exact: true }), { touch: true });
+      const helpDrawer = selectors.getByRole('dialog', { name: 'Account', exact: true });
       await target.expectVisible(helpDrawer);
-      await sweep('Help drawer', report);
+      await sweep('Account drawer', report);
       await escapeClose(helpDrawer);
       await target.expectVisible(sidebarSheet());
       await target.click(sidebarSheet().getByRole('button', { name: 'Search', exact: true }), { touch: true });
@@ -829,7 +829,7 @@ describe('phone project route keyboard-only completion (T6)', () => {
       // The top bar's icon controls: focus shows, and each tooltip says the control's name.
       const sidebar = await tabTo('Open sidebar');
       expectFocusShown(sidebar, 'Open sidebar');
-      await expectTooltipMatchesName('Open sidebar');
+      // The sidebar control raises no tooltip on a phone: its focus returns there when the sidebar closes.
       // The title is named by the project name it shows, then its status line.
       const title = await tabTo(new RegExp(`^${seedProjectName}`, 'u'), { limit: 3 });
       expectFocusShown(title, 'Project title');

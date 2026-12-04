@@ -3,10 +3,11 @@ import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
 import { prepareComposerPage } from '#support/chat-attachments.js';
+import { openPhoneSearch, phoneSearchField, phoneSearchResults, phoneSearchSheet } from '#support/phone-search.js';
 
 /**
- * The phone sidebar sheet and the phone chat switcher on a real project route (canvas SB-02, SB-04, SB-05, SB-07,
- * CH-09; charter D10, I2, I3).
+ * The phone sidebar's push-reveal and the phone chat switcher on a real project route (OP10, OP13, OP39, OP70, OP71,
+ * Rule 7, Rule 11; canvas SB-04, SB-05, CH-09; charter D10, I2, I3).
  *
  * The seed (`/__e2e/project-navigation?activity=1`) makes two local projects, the first with two chats, and opens
  * the first. Every page here is signed out: the e2e build points at an API that is not running, so these are the
@@ -16,12 +17,16 @@ import { prepareComposerPage } from '#support/chat-attachments.js';
 const seedRoute = '/__e2e/project-navigation?activity=1';
 const projectNames = { a: 'Project Navigation A', b: 'Project Navigation B' } as const;
 const chatNames = ['Newer activity', 'Older activity'] as const;
-/** The canvas's tap-out floor beside the sheet (SB-07, I3). */
-const tapOutFloor = 48;
-/** The canvas's sheet width wherever the floor allows it (`w-72`). */
-const sheetWidth = 288;
+/** OP70: the page slides 82% of the viewport and keeps an 18% strip that closes the sidebar. */
+const revealShare = 0.82;
 
 const sidebarSheet = (): Locator => selectors.getByRole('dialog', { name: 'Sidebar' });
+const sidebarInset = (): Locator => selectors.getByCss('[data-slot="sidebar-inset"]');
+const sidebarPanel = (): Locator => selectors.getByCss('[data-slot="sidebar-panel"]');
+const sidebarStrip = (): Locator => sidebarSheet().getByRole('button', { name: 'Close sidebar', exact: true });
+/** The page's horizontal offset, read from its computed transform (0 when it has none). */
+const insetOffset = async (): Promise<number> =>
+  target.evaluateLocator(sidebarInset(), (inset) => new DOMMatrixReadOnly(getComputedStyle(inset).transform).m41);
 const navigation = (): Locator => selectors.getByRole('navigation', { name: 'Workbench' });
 /** The phone chat title: named by the chat, then the switcher it opens. */
 const chatTitle = (): Locator =>
@@ -43,13 +48,18 @@ const openSeededProject = async (viewport: { readonly width: number; readonly he
   await target.expectVisible(navigation(), 60_000);
 };
 
+/** Waits for every transition under the document to end, so boxes are read where they settle. */
+const settleMotion = async (): Promise<void> => {
+  await target.evaluate(async () => {
+    await Promise.all(document.getAnimations().map(async (animation) => animation.finished.catch(() => undefined)));
+  });
+};
+
 const openSidebarSheet = async (): Promise<void> => {
   await target.click(selectors.getByRole('button', { name: 'Open sidebar', exact: true }), { touch: true });
   await target.expectVisible(sidebarSheet());
-  // The sheet slides in; read its box only once it stops.
-  await target.evaluateLocator(sidebarSheet(), async (sheet) => {
-    await Promise.all(sheet.getAnimations().map(async (animation) => animation.finished.catch(() => undefined)));
-  });
+  // The page slides aside; read boxes only once it stops.
+  await settleMotion();
 };
 
 const openMenu = (): Locator => selectors.getByRole('menu');
@@ -131,101 +141,156 @@ const expectMenuDrawer = async (
 
 test.each([
   { width: 320, height: 640 },
+  { width: 375, height: 812 },
   { width: 390, height: 844 },
 ])(
-  'leaves at least 48px to tap out, gives New project 44px with no keyboard chip, and closes on a tap outside at $width×$height',
+  'slides the page 82% aside with an 18% strip, ends in the bottom bar, and closes from the strip at $width×$height',
   async (viewport) => {
     await openSeededProject(viewport);
     expect(await target.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
     await openSidebarSheet();
 
-    const sheet = await target.boundingBox(sidebarSheet());
-    if (!sheet) {
-      throw new Error('The sidebar sheet has no layout box.');
+    // OP70: the page itself moves, by 82% of the viewport; the sidebar beneath is uncovered, square-cornered.
+    expect(await insetOffset()).toBeCloseTo(viewport.width * revealShare, 0);
+    const panel = await target.evaluateLocator(sidebarPanel(), (element) => {
+      const style = getComputedStyle(element);
+      return { radius: style.borderTopRightRadius, clip: style.clipPath };
+    });
+    expect(panel.radius).toBe('0px');
+    const strip = await target.boundingBox(sidebarStrip());
+    if (!strip) {
+      throw new Error('The sidebar strip has no layout box.');
     }
-    expect(sheet.x).toBeCloseTo(0, 0);
-    const tapOut = viewport.width - (sheet.x + sheet.width);
-    // SB-07: the sheet never takes more than 100% − 48px; where that leaves room it keeps the canvas's 288px.
-    expect(tapOut).toBeGreaterThanOrEqual(tapOutFloor - 0.5);
-    expect(sheet.width).toBeCloseTo(Math.min(sheetWidth, viewport.width - tapOutFloor), 0);
+    expect(strip.x).toBeCloseTo(viewport.width * revealShare, 0);
+    expect(strip.width).toBeCloseTo(viewport.width * (1 - revealShare), 0);
     expect(await target.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(
       0,
     );
 
-    // SB-02: New project is a 44px row, and a coarse pointer gets no keyboard chip.
-    const newProject = await target.evaluateLocator(
-      sidebarSheet().getByRole('link', { name: /New project/u }),
-      (link) => {
-        const button = link.querySelector<HTMLElement>('[data-slot="sidebar-menu-button"]');
-        if (!button) {
-          throw new Error('New Project has no menu button.');
-        }
-        // The words a person sees: leaf elements that render, so a chip hidden on a coarse pointer drops out.
-        const shown = [...button.querySelectorAll<HTMLElement>('*')]
-          .filter((element) => element.childElementCount === 0 && element.checkVisibility())
-          .map((element) => element.textContent.trim())
-          .filter((text) => text !== '');
-        return { height: button.getBoundingClientRect().height, shown };
-      },
+    // OP70: the header holds the wordmark and Search only, no Close: the strip closes it.
+    const header = await target.evaluateLocator(sidebarSheet(), (sheet) =>
+      [...sheet.querySelectorAll<HTMLElement>('[data-slot="sidebar-header"] :is(a, button)')].map(
+        (control) => control.getAttribute('aria-label') ?? control.textContent.trim(),
+      ),
     );
-    expect(newProject.height).toBeGreaterThanOrEqual(44);
-    expect(newProject.shown).toEqual(['New project']);
+    expect(header).toEqual(['Home', 'Search']);
 
-    // A tap in the strip beside the sheet closes it.
-    await target.mouseClick(sheet.x + sheet.width + tapOut / 2, viewport.height / 2);
+    // Rule 7, OP39: the account circle and the New project capsule end the bottom bar, both 44px; the list has no New.
+    const bar = await target.evaluateLocator(sidebarSheet(), (sheet) =>
+      [...sheet.querySelectorAll<HTMLElement>('[data-slot="sidebar-bottom-bar"] :is(a, button)')].map((control) => {
+        const box = control.getBoundingClientRect();
+        return { name: control.getAttribute('aria-label') ?? control.textContent.trim(), height: box.height };
+      }),
+    );
+    expect(bar.map(({ name }) => name)).toEqual(['Account', 'New project']);
+    for (const control of bar) {
+      expect(control.height, control.name).toBeCloseTo(44, 0);
+    }
+    await target.expectCount(sidebarSheet().getByRole('link', { name: 'New project', exact: true }), 1);
+
+    // Rule 11: the list's rows are 40px on a phone.
+    const rowHeight = await target.evaluateLocator(
+      sidebarSheet().getByRole('link', { name: 'Projects', exact: true }),
+      (link) => link.getBoundingClientRect().height,
+    );
+    expect(rowHeight).toBeCloseTo(40, 0);
+
+    // A tap on the strip closes it, and the page slides home.
+    await target.mouseClick(strip.x + strip.width / 2, viewport.height / 2);
     await target.expectHidden(sidebarSheet());
+    await settleMotion();
+    expect(await insetOffset()).toBe(0);
   },
 );
 
-test('paints the sheet over the workbench nav and dims the nav beside it, all overlays sharing one layer', async () => {
+test('dims the uncovered sidebar under a scrim, and Escape closes it with focus back on the trigger', async () => {
   const viewport = { width: 390, height: 844 };
   await openSeededProject(viewport);
-  // Read before the modal sheet hides the page from the accessibility tree.
-  const nav = await target.boundingBox(navigation());
   await openSidebarSheet();
-  const sheet = await target.boundingBox(sidebarSheet());
-  if (!sheet || !nav) {
-    throw new Error('The sidebar sheet or the workbench nav has no layout box.');
-  }
-  // What is painted where the nav runs, over the sheet and beside it, with hit testing on everywhere.
-  const painted = await target.evaluate(
-    ({ y, onSheet, beside }) => {
-      const probe = document.createElement('style');
-      probe.textContent = '* { pointer-events: auto !important; }';
-      document.head.append(probe);
-      try {
-        const slotAt = (x: number): string => {
-          const hit = document.elementFromPoint(x, y);
-          if (hit?.closest('[data-slot=sidebar][data-mobile=true]')) {
-            return 'sheet';
-          }
-          if (hit?.closest('nav[aria-label="Workbench"]')) {
-            return 'nav';
-          }
-          return hit?.closest<HTMLElement>('[data-slot]')?.dataset['slot'] ?? String(hit?.tagName);
-        };
-        return { onSheet: slotAt(onSheet), beside: slotAt(beside) };
-      } finally {
-        probe.remove();
-      }
-    },
-    { y: nav.y + nav.height / 2, onSheet: sheet.x + sheet.width / 2, beside: sheet.x + sheet.width + 8 },
-  );
-  expect(painted.onSheet, 'the sheet covers the nav').toBe('sheet');
+
+  // The open sidebar sits in the shared overlay layer, so what opens from it stacks above by open order.
   expect(
     await target.evaluateLocator(sidebarSheet(), (element) => getComputedStyle(element).zIndex),
-    'the sheet takes the shared overlay layer, so what opens from it stacks above by open order',
+    'the sidebar takes the shared overlay layer',
   ).toBe('50');
-  expect(painted.beside, 'the sheet overlay dims the nav beside the sheet').toBe('sheet-overlay');
+  // Fully open, the scrim over the sidebar is clear; the page beside it is inert and hidden from assistive technology.
+  expect(
+    await target.evaluate(() => getComputedStyle(document.querySelector('[data-slot="sidebar-scrim"]')!).opacity),
+  ).toBe('0');
+  expect(await target.evaluateLocator(sidebarInset(), (inset) => (inset as HTMLElement).inert)).toBe(true);
+  // Focus moved into the sidebar.
+  await expect.poll(async () => hasFocus(sidebarSheet())).toBe(true);
 
-  // A popper surface opened from inside the sheet (here the close button's tooltip) paints over it by open order.
-  await target.evaluateLocator(sidebarSheet().getByRole('button', { name: 'Close sidebar', exact: true }), (button) => {
-    (button as HTMLElement).focus();
-  });
-  // Radix's role=tooltip node is visually hidden; probe the painted content.
-  const tooltip = selectors.getByCss('[data-slot=tooltip-content]');
-  await target.expectVisible(tooltip);
-  expect(await isPaintedOnTop(tooltip), 'the tooltip is painted above the sheet').toBe(true);
+  await target.keyboardPress('Escape');
+  await target.expectHidden(sidebarSheet());
+  await expect
+    .poll(async () => hasFocus(selectors.getByRole('button', { name: 'Open sidebar', exact: true })))
+    .toBe(true);
+  expect(await target.evaluateLocator(sidebarInset(), (inset) => (inset as HTMLElement).inert)).toBe(false);
+});
+
+test('follows a drag: from the page edge it opens, and a drag back on the strip closes it', async () => {
+  const viewport = { width: 390, height: 844 };
+  await openSeededProject(viewport);
+  const y = viewport.height / 2;
+
+  // An edge drag past halfway opens the sidebar.
+  await target.mouseMove(4, y);
+  await target.mouseDown();
+  for (const x of [40, 120, 220, 300]) {
+    // oxlint-disable-next-line no-await-in-loop -- one pointer frame at a time.
+    await target.mouseMove(x, y);
+  }
+  await target.mouseUp();
+  await target.expectVisible(sidebarSheet());
+  await settleMotion();
+  expect(await insetOffset()).toBeCloseTo(viewport.width * revealShare, 0);
+
+  // A drag back from the strip closes it, and its click does not reopen anything.
+  const start = viewport.width * revealShare + 20;
+  await target.mouseMove(start, y);
+  await target.mouseDown();
+  for (const x of [start - 40, start - 140, start - 260]) {
+    // oxlint-disable-next-line no-await-in-loop -- one pointer frame at a time.
+    await target.mouseMove(x, y);
+  }
+  await target.mouseUp();
+  await target.expectHidden(sidebarSheet());
+  await settleMotion();
+  expect(await insetOffset()).toBe(0);
+});
+
+test('jumps without motion under reduced motion', async () => {
+  await openSeededProject({ width: 390, height: 844 });
+  await target.emulateReducedMotion('reduce');
+  await target.click(selectors.getByRole('button', { name: 'Open sidebar', exact: true }), { touch: true });
+  await target.expectVisible(sidebarSheet());
+  expect(
+    await target.evaluateLocator(sidebarInset(), (inset) => getComputedStyle(inset).transitionDuration.split(',')),
+  ).toEqual(expect.arrayContaining(['0s']));
+  await target.emulateReducedMotion('no-preference');
+});
+
+test('opens the Search sheet above the sidebar from its header, listing the recent projects (OP95)', async () => {
+  await openSeededProject({ width: 390, height: 844 });
+  await openSidebarSheet();
+
+  const search = sidebarSheet().getByRole('button', { name: 'Search', exact: true });
+  expect(await target.getAttribute(search, 'aria-haspopup')).toBe('dialog');
+  await openPhoneSearch(search);
+  expect(await isPaintedOnTop(phoneSearchField()), 'the search field is painted above the sidebar').toBe(true);
+  await expect.poll(async () => hasFocus(phoneSearchField())).toBe(true);
+  // The field is the 44px chrome capsule.
+  expect(await target.evaluateLocator(phoneSearchField(), (field) => field.getBoundingClientRect().height)).toBeCloseTo(
+    44,
+    0,
+  );
+  // Before a search it lists the recent projects.
+  await target.expectVisible(phoneSearchResults().filter({ hasText: projectNames.a }));
+
+  await target.keyboardPress('Escape');
+  await target.expectHidden(phoneSearchSheet());
+  await target.expectVisible(sidebarSheet());
 });
 
 test('opens a project row’s actions from ⋯ in a drawer and from a long press, with Move to Trash destructive', async () => {
@@ -305,7 +370,9 @@ test('opens every sidebar menu in a drawer above the sheet on a real tap, and ea
     name: 'Sign in',
     role: 'link',
   });
-  await expectMenuDrawer(sheet.getByRole('button', { name: 'Help', exact: true }), 'Help', {
+  // OP39: Help joins the account's menu on a phone.
+  await expect.poll(async () => target.isVisible(sheet.getByRole('button', { name: 'Help', exact: true }))).toBe(false);
+  await expectMenuDrawer(sheet.getByRole('button', { name: 'Account', exact: true }), 'Account', {
     name: 'Documentation',
     role: 'link',
   });
@@ -328,12 +395,12 @@ test('runs a drawer item on a real tap: Rename on a project row starts the renam
   await expect.poll(async () => hasFocus(sidebarSheet().getByRole('textbox'))).toBe(true);
 });
 
-test('paints a dialog opened from a sidebar drawer above the sheet: Help, then Cookie preferences', async () => {
+test('paints a dialog opened from a sidebar drawer above the sheet: Account, then Cookie preferences', async () => {
   await openSeededProject({ width: 390, height: 844 });
   await openSidebarSheet();
 
-  await target.click(sidebarSheet().getByRole('button', { name: 'Help', exact: true }), { touch: true });
-  const help = menuDrawer('Help');
+  await target.click(sidebarSheet().getByRole('button', { name: 'Account', exact: true }), { touch: true });
+  const help = menuDrawer('Account');
   await target.expectVisible(help);
   await target.click(help.getByRole('button', { name: 'Cookie preferences', exact: true }), { touch: true });
   await target.expectHidden(help);

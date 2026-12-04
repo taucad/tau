@@ -99,6 +99,8 @@ export function ProjectNavigationCommandItems(): undefined {
         group: 'Projects',
         icon: <ProjectThumbnail projectId={project.id} />,
         link: projectUrl(project.slugs),
+        // The phone search sheet lists projects at rest, most recent first (OP95).
+        isRecent: true,
       })),
       ...[...chats]
         .sort((left, right) => compareChatsByRecency(left.chat, right.chat))

@@ -62,11 +62,12 @@ describe('SidebarRowMenuButton on a phone', () => {
     await userEvent.click(trigger);
     await screen.findByRole('dialog', { name: 'Bracket' });
 
-    // The drawer's trigger says it opens a dialog; the row's open-state selector takes it as it takes a menu's.
-    const openTrigger = ':is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]';
+    // The drawer's trigger says it opens a dialog and that it is open; the row's shared open-trigger variant (Rule 8,
+    // `has-trigger-open:`) takes it as it takes a menu's.
+    const openTrigger = ":is([aria-haspopup]:not([aria-haspopup='false'])[aria-expanded='true'])";
     expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
     expect(trigger.matches(openTrigger)).toBe(true);
-    expect(screen.getByTestId('row').className).toContain(`has-[${openTrigger}]:bg-sidebar-accent`);
+    expect(screen.getByTestId('row')).toHaveClass('has-trigger-open:bg-sidebar-accent');
   });
 
   it('should keep the dropdown for a row that does not opt in, as the file tree inside the workbench sheet', async () => {

@@ -8,7 +8,7 @@ import { useEntitlements } from '@taucad/billing/hooks/use-entitlements';
 import { useCredits } from '@taucad/billing/hooks/use-credits';
 import { MonthlyCreditsMeter } from '@taucad/billing-ui/components/billing/monthly-credits-meter';
 import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
-import { ProBadge } from '@taucad/billing-ui/components/tier-badge';
+import { Badge } from '@taucad/ui/components/badge';
 import type { NavRoute } from '#constants/route.constants.js';
 
 const billingNavRoutes: NavRoute[] = [
@@ -33,7 +33,8 @@ export function NavBillingItem(): React.JSX.Element {
     >
       <Sparkles />
       Upgrade to Pro
-      <ProBadge className='ml-auto' />
+      {/* OP44–OP47: the badge is muted and sits right after the name it qualifies, never at the row's end. */}
+      <Badge variant='muted'>Pro</Badge>
     </DropdownMenuItem>
   ) : (
     <DropdownMenuItem

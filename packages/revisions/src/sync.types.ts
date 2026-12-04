@@ -132,4 +132,12 @@ export type SyncFailureReason =
   | 'offline'
   /* Safe mode makes no Tau Cloud read (W9 R5): stated, never retried, cleared by a normal restart. */
   | 'safeMode'
+  /* Git could not start for this push (`ENGINE_UNAVAILABLE`, I8): the host
+     waits before asking it again. *Try again* makes one real attempt. */
+  | 'engineWaiting'
+  /* Git has not started on this device for five minutes (I8). Never set by
+     the sync machine: a Node host's engine gate merges it into the facet it
+     publishes, and clears it once a call reaches git again. *Try again* makes
+     one real attempt. */
+  | 'engineUnavailable'
   | 'unknown';

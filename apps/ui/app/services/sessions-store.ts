@@ -699,6 +699,8 @@ export type SessionWiring = Readonly<{
   choices: () => ProjectChoices;
   /** Open a session file manager's root synchronisation; `gone` aborts when its owner ends. */
   rootSync: (fileManagerRef: FileManagerRef, gone: AbortSignal) => SessionRootSync;
+  /** The app runtime's clock, which bounds the connector's rating answers (I15); the default clock without one. */
+  clock?: ActorOptions<AnyActorLogic>['clock'];
 }>;
 
 /** A lazy child's callback, as its module provides it: the child's input, its `sendBack` and its `receive`. */
@@ -827,6 +829,7 @@ const hostConnectorOn = (wiring: SessionWiring) =>
         chatSessions: wiring.chatSessions,
         choices: wiring.choices,
         reportFault: reportAppRuntimeFault,
+        ...(wiring.clock === undefined ? {} : { clock: wiring.clock }),
       });
       return ({ input }) => callback({ input });
     }),

@@ -24,7 +24,9 @@ import {
   computeNamespace,
   createCanonicalFragments,
   floatBits,
+  parseComputeManifest,
   readComputeManifest,
+  readComputeResult,
   validateCanonicalFragments,
   validateComputeAction,
   validateLayoutBytes,
@@ -756,5 +758,190 @@ describe('PicoGK ranked delivery, publication-independent residency and native c
     await fourth.delivered(undefined);
     fourthFixture.settle();
     transport.dispose();
+  });
+});
+
+describe('PicoGK resident set passed by reference and validated once', () => {
+  const session = '0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e';
+  const restarted = '1a2b3c4d-5e6f-4a0b-9c1d-2e3f4a5b6c7d';
+  // The worker's result shape: its records plus the session it holds them in and the references it could not resolve.
+  const writeResult = async (
+    directory: string,
+    records: DeliveredRecord[],
+    report: { readonly session?: string; readonly unresolved?: readonly string[] },
+  ) => {
+    const { path } = await writeManifest(directory, records);
+    const manifest = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+    await writeFile(path, JSON.stringify({ ...manifest, ...report }));
+  };
+  type Preload = { session?: string; records: Array<{ actionDigest: string; filename: string }> };
+  const openJob = async (transport: ReturnType<typeof createComputeWorkerTransport>, root: string, generation = 1) => {
+    const fixture = capabilityFixture(generation);
+    const job = await transport.open({ compute: fixture.compute, sessionRoot: root, signal });
+    if (!job) {
+      throw new Error('Missing job');
+    }
+    const preload = JSON.parse(await readFile(job.request.preloadManifest, 'utf8')) as Preload;
+    const directory = join(job.request.preloadManifest, '..');
+    const names = await readdir(directory);
+    const files = names.filter((name) => name !== 'preload.json').toSorted();
+    return { fixture, job, preload, directory, files };
+  };
+  const close = async (
+    opened: Awaited<ReturnType<typeof openJob>>,
+    records?: DeliveredRecord[],
+    report: { readonly session?: string; readonly unresolved?: readonly string[] } = {},
+  ) => {
+    if (records) {
+      await writeResult(opened.directory, records, report);
+    }
+    const receipt = await opened.job.delivered(records ? opened.job.request.resultManifest : undefined);
+    expect(receipt.omission).toBeUndefined();
+    opened.fixture.settle();
+    await receipt.settled;
+  };
+  const fileOf = (record: DeliveredRecord) => `${record.contentDigest.slice(7)}.vdb`;
+
+  it('should name the worker session and omit held files, sending them again after a restart, an unresolved reference or a lost result', async () => {
+    const root = await temporary(),
+      transport = createComputeWorkerTransport(options);
+    const first = await makeVoxelRecord({ tag: 21, allowance: 900, nativeBytes: 100, computeDuration: 5 });
+    const second = await makeVoxelRecord({ tag: 22, allowance: 900, nativeBytes: 100, computeDuration: 6 });
+    // A worker that reports no session (a layer that predates it) is always sent every file.
+    const legacy = await openJob(transport, root);
+    expect(legacy.preload.session).toBeUndefined();
+    await close(legacy, [first]);
+    const unnamed = await openJob(transport, root);
+    expect(unnamed.preload.session).toBeUndefined();
+    expect(unnamed.files).toEqual([fileOf(first)]);
+    await close(unnamed, [second], { session, unresolved: [] });
+    // The worker holds both records now: the preload names its session and writes neither file.
+    const held = await openJob(transport, root);
+    expect(held.preload.session).toBe(session);
+    expect(held.preload.records.map(({ actionDigest }) => actionDigest).toSorted()).toEqual(
+      [first.actionDigest, second.actionDigest].toSorted(),
+    );
+    expect(held.files).toEqual([]);
+    // The self-check parses the manifest without reading record files, so absent files are not refused.
+    await close(held, [], { session, unresolved: [second.actionDigest] });
+    // The unresolved record is sent in full; the resolved one stays by reference.
+    const resent = await openJob(transport, root);
+    expect(resent.preload.session).toBe(session);
+    expect(resent.files).toEqual([fileOf(second)]);
+    // A worker that restarted holds only what was sent as files and what it wrote.
+    await close(resent, [], { session: restarted, unresolved: [] });
+    const afterRestart = await openJob(transport, root);
+    expect(afterRestart.preload.session).toBe(restarted);
+    expect(afterRestart.files).toEqual([fileOf(first)]);
+    // A build without a result forgets the held set.
+    await close(afterRestart);
+    const forgotten = await openJob(transport, root);
+    expect(forgotten.preload.session).toBeUndefined();
+    expect(forgotten.files).toEqual([fileOf(first), fileOf(second)].toSorted());
+    await close(forgotten, [], { session, unresolved: [] });
+    // A failed build forgets it too.
+    const failing = await openJob(transport, root);
+    expect(failing.files).toEqual([]);
+    const failed = await failing.job.failed();
+    failing.fixture.settle();
+    await failed.settled;
+    const afterFailure = await openJob(transport, root);
+    expect(afterFailure.preload.session).toBeUndefined();
+    await close(afterFailure, [], { session, unresolved: [] });
+    // So does an unreadable result.
+    const corrupt = await openJob(transport, root);
+    expect(corrupt.files).toEqual([]);
+    await writeFile(corrupt.job.request.resultManifest, '{}');
+    const omitted = await corrupt.job.delivered(corrupt.job.request.resultManifest);
+    expect(omitted.omission?.boundary).toBe('result');
+    corrupt.fixture.settle();
+    await omitted.settled;
+    const afterCorrupt = await openJob(transport, root);
+    expect(afterCorrupt.preload.session).toBeUndefined();
+    await close(afterCorrupt, [], { session, unresolved: [] });
+    // A new generation starts from an empty resident set and names no session.
+    transport.resident.clear({ generation: 2 as ComputeGeneration });
+    const next = await openJob(transport, root, 2);
+    expect(next.preload).toMatchObject({ records: [] });
+    expect(next.preload.session).toBeUndefined();
+    await close(next);
+    transport.dispose();
+  });
+  it('should read a result session and unresolved list and refuse a malformed one', async () => {
+    const root = await temporary(),
+      record = await makeVoxelRecord({ tag: 23, allowance: 900, nativeBytes: 100, computeDuration: 5 });
+    const { path, context } = await writeManifest(root, [record]);
+    expect(await readComputeResult({ context, path })).toEqual({
+      records: [record],
+      session: undefined,
+      unresolved: [],
+    });
+    await writeResult(root, [record], { session, unresolved: [record.actionDigest] });
+    expect(await readComputeResult({ context, path })).toEqual({
+      records: [record],
+      session,
+      unresolved: [record.actionDigest],
+    });
+    await writeResult(root, [record], { session: 'not-a-session' });
+    await expect(readComputeResult({ context, path })).rejects.toThrow();
+    await writeResult(root, [record], { unresolved: ['not-a-digest'] });
+    await expect(readComputeResult({ context, path })).rejects.toThrow();
+    // The manifest parser checks identity and actions without reading any record file.
+    await writeResult(root, [record], { session });
+    await rm(join(root, fileOf(record)));
+    const parsed = await parseComputeManifest({ context, path });
+    expect(parsed.session).toBe(session);
+    await expect(readComputeResult({ context, path })).rejects.toThrow();
+  });
+  it('should accept an entry identical to a resident one without re-validation and check every other entry', async () => {
+    const adapter = createPicogkComputeReuse(options),
+      fixture = capabilityFixture(),
+      record = await makeVoxelRecord({ tag: 24, allowance: 900, nativeBytes: 100, computeDuration: 5 });
+    expect(await adapter.resident.importEntries({ entries: [record], signal })).toEqual({
+      imported: [record.actionDigest],
+      omitted: [],
+    });
+    // The same entry again keeps the resident copy.
+    expect(
+      await adapter.resident.importEntries({ entries: [{ ...record, bytes: new Uint8Array(record.bytes) }], signal }),
+    ).toEqual({
+      imported: [record.actionDigest],
+      omitted: [],
+    });
+    // Other metadata is not identical, so the entry is validated; validation covers the action and bytes, not these labels.
+    const relabelled: ComputeStoreEntry[] = [
+      { ...record, mediaType: 'application/vnd.picogk.bool' },
+      { ...record, determinism: 'byte-exact' },
+    ];
+    for (const entry of relabelled) {
+      // oxlint-disable-next-line no-await-in-loop -- Each import is observed alone.
+      const result = await adapter.resident.importEntries({ entries: [entry], signal });
+      expect(result.imported).toEqual([record.actionDigest]);
+    }
+    // Same digests with other bytes or another action are validated and refused.
+    const altered = new Uint8Array(record.bytes);
+    altered[altered.length - 1] = 0xff;
+    for (const entry of [
+      { ...record, bytes: altered },
+      { ...record, action: { ...record.action, arguments: { extra: true } } },
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- Each import is observed alone.
+      const result = await adapter.resident.importEntries({ entries: [entry], signal });
+      expect(result.omitted).toEqual([record.actionDigest]);
+    }
+    // A record the confined reader returned is accepted as read; a copy of it is validated again.
+    const root = await temporary(),
+      other = await makeVoxelRecord({ tag: 25, allowance: 900, nativeBytes: 100, computeDuration: 5 });
+    const [read] = await readComputeManifest(await writeManifest(root, [other]));
+    const job = await adapter.openJob({ compute: fixture.compute, signal });
+    if (!job || !read) {
+      throw new Error('Missing job');
+    }
+    await expect(job.acceptDelivered([{ ...read, contentDigest: record.contentDigest }])).rejects.toThrow(TypeError);
+    expect(await job.acceptDelivered([read])).toEqual([other.actionDigest]);
+    const receipt = job.finish('delivered');
+    fixture.settle();
+    await receipt.settled;
+    adapter.dispose();
   });
 });

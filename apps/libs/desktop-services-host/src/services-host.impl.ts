@@ -1437,9 +1437,26 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         }
         if (event.type === 'revision.unavailable') {
           /* Not one turn's failure but this machine's: without `git` and
-           * `git-lfs` the app records no history at all (OQ-B8). */
-          log('agent-host.revisions-unavailable', { workspaceRoot, reason: event.reason, missing: event.missing });
+           * `git-lfs` (OQ-B8), or with a git that has not started for five
+           * minutes (I8), the app records no history at all. The page reads the
+           * engine case from the Sync facet, not from this line. */
+          log('agent-host.revisions-unavailable', {
+            workspaceRoot,
+            cause: event.cause,
+            reason: event.reason,
+            missing: event.missing,
+          });
           onRevisionsUnavailable?.(workspaceRoot, event);
+          return;
+        }
+        /* WP10: a backup's phase lines (start, upload, push, outcome with its code), the diagnostics support reads
+         * with the person's consent. Phase and bounded codes only: no workspace path, ref, remote or address. */
+        if (event.type === 'revision.sync-phase') {
+          log('agent-host.sync-phase', {
+            phase: event.phase,
+            ...(event.outcome === undefined ? {} : { outcome: event.outcome }),
+            ...(event.code === undefined ? {} : { code: event.code }),
+          });
           return;
         }
         if (event.type === 'revision.engine-failed') {

@@ -10,7 +10,12 @@ import type {
   ResidentExportEntry,
 } from '@taucad/runtime/kernel';
 import { decodeStoredEnvelope } from '#compute-stored-envelope.js';
-import { computeNamespace, operationCodecs, validateComputeAction } from '#picogk-compute-contract.js';
+import {
+  computeNamespace,
+  isVerifiedComputeRecord,
+  operationCodecs,
+  validateComputeAction,
+} from '#picogk-compute-contract.js';
 
 type RecordEntry = ComputeStoreEntry & {
   readonly nativeBytes: number;
@@ -118,6 +123,17 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
       return false;
     }
   };
+  const identical = (entry: ComputeStoreEntry): boolean => {
+    const resident = entries.get(entry.actionDigest);
+    return (
+      resident !== undefined &&
+      resident.contentDigest === entry.contentDigest &&
+      resident.mediaType === entry.mediaType &&
+      resident.determinism === entry.determinism &&
+      canonicalizeComputeAction(resident.action) === canonicalizeComputeAction(entry.action) &&
+      Buffer.from(resident.bytes.buffer, resident.bytes.byteOffset, resident.bytes.byteLength).equals(entry.bytes)
+    );
+  };
   const metadataCharge = (entry: ComputeStoreEntry): number =>
     4096 + 8 * new TextEncoder().encode(canonicalizeComputeAction(entry.action)).byteLength;
   const remove = (digest: ActionDigest): void => {
@@ -180,8 +196,11 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
       for (const entry of incoming) {
         signal.throwIfAborted();
 
-        // oxlint-disable-next-line no-await-in-loop -- Validate/admit one record before retaining another bounded buffer.
-        const accepted = await valid(entry);
+        // An entry identical to a resident one was validated when it became resident: compare instead of re-hashing.
+        const accepted =
+          identical(entry) ||
+          // oxlint-disable-next-line no-await-in-loop -- Validate/admit one record before retaining another bounded buffer.
+          (await valid(entry));
         signal.throwIfAborted();
         if (currentGeneration !== observed) {
           return {
@@ -341,8 +360,10 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
               record.nativeBytes < 0 ||
               !Number.isFinite(record.computeDuration) ||
               record.computeDuration < 0 ||
-              // oxlint-disable-next-line no-await-in-loop -- Check ordered candidates before any resident state is committed.
-              !(await valid(record))
+              // The confined reader has already checked a record it returned; any other record is checked here.
+              (!isVerifiedComputeRecord(record) &&
+                // oxlint-disable-next-line no-await-in-loop -- Check ordered candidates before any resident state is committed.
+                !(await valid(record)))
             ) {
               throw new TypeError('Invalid delivered compute record.');
             }

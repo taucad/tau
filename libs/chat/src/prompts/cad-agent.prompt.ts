@@ -65,6 +65,7 @@
 // EVAL(user-facing-prose): pending arms A1, A2, B1 and B2 of docs/research/agent-user-facing-prose-blueprint.md (the L2 set and the hobbyist set on Opus 5.5, Gemini 4 Hydrogen, Haiku 5.5 and GPT-6 Astra, both styles at one commit). Baseline for the standard style, 99 runs of 9 part requests measured 2026-12-03: 67% of 191,022 visible characters are detail a person who does not read code cannot use (Opus 5.5 48.9%, Hydrogen 87.5%); the closing reply averages 1,651 characters, names a source file in 99 of 99 runs and a test count in 93, and asks a question in none; 71 turns open with a tool call and no word. Change, behind the `human-prose` PostHog flag (`proseStyle: 'human'`): <user_facing_prose> (`user-facing-prose.ts`, 3,220 bytes) is the last per-chat section, after dynamic_behavior, and names the reader, what to tell them, what to leave out, one sentence before the first tool call and one per finished stage, the final reply's shape, and the wording of task titles, question options and check names; <role> names people making parts on a home 3D printer and drops the LaTeX default; the fourth <constraints> bullet reports a failed check as the requirement and what it means for the part; <output_efficiency> and dynamic_behavior point at the section and keep exact file, line and value detail for reasoning and tool calls. The section is per chat because the cached block has no room for it: after <tone> it would take that block to about 3,802 estimated tokens. Sizes: cached block 11,986 characters (about 2,997 tokens; 11,990 for standard), largest pinned-kernel render 16,788 characters (about 4,197 of 4,500 tokens), about 755 more tokens a request; the budget tests now render both styles. Absent or `standard`, the prompt is byte-identical to before. Under the same style the Fix in chat message ends its first paragraph with a request for a plain-words answer (U4, `chat-stack-trace.tsx`). Validates, per model: closing reply median at most 700 characters, each workshop-vocabulary category (file names, tool or kernel names, test counts, status words) in at most 5% of closing replies, text before the first tool call in at least 90% of turns that use tools, zero confirmed honesty failures, and an L2 pass rate within one task of the standard arm.
 // EVAL(user-facing-prose-kernel): pending arms A1, A2, B1 and B2 of docs/research/agent-user-facing-prose-blueprint.md, with EVAL(user-facing-prose). Baseline for the standard style, measured 2026-12-03: 99 of 99 runs name the kernel in a sentence before their first edit, because the routing card and the digest ask for it. Change, under `proseStyle: 'human'` (C6, `kernel-routing.ts`): the card's broad-zone sentence no longer asks to name the trade-off; its announce bullet says not to announce the kernel and to tell the person only what the choice changes for them; its `RESOURCE_LIMIT` bullet and the keep-this-kernel sentence say what to tell the person; the ACP digest gets a `human` sentence (199 bytes against 165), generated beside the standard one as `tauMcpKernelDigestHuman`. kernel_skill and the snapshot's `kernel.guidance` follow the chat's style. With no style every surface, the plugin skill and `llms.md` included, is byte-identical to before. Validates, per model: a kernel named in at most 5% of runs anywhere in the visible text (M2), and an L2 pass rate not more than one task in 27 below the standard arm (M7); the kernel routing eval's `announced` observation is reported, never gated, and falls to about zero by design.
 // EVAL(user-facing-prose-person): pending, with EVAL(user-facing-prose); no arm isolates the sentence. Change, under `proseStyle: 'human'` (C7, `person-block.ts`): the <person> block's closing gains "It does not change how you write to them.", so "Reads: TypeScript." may tip a kernel choice and never the register; 364 bytes with every goal and language against the section's 400-byte cap. Absent or `standard`, the block is byte-identical to before. Validates with the section's noise thresholds (M2) on turns that carry a person block; EVAL(person-block)'s routing thresholds are unchanged.
+// EVAL(user-facing-prose-plan): pending the operator trial (arm C of docs/research/agent-user-facing-prose-blueprint.md): arms A1 to B2 run in agent mode, and `chat-settings.live.test.ts` passes no style to the state note until the live harness takes one. Change, under `proseStyle: 'human'` (C8): the <plan_mode> rules ask for a `.plan.md` the person can read and approve (a title and short overview of what will be made; the parts, their key sizes and each choice with what it means for them; numbered steps in plain words; no file names or code unless the person asked about the code) in place of the outline of an approach with an architecture diagram, a list of changes with file paths and numbered todos. `getChatStateNote` takes the chat's `proseStyle` and the plan_mode section of a plan-mode prompt follows it. The rules that forbid edits and stop after the plan keep their words; absent or `standard`, the note and the section are byte-identical to before. Validates: a plan written under `human` lists parts, sizes and choices and names no file path; EVAL(chat-state-note)'s plan-mode rows (plan mode from the first turn, turned on mid-chat, agent mode restored) hold under `human` once the harness can run them.
 // EVAL(snapshot-complete-manifest): M-1 2026-12-01 (docs/research/artifacts/chat-agent-loop-minimum-fixes/m1/m1.md) — the share of first requests in a new project that only list the directory or only read tau.json, Opus 5.5 0/20 → 0/13, Sonnet 5.5 0/3 → 0/3; the models that showed it at M-0 (Haiku 5.5 14/15, Gemini 4 Hydrogen 14/15, GPT-6 Luna 10/15) were not re-measured, so SN-1's effect is still pending. The turn's workspace reminder introduces <project_layout> as the complete list of the project's files when the page had read every project directory and cut nothing (the partial wording stays otherwise), lists an empty project as empty, and carries tau.json of at most 2 KB in a <project_manifest> data block that says when no main model exists yet. No system prompt or tool text changes; the wording lives in `browser-agent-host-snapshot-context.ts`.
 // EVAL(ordered-verdict-batch): M-0 measured 2026-11-29 on staging (docs/research/artifacts/chat-agent-loop-minimum-fixes/m0-baseline/m0-baseline.md) → M-1 2026-12-01 (docs/research/artifacts/chat-agent-loop-minimum-fixes/m1/m1.md), one pass with every package on staging — cube prompt (P1), median requests per turn, Opus 5.5 5 (6, 6, 5, 4, 5) → 4 (5, 4, 4, 4, 4), Sonnet 5.5 9 → 3 (report only), Haiku 5.5 8, Gemini 4 Hydrogen 8 and GPT-6 Luna 12 not re-measured; median requests between the last write and the final text, Opus 2 → 1, Sonnet 1 → 0; Opus turns sending a write and a verdict in one response 12/30 → 15/15. Last build, test verdict and last test passed 5/5 → 5/5 on P1. Gate met. Change: calls in one response run in call order with a write holding the calls after it (taucad/tau#3032), and <tool_usage_policy> and the evaluate_model description now say that a write holds the calls after it, so evaluate_model, test_model and screenshot may follow file changes in the same response. To stay within the core budget, the fillet-order sentence <error_handling> repeated from <geometry_fidelity> was removed. Gate: Opus 5.5 at most one request between the last write and the answer on P1, verdicts not below M-0.
 // EVAL(skills-together): M-0 measured 2026-11-29 on staging (docs/research/artifacts/chat-agent-loop-minimum-fixes/m0-baseline/m0-baseline.md) → M-1 2026-12-01 (docs/research/artifacts/chat-agent-loop-minimum-fixes/m1/m1.md) — share of new-project turns that spend a request on `use_skill` alone, Opus 5.5 25/25 → 11/13 on the prompts re-run (under Auto still one request loading both skills; with the kernel picked by hand it now shares the request with a read, 0/2), Sonnet 5.5 3/3 → 3/3, turns with two such requests 5 → 0; Haiku 5.5, Gemini 4 Hydrogen and GPT-6 Luna (11/18, 1/17, 16/18 at M-0) not re-measured; skills activated but unused per turn not measurable from requests; via the skills block (`skillsPrompt` in packages/agent-host/src/harness/cad-middleware.ts) and the `use_skill` description allowing the skills a task needs to be activated together, where both said not to activate skills up front while the workflow names two a task needs. The block is pinned per chat, so only new chats get the new wording.
@@ -93,15 +94,25 @@ export type CadSystemPrompt = {
   dynamic: string;
 };
 
-function getPlanModeSection(): string {
+/** What a plan file holds. Under the `human` prose style it is written for the person who approves it (C8). */
+const planOutline = {
+  standard: `Create a \`.plan.md\` file outlining your approach:
+- Title, overview, and architecture diagram (if applicable)
+- List of changes with file paths
+- Numbered todos for implementation steps`,
+  human: `Create a \`.plan.md\` file the person can read and approve:
+- Title and a short overview of what you will make
+- The parts, their key sizes, and each choice you made with what it means for them
+- Numbered steps in plain words
+Keep file names and code out of it unless the person asked about the code.`,
+} as const satisfies Record<ProseStyle, string>;
+
+function getPlanModeSection(proseStyle?: ProseStyle): string {
   return `
 <plan_mode>
 You are in plan mode. You MUST NOT make any edits, run any non-readonly tools (including changing configs, writing files other than \`.plan.md\`, or making commits), or otherwise modify the system. This supersedes any other instructions you have received.
 
-Create a \`.plan.md\` file outlining your approach:
-- Title, overview, and architecture diagram (if applicable)
-- List of changes with file paths
-- Numbered todos for implementation steps
+${planOutline[proseStyle ?? 'standard']}
 
 Stop after creating the plan. Do not begin implementation until the user approves.
 </plan_mode>`;
@@ -127,7 +138,10 @@ export type ChatStateNote = {
  * cache and withhold the reasoning bound to that prefix on every toggle. The host adds this note to a turn's context
  * only when it differs from the last one the conversation carries.
  *
- * @param state - The chat's settings for the turn.
+ * Under the `human` prose style the plan-mode rules ask for a plan the person can read; a chat with no style, or the
+ * `standard` one, gets the note as it always was.
+ *
+ * @param state - The chat's settings for the turn, and its prose style when it has one.
  * @returns The note and whether it states the defaults.
  * @public
  *
@@ -143,8 +157,9 @@ export function getChatStateNote(state: {
   mode: ChatMode;
   testingEnabled: boolean;
   toolChoice: ToolSelection;
+  proseStyle?: ProseStyle | undefined;
 }): ChatStateNote {
-  const { mode, testingEnabled, toolChoice } = state;
+  const { mode, testingEnabled, toolChoice, proseStyle } = state;
   const toolsOff = toolChoice === 'none';
   const toolsNamed = Array.isArray(toolChoice) ? toolChoice : undefined;
   const isDefault = mode === 'agent' && testingEnabled && !toolsOff && toolsNamed === undefined;
@@ -157,7 +172,7 @@ This chat is at its defaults, as the system prompt describes them: agent mode, t
     };
   }
   const sections = [
-    mode === 'plan' ? getPlanModeSection().trim() : '',
+    mode === 'plan' ? getPlanModeSection(proseStyle).trim() : '',
     testingEnabled
       ? ''
       : `<testing_off>
@@ -521,7 +536,7 @@ For work with three or more steps, keep the person's task list at \`.tau/chats/<
   registry.register({
     name: 'plan_mode',
     cacheBreak: false,
-    compute: () => (mode === 'plan' ? getPlanModeSection().trim() : ''),
+    compute: () => (mode === 'plan' ? getPlanModeSection(options.proseStyle).trim() : ''),
   });
 
   // ── Dynamic sections (per-request, uncached) ──────────────────────

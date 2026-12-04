@@ -308,6 +308,109 @@ describe('chat state note', () => {
   });
 });
 
+/* Agent user-facing prose blueprint, C8: under the `human` prose style a plan is written for the person who approves
+ * it. The standard note is pinned whole, as `main` renders it. */
+describe('the prose style of the plan-mode rules', () => {
+  const standardPlanNote = `<system-reminder>
+The person set this chat as follows: plan mode, testing on, every tool available. This supersedes the system prompt where they differ, and any earlier note about the chat's settings.
+
+<plan_mode>
+You are in plan mode. You MUST NOT make any edits, run any non-readonly tools (including changing configs, writing files other than \`.plan.md\`, or making commits), or otherwise modify the system. This supersedes any other instructions you have received.
+
+Create a \`.plan.md\` file outlining your approach:
+- Title, overview, and architecture diagram (if applicable)
+- List of changes with file paths
+- Numbered todos for implementation steps
+
+Stop after creating the plan. Do not begin implementation until the user approves.
+</plan_mode>
+</system-reminder>`;
+  const standardOutline = `Create a \`.plan.md\` file outlining your approach:
+- Title, overview, and architecture diagram (if applicable)
+- List of changes with file paths
+- Numbered todos for implementation steps`;
+  const humanOutline = `Create a \`.plan.md\` file the person can read and approve:
+- Title and a short overview of what you will make
+- The parts, their key sizes, and each choice you made with what it means for them
+- Numbered steps in plain words
+Keep file names and code out of it unless the person asked about the code.`;
+  const states = (['agent', 'plan'] as const).flatMap((mode) =>
+    [true, false].flatMap((testingEnabled) =>
+      (['auto', 'none', ['read_file', 'grep']] as const).map((toolChoice) => ({
+        mode,
+        testingEnabled,
+        toolChoice: typeof toolChoice === 'string' ? toolChoice : [...toolChoice],
+      })),
+    ),
+  );
+
+  it('should keep the plan-mode note as it is with no style', () => {
+    expect(getChatStateNote({ mode: 'plan', testingEnabled: true, toolChoice: 'auto' }).text).toBe(standardPlanNote);
+    expect(standardPlanNote).toContain(standardOutline);
+  });
+
+  it('should render the same note for the standard style as for no style, in every state', () => {
+    expect(states).toHaveLength(12);
+    for (const state of states) {
+      expect(getChatStateNote({ ...state, proseStyle: 'standard' })).toEqual(getChatStateNote(state));
+      expect(getChatStateNote({ ...state, proseStyle: undefined })).toEqual(getChatStateNote(state));
+    }
+  });
+
+  it('should ask a human chat for a plan that lists parts, sizes and choices, and no file path', () => {
+    const { text, isDefault } = getChatStateNote({
+      mode: 'plan',
+      testingEnabled: true,
+      toolChoice: 'auto',
+      proseStyle: 'human',
+    });
+
+    expect(isDefault).toBe(false);
+    expect(text).toBe(standardPlanNote.replace(standardOutline, humanOutline));
+    expect(text).toContain('- The parts, their key sizes, and each choice you made with what it means for them');
+    expect(text).toContain('Keep file names and code out of it unless the person asked about the code.');
+    expect(text).not.toContain('file paths');
+    expect(text).not.toContain('architecture diagram');
+    /* The rules that forbid edits and stop after the plan keep their words. */
+    expect(text).toContain('You are in plan mode. You MUST NOT make any edits');
+    expect(text).toContain('Stop after creating the plan. Do not begin implementation until the user approves.');
+  });
+
+  it('should change only the outline under the human style, and nothing outside plan mode', () => {
+    for (const state of states) {
+      const standard = getChatStateNote(state);
+      const human = getChatStateNote({ ...state, proseStyle: 'human' });
+
+      expect(human.isDefault).toBe(standard.isDefault);
+      expect(human.text).toBe(
+        state.mode === 'plan' ? standard.text.replace(standardOutline, humanOutline) : standard.text,
+      );
+      expect(human.text.includes(humanOutline)).toBe(state.mode === 'plan');
+    }
+  });
+
+  it('should carry the human plan-mode rules a human plan-mode prompt states, word for word, within its cap', () => {
+    const sections: ResolvedSection[] = [];
+    const prompt = getCadSystemPrompt('replicad', 'plan', true, {
+      proseStyle: 'human',
+      onSectionResolved: (resolved) => sections.push(resolved),
+    });
+    const inPrompt = /<plan_mode>[\s\S]*<\/plan_mode>/u.exec(prompt.static)?.[0];
+
+    expect(inPrompt).toContain(humanOutline);
+    expect(
+      getChatStateNote({ mode: 'plan', testingEnabled: true, toolChoice: 'auto', proseStyle: 'human' }).text,
+    ).toContain(inPrompt);
+    expect(sections.find(({ name }) => name === 'plan_mode')?.byteSize).toBeLessThanOrEqual(
+      sectionMaxBytes.get('plan_mode')!,
+    );
+    expect(getCadSystemPrompt('replicad', 'plan', true, { proseStyle: 'standard' })).toEqual(
+      getCadSystemPrompt('replicad', 'plan', true),
+    );
+    expect(getCadSystemPrompt('replicad', 'plan', true).static).toContain(standardOutline);
+  });
+});
+
 describe('transcript_path', () => {
   it('should name the log only when a chat id is given, so a prompt without one is the same for every chat', () => {
     expect(getCadSystemPrompt('replicad', 'agent', true, { chatId: 'chat_1' }).dynamic).toContain(

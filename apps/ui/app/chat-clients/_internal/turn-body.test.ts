@@ -166,6 +166,30 @@ describe('chat settings in a Tau admission (U10)', () => {
     expect(note?.metadata?.tauInternal?.['default']).toBeUndefined();
     expect(admit(settings).systemPrompt).not.toContain(marker);
   });
+
+  /* Agent user-facing prose blueprint, C8: the note is rendered for the chat's prose style. */
+  it('should ask a human chat for a plan the person can read, in the state note alone', () => {
+    const human = stateNote({ mode: 'plan', proseStyle: 'human' });
+    const standard = stateNote({ mode: 'plan' });
+
+    expect(human?.content).toContain('Create a `.plan.md` file the person can read and approve:');
+    expect(human?.content).toContain(
+      '- The parts, their key sizes, and each choice you made with what it means for them',
+    );
+    expect(human?.content).not.toContain('file paths');
+    expect(standard?.content).toContain('Create a `.plan.md` file outlining your approach:');
+    expect(standard?.content).toContain('- List of changes with file paths');
+    expect(stateNote({ mode: 'plan', proseStyle: 'standard' })).toEqual(standard);
+    /* Plan mode never edits the prompt, whatever the style. */
+    expect(admit({ mode: 'plan', proseStyle: 'human' }).systemPrompt).toBe(admit({ proseStyle: 'human' }).systemPrompt);
+    expect(admit({ proseStyle: 'human' }).systemPrompt).not.toContain('<plan_mode>');
+  });
+
+  it('should leave the note of a human chat outside plan mode as it is', () => {
+    for (const settings of [{}, { testingEnabled: false }, { toolChoice: 'none' }] as const) {
+      expect(stateNote({ ...settings, proseStyle: 'human' })).toEqual(stateNote(settings));
+    }
+  });
 });
 
 describe('the kernel text an admission freezes (automatic kernel selection D2)', () => {
@@ -195,6 +219,20 @@ describe('the kernel text an admission freezes (automatic kernel selection D2)',
     expect(systemPrompt(entryless)).toContain(entryless.snapshot.kernel.guidance);
     expect(systemPrompt(owned)).toContain(owned.snapshot.kernel.guidance);
     expect(systemPrompt(owned)).not.toContain('### Kernels available here');
+  });
+
+  /* Agent user-facing prose blueprint, C6: the prompt and the snapshot render the kernel text for one style. */
+  it('should render the kernel text for the chat prose style, the same in the prompt and the snapshot', () => {
+    const human = {
+      ...agent('auto'),
+      proseStyle: 'human',
+      snapshot: { kernel: buildSnapshotKernel({ preference: 'auto', profile, proseStyle: 'human' }) },
+    } satisfies CadAgentConfigInput;
+
+    expect(systemPrompt(human)).toContain(human.snapshot.kernel.guidance);
+    expect(systemPrompt(human)).toContain('- Do not announce the kernel or why you chose it.');
+    expect(systemPrompt(human)).not.toMatch(/say (?:in one sentence )?which kernel|name the trade-off/u);
+    expect(systemPrompt(agent('auto'))).toContain('say in one sentence which kernel you chose and why');
   });
 
   it("should keep a manual pick's pin sentence", () => {

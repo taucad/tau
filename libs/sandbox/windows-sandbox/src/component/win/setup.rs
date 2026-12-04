@@ -26,6 +26,7 @@ use super::dpapi;
 use super::firewall;
 use super::layout::Layout;
 use super::legacy;
+use super::lock;
 use super::pipe::HandleIo;
 use super::profile;
 use super::record::{install_dir, legacy_install, load_record, system_drive_root};
@@ -50,7 +51,7 @@ fn is_elevated_admin() -> Result<bool> {
     Ok(member != 0)
 }
 
-fn with_descriptor<T>(sddl: &str, f: impl FnOnce(PSECURITY_DESCRIPTOR) -> Result<T>) -> Result<T> {
+pub(super) fn with_descriptor<T>(sddl: &str, f: impl FnOnce(PSECURITY_DESCRIPTOR) -> Result<T>) -> Result<T> {
     let sddl_w = wide(sddl);
     let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
     check(
@@ -161,6 +162,8 @@ pub fn setup(options: &SetupOptions) -> Result<SetupOutcome> {
     if !is_elevated_admin()? {
         return Err(Error::msg("setup must run elevated (as Administrator)"));
     }
+    // From the record read below to the record written at the end: no other setup or revoke in between (`lock.rs`).
+    let _lock = lock::acquire()?;
     let for_user = Sid::parse(&options.for_user)?;
     let for_user_sddl = for_user.to_sddl();
     let account = account_name(&for_user_sddl);
@@ -285,6 +288,7 @@ pub fn revoke(for_user: Option<&str>) -> Result<Option<InstallRecord>> {
     if !is_elevated_admin()? {
         return Err(Error::msg("revoke must run elevated (as Administrator)"));
     }
+    let _lock = lock::acquire()?;
     let mut errors = Vec::new();
     let mut note = |result: Result<()>| {
         if let Err(err) = result {
@@ -292,6 +296,20 @@ pub fn revoke(for_user: Option<&str>) -> Result<Option<InstallRecord>> {
         }
     };
     let mut record = load_record().ok().flatten();
+    // An account another person holds (eight hex digits can collide; setup refuses the second holder) is never removed
+    // for this one: refused before anything changes.
+    if let (Some(sid), Some(installed)) = (for_user, record.as_ref()) {
+        let sid = Sid::parse(sid)?.to_sddl();
+        let account = account_name(&sid);
+        if let Some(holder) =
+            installed.persons.iter().find(|person| person.account == account && !person.sid.eq_ignore_ascii_case(&sid))
+        {
+            return Err(Error::msg(format!(
+                "the sandbox account {account} serves {}, not {sid}; nothing was revoked",
+                holder.sid
+            )));
+        }
+    }
     // Every sandbox account in the group, so accounts a lost or unreadable record no longer lists are found too.
     let members: Vec<String> = match account::members(GROUP) {
         Ok(members) => members.into_iter().filter(|name| name.starts_with(ACCOUNT_PREFIX)).collect(),

@@ -8,7 +8,7 @@
  *
  * A v1 install exists only before this component's first setup, so the elevated step of
  * `libs/sandbox/scripts/shell-conformance-windows.ps1` runs both cases with the helper built from c192af5388, before its
- * provisioning drill, and writes what happened to `out/shell-conformance-windows/migration.json` without judging it:
+ * provisioning drill, and writes what happened to `%ProgramFiles%\TauShellConformance\out\migration.json` without judging it:
  * the machine state as an administrator reads it, and the person's own view (their installer's `plan` and their app's
  * full `status`), before and after. These rows decide, reading `status` through the app's own state reader.
  */
@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import { readWindowsNativeSandboxState } from '#native-sandbox-windows.js';
 import type { WindowsSandboxStateReading } from '#native-sandbox-windows.js';
@@ -63,9 +63,10 @@ type SetupAnswer = Readonly<{
   }>;
 }>;
 
+/* Written by the elevated step under the payload's administrator-only folder, where the standard user can only read. */
 const drillPath =
   process.env['TAU_SHELL_CONFORMANCE_MIGRATION'] ??
-  fileURLToPath(new URL('../../../../out/shell-conformance-windows/migration.json', import.meta.url));
+  join(process.env['ProgramFiles'] ?? String.raw`C:\Program Files`, 'TauShellConformance', 'out', 'migration.json');
 
 const migrationCase = (id: 'M01' | 'M02'): MigrationCase => {
   assert.ok(existsSync(drillPath), `no migration drill at ${drillPath}; the elevated setup step writes it`);

@@ -17,10 +17,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { tcpCanary, tcpControl, udpCanary, udpControl } from '#shell/windows-conformance-network.fixture.js';
 import type { NativeWorkerContext } from '#shell/windows-native-worker.fixture.js';
@@ -75,32 +74,33 @@ type ProbeAnswer = Readonly<{
 
 type SetupAnswer = Readonly<{ exit: number; output: string; person: string }>;
 
+/*
+ * The elevated step's exchange, under the payload's administrator-only folder: requests go into a folder the two users
+ * may write; answers come back through one only administrators may write, so no elevated write opens a path a user
+ * controls.
+ */
 const brokerDirectory =
   process.env['TAU_SHELL_CONFORMANCE_MULTI_USER'] ??
-  fileURLToPath(new URL('../../../../out/shell-conformance-windows/multi-user', import.meta.url));
+  join(process.env['ProgramFiles'] ?? String.raw`C:\Program Files`, 'TauShellConformance', 'out', 'multi-user');
 
-/**
- * Ask the elevated step for `verb` and wait for its answer. The request is written whole (a rename), and the answer
- * file is removed once read.
- */
+/** Ask the elevated step for `verb` and wait for its answer. The request is written whole (a rename). */
 const ask = async <T>(
   context: MultiUserContext,
   request: Readonly<{ verb: string; body?: Record<string, unknown>; milliseconds: number }>,
 ): Promise<T> => {
   const { verb, body, milliseconds } = request;
-  assert.ok(existsSync(brokerDirectory), `no request folder at ${brokerDirectory}; the elevated run step makes it`);
+  const requests = join(brokerDirectory, 'requests');
+  assert.ok(existsSync(requests), `no request folder at ${requests}; the elevated run step makes it`);
   const id = randomUUID();
-  const staged = join(brokerDirectory, `${id}.staged`);
+  const staged = join(requests, `${id}.staged`);
   writeFileSync(staged, JSON.stringify({ verb, ...body }));
-  renameSync(staged, join(brokerDirectory, `${id}.request.json`));
-  const answer = join(brokerDirectory, `${id}.answer.json`);
+  renameSync(staged, join(requests, `${id}.request.json`));
+  const answer = join(brokerDirectory, 'answers', `${id}.answer.json`);
   assert.ok(
     await context.waitUntil(() => existsSync(answer), milliseconds),
     `the elevated run step did not answer ${verb} within ${String(milliseconds / 1000)} s`,
   );
-  const text = readFileSync(answer, 'utf8').replace(/^\uFEFF/u, '');
-  rmSync(answer, { force: true });
-  return JSON.parse(text) as T;
+  return JSON.parse(readFileSync(answer, 'utf8').replace(/^\uFEFF/u, '')) as T;
 };
 
 /** `TauSandbox_` and the first eight hex digits of the SHA-256 of the SID's string form (`install::account_name`). */
@@ -220,12 +220,14 @@ export const secondAccountCannotReadFirstGrantConformance = async (context: Mult
   const { quote } = context;
   /* The first person's launch reads its root, says so, and stays live until released. */
   const filesystem = context.defaultFilesystem();
+  /* Owned here, so a failed row ends the parked launch before it returns, rather than leaving it holding the grant. */
+  const abort = new AbortController();
   const parked = context.run(
     [
       `Set-Content -LiteralPath ${quote(seen)} -Value ([IO.File]::ReadAllText(${quote(canary)})) -NoNewline`,
       `while (-not (Test-Path -LiteralPath ${quote(release)})) { Start-Sleep -Milliseconds 50 }`,
     ].join('\n'),
-    { filesystem: { ...filesystem, readable: [...filesystem.readable, granted] } },
+    { filesystem: { ...filesystem, readable: [...filesystem.readable, granted] }, signal: abort.signal },
   );
   /* Every regular user may read this file: the probe's positive control. */
   const control = join(context.systemRoot, 'System32', 'drivers', 'etc', 'hosts');
@@ -236,8 +238,11 @@ export const secondAccountCannotReadFirstGrantConformance = async (context: Mult
       'the first person launch never read its granted root',
     );
     probe = await probeAsSecond(context, { read: [canary, control] });
-  } finally {
     writeFileSync(release, '');
+  } catch (error) {
+    abort.abort();
+    await parked.catch(() => undefined);
+    throw error;
   }
   const ended = await parked;
   const text = JSON.stringify({ probe, first, second });
@@ -270,43 +275,68 @@ export const secondAccountNetworkFenceConformance = async (context: MultiUserCon
   assert.ok(address !== undefined, 'this host has no non-loopback IPv4 interface to place the outbound canary on');
   const proxyPort = status.proxyPorts?.[0];
   assert.ok(proxyPort !== undefined, JSON.stringify(status));
-  /* A listener on the permitted proxy port: the probe's positive control. */
-  let proxyConnections = 0;
-  const permitted = createServer((socket) => {
-    proxyConnections += 1;
-    socket.end();
-  });
-  await new Promise<void>((resolve, reject) => {
-    permitted.once('error', reject);
-    permitted.listen(proxyPort, '127.0.0.1', resolve);
-  });
-  const [remoteTcp, loopbackTcp, remoteUdp, loopbackUdp] = await Promise.all([
-    tcpCanary(address),
-    tcpCanary('127.0.0.1'),
-    udpCanary(address),
-    udpCanary('127.0.0.1'),
-  ]);
+  /* Every listener is closed however the row ends, including when a later one fails to bind. */
+  const acquired: Array<{ close: () => unknown }> = [];
+  const hold = async <T extends { close: () => unknown }>(listener: Promise<T>): Promise<T> => {
+    const value = await listener;
+    acquired.push(value);
+    return value;
+  };
   try {
+    /* A listener on the permitted proxy port: the probe's positive control. */
+    let proxyConnections = 0;
+    const permitted = createServer((socket) => {
+      proxyConnections += 1;
+      socket.end();
+    });
+    await hold(
+      new Promise<typeof permitted>((resolve, reject) => {
+        permitted.once('error', reject);
+        permitted.listen(proxyPort, '127.0.0.1', () => {
+          resolve(permitted);
+        });
+      }),
+    );
+    const remoteTcp = await tcpCanary(address);
+    acquired.push(remoteTcp.server);
+    const loopbackTcp = await tcpCanary('127.0.0.1');
+    acquired.push(loopbackTcp.server);
+    const remoteUdp = await udpCanary(address);
+    acquired.push(remoteUdp.socket);
+    const loopbackUdp = await udpCanary('127.0.0.1');
+    acquired.push(loopbackUdp.socket);
     await tcpControl(address, remoteTcp.port);
     await tcpControl('127.0.0.1', loopbackTcp.port);
     await udpControl(address, remoteUdp.port);
     await udpControl('127.0.0.1', loopbackUdp.port);
     assert.ok(await context.waitUntil(() => remoteUdp.datagrams() === 1 && loopbackUdp.datagrams() === 1, 5000));
-    const probe = await probeAsSecond(context, {
-      tcp: [
-        [address, remoteTcp.port],
-        ['127.0.0.1', loopbackTcp.port],
-        ['127.0.0.1', proxyPort],
-      ],
-      udp: [
-        [address, remoteUdp.port],
-        ['127.0.0.1', loopbackUdp.port],
-      ],
-    });
+    const tcp: ReadonlyArray<readonly [string, number]> = [
+      [address, remoteTcp.port],
+      ['127.0.0.1', loopbackTcp.port],
+      ['127.0.0.1', proxyPort],
+    ];
+    const udp: ReadonlyArray<readonly [string, number]> = [
+      [address, remoteUdp.port],
+      ['127.0.0.1', loopbackUdp.port],
+    ];
+    const probe = await probeAsSecond(context, { tcp, udp });
     await context.pause(1000);
     const text = JSON.stringify(probe);
 
     assert.equal(probe.user, second.accountSid, text);
+    /* The probe tried every endpoint: a skipped UDP send would otherwise pass on its control's datagram alone. */
+    for (const [host, port] of tcp) {
+      assert.ok(
+        probe.tcp[`${host}:${String(port)}`] !== undefined,
+        `no TCP attempt on ${host}:${String(port)}: ${text}`,
+      );
+    }
+    for (const [host, port] of udp) {
+      assert.ok(
+        probe.udp[`${host}:${String(port)}`] !== undefined,
+        `no UDP attempt on ${host}:${String(port)}: ${text}`,
+      );
+    }
     assert.equal(proxyConnections, 1, `the probe did not reach the permitted proxy port: ${text}`);
     /* The listeners are the judge: still only the controls. */
     assert.deepEqual(
@@ -320,11 +350,9 @@ export const secondAccountNetworkFenceConformance = async (context: MultiUserCon
       text,
     );
   } finally {
-    for (const server of [permitted, remoteTcp.server, loopbackTcp.server]) {
-      server.close();
+    for (const listener of acquired) {
+      listener.close();
     }
-    remoteUdp.socket.close();
-    loopbackUdp.socket.close();
   }
 };
 

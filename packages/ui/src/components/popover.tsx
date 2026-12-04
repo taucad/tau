@@ -87,21 +87,24 @@ function PopoverContent({
 
   return (
     <Component {...(withPortal ? { container: surfaceContainer ?? fullscreenElement } : {})}>
-      <PopoverPrimitive.Content
-        collisionBoundary={surfaceContainer}
-        data-slot='popover-content'
-        align={align}
-        sideOffset={sideOffset}
-        className={cn(
-          popoverSurfaceVariants(),
-          'z-50 w-72 origin-(--radix-popover-content-transform-origin) p-4',
-          className,
-        )}
-        {...properties}
-      >
-        {/* What a popover opens starts without a surface, so its opener's never reaches it. */}
-        <ControlSurface surface={undefined}>{children}</ControlSurface>
-      </PopoverPrimitive.Content>
+      {/* What a popover opens starts without a surface, so its opener's never reaches it. The provider wraps the
+          content rather than sitting inside it, so `asChild` still merges onto the caller's element. */}
+      <ControlSurface surface={undefined}>
+        <PopoverPrimitive.Content
+          collisionBoundary={surfaceContainer}
+          data-slot='popover-content'
+          align={align}
+          sideOffset={sideOffset}
+          className={cn(
+            popoverSurfaceVariants(),
+            'z-50 w-72 origin-(--radix-popover-content-transform-origin) p-4',
+            className,
+          )}
+          {...properties}
+        >
+          {children}
+        </PopoverPrimitive.Content>
+      </ControlSurface>
     </Component>
   );
 }

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { SearchInput } from '#components/search-input.js';
 import { DensityProvider } from '#components/density-context.js';
+import { ControlSurface } from '#components/control-surface.js';
 
 function Harness(): React.JSX.Element {
   const [value, setValue] = useState('bracket');
@@ -94,5 +95,17 @@ describe('SearchInput phone sizes', () => {
     );
 
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveClass('max-md:h-(--chrome-size)');
+  });
+
+  it('should keep the clear control at icon-xs inside a chrome surface', () => {
+    render(
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        <Harness />
+      </ControlSurface>,
+    );
+
+    const clear = screen.getByRole('button', { name: 'Clear search' });
+    expect(clear).toHaveClass('size-6');
+    expect(clear.className).not.toMatch(/max-md:(?:h-|size-|shape-round|bg-)/);
   });
 });

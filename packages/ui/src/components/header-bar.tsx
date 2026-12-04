@@ -79,9 +79,10 @@ function HeaderBar({ start, end, children, className, ...properties }: HeaderBar
       </HeaderBarSlot>
       <HeaderBarSlot
         slot='title'
-        className='flex min-w-0 items-center justify-center truncate text-center text-base font-medium'
+        className='flex min-w-0 items-center justify-center text-center text-base font-medium'
       >
-        {children}
+        {/* Ellipsis applies to a block's own text, not to a flex container's anonymous items. */}
+        <span className='block min-w-0 truncate'>{children}</span>
       </HeaderBarSlot>
       <HeaderBarSlot slot='end' className='flex min-w-0 items-center justify-end touch-gap-2'>
         {end}

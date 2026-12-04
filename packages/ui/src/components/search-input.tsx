@@ -120,6 +120,8 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
       <Button
         variant='secondary'
         size='icon-xs'
+        /* The field's own inset control keeps its size inside a chrome or sheet surface. */
+        surface='none'
         className='absolute top-1/2 right-1 -translate-y-1/2 bg-neutral/10 text-muted-foreground peer-placeholder-shown/search-input:invisible hover:bg-neutral/20 hover:text-foreground'
         type='button'
         aria-label='Clear search'

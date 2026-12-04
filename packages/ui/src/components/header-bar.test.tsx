@@ -31,6 +31,14 @@ describe('HeaderBar', () => {
     expect(bar.querySelector('[data-slot=header-bar-title]')).toHaveTextContent('Select model');
   });
 
+  it('should truncate a long title in a block inside the title slot', () => {
+    const { container } = render(<HeaderBar>A model name far too long for one phone header</HeaderBar>);
+
+    const title = container.querySelector('[data-slot=header-bar-title] > span');
+    expect(title).toHaveClass('block', 'min-w-0', 'truncate');
+    expect(title).toHaveTextContent('A model name far too long for one phone header');
+  });
+
   it('should give its controls the chrome surface and size, with 8px between them', () => {
     const { container } = render(
       <HeaderBar

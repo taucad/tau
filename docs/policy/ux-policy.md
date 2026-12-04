@@ -3,7 +3,7 @@ title: 'UX Policy'
 description: 'Interaction design rules: inline editing, progressive disclosure, confirmation patterns, keyboard conventions and user-side copy for all Tau UI surfaces.'
 status: active
 created: '2026-04-08'
-updated: '2026-11-18'
+updated: '2026-12-04'
 related:
   - docs/policy/ui-policy.md
   - docs/policy/accessibility-policy.md
@@ -152,7 +152,7 @@ Pick the surface by what the list does, then nest the same way everywhere:
 
 Both sub-view surfaces compose the shared responsive view stack in `packages/ui`: a full-width Back row that reads "Back" and is named `Back to <parent>` for assistive technology, the view itself named by its group (and by a heading where its rows do not say what it is), Escape and Backspace-on-empty step back, focus returns to the row that opened the view, and the same views render on pointer and touch. The Left arrow is never bound to Back, because slider rows use it.
 
-Never open a second popover from a menu or picker, stack a drawer from a menu, or use a hover flyout outside right-click menus. A `ComboBoxResponsive` opened from a pane control (no parent list) may still stack its drawer on a phone (`isNested`).
+Never open a second popover from a menu or picker, stack a drawer from a menu, or use a hover flyout outside right-click menus. On a phone a picker or menu opened from a control inside a floating drawer or sheet pushes its view into that same surface and never stacks a drawer on top of it; one opened from a docked workbench pane (Chat, Parameters, All) opens its own floating drawer, whose sub-views then push (R3-2) ([Mobile UI Policy](mobile-ui-policy.md) Rule 5, OP19, the operator's "reuse the same surface"); this supersedes the stacked `isNested` drawer.
 
 **Why**: One nesting behaviour keeps focus in one scope, works identically on desktop and phone, and spares people from learning a different pattern in each menu.
 
@@ -264,7 +264,7 @@ A label that is also dropped into sentences needs two forms: "Cloud" (label) and
 - "Confirm", "Submit" or "OK" on a button that moves money or deletes something
 - "Failed to …", "Unable to …", "An error occurred" in place of "Couldn't … Try again."
 - `US$` prefixes, or a money amount formatted outside the shared formatters
-- A second popover, a menu-stacked drawer, or a hover flyout to nest a list (outside right-click menus)
+- A second popover, a menu-stacked drawer, a drawer stacked over a floating drawer or sheet (`isNested`), or a hover flyout to nest a list (outside right-click menus); a picker opened from a docked workbench pane opens its own floating drawer (R3-2) and is not this
 - A searchable listbox standing in for an action menu, or a menu standing in for a value picker
 
 ## Summary Checklist

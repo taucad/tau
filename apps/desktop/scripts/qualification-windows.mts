@@ -416,15 +416,19 @@ export const windowsSandboxLayout = async (installationPath: string): Promise<Wi
 };
 
 /**
- * Which update drill a Windows chain runs between A and B (charter W7). `first-candidate`: A carries the v1 helper and
- * B the component, so the run invokes the repair action once after the update and asserts M01. `steady`: both carry the
- * component, so no process may start elevated. `not-applicable`: B predates the component, so there is nothing to
- * qualify (run 47072692110 is that case). A component build updating to a v1 build is refused: the component is never
- * downgraded (I7).
+ * Which update drill a Windows chain runs across one update (charter W7). `first-candidate`: the installed build left a
+ * v1 install and the update carries the component, so the run invokes the repair action once after the update and
+ * asserts M01. `steady`: the installed build left a component install and the update carries the component, so no
+ * process may start elevated. `not-applicable`: the update predates the component, so there is nothing to qualify (run
+ * 47072692110 is that case). A component install updating to a v1 build is refused: the component is never downgraded
+ * (I7). The installed side is what the machine reads ({@link observeWindowsSandboxBaseline}), never an input.
  */
 export type WindowsUpdateDrillMode = 'steady' | 'first-candidate' | 'not-applicable';
 
-export const windowsUpdateDrillMode = (a: WindowsSandboxLayout, b: WindowsSandboxLayout): WindowsUpdateDrillMode => {
+export const windowsUpdateDrillMode = (
+  a: Readonly<{ kind: 'v1' | 'component' }>,
+  b: Readonly<{ kind: 'v1' | 'component' }>,
+): WindowsUpdateDrillMode => {
   if (b.kind === 'v1') {
     if (a.kind === 'component') {
       throw new Error('The update chain goes from a sandbox component build back to a v1 helper build');
@@ -546,9 +550,46 @@ export const classifyWindowsElevations = (
   return elevated;
 };
 
+/** When the harness clicked the app's repair action and when that click settled, on this host's clock. */
+export type WindowsRepairWindow = Readonly<{ startedAt: string; endedAt: string }>;
+
+/** The first elevated process of `start`'s subtree, following creators through the attributed elevated starts. */
+const elevationRootOf = (
+  start: WindowsElevatedStart,
+  elevated: readonly WindowsElevatedStart[],
+): WindowsElevatedStart | undefined => {
+  let current = start;
+  while (!current.root) {
+    const child = current;
+    const parent = elevated.findLast(
+      (candidate) => candidate.attributed && candidate.pid === child.creatorPid && candidate.recordId < child.recordId,
+    );
+    if (parent === undefined) {
+      return undefined;
+    }
+    current = parent;
+  }
+  return current;
+};
+
 /**
- * U01 (charter I3): between the launch on A and the launch on B, Tau starts no elevated process; on the first candidate
- * the only elevation is the one repair action's `setup` from B's component.
+ * The program a PowerShell `Start-Process` in `commandLine` starts: its `-FilePath` operand (or the first positional
+ * one), quoted or bare. `undefined` when the command line starts no process that way.
+ */
+export const windowsStartProcessTarget = (commandLine: string): string | undefined => {
+  const match = /\bStart-Process\s+(?:-FilePath\s+)?(?:'((?:[^']|'')*)'|"([^"]*)"|([^\s;'"]+))/iu.exec(commandLine);
+  const target = match?.[1]?.replaceAll("''", "'") ?? match?.[2] ?? match?.[3];
+  return target === undefined || target.startsWith('-') ? undefined : target;
+};
+
+/**
+ * U01 (charter I3): between the launch before an update and the launch after it, Tau starts no elevated process. On the
+ * first candidate the only elevation is the repair action the harness clicked once in the app ("Set up Tau's
+ * sandbox"), started while that click ran: the app's own request (`Start-Process -Verb RunAs` whose target is the
+ * updated build's component, `runWindowsSandboxSetup`), the prompt Windows may show for it, and the one `setup` from
+ * that component it runs, the only privileged start. Where UAC is off the setup is the request's child; where Windows
+ * brokers the elevation, the setup's creator is outside Tau and it is a root of its own, still the same elevation. Any
+ * other elevated root, or the same tree outside the click (the app elevating on its own, UX03), fails.
  *
  * @throws {Error} When the window holds any other attributed elevation.
  */
@@ -557,6 +598,7 @@ export const assertWindowsUpdateDrill = (
     mode: Exclude<WindowsUpdateDrillMode, 'not-applicable'>;
     elevated: readonly WindowsElevatedStart[];
     component: string;
+    repair?: WindowsRepairWindow | undefined;
   }>,
 ): void => {
   const roots = options.elevated.filter((start) => start.root);
@@ -570,16 +612,41 @@ export const assertWindowsUpdateDrill = (
     }
     return;
   }
-  const [repair, ...others] = roots;
+  const { repair } = options;
+  if (repair === undefined) {
+    throw new Error('U01 (first candidate): the repair action was not clicked');
+  }
+  const component = win32.resolve(options.component).toLowerCase();
+  const isComponent = (path: string | undefined): boolean =>
+    path !== undefined && win32.resolve(path).toLowerCase() === component;
+  const privileged = options.elevated.filter(
+    (start) => start.attributed && start.reasons.includes('sandbox-privileged'),
+  );
+  const [setup] = privileged;
+  const setupRoot = setup === undefined ? undefined : elevationRootOf(setup, options.elevated);
+  const requests = roots.filter(
+    (start) => start.reasons.includes('runas-request') && isComponent(windowsStartProcessTarget(start.commandLine)),
+  );
+  const prompts = roots.filter((start) => start.reasons.includes('consent'));
+  const [request] = requests;
+  const inClick = (start: WindowsElevatedStart): boolean => {
+    const time = Date.parse(start.time);
+    return time >= Date.parse(repair.startedAt) && time <= Date.parse(repair.endedAt);
+  };
+  const elevation = new Set([request, setupRoot, ...prompts]);
   if (
-    repair === undefined ||
-    others.length > 0 ||
-    !repair.reasons.includes('sandbox-privileged') ||
-    windowsCommandVerb(repair.commandLine) !== 'setup' ||
-    win32.resolve(repair.image).toLowerCase() !== win32.resolve(options.component).toLowerCase()
+    setup === undefined ||
+    request === undefined ||
+    requests.length > 1 ||
+    prompts.length > 1 ||
+    privileged.length > 1 ||
+    windowsCommandVerb(setup.commandLine) !== 'setup' ||
+    !isComponent(setup.image) ||
+    (setupRoot !== request && setupRoot !== setup) ||
+    !roots.every((root) => elevation.has(root) && inClick(root))
   ) {
     throw new Error(
-      `U01 (first candidate): expected exactly the repair action's setup from B's component, saw ${roots.length === 0 ? 'none' : roots.map((start) => describe(start)).join(', ')}`,
+      `U01 (first candidate): expected exactly the repair action's setup from B's component, started by the click between ${repair.startedAt} and ${repair.endedAt}; saw ${roots.length === 0 ? 'none' : roots.map((start) => `${describe(start)} at ${start.time}`).join(', ')}`,
     );
   }
 };
@@ -595,6 +662,8 @@ export const windowsComponentStatusSchema = z.looseObject({
   protocol: z.number().int().nonnegative().optional(),
   oldestSupportedLauncher: z.number().int().nonnegative().optional(),
   persons: z.array(z.union([z.string(), z.looseObject({ sid: z.string() })])).default([]),
+  /** W6: a v1 install is still there for `setup` to convert; the app reads it as `needs-repair`. */
+  legacyInstall: z.boolean().optional(),
 });
 export type WindowsComponentStatus = z.infer<typeof windowsComponentStatusSchema>;
 
@@ -618,7 +687,10 @@ export const parseWindowsComponentPlan = (stdout: string): z.infer<typeof window
 /** What M01 needs to see after the one repair on a v1 install. */
 export type WindowsMigrationObservation = Readonly<{
   sid: string;
+  /** The updated build's component, before the repair: a v1 install is there to convert (W6). */
+  legacyInstallBefore: boolean;
   planBefore: z.infer<typeof windowsComponentPlanSchema>;
+  repair: WindowsRepairWindow;
   planAfter: z.infer<typeof windowsComponentPlanSchema>;
   status: WindowsComponentStatus;
   v1AccountSid: string;
@@ -637,9 +709,13 @@ export type WindowsMigrationObservation = Readonly<{
  */
 export const assertWindowsSandboxMigrated = (observation: WindowsMigrationObservation): void => {
   const problems = [
+    observation.legacyInstallBefore ? undefined : 'status before repair did not report the v1 install (legacyInstall)',
     observation.planBefore === 'migrate'
       ? undefined
       : `plan before repair answered ${observation.planBefore}, not migrate`,
+    observation.status.legacyInstall === true
+      ? 'status after repair still reports the v1 install (legacyInstall)'
+      : undefined,
     observation.planAfter === 'current'
       ? undefined
       : `plan after repair answered ${observation.planAfter}, not current`,
@@ -712,25 +788,81 @@ export const provisionWindowsQualificationSandbox = async (
 /** The v1 install record `setup` wrote under `%ProgramData%` (record version 1). */
 const v1RecordSchema = z.looseObject({ version: z.literal(1), accountSid: z.string().startsWith('S-1-5-') });
 
+/** The v1 record's account SID on this machine, read before the update replaces the helper. */
+export const readWindowsV1AccountSid = async (): Promise<string> => {
+  const programData = process.env['ProgramData'];
+  if (!programData || !isAbsolute(programData)) {
+    throw new QualificationUnavailable('Absolute ProgramData unavailable');
+  }
+  return v1RecordSchema.parse(JSON.parse(await readFile(join(programData, 'Tau', 'Sandbox', 'install.json'), 'utf8')))
+    .accountSid;
+};
+
+/** What build N left on this machine: a v1 helper's install, or a component install that serves the runner. */
+export type WindowsSandboxBaseline =
+  | Readonly<{ kind: 'v1'; v1AccountSid: string }>
+  | Readonly<{ kind: 'component'; status: WindowsComponentStatus }>;
+
 /**
- * The first candidate's repair: once, after the update, run the setup the in-app "Set up Tau's sandbox" action runs
- * (charter Repair and upgrade: the same `setup` the installer runs, from B's component), then observe M01.
+ * Read what build N left on this machine once it is installed and provisioned, from the machine and not from an input:
+ * `v1`, the record a v1 helper's setup wrote under `%ProgramData%` (its account SID kept for M01); or `component`, a
+ * component install that lists the runner and reports no v1 install. The update drill's mode follows from it
+ * ({@link windowsUpdateDrillMode}): a v1 baseline repairs once after the update (the first candidate), a component
+ * baseline allows no elevation (every later run). No flag chooses between them.
  *
- * @param options - B's component, the v1 record's account SID read before the update, and the program runner.
- * @returns The migration observation; {@link assertWindowsSandboxMigrated} judges it.
+ * @param installationPath - Build N's installation directory.
+ * @param options - The program runner, `SystemRoot` and the v1 record reader; injectable for tests.
+ * @returns The baseline.
+ * @throws {Error} When the machine contradicts the payload: a v1 helper with no v1 record, or a component install that
+ *   does not serve the runner or still reports a v1 install.
  */
-export const repairWindowsSandboxOnce = (
+export const observeWindowsSandboxBaseline = async (
+  installationPath: string,
+  options: Readonly<{
+    systemRoot?: string | undefined;
+    run?: WindowsQualificationRun | undefined;
+    readV1AccountSid?: (() => Promise<string>) | undefined;
+  }> = {},
+): Promise<WindowsSandboxBaseline> => {
+  const layout = await windowsSandboxLayout(installationPath);
+  if (layout.kind === 'v1') {
+    return { kind: 'v1', v1AccountSid: await (options.readV1AccountSid ?? readWindowsV1AccountSid)() };
+  }
+  const run = options.run ?? spawnProgram;
+  const sid = readWindowsRunnerSid(run, options.systemRoot ?? process.env['SystemRoot'] ?? String.raw`C:\Windows`);
+  const status = readWindowsComponentStatus(layout.component, run);
+  if (!status.installed || !personSids(status).includes(sid) || status.legacyInstall === true) {
+    throw new Error(
+      `Build N's sandbox component does not read as provisioned for the runner with no v1 install (installed ${String(status.installed)}, runner listed ${String(personSids(status).includes(sid))}, legacyInstall ${String(status.legacyInstall)})`,
+    );
+  }
+  return { kind: 'component', status };
+};
+
+/**
+ * The first candidate's repair: once, after the update, the person's click on the app's "Set up Tau's sandbox" (charter
+ * Repair and upgrade; `repair` drives it in the shipping renderer), bracketed by what M01 reads: the updated build's
+ * component reports the v1 install and plans `migrate` before, and after it plans `current` with no v1 state left.
+ *
+ * @param options - B's component, the v1 record's account SID read before the update, the click, and the program runner.
+ * @returns The migration observation, with when the click ran; {@link assertWindowsSandboxMigrated} judges it.
+ */
+export const repairWindowsSandboxOnce = async (
   options: Readonly<{
     component: string;
     v1AccountSid: string;
+    repair: () => Promise<void>;
     run?: WindowsQualificationRun | undefined;
     systemRoot?: string | undefined;
   }>,
-): WindowsMigrationObservation => {
+): Promise<WindowsMigrationObservation> => {
   const run = options.run ?? spawnProgram;
   const sid = readWindowsRunnerSid(run, options.systemRoot ?? process.env['SystemRoot'] ?? String.raw`C:\Windows`);
+  const legacyInstallBefore = readWindowsComponentStatus(options.component, run).legacyInstall === true;
   const planBefore = readWindowsComponentPlan(options.component, sid, run);
-  runOutcome('repair setup', run(options.component, ['setup', '--for-user', sid], 600_000));
+  const startedAt = new Date().toISOString();
+  await options.repair();
+  const repair = { startedAt, endedAt: new Date().toISOString() };
   const planAfter = readWindowsComponentPlan(options.component, sid, run);
   const status = readWindowsComponentStatus(options.component, run);
   const remains = z
@@ -758,7 +890,9 @@ try { & netsh.exe wfp show filters ('file='+$dump) | Out-Null; if($LASTEXITCODE 
     );
   return {
     sid,
+    legacyInstallBefore,
     planBefore,
+    repair,
     planAfter,
     status,
     v1AccountSid: options.v1AccountSid,
@@ -768,16 +902,6 @@ try { & netsh.exe wfp show filters ('file='+$dump) | Out-Null; if($LASTEXITCODE 
     v1FirewallRules: remains.rules,
     v1WfpMentions: remains.wfp,
   };
-};
-
-/** The v1 record's account SID on this machine, read before the update replaces the helper. */
-export const readWindowsV1AccountSid = async (): Promise<string> => {
-  const programData = process.env['ProgramData'];
-  if (!programData || !isAbsolute(programData)) {
-    throw new QualificationUnavailable('Absolute ProgramData unavailable');
-  }
-  return v1RecordSchema.parse(JSON.parse(await readFile(join(programData, 'Tau', 'Sandbox', 'install.json'), 'utf8')))
-    .accountSid;
 };
 
 const processStartSchema = z.object({
@@ -948,6 +1072,136 @@ export const collectWindowsElevations = (observer: WindowsElevationObserver): Wi
       tauPids: observer.tauPids,
       tauDirectories: observer.tauDirectories,
     }),
+  };
+};
+
+/** What {@link createWindowsUpdateDrill} reads and does on the host; injectable for tests. */
+export type WindowsUpdateDrillSeams = Readonly<{
+  /** The sandbox payload the installation carries now. */
+  layout: () => Promise<WindowsSandboxLayout>;
+  /** What the installed build left on the machine ({@link observeWindowsSandboxBaseline}). */
+  observeBaseline: () => Promise<WindowsSandboxBaseline>;
+  startObserver: (tauMainPid: number) => WindowsElevationObserver;
+  collect: (observer: WindowsElevationObserver) => WindowsElevationWindow;
+  /** The first candidate's repair around the click ({@link repairWindowsSandboxOnce}). */
+  repair: typeof repairWindowsSandboxOnce;
+  /** The person's one click on Set up in the stage's app, answering the renderer's evidence of it. */
+  clickSetUp: (stage: 'b' | 'c', pid: number) => Promise<unknown>;
+  /** Write one transition's evidence, `qualification-update-drill-<from>-<to>.json`. */
+  writeEvidence: (name: string, evidence: unknown) => Promise<void>;
+}>;
+
+/**
+ * The update drill across a chain's updates (charter W7, row U01): each update is a window from the launch before it to
+ * the launch after it. After every launch but the last, what that build left on the machine is read and a window opens;
+ * before the next launch the update's payload is read, and a v1 install updating to the component (the first
+ * candidate) gets the person's one click on Set up; after it, the window is collected, written, and judged. A repair
+ * that fails still writes its window's evidence before its error is thrown.
+ *
+ * @param seams - The host reads and actions.
+ * @returns The two hooks the route calls around each stage's render.
+ */
+export const createWindowsUpdateDrill = (
+  seams: WindowsUpdateDrillSeams,
+): Readonly<{
+  beforeLaunch: (stage: 'a' | 'b' | 'c', pid: number) => Promise<void>;
+  afterLaunch: (stage: 'a' | 'b' | 'c', pid: number) => Promise<void>;
+}> => {
+  let installed: WindowsSandboxBaseline | undefined;
+  let window: { from: 'a' | 'b'; observer: WindowsElevationObserver } | undefined;
+  let next: WindowsSandboxLayout | undefined;
+  let migration: WindowsMigrationObservation | undefined;
+  let setUp: unknown;
+  const write = async (
+    transition: Readonly<{
+      from: 'a' | 'b';
+      to: 'b' | 'c';
+      mode: WindowsUpdateDrillMode;
+      installed: WindowsSandboxBaseline;
+      update: WindowsSandboxLayout;
+      observed: WindowsElevationWindow;
+      failure?: unknown;
+    }>,
+  ) =>
+    seams.writeEvidence(`qualification-update-drill-${transition.from}-${transition.to}.json`, {
+      row: 'U01',
+      mode: transition.mode,
+      installed: transition.installed.kind,
+      update: transition.update.kind,
+      ...(migration ? { migration, setUp } : {}),
+      ...(transition.failure === undefined
+        ? {}
+        : {
+            failure:
+              transition.failure instanceof Error ? transition.failure.message : JSON.stringify(transition.failure),
+          }),
+      window: windowsElevationEvidence(transition.observed),
+    });
+  return {
+    async beforeLaunch(stage, pid) {
+      if (stage === 'a' || window === undefined || installed === undefined) {
+        return;
+      }
+      next = await seams.layout();
+      migration = undefined;
+      setUp = undefined;
+      const mode = windowsUpdateDrillMode(installed, next);
+      if (mode !== 'first-candidate' || installed.kind !== 'v1' || next.kind !== 'component') {
+        return;
+      }
+      const { from, observer } = window;
+      const update = next;
+      const baseline = installed;
+      try {
+        // The first candidate: the person's one click on Set up, after the update and before the stage's render.
+        migration = await seams.repair({
+          component: next.component,
+          v1AccountSid: installed.v1AccountSid,
+          repair: async () => {
+            setUp = await seams.clickSetUp(stage, pid);
+          },
+        });
+      } catch (error) {
+        // Keep the window's classified starts for the failed repair; the stage still fails with the repair's error.
+        await (async () =>
+          write({
+            from,
+            to: stage,
+            mode,
+            installed: baseline,
+            update,
+            observed: seams.collect(observer),
+            failure: error,
+          }))().catch(() => undefined);
+        window = undefined;
+        throw error;
+      }
+    },
+    async afterLaunch(stage, pid) {
+      if (window !== undefined && installed !== undefined && next !== undefined && stage !== 'a') {
+        const observed = seams.collect(window.observer);
+        const mode = windowsUpdateDrillMode(installed, next);
+        await write({ from: window.from, to: stage, mode, installed, update: next, observed });
+        if (mode === 'first-candidate') {
+          assertWindowsSandboxMigrated(migration!);
+        }
+        if (mode !== 'not-applicable' && next.kind === 'component') {
+          assertWindowsUpdateDrill({
+            mode,
+            elevated: observed.elevated,
+            component: next.component,
+            repair: migration?.repair,
+          });
+        }
+      }
+      window = undefined;
+      if (stage === 'c') {
+        return;
+      }
+      // Every launch but the last: read what this build left, then observe its update, whatever the last one was.
+      installed = await seams.observeBaseline();
+      window = { from: stage, observer: seams.startObserver(pid) };
+    },
   };
 };
 

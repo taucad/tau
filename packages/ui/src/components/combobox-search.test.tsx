@@ -251,3 +251,141 @@ describe('ComboBoxResponsive search per level', () => {
     });
   });
 });
+
+/** A picker built from its levels, for the cases the kernel picker above does not cover. */
+function Levels({
+  groupedItems,
+  subViews,
+  initialSearch = '',
+  onSelect = () => undefined,
+  isDisabled,
+}: {
+  readonly groupedItems: ReadonlyArray<{ name: string; items: string[] }>;
+  readonly subViews?: ReadonlyArray<ComboBoxSubView<string>>;
+  readonly initialSearch?: string;
+  readonly onSelect?: (value: string) => void;
+  readonly isDisabled?: (item: string) => boolean;
+}): React.JSX.Element {
+  const [search, setSearch] = useState(initialSearch);
+  return (
+    <ComboBoxResponsive
+      title='Pick'
+      description='Pick one.'
+      groupedItems={[...groupedItems]}
+      subViews={subViews}
+      search={search}
+      getValue={(item) => item}
+      renderLabel={(item) => item}
+      searchPlaceHolder='Search'
+      onSearchChange={setSearch}
+      onSelect={onSelect}
+      isDisabled={isDisabled}
+    >
+      <button type='button'>Open</button>
+    </ComboBoxResponsive>
+  );
+}
+
+const openLevels = async (isMobile: boolean, props: React.ComponentProps<typeof Levels>) => {
+  const user = userEvent.setup();
+  const view = render(
+    <ResponsiveSurfaceProvider isMobile={isMobile} container={undefined}>
+      <Levels {...props} />
+    </ResponsiveSurfaceProvider>,
+  );
+  await user.click(screen.getByRole('button', { name: 'Open' }));
+  await screen.findByRole('dialog');
+  return { user, view };
+};
+
+describe('ComboBoxResponsive levels', () => {
+  it('takes arrows and Enter on a wide screen when a short list has no search field', async () => {
+    const onSelect = vi.fn();
+    const { user } = await openLevels(false, { groupedItems: [{ name: 'Rows', items: ['A', 'B', 'C'] }], onSelect });
+    expect(screen.queryByRole('combobox')).toBeNull();
+    await waitFor(() => {
+      expect(document.activeElement).toHaveAttribute('data-slot', 'command');
+    });
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(onSelect).toHaveBeenCalledWith('B');
+  });
+
+  it('opens a sub-view by its path, though another branch holds a view with the same id', async () => {
+    const advanced = (items: string[]): ComboBoxSubView<string> => ({
+      id: 'advanced',
+      label: <span>Advanced</span>,
+      title: 'Advanced',
+      groupedItems: [{ name: '', items }],
+    });
+    const { user } = await openLevels(false, {
+      groupedItems: [],
+      subViews: [
+        { id: 'web', label: <span>Web</span>, title: 'Web', groupedItems: [], subViews: [advanced(['Web tuning'])] },
+        {
+          id: 'desktop',
+          label: <span>Desktop</span>,
+          title: 'Desktop',
+          groupedItems: [],
+          subViews: [advanced(['Desktop tuning'])],
+        },
+      ],
+    });
+    await user.click(screen.getByRole('option', { name: 'Desktop' }));
+    await user.click(await screen.findByRole('option', { name: 'Advanced' }));
+    expect(await screen.findByRole('option', { name: 'Desktop tuning' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Web tuning' })).toBeNull();
+  });
+
+  it('keeps a level’s group and a sub-view of the same title apart in a search', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const { user } = await openLevels(false, {
+        groupedItems: [{ name: 'Advanced', items: items(5, 'Alpha') }],
+        subViews: [
+          {
+            id: 'more',
+            label: <span>More</span>,
+            title: 'Advanced',
+            groupedItems: [{ name: '', items: items(5, 'Alps') }],
+          },
+        ],
+      });
+      await user.type(screen.getByRole('combobox'), 'Alp');
+      expect(screen.getAllByRole('group', { name: 'Advanced' })).toHaveLength(2);
+      expect(error.mock.calls.flat().join(' ')).not.toMatch(/same key/u);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('moves the highlight off a row that turns disabled during a search', async () => {
+    const levels = { groupedItems: [{ name: 'Rows', items: items(9, 'Web') }] };
+    const { user, view } = await openLevels(false, levels);
+    await user.type(screen.getByRole('combobox'), 'Web');
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('option', { name: 'Web 2' })).toHaveAttribute('aria-selected', 'true');
+    view.rerender(
+      <ResponsiveSurfaceProvider isMobile={false} container={undefined}>
+        <Levels {...levels} isDisabled={(item) => item === 'Web 2'} />
+      </ResponsiveSurfaceProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Web 1' })).toHaveAttribute('aria-selected', 'true');
+    });
+  });
+
+  describe('in a sheet', () => {
+    it('shows a query the caller hands in, in the header’s field', async () => {
+      await openLevels(true, { groupedItems: [{ name: 'Rows', items: items(9, 'Web') }], initialSearch: 'Web 3' });
+      expect(screen.getByRole('combobox')).toHaveValue('Web 3');
+    });
+
+    it('keeps the search header at the top of the drawer as its list scrolls', async () => {
+      await openLevels(true, { groupedItems: [{ name: 'Rows', items: items(9, 'Web') }] });
+      expect(document.querySelector('[data-slot=combobox-drawer-header]')).toHaveClass(
+        'sticky',
+        'top-(--drawer-handle-height)',
+      );
+    });
+  });
+});

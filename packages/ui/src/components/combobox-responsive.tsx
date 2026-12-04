@@ -92,18 +92,25 @@ export type ComboBoxSubView<T> = {
   readonly isSearchEnabled?: false;
 };
 
-/** The chain of sub-views from the root to the one with `id`; empty at the root or for an unknown id. */
-function subViewPath<T>(subViews: ReadonlyArray<ComboBoxSubView<T>>, id: string): Array<ComboBoxSubView<T>> {
-  for (const subView of subViews) {
-    if (subView.id === id) {
-      return [subView];
+/**
+ * The chain of sub-views the stack has open, root first: each id is looked up among the children of the view before
+ * it, so two branches can each hold a view with the same local id. Empty at the root; it stops at an unknown id.
+ */
+function subViewPath<T>(
+  subViews: ReadonlyArray<ComboBoxSubView<T>>,
+  ids: readonly string[],
+): Array<ComboBoxSubView<T>> {
+  const path: Array<ComboBoxSubView<T>> = [];
+  let level = subViews;
+  for (const id of ids) {
+    const next = level.find((subView) => subView.id === id);
+    if (next === undefined) {
+      break;
     }
-    const rest = subViewPath(subView.subViews ?? [], id);
-    if (rest.length > 0) {
-      return [subView, ...rest];
-    }
+    path.push(next);
+    level = next.subViews ?? [];
   }
-  return [];
+  return path;
 }
 
 type ComboBoxResponsiveProperties<T> = Omit<
@@ -219,7 +226,7 @@ export function ComboBoxResponsive<T>({
   const isCoarsePointer = useIsCoarsePointer();
   const isInsideDrawer = useIsInsideDrawer();
   const isNested = isNestedProperty ?? isInsideDrawer;
-  const openPath = subViewPath(subViews ?? [], stack.view);
+  const openPath = subViewPath(subViews ?? [], stack.views);
   const openSubView = openPath.at(-1);
   const backTitle = openPath.at(-2)?.title ?? title;
   /* Search per level (OP91, OP92 (2)): the open level decides from its own subtree; `false` on a view hides its field. */
@@ -240,6 +247,9 @@ export function ComboBoxResponsive<T>({
   );
   /* A sheet's header is the search field once its magnifier is tapped. */
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
+  /* A query already typed, or handed in by a controlled caller, shows in the header's field rather than behind the
+     magnifier, so the filter it applies is never hidden. */
+  const isSheetSearchShown = isSearchOpen || (isMobile && isLevelSearchEnabled && currentSearch !== '');
   const selectionMadeReference = React.useRef(false);
   const pointerDismissedReference = React.useRef(false);
   const closeFocusReference = React.useRef(false);
@@ -311,7 +321,7 @@ export function ComboBoxResponsive<T>({
 
   /** Escape closes an open search field, then steps back one sub-view, before it closes the list. */
   const stepBackOnEscape = (event: KeyboardEvent): void => {
-    if (isSearchOpen) {
+    if (isSheetSearchShown) {
       closeSearch();
       event.preventDefault();
       return;
@@ -405,7 +415,10 @@ export function ComboBoxResponsive<T>({
           <DrawerDescription className='sr-only' id='drawer-description'>
             {description}
           </DrawerDescription>
-          <DrawerList className='drawer-command-rows drawer-command-cards contents drawer-inset-hairlines'>
+          <DrawerList
+            /* The list's Command lets its search header stick to the drawer's top as the list scrolls (OP79). */
+            className='drawer-command-rows drawer-command-cards contents drawer-inset-hairlines [&_[data-slot=command]]:overflow-visible'
+          >
             <ItemList
               groupedItems={groupedItems}
               onPick={handleSelect}
@@ -439,7 +452,7 @@ export function ComboBoxResponsive<T>({
                     titleId='drawer-title'
                     start={drawerStart}
                     isSearchEnabled
-                    isSearchOpen={isSearchOpen}
+                    isSearchOpen={isSheetSearchShown}
                     search={currentSearch}
                     placeholder={searchPlaceHolder}
                     onSearchOpenChange={setIsSearchOpen}
@@ -465,6 +478,20 @@ export function ComboBoxResponsive<T>({
         onPointerDownOutside={(event) => {
           popoverProperties?.onPointerDownOutside?.(event);
           pointerDismissedReference.current = !event.defaultPrevented;
+        }}
+        onOpenAutoFocus={(event) => {
+          popoverProperties?.onOpenAutoFocus?.(event);
+          /* With no search field, focus goes to the list's Command root, where cmdk reads arrows and Enter. A caller
+             that keeps focus where it was (a hover peek) has prevented this already. */
+          if (!event.defaultPrevented && !isLevelSearchEnabled) {
+            const content = event.currentTarget;
+            const list =
+              content instanceof HTMLElement ? content.querySelector<HTMLElement>('[data-slot=command]') : undefined;
+            if (list) {
+              event.preventDefault();
+              list.focus({ preventScroll: true });
+            }
+          }
         }}
         onCloseAutoFocus={(event) => {
           popoverProperties?.onCloseAutoFocus?.(event);
@@ -499,6 +526,7 @@ export function ComboBoxResponsive<T>({
             stack={stack}
             search={currentSearch}
             parentTitle={backTitle}
+            isKeyboardList
             onSearchChange={setCurrentSearch}
           />
           {footer}
@@ -533,6 +561,7 @@ function ItemList<T>({
   isBackInHeader = false,
   header,
   isTouchSheet = false,
+  isKeyboardList = false,
 }: {
   readonly groupedItems: Array<GroupedItems<T>>;
   readonly onPick: (item: T) => void;
@@ -563,6 +592,8 @@ function ItemList<T>({
   readonly header?: ReactNode;
   /** A sheet under a finger: no row is highlighted until an arrow key moves the highlight (re-review sN5). */
   readonly isTouchSheet?: boolean;
+  /** A popover: with no search field, the list itself takes focus, so arrows and Enter reach its rows. */
+  readonly isKeyboardList?: boolean;
 }) {
   const [ownSearch, setOwnSearch] = React.useState('');
   const search = searchProperty ?? ownSearch;
@@ -577,6 +608,26 @@ function ItemList<T>({
     (isSearchEnabled ? (
       <CommandInput placeholder={searchPlaceHolder} value={search} onValueChange={setSearch} />
     ) : null);
+  /* With no field to type in, the Command root holds focus: cmdk reads arrows and Enter on it. */
+  const listReference = React.useRef<HTMLDivElement>(null);
+  const isListFocused = isKeyboardList && searchControl === null;
+  const listFocus = isListFocused ? { ref: listReference, tabIndex: -1, className: 'outline-none' } : {};
+  /* The popover's open focus lands on the list (below); a later step into a level without a field, which unmounts
+     the field that held focus, moves it to the list, unless focus is elsewhere on the page. */
+  const isFirstLevel = React.useRef(true);
+  React.useEffect(() => {
+    if (isFirstLevel.current) {
+      isFirstLevel.current = false;
+      return;
+    }
+    const list = listReference.current;
+    const surface = list?.closest('[data-slot=popover-content]');
+    const active = document.activeElement;
+    const isFocusLost = active === null || active === document.body || (surface?.contains(active) ?? false);
+    if (isListFocused && list !== null && !list.contains(active) && isFocusLost) {
+      list.focus({ preventScroll: true });
+    }
+  }, [isListFocused, stack.view]);
   const lastSearchLoad = React.useRef('');
   const nonEmptyGroups = React.useMemo(() => groupedItems.filter((group) => group.items.length > 0), [groupedItems]);
 
@@ -695,7 +746,7 @@ function ItemList<T>({
 
   if (withVirtualization) {
     return (
-      <Command shouldFilter={false}>
+      <Command shouldFilter={false} {...listFocus}>
         {searchControl}
         <CommandList>
           {filteredItems.length === 0 ? (
@@ -739,6 +790,7 @@ function ItemList<T>({
       stack={stack}
       search={search}
       searchControl={searchControl}
+      listFocus={listFocus}
       emptyListMessage={emptyListMessage}
       parentTitle={parentTitle}
       isBackInHeader={isBackInHeader}
@@ -815,6 +867,19 @@ function rankGroups<T>(
     .map(({ group }) => group);
 }
 
+/** Whether the row with this value is among the groups and can't be chosen. */
+function isValueDisabled<T>(
+  groups: ReadonlyArray<GroupedItems<T>>,
+  value: string | undefined,
+  options: Readonly<{ getValue: (item: T) => string; isDisabled: ((item: T) => boolean) | undefined }>,
+): boolean {
+  if (!value || options.isDisabled === undefined) {
+    return false;
+  }
+  const item = groups.flatMap((group) => group.items).find((candidate) => options.getValue(candidate) === value);
+  return item !== undefined && options.isDisabled(item);
+}
+
 /**
  * The list with its sub-views: the open level's groups and a row per sub-view under it; a sub-view's Back row; or,
  * while searching, the matches of the open level and of every level under it, each sub-view's under its title (OP94).
@@ -826,6 +891,7 @@ function NestedItemList<T>({
   stack,
   search,
   searchControl,
+  listFocus,
   emptyListMessage,
   renderItem,
   getValue,
@@ -845,11 +911,13 @@ function NestedItemList<T>({
   readonly stack: ViewStack<string>;
   readonly search: string;
   readonly searchControl: ReactNode;
+  /** The Command root's focus props when it holds focus in place of a search field. */
+  readonly listFocus: Readonly<{ ref?: React.Ref<HTMLDivElement>; tabIndex?: number; className?: string }>;
   readonly emptyListMessage: ReactNode;
   readonly renderItem: (group: string, item: T) => React.JSX.Element;
   readonly getValue: (item: T) => string;
 }): React.JSX.Element {
-  const view = subViewPath(subViews, stack.view).at(-1);
+  const view = subViewPath(subViews, stack.views).at(-1);
   const levelGroups = view?.groupedItems ?? groupedItems;
   const levelSubViews = view?.subViews ?? (view === undefined ? subViews : []);
   const isSearching = search !== '';
@@ -878,12 +946,14 @@ function NestedItemList<T>({
     : undefined;
   const firstMatchValue = firstMatch === undefined ? undefined : getValue(firstMatch);
   /* With no match left to choose (every one disabled, or none), nothing stays highlighted, so Enter picks nothing. */
+  /* The highlighted row turning disabled re-runs the same rule, so a row that can't be chosen never stays lit. */
+  const isHighlightDisabled = isSearching && isValueDisabled(groups, highlighted, { getValue, isDisabled });
   React.useEffect(() => {
     if (isSearching) {
       /* '' keeps the list controlled with no row, where `undefined` would hand the highlight back to cmdk. */
       setHighlighted(firstMatchValue ?? '');
     }
-  }, [isSearching, firstMatchValue, search]);
+  }, [isSearching, firstMatchValue, search, isHighlightDisabled]);
   const open = (subView: ComboBoxSubView<T>): void => {
     stack.push(subView.id, { returnKey: viewValue(subView.id) });
     const first = subView.groupedItems.find((group) => group.items.length > 0)?.items[0];
@@ -894,6 +964,7 @@ function NestedItemList<T>({
   return (
     <Command
       shouldFilter={false}
+      {...listFocus}
       {...(highlighted === undefined ? {} : { value: highlighted })}
       onValueChange={highlight}
       onKeyDownCapture={(event) => {
@@ -923,7 +994,7 @@ function NestedItemList<T>({
           </CommandGroup>
         ) : null}
         {groups.map((group) => (
-          <CommandGroup key={group.name} heading={group.name}>
+          <CommandGroup key={'key' in group ? group.key : group.name} heading={group.name}>
             {group.items.map((item) => renderItem(group.name, item))}
           </CommandGroup>
         ))}
@@ -952,6 +1023,9 @@ function NestedItemList<T>({
   );
 }
 
+/** A group of search results, keyed apart from its title. */
+type SearchGroup<T> = GroupedItems<T> & Readonly<{ key: string }>;
+
 /**
  * A level's search results: its own matches by group, best first, then each sub-view's under its title, depth first.
  * An item is listed once, at the first level that has it.
@@ -965,7 +1039,7 @@ function searchGroups<T>(
   level: { readonly groups: ReadonlyArray<GroupedItems<T>>; readonly subViews: ReadonlyArray<ComboBoxSubView<T>> },
   search: string,
   items: { readonly getValue: (item: T) => string; readonly getKeywords: ((item: T) => readonly string[]) | undefined },
-): Array<GroupedItems<T>> {
+): Array<SearchGroup<T>> {
   const { groups: levelGroups, subViews: levelSubViews } = level;
   const { getValue, getKeywords } = items;
   const seen = new Set<string>();
@@ -986,18 +1060,22 @@ function searchGroups<T>(
   const own = rankGroups(mergeGroups(matching(levelGroups, []), getValue), search, (group, item) =>
     score([group], item),
   );
-  const nested: Array<GroupedItems<T>> = [];
-  const visit = (subView: ComboBoxSubView<T>, trail: readonly string[]): void => {
+  const nested: Array<SearchGroup<T>> = [];
+  const visit = (subView: ComboBoxSubView<T>, trail: readonly string[], ids: readonly string[]): void => {
+    const path = [...ids, subView.id];
     const items = matching(subView.groupedItems, [...trail, subView.title]).flatMap((group) => group.items);
     if (items.length > 0) {
-      nested.push({ name: subView.title, items });
+      nested.push({ name: subView.title, items, key: `view:${path.join('/')}` });
     }
     for (const child of subView.subViews ?? []) {
-      visit(child, [...trail, subView.title]);
+      visit(child, [...trail, subView.title], path);
     }
   };
   for (const subView of levelSubViews) {
-    visit(subView, []);
+    visit(subView, [], []);
   }
-  return [...own, ...nested].filter((group) => group.items.length > 0);
+  /* A group's title is for display; its key tells this level's group from a sub-view's of the same title. */
+  return [...own.map((group) => ({ ...group, key: `level:${group.name}` })), ...nested].filter(
+    (group) => group.items.length > 0,
+  );
 }

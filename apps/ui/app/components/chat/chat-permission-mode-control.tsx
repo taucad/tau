@@ -78,8 +78,10 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
   const projectId = isEligible ? project?.projectId : undefined;
   const chatId = isEligible ? composer.session?.activeChatId : undefined;
   const { mode, setMode } = useChatPermissionMode(projectId, chatId);
-  const [isConfirming, setIsConfirming] = useState(false);
-  const [announcement, setAnnouncement] = useState('');
+  /* The chat whose Bypass confirmation is open: the dialog shows only while that chat is still the composer's. */
+  const [confirmingFor, setConfirmingFor] = useState<string | undefined>(undefined);
+  /* An announcement belongs to the chat it was made for, so it is silent once the composer shows another chat. */
+  const [announcement, setAnnouncement] = useState<Readonly<{ key: string; text: string }> | undefined>(undefined);
   const cancelRef = useRef<HTMLButtonElement>(null);
   /*
    * Per chat, the mode last asked for while a change is saving; and the chain that saves changes in the order they
@@ -87,6 +89,11 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
    */
   const pendingRef = useRef(new Map<string, { readonly mode: PermissionMode; readonly request: number }>());
   const chatKey = `${projectId ?? ''}:${chatId ?? ''}`;
+  const isConfirming = confirmingFor === chatKey;
+  if (confirmingFor !== undefined && !isConfirming) {
+    /* The composer moved to another chat: that confirmation is dismissed, not kept for when it comes back. */
+    setConfirmingFor(undefined);
+  }
   const requestRef = useRef(0);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
 
@@ -99,7 +106,7 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
     const run = async (): Promise<void> => {
       try {
         const applied = await setMode(next, confirmed);
-        setAnnouncement(permissionModeAnnouncement(applied, 'chat'));
+        setAnnouncement({ key, text: permissionModeAnnouncement(applied, 'chat') });
       } catch {
         toast.error('Tau could not change this chat’s permissions.');
       } finally {
@@ -131,7 +138,7 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
               return 'applied';
             }
             if (value === 'bypass') {
-              setIsConfirming(true);
+              setConfirmingFor(chatKey);
               return 'confirming';
             }
             void apply(value as PermissionMode, false);
@@ -141,7 +148,12 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
 
   const confirmation = (
     <>
-      <AlertDialog open={isConfirming} onOpenChange={setIsConfirming}>
+      <AlertDialog
+        open={isConfirming}
+        onOpenChange={(isOpen) => {
+          setConfirmingFor(isOpen ? chatKey : undefined);
+        }}
+      >
         <AlertDialogContent
           onOpenAutoFocus={(event) => {
             event.preventDefault();
@@ -163,7 +175,10 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
             <AlertDialogAction
               title={bypassConfirmation.confirmChat}
               onClick={() => {
-                void apply('bypass', true);
+                /* Only for the chat that opened it: a dialog left from another chat is closed and applies nothing. */
+                if (isConfirming) {
+                  void apply('bypass', true);
+                }
               }}
             >
               {bypassConfirmation.confirm}
@@ -172,7 +187,7 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
         </AlertDialogContent>
       </AlertDialog>
       <span role='status' aria-live='polite' className='sr-only'>
-        {announcement}
+        {announcement?.key === chatKey ? announcement.text : ''}
       </span>
     </>
   );

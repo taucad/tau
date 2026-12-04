@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTauPermissionMode } from '#components/chat/chat-permission-mode-control.js';
 import { bypassConfirmation } from '#components/chat/permission-mode-copy.js';
 import type { DesktopPermissions, PermissionMode } from '@taucad/files-ui/filesystem/desktop-permissions';
@@ -273,6 +273,97 @@ describe('useTauPermissionMode (D19, RQ2, A19, OP5)', () => {
         return mode;
       });
     }
+  });
+
+  describe('when the composer moves to another chat', () => {
+    const modes = new Map<string, PermissionMode>();
+    let holds: Array<() => void> = [];
+    const switchTo = (chatId: string, view: ReturnType<typeof renderControl>): void => {
+      state.chatId = chatId;
+      view.rerender(
+        <QueryClientProvider client={client}>
+          <TooltipProvider>
+            <PermissionHarness />
+          </TooltipProvider>
+        </QueryClientProvider>,
+      );
+    };
+
+    beforeEach(() => {
+      modes.clear();
+      modes.set('chat-1', 'ask');
+      modes.set('chat-2', 'ask');
+      holds = [];
+      const bridge: DesktopPermissions = {
+        ...state.bridge!,
+        chatMode: vi.fn(async ({ chatId }: ChatRef) => modes.get(chatId) ?? 'ask'),
+      };
+      state.bridge = bridge;
+      /* Every save waits until the test releases it. */
+      setChatMode.mockImplementation(async ({ chatId }, mode) => {
+        await new Promise<void>((resolve) => {
+          holds.push(resolve);
+        });
+        modes.set(chatId, mode);
+        return mode;
+      });
+    });
+
+    afterEach(() => {
+      setChatMode.mockImplementation(async (_chat, mode) => {
+        stored = mode;
+        return mode;
+      });
+    });
+
+    it('saves a queued change for the chat it was asked for, and announces nothing in the other chat', async () => {
+      const user = userEvent.setup();
+      const view = renderControl();
+      await screen.findByRole('group', { name: 'Permission: Ask' });
+      await user.click(screen.getByRole('button', { name: 'Bypass' }));
+      await user.click(await screen.findByRole('button', { name: bypassConfirmation.confirm }));
+      await waitFor(() => {
+        expect(holds).toHaveLength(1);
+      });
+      /* Ask for chat 1 queues behind its Bypass, which is still saving. */
+      await user.click(screen.getByRole('button', { name: 'Ask' }));
+
+      switchTo('chat-2', view);
+      await screen.findByRole('group', { name: 'Permission: Ask' });
+      holds.shift()?.();
+      await waitFor(() => {
+        expect(holds).toHaveLength(1);
+      });
+      holds.shift()?.();
+      await waitFor(() => {
+        expect(setChatMode.mock.calls.map(([chat, mode, confirmed]) => `${chat.chatId}:${mode}:${confirmed}`)).toEqual([
+          'chat-1:bypass:true',
+          'chat-1:ask:false',
+        ]);
+      });
+      await waitFor(() => {
+        expect(modes.get('chat-1')).toBe('ask');
+      });
+      expect(modes.get('chat-2')).toBe('ask');
+      expect(screen.getByRole('status')).toHaveTextContent('');
+    });
+
+    it('dismisses a Bypass confirmation opened for another chat, so it can never apply there', async () => {
+      const user = userEvent.setup();
+      const view = renderControl();
+      await screen.findByRole('group', { name: 'Permission: Ask' });
+      await user.click(screen.getByRole('button', { name: 'Bypass' }));
+      await screen.findByRole('alertdialog');
+
+      switchTo('chat-2', view);
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+      });
+      switchTo('chat-1', view);
+      await screen.findByRole('group', { name: 'Permission: Ask' });
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(setChatMode).not.toHaveBeenCalled();
+    });
   });
 
   it('has no mode for an external agent, a cloud run, before the chat exists, or off desktop', async () => {

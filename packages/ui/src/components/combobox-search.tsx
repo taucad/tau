@@ -97,6 +97,13 @@ export type ComboBoxSearchHeaderProperties = {
 };
 
 /*
+ * The header sits in the list, not as the drawer's direct child, so it carries the drawer header's stickiness itself:
+ * at the top snap it stays under the handle while the rows scroll (OP79).
+ */
+const stickyHeaderClassName =
+  'sticky top-(--drawer-handle-height) z-3 bg-(--drawer-ground) motion-safe:animate-in motion-safe:fade-in';
+
+/*
  * The header sits inside the list's `Command`, whose Enter chooses the highlighted row; a header button keeps its own
  * Enter, so Enter on Search, Cancel or Back presses the button.
  */
@@ -166,7 +173,7 @@ export function ComboBoxSearchHeader({
 
   if (isSearchEnabled && isSearchOpen) {
     return (
-      <DrawerBar data-slot='combobox-search-header' className='motion-safe:animate-in motion-safe:fade-in'>
+      <DrawerBar data-slot='combobox-search-header' className={stickyHeaderClassName}>
         {heading('sr-only')}
         {/* The list's own field, so arrows and Enter drive the rows; drawn as the chrome search (44 px, row text, a
             20 px glyph inset 12, OP33). */}
@@ -200,7 +207,7 @@ export function ComboBoxSearchHeader({
   return (
     <DrawerBar
       data-slot='combobox-drawer-header'
-      className='motion-safe:animate-in motion-safe:fade-in'
+      className={stickyHeaderClassName}
       start={start ?? <span aria-hidden className='size-11' />}
       end={
         isSearchEnabled ? (

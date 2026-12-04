@@ -189,7 +189,11 @@ re-evaluates the model. OpenVDB's relax pass for adaptive meshes stays off: meas
 from the surface and added slivers, so it is not an option. Unset, a view meshes at 0.25 (Balanced) where the
 prepared runtime meshes adaptively, and uniformly where it does not; the tessellation report says which. Exports
 take the same option and mesh uniformly (0) unless they set it, so `export('glb', { meshAdaptivity: 0.25 })`
-writes the adaptive mesh. An export whose meshing matches the view's reuses the view's build; any other rebuilds.
+writes the adaptive mesh. An export whose meshing matches the view's reuses the view's build. Any other export
+meshes the view's scene again at its own meshing without running the program, when the desktop worker still keeps
+that scene and nothing the build read has changed: the bytes are the ones a build at that meshing writes. The
+worker keeps the last build's scene until the next build. A scene whose shown `Voxels` changed or was disposed
+after it was shown (a `using var` the program leaves) cannot be meshed again, so that export runs the program.
 
 ## Large models
 

@@ -96,7 +96,7 @@ const harness = (
   };
   const { custody: _custody, ...rest } = options;
   const provider = createWindowsShellProvider({
-    helperPath: String.raw`C:\Program Files\Tau\resources\sandbox\tau-windows-sandbox.exe`,
+    helperPath: String.raw`C:\Program Files\Tau\resources\sandbox\tau-sandbox-launcher.exe`,
     custody: { directory: custody, sessionDirectory: session },
     spawnHelper,
     home: String.raw`C:\Users\person`,

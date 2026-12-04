@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   askStatus,
+  isAnsweredLate,
   isQuestionAnswerValid,
+  lateAnswerMessage,
+  lateAnswers,
+  parseLateAnswerMessage,
   effectiveDeadline,
   parseAnswersFile,
   parseQuestionsFile,
@@ -137,4 +141,93 @@ it('should not adopt a recommended selection that violates required array bounds
     ],
   };
   expect(resolveAnswers(typed, undefined)).toEqual([]);
+});
+
+describe('late answers', () => {
+  const resolvedAt = new Date(t0 + 120_000).toISOString();
+  const lateAt = new Date(t0 + 300_000).toISOString();
+  const twoAsk: Ask = {
+    ...ask,
+    resolution: { at: resolvedAt, outcome: 'defaulted' },
+    questions: [
+      ...ask.questions,
+      {
+        id: 'size',
+        question: 'How tall?',
+        options: [{ label: '80 mm' }, { label: '120 mm' }],
+        recommended: 1,
+        allowsText: true,
+      },
+    ],
+  };
+
+  it('keeps answers given after the cutoff that change what the agent went ahead with', () => {
+    const answers = {
+      questions: { seeds: { choice: 'Drop seeds', at: lateAt }, size: { choice: '120 mm', at: lateAt } },
+    };
+
+    expect(isAnsweredLate(twoAsk, answers)).toBe(true);
+    expect(lateAnswers(twoAsk, answers)).toEqual([
+      { question: 'Restore or drop?', answer: 'Drop seeds', assumed: 'Paste rows' },
+    ]);
+  });
+
+  it('ignores answers given before the agent stopped waiting', () => {
+    const answers = { questions: { seeds: { choice: 'Drop seeds', at } } };
+
+    expect(isAnsweredLate(twoAsk, answers)).toBe(false);
+    expect(lateAnswers(twoAsk, answers)).toEqual([]);
+  });
+
+  it('assumes nothing for a run that stopped before an answer', () => {
+    const stopped: Ask = { ...ask, resolution: { at: resolvedAt, outcome: 'cancelled' } };
+    const answers = { questions: { seeds: { choice: 'Paste rows', at: lateAt } } };
+
+    expect(lateAnswers(stopped, answers)).toEqual([{ question: 'Restore or drop?', answer: 'Paste rows' }]);
+  });
+
+  it.each([
+    [[{ question: 'Restore or drop?', answer: 'Drop seeds', assumed: 'Paste rows' }]],
+    [[{ question: 'Restore or drop?', answer: 'Drop seeds. Then reseed.', assumed: undefined }]],
+    [
+      [
+        { question: 'Restore or drop?', answer: 'Drop seeds', assumed: 'Paste rows' },
+        { question: 'How "tall"?', answer: 'About 100 mm', assumed: undefined },
+      ],
+    ],
+  ])('reads its own message back into the answers it carries', (late) => {
+    expect(parseLateAnswerMessage(lateAnswerMessage(late))).toEqual(late);
+  });
+
+  it('keeps the single-answer sentence agents already read', () => {
+    expect(lateAnswerMessage([{ question: 'Restore or drop?', answer: 'Drop seeds', assumed: 'Paste rows' }])).toBe(
+      'Answer to your earlier question "Restore or drop?": Drop seeds. You went ahead with "Paste rows"; adjust if this changes the work.',
+    );
+  });
+
+  it("reads a provider's values back as their options' labels", () => {
+    const listAsk: Ask = {
+      ...ask,
+      resolution: { at: resolvedAt, outcome: 'cancelled' },
+      questions: [
+        {
+          id: 'checks',
+          question: 'Which checks?',
+          field: { type: 'array', required: true },
+          options: [
+            { label: 'Interference', value: 'interference' },
+            { label: 'Clearance', value: 'clearance' },
+          ],
+          allowsText: false,
+        },
+      ],
+    };
+    const answers = { questions: { checks: { value: ['interference', 'clearance'], at: lateAt } } };
+
+    expect(lateAnswers(listAsk, answers)).toEqual([{ question: 'Which checks?', answer: 'Interference, Clearance' }]);
+  });
+
+  it('leaves any other message alone', () => {
+    expect(parseLateAnswerMessage('Make the corners round.')).toBeUndefined();
+  });
 });

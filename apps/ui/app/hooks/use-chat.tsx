@@ -42,6 +42,7 @@ import type { ChatStatus } from 'ai';
 import { useSelector } from '@xstate/react';
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { CadAgentExecution, MyUIMessage } from '@taucad/chat';
+import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
 import type { CadReference } from '@taucad/chat/references';
 import type { ChatTurnGesture } from '#machines/chat-session.machine.js';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
@@ -147,6 +148,8 @@ export type CombinedChatState = {
   messageOrder: readonly string[];
   turnGroups: readonly TurnGroup[];
   agentInvocations: string;
+  /** The chat's latest task list from any agent, derived once per transcript change: the task card's source. */
+  latestTaskList: TaskList | undefined;
   /** The transcript's load state (I21): the lane draws no empty-chat state while it is `loading`. */
   transcript: ChatTranscriptState;
   /**
@@ -268,6 +271,10 @@ class ChatStateView implements CombinedChatState {
 
   public get turnGroups() {
     return this.#fromStore(() => this.#store.getMessagePresentation(this.#chatId).groups);
+  }
+
+  public get latestTaskList() {
+    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chatId).latestTaskList);
   }
 
   public get agentInvocations() {

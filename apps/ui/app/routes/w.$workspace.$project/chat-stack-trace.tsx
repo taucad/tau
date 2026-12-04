@@ -10,6 +10,8 @@ import { useChatSessionInScope } from '#hooks/active-chat-provider.js';
 import { useCad, useCadSelector } from '#hooks/use-cad.js';
 import { useNativeKernelDownload } from '#hooks/use-native-kernel-download.js';
 import type { NativeKernelDownload } from '#hooks/use-native-kernel-download.js';
+import { useWindowsSandboxNotice } from '#hooks/use-windows-sandbox-notice.js';
+import { windowsSandboxSetupStateOf } from '@taucad/types/desktop-sandbox';
 import { formatBytes } from '@taucad/ui-core/lib/format-bytes';
 import { useChats } from '#hooks/use-chats.js';
 import { useCadChatClient } from '#chat-clients/use-cad-chat-client.js';
@@ -290,14 +292,39 @@ function ViewerIssuesContent({
     cad?.send({ type: 'initializeModel', entryPath });
   }, [cad, entryPath]);
   const download = useNativeKernelDownload(ordered, renderAgain);
-  const shown = download === undefined ? ordered : ordered.filter((issue) => issue.code !== 'KERNEL_NOT_PREPARED');
+  /* A native kernel Tau's Windows sandbox refused, in a state setup repairs: the sandbox's own notice replaces the
+     refusal text and a stopped download's Retry, which could not help (Windows sandbox target state, W3). */
+  const stoppedDownload = download?.status === 'stopped' ? download : undefined;
+  const sandboxNotice = useWindowsSandboxNotice(
+    [...ordered.map((issue) => issue.message), ...(stoppedDownload === undefined ? [] : [stoppedDownload.message])],
+    () => {
+      if (stoppedDownload === undefined) {
+        renderAgain();
+      } else {
+        stoppedDownload.retry();
+      }
+    },
+  );
+  const shown = ordered.filter(
+    (issue) =>
+      (download === undefined || issue.code !== 'KERNEL_NOT_PREPARED') &&
+      (sandboxNotice === undefined || windowsSandboxSetupStateOf(issue.message) === undefined),
+  );
   // Only while the build stands failed: a retry in flight leaves the entry's old issues listed until it settles.
   const engineRetry = isCadActorStale ? undefined : engineDeliveryNotice(failureIssues, renderAgain);
-  const notices = [notice, download === undefined ? undefined : downloadNotice(download), engineRetry].filter(
-    (listed): listed is ViewerNotice => listed !== undefined,
-  );
+  const notices = [
+    notice,
+    sandboxNotice,
+    download === undefined || (sandboxNotice !== undefined && stoppedDownload !== undefined)
+      ? undefined
+      : downloadNotice(download),
+    engineRetry,
+  ].filter((listed): listed is ViewerNotice => listed !== undefined);
   const isFailed =
-    !isCadActorStale && failureIssues !== undefined && failureIssues.length > 0 && (!download || shown.length > 0);
+    !isCadActorStale &&
+    failureIssues !== undefined &&
+    failureIssues.length > 0 &&
+    ((!download && sandboxNotice === undefined) || shown.length > 0);
 
   return (
     <ViewerIssuesBar

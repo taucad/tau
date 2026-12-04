@@ -27,11 +27,13 @@ import type { Readable } from 'node:stream';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Environment } from '@taucad/api-core';
 import { hostDeviceOf, UseAuth, User } from '@taucad/api-auth';
+import type { OnModuleInit } from '@nestjs/common';
 import {
   ceilingRefusalMarker,
   gitRequestWindowSeconds,
   gitRequestsPerUserPerWindow,
   gitRequestsPerWindow,
+  hookRulesRevision,
   isGitService,
   noCacheHeaders,
   projectIdFromRepository,
@@ -44,13 +46,20 @@ import type { LfsBatchResponse, LfsQuotaRefusal } from '#api/git/git-lfs.service
 import { GitProtocolExceptionFilter } from '#api/git/git-protocol-exception.filter.js';
 import { GitRepositoryService } from '#api/git/git.service.js';
 import { gitRetryAfterSeconds } from '@taucad/api-git-core/git-refusals';
-import type { RefRemoval } from '#api/git/git.service.js';
+import {
+  countedHookRefusalCodes,
+  readHookRefusal,
+  unflaggedPagingRefusalCodes,
+} from '@taucad/api-git-core/hook-refusals';
+import type { HookRefusal } from '@taucad/api-git-core/hook-refusals';
+import type { ReceivePackReply, RefRemoval } from '#api/git/git.service.js';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { gitExecutionKey } from '@taucad/api-git-core/forwarding/git-execution';
 import type { GitExecution } from '@taucad/api-git-core/forwarding/git-execution';
 import { AttributeKey, TauMetrics } from '@taucad/telemetry';
 import { MetricsService } from '@taucad/api-observability/metrics';
 import type {
+  SyncHookRefusalAttributes,
   SyncOperationAttributes,
   SyncOperationDurationAttributes,
   SyncRefusalAttributes,
@@ -91,7 +100,11 @@ export const loggedPushRefLimit = 20;
 const loggedPushTextLength = 160;
 
 /** One ref's answer in a push's report-status: `ok`, or `ng` with git's or the hook's reason. */
-export type ReceivePackRefResult = Readonly<{ ref: string; status: 'ok' | 'ng'; reason?: string }>;
+export type ReceivePackRefResult = Readonly<{
+  ref: string;
+  status: 'ok' | 'ng';
+  reason?: string;
+}>;
 
 /* Control bytes (side-band markers, NULs) never reach a log line. */
 const printable = (text: string): string =>
@@ -189,6 +202,40 @@ export const syncOutcomeOf = (error: unknown): SyncOutcome => {
   return typeof code === 'string' && busyRefusalCodes.has(code) ? 'busy' : 'error';
 };
 
+type HookRefusalCode = SyncHookRefusalAttributes['tau.sync.refusal.code'];
+type ClientRules = SyncHookRefusalAttributes['tau.sync.client_rules'];
+type FirstBackup = SyncHookRefusalAttributes['tau.sync.first_backup'];
+
+/** The header a client names the kept guards its preflight checked with (blueprint D7; WP6 sends it). */
+export const clientRulesHeader = 'tau-client-rules';
+
+/**
+ * Whether a push's client checked the server's current kept guards before it sent (`Tau-Client-Rules`).
+ *
+ * @param header - The header's value, if any.
+ * @returns `current`, `older`, or `none` when the client sent none (every build released before WP6).
+ */
+export const clientRulesOf = (header: string | string[] | undefined): ClientRules => {
+  const value = Array.isArray(header) ? header[0] : header;
+  if (value === undefined || value.trim() === '') {
+    return 'none';
+  }
+  return value.trim() === hookRulesRevision ? 'current' : 'older';
+};
+
+/**
+ * `tau.sync.first_backup` for a refused push: whether its manifest held no branch and no tag.
+ *
+ * @param historyBefore - What the worker answered; `undefined` from a worker below WP2a.
+ * @returns The label.
+ */
+export const firstBackupOf = (historyBefore: boolean | undefined): FirstBackup =>
+  historyBefore === undefined ? 'unknown' : historyBefore ? 'false' : 'true';
+
+/** The client leg a push came from, from its user agent's first product token: never a version string longer than a build. */
+const clientOf = (userAgent: string | undefined): string | undefined =>
+  userAgent === undefined ? undefined : printable(userAgent.split(/\s/u)[0] ?? '').slice(0, 40) || undefined;
+
 const applyHeaders = (reply: FastifyReply, headers: Readonly<Record<string, string>>): void => {
   for (const [name, value] of Object.entries(headers)) {
     void reply.header(name, value);
@@ -210,7 +257,7 @@ const applyHeaders = (reply: FastifyReply, headers: Readonly<Record<string, stri
  */
 @Controller({ path: 'git', version: '1' })
 @UseAuth()
-export class GitController {
+export class GitController implements OnModuleInit {
   /**
    * This API's own browser-facing origin, which is where a git-lfs `verify`
    * action has to point. Never `request.protocol`/`request.host`: behind Fly
@@ -237,7 +284,9 @@ export class GitController {
     private readonly lfs: GitLfsService,
     private readonly rateLimiter: PublicationRateLimiterService,
     @Optional() private readonly metrics: MetricsService = new MetricsService(),
-    @Optional() @Inject(gitExecutionKey) execution?: Pick<GitExecution, 'mode' | 'affinity'>,
+    @Optional()
+    @Inject(gitExecutionKey)
+    execution?: Pick<GitExecution, 'mode' | 'affinity'>,
   ) {
     this.#apiUrl = configService.get('TAU_API_URL', { infer: true }).replace(/\/+$/u, '');
     this.#execution = {
@@ -314,11 +363,22 @@ export class GitController {
   ): Promise<StreamableFile> {
     const projectId = this.requireProjectId(repository);
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
-    await this.admitRequest(reply, { userId, viaDevice, projectId, family: 'rpc', operation: 'fetch' });
+    await this.admitRequest(reply, {
+      userId,
+      viaDevice,
+      projectId,
+      family: 'rpc',
+      operation: 'fetch',
+    });
     const startedAt = performance.now();
     let output: Readable;
     try {
-      const access = await this.repositories.authorize({ projectId, userId, mode: 'read', viaDevice });
+      const access = await this.repositories.authorize({
+        projectId,
+        userId,
+        mode: 'read',
+        viaDevice,
+      });
       applyHeaders(reply, noCacheHeaders);
       output = await this.withRetryAfter(reply, async () =>
         this.repositories.uploadPack({
@@ -347,10 +407,14 @@ export class GitController {
         this.recordSync('fetch', 'error', startedAt);
         return;
       }
-      this.metrics.syncPackBytes.record(bytes, { 'tau.sync.operation': 'fetch' });
+      this.metrics.syncPackBytes.record(bytes, {
+        'tau.sync.operation': 'fetch',
+      });
       this.recordSync('fetch', 'ok', startedAt);
     });
-    return new StreamableFile(counted, { type: 'application/x-git-upload-pack-result' });
+    return new StreamableFile(counted, {
+      type: 'application/x-git-upload-pack-result',
+    });
   }
 
   /**
@@ -371,14 +435,25 @@ export class GitController {
   ): Promise<StreamableFile> {
     const projectId = this.requireProjectId(repository);
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
-    await this.admitRequest(reply, { userId, viaDevice, projectId, family: 'rpc', operation: 'push' });
+    await this.admitRequest(reply, {
+      userId,
+      viaDevice,
+      projectId,
+      family: 'rpc',
+      operation: 'push',
+    });
     const startedAt = performance.now();
-    let output: Uint8Array<ArrayBuffer>;
+    let answer: ReceivePackReply;
     try {
       /* D21/EQ11: a cloud host's push is the owner's, via that device. */
-      const access = await this.repositories.authorize({ projectId, userId, mode: 'write', viaDevice });
+      const access = await this.repositories.authorize({
+        projectId,
+        userId,
+        mode: 'write',
+        viaDevice,
+      });
       applyHeaders(reply, noCacheHeaders);
-      output = await this.withRetryAfter(reply, async () =>
+      answer = await this.withRetryAfter(reply, async () =>
         this.repositories.receivePack({
           access,
           // D28/NI16: the pusher is the authenticated session, never the body.
@@ -392,12 +467,27 @@ export class GitController {
       this.recordFailure('push', error, startedAt);
       throw error;
     }
+    const output = answer.report;
     const outcome = receivePackOutcome(output);
     if (outcome !== undefined) {
       this.recordSync('push', outcome, startedAt);
     }
-    this.logPushRefs(projectId, outcome, receivePackRefResults(output));
-    return new StreamableFile(Buffer.from(output), { type: 'application/x-git-receive-pack-result' });
+    const refusal = readHookRefusal(output);
+    if (refusal === undefined) {
+      this.logPushRefs(projectId, outcome, receivePackRefResults(output));
+    } else {
+      this.recordHookRefusal(refusal, {
+        projectId,
+        userId,
+        firstBackup: firstBackupOf(answer.historyBefore),
+        clientRules: clientRulesOf(request.headers[clientRulesHeader]),
+        client: clientOf(request.headers['user-agent']),
+        startedAt,
+      });
+    }
+    return new StreamableFile(Buffer.from(output), {
+      type: 'application/x-git-receive-pack-result',
+    });
   }
 
   /**
@@ -417,7 +507,13 @@ export class GitController {
     const projectId = this.requireProjectId(repository);
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
     const operation: SyncOperation = body.operation === 'upload' ? 'lfs_upload' : 'lfs_download';
-    await this.admitRequest(reply, { userId, viaDevice, projectId, family: 'lfs', operation });
+    await this.admitRequest(reply, {
+      userId,
+      viaDevice,
+      projectId,
+      family: 'lfs',
+      operation,
+    });
     const startedAt = performance.now();
     let outcome: Awaited<ReturnType<GitLfsService['batch']>>;
     try {
@@ -455,8 +551,18 @@ export class GitController {
   ): Promise<void> {
     const projectId = this.requireProjectId(repository);
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
-    await this.admitRequest(reply, { userId, viaDevice, projectId, family: 'lfs' });
-    const access = await this.repositories.authorize({ projectId, userId, mode: 'finalize', viaDevice });
+    await this.admitRequest(reply, {
+      userId,
+      viaDevice,
+      projectId,
+      family: 'lfs',
+    });
+    const access = await this.repositories.authorize({
+      projectId,
+      userId,
+      mode: 'finalize',
+      viaDevice,
+    });
     const stored = await this.lfs.verify({
       access,
       oid: body.oid,
@@ -470,6 +576,35 @@ export class GitController {
     }
     void reply.header('content-type', 'application/vnd.git-lfs+json');
     void reply.status(200);
+  }
+
+  /**
+   * Git-lfs's lock verification, which every `git push` with LFS objects calls before it uploads (cloud backup
+   * admission WP12, contracts § 4). Tau has no LFS locking, so every member gets empty lists; without this route the
+   * client logged a 404 on each push and fell back to "locking not supported".
+   *
+   * @param repository - `<projectId>` or `<projectId>.git`.
+   * @param userId - The authenticated caller.
+   * @param request - The request, for the cloud host it came through.
+   * @param reply - The reply, for `Retry-After` and the git-lfs media type.
+   * @returns Empty lock lists.
+   */
+  // eslint-disable-next-line max-params-no-constructor/max-params-no-constructor -- NestJS parameter decorators bind independent request facets; bundling them would obscure the route contract
+  @Post(':repo/info/lfs/locks/verify')
+  public async lfsLocksVerify(
+    @Param('repo') repository: string,
+    // oxlint-disable-next-line tau-lint/branded-id-signature -- the session user id, as every handler here takes it until the API brands it (branded-ids ID9)
+    @User('id') userId: string,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<{ ours: readonly never[]; theirs: readonly never[] }> {
+    const projectId = this.requireProjectId(repository);
+    const viaDevice = hostDeviceOf(request.raw)?.deviceId;
+    await this.admitRequest(reply, { userId, viaDevice, projectId, family: 'lfs' });
+    await this.repositories.authorize({ projectId, userId, mode: 'read', viaDevice });
+    void reply.header('content-type', 'application/vnd.git-lfs+json');
+    void reply.status(200);
+    return { ours: [], theirs: [] };
   }
 
   /**
@@ -498,14 +633,50 @@ export class GitController {
   ): Promise<RefRemoval> {
     const projectId = this.requireProjectId(repository);
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
-    await this.admitRequest(reply, { userId, viaDevice, projectId, family: 'rpc' });
+    await this.admitRequest(reply, {
+      userId,
+      viaDevice,
+      projectId,
+      family: 'rpc',
+    });
     if (ref === undefined || ref === '') {
-      throw new BadRequestException({ code: 'GIT_REF_NOT_REMOVABLE', message: 'Name the ref to remove.' });
+      throw new BadRequestException({
+        code: 'GIT_REF_NOT_REMOVABLE',
+        message: 'Name the ref to remove.',
+      });
     }
     /* A cloud host authorizes as `write` (I10), which `removeRef` refuses as
        not the owner — behind the transport's allowlist, which refuses it first. */
-    const access = await this.repositories.authorize({ projectId, userId, mode: 'finalize', viaDevice });
+    const access = await this.repositories.authorize({
+      projectId,
+      userId,
+      mode: 'finalize',
+      viaDevice,
+    });
     return this.withRetryAfter(reply, async () => this.repositories.removeRef({ access, ref, committedBy: userId }));
+  }
+
+  /**
+   * Starts every series a backup rule reads at zero (cloud backup admission D12, R3-1): every hook code,
+   * `unknown` and `other` on a first backup, and the retired codes, check-failed, `unknown` and `other` on any other push
+   * (`first_backup` `false` or `unknown`, which a worker below WP2a reports), each for every client-rules value.
+   * `increase()` cannot see a counter's first sample, so without this the first such refusal after a restart
+   * would not page.
+   */
+  public onModuleInit(): void {
+    const seeds: ReadonlyArray<readonly [HookRefusalCode, FirstBackup]> = [
+      ...countedHookRefusalCodes.map((code) => [code, 'true'] as const),
+      ...unflaggedPagingRefusalCodes.flatMap((code) => [[code, 'false'] as const, [code, 'unknown'] as const]),
+    ];
+    for (const [code, firstBackup] of seeds) {
+      for (const rules of ['current', 'older', 'none'] as const) {
+        this.metrics.syncHookRefusals.add(0, {
+          'tau.sync.refusal.code': code,
+          'tau.sync.first_backup': firstBackup,
+          'tau.sync.client_rules': rules,
+        } satisfies SyncHookRefusalAttributes);
+      }
+    }
   }
 
   /**
@@ -537,14 +708,23 @@ export class GitController {
     const caller = args.viaDevice === undefined ? args.userId : `device:${args.viaDevice}`;
     for (const bucket of [
       { key: `git:user:${caller}`, limit: gitRequestsPerUserPerWindow },
-      { key: `git:${args.family}:${caller}:${args.projectId}`, limit: gitRequestsPerWindow[args.family] },
+      {
+        key: `git:${args.family}:${caller}:${args.projectId}`,
+        limit: gitRequestsPerWindow[args.family],
+      },
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- the account-wide budget first, then this project's
-      const budget = await this.rateLimiter.consumeWindowBudget({ ...bucket, windowSeconds: gitRequestWindowSeconds });
+      const budget = await this.rateLimiter.consumeWindowBudget({
+        ...bucket,
+        windowSeconds: gitRequestWindowSeconds,
+      });
       if (!budget.allowed) {
         void reply.header('retry-after', String(budget.retryAfterSeconds));
         const refusal = new HttpException(
-          { code: 'GIT_RATE_LIMITED', message: 'Too many requests; retry shortly.' },
+          {
+            code: 'GIT_RATE_LIMITED',
+            message: 'Too many requests; retry shortly.',
+          },
           HttpStatus.TOO_MANY_REQUESTS,
         );
         if (args.operation !== undefined) {
@@ -606,9 +786,54 @@ export class GitController {
     }
   }
 
+  /**
+   * A push the hook or git's receive refused (cloud backup admission D12): one `tau.sync.hook_refusals`
+   * increment per distinct code, and one `A push was refused` line naming the codes, never a sentence, ref name,
+   * path or commit id. `backup-first-logs`, `backup-retired-logs` and `backup-terminal-loop` read the line.
+   */
+  private recordHookRefusal(
+    refusal: HookRefusal,
+    push: Readonly<{
+      // oxlint-disable-next-line tau-lint/branded-id-signature -- the request project id, as the other handlers here take it until the API brands it (branded-ids ID9)
+      projectId: string;
+      // oxlint-disable-next-line tau-lint/branded-id-signature -- the session user id, as every handler here takes it until the API brands it (branded-ids ID9)
+      userId: string;
+      firstBackup: FirstBackup;
+      clientRules: ClientRules;
+      client: string | undefined;
+      startedAt: number;
+    }>,
+  ): void {
+    for (const { code } of refusal.codes) {
+      this.metrics.syncHookRefusals.add(1, {
+        'tau.sync.refusal.code': code satisfies HookRefusalCode,
+        'tau.sync.first_backup': push.firstBackup,
+        'tau.sync.client_rules': push.clientRules,
+      } satisfies SyncHookRefusalAttributes);
+    }
+    this.#logger.warn(
+      {
+        /* eslint-disable @typescript-eslint/naming-convention -- log fields the Loki rules read by these names */
+        projectId: push.projectId,
+        pusher: push.userId,
+        codes: refusal.codes,
+        terminal: refusal.terminal,
+        first_backup: push.firstBackup,
+        client_rules: push.clientRules,
+        durationMs: Math.round(performance.now() - push.startedAt),
+        ...(push.client === undefined ? {} : { client: push.client }),
+        /* eslint-enable @typescript-eslint/naming-convention -- end of the log fields */
+      },
+      'A push was refused',
+    );
+  }
+
   /** One sync request's count and latency, recorded once where its answer is decided; the latency says where git ran. */
   private recordSync(operation: SyncOperation, outcome: SyncOutcome, startedAt: number): void {
-    const attributes = { 'tau.sync.operation': operation, outcome } satisfies SyncOperationAttributes;
+    const attributes = {
+      'tau.sync.operation': operation,
+      outcome,
+    } satisfies SyncOperationAttributes;
     this.metrics.syncOperations.add(1, attributes);
     this.metrics.syncOperationDuration.record((performance.now() - startedAt) / 1000, {
       ...attributes,
@@ -626,7 +851,10 @@ export class GitController {
   private recordRefusal(operation: SyncOperation, error: unknown): void {
     const refusal = syncRefusalOf(error);
     if (refusal !== undefined) {
-      this.metrics.syncRefusals.add(1, { 'tau.sync.operation': operation, ...refusal } satisfies SyncRefusalAttributes);
+      this.metrics.syncRefusals.add(1, {
+        'tau.sync.operation': operation,
+        ...refusal,
+      } satisfies SyncRefusalAttributes);
     }
   }
 
@@ -649,7 +877,9 @@ export class GitController {
         void reply.header('retry-after', String(gitRetryAfterSeconds));
       } else if (error instanceof HttpException) {
         /* The daily hydrate budget's 429 names its own wait in the body. */
-        const { retryAfterSeconds } = error.getResponse() as { retryAfterSeconds?: unknown };
+        const { retryAfterSeconds } = error.getResponse() as {
+          retryAfterSeconds?: unknown;
+        };
         if (typeof retryAfterSeconds === 'number') {
           void reply.header('retry-after', String(retryAfterSeconds));
         }

@@ -1,13 +1,13 @@
 {
   "//": "Written by the release bot from a verified build (.github/workflows/picogk-browser-host-publish.yml, scripts/src/picogk-browser-host-pin.ts); never edit by hand. Every blob is served write-once at https://dependencies.tau.new/blobs/sha256/<hex> and https://dependencies.taucad.dev/blobs/sha256/<hex> before this file lands.",
   "schemaVersion": 1,
-  "inputsKey": "picogk-browser-host-v2-e7cb9b668b6b505074259ea393668b8604d60642-0.2.1-46ab901f2a3c82ed24e1a5702d018633581db2f8de596b1ac38b36770f05a421-decf5c11950f9082e61ee49a6f55cca65e0584bffe393f176ccd09ae643c625a",
+  "inputsKey": "picogk-browser-host-v2-e7cb9b668b6b505074259ea393668b8604d60642-0.2.1-811323403d5a9173f2504534db43fa1ebeeadfe78a45cf108b20304887afd0dc-decf5c11950f9082e61ee49a6f55cca65e0584bffe393f176ccd09ae643c625a",
   "manifest": {
-    "sha256": "cfc7864483ebbb179f90b760c6bf63047feb078f1dbae026dd35af1290108226",
+    "sha256": "ade6080324c3cf080d40fd178af6000414d07c4a8f3bd50554aef142a2622512",
     "byteLength": 70134
   },
   "files": {
     "count": 469,
-    "byteLength": 201335380
+    "byteLength": 201451534
   }
 }

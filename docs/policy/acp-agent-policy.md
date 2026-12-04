@@ -1,12 +1,13 @@
 ---
 title: 'ACP Agent Policy'
-description: 'Rules every external ACP agent profile and host must meet for install locations, discovery, probes, refusals, fix commands, sign-in, version floors and default permission modes.'
+description: 'Rules every external ACP agent profile and host must meet for install locations, discovery, probes, refusals, fix commands, sign-in, version floors, default permission modes, and how its tool calls and task lists map onto Tau presentation.'
 status: active
 created: '2026-11-15'
-updated: '2026-11-17'
+updated: '2026-12-04'
 related:
   - docs/research/acp-agent-install-paths-blueprint.md
   - docs/research/external-agent-acp-topology.md
+  - docs/research/task-list-consistency-blueprint.md
   - docs/policy/testing-policy.md
   - docs/policy/compatibility-policy.md
   - docs/policy/library-api-policy.md
@@ -22,7 +23,7 @@ An external agent runs the user's own vendor CLI under the user's own login. Ven
 
 ## Scope
 
-This policy covers `acpAgentProfiles`, discovery, the version probe, refusal codes, fix commands, re-discovery, sign-in commands and the permission mode a chat starts in, in the desktop app and in `tau serve`. It does not otherwise cover what happens inside a turn.
+This policy covers `acpAgentProfiles`, discovery, the version probe, refusal codes, fix commands, re-discovery, sign-in commands and the permission mode a chat starts in, in the desktop app and in `tau serve`. Inside a turn it covers only how the agent's tool calls and task lists map onto Tau's presentation (rule 15).
 
 ## Rules
 
@@ -101,7 +102,11 @@ CORRECT:
 
 ```typescript
 if (error.killed) {
-  return { id, code: 'EXTERNAL_AGENT_UNAVAILABLE', message: `${path} --version did not answer within ${budget} ms.` };
+  return {
+    id,
+    code: 'EXTERNAL_AGENT_UNAVAILABLE',
+    message: `${path} --version did not answer within ${budget} ms.`,
+  };
 }
 ```
 
@@ -194,6 +199,24 @@ Keep a mode the person picked for as long as the agent offers it, through model 
 
 **Enforced by**: `acp-modes.test.ts` (no profile lists a plan or bypass id but the ruled Grok fallback) and the `default permission mode (PR5)` cases in `acp-session.machine.test.ts` and `run.integration.test.ts`.
 
+### 15. Map Calls, Questions and Task Lists Onto Tau's Presentation
+
+An agent's calls, questions and task lists read the same as Tau's own agent's. Map each through the shared host and UI seams, never through a table or branch keyed by agent id in a surface.
+
+| Concern                    | Where it maps                                                                                                                                              | Rule                                                                                                                                                                                                                                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A call to Tau's MCP server | `normalizedTauMcpCall` (`packages/host/src/acp/session.ts`)                                                                                                | Record the canonical Tau tool name and its parsed arguments, so the call draws the native Tau card. Add the agent's MCP spelling there: Claude `mcp__tau__<tool>`, Grok `use_tool` with `tau__<tool>`, Codex `rawInput.server` and `rawInput.tool`                                                          |
+| Any other call's name      | `acpNativeToolNamePaths`, or the profile's `nativeToolName`                                                                                                | Read the agent's programmatic tool name into `call.nativeName` (Grok Build's is `_meta["x.ai/tool"].name`); a title is a fallback, not a name. UI surfaces read it through `agentToolName`                                                                                                                  |
+| A call's summary           | `apps/libs/chat-ui/src/utils/external-call-summary.ts`                                                                                                     | Recognise the title or kind once, for every agent                                                                                                                                                                                                                                                           |
+| The agent's task list      | ACP `plan` update, read by `apps/libs/chat-ui/src/utils/task-list-source.ts`                                                                               | Send the whole list as a `plan` on every change. Use only `pending`, `in_progress` and `completed`; the adapter maps any other vendor status to the nearest of them. The chat's latest list from any agent draws the one task card                                                                          |
+| The agent's own todo tool  | `agentTaskListToolNames` in `task-list-source.ts`                                                                                                          | When the tool also sends the list as a `plan`, add its name with the source evidence, so the call draws no row. A tool whose list reaches Tau no other way stays a row until its adapter sends the plan                                                                                                     |
+| The agent's question       | `elicitation-questions.ts` (ACP form elicitation: Claude `AskUserQuestion`, Codex `request_user_input`) or the agent's own extension (`grok-questions.ts`) | Map it into the shared question record, keyed by the agent's tool call id, so the call draws Tau's question card. Add the tool's native name to `questionToolNames` in `apps/libs/chat-ui/src/utils/question-tool.ts` with source evidence, so the call stands alone and the sidebar reads it as a question |
+| A plan document            | `plan_update` with `markdown` or `file`                                                                                                                    | Stays the Agent plan section; it is not a task list                                                                                                                                                                                                                                                         |
+
+**Why**: Operator rulings 2026-12-04: task updates and questions from every agent, Tau's own and each ACP agent, use the same task card and question card, and a future agent gets the same MCP, question and task-list mapping. Per-agent rendering is how one agent's list came to show as a checkbox panel while Tau's showed as a card, and how Grok's question sat folded inside an activity summary.
+
+**Enforced by**: `apps/ui/app/utils/assistant-message-activity.test.ts` (each task-list source read into Tau's task shape, the newest list winning across agents, no row for an agent's own todo tool, and every agent's question standing alone), the task-card cases in `apps/ui/app/routes/w.$workspace.$project/chat-message.test.tsx`, `packages/host/src/acp/session-projection.test.ts` (Grok's native name), and `elicitation-questions.test.ts` and `grok-questions.test.ts`.
+
 ## Anti-Patterns
 
 - Passing `probeTimeout` from a host to make boot faster.
@@ -202,6 +225,7 @@ Keep a mode the person picked for as long as the agent offers it, through model 
 - Copying an install command from a blog post or from memory.
 - Running a sign-in through a shell, or keying its launch to an agent id outside the profile.
 - Defaulting a chat in the UI, or choosing a mode by agent id outside the profile.
+- Drawing an agent's task list with its own component, or showing its todo tool call beside the task card.
 
 ## Adding an Agent Checklist
 
@@ -209,6 +233,9 @@ Keep a mode the person picked for as long as the agent offers it, through model 
 - [ ] Adapter pin, if the agent needs one; no edit outside `registry.ts` except that dependency
 - [ ] `versionSample` is a real line and the floor matches the adapter pin
 - [ ] `defaultModePreference` read from the adapter's own mode list, with no plan or bypass id
+- [ ] A Tau MCP call records its canonical Tau name in `normalizedTauMcpCall`, and other calls carry the agent's programmatic tool name (rule 15)
+- [ ] The adapter's source shows how it reports its task list: an ACP `plan` per change draws the task card; an own todo tool that also sends the plan is in `agentTaskListToolNames` with that evidence (rule 15)
+- [ ] The adapter's source shows how it asks the person: a form elicitation or extension maps into the question record, and the question tool's native name is in `questionToolNames` (rule 15)
 - [ ] `pnpm nx test host --watch=false` passes, including both conformance files and the adapter contract test
 - [ ] Opt-in smoke on at least one real install per supported platform recorded in Tau Brain, or the platform stated as unqualified
 - [ ] The docs page lists the agent

@@ -2,9 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { canonicalizeComputeAction } from '@taucad/cache-core';
+import type { ActionDigest, ContentDigest } from '@taucad/cache-core';
 import type { KernelComputeCapability, ComputeScopeReceipt, ResidentCacheBinding } from '@taucad/runtime/kernel';
-import { decodeStoredEnvelope } from '#compute-stored-envelope.js';
-import { createCanonicalFragments, operationCodecs, readComputeManifest } from '#picogk-compute-contract.js';
+import {
+  createCanonicalFragments,
+  operationCodecs,
+  parseComputeManifest,
+  readComputeResult,
+} from '#picogk-compute-contract.js';
 import { createPicogkComputeReuse } from '#picogk-compute-reuse.js';
 import type { ComputeAdapterOptions } from '#picogk-compute-reuse.js';
 
@@ -33,6 +38,48 @@ type ComputeWorkerTransport = {
   }) => Promise<ComputeWorkerJob | undefined>;
 };
 /**
+ * The decode allowance in a stored envelope's header. Resident bytes were checked whole when they became resident, so the
+ * preload reads the field instead of re-hashing the envelope on every build.
+ * @param bytes - A resident entry's validated envelope.
+ * @returns Its native decode allowance.
+ */
+const headerAllowance = (bytes: Uint8Array<ArrayBuffer>): number =>
+  Number(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(24, true));
+/**
+ * The records a worker holds after a build: every preload record it resolved or read, and every result it wrote. A
+ * worker that reports another session (it restarted) holds none of the records that were sent by reference.
+ * @param input - The preload as sent and the result as read.
+ * @returns The worker's held records, or undefined when it reported no session.
+ */
+const heldAfter = (input: {
+  readonly generation: number;
+  readonly sent: {
+    readonly session: string | undefined;
+    readonly records: ReadonlyArray<{ readonly actionDigest: ActionDigest; readonly contentDigest: ContentDigest }>;
+  };
+  readonly referenced: ReadonlySet<ActionDigest>;
+  readonly result: Awaited<ReturnType<typeof readComputeResult>>;
+}) => {
+  const { session, unresolved } = input.result;
+  if (session === undefined) {
+    return undefined;
+  }
+  const missing = new Set<string>(unresolved);
+  const records = new Map<ActionDigest, ContentDigest>();
+  for (const record of input.sent.records) {
+    if (
+      !missing.has(record.actionDigest) &&
+      (session === input.sent.session || !input.referenced.has(record.actionDigest))
+    ) {
+      records.set(record.actionDigest, record.contentDigest);
+    }
+  }
+  for (const record of input.result.records) {
+    records.set(record.actionDigest, record.contentDigest);
+  }
+  return { session, generation: input.generation, records };
+};
+/**
  * Private process bridge; its caller owns successful scene delivery and the session root.
  * @param options - Private codec or lifecycle input.
  * @returns The validated result or owned lifecycle receipt.
@@ -40,6 +87,16 @@ type ComputeWorkerTransport = {
  */
 export const createComputeWorkerTransport = (options: ComputeAdapterOptions): ComputeWorkerTransport => {
   const adapter = createPicogkComputeReuse(options);
+  /* What the worker process held after the last delivered build: its session, the generation, and the content of each
+   * record it validated or wrote. A preload names the session and omits the files of these records; the worker reports
+   * any it no longer holds, and a build without a result forgets them, so the next preload sends their files. */
+  let held:
+    | {
+        readonly session: string;
+        readonly generation: number;
+        readonly records: ReadonlyMap<ActionDigest, ContentDigest>;
+      }
+    | undefined;
   return {
     resident: adapter.resident,
     dispose: adapter.dispose,
@@ -62,22 +119,25 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
         const fragments = createCanonicalFragments(options);
         const records = [];
         const written = new Set<string>();
+        // Records sent by reference, so a worker that restarted is known to hold none of them.
+        const referenced = new Set<ActionDigest>();
+        const reference = held?.generation === job.generation ? held : undefined;
         let preloadNative = 0;
         for (const entry of job.preload()) {
           job.signal.throwIfAborted();
           const family = operationCodecs[entry.action.operation as keyof typeof operationCodecs];
-          const framed = decodeStoredEnvelope({
-            bytes: entry.bytes,
-            family,
-            maximumEncoded: options.maxEncodedBytes,
-            maximumNative: options.maxNativeBytes,
-          });
-          if (framed.nativeAllowance > options.maxNativeBytes - preloadNative) {
+          // The resident budget is charged actual native bytes where the worker reported them; a store import
+          // carries only its decode allowance. The worker still checks each decode against the allowance.
+          const nativeAllowance = headerAllowance(entry.bytes);
+          const nativeBytes = Math.min(entry.nativeBytes ?? nativeAllowance, nativeAllowance);
+          if (nativeBytes > options.maxNativeBytes - preloadNative) {
             continue;
           }
-          preloadNative += framed.nativeAllowance;
+          preloadNative += nativeBytes;
           const filename = `${entry.contentDigest.slice(7)}.${family}`;
-          if (!written.has(filename)) {
+          if (reference?.records.get(entry.actionDigest) === entry.contentDigest) {
+            referenced.add(entry.actionDigest);
+          } else if (!written.has(filename)) {
             // oxlint-disable-next-line no-await-in-loop -- Write preloads sequentially with bounded ownership and cancellation.
             await writeFile(join(directory, filename), entry.bytes, {
               flag: 'wx',
@@ -94,7 +154,7 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
             contentDigest: entry.contentDigest,
             filename,
             size: entry.bytes.byteLength,
-            nativeBytes: framed.nativeAllowance,
+            nativeBytes,
             computeDuration: 0,
             mediaType: entry.mediaType,
             determinism: entry.determinism,
@@ -110,6 +170,7 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
             environment: options.environment,
             ...fragments,
             records,
+            ...(reference ? { session: reference.session } : {}),
           }),
           { flag: 'wx', signal: job.signal },
         );
@@ -123,8 +184,10 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
           maxNativeBytes: options.maxNativeBytes,
           signal: job.signal,
         };
-        // Prove the exact request bytes through the same confined reader used for results.
-        await readComputeManifest({ context, path: preloadManifest });
+        // Prove the exact request manifest through the same confined parser used for results. Its record bytes are the
+        // adapter's validated resident copies, so they are not read back.
+        await parseComputeManifest({ context, path: preloadManifest });
+        const sent = { session: reference?.session, records };
         const ownedDirectory = directory;
         const finish = async (outcome: Parameters<typeof job.finish>[0]): Promise<ComputeTransportReceipt> => {
           const receipt = job.finish(outcome);
@@ -164,16 +227,19 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
             try {
               job.signal.throwIfAborted();
               if (path === undefined) {
+                held = undefined;
                 return await finish('delivered');
               }
               if (path !== join(ownedDirectory, 'result.json')) {
                 throw new TypeError('Foreign compute result manifest.');
               }
-              const records = await readComputeManifest({ context, path });
-              await job.acceptDelivered(records);
+              const result = await readComputeResult({ context, path });
+              await job.acceptDelivered(result.records);
               job.signal.throwIfAborted();
+              held = heldAfter({ generation: job.generation, sent, referenced, result });
               return await finish('delivered');
             } catch (error) {
+              held = undefined;
               const receipt = await finish(job.signal.aborted ? 'cancelled' : 'failed');
               if (job.signal.aborted) {
                 throw error;
@@ -187,7 +253,10 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
               };
             }
           },
-          failed: async () => finish(job.signal.aborted ? 'cancelled' : 'failed'),
+          failed: async () => {
+            held = undefined;
+            return finish(job.signal.aborted ? 'cancelled' : 'failed');
+          },
         };
       } catch (error) {
         job.finish(job.signal.aborted ? 'cancelled' : 'failed');

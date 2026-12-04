@@ -202,9 +202,11 @@ export type IsomorphicGitRevisionPortOptions = Readonly<{
    * The hosted store's catalogue (charter D8). Supplied, a fetch into a store
    * that holds no refs yet, for refs all in the catalogue's families, reads
    * the heads by Range through each pack's stored index instead of
-   * `upload-pack`; and a fetch whose `upload-pack` answer passes the pack
-   * ceiling takes its objects that way instead. Without a catalogue (a 404, an
-   * incomplete one) the fetch goes over smart HTTP as before.
+   * `upload-pack`; a fetch of chat records the store holds none of takes them
+   * that way before any `upload-pack` is started (E4e); and a fetch whose
+   * `upload-pack` answer passes the pack ceiling takes its objects that way
+   * instead. Without a catalogue (a 404, an incomplete one) the fetch goes
+   * over smart HTTP as before.
    */
   catalogue?: CatalogueAccess;
 }>;
@@ -427,6 +429,18 @@ const catalogueFamiliesOf = (references: readonly string[]): CatalogueFamily[] |
   return [...families];
 };
 
+/**
+ * Whether a fetch names chat records and the store holds none at all, under its own name or the remote's.
+ *
+ * @param remote - The remote fetched from.
+ * @param wanted - The refs the fetch wants.
+ * @param held - Every ref the store holds, below `refs/`.
+ * @returns Whether the fetch wants the whole records history.
+ */
+const recordsUnheld = (remote: string, wanted: readonly string[], held: readonly string[]): boolean =>
+  wanted.some((ref) => ref.startsWith('refs/tau/chats/')) &&
+  !held.some((name) => name.startsWith('tau/chats/') || name.startsWith(`remotes/${remote}/tau/chats/`));
+
 /** The largest `upload-pack` answer a fetch reads: the pack ceiling and its framing. Bytes. */
 const uploadPackCeilingBytes = 64 * 1024 * 1024 + 64 * 1024;
 
@@ -576,24 +590,21 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
    *
    * @param oid - Tree object to walk.
    * @param prefix - Path prefix accumulated so far.
-   * @param walk - Collected path to blob id, and whether a subtree, by its path and id, is not read (`listTreeExcept`).
+   * @param into - Collected path to blob id.
    */
   const walkTree = async (
     oid: string,
     prefix: string,
-    walk: Readonly<{
-      into: Map<string, Readonly<{ oid: string; mode: string }>>;
-      prune?: (path: string, oid: string) => boolean;
-    }>,
+    into: Map<string, Readonly<{ oid: string; mode: string }>>,
   ): Promise<void> => {
     const tree = await treeEntries(oid);
     await Promise.all(
       tree.map(async (entry) => {
         const path = prefix === '' ? entry.path : `${prefix}/${entry.path}`;
         if (entry.type === 'tree') {
-          return walk.prune?.(path, entry.oid) === true ? undefined : walkTree(entry.oid, path, walk);
+          return walkTree(entry.oid, path, into);
         }
-        walk.into.set(path, { oid: entry.oid, mode: entry.mode });
+        into.set(path, { oid: entry.oid, mode: entry.mode });
         return undefined;
       }),
     );
@@ -601,15 +612,9 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
 
   const flatTree = async (oid: string): Promise<ReadonlyMap<string, Readonly<{ oid: string; mode: string }>>> => {
     const paths = new Map<string, Readonly<{ oid: string; mode: string }>>();
-    await walkTree(oid, '', { into: paths });
+    await walkTree(oid, '', paths);
     return paths;
   };
-
-  /* A flat tree's checkout files, as `listTree` lists them: a tree's other entries are not checkout files. */
-  const listedFiles = (paths: ReadonlyMap<string, Readonly<{ oid: string; mode: string }>>): RevisionTreeListing[] =>
-    [...paths].flatMap(([path, { oid, mode }]) =>
-      mode === '100644' || mode === '100755' ? [Object.freeze({ path, oid, mode, ...listedSizes.get(oid) })] : [],
-    );
 
   /* The paths one revision tracks, for the ignore walk: one tree at a time, since every capture asks of the same head. */
   let trackedHeld: Readonly<{ tree: string; paths: ReadonlySet<string> }> | undefined;
@@ -2356,32 +2361,10 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
       if (commit === undefined) {
         return undefined;
       }
-      const files = listedFiles(await flatTree(commit.tree));
+      const files = [...(await flatTree(commit.tree))].flatMap(([path, { oid, mode }]) =>
+        mode === '100644' || mode === '100755' ? [Object.freeze({ path, oid, mode, ...listedSizes.get(oid) })] : [],
+      );
       return Object.freeze(files.toSorted((left, right) => (left.path < right.path ? -1 : 1)));
-    },
-
-    listTreeExcept: async (id: RevisionId, known: ReadonlyMap<string, string>) => {
-      const commit = await commitOf(id);
-      if (commit === undefined) {
-        return undefined;
-      }
-      const same: string[] = [];
-      const paths = new Map<string, Readonly<{ oid: string; mode: string }>>();
-      let treesRead = 0;
-      /* A tree id is the hash of its exact entries: an equal one is not read. */
-      const prune = (path: string, oid: string): boolean => {
-        const equal = known.get(path) === oid;
-        if (equal) {
-          same.push(path);
-        } else {
-          treesRead += 1;
-        }
-        return equal;
-      };
-      if (!prune('', commit.tree)) {
-        await walkTree(commit.tree, '', { into: paths, prune });
-      }
-      return Object.freeze({ entries: Object.freeze(listedFiles(paths)), same: Object.freeze(same), treesRead });
     },
 
     diff: async (input: RevisionDiffInput): Promise<readonly RevisionDiffEntry[]> => {
@@ -2519,21 +2502,38 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
          * by one from the catalogue. Anywhere else it is read whole, as before.
          */
         const ceiling = options.catalogue?.url(url) === undefined ? undefined : uploadPackCeilingBytes;
-        const answered = await postService(http, {
-          url,
-          service: 'git-upload-pack',
-          body,
-          ...(ceiling === undefined ? {} : { maximumBytes: ceiling }),
-        }).catch(async (error: unknown) => {
-          if (!(error instanceof PackCeilingError)) {
-            return refused(error);
-          }
-          if (await importFromCatalogue({ url, families: coldFamilies, signal: input.signal, wants })) {
-            return undefined;
-          }
-          /* A catalogue that does not answer (not deployed, a lapsed link) costs one more request, never the fetch. */
-          return postService(http, { url, service: 'git-upload-pack', body }).catch(refused);
-        });
+        /*
+         * A store that holds no chat record at all wants the whole records
+         * history: the `upload-pack` that would carry it ran to the ceiling and
+         * was abandoned for the catalogue (E4e; 10–17 s on staging). Known
+         * from the refs before any request, so the catalogue is asked first
+         * and that request is never started. A store that holds records takes
+         * what is new over smart HTTP, as before; a catalogue that cannot serve
+         * them (none for this remote, a lag) costs the `upload-pack` after all,
+         * and is not asked again past its ceiling.
+         */
+        const recordsCold = input.maximumTransferBytes === undefined && recordsUnheld(input.remote, wanted, localTips);
+        const answered =
+          recordsCold && (await importFromCatalogue({ url, families: coldFamilies, signal: input.signal, wants }))
+            ? undefined
+            : await postService(http, {
+                url,
+                service: 'git-upload-pack',
+                body,
+                ...(ceiling === undefined ? {} : { maximumBytes: ceiling }),
+              }).catch(async (error: unknown) => {
+                if (!(error instanceof PackCeilingError)) {
+                  return refused(error);
+                }
+                if (
+                  !recordsCold &&
+                  (await importFromCatalogue({ url, families: coldFamilies, signal: input.signal, wants }))
+                ) {
+                  return undefined;
+                }
+                /* A catalogue that does not answer (not deployed, a lapsed link) costs one more request, never the fetch. */
+                return postService(http, { url, service: 'git-upload-pack', body }).catch(refused);
+              });
         const pack = (() => {
           try {
             return answered === undefined

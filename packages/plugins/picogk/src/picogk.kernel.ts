@@ -54,6 +54,7 @@ const picogkKernelDefinition = createPicogkKernelDefinition({
       mirror: {
         sync: async (current: KernelServices) =>
           mirror.sync(current.filesystem, current.fileContentCache, current.operationId),
+        revision: () => mirror.revision(),
         cleanup: async () => mirror.cleanup(),
       },
       session,

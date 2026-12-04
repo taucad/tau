@@ -5,6 +5,7 @@ import { reduceChunks } from '@taucad/chat-ui/services/ui-message-reducer';
 import type { UIMessageChunk } from 'ai';
 import type { MyUIMessage } from '@taucad/chat';
 import type { ActivityGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
+import { findLatestTaskList, taskListItemsOf } from '@taucad/chat-ui/utils/task-list-source';
 import { initialChatProjection, reduceChatProjection, selectTranscript } from '#machines/chat-projection.logic.js';
 import { projectAgentHostEvent, projectAgentHostLiveEvent } from '@taucad/chat-ui/services/agent-host-event-projection';
 import {
@@ -66,9 +67,18 @@ describe('assistant message activity', () => {
       ...dynamic({ toolName: 'AskUserQuestion' }),
       toolMetadata: { tau: { nativeName: 'AskUserQuestion' } },
     } as unknown as Part;
-    const parts = [tool('tool-ask_questions'), dynamic({ nativeName: 'ask_questions' }), external];
+    // Grok Build names its question tool in `x.ai/tool`; an older record carries it only there.
+    const grok = {
+      ...dynamic({ title: 'Ask: Which wall thickness?', kind: 'other' }),
+      toolMetadata: { tau: { kind: 'other', meta: { 'x.ai/tool': { name: 'ask_user_question' } } } },
+    } as unknown as Part;
+    const grokNamed = {
+      ...dynamic({ toolName: 'ask_user_question' }),
+      toolMetadata: { tau: { nativeName: 'ask_user_question' } },
+    } as unknown as Part;
+    const parts = [tool('tool-ask_questions'), dynamic({ nativeName: 'ask_questions' }), external, grok, grokNamed];
 
-    expect(parts.map((part) => classifyActivityPart(part))).toEqual(['data', 'data', 'data']);
+    expect(parts.map((part) => classifyActivityPart(part))).toEqual(['data', 'data', 'data', 'data', 'data']);
   });
 
   it('keeps reasoning beside tool calls inside one activity group without deduplicating equal text', () => {
@@ -203,24 +213,157 @@ describe('assistant message activity', () => {
     expect(`${active} ${completed}`).not.toMatch(/\b(?:Activity|Working|Stopped)\b/u);
   });
 
-  it('folds a task-list update into the activity around it, native or through Tau MCP', () => {
+  it("leaves out every task-list part that is not the card: native, through Tau MCP, or an agent's own todo tool", () => {
+    const grokTodoWrite = {
+      ...dynamic({ title: 'Updating plan', kind: 'think' }),
+      toolMetadata: {
+        tau: {
+          kind: 'think',
+          meta: {
+            'x.ai/tool': { name: 'todo_write', namespace: 'grok_build' },
+          },
+        },
+      },
+    } as unknown as Part;
     const groups = groupAssistantParts([
       tool('tool-read_file'),
       tool('tool-update_todos'),
       dynamic({ nativeName: 'update_todos' }),
+      grokTodoWrite,
       tool('tool-shell'),
     ]);
 
     expect(groups).toHaveLength(1);
-    expect(groups[0]).toMatchObject({ kind: 'aggregated', summary: 'Read files, updated tasks, ran commands' });
+    expect(groups[0]).toMatchObject({
+      kind: 'aggregated',
+      summary: 'Read files, ran commands',
+    });
+    expect(groups[0]?.kind === 'aggregated' && groups[0].parts).toHaveLength(2);
     expect(describeActivity([tool('tool-update_todos', 'input-available')])).toBe('Updating tasks');
+  });
+
+  it('stands the promoted task-list update alone, splitting the activity around it', () => {
+    const parts = [tool('tool-read_file'), tool('tool-update_todos'), tool('tool-shell')];
+    const groups = groupAssistantParts(parts, { promotedPart: parts[1] });
+
+    expect(groups.map((group) => group.kind)).toEqual(['aggregated', 'singleton', 'aggregated']);
+    expect(groups[1]).toMatchObject({ kind: 'singleton', part: parts[1], category: 'data' });
+  });
+
+  it("finds the chat's latest task list whose list is fully written and valid", () => {
+    const validInput = {
+      chatId: 'chat_01',
+      items: [{ id: 'a', title: 'Model the pyramid', status: 'pending' }],
+    };
+    const update = (toolCallId: string, state: string, input: unknown = validInput): Part =>
+      ({
+        ...tool('tool-update_todos', state),
+        toolCallId,
+        input,
+      }) as unknown as Part;
+
+    const latest = update('b', 'output-available');
+
+    expect(
+      findLatestTaskList([
+        { parts: [update('a', 'output-available')] },
+        {
+          parts: [
+            latest,
+            update('c', 'output-error'),
+            update('d', 'input-streaming'),
+            update('e', 'input-available', { chatId: 'chat_01' }),
+            update('f', 'input-available', null),
+          ],
+        },
+        undefined,
+      ])?.part,
+    ).toBe(latest);
+    expect(findLatestTaskList([{ parts: [tool('tool-read_file')] }])).toBeUndefined();
+  });
+
+  it("reads every agent's list into Tau's task shape, and lets the newest list win whichever agent wrote it", () => {
+    type SessionPart = Extract<Part, { type: 'data-acp-session' }>;
+    const session = (plan?: SessionPart['data']['plan']): SessionPart => ({
+      type: 'data-acp-session',
+      data: {
+        type: 'acp-session',
+        id: 'state-1',
+        agentId: 'claude',
+        commands: [],
+        configOptions: [],
+        plan,
+      },
+    });
+    const acp = session({
+      type: 'items',
+      entries: [
+        {
+          content: 'Inspect\u202E the   model',
+          priority: 'high',
+          status: 'completed',
+        },
+        { content: 'Validate', priority: 'medium', status: 'in_progress' },
+        { content: '   ', priority: 'low', status: 'pending' },
+        { content: 'Retire the stub', priority: 'low', status: 'cancelled' },
+        { content: 'x'.repeat(300), priority: 'low', status: 'pending' },
+      ],
+    });
+    const items = taskListItemsOf(acp);
+    if (typeof items !== 'object') {
+      throw new TypeError('An ACP list of entries reads as items.');
+    }
+
+    expect(items.map(({ id, status }) => [id, status])).toEqual([
+      ['task-1', 'done'],
+      ['task-2', 'in_progress'],
+      ['task-3', 'pending'],
+      ['task-4', 'pending'],
+    ]);
+    expect(items[0]?.title).toBe('Inspect the model');
+    expect(items[3]?.title).toHaveLength(200);
+
+    const native = {
+      ...tool('tool-update_todos'),
+      input: {
+        chatId: 'chat_01',
+        items: [{ id: 'a', title: 'Model', status: 'pending' }],
+      },
+    } as unknown as Part;
+    const mcp = {
+      ...dynamic({ nativeName: 'update_todos' }),
+      input: {
+        chatId: 'chat_01',
+        items: [{ id: 'b', title: 'Mesh', status: 'done' }],
+      },
+    } as unknown as Part;
+    const markdown = session({
+      type: 'markdown',
+      planId: 'plan-1',
+      content: '# Plan',
+    });
+
+    expect(findLatestTaskList([{ parts: [native] }, { parts: [acp] }])?.part).toBe(acp);
+    expect(findLatestTaskList([{ parts: [acp] }, { parts: [mcp, session()] }])?.part).toBe(mcp);
+    // A plan document replaced the agent's list, and an empty list is no card.
+    expect(findLatestTaskList([{ parts: [native] }, { parts: [markdown] }])).toBeUndefined();
+    expect(
+      findLatestTaskList([{ parts: [native] }, { parts: [session({ type: 'items', entries: [] })] }]),
+    ).toBeUndefined();
   });
 
   it('lets a session record without a plan pass without splitting activity, and keeps one with a plan visible', () => {
     type SessionPart = Extract<Part, { type: 'data-acp-session' }>;
     const session = (plan?: SessionPart['data']['plan']): SessionPart => ({
       type: 'data-acp-session',
-      data: { type: 'acp-session', id: 'state-1', agentId: 'codex', commands: [], configOptions: [], plan },
+      data: {
+        type: 'acp-session',
+        id: 'state-1',
+        agentId: 'codex',
+        commands: [],
+        configOptions: [],
+        plan,
+      },
     });
 
     expect(classifyActivityPart(session())).toBe('skip');
@@ -231,8 +374,15 @@ describe('assistant message activity', () => {
       type: 'items',
       entries: [{ content: 'Inspect', priority: 'high', status: 'pending' }],
     };
-    expect(classifyActivityPart(session(plan))).toBe('data');
-    expect(groupAssistantParts([tool('tool-read_file'), session(plan), tool('tool-shell')])).toHaveLength(3);
+    // A list of entries is a task list: drawn only as the card. A plan document keeps its own section.
+    expect(groupAssistantParts([tool('tool-read_file'), session(plan), tool('tool-shell')])).toHaveLength(1);
+    const markdown: SessionPart['data']['plan'] = {
+      type: 'markdown',
+      planId: 'plan-1',
+      content: '# Plan',
+    };
+    expect(classifyActivityPart(session(markdown))).toBe('data');
+    expect(groupAssistantParts([tool('tool-read_file'), session(markdown), tool('tool-shell')])).toHaveLength(3);
   });
 
   it('keeps export artifacts standalone while ordinary edits stay in the activity stack', () => {
@@ -333,7 +483,7 @@ describe('a finished turn split at its last tool call', () => {
       text('Reading first.'),
       tool('tool-read_file'),
       text('Done. The bracket is now 4 mm thick.'),
-      tool('tool-update_todos'),
+      tool('tool-shell'),
     ];
     const split = splitWorkingNarrative(groupAssistantParts(parts));
 

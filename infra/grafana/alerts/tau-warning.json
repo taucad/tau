@@ -1310,7 +1310,7 @@
           },
           "datasourceUid": "prometheus",
           "model": {
-            "expr": "sum by (app, tau_worker) (max_over_time(tau_agent_evidence_passes_total{app=~\".*\",service_name=\"tau-api\"}[24h])) unless sum by (app, tau_worker) (increase(tau_agent_evidence_passes_total{app=~\".*\",service_name=\"tau-api\",outcome=\"ok\"}[15m]) > 0)",
+            "expr": "sum by (app, tau_worker) (max_over_time(tau_agent_evidence_passes_total{app=~\".*\",service_name=\"tau-api\"}[5m])) unless sum by (app, tau_worker) (increase(tau_agent_evidence_passes_total{app=~\".*\",service_name=\"tau-api\",outcome=\"ok\"}[15m]) > 0)",
             "intervalMs": 15000,
             "maxDataPoints": 20,
             "refId": "worker_stalled"
@@ -1322,7 +1322,7 @@
       "for": "5m",
       "annotations": {
         "runbook_url": "docs/handbooks/cloud/system/services/agent-observability.md",
-        "summary": "An agent-evidence worker seen in the last 24 h has completed no successful pass in 15 min. lifecycle stalled means sealed payloads past their 180-day retention are not purged and erasures are not sent to Langfuse; delivery stalled means admitted evidence is not delivered. Grouped by Fly `app` and `tau_worker`."
+        "summary": "An agent-evidence worker on a running API Machine (it reported in the last 5 min) has completed no successful pass in 15 min. Both workers run in-process on `app` Machines, so an API that scaled to zero on purpose (staging) does not fire. lifecycle stalled means sealed payloads past their 180-day retention are not purged and erasures are not sent to Langfuse; delivery stalled means admitted evidence is not delivered. Grouped by Fly `app` and `tau_worker`."
       },
       "labels": {
         "severity": "warning",

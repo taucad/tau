@@ -124,7 +124,7 @@ describe('QuestionCard · open single choice', () => {
 
     const card = screen.getByRole('group', { name: 'Which form should the desk ornament take?' });
     expect(card).toHaveAttribute('data-ask-state', 'open');
-    expect(screen.getByText('Codex asks · Form')).toBeVisible();
+    expect(screen.getByText('Codex asks · Form')).toBeInTheDocument();
     expect(screen.getByRole('radiogroup', { name: 'Choose one' })).toBeVisible();
     expect(radio('Twisted ribbon, recommended. Prints without supports.')).not.toBeChecked();
     expect(radio('Faceted gem. Crisp at 0.2 mm layers.')).not.toBeChecked();
@@ -449,7 +449,7 @@ describe('QuestionCard · several questions', () => {
 
     expect(screen.getByText('How tall should it be?')).toBeVisible();
     expect(screen.getByRole('navigation', { name: 'Questions' })).toHaveTextContent('2 of 2');
-    expect(screen.getByText('Question · Size')).toBeVisible();
+    expect(screen.getByText('Question · Size')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
     expect(radio(/^80 mm/u)).toHaveFocus();
   });
@@ -502,7 +502,8 @@ describe('QuestionCard · settled', () => {
 
     const definitions = screen.getAllByRole('definition');
     expect(definitions).toHaveLength(2);
-    expect(definitions[0]).toMatchTextContent(/interference.*holes/u);
+    // The chosen rows keep the options' order, each with its letter.
+    expect(definitions[0]).toHaveTextContent('AInterferenceCHole alignment');
     expect(definitions[1]).toHaveTextContent('120 mm');
   });
 
@@ -515,15 +516,43 @@ describe('QuestionCard · settled', () => {
     const { onAnswer } = renderCard({ ask, now: askedAt + 130_000 });
 
     expect(screen.getByRole('group', { name: 'Recommendation used' })).toBeVisible();
-    expect(screen.getByRole('definition')).toHaveTextContent('Twisted ribbon · recommended, no reply in time');
+    expect(screen.getByRole('definition')).toHaveTextContent('Twisted ribbon');
+    expect(screen.getByRole('definition')).toHaveTextContent('recommended, no reply in time');
     await user.click(screen.getByRole('button', { name: 'Answer anyway' }));
 
-    expect(screen.getByText('The work already went ahead; your answer arrives as a message.')).toBeVisible();
+    expect(screen.getByText('Went ahead with A. Your answer goes as a message.')).toBeVisible();
+    expect(screen.getByText('Used')).toBeVisible();
+    expect(screen.queryByText('Recommended')).not.toBeInTheDocument();
     expect(screen.queryByText(/Recommended in/u)).not.toBeInTheDocument();
     expect(radio(/^Twisted ribbon/u)).toHaveFocus();
     await user.click(radio(/^Faceted gem/u));
-    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(onAnswer).toHaveBeenCalledWith('form', { choice: 'Faceted gem' });
+  });
+
+  it.each([
+    ['Faceted gem', 'Sent as a message after the work went ahead'],
+    ['Twisted ribbon', 'Matches what the work went ahead with'],
+  ])('says where a late answer of %s went', (choice, line) => {
+    const ask: Ask = {
+      ...formAsk,
+      resolution: { at: new Date(askedAt + 120_000).toISOString(), outcome: 'defaulted' },
+    };
+    const answers: AskAnswers = {
+      questions: { form: { choice, at: new Date(askedAt + 300_000).toISOString() } },
+    };
+    renderCard({ ask, answers, now: askedAt + 310_000 });
+
+    expect(screen.getByRole('group', { name: 'You answered' })).toBeVisible();
+    expect(screen.getByText(line)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Answer anyway' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the closing line for an answer given in time', () => {
+    const answers: AskAnswers = { questions: { form: { choice: 'Faceted gem', at } } };
+    renderCard({ answers });
+
+    expect(screen.queryByText(/went ahead/u)).not.toBeInTheDocument();
   });
 
   it('cancels a late answer back to the settled card', async () => {

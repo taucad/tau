@@ -99,7 +99,7 @@ fn dispatch(command: Command) -> i32 {
         }
         Command::Launch | Command::Restore { .. } | Command::AutoInherit { .. } => {
             eprintln!(
-                "tau-sandbox-component: launch, restore and auto-inherit are the launcher's (tau-windows-sandbox.exe)"
+                "tau-sandbox-component: launch, restore and auto-inherit are the launcher's (tau-sandbox-launcher.exe)"
             );
             2
         }

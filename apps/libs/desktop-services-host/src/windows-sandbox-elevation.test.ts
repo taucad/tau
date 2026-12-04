@@ -76,7 +76,7 @@ beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), 'tau-windows-elevation-')));
   record = join(root, 'status.json');
   /* A stand-in launcher: `status --quick` prints what the test wrote; anything else fails, and nothing elevates. */
-  const launcher = join(root, 'tau-windows-sandbox.exe');
+  const launcher = join(root, 'tau-sandbox-launcher.exe');
   await writeFile(launcher, `#!/bin/sh\nif [ "$1" = status ]; then cat '${record}'; exit 0; fi\nexit 9\n`);
   await chmod(launcher, 0o755);
   await writeFile(join(root, 'tau-sandbox-component.exe'), '');
@@ -146,7 +146,7 @@ describe('UX01: the first native render and the first Terminal after install sta
     await terminalAndAgent();
 
     expect(vector).toStrictEqual([
-      join(root, 'tau-windows-sandbox.exe'),
+      join(root, 'tau-sandbox-launcher.exe'),
       'launch',
       expect.stringMatching(/^--tau-native-launch=/u) as unknown,
     ]);

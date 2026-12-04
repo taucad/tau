@@ -85,7 +85,7 @@ const helper =
     });
 
 const options = (scenario = 'echo', extra: Partial<WindowsNativeSandboxOptions> = {}): WindowsNativeSandboxOptions => ({
-  helperPath: join(root, 'tau-windows-sandbox.exe'),
+  helperPath: join(root, 'tau-sandbox-launcher.exe'),
   journalDirectory,
   spawnHelper: helper(scenario),
   ...extra,

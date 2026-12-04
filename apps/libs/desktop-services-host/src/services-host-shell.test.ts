@@ -422,7 +422,7 @@ describe('bundledWindowsSandboxHelper', () => {
     expect(helper).toBe(
       fileURLToPath(
         new URL(
-          '../../../../libs/sandbox/windows-sandbox/target/x86_64-pc-windows-msvc/release/tau-windows-sandbox.exe',
+          '../../../../libs/sandbox/windows-sandbox/target/x86_64-pc-windows-msvc/release/tau-sandbox-launcher.exe',
           import.meta.url,
         ),
       ),
@@ -436,7 +436,7 @@ describe('bundledWindowsSandboxHelper', () => {
         source: false,
         resourcesPath: String.raw`C:\Program Files\Tau\resources`,
       }),
-    ).toBe(String.raw`C:\Program Files\Tau\resources\windows-sandbox\win32-x64\tau-windows-sandbox.exe`);
+    ).toBe(String.raw`C:\Program Files\Tau\resources\windows-sandbox\win32-x64\tau-sandbox-launcher.exe`);
     expect(bundledWindowsSandboxHelper({ environment: {}, source: false, resourcesPath: '' })).toBeUndefined();
   });
 });

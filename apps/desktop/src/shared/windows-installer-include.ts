@@ -29,7 +29,7 @@ const installRecord = String.raw`Tau\Sandbox\state\install.json`;
 const payload = String.raw`resources\windows-sandbox\win32-x64`;
 
 /** The launcher, which hands `revoke` to the component beside it. */
-const launcher = String.raw`${payload}\tau-windows-sandbox.exe`;
+const launcher = String.raw`${payload}\tau-sandbox-launcher.exe`;
 
 /** The component: `plan` and `setup` run from here, the same payload the app's Set up action runs. */
 const component = String.raw`${payload}\tau-sandbox-component.exe`;

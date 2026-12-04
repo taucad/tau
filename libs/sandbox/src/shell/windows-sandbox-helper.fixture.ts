@@ -1,5 +1,5 @@
 /**
- * A stand-in for `tau-windows-sandbox.exe` in orchestration tests: it speaks the framed launch protocol
+ * A stand-in for `tau-sandbox-launcher.exe` in orchestration tests: it speaks the framed launch protocol
  * (`windows-sandbox/README.md`) on stdin and stdout and answers `status` and `restore`, but **contains nothing** and
  * runs no shell. It proves the win32 provider's plumbing, ordering, settlement and recovery, never containment.
  *

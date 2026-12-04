@@ -1,5 +1,5 @@
 /**
- * The framed launch protocol between the win32 shell provider and `tau-windows-sandbox.exe launch`
+ * The framed launch protocol between the win32 shell provider and `tau-sandbox-launcher.exe launch`
  * (`windows-sandbox/README.md`, "Launch protocol").
  *
  * Every frame is `type: u8`, `length: u32` little-endian, then `length` payload bytes. JSON payloads are UTF-8. The

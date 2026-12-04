@@ -357,10 +357,10 @@ export const setUpWindowsQualificationSandbox = (
 };
 
 /**
- * The packaged sandbox binaries. A v1 build ships the helper alone. A W1 build ships the component
- * `tau-sandbox-component.exe` beside a launcher that keeps the helper's file name `tau-windows-sandbox.exe` until W3
- * renames it to the charter's `tau-sandbox-launcher.exe` (Windows sandbox target state, W1, W3 and Target design). The
- * component's presence is what tells the two apart.
+ * The packaged sandbox binaries. A v1 build ships the helper alone. A W1 or W2 build ships the component
+ * `tau-sandbox-component.exe` beside a launcher that keeps the helper's file name `tau-windows-sandbox.exe`; from W3 the
+ * launcher has the charter's name `tau-sandbox-launcher.exe` (Windows sandbox target state, W1, W3 and Target design).
+ * The component's presence is what tells v1 apart.
  */
 const windowsSandboxBinaries = {
   helper: 'tau-windows-sandbox.exe',

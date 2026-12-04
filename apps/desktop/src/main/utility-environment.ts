@@ -359,7 +359,7 @@ export const bundledStoreGuardEnvironment = (
 
 /**
  * The Windows shell sandbox for the services utility (desktop Bash/Terminal blueprint Q15, D15): the helper this build
- * ships, `resources/windows-sandbox/win32-x64/tau-windows-sandbox.exe` (`desktop:prepare-windows-sandbox`), as
+ * ships, `resources/windows-sandbox/win32-x64/tau-sandbox-launcher.exe` (`desktop:prepare-windows-sandbox`), as
  * `TAU_WINDOWS_SANDBOX_HELPER`, and the switch that composes the sandbox, `TAU_WINDOWS_SHELL_SANDBOX=1`. The sandbox is
  * on by default on Windows (operator decision 2026-11-27, once WIN-X64 shell conformance was green on main's candidate
  * gate, run 45966873741): only main started with `TAU_WINDOWS_SHELL_SANDBOX=0` turns it off, for diagnostics, and then
@@ -387,7 +387,7 @@ export const windowsShellSandboxEnvironment = (
   if (platform !== 'win32') {
     return {};
   }
-  const helper = join(resourceRoot, 'windows-sandbox', `${platform}-${architecture}`, 'tau-windows-sandbox.exe');
+  const helper = join(resourceRoot, 'windows-sandbox', `${platform}-${architecture}`, 'tau-sandbox-launcher.exe');
   return {
     // eslint-disable-next-line @typescript-eslint/naming-convention -- environment name
     ...(existsSync(helper) ? { TAU_WINDOWS_SANDBOX_HELPER: helper } : {}),

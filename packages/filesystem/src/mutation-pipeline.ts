@@ -91,11 +91,9 @@ import {
 import type { Occupancy } from '#changeset-admission.js';
 import { workerTimings } from '#worker-timings.js';
 import { batchWriteScope, unsettledWrite, withWriteScope, withWriteScopes } from '#write-seam.js';
-import type { OpenWriteScope, WriteScope } from '#write-seam.js';
-import { changedFileError, firstChangedFile, soleWrites, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
-import type { MarkOperation, RowIds, WriteOrigin } from '#backend/trust-table.js';
-import { entryIdsKey, recordedVersionKey } from '#entry-ids.js';
-import type { EntryIdsCarrier } from '#entry-ids.js';
+import type { WriteScope } from '#write-seam.js';
+import { changedFileError, firstChangedFile, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
+import type { MarkOperation, WriteOrigin } from '#backend/trust-table.js';
 import { TreeWriteRefusedError } from '#backend/trust-table.js';
 
 const maximumCheckedWritePreconditions = 32;
@@ -140,22 +138,18 @@ type PreparedEntry = Readonly<{
 /**
  * What one changeset's lock set writes on each provider: a move between two providers names its subtree on both, since
  * it copies to one and removes from the other. Each path's operation goes with it, and a path two entries name with
- * different operations has none, so recovery treats it conservatively (E1b-1 review, F1). The ids a tree write's entries
- * write ride on the scope by trimmed provider path, where the seam looks them up for each path's row (F2).
+ * different operations has none, so recovery treats it conservatively (E1b-1 review, F1).
  *
  * @param prepared - Every admitted entry.
- * @param tree - A tree write's origin, read from its changeset (absent for an edit), and the ids its entries write, by
- *   authority path.
+ * @param origin - A tree write's origin, read from its changeset (absent for an edit).
  * @returns Each provider's scope.
  */
 const changesetWriteScopes = (
   prepared: readonly PreparedEntry[],
-  tree: Readonly<{ origin?: WriteOrigin | undefined; ids?: EntryIdsCarrier[typeof entryIdsKey] }>,
+  origin: WriteOrigin | undefined,
 ): Map<FileSystemProvider, WriteScope> => {
-  const { origin, ids } = tree;
   type Gathered = { paths: string[]; prefixes: string[]; operations: Map<string, MarkOperation | undefined> };
   const gathered = new Map<FileSystemProvider, Gathered>();
-  const handed = new Map<FileSystemProvider, Record<string, RowIds>>();
   const add = (provider: FileSystemProvider, scope: WriteScope): void => {
     const into: Gathered = gathered.get(provider) ?? { paths: [], prefixes: [], operations: new Map() };
     into.paths.push(...scope.paths);
@@ -168,49 +162,22 @@ const changesetWriteScopes = (
     }
     gathered.set(provider, into);
   };
-  /* Per provider, the paths whose only entry is a write: only they take their entry's ids (F2 re-review). A move
-   * between providers touches the subtree it leaves on one and the one it lands on the other. */
-  const touched = new Map<FileSystemProvider, BatchEntry[]>();
-  const touch = (provider: FileSystemProvider, batch: BatchEntry): void => {
-    const batches = touched.get(provider);
-    if (batches === undefined) {
-      touched.set(provider, [batch]);
-    } else {
-      batches.push(batch);
-    }
-  };
   for (const { batch, resolution, targetResolution } of prepared) {
-    touch(resolution.provider, batch);
-    if (batch.op === 'move' && targetResolution !== undefined && targetResolution.provider !== resolution.provider) {
-      touch(targetResolution.provider, { op: 'move', from: targetResolution.path, to: targetResolution.path });
-    }
-  }
-  const sole = new Map([...touched].map(([provider, batches]) => [provider, soleWrites(batches)]));
-  for (const { batch, path, resolution, targetResolution } of prepared) {
     if (batch.op === 'move' && targetResolution !== undefined && targetResolution.provider !== resolution.provider) {
       add(resolution.provider, { paths: [], prefixes: [resolution.path] });
       add(targetResolution.provider, { paths: [], prefixes: [targetResolution.path] });
     } else {
       add(resolution.provider, batchWriteScope([batch]));
     }
-    const written = batch.op === 'write' ? ids?.[path] : undefined;
-    if (written !== undefined && sole.get(resolution.provider)?.has(trimmedPath(resolution.path)) === true) {
-      const into = handed.get(resolution.provider) ?? {};
-      into[trimmedPath(resolution.path)] = written;
-      handed.set(resolution.provider, into);
-    }
   }
   const scopes = new Map<FileSystemProvider, WriteScope>();
   for (const [provider, { paths, prefixes, operations }] of gathered) {
     const named = [...operations].filter((pair): pair is [string, MarkOperation] => pair[1] !== undefined);
-    const entryIds = handed.get(provider);
     scopes.set(provider, {
       paths,
       prefixes,
       ...(origin === undefined ? {} : { origin }),
       ...(named.length === 0 ? {} : { operations: Object.fromEntries(named) }),
-      /* Held until the tree write reads its bytes back (E1b-VI). */
-      ...(entryIds === undefined ? {} : { [entryIdsKey]: entryIds, idsHeld: true }),
     });
   }
   return scopes;
@@ -218,41 +185,6 @@ const changesetWriteScopes = (
 
 /** A provider path as the seam keys it: no leading or trailing slash. */
 const trimmedPath = (path: string): string => path.replaceAll(/^\/+|\/+$/gu, '');
-
-/**
- * The root version a changeset's record committed, only when the changeset touched exactly one root (rulings 16 and
- * 17): the roots its scopes named, whether their records committed or not, must be one, and its record must have
- * committed a version. A changeset that touched two roots carries none even when only one of them is versioned, and so
- * does a scope that says nothing of its roots (no table, nothing marked): the receiver measures.
- *
- * @internal
- * @param scopes - The changeset's open scopes, once they settled.
- * @returns The version, or `undefined`.
- */
-export const committedVersion = (scopes: readonly OpenWriteScope[]): number | undefined => {
-  /* Roots by identity, their root ids: two providers may both name a root `proj`, and they are two roots. */
-  const touched = new Set<string>();
-  const committed = new Map<string, number>();
-  for (const scope of scopes) {
-    if (scope.marked === undefined) {
-      if (scope.scope.paths.length > 0 || (scope.scope.prefixes ?? []).length > 0) {
-        return undefined;
-      }
-      continue;
-    }
-    for (const { id } of scope.marked.named.values()) {
-      if (id === undefined) {
-        return undefined;
-      }
-      touched.add(id);
-    }
-    for (const [id, version] of scope.committed ?? []) {
-      committed.set(id, version);
-    }
-  }
-  const [only] = touched;
-  return touched.size === 1 && only !== undefined ? committed.get(only) : undefined;
-};
 
 /** One change event and the resolved paths that attribute it. @public */
 export type AttributedChangeEvent = Readonly<{
@@ -608,8 +540,7 @@ export class MutationPipeline {
       ]),
       { lifecycle: changeset.lifecycle === true },
     );
-    const origin = treeWriteOrigin(changeset);
-    const tree = { origin, ids: (changeset as EntryIdsCarrier)[entryIdsKey] };
+    const tree = { origin: treeWriteOrigin(changeset) };
     return this._withClaims(claims, async () => this._applyLocked(prepared, signal, context, tree));
   }
 
@@ -1214,11 +1145,7 @@ export class MutationPipeline {
       this._resourceQueue.queueForClaims(toQueueClaims(locks), async () =>
         withWriteScope(
           resolution.provider,
-          {
-            paths: [resolution.path],
-            digestOf: resolution.path,
-            operations: { [trimmedPath(resolution.path)]: 'write' },
-          },
+          { paths: [resolution.path], operations: { [trimmedPath(resolution.path)]: 'write' } },
           async () => {
             await this._refreshScoped(operations.map(({ resolution }) => resolution));
             throwIfAborted();
@@ -1962,8 +1889,7 @@ export class MutationPipeline {
    * @param prepared - Admitted entries.
    * @param signal - Abort stops later phases.
    * @param context - Optional mutation source metadata.
-   * @param tree - A tree write's origin, read from its changeset (absent for an edit), and the ids its entries write,
-   *   by authority path.
+   * @param tree - A tree write's origin, read from its changeset (absent for an edit).
    * @returns Every entry's outcome.
    */
   // oxlint-disable-next-line max-params -- the origin rides beside the changeset's own fields.
@@ -1971,9 +1897,9 @@ export class MutationPipeline {
     prepared: readonly PreparedEntry[],
     signal: AbortSignal | undefined,
     context: WorkspaceMutationContext | undefined,
-    tree: Readonly<{ origin?: WriteOrigin; ids?: EntryIdsCarrier[typeof entryIdsKey] }> = {},
+    tree: Readonly<{ origin?: WriteOrigin }> = {},
   ): Promise<ChangesetReceipt> {
-    const { origin, ids } = tree;
+    const { origin } = tree;
     workerTimings.count('changesets');
     const receipts = Array.from<ChangesetEntryReceipt>({ length: prepared.length });
     const batches = Array.from<BatchReceipt | undefined>({ length: prepared.length });
@@ -2010,14 +1936,8 @@ export class MutationPipeline {
       }
     }
     /* One scope per provider for the whole lock set, every phase inside it (the write seam, E1a). */
-    let version: number | undefined;
     try {
-      version = await this._runPhasesScoped(
-        prepared,
-        { origin, ids, signal, refreshFailure, halted },
-        receipts,
-        batches,
-      );
+      await this._runPhasesScoped(prepared, { origin, signal, refreshFailure, halted }, receipts, batches);
     } catch (error) {
       if (!(error instanceof TreeWriteRefusedError)) {
         throw error;
@@ -2025,41 +1945,33 @@ export class MutationPipeline {
       /* Refused at its mark, before any phase ran: told in receipts, as the bare route tells it. */
       return changesetReceipt(prepared.map((_, index): ChangesetEntryReceipt => ({ index, outcome: 'failed', error })));
     }
-    this._recordChangeset(prepared, { receipts, batches, context, version });
-    /* The version its rows were stamped at, for a tree write's confirm (E1b-VI). */
-    const receipt = changesetReceipt(receipts);
-    const recorded = { ...receipt, [recordedVersionKey]: version };
-    return version === undefined ? receipt : recorded;
+    this._recordChangeset(prepared, { receipts, batches, context });
+    return changesetReceipt(receipts);
   }
 
   /**
    * Every phase of one changeset, inside one write scope per provider.
    *
    * @param prepared - Admitted entries.
-   * @param state - The tree write's origin and entry ids, the abort signal, a refresh failure, and whether the
-   *   changeset halted.
+   * @param state - The tree write's origin, the abort signal, a refresh failure, and whether the changeset halted.
    * @param receipts - Filled with each entry's receipt.
    * @param batches - Filled with each entry's provider receipt.
-   * @returns The root version the changeset's record committed, when it touched exactly one root (rulings 16, 17).
    */
   // oxlint-disable-next-line max-params -- the phase runner fills the caller's two receipt arrays in place.
   private async _runPhasesScoped(
     prepared: readonly PreparedEntry[],
     state: Readonly<{
       origin: WriteOrigin | undefined;
-      ids: EntryIdsCarrier[typeof entryIdsKey];
       signal: AbortSignal | undefined;
       refreshFailure: unknown;
       halted: boolean;
     }>,
     receipts: ChangesetEntryReceipt[],
     batches: Array<BatchReceipt | undefined>,
-  ): Promise<number | undefined> {
-    const { origin, ids, signal, refreshFailure } = state;
+  ): Promise<void> {
+    const { origin, signal, refreshFailure } = state;
     let { halted } = state;
-    let scopes: readonly OpenWriteScope[] = [];
-    await withWriteScopes(changesetWriteScopes(prepared, { origin, ids }), async (opened) => {
-      scopes = opened;
+    await withWriteScopes(changesetWriteScopes(prepared, origin), async () => {
       for (const phase of [...new Set(prepared.map((entry) => entry.phase))].sort((left, right) => left - right)) {
         const indexes = prepared.flatMap((entry, index) => (entry.phase === phase ? [index] : []));
         if (halted || signal?.aborted === true) {
@@ -2080,7 +1992,6 @@ export class MutationPipeline {
         halted = indexes.some((index) => receipts[index]!.outcome !== 'applied');
       }
     });
-    return committedVersion(scopes);
   }
 
   /**
@@ -2354,8 +2265,7 @@ export class MutationPipeline {
    * exact facts — never both.
    *
    * @param prepared - Every admitted entry.
-   * @param outcome - Every entry's receipt and provider receipt, the optional mutation source metadata, and the root
-   *   version the changeset committed, given only when it touched exactly one root.
+   * @param outcome - Every entry's receipt and provider receipt, and the optional mutation source metadata.
    */
   private _recordChangeset(
     prepared: readonly PreparedEntry[],
@@ -2363,10 +2273,9 @@ export class MutationPipeline {
       receipts: readonly ChangesetEntryReceipt[];
       batches: ReadonlyArray<BatchReceipt | undefined>;
       context: WorkspaceMutationContext | undefined;
-      version?: number | undefined;
     }>,
   ): void {
-    const { receipts, batches, context, version } = outcome;
+    const { receipts, batches, context } = outcome;
     const events: AttributedChangeEvent[] = [];
     const notices: ChangeNotification[] = [];
     const notify = (type: ChangeNotification['type'], path: string, resolution: MountResolution): void => {
@@ -2496,7 +2405,7 @@ export class MutationPipeline {
       }
     }
     this.emitChangeEvents(events, context);
-    this._crossTabCoordinator.notifyChanges(notices, version === undefined ? undefined : { version });
+    this._crossTabCoordinator.notifyChanges(notices);
   }
 
   /**

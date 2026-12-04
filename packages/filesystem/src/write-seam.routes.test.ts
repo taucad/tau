@@ -2,7 +2,6 @@
 import 'fake-indexeddb/auto';
 import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { sha256Bytes } from '@taucad/utils/hash';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
 import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import { applyBatchWithPrimitives } from '#backend/batch.js';
@@ -155,33 +154,6 @@ describe('writer routes through the write seam', () => {
     });
 
     expect(writes.unmarked()).toEqual([]);
-  });
-
-  it('should put a checked save’s digest, and only that, in its row; a byte precondition puts none (E1b-1)', async () => {
-    const { service, provider } = context;
-    await service.writeFile('/part.ts', 'one');
-    const root = await provider.readFile('.tau/index/root-id', 'utf8').then((id) => id.trim());
-
-    const saved = await service.writeFileChecked({
-      path: '/part.ts',
-      data: encoder.encode('two'),
-      preconditions: [{ path: '/part.ts', expectedSha256: await sha256Bytes(encoder.encode('one')) }],
-    });
-
-    expect(saved).toMatchObject({ status: 'applied', sha256: await sha256Bytes(encoder.encode('two')) });
-    expect(await table.row(root, 'part.ts')).toMatchObject({
-      ids: { sha256: await sha256Bytes(encoder.encode('two')) },
-    });
-    expect(await table.row(root, 'part.ts')).not.toHaveProperty('ids.blobOid');
-
-    const unverified = await service.writeFileChecked({
-      path: '/part.ts',
-      data: encoder.encode('three'),
-      preconditions: [{ path: '/part.ts', expected: encoder.encode('two') }],
-    });
-
-    expect(unverified).toMatchObject({ status: 'applied' });
-    expect(await table.row(root, 'part.ts')).not.toHaveProperty('ids');
   });
 
   it('should record no removal of a later phase’s prefix that a halted changeset skipped (E1b-1 review)', async () => {

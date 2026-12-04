@@ -20,6 +20,7 @@ import {
   assertWindowsSandboxMigrated,
   assertWindowsUpdateDrill,
   classifyWindowsElevations,
+  observeWindowsSandboxBaseline,
   parseWindowsComponentPlan,
   provisionWindowsQualificationSandbox,
   windowsCommandVerb,
@@ -27,7 +28,11 @@ import {
   windowsSandboxLayout,
   windowsUpdateDrillMode,
 } from './qualification-windows.mjs';
-import type { WindowsMigrationObservation, WindowsProcessStart } from './qualification-windows.mjs';
+import type {
+  WindowsMigrationObservation,
+  WindowsProcessStart,
+  WindowsQualificationRun,
+} from './qualification-windows.mjs';
 import { createQualificationReinstallGuard, QualificationUnavailable } from './qualification-platform-types.mjs';
 import {
   assertWindowsConsumerHost,
@@ -135,6 +140,62 @@ const updateDrill = async (): Promise<void> => {
       }),
       'v1-helper',
     );
+
+    /* W7b: the drill reads what build N left on the machine, not an input. A v1 helper's install is the first
+     * candidate's baseline; a component install that serves the runner is every later run's. */
+    const v1AccountSid = 'S-1-5-21-1-2-3-1002';
+    assert.deepEqual(
+      await observeWindowsSandboxBaseline(join(root, 'v1'), { readV1AccountSid: async () => v1AccountSid }),
+      { kind: 'v1', v1AccountSid },
+    );
+    await assert.rejects(
+      observeWindowsSandboxBaseline(join(root, 'v1'), {
+        readV1AccountSid: async () => {
+          throw new Error('ENOENT install.json');
+        },
+      }),
+      /ENOENT/u,
+    );
+    const statusAnswer =
+      (status: Record<string, unknown>): WindowsQualificationRun =>
+      (file) =>
+        file.endsWith('whoami.exe')
+          ? { status: 0, stdout: `"runner\\me","${sid}"`, stderr: '' }
+          : { status: 0, stdout: JSON.stringify(status), stderr: '' };
+    const served = {
+      installed: true,
+      componentVersion: 5,
+      protocol: 1,
+      oldestSupportedLauncher: 1,
+      persons: [{ sid }],
+    };
+    const baseline = await observeWindowsSandboxBaseline(join(root, 'renamed'), {
+      systemRoot: 'C:/W',
+      run: statusAnswer({ ...served, legacyInstall: false }),
+    });
+    assert.equal(baseline.kind, 'component');
+    assert.equal(windowsUpdateDrillMode(baseline, renamed), 'steady');
+    assert.equal(
+      windowsUpdateDrillMode(
+        await observeWindowsSandboxBaseline(join(root, 'v1'), { readV1AccountSid: async () => v1AccountSid }),
+        renamed,
+      ),
+      'first-candidate',
+    );
+    await assert.rejects(
+      observeWindowsSandboxBaseline(join(root, 'renamed'), {
+        systemRoot: 'C:/W',
+        run: statusAnswer({ ...served, legacyInstall: true }),
+      }),
+      /legacyInstall true/u,
+    );
+    await assert.rejects(
+      observeWindowsSandboxBaseline(join(root, 'renamed'), {
+        systemRoot: 'C:/W',
+        run: statusAnswer({ ...served, persons: [] }),
+      }),
+      /runner listed false/u,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -216,7 +277,53 @@ const updateDrill = async (): Promise<void> => {
     assertWindowsUpdateDrill({ mode: 'steady', elevated: unasked, component });
   }, /U01: Tau started 1 elevated process\(es\) across the update: powershell\.exe \(pid 500, runas-request\)/u);
 
-  /* First candidate: the harness invokes the repair once; its setup and the setup's children are one elevation. */
+  /* First candidate: the person's one click on Set up runs the app's own request (`Start-Process -Verb RunAs`) and
+   * its setup from B's component: one elevated subtree, inside the click. The same subtree outside the click is the
+   * app elevating on its own, and fails (UX03). */
+  const click = { startedAt: '2026-12-03T21:59:00.000Z', endedAt: '2026-12-03T22:01:00.000Z' };
+  const earlier = { startedAt: '2026-12-03T22:05:00.000Z', endedAt: '2026-12-03T22:06:00.000Z' };
+  assert.doesNotThrow(() => {
+    assertWindowsUpdateDrill({ mode: 'first-candidate', elevated: unasked, component, repair: click });
+  });
+  assert.throws(() => {
+    assertWindowsUpdateDrill({ mode: 'first-candidate', elevated: unasked, component, repair: earlier });
+  }, /started by the click between 2026-12-03T22:05:00\.000Z and 2026-12-03T22:06:00\.000Z; saw powershell\.exe \(pid 500, runas-request\)/u);
+  assert.throws(() => {
+    assertWindowsUpdateDrill({ mode: 'first-candidate', elevated: unasked, component });
+  }, /the repair action was not clicked/u);
+  // A second privileged start inside the same request is a second setup, not the one repair.
+  const twice = classifyWindowsElevations({
+    starts: [
+      update,
+      tauB,
+      runAs,
+      lazySetup,
+      start({ pid: 530, creatorPid: 500, image: component, commandLine: `"${component}" setup --for-user ${sid}` }),
+    ],
+    baseline: hosted,
+    tauPids: [tauMain],
+    tauDirectories: [install],
+  });
+  assert.throws(() => {
+    assertWindowsUpdateDrill({ mode: 'first-candidate', elevated: twice, component, repair: click });
+  }, /expected exactly the repair action's setup/u);
+  // A RunAs request that does not name B's component is not the repair action.
+  const otherRequest = classifyWindowsElevations({
+    starts: [
+      update,
+      tauB,
+      { ...runAs, commandLine: `powershell.exe -Command "Start-Process -FilePath 'C:\\Temp\\x.exe' -Verb RunAs"` },
+      lazySetup,
+    ],
+    baseline: hosted,
+    tauPids: [tauMain],
+    tauDirectories: [install],
+  });
+  assert.throws(() => {
+    assertWindowsUpdateDrill({ mode: 'first-candidate', elevated: otherRequest, component, repair: click });
+  }, /expected exactly the repair action's setup/u);
+
+  /* A setup whose creator Windows reports outside Tau (an elevation brokered by the system) is its own root. */
   const repair = start({
     pid: 600,
     creatorPid: harness,
@@ -251,13 +358,13 @@ const updateDrill = async (): Promise<void> => {
     tauDirectories: [install],
   });
   assert.doesNotThrow(() => {
-    assertWindowsUpdateDrill({ mode: 'first-candidate', elevated: firstHosted, component });
+    assertWindowsUpdateDrill({ mode: 'first-candidate', elevated: firstHosted, component, repair: click });
   });
   assert.throws(() => {
-    assertWindowsUpdateDrill({ mode: 'first-candidate', elevated: first, component });
+    assertWindowsUpdateDrill({ mode: 'first-candidate', elevated: first, component, repair: click });
   }, /expected exactly the repair action's setup/u);
   assert.throws(() => {
-    assertWindowsUpdateDrill({ mode: 'first-candidate', elevated: steady, component });
+    assertWindowsUpdateDrill({ mode: 'first-candidate', elevated: steady, component, repair: click });
   }, /saw none/u);
   const elsewhere = String.raw`C:\Temp\tau-sandbox-component.exe`;
   assert.throws(() => {
@@ -270,6 +377,7 @@ const updateDrill = async (): Promise<void> => {
         tauDirectories: [install],
       }),
       component,
+      repair: click,
     });
   }, /tau-sandbox-component\.exe \(pid 700, sandbox-privileged\)/u);
 
@@ -324,7 +432,9 @@ const updateDrill = async (): Promise<void> => {
 
   const migrated: WindowsMigrationObservation = {
     sid,
+    legacyInstallBefore: true,
     planBefore: 'migrate',
+    repair: click,
     planAfter: 'current',
     status: { installed: true, componentVersion: 1, protocol: 1, oldestSupportedLauncher: 1, persons: [sid] },
     v1AccountSid: 'S-1-5-21-1-2-3-1002',
@@ -340,18 +450,19 @@ const updateDrill = async (): Promise<void> => {
   assert.throws(() => {
     assertWindowsSandboxMigrated({
       ...migrated,
+      legacyInstallBefore: false,
       planBefore: 'provision',
-      status: { ...migrated.status, persons: [] },
+      status: { ...migrated.status, persons: [], legacyInstall: true },
       v1Account: 1,
       programDataSandbox: true,
       v1WfpMentions: 4,
     });
-  }, /M01: plan before repair answered provision, not migrate; the component record does not list this person; the v1 TauSandbox account remains; %ProgramData%\\Tau\\Sandbox remains; 4 WFP filter line\(s\) still name the v1 account/u);
+  }, /M01: status before repair did not report the v1 install \(legacyInstall\); plan before repair answered provision, not migrate; status after repair still reports the v1 install \(legacyInstall\); the component record does not list this person; the v1 TauSandbox account remains; %ProgramData%\\Tau\\Sandbox remains; 4 WFP filter line\(s\) still name the v1 account/u);
   // A record only a v1 helper wrote carries no component version or protocol range.
   assert.throws(() => {
     assertWindowsSandboxMigrated({ ...migrated, status: { installed: true, persons: [sid] } });
   }, /M01: the component record carries no component version; the component protocol is missing or below its oldest supported launcher$/u);
-  console.log('PASS the Windows update drill classifies elevations and judges U01 and M01 (charter W7a)');
+  console.log('PASS the Windows update drill classifies elevations and judges U01 and M01 (charter W7a, W7b)');
 };
 const main = async (): Promise<void> => {
   await updateDrill();

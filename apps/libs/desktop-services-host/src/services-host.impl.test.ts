@@ -1373,6 +1373,25 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     }
   });
 
+  it('keeps Machines off when the renderer turns it off while an earlier connection waits for its host', async () => {
+    const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-'));
+    workspaces.push(workspaceRoot);
+    const authorityDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-authority-'));
+    workspaces.push(authorityDirectory);
+    const { host } = hostHarness({ authorityDirectory, serve: serveNodeFsProvider });
+    hosts.push(host);
+    host.handleMessage(frame({ type: 'allowRoots', roots: [workspaceRoot] }));
+    // The connection read the setting as on, then parks until main's `agentHost` frame lands.
+    connect(host, workspaceRoot, 'proj_test', undefined, 'on');
+    host.handleMessage(frame({ type: 'machines-setting', enabled: false }));
+    host.handleMessage(frame({ type: 'agentHost', config }));
+
+    await vi.waitFor(() => {
+      expect(toolRegistryCalls.length).toBeGreaterThan(0);
+    });
+    expect(toolRegistryCalls.at(-1)!.machines).toBeUndefined();
+  });
+
   it("should serve the agent tools' machines on an agent session that reads but refuses every person's act", async () => {
     /* The desktop picks the keychain on macOS; no test may touch a person's keychain. */
     vi.stubEnv('TAU_SECRET_VAULT', 'file');

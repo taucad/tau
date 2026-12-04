@@ -491,6 +491,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
    * setting (`machines-setting`) last told it. The setting is the one gate: a window that has it off never dials
    * machines itself, and this keeps the agent's machine tools to the same answer. */
   let agentMachinesAdmitted = false;
+  /* Counts the setting's answers. A connection reads it when it arrives and, after its awaited checks, takes its own
+   * answer only if no newer one came meanwhile: an older `on` never overrides a later `machines-setting` off. */
+  let machinesSettingRevision = 0;
   const log =
     options.log ??
     ((event: string, detail?: unknown, level?: 'info' | 'warn'): void => {
@@ -1887,6 +1890,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       case 'machines-setting': {
         /* The renderer's Machines setting changed: an agent dial from now on follows it, even on an open connection. */
         if (typeof frame['enabled'] === 'boolean') {
+          machinesSettingRevision += 1;
           agentMachinesAdmitted = frame['enabled'];
         }
         return;
@@ -1956,6 +1960,8 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
    * @param context - The connection's context; `workspaceRoot` scopes the launcher.
    */
   const serveAgentHost = async (port: UtilityPort, context: Record<string, unknown> | undefined): Promise<void> => {
+    machinesSettingRevision += 1;
+    const machinesRevision = machinesSettingRevision;
     const requested = context?.['workspaceRoot'];
     /* Main already refused an ungranted root before minting the port; this is
      * the utility's own copy of the same check, because the utility is the
@@ -2009,7 +2015,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     const connectionId = `connection-${String(connectionCount)}`;
     connections.set(connectionId, port);
     const generation = Number(context?.['attachmentGeneration']);
-    agentMachinesAdmitted = context?.['machines'] === 'on';
+    if (machinesRevision === machinesSettingRevision) {
+      agentMachinesAdmitted = context?.['machines'] === 'on';
+    }
     projectHostFor(workspaceRoot, projectId).send({
       type: 'connect',
       gen:

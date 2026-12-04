@@ -11,12 +11,12 @@ import { createActor } from 'xstate';
 import { workerTimings } from '@taucad/filesystem';
 import { createMemoryProvider } from '@taucad/filesystem/backend';
 
-import { revisionId } from '#algorithms/index.js';
+import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 import type { RevisionPort } from '#revision-port.js';
 import { createRevisionActors } from '#revision-effects.js';
 import type { RevisionActors, RevisionFileSystem } from '#revision-effects.js';
-import { testIdentity } from '#test/identity.js';
+import { recordedBy, testIdentity } from '#test/identity.js';
 import { generatedGitattributesContent, generatedGitattributesPath } from '#workspace-config.js';
 
 type Counted = Readonly<{
@@ -346,6 +346,61 @@ describe('the head a capture inherits modes from', () => {
     await cut(counted.actors);
 
     expect(counted.treeReads).toEqual([]);
+  });
+});
+
+describe('the head a capture inherits modes from, from its listing (X2 O1)', () => {
+  it('should inherit the head’s modes without reading its tree’s blobs', async () => {
+    const counted = await fixture({ 'run.sh': 'echo run\n', 'notes.txt': 'notes\n' }, false);
+    const receipt = await counted.port.writeRevision({
+      parents: [],
+      tree: new ImmutableRevisionTree([
+        ['run.sh', 'echo run\n', '100755'],
+        ['notes.txt', 'notes\n'],
+        [generatedGitattributesPath, generatedGitattributesContent(undefined)],
+        ['.gitignore', await counted.filesystem.readFile('.gitignore')],
+      ]),
+      provenance: { source: 'user', ...recordedBy('memos-test'), createdAt: 1_756_742_400_000 },
+      summary: { generated: 'Executable' },
+    });
+    await counted.port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(receipt.commitId) });
+    const recorded = await counted.port.readRevision(revisionId(receipt.commitId));
+
+    counted.treeReads.length = 0;
+    const treeId = await walkTreeId(counted.actors);
+
+    expect(treeId).toBe(recorded?.treeId);
+    expect(counted.treeReads).toEqual([]);
+  });
+
+  it('should read the head whole where its listing leaves out an entry its tree holds', async () => {
+    /* A listing names regular files only: here one that leaves `run.sh` out, as it would a link. */
+    const counted = await fixture({ 'run.sh': 'echo run\n', 'notes.txt': 'notes\n' }, false, (port) => ({
+      ...port,
+      listTree: async (id) => {
+        const listing = await port.listTree!(id);
+        return listing?.filter(({ path }) => path !== 'run.sh');
+      },
+    }));
+    const receipt = await counted.port.writeRevision({
+      parents: [],
+      tree: new ImmutableRevisionTree([
+        ['run.sh', 'echo run\n', '100755'],
+        ['notes.txt', 'notes\n'],
+        [generatedGitattributesPath, generatedGitattributesContent(undefined)],
+        ['.gitignore', await counted.filesystem.readFile('.gitignore')],
+      ]),
+      provenance: { source: 'user', ...recordedBy('memos-test'), createdAt: 1_756_742_400_000 },
+      summary: { generated: 'Executable' },
+    });
+    await counted.port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(receipt.commitId) });
+    const recorded = await counted.port.readRevision(revisionId(receipt.commitId));
+
+    counted.treeReads.length = 0;
+    const treeId = await walkTreeId(counted.actors);
+
+    expect(treeId).toBe(recorded?.treeId);
+    expect(counted.treeReads).toEqual([receipt.commitId]);
   });
 });
 

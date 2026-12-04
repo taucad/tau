@@ -366,10 +366,10 @@ describe('ModelService', () => {
     expect(Object.keys(modelList.openai).filter((key) => key.startsWith('gpt-5'))).toEqual([]);
   });
 
-  it('should recommend GPT-6.1 Terra', async () => {
+  it('lists GPT-6.1 Terra without recommending it', async () => {
     const listedModels = await createModelService().getModels();
     expect(listedModels.find((model) => model.id === 'openai-gpt-6.1-terra')).toMatchObject({
-      recommended: true,
+      recommended: false,
       model: 'gpt-6.1-terra',
       provider: { id: 'openai', name: 'OpenAI' },
       support: {
@@ -399,6 +399,13 @@ describe('ModelService', () => {
 
     expect(listedModelIds).toContain('openai-gpt-6.2-astra');
     expect(modelList.openai['gpt-6.2-astra']?.recommended).toBe(true);
+  });
+
+  it('recommends only the GPT-6.2 OpenAI models', () => {
+    expect(modelList.openai['gpt-6.2-astra']?.recommended).toBe(true);
+    expect(modelList.openai['gpt-6.2-sol']?.recommended).toBe(true);
+    expect(modelList.openai['gpt-6.1-terra']?.recommended).toBe(false);
+    expect(modelList.openai['gpt-6-luna']?.recommended).toBe(false);
   });
 
   it.each([

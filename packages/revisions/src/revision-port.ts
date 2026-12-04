@@ -693,21 +693,6 @@ export type RevisionTreeListing = Readonly<{
 }>;
 
 /**
- * A head listing pruned by subtree id (`listTreeExcept`): the files under every tree it read, and the directories whose
- * id was the one it was given, which it did not read.
- *
- * @public
- */
-export type RevisionTreeListingExcept = Readonly<{
-  /** The files of the trees it read, as `listTree` lists them; none under a directory in `same`. */
-  entries: readonly RevisionTreeListing[];
-  /** Directories, `''` for the root, whose tree id was the known one: their files are exactly the caller's. */
-  same: readonly string[];
-  /** Tree objects read. */
-  treesRead: number;
-}>;
-
-/**
  * The substrate capability. Every host constructs one; the port, not the
  * engine, is the seam callers program against.
  *
@@ -725,12 +710,6 @@ export type RevisionPort = Readonly<{
    * `undefined` when the store does not hold the revision.
    */
   listTree?(id: RevisionId): Promise<readonly RevisionTreeListing[] | undefined>;
-  /**
-   * `listTree`, pruned by subtree id: a directory whose tree id equals `known`'s for its path (`''` the root) is named
-   * in `same` and not read, since a tree id is the hash of its exact entries. Only the trees that differ are read.
-   * `undefined` when the store does not hold the revision. A host may leave it out; callers then use `listTree`.
-   */
-  listTreeExcept?(id: RevisionId, known: ReadonlyMap<string, string>): Promise<RevisionTreeListingExcept | undefined>;
   /**
    * One large object from this store alone, or `undefined` when it is not
    * here; nothing is fetched. A host whose checkouts never hold a placeholder

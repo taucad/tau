@@ -13,7 +13,7 @@
  * executable git and git-lfs. The Terminal's git store guard
  * (`tau-store-guard`, `sandbox:build:store-guard`) ships on linux-x64, and a linux-x64 --archive refuses to assemble
  * without it, since the APT package and the AppImage are built from that archive. The Windows shell sandbox helper
- * (`tau-windows-sandbox.exe`, `desktop:prepare-windows-sandbox`) ships on win32-x64, and a win32-x64 --archive refuses
+ * (`tau-sandbox-launcher.exe`, `desktop:prepare-windows-sandbox`) ships on win32-x64, and a win32-x64 --archive refuses
  * to assemble without it and its NOTICE, since the signed NSIS installer is built from that archive. PicoGK
  * and the GeoSpec native engine ship on darwin-arm64 only: the desktop enables PicoGK there alone, its voxel
  * natives are built on Darwin arm64 only, and the GeoSpec native assembly is produced for darwin-arm64 only.
@@ -135,13 +135,13 @@ const windowsSandboxManifestMatches = async (): Promise<boolean> => {
     const manifest = JSON.parse(await readFile(resolve(windowsSandboxRoot, 'manifest.json'), 'utf8')) as {
       readonly sha256?: unknown;
     };
-    const image = await readFile(resolve(windowsSandboxRoot, 'tau-windows-sandbox.exe'));
+    const image = await readFile(resolve(windowsSandboxRoot, 'tau-sandbox-launcher.exe'));
     return manifest.sha256 === createHash('sha256').update(image).digest('hex');
   } catch {
     return false;
   }
 };
-const windowsSandboxExecutable = await windowsSandboxFile('tau-windows-sandbox.exe');
+const windowsSandboxExecutable = await windowsSandboxFile('tau-sandbox-launcher.exe');
 const windowsSandbox = {
   executable: windowsSandboxExecutable,
   notice: await windowsSandboxFile('NOTICE'),

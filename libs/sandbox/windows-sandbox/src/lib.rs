@@ -1,4 +1,4 @@
-//! What the launcher (`tau-windows-sandbox.exe`) and the component (`tau-sandbox-component.exe`) share: the launcher
+//! What the launcher (`tau-sandbox-launcher.exe`) and the component (`tau-sandbox-component.exe`) share: the launcher
 //! protocol and its frames and spec ([`protocol`], [`frame`], [`spec`]), the install record, path checks, and the
 //! Win32 helpers both executables call. See README.md for the model, the subcommands, the install record and the
 //! framed launch protocol.

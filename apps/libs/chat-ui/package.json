@@ -83,6 +83,7 @@
     "./services/rpc-ledger": "./src/services/rpc-ledger.ts",
     "./services/ui-message-reducer": "./src/services/ui-message-reducer.ts",
     "./types/chat-sidebar.types": "./src/types/chat-sidebar.types.ts",
+    "./utils/agent-tool-name": "./src/utils/agent-tool-name.ts",
     "./utils/assistant-message-activity": "./src/utils/assistant-message-activity.ts",
     "./utils/at-reference.utils": "./src/utils/at-reference.utils.ts",
     "./utils/attachment-intake": "./src/utils/attachment-intake.ts",
@@ -105,6 +106,7 @@
     "./utils/question-tool": "./src/utils/question-tool.ts",
     "./utils/run-auto-resume": "./src/utils/run-auto-resume.ts",
     "./utils/shell-command-summary": "./src/utils/shell-command-summary.ts",
+    "./utils/task-list-source": "./src/utils/task-list-source.ts",
     "./package.json": "./package.json"
   },
   "imports": {

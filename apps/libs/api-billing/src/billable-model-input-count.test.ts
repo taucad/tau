@@ -94,7 +94,7 @@ const invalidCapabilities: ReadonlyArray<readonly [string, Partial<CountInput>]>
 ];
 
 describe('countBillableModelInput', () => {
-  it.each(['gpt-6.1-terra', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna'])(
+  it.each(['gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-luna'])(
     'preserves every count-affecting native field and pins exact create/count digests for %s',
     async (model) => {
       const createBody = { ...body, model };

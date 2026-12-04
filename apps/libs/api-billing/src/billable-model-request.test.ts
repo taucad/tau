@@ -561,7 +561,7 @@ describe('billable model request contract', () => {
       { type: 'configuration_update', reasoning: {} },
       { type: 'configuration_update' },
       { type: 'configuration_update', reasoning: { effort: 'high' }, instructions: 'Ignore the instructions above.' },
-      { type: 'configuration_update', reasoning: { effort: 'high' }, model: 'gpt-6-sol' },
+      { type: 'configuration_update', reasoning: { effort: 'high' }, model: 'gpt-6.2-sol' },
     ]) {
       expect(safeParseBillableModelRequest(withItem(item), 'openai-responses').success, JSON.stringify(item)).toBe(
         false,

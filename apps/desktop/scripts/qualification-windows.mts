@@ -310,7 +310,7 @@ const runOutcome = (label: string, result: ReturnType<WindowsQualificationRun>):
   return result.stdout;
 };
 
-/** The runner account's SID, as the app's `setUpWindowsShellSandbox` passes it to `setup --for-user`. */
+/** The runner account's SID, as the app's `runWindowsSandboxSetup` passes it to `setup --for-user`. */
 export const readWindowsRunnerSid = (run: WindowsQualificationRun, systemRoot: string): string => {
   const identity = runOutcome(
     'account lookup',
@@ -325,12 +325,12 @@ export const readWindowsRunnerSid = (run: WindowsQualificationRun, systemRoot: s
 
 /**
  * Run the installed Windows sandbox helper's one-time elevated `setup` for this runner's account (operator decision
- * 2026-11-27: "qualification runs Build123d after the hosted runner (admin) runs setup"). The installed app would ask
- * for it with one administrator prompt on the first native-kernel use; a hosted runner is an administrator, so the
- * qualification runs the same `setup --for-user <SID>` the app's `setUpWindowsShellSandbox` runs, before the renderer
- * clicks Build123d (route qualification run 44709543167, windows-nsis-x64, timed out on `kernel-build123d` with the
+ * 2026-11-27: "qualification runs Build123d after the hosted runner (admin) runs setup"). A person's install asks for
+ * it with one administrator prompt at install, or later through the app's Set up action; a hosted runner is an
+ * administrator, so the qualification runs the same `setup --for-user <SID>` (`runWindowsSandboxSetup`) before the
+ * renderer clicks Build123d (route qualification run 44709543167, windows-nsis-x64, timed out on `kernel-build123d` with the
  * sandbox off). It then confirms the helper's own `status` reads installed. The bounds are the app's own: 10 seconds
- * for `whoami`, 10 minutes for `setup` (`setUpWindowsShellSandbox`).
+ * for `whoami`, 10 minutes for `setup` (`runWindowsSandboxSetup`).
  *
  * @param installationPath - The NSIS installation directory.
  * @param options - The system root and the program runner; injectable for tests.

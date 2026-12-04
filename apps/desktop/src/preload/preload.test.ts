@@ -29,12 +29,8 @@ const state = vi.hoisted(() => ({
   listeners: new Map<string, Array<(...args: unknown[]) => void>>(),
 }));
 
-const { sentryHookup } = vi.hoisted(() => ({ sentryHookup: vi.fn() }));
 /* The SDK's preload hooks its IPC up on import (SB11); node_modules is not inlined, so it would load real `electron`. */
-vi.mock('@sentry/electron/preload', () => {
-  sentryHookup();
-  return {};
-});
+vi.mock('@sentry/electron/preload', () => ({}));
 vi.mock('electron', () => ({
   contextBridge: {
     exposeInMainWorld: vi.fn((name: string, value: unknown) => {
@@ -87,8 +83,16 @@ beforeEach(async () => {
 });
 
 describe('desktop preload error reporting', () => {
-  it('should hook the Sentry renderer IPC up on load', () => {
-    expect(sentryHookup).toHaveBeenCalled();
+  it('should hook the Sentry renderer IPC up on load', async () => {
+    /* Its own load: the hoisted mock's factory runs on the file's first import only, whichever test that is. */
+    const hookup = vi.fn();
+    vi.doMock('@sentry/electron/preload', () => {
+      hookup();
+      return {};
+    });
+    vi.resetModules();
+    await import('./preload.js');
+    expect(hookup).toHaveBeenCalledOnce();
   });
 });
 

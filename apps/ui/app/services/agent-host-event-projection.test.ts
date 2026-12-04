@@ -2442,7 +2442,7 @@ it.each(['commentary', 'final_answer', 'partial_answer', 'future_phase', undefin
         }
         expect(parts.filter((part) => part.type === 'text').map((part) => part.text)).toEqual(['Checking geometry.']);
         expect(selectChatActivityCue({ runState: 'working', chatStatus: 'streaming', parts })?.sentence).toBe(
-          phase === 'commentary' ? 'Checking geometry.' : 'Planning next moves…',
+          phase === 'commentary' ? 'Checking geometry.' : 'Working out the next step…',
         );
       }),
     );

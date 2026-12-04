@@ -6,6 +6,7 @@ created: '2026-04-08'
 updated: '2026-12-04'
 related:
   - docs/policy/ui-policy.md
+  - docs/policy/agent-prose-policy.md
   - docs/policy/accessibility-policy.md
   - docs/policy/react-policy.md
   - docs/research/dialog-inline-editing-audit.md
@@ -188,6 +189,8 @@ Say what happened to the person and what they can do next, in the plainest words
 Every state of a multi-step flow has its own title and one- or two-sentence description. Never print a state name, an identifier, an error code or a raw server message where a person reads it.
 
 **Why**: the billing review found about 200 strings written from the server's point of view; people could not tell whether they had been charged. See `docs/research/billing-redesign-blueprint.md`.
+
+Text a model writes in the chat, and the lines the host shows while a turn runs, are held to this rule by the [Agent Prose Policy](agent-prose-policy.md).
 
 **Enforced by**: `tau-lint/no-engineering-vocabulary-in-copy` for the vocabulary it lists; the rest is review.
 

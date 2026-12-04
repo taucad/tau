@@ -609,7 +609,7 @@ test.skipIf(!codexAvailable)('uses native Tau skills and tools through the Codex
     const cadActivityGroups = await page
       .getByRole('button', {
         // The group joins its verbs in call order, so any order of the three is one CAD group.
-        name: /^(?:Rendered models|Captured images|Ran tests)(?:, (?:rendered models|captured images|ran tests))*$/u,
+        name: /^(?:Checked that your model builds|Looked at the part|Checked the part)(?:, (?:checked that your model builds|looked at the part|checked the part))*$/u,
       })
       .all();
     expect(cadActivityGroups.length).toBeGreaterThan(0);
@@ -880,7 +880,7 @@ test.skipIf(!codexAvailable || turbojetSourcePath === undefined)(
       await expect.poll(() => finalizedRevisions(eventsPath).at(-1)?.runIds, { timeout: 60_000 }).toContain(runId);
       expect(finalizedRevisions(eventsPath).at(-1)?.changedPaths).toContain('main.py');
 
-      const activity = page.getByRole('button', { name: /Captured images/u }).last();
+      const activity = page.getByRole('button', { name: /Looked at the part/u }).last();
       await expectVisible(activity, 60_000);
       await activity.click();
       await expectVisible(

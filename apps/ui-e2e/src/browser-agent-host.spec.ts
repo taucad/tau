@@ -445,12 +445,12 @@ describe('live reasoning and activity', () => {
 
     await target.releaseAgentHostGatewayFixture();
     await target.expectVisible(selectors.getByText('The model is ready.', { exact: true }), 120_000);
-    /* Exact: once the turn folds, its `Worked for … · read files` line also holds these words. */
-    const activityTrigger = selectors.getByRole('button', { name: 'Read files', exact: true });
+    /* Exact: once the turn folds, its `Worked for … · looked at your project` line also holds these words. */
+    const activityTrigger = selectors.getByRole('button', { name: 'Looked at your project', exact: true });
     await target.expectVisible(activityTrigger, 60_000);
     /* A thought beside a tool call is a row of that call's activity group
      * (`groupAssistantParts`, `f09daf114`), and a settled group collapses and
-     * unmounts its rows: the thought is reachable only through `Read files`. */
+     * unmounts its rows: the thought is reachable only through `Looked at your project`. */
     await target.expectCount(reasoningBody, 0);
     await target.click(activityTrigger);
     await target.expectVisible(selectors.getByText(/Read public\/models\/honeycomb\.js/u), 30_000);

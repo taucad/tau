@@ -1140,7 +1140,7 @@ test.skipIf(importedClosurePath === undefined)(
       const latest = selectors.getByCss(latestTurnSelector);
       await target.expectVisible(latest.getByText(latestAnswer, { exact: true }));
       await target.expectVisible(latest.getByText('Created', { exact: true }));
-      const readGroup = latest.getByRole('button', { name: 'Read files', exact: true });
+      const readGroup = latest.getByRole('button', { name: 'Looked at your project', exact: true });
       const groupedRead = await target.isVisible(readGroup);
       if (groupedRead) {
         await target.click(readGroup);

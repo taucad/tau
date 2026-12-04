@@ -135,7 +135,9 @@ const selectPartActivity = (parts: readonly MyMessagePart[]): ChatActivityCue =>
     tail.state === 'streaming' &&
     tail.providerMetadata?.['common']?.['streamState'] !== 'checkpoint'
   ) {
-    return { kind: 'working', sentence: 'Writing response…' };
+    return { kind: 'working', sentence: 'Writing a reply…' };
   }
-  return { kind: 'working', sentence: 'Planning next moves…' };
+  /* Nothing has come back yet: the request is being read. After that, a pause between steps is the next one being
+   * worked out. Neither names a tool (agent prose policy rule 9). */
+  return { kind: 'working', sentence: tail === undefined ? 'Reading your request…' : 'Working out the next step…' };
 };

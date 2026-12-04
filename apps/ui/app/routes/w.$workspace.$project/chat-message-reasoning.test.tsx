@@ -112,7 +112,7 @@ describe('ChatMessageReasoning', () => {
   it('sits in its row without a second border inside an activity container', async () => {
     const user = userEvent.setup();
     render(
-      <ChatActivityGroup summary='Read files'>
+      <ChatActivityGroup summary='Looked at your project'>
         <ChatActivityRow>
           <ChatMessageReasoning parts={[reasoning('Checking')]} isMessageActive={false} />
         </ChatActivityRow>
@@ -120,7 +120,7 @@ describe('ChatMessageReasoning', () => {
       </ChatActivityGroup>,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Read files' }));
+    await user.click(screen.getByRole('button', { name: 'Looked at your project' }));
     await user.click(screen.getByRole('button', { name: 'Thought briefly' }));
 
     expect(screen.getByRole('region', { name: 'Thought briefly details' })).not.toHaveClass('border');

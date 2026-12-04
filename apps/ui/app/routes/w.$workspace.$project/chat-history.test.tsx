@@ -166,7 +166,7 @@ vi.mock('#components/chat/chat-credits-notice.js', () => ({ ChatCreditsNotice: (
 vi.mock('#routes/w.$workspace.$project/chat-message-planning.js', () => ({
   ChatMessagePlanning: () => (
     <div role='status' aria-label='Current activity'>
-      Reading files
+      Looking at your project
     </div>
   ),
 }));

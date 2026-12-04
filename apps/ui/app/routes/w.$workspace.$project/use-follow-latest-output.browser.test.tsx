@@ -38,7 +38,7 @@ function StreamingTurn(): React.JSX.Element {
           setIsOpen((open) => !open);
         }}
       >
-        Ran commands
+        Worked on your project
       </button>
       {isOpen ? <div style={{ height: 240 }}>rows</div> : undefined}
     </div>
@@ -136,7 +136,7 @@ it('keeps a disclosure where the person clicked it and resumes following once it
     setTimeout(resolve, 300);
   });
 
-  const trigger = screen.getByRole('button', { name: 'Ran commands' });
+  const trigger = screen.getByRole('button', { name: 'Worked on your project' });
   const restingTop = trigger.getBoundingClientRect().top;
   await userEvent.click(trigger);
   await nextFrames();

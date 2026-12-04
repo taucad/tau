@@ -18,6 +18,11 @@
  *
  * UX policy Rule 13 names the cloud as a thing, not a product: product copy says "the cloud" and
  * "Cloud link", never "Tau Cloud" (cloud and account naming blueprint, N2).
+ *
+ * Agent prose policy rule 9 adds a second list for the chat's activity labels: the line shown while
+ * a turn runs, and the group and fold lines built from the same words, say what is happening to the
+ * person's part ("Building your model", "Checking the part") and never which tool family runs
+ * ("Editing files", "Running tests"). It applies only in the modules that author those labels.
  */
 const BANNED_PATTERNS = [
   /\b(?:checkouts?|lease[sd]?|backends?|worktrees?|refs?)\b/iu,
@@ -38,6 +43,15 @@ const BANNED_PATTERNS = [
   /\bTau Cloud\b/u,
 ];
 
+/** Tool-family words an activity label never uses (agent prose policy rule 9). */
+const ACTIVITY_LABEL_PATTERNS = [
+  /\b(?:tools?|files?|tests?|commands?|skills?|kernels?|screenshots?|images?)\b/iu,
+  /\brender(?:s|ed|ing)?\b/iu,
+];
+
+/** The modules that author the activity labels, by their path under the chat UI library. */
+const ACTIVITY_LABEL_MODULES = /(?:^|\/)chat-ui\/src\/utils\/(?:assistant-message-activity|chat-activity-cue)\.ts$/u;
+
 /** Property names inside a toast options object that a person reads. */
 const COPY_PROPERTIES = new Set(['title', 'description']);
 
@@ -53,6 +67,42 @@ const bannedWord = (text) => {
     }
   }
   return undefined;
+};
+
+const toolFamilyWord = (text) => {
+  for (const pattern of ACTIVITY_LABEL_PATTERNS) {
+    const match = pattern.exec(text);
+    if (match !== null) {
+      return match[0];
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Literals that are code positions rather than copy: import sources, object keys, TS literal types,
+ * comparisons and switch cases (`part.type === 'dynamic-tool'`, `case 'active':`).
+ */
+const isCodePosition = (node) => {
+  const { parent } = node;
+  if (parent === undefined || parent === null) {
+    return false;
+  }
+  if (
+    parent.type === 'BinaryExpression' ||
+    parent.type === 'SwitchCase' ||
+    parent.type === 'ImportDeclaration' ||
+    parent.type === 'ExportNamedDeclaration' ||
+    parent.type === 'ExportAllDeclaration' ||
+    parent.type === 'ImportExpression' ||
+    parent.type === 'TSLiteralType' ||
+    parent.type === 'TSExternalModuleReference'
+  ) {
+    return true;
+  }
+  return (
+    (parent.type === 'Property' || parent.type === 'PropertyDefinition') && parent.key === node && !parent.computed
+  );
 };
 
 /** `toast.error(…)` and the bare `toast(…)` the repo also uses. */
@@ -74,9 +124,12 @@ export const noEngineeringVocabularyInCopyRule = {
   meta: {
     type: 'problem',
     docs: {
-      description: 'Flag revisions-policy Rule 1 engineering vocabulary in user-facing toast copy.',
+      description:
+        'Flag revisions-policy Rule 1 engineering vocabulary in user-facing toast copy, and tool-family words in the chat activity labels (agent prose policy rule 9).',
     },
     messages: {
+      activityLabel:
+        '"{{word}}" names a tool family. Agent prose policy rule 9: an activity label says what is happening to the person’s part ("Building your model", "Checking the part", "Looking at your project"), never which tool runs ("Editing files", "Running tests", "Loading tools").',
       violation:
         '"{{word}}" is engineering vocabulary. Revisions policy Rule 1 bans checkout, lease, backend, worktree, ref, head, remote, line, linked and host in product copy, and the always-on sync charter retired detached, Return to latest, Viewing Rev N, Needs resolution, Changes need review, raw line names, actor ids and ops; UX policy Rule 13 retired "Tau Cloud" in product copy — say History, Branch, Current, Restore, Switch, Merge, Close, Back up, GitHub, Git host, the cloud or Needs your decision instead.',
     },
@@ -104,7 +157,7 @@ export const noEngineeringVocabularyInCopyRule = {
       }
     };
 
-    return {
+    const toastCopy = {
       CallExpression(node) {
         if (!isToastCall(node)) {
           return;
@@ -120,6 +173,31 @@ export const noEngineeringVocabularyInCopyRule = {
           }
           checkCopy(argument);
         }
+      },
+    };
+    if (!ACTIVITY_LABEL_MODULES.test(context.filename.split('\\').join('/'))) {
+      return toastCopy;
+    }
+
+    /*
+     * In a label module every authored sentence is a label or part of one. A string with no space
+     * is a key, a tool name or a state (`'tool-read_file'`, `'input-available'`), not a sentence.
+     */
+    const checkLabel = (node, text) => {
+      const word = toolFamilyWord(text);
+      if (word !== undefined) {
+        context.report({ node, messageId: 'activityLabel', data: { word } });
+      }
+    };
+    return {
+      ...toastCopy,
+      Literal(node) {
+        if (typeof node.value === 'string' && /\s/u.test(node.value) && !isCodePosition(node)) {
+          checkLabel(node, node.value);
+        }
+      },
+      TemplateLiteral(node) {
+        checkLabel(node, node.quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw).join(' '));
       },
     };
   },

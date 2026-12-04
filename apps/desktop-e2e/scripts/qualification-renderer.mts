@@ -13,6 +13,10 @@ import { recordCdpAttachFailure, snapshotTargets } from './qualification-cdp-dia
 import { waitForCommittedDocument } from './qualification-cdp-ready.mjs';
 /* oxlint-disable-next-line no-restricted-imports -- Installed qualification owns the bounded native close driver. */
 import { requestQualificationQuit } from './qualification-quit.mjs';
+/* oxlint-disable no-restricted-imports -- Installed qualification owns the sandbox record judgement. */
+import { judgeWindowsSandboxSetUp, readWindowsSandboxRecords } from './qualification-sandbox-records.mjs';
+import type { WindowsSandboxRecord } from './qualification-sandbox-records.mjs';
+/* oxlint-enable no-restricted-imports */
 /* oxlint-disable no-restricted-imports -- The notice's own steps; a UI test runs them on the shipping notice. */
 // eslint-disable-next-line @nx/enforce-module-boundaries -- A dependency-free test contract beside the notice; no production dependency.
 import { driveFailedUpdateCard, waitForUpdateReady } from '../../ui/app/components/nav/desktop-update.qualification.js';
@@ -135,24 +139,6 @@ const navigateAfterFirstLoad = async (page: Page, url: string): Promise<void> =>
   await page.goto(url);
 };
 
-/** This launch's Windows sandbox records in the app log: its state readings and refusals, and the Set up action's. */
-const windowsSandboxRecords = async (
-  profile: string,
-  logOffset: number,
-): Promise<Array<{ event: string; detail: Record<string, unknown> }>> => {
-  const log = await readFile(join(profile, 'logs', 'desktop.log'));
-  return log
-    .subarray(logOffset)
-    .toString()
-    .split('\n')
-    .flatMap((line) => {
-      const match = /^\S+ [A-Z]+ (sandbox\.state|sandbox\.refusal|windows-sandbox\.set-up) (\{.*\})$/u.exec(line);
-      return match?.[1] && match[2]
-        ? [{ event: match[1], detail: z.record(z.string(), z.unknown()).parse(JSON.parse(match[2])) }]
-        : [];
-    });
-};
-
 /**
  * Windows sandbox charter W7b, the first candidate: click the app's own repair action once, as a person would after an
  * update that found a v1 sandbox. The retained project's native render is refused as `needs-repair` ("migrate"), the
@@ -162,8 +148,8 @@ const windowsSandboxRecords = async (
  */
 const clickWindowsSandboxSetUp = async (
   page: Page,
-  options: Readonly<{ profile: string; logOffset: number; deadline: number }>,
-): Promise<{ notice: string; records: Array<{ event: string; detail: Record<string, unknown> }> }> => {
+  options: Readonly<{ logs: string; since: string; deadline: number }>,
+): Promise<{ notice: string; records: WindowsSandboxRecord[] }> => {
   const issues = page.getByRole('region', { name: 'Issues', exact: true });
   const setUp = issues.getByRole('button', { name: 'Set up', exact: true });
   // A notice opens the issues list when it arrives; open the list only when it is closed.
@@ -182,35 +168,13 @@ const clickWindowsSandboxSetUp = async (
   }
   const notice = ((await setUp.locator('xpath=ancestor::li[1]').textContent()) ?? '').trim();
   await setUp.click();
-  let records = await windowsSandboxRecords(options.profile, options.logOffset);
-  const settled = (): boolean =>
-    records.some(
-      (record) =>
-        record.event === 'windows-sandbox.set-up' &&
-        record.detail['status'] !== undefined &&
-        record.detail['status'] !== 'started',
-    );
-  while (!settled()) {
+  let records = await readWindowsSandboxRecords(options.logs, options.since);
+  while (judgeWindowsSandboxSetUp(records) === 'pending') {
     if (Date.now() > options.deadline) {
       throw new Error("Set up Tau's sandbox did not settle");
     }
     await wait(1000);
-    records = await windowsSandboxRecords(options.profile, options.logOffset);
-  }
-  const actions = records.filter((record) => record.event === 'windows-sandbox.set-up');
-  const refused = records.filter((record) => record.event !== 'windows-sandbox.set-up');
-  if (
-    !refused.some(
-      (record) => record.detail['state'] === 'needs-repair' && String(record.detail['reason']).startsWith('migrate'),
-    ) ||
-    actions.length !== 2 ||
-    actions[0]?.detail['status'] !== 'started' ||
-    actions[0].detail['state'] !== 'needs-repair' ||
-    actions[1]?.detail['status'] !== 'set-up'
-  ) {
-    throw new Error(
-      `Set up Tau's sandbox did not convert the v1 install in one click: ${JSON.stringify(records).slice(0, 4000)}`,
-    );
+    records = await readWindowsSandboxRecords(options.logs, options.since);
   }
   await setUp.waitFor({ state: 'detached', timeout: Math.max(1000, options.deadline - Date.now()) });
   return { notice, records };
@@ -355,9 +319,10 @@ const main = async (): Promise<void> => {
     if (action === 'sandbox-set-up') {
       // The probe stops waiting for the driver fifteen minutes after readiness; keep a minute for the stage's render.
       const readiness = await stat(join(profile, 'route-qualification.ready.json'));
+      const since = z.iso.datetime().parse(process.env['TAU_QUALIFICATION_LOG_SINCE']);
       const clicked = await clickWindowsSandboxSetUp(page, {
-        profile,
-        logOffset,
+        logs: join(profile, 'logs'),
+        since,
         deadline: readiness.mtimeMs + 15 * 60_000 - 5 * 60_000,
       });
       await writeFile(

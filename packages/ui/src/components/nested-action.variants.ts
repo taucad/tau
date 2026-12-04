@@ -11,8 +11,12 @@ import { cva } from 'class-variance-authority';
  * `hover:bg-nested-action-hover` at equal specificity, and only a class in the
  * same variant stack replaces it under `cn`.
  *
+ * While the menu or popover it opens is open, the action keeps its hover fill and draws the open ring (Rule 8),
+ * keyed on ARIA through `trigger-open:` (a tooltip on the same element owns `data-state`). `dark:trigger-open:` is
+ * restated for the same reason as `dark:hover:`.
+ *
  * @public
  */
 export const nestedActionVariants = cva(
-  'hover:bg-nested-action-hover hover:text-foreground dark:hover:bg-nested-action-hover data-[state=open]:bg-nested-action-hover data-[state=open]:text-foreground',
+  'hover:bg-nested-action-hover hover:text-foreground dark:hover:bg-nested-action-hover trigger-open:bg-nested-action-hover trigger-open:text-foreground dark:trigger-open:bg-nested-action-hover trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring)',
 );

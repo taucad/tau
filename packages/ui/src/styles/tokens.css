@@ -303,7 +303,7 @@
   --chart-4: oklch(0.8 0.14 150deg);
   --chart-5: oklch(0.8 0.16 30deg);
   --control-edge: oklch(0.6 0 none);
-  --trigger-open-ring: oklch(var(--l-deepest) 0 none / 0.4);
+  --trigger-open-ring: oklch(var(--l-deepest) 0 none / 0.45);
   --drawer-ground: var(--background);
   --drawer-card: var(--muted);
 }
@@ -380,7 +380,7 @@
     --chart-4: oklch(0.8 0.14 150deg);
     --chart-5: oklch(0.8 0.16 30deg);
     --control-edge: oklch(0.6 0 none);
-    --trigger-open-ring: oklch(var(--l-deepest) 0 none / 0.4);
+    --trigger-open-ring: oklch(var(--l-deepest) 0 none / 0.45);
   }
 
   .black,
@@ -817,7 +817,8 @@
 
 /* Shared by primary actions and selected button-like controls in every theme. The inset focus
    outline paints on this fill, where `--ring` falls to 2:1, so the fill recolours it with its own
-   foreground; `focus-outline` still owns the geometry. */
+   foreground; `focus-outline` still owns the geometry. A trigger whose surface is open keeps the
+   hover finish (Rule 8); the open ring takes the foreground, as the focus outline does. */
 @utility primary-action {
   --focus-outline-color: var(--primary-action-foreground);
   --trigger-open-ring: var(--primary-action-foreground);
@@ -829,10 +830,18 @@
     background-image: var(--primary-action-glint), var(--primary-action-sheen);
   }
 
+  @variant trigger-open {
+    background-image: var(--primary-action-glint), var(--primary-action-sheen);
+  }
+
   @media (prefers-contrast: more), (forced-colors: active) {
     background-image: none;
 
     &:hover:not(:disabled):not([aria-disabled='true']) {
+      background-image: none;
+    }
+
+    @variant trigger-open {
       background-image: none;
     }
   }
@@ -928,13 +937,18 @@
   }
 }
 
-/* AlertDialogAction composes primary classes with a consumer's destructive button variant. */
+/* AlertDialogAction composes primary classes with a consumer's destructive button variant. Open, it
+   keeps its hover finish, which has no sheen (Rule 8). */
 @utility destructive-action {
   --focus-outline-color: var(--destructive-foreground);
   --trigger-open-ring: var(--destructive-foreground);
   background-image: none;
 
   &:hover:not(:disabled):not([aria-disabled='true']) {
+    background-image: none;
+  }
+
+  @variant trigger-open {
     background-image: none;
   }
 }

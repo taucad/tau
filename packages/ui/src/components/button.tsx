@@ -33,16 +33,24 @@ const sizedVariants: Array<SolidVariant | SurfaceLookVariant | 'overlay'> = [
  * class does not outrank a `dark:` or `hover:` class by itself.
  */
 const chromeLook =
-  'max-md:border max-md:border-border max-md:bg-background max-md:text-foreground max-md:shadow-xs max-md:hover:bg-accent max-md:hover:text-accent-foreground max-md:dark:border-border max-md:dark:bg-background max-md:dark:hover:bg-accent';
+  'max-md:border max-md:border-border max-md:bg-background max-md:text-foreground max-md:shadow-xs max-md:hover:bg-accent max-md:hover:text-accent-foreground max-md:trigger-open:bg-accent max-md:trigger-open:text-accent-foreground max-md:dark:border-border max-md:dark:bg-background max-md:dark:hover:bg-accent max-md:dark:trigger-open:bg-accent';
 const toolbarLook =
-  'max-md:border-transparent max-md:bg-transparent max-md:shadow-none max-md:hover:bg-accent max-md:aria-pressed:bg-accent max-md:data-[state=on]:bg-accent max-md:dark:bg-transparent max-md:dark:hover:bg-accent max-md:dark:aria-pressed:bg-accent';
+  'max-md:border-transparent max-md:bg-transparent max-md:shadow-none max-md:hover:bg-accent max-md:trigger-open:bg-accent max-md:aria-pressed:bg-accent max-md:data-[state=on]:bg-accent max-md:dark:bg-transparent max-md:dark:hover:bg-accent max-md:dark:trigger-open:bg-accent max-md:dark:aria-pressed:bg-accent';
 /*
  * Rule 4 and Rule 10, pointer look: the stand-in fill marks the control's edge where there is no hover, under a
  * coarse pointer at every width; a fine pointer keeps the variant and fills on hover. Sticky hover is guarded, and
- * where the fill measures under 3:1 (`edge-needed`) a `--control-edge` border carries the edge.
+ * where the fill measures under 3:1 (`edge-needed`) a `--control-edge` border carries the edge. Open, the control
+ * takes the pressed `accent` fill (Rule 8).
  */
 const standInFill =
-  'pointer-coarse:border-transparent pointer-coarse:bg-muted pointer-coarse:text-foreground pointer-coarse:shadow-none pointer-coarse:hover:bg-muted pointer-coarse:active:bg-accent pointer-coarse:dark:bg-muted pointer-coarse:dark:hover:bg-muted pointer-coarse:edge-needed:border pointer-coarse:edge-needed:border-(--control-edge)';
+  'pointer-coarse:border-transparent pointer-coarse:bg-muted pointer-coarse:text-foreground pointer-coarse:shadow-none pointer-coarse:hover:bg-muted pointer-coarse:active:bg-accent pointer-coarse:trigger-open:bg-accent pointer-coarse:dark:bg-muted pointer-coarse:dark:hover:bg-muted pointer-coarse:dark:trigger-open:bg-accent pointer-coarse:edge-needed:border pointer-coarse:edge-needed:border-(--control-edge)';
+
+/*
+ * Rule 8: a trigger whose surface is open keeps its hover fill (each variant's `trigger-open:` twin) and draws the
+ * open ring. Hover alone draws no ring. `primary-action` and `destructive-action` hold their hover finish while open
+ * in `tokens.css`, and set the ring to their own foreground, as `inverse` does here.
+ */
+const openRing = 'trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring)';
 
 /*
  * The class variants behind `buttonVariants`. `surface` and `controlSize` change nothing from `md` up under a fine
@@ -50,23 +58,29 @@ const standInFill =
  * card and content stand-in fill under a coarse pointer. `phoneSize` is resolved from them and is not public.
  */
 const buttonClassVariants = cva(
-  "touch-target inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[box-shadow,transform] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:focus-outline aria-invalid:border-destructive max-md:active:scale-105 select-none active:opacity-80",
+  [
+    "touch-target inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[box-shadow,transform] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:focus-outline aria-invalid:border-destructive max-md:active:scale-105 select-none active:opacity-80",
+    openRing,
+  ],
   {
     variants: {
       variant: {
         default: 'primary-action shadow-xs',
-        destructive: 'destructive-action bg-destructive-surface text-destructive-foreground hover:bg-destructive-hover',
+        destructive:
+          'destructive-action bg-destructive-surface text-destructive-foreground hover:bg-destructive-hover trigger-open:bg-destructive-hover',
         outline:
-          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/60',
+          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground trigger-open:bg-accent trigger-open:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/60 dark:trigger-open:bg-input/60',
         // A variant of the outline, used when overlaying onto a canvas
-        overlay: 'border bg-sidebar shadow-xs hover:bg-accent hover:text-accent-foreground',
+        overlay:
+          'border bg-sidebar shadow-xs hover:bg-accent hover:text-accent-foreground trigger-open:bg-accent trigger-open:text-accent-foreground',
         // ponytail: `bg-secondary/80` fades toward the page background, which is where Tau's
         // secondary already sits, so it read as no hover at all. `accent` is the shared
         // hovered-surface token and steps away from the background in every theme.
-        secondary: 'bg-secondary border text-secondary-foreground shadow-xs hover:bg-accent',
-        neutral: 'bg-accent/70 text-foreground shadow-xs hover:bg-accent',
-        ghost: 'hover:bg-accent/50 hover:text-accent-foreground dark:hover:bg-accent/80',
-        link: 'underline-offset-4 hover:underline',
+        secondary: 'bg-secondary border text-secondary-foreground shadow-xs hover:bg-accent trigger-open:bg-accent',
+        neutral: 'bg-accent/70 text-foreground shadow-xs hover:bg-accent trigger-open:bg-accent',
+        ghost:
+          'hover:bg-accent/50 hover:text-accent-foreground trigger-open:bg-accent/50 trigger-open:text-accent-foreground dark:hover:bg-accent/80 dark:trigger-open:bg-accent/80',
+        link: 'underline-offset-4 hover:underline trigger-open:underline',
         // A small action inside a surface that is already hovered or selected (a row, a header, a chip): muted until
         // the pointer or keyboard focus reaches it, then the nested-action hover fill.
         nested: [
@@ -74,10 +88,10 @@ const buttonClassVariants = cva(
           nestedActionVariants(),
         ],
         // Filled under either pointer, with no border or shadow: a control that is always filled.
-        muted: 'bg-muted text-foreground hover:bg-accent',
+        muted: 'bg-muted text-foreground hover:bg-accent trigger-open:bg-accent',
         // The solid of composer Send and Stop. Its focus outline and open ring take the background colour.
         inverse:
-          'bg-foreground text-background shadow-xs hover:bg-foreground/85 [--focus-outline-color:var(--background)] [--trigger-open-ring:var(--background)]',
+          'bg-foreground text-background shadow-xs hover:bg-foreground/85 trigger-open:bg-foreground/85 [--focus-outline-color:var(--background)] [--trigger-open-ring:var(--background)]',
       },
       size: {
         default: 'h-8 px-4 py-2 has-[>svg]:px-3',

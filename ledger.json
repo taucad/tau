@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-04T01:28:03.479Z",
+  "updatedAt": "2026-12-04T01:29:37.798Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -16906,6 +16906,32 @@
       "artifacts": 59,
       "counted": 22147,
       "replayed": 222,
+      "rejected": 0
+    },
+    {
+      "run": 47242226241,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "f4138ace36d6dba62bd72c373ca4d42b76754173",
+      "at": "2026-12-04T01:28:16Z",
+      "conclusion": "failure",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 47243468215,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "de5e1ddc2c3d7aec70ebae802f1457a6d416cfb5",
+      "at": "2026-12-04T01:28:57Z",
+      "conclusion": "failure",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
       "rejected": 0
     }
   ],

@@ -1,4 +1,6 @@
 import { desktopNativeKernelChannels } from '@taucad/types/desktop-native-kernels';
+import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
+import type { WindowsSandboxSetUpOutcome } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdateSnapshot } from '@taucad/types/desktop-updates';
 import { isMachinesFeatureEnabled, machinesDisabledMessage } from '@taucad/types/constants';
@@ -192,7 +194,7 @@ import { preparableNativeDeployments } from '@taucad/desktop-services-host/deskt
 import { createDesktopKernelPreparer } from '@taucad/desktop-services-host/native-preparation';
 import { desktopNativeKernelIds, startNativeStore } from '@taucad/desktop-services-host/native-store';
 import {
-  desktopWindowsSandboxSetup,
+  createWindowsSandboxSetUpAction,
   resolveDesktopWindowsNativeSandbox,
 } from '@taucad/desktop-services-host/windows-native-sandbox-main';
 import { installDesktopWindowsNativeSandbox } from '@taucad/desktop-services-host/windows-native-sandbox';
@@ -1382,18 +1384,26 @@ const bootstrapElectronApp = async (): Promise<void> => {
   const nativeStorePath =
     desktopChannel === 'staging' ? join(tauConfigDirectory, 'dependencies') : defaultDependencyStore();
   const nativeStoreAbort = new AbortController();
-  /* Windows: native workers and main's own seal step run in the sandbox helper's AppContainer, and only main may run
-   * its one-time elevated setup, on the first native use; the frame names the helper to every kernel utility. On by
-   * default; off (`TAU_WINDOWS_SHELL_SANDBOX=0`), a native kernel refuses. */
+  /* Windows: native workers and main's own seal step run in the sandbox launcher's AppContainer; the frame names the
+   * launcher to every kernel utility. On by default; off (`TAU_WINDOWS_SHELL_SANDBOX=0`), a native kernel refuses. The
+   * installer provisions the sandbox and nothing here starts setup (Windows sandbox target state, D3, I2): the only
+   * route to an elevation prompt is "Set up Tau's sandbox" below, which runs on the person's click, one at a time. */
   const windowsNativeSandbox = resolveDesktopWindowsNativeSandbox({
     sandboxEnvironment: windowsSandboxEnvironment,
     userDataPath: app.getPath('userData'),
   });
   if (windowsNativeSandbox !== undefined) {
-    installDesktopWindowsNativeSandbox(windowsNativeSandbox, {
-      setup: desktopWindowsSandboxSetup(windowsNativeSandbox, process.env),
-    });
+    installDesktopWindowsNativeSandbox(windowsNativeSandbox);
   }
+  const windowsSandboxSetUp =
+    windowsNativeSandbox === undefined
+      ? undefined
+      : createWindowsSandboxSetUpAction(windowsNativeSandbox, {
+          environment: process.env,
+          log: (event, detail, level) => {
+            log.log(level ?? 'info', event, detail);
+          },
+        });
   const nativeStore = startNativeStore({
     store: nativeStorePath,
     hostPath: app.getPath('exe'),
@@ -1979,6 +1989,20 @@ const bootstrapElectronApp = async (): Promise<void> => {
       throw new Error('Untrusted kernel preparation request');
     }
     return nativeKernels.prepare(kernel);
+  });
+  /* "Set up Tau's sandbox": the renderer asks, main decides. It raises a prompt only for a state setup repairs, and
+   * concurrent clicks from any window share one run (Windows sandbox target state, W3). */
+  ipcMain.handle(desktopSandboxChannels.setUp, async (event): Promise<WindowsSandboxSetUpOutcome> => {
+    if (!trusted(event.senderFrame)) {
+      throw new Error('Untrusted sandbox setup request');
+    }
+    return (
+      (await windowsSandboxSetUp?.setUp()) ?? {
+        status: 'not-set-up',
+        reason: 'not-offered',
+        message: "Tau's sandbox is not part of this Tau on this computer.",
+      }
+    );
   });
   ipcMain.handle(desktopNativeKernelChannels.cancel, async (event, kernel: unknown) => {
     if (!trusted(event.senderFrame) || typeof kernel !== 'string') {

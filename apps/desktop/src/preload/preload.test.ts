@@ -1,5 +1,7 @@
 import { desktopNativeKernelChannels } from '@taucad/types/desktop-native-kernels';
 import type { DesktopNativeKernelBridge } from '@taucad/types/desktop-native-kernels';
+import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
+import type { DesktopSandboxBridge } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdateBridge } from '@taucad/types/desktop-updates';
 import type { BrowserBridge, BrowserSnapshot } from '@taucad/types/browser';
@@ -370,6 +372,15 @@ describe('desktop native kernel preload bridge', () => {
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(desktopNativeKernelChannels.cancel, 'build123d');
     unsubscribe();
     expect(state.listeners.get(desktopNativeKernelChannels.progress)).toEqual([]);
+  });
+});
+
+describe('desktop sandbox preload bridge (Windows sandbox target state, W3)', () => {
+  it("should run Set up Tau's sandbox over its one fixed route, with no argument from the page", async () => {
+    const { sandbox } = state.exposed.get('tau') as { readonly sandbox: DesktopSandboxBridge };
+    vi.mocked(ipcRenderer.invoke).mockClear();
+    await sandbox.setUp();
+    expect(vi.mocked(ipcRenderer.invoke).mock.calls).toEqual([[desktopSandboxChannels.setUp]]);
   });
 });
 

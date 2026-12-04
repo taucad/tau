@@ -1,6 +1,6 @@
 /**
- * Native kernel workers on Windows, contained by `tau-windows-sandbox.exe launch` (`windows-sandbox/README.md`, "Launch
- * protocol"): the same helper and the same one-time setup as the contained shell, with a per-launch AppContainer
+ * Native kernel workers on Windows, contained by `tau-sandbox-launcher.exe launch` (`windows-sandbox/README.md`, "Launch
+ * protocol"): the same launcher and the same installed component as the contained shell, with a per-launch AppContainer
  * package SID, read on the runtime root and the workspace mirror, write on the artifact root only, no network, and the
  * helper's kill-on-close job. The helper hashes the executable through a handle it holds until the process exists, so
  * a launch names the digest the host verified.
@@ -16,7 +16,9 @@
  *
  * State: every attempt reads the sandbox's one typed state (charter D9, {@link WindowsSandboxState}) from the helper's
  * `status --quick`, and nothing about an earlier refusal is remembered. Each state change and each refusal is one record
- * line on standard error, which the desktop's kernel utility diagnostics turn into log records.
+ * line on standard error, which the desktop's kernel utility diagnostics turn into log records. A launch never starts
+ * setup (charter D3, I2): the installer provisions the sandbox, and a state setup repairs is refused with that state, for
+ * the desktop's one "Set up Tau's sandbox" action, which runs only on the person's click.
  */
 import { spawn } from 'node:child_process';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
@@ -50,21 +52,10 @@ export type WindowsNativeHelperSpawn = (arguments_: readonly string[]) => ChildP
  * @public
  */
 export type WindowsNativeSandboxOptions = Readonly<{
-  /** `tau-windows-sandbox.exe`, as the shell's composition resolves it. */
+  /** `tau-sandbox-launcher.exe`, as the shell's composition resolves it. */
   helperPath: string;
   /** A host-owned directory outside every grant for this host's launch journals and receipts. */
   journalDirectory: string;
-  /**
-   * Not read. Every attempt reads the sandbox's state from the helper's own `status --quick`
-   * ({@link readWindowsNativeSandboxState}); the field stays only until its last caller stops passing it.
-   */
-  installed?: (() => Promise<boolean>) | undefined;
-  /**
-   * Run the one-time elevated setup (one UAC prompt) when the state is one setup repairs
-   * ({@link windowsSandboxStatesSetupRepairs}); rejects when the person declines it or it fails. Absent, a launch in
-   * any state but `ready` is unavailable.
-   */
-  setup?: (() => Promise<void>) | undefined;
   /** Starts the helper; defaults to spawning {@link WindowsNativeSandboxOptions.helperPath} without a window. */
   spawnHelper?: WindowsNativeHelperSpawn | undefined;
   /** Whether a process exists; defaults to a signal-0 probe, which reads another account's process as alive. */
@@ -120,7 +111,6 @@ type CarriedLaunch = z.infer<typeof carriedLaunchSchema>;
 
 let configured: WindowsNativeSandboxOptions | undefined;
 let recovery: Promise<void> | undefined;
-let setupRun: Promise<void> | undefined;
 /* The state last written to diagnostics: only so a record is written when it changes. No launch decision reads it. */
 let lastState: WindowsSandboxState | undefined;
 /* The last `ready` reading, whose versions a launch refusal's record carries. */
@@ -419,7 +409,6 @@ const refuse = (reading: WindowsSandboxStateReading, refusal: string): Error => 
 export const configureWindowsNativeSandbox = (options: WindowsNativeSandboxOptions | undefined): void => {
   configured = options;
   recovery = undefined;
-  setupRun = undefined;
   lastState = undefined;
   lastReading = undefined;
 };
@@ -466,7 +455,7 @@ const helperSpawn = (options: WindowsNativeSandboxOptions): WindowsNativeHelperS
  * 46861860425).
  *
  * @public
- * @param helperPath - `tau-windows-sandbox.exe`.
+ * @param helperPath - `tau-sandbox-launcher.exe`.
  * @param folder - An existing folder, by its real path.
  * @param spawnHelper - Starts the helper; tests replace it.
  * @returns The folder's DACL as SDDL, as the helper reads it back.
@@ -649,23 +638,11 @@ const stateSentences: Readonly<Record<Exclude<WindowsSandboxState, 'ready'>, str
 const stateRefusal = (reading: WindowsSandboxStateReading & { state: Exclude<WindowsSandboxState, 'ready'> }): string =>
   `${stateSentences[reading.state]} (${reading.state}: ${reading.reason})`;
 
-/* One setup at a time in this process, so two launches cannot raise two prompts. */
-const runSetup = async (setup: () => Promise<void>): Promise<void> => {
-  setupRun ??= (async () => {
-    try {
-      await setup();
-    } finally {
-      setupRun = undefined;
-    }
-  })();
-  return setupRun;
-};
-
 /**
  * Whether this process can contain a native worker on Windows, decided afresh on every attempt: the sandbox is
- * configured, its state ({@link readWindowsNativeSandboxState}) is `ready` (running the configured setup first when
- * the state is one setup repairs), and every journal an earlier crash left is restored. Each state change and each
- * refusal is written to diagnostics ({@link windowsSandboxRecordPrefix}).
+ * configured, its state ({@link readWindowsNativeSandboxState}) is `ready`, and every journal an earlier crash left is
+ * restored. Each state change and each refusal is written to diagnostics ({@link windowsSandboxRecordPrefix}). It never
+ * starts setup: any other state is refused with that state, whatever it is (charter D3).
  *
  * @public
  * @returns The configured sandbox.
@@ -676,22 +653,8 @@ export const ensureWindowsNativeSandbox = async (): Promise<WindowsNativeSandbox
   if (options === undefined) {
     throw new Error('the Windows sandbox is not enabled in this Tau build');
   }
-  let reading = await readWindowsNativeSandboxState(options);
+  const reading = await readWindowsNativeSandboxState(options);
   noteState(reading);
-  if (options.setup !== undefined && windowsSandboxStatesSetupRepairs.has(reading.state)) {
-    try {
-      await runSetup(options.setup);
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      writeRecord({ kind: 'refusal', refusal: `the Windows sandbox setup did not run: ${reason}`, ...reading });
-      throw error;
-    }
-    reading = await readWindowsNativeSandboxState(options);
-    noteState(reading);
-    if (reading.state !== 'ready') {
-      throw refuse(reading, `the Windows sandbox setup did not complete (${reading.state}: ${reading.reason})`);
-    }
-  }
   if (reading.state !== 'ready') {
     throw refuse(reading, stateRefusal({ ...reading, state: reading.state }));
   }

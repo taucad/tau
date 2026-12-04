@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createFakeShellProvider } from '@taucad/native-process-core/shell';
+import { windowsSandboxAdministratorMessage } from '@taucad/types/desktop-sandbox';
 
 import {
   bundledGitToolchain,
@@ -17,10 +18,7 @@ import {
   createDesktopShell,
   desktopShellCustody,
   desktopShellProvider,
-  setUpWindowsShellSandbox,
-  windowsSandboxSetupNeeded,
 } from '#services-host-shell.js';
-import type { WindowsShellSandboxSetup } from '#services-host-shell.js';
 
 let base = '';
 let project = '';
@@ -275,29 +273,25 @@ describe('desktopShellProvider', () => {
   });
 
   describe('Windows shell sandbox flag', () => {
-    const installedRecord = JSON.stringify({ version: 1, account: 'TauSandbox', accountSid: 'S-1-5-21-1-2-3-1001' });
-    const absentRecord = JSON.stringify({ installed: false });
-    /* A stand-in helper that answers `status` only; it never launches anything. */
-    const statusHelper = async (installed: boolean): Promise<string> => {
-      const helper = join(base, 'tau-windows-sandbox');
-      const record = installed ? installedRecord : absentRecord;
+    /* The launcher's `status --quick` once a component serving it is installed for this person: `ready`. */
+    const readyStatus = {
+      installed: true,
+      componentVersion: 2,
+      protocol: 1,
+      oldestSupportedLauncher: 1,
+      persons: [{ sid: 'S-1-5-21-1-2-3-1001' }],
+      profilePresent: true,
+      launcherProtocol: 1,
+    };
+    const installedRecord = JSON.stringify(readyStatus);
+    const absentRecord = JSON.stringify({ installed: false, launcherProtocol: 1 });
+    /* A stand-in launcher that answers `status` only; it never launches anything. */
+    const statusHelper = async (installed: boolean | string): Promise<string> => {
+      const helper = join(base, 'tau-sandbox-launcher');
+      const record = typeof installed === 'string' ? installed : installed ? installedRecord : absentRecord;
       await writeFile(helper, `#!/bin/sh\nprintf '%s' '${record}'\n`);
       await chmod(helper, 0o755);
       return helper;
-    };
-    /* A stand-in helper whose `status` reports an install record once `install` (the fake setup) has written one. */
-    const installableHelper = async (): Promise<{ helper: string; install: () => Promise<void> }> => {
-      const helper = join(base, 'tau-windows-sandbox');
-      const record = join(base, 'install.json');
-      await writeFile(record, absentRecord);
-      await writeFile(helper, `#!/bin/sh\ncat '${record}'\n`);
-      await chmod(helper, 0o755);
-      return {
-        helper,
-        install: async () => {
-          await writeFile(record, installedRecord);
-        },
-      };
     };
 
     it('has no Windows shell when main turned the sandbox off (TAU_WINDOWS_SHELL_SANDBOX=0), even with a helper present', async () => {
@@ -330,7 +324,7 @@ describe('desktopShellProvider', () => {
     });
 
     it.skipIf(process.platform === 'win32')(
-      'asks for the one administrator approval while the helper reports no install record',
+      "shows the administrator message while the sandbox is not set up, and starts no setup (W3, D3)",
       async () => {
         const environment = { TAU_WINDOWS_SHELL_SANDBOX: '1', TAU_WINDOWS_SANDBOX_HELPER: await statusHelper(false) };
 
@@ -339,17 +333,41 @@ describe('desktopShellProvider', () => {
         ).resolves.toStrictEqual({
           status: 'unavailable',
           code: 'provisioning-required',
-          message: 'The Windows shell sandbox is not set up on this device.',
-          recovery:
-            'Start the Terminal or choose Set up, and approve the Windows administrator prompt. Tau asks once; then the shell and Terminal work.',
+          message: windowsSandboxAdministratorMessage,
+          recovery: "The shell and the Terminal are off on this PC until Tau's sandbox is set up.",
+          diagnostic: 'the sandbox has not been set up on this computer',
         });
       },
     );
 
     it.skipIf(process.platform === 'win32')(
-      'says why a status run that failed read as not set up, and asks again at the next probe',
+      'offers Set up for an outdated component and asks for an app update for an outdated app',
       async () => {
-        const helper = join(base, 'tau-windows-sandbox');
+        const probe = async (status: Record<string, unknown>) =>
+          createDesktopShell({
+            appDataRoots: [appData],
+            platform: 'win32',
+            environment: {
+              TAU_WINDOWS_SHELL_SANDBOX: '1',
+              TAU_WINDOWS_SANDBOX_HELPER: await statusHelper(JSON.stringify(status)),
+            },
+          }).probe();
+
+        await expect(probe({ ...readyStatus, launcherProtocol: 2 })).resolves.toMatchObject({
+          code: 'provisioning-required',
+          message: expect.stringContaining('older than this version of Tau needs') as unknown,
+        });
+        await expect(probe({ ...readyStatus, protocol: 4, oldestSupportedLauncher: 3 })).resolves.toMatchObject({
+          code: 'sandbox-unavailable',
+          recovery: 'Update Tau, then start the Terminal again.',
+        });
+      },
+    );
+
+    it.skipIf(process.platform === 'win32')(
+      'says why a status run failed, and reads the state again at the next probe with nothing set up in between',
+      async () => {
+        const helper = join(base, 'tau-sandbox-launcher');
         const record = join(base, 'install.json');
         await writeFile(
           helper,
@@ -360,307 +378,31 @@ describe('desktopShellProvider', () => {
         const shell = createDesktopShell({ appDataRoots: [appData], platform: 'win32', environment });
 
         await expect(shell.probe()).resolves.toMatchObject({
-          code: 'provisioning-required',
+          code: 'sandbox-unavailable',
           diagnostic:
-            'exit 3; its output is not JSON: ""; stderr: tau-windows-sandbox status: Access is denied. (os error 5)',
+            "the sandbox helper's status did not answer: exit 3; stderr: tau-windows-sandbox status: Access is denied. (os error 5)",
         });
 
-        /* The record was there all along; the next probe reads it, with no setup in between. */
+        /* The record was there all along; the next probe reads it. */
         await writeFile(record, installedRecord);
 
         await expect(shell.probe()).resolves.toMatchObject({ status: 'unavailable', code: 'shell-missing' });
       },
     );
 
-    describe('provision', () => {
-      it.skipIf(process.platform === 'win32')(
-        'runs the one-time setup with the helper, then probes again past the setup answer',
-        async () => {
-          const { helper, install } = await installableHelper();
-          const environment = {
-            TAU_WINDOWS_SHELL_SANDBOX: '1',
-            TAU_WINDOWS_SANDBOX_HELPER: helper,
-          };
-          const setUps: string[] = [];
-          const shell = createDesktopShell({
-            appDataRoots: [appData],
-            platform: 'win32',
-            environment,
-            setUpWindowsSandbox: async (path): Promise<WindowsShellSandboxSetup> => {
-              setUps.push(path);
-              await install();
-              return { status: 'set-up' };
-            },
-          });
-          await expect(shell.probe()).resolves.toMatchObject({
-            code: 'provisioning-required',
-          });
+    it.skipIf(process.platform === 'win32')(
+      'lists no shell for the agent while the sandbox is not set up, and lists none that would set it up',
+      async () => {
+        const environment = { TAU_WINDOWS_SHELL_SANDBOX: '1', TAU_WINDOWS_SANDBOX_HELPER: await statusHelper(false) };
+        const shell = createDesktopShell({ appDataRoots: [appData], platform: 'win32', environment });
+        const current = shell.forProject(project, new Map([['run-1', { cwd: project }]]));
 
-          const provisioned = await shell.provision();
+        await shell.probe();
 
-          expect(setUps).toStrictEqual([helper]);
-          /* Past setup the real probe runs; this Linux host has no Windows PowerShell for it to find. */
-          expect(provisioned).toMatchObject({
-            status: 'unavailable',
-            code: 'shell-missing',
-          });
-          await expect(shell.probe()).resolves.toBe(provisioned);
-        },
-      );
-
-      it.skipIf(process.platform === 'win32')(
-        'answers sandbox-unavailable with a clean message when the person declines the prompt, and asks again at the next use',
-        async () => {
-          const declined = String.raw`The Windows shell sandbox was not set up: Command failed: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe The operation was canceled by the user.`;
-          const { helper } = await installableHelper();
-          const environment = {
-            TAU_WINDOWS_SHELL_SANDBOX: '1',
-            TAU_WINDOWS_SANDBOX_HELPER: helper,
-          };
-          let setUps = 0;
-          const shell = createDesktopShell({
-            appDataRoots: [appData],
-            platform: 'win32',
-            environment,
-            setUpWindowsSandbox: async (): Promise<WindowsShellSandboxSetup> => {
-              setUps += 1;
-              return {
-                status: 'failed',
-                message: declined,
-              };
-            },
-          });
-
-          await expect(shell.provision()).resolves.toStrictEqual({
-            status: 'unavailable',
-            code: 'sandbox-unavailable',
-            message: 'The Windows shell sandbox is not set up: the administrator prompt was declined or setup failed.',
-            recovery:
-              'Start the Terminal again, or ask the agent again, and approve the Windows administrator prompt. Tau starts no shell until the sandbox is set up.',
-            diagnostic: declined,
-          });
-          await expect(shell.probe()).resolves.toMatchObject({
-            code: 'provisioning-required',
-            message: 'The Windows shell sandbox is not set up on this device.',
-          });
-          await expect(shell.provision()).resolves.toMatchObject({
-            code: 'sandbox-unavailable',
-          });
-          expect(setUps).toBe(2);
-        },
-      );
-
-      it.skipIf(process.platform === 'win32')('shares one setup between concurrent requests', async () => {
-        const { helper, install } = await installableHelper();
-        const environment = {
-          TAU_WINDOWS_SHELL_SANDBOX: '1',
-          TAU_WINDOWS_SANDBOX_HELPER: helper,
-        };
-        const approved = Promise.withResolvers<void>();
-        let setUps = 0;
-        const shell = createDesktopShell({
-          appDataRoots: [appData],
-          platform: 'win32',
-          environment,
-          setUpWindowsSandbox: async (): Promise<WindowsShellSandboxSetup> => {
-            setUps += 1;
-            await approved.promise;
-            await install();
-            return { status: 'set-up' };
-          },
-        });
-        const first = shell.provision();
-        const second = shell.provision();
-        approved.resolve();
-
-        expect(await first).toBe(await second);
-        expect(setUps).toBe(1);
-      });
-
-      it.skipIf(process.platform === 'win32')(
-        'lists a shell whose first agent call runs the setup, asking once per run when it is declined',
-        async () => {
-          const { helper } = await installableHelper();
-          const environment = {
-            TAU_WINDOWS_SHELL_SANDBOX: '1',
-            TAU_WINDOWS_SANDBOX_HELPER: helper,
-          };
-          let setUps = 0;
-          const shell = createDesktopShell({
-            appDataRoots: [appData],
-            platform: 'win32',
-            environment,
-            setUpWindowsSandbox: async (): Promise<WindowsShellSandboxSetup> => {
-              setUps += 1;
-              return {
-                status: 'failed',
-                message: 'The operation was canceled by the user.',
-              };
-            },
-          });
-          const current = shell.forProject(project, new Map([['run-1', { cwd: project }]]));
-          await expect(shell.probe()).resolves.toMatchObject({
-            code: 'provisioning-required',
-          });
-          /* No probe prompts: only a use does. */
-          expect(setUps).toBe(0);
-          const pending = current();
-          expect(pending?.identity).toMatchObject({
-            platform: 'win32',
-            kind: 'powershell',
-          });
-          const run = async (runId: string) =>
-            pending!.run({
-              runId,
-              toolCallId: `call-${runId}`,
-              signal: new AbortController().signal,
-              input: { command: 'git status' },
-            });
-
-          const first = await run('run-1');
-          expect(first).toMatchObject({ status: 'not-started', code: 'shell-unavailable' });
-          expect(first.status === 'not-started' ? first.message : '').toContain(
-            'the administrator prompt was declined or setup failed',
-          );
-          expect(setUps).toBe(1);
-          /* The same run is not asked again; the next run is. */
-          await expect(run('run-1')).resolves.toMatchObject({
-            status: 'not-started',
-            code: 'shell-unavailable',
-          });
-          expect(setUps).toBe(1);
-          await expect(run('run-2')).resolves.toMatchObject({
-            status: 'not-started',
-            code: 'shell-unavailable',
-          });
-          expect(setUps).toBe(2);
-          await expect(
-            pending!.openTerminal({} as unknown as Parameters<NonNullable<typeof pending>['openTerminal']>[0]),
-          ).resolves.toMatchObject({
-            status: 'refused',
-            code: 'provisioning-required',
-          });
-        },
-      );
-
-      it.skipIf(process.platform === 'win32')(
-        'runs the first agent call after its setup succeeds, through the shell the setup made available',
-        async () => {
-          const { helper, install } = await installableHelper();
-          const environment = {
-            TAU_WINDOWS_SHELL_SANDBOX: '1',
-            TAU_WINDOWS_SANDBOX_HELPER: helper,
-          };
-          let setUps = 0;
-          const shell = createDesktopShell({
-            appDataRoots: [appData],
-            platform: 'win32',
-            environment,
-            setUpWindowsSandbox: async (): Promise<WindowsShellSandboxSetup> => {
-              setUps += 1;
-              await install();
-              return { status: 'set-up' };
-            },
-          });
-          const current = shell.forProject(project, new Map([['run-1', { cwd: project }]]));
-          await shell.probe();
-          const output = await current()!.run({
-            runId: 'run-1',
-            toolCallId: 'call-1',
-            signal: new AbortController().signal,
-            input: { command: 'git status' },
-          });
-          expect(setUps).toBe(1);
-          /* Past setup the real probe runs; this Linux host has no Windows PowerShell, so no shell is listed. */
-          expect(output).toMatchObject({
-            status: 'not-started',
-            code: 'shell-unavailable',
-          });
-          expect(current()).toBeUndefined();
-        },
-      );
-
-      it('runs no setup where the probe does not ask for one', async () => {
-        let setUps = 0;
-        const setUpWindowsSandbox = async (): Promise<WindowsShellSandboxSetup> => {
-          setUps += 1;
-          return { status: 'set-up' };
-        };
-        const off = createDesktopShell({
-          appDataRoots: [],
-          platform: 'win32',
-          environment: {
-            TAU_WINDOWS_SANDBOX_HELPER: await statusHelper(false),
-          },
-          setUpWindowsSandbox,
-        });
-        await expect(off.provision()).resolves.toMatchObject({
-          code: 'sandbox-unavailable',
-          message: 'The Windows shell sandbox is off or missing in this Tau installation.',
-        });
-        const linux = createDesktopShell({
-          appDataRoots: [appData],
-          platform: 'linux',
-          provider: versionThenOk(),
-          setUpWindowsSandbox,
-        });
-        await expect(linux.provision()).resolves.toBe(await linux.probe());
-        expect(setUps).toBe(0);
-      });
-    });
-  });
-});
-
-describe('windowsSandboxSetupNeeded', () => {
-  const refused = (message: string, diagnostic?: string) =>
-    ({
-      status: 'unavailable',
-      code: 'sandbox-unavailable',
-      message: `The shell sandbox is not available on this device: ${message}`,
-      recovery: 'Reinstall Tau to restore its sandbox components.',
-      ...(diagnostic === undefined ? {} : { diagnostic }),
-    }) as const;
-
-  it('asks for setup while the helper reports no install record, whatever the probe said', () => {
-    expect(windowsSandboxSetupNeeded(refused('anything'), false)).toMatchObject({
-      code: 'provisioning-required',
-      message: 'The Windows shell sandbox is not set up on this device.',
-    });
-  });
-
-  it.each([
-    'the sandbox runner needs repair (run setup again)',
-    'the sandbox network rules are missing or disabled (run setup again)',
-    'the sandbox account is missing (run setup again)',
-  ])('asks for setup again when the helper refuses with a fault its setup repairs: %s', (message) => {
-    expect(
-      windowsSandboxSetupNeeded(refused(message, 'the installed runner differs from this helper'), true),
-    ).toStrictEqual({
-      status: 'unavailable',
-      code: 'provisioning-required',
-      message: 'The Windows shell sandbox needs to be set up again on this device, for example after a Tau update.',
-      recovery:
-        'Start the Terminal or choose Set up, and approve the Windows administrator prompt. Tau asks once; then the shell and Terminal work.',
-      diagnostic: `The shell sandbox is not available on this device: ${message}\nthe installed runner differs from this helper`,
-    });
-  });
-
-  it('leaves every other answer to the probe', () => {
-    const firewallOff = refused(
-      'Windows Firewall is off for Public, so Tau cannot keep the sandbox off the network. Turn it on, then try again.',
+        expect(current()).toBeUndefined();
+        expect(Object.keys(shell)).toStrictEqual(['probe', 'forProject', 'release']);
+      },
     );
-    expect(windowsSandboxSetupNeeded(firewallOff, true)).toBeUndefined();
-    expect(
-      windowsSandboxSetupNeeded(
-        {
-          status: 'unavailable',
-          code: 'shell-missing',
-          message: 'No PowerShell (run setup again)',
-          recovery: 'x',
-        },
-        true,
-      ),
-    ).toBeUndefined();
   });
 });
 
@@ -680,7 +422,7 @@ describe('bundledWindowsSandboxHelper', () => {
     expect(helper).toBe(
       fileURLToPath(
         new URL(
-          '../../../../libs/sandbox/windows-sandbox/target/x86_64-pc-windows-msvc/release/tau-windows-sandbox.exe',
+          '../../../../libs/sandbox/windows-sandbox/target/x86_64-pc-windows-msvc/release/tau-sandbox-launcher.exe',
           import.meta.url,
         ),
       ),
@@ -694,69 +436,8 @@ describe('bundledWindowsSandboxHelper', () => {
         source: false,
         resourcesPath: String.raw`C:\Program Files\Tau\resources`,
       }),
-    ).toBe(String.raw`C:\Program Files\Tau\resources\windows-sandbox\win32-x64\tau-windows-sandbox.exe`);
+    ).toBe(String.raw`C:\Program Files\Tau\resources\windows-sandbox\win32-x64\tau-sandbox-launcher.exe`);
     expect(bundledWindowsSandboxHelper({ environment: {}, source: false, resourcesPath: '' })).toBeUndefined();
-  });
-});
-
-describe('setUpWindowsShellSandbox', () => {
-  const environment = { SystemRoot: String.raw`C:\Windows` };
-  const helper = String.raw`C:\Program Files\Tau's Build\resources\sandbox\tau-windows-sandbox.exe`;
-
-  const recorder = (answers: { whoami: () => Promise<string>; powershell: () => Promise<string> }) => {
-    const calls: Array<Readonly<{ file: string; arguments_: readonly string[] }>> = [];
-    const run = async (file: string, arguments_: readonly string[]): Promise<string> => {
-      calls.push({ file, arguments_ });
-      return file.endsWith('whoami.exe') ? answers.whoami() : answers.powershell();
-    };
-    return { calls, run };
-  };
-
-  it("runs the helper's setup for the current person, elevated through the fixed Windows PowerShell", async () => {
-    const { calls, run } = recorder({
-      whoami: async () => `${String.raw`"desktop-1\person","S-1-5-21-111-222-333-1001"`}\r\n`,
-      powershell: async () => '',
-    });
-
-    await expect(setUpWindowsShellSandbox(helper, { environment, run })).resolves.toStrictEqual({ status: 'set-up' });
-
-    expect(calls).toStrictEqual([
-      { file: String.raw`C:\Windows\System32\whoami.exe`, arguments_: ['/user', '/fo', 'csv', '/nh'] },
-      {
-        file: String.raw`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`,
-        arguments_: [
-          '-NoLogo',
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          String.raw`$ErrorActionPreference = 'Stop'; $setup = Start-Process -FilePath 'C:\Program Files\Tau''s Build\resources\sandbox\tau-windows-sandbox.exe' -ArgumentList @('setup', '--for-user', 'S-1-5-21-111-222-333-1001') -Verb RunAs -Wait -PassThru; exit $setup.ExitCode`,
-        ],
-      },
-    ]);
-  });
-
-  it('answers failed without elevating when the account cannot be read', async () => {
-    const { calls, run } = recorder({ whoami: async () => 'unexpected', powershell: async () => '' });
-
-    await expect(setUpWindowsShellSandbox(helper, { environment, run })).resolves.toStrictEqual({
-      status: 'failed',
-      message: 'Tau could not read your Windows account.',
-    });
-    expect(calls).toHaveLength(1);
-  });
-
-  it('answers failed when the person declines the administrator prompt', async () => {
-    const { run } = recorder({
-      whoami: async () => String.raw`"desktop-1\person","S-1-5-21-111-222-333-1001"`,
-      powershell: async () => {
-        throw new Error('The operation was canceled by the user.');
-      },
-    });
-
-    await expect(setUpWindowsShellSandbox(helper, { environment, run })).resolves.toStrictEqual({
-      status: 'failed',
-      message: 'The Windows shell sandbox was not set up: The operation was canceled by the user.',
-    });
   });
 });
 

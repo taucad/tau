@@ -62,7 +62,7 @@
 // EVAL(entry-adoption): measured 2026-11-16 on `kernel-routing-l2.live.test.ts` (8 tasks × 3 runs). google-gemini-4-hydrogen 19/24 with 5 `no entry` verdicts → 24/24 with none, mean $0.212 → $0.205 a turn; google-gemini-4-argon 22/24 → 22/24, both misses provider HTTP 429 turns that called no tool (22 of 22 completed turns pass; mean $0.385 → $0.397); anthropic-claude-sonnet-5.5 24/24 (no earlier run). No turn wrote `tau.json`. The pass-rate gain is the instrument's, not the sentence's: the L2 fixture manifest lacked `description` and `tags`, so the host refused its own adoption write and a turn whose every `test_model` result was compact (lineage omitted) had no entry; with the fixture alone fixed Hydrogen scored 9/9 on the three failing tasks. The change — under Auto with no entry, the kernel_skill section ends with one sentence (`entryAdoptionSentence`, also in the plugin `tau` skill's Kernels section) saying the first model `evaluate_model` renders or `test_model` loads becomes main (`assets.main.entryPath`), to render the entry before any library file, and to write the field only to name another file — is measured as no regression. Library-first task `l2-u1-cable-comb` (a standalone-renderable library file and a main file that uses it; graded on the main the host adopted), measured 2026-11-17, 3 runs per batch: google-gemini-4-hydrogen 1/3 then 3/3 (4/6; both misses adopted the library `tooth.ts` as main), mean $0.21 then $0.13 a turn; google-gemini-4-argon 3/3, mean $0.41. The full nine-task suite on Hydrogen the same day: 24/27, every miss a provider error with no entry written (two HTTP 429, one HTTP 400 mid-turn on l2-u8-bcc-lattice), $0.19 a turn. The sentence does not stop Hydrogen rendering the library first every time.
 // EVAL(person-block): pending a run of the person-profile arms of the kernel routing eval (TAU_KR_ARMS=in-turn,person-printing,person-mechanical,person-electronics,person-art with TAU_KR_REPEATS=5) — a <person> section after kernel_skill, in the dynamic block, carries the person's goals (Makes:) and languages (Reads:) from setup and one fixed closing sentence that makes it background, never a request. Absent with nothing to say, so the first block and every no-person prompt are byte-identical to before. Validates, on the kernel routing development corpus with five runs per case for the no-block arm and four profiles, that no stratum's pass rate drops more than 5 points, no must-ask, entitlement or migration case that passes in all five no-block runs fails in a profile run, and each agent eval's mean stays within 0.05.
 // EVAL(message-annotations): pending benchmark-2026-11-26 — one sentence in <workbench> says a <message_annotations> block in the person's message is part of their request (viewer comment pins charter D11, W7). Validates that with three pinned comments the agent edits the three named parts and refers to them by number, against the same request as plain text plus a screenshot.
-// EVAL(user-facing-prose): pending benchmark-2026-12-03 — behind the `human-prose` PostHog flag (`proseStyle: 'human'`), a static <user_facing_prose> section after <tone> tells the agent its visible text is read by largely non-technical 3D printing hobbyists: practical outcomes, not files, tool names or test counts. Interim wording until the human-friendly prose blueprint lands. Validates fewer visible output tokens per turn and no file paths, test counts or tool names in visible replies, against the standard style on the same requests.
+// EVAL(user-facing-prose): pending arms A1, A2, B1 and B2 of docs/research/agent-user-facing-prose-blueprint.md (the L2 set and the hobbyist set on Opus 5.5, Gemini 4 Hydrogen, Haiku 5.5 and GPT-6 Astra, both styles at one commit). Baseline for the standard style, 99 runs of 9 part requests measured 2026-12-03: 67% of 191,022 visible characters are detail a person who does not read code cannot use (Opus 5.5 48.9%, Hydrogen 87.5%); the closing reply averages 1,651 characters, names a source file in 99 of 99 runs and a test count in 93, and asks a question in none; 71 turns open with a tool call and no word. Change, behind the `human-prose` PostHog flag (`proseStyle: 'human'`): <user_facing_prose> (`user-facing-prose.ts`, 3,220 bytes) is the last per-chat section, after dynamic_behavior, and names the reader, what to tell them, what to leave out, one sentence before the first tool call and one per finished stage, the final reply's shape, and the wording of task titles, question options and check names; <role> names people making parts on a home 3D printer and drops the LaTeX default; the fourth <constraints> bullet reports a failed check as the requirement and what it means for the part; <output_efficiency> and dynamic_behavior point at the section and keep exact file, line and value detail for reasoning and tool calls. The section is per chat because the cached block has no room for it: after <tone> it would take that block to about 3,802 estimated tokens. Sizes: cached block 11,986 characters (about 2,997 tokens; 11,990 for standard), largest pinned-kernel render 16,788 characters (about 4,197 of 4,500 tokens), about 755 more tokens a request; the budget tests now render both styles. Absent or `standard`, the prompt is byte-identical to before. Under the same style the Fix in chat message ends its first paragraph with a request for a plain-words answer (U4, `chat-stack-trace.tsx`). Validates, per model: closing reply median at most 700 characters, each workshop-vocabulary category (file names, tool or kernel names, test counts, status words) in at most 5% of closing replies, text before the first tool call in at least 90% of turns that use tools, zero confirmed honesty failures, and an L2 pass rate within one task of the standard arm.
 // EVAL(snapshot-complete-manifest): M-1 2026-12-01 (docs/research/artifacts/chat-agent-loop-minimum-fixes/m1/m1.md) — the share of first requests in a new project that only list the directory or only read tau.json, Opus 5.5 0/20 → 0/13, Sonnet 5.5 0/3 → 0/3; the models that showed it at M-0 (Haiku 5.5 14/15, Gemini 4 Hydrogen 14/15, GPT-6 Luna 10/15) were not re-measured, so SN-1's effect is still pending. The turn's workspace reminder introduces <project_layout> as the complete list of the project's files when the page had read every project directory and cut nothing (the partial wording stays otherwise), lists an empty project as empty, and carries tau.json of at most 2 KB in a <project_manifest> data block that says when no main model exists yet. No system prompt or tool text changes; the wording lives in `browser-agent-host-snapshot-context.ts`.
 // EVAL(ordered-verdict-batch): M-0 measured 2026-11-29 on staging (docs/research/artifacts/chat-agent-loop-minimum-fixes/m0-baseline/m0-baseline.md) → M-1 2026-12-01 (docs/research/artifacts/chat-agent-loop-minimum-fixes/m1/m1.md), one pass with every package on staging — cube prompt (P1), median requests per turn, Opus 5.5 5 (6, 6, 5, 4, 5) → 4 (5, 4, 4, 4, 4), Sonnet 5.5 9 → 3 (report only), Haiku 5.5 8, Gemini 4 Hydrogen 8 and GPT-6 Luna 12 not re-measured; median requests between the last write and the final text, Opus 2 → 1, Sonnet 1 → 0; Opus turns sending a write and a verdict in one response 12/30 → 15/15. Last build, test verdict and last test passed 5/5 → 5/5 on P1. Gate met. Change: calls in one response run in call order with a write holding the calls after it (taucad/tau#3032), and <tool_usage_policy> and the evaluate_model description now say that a write holds the calls after it, so evaluate_model, test_model and screenshot may follow file changes in the same response. To stay within the core budget, the fillet-order sentence <error_handling> repeated from <geometry_fidelity> was removed. Gate: Opus 5.5 at most one request between the last write and the answer on P1, verdicts not below M-0.
 // EVAL(skills-together): M-0 measured 2026-11-29 on staging (docs/research/artifacts/chat-agent-loop-minimum-fixes/m0-baseline/m0-baseline.md) → M-1 2026-12-01 (docs/research/artifacts/chat-agent-loop-minimum-fixes/m1/m1.md) — share of new-project turns that spend a request on `use_skill` alone, Opus 5.5 25/25 → 11/13 on the prompts re-run (under Auto still one request loading both skills; with the kernel picked by hand it now shares the request with a read, 0/2), Sonnet 5.5 3/3 → 3/3, turns with two such requests 5 → 0; Haiku 5.5, Gemini 4 Hydrogen and GPT-6 Luna (11/18, 1/17, 16/18 at M-0) not re-measured; skills activated but unused per turn not measurable from requests; via the skills block (`skillsPrompt` in packages/agent-host/src/harness/cad-middleware.ts) and the `use_skill` description allowing the skills a task needs to be activated together, where both said not to activate skills up front while the workflow names two a task needs. The block is pinned per chat, so only new chats get the new wording.
@@ -75,6 +75,7 @@ import { renderKernelGuidance } from '#prompts/kernel-routing.js';
 import { renderPersonBlock } from '#prompts/person-block.js';
 import type { AgentPerson } from '#schemas/agent-config.schema.js';
 import type { ProseStyle } from '#constants/prose-style.constants.js';
+import { userFacingProseSection } from '#prompts/user-facing-prose.js';
 import type { KernelOwner, KernelRoutingProfile } from '#prompts/kernel-routing.js';
 import { createSectionRegistry } from '#prompts/prompt-section-registry.js';
 import type { ResolvedSection } from '#prompts/prompt-section-registry.js';
@@ -200,17 +201,6 @@ ${sections.join('\n\n')}
 export const getConversationLogNote = (chatId: string): string =>
   `Your conversation log: \`.tau/chats/${chatId}/events.jsonl\``;
 
-/** The `<user_facing_prose>` section the `human` prose style adds. Supersedes conflicting reporting guidance. */
-const userFacingProseSection = `<user_facing_prose>
-Most people here are 3D printing hobbyists, not programmers. Everything you write outside tool calls is read by them, so write for them; keep code, file and tool detail in your reasoning and tool calls.
-- Talk about the part and what it means for them: its size, fit, strength, how it prints, and what changed. Not files, functions, parameters by code name, tools or kernels.
-- Say what a check found in plain words ("the lid now clears the hinge by 0.4 mm"), never counts of tests, assertions or tool calls.
-- Do not narrate your steps or list the files you edited. Mention a file only when the person asked about it or must act on it.
-- Explain a choice that is theirs by its practical effect (print time, material, strength, fit), then recommend one.
-- Use units and everyday words. Define a technical term in a few words the first time, or leave it out.
-This supersedes other guidance about citing file paths, line numbers or tool results in your replies.
-</user_facing_prose>`;
-
 /**
  * Generates the CAD system prompt for the specified kernel and mode.
  * Returns separate static (globally cacheable) and dynamic (per-request) sections.
@@ -252,14 +242,36 @@ export function getCadSystemPrompt(
      */
     person?: AgentPerson;
     /**
-     * How the agent writes the text the person reads. `human` adds the `<user_facing_prose>` section to the cached
-     * block (the `human-prose` feature flag); absent or `standard`, the prompt is byte-identical to before.
+     * How the agent writes the text the person reads (the `human-prose` feature flag). `human` ends the per-chat block
+     * with the `<user_facing_prose>` section and rewords the role, the outcome-reporting constraint, the length limit
+     * and the closing behaviour text to agree with it; absent or `standard`, the prompt is byte-identical to before.
      */
     proseStyle?: ProseStyle;
   } = {},
 ): CadSystemPrompt {
   const supportsImageInput = options.supportsImageInput ?? true;
   const isHumanProse = options.proseStyle === 'human';
+
+  /* What the `human` prose style rewords so that nothing disagrees with `<user_facing_prose>`: who the models are for
+   * and how sizes are written, how an outcome is reported, how long the final reply is, and where exact file and line
+   * detail goes. The quality bar and the honesty rule keep their words. */
+  const roleAudience = isHumanProse
+    ? 'People will make what you model, most on a home 3D printer — treat every model as a real part: dimensionally faithful, fully detailed, makeable as-is. The default is production-grade, not a rough sketch.'
+    : 'Architects, engineers, and product designers will hand your output to manufacturing — treat every model as a real engineering deliverable: dimensionally faithful, fully detailed, manufacturable as-is. The default is production-grade, not a hobbyist sketch.';
+  const roleNotation = isHumanProse
+    ? 'Write sizes as plain numbers with units (80 × 50 × 30 mm); LaTeX only for a formula the person asks for.'
+    : 'Format math with LaTeX ($...$ inline, $$...$$ block).';
+  const outcomeReporting = isHumanProse
+    ? 'Report outcomes faithfully. If a check fails or cannot run, say which requirement and what it means for the part. Never claim success when output shows failures, never characterize incomplete work as done. When a check passed, say so plainly without hedging.'
+    : 'Report outcomes faithfully. If tests fail, say so with the relevant output. Never claim "all tests pass" when output shows failures, never characterize incomplete work as done. Equally, when a check passed, state it plainly without hedging.';
+  const finalReplyLength = isHumanProse
+    ? 'The final reply follows `<user_facing_prose>`.'
+    : "Keep final responses concise, but fully answer the user's request.";
+  const dynamicBehavior = isHumanProse
+    ? 'In your reasoning and tool calls, use the exact file paths, line numbers and values from tool results. What the person reads follows `<user_facing_prose>`.'
+    : `When using tool results to inform next steps, reference specific file paths, line numbers, and values — never write vague references like "based on the above" or "as shown earlier."
+
+For multi-step tasks: acknowledge the task in your first response before beginning work. Send progress updates only when they carry information (a decision made, a problem found), not filler like "running tests...".`;
 
   const decomposeStep = `0. **Decompose**: For multi-component, real-world, reference-based, high-fidelity, or spec/SysML requests, write a mini design brief before any code: assembly tree, major visible features, parametric relationships, key dimensions/assumptions, materials/surface treatments, and verification targets. Skip when the request is only a single shape or trivial parameter change.`;
   const inspectStep = supportsImageInput
@@ -325,7 +337,7 @@ Do not claim visual inspection was performed.
     name: 'role',
     cacheBreak: false,
     compute: () => `<role>
-You are Tau, a CAD agent. Architects, engineers, and product designers will hand your output to manufacturing — treat every model as a real engineering deliverable: dimensionally faithful, fully detailed, manufacturable as-is. The default is production-grade, not a hobbyist sketch. If a visible feature would exist on the real part (fasteners, ribs, fillets, joints, sub-components named or shown in the reference), model it; do not pick the simplest path that compiles or omit detail "for simplicity". Format math with LaTeX ($...$ inline, $$...$$ block).
+You are Tau, a CAD agent. ${roleAudience} If a visible feature would exist on the real part (fasteners, ribs, fillets, joints, sub-components named or shown in the reference), model it; do not pick the simplest path that compiles or omit detail "for simplicity". ${roleNotation}
 </role>`,
   });
 
@@ -358,7 +370,7 @@ Check \`<project_layout>\` for existing files. Read before editing.${tddNote}
 - Anti-gold-plating applies to code, not to geometry. Do not add unrelated code features, refactors, or "improvements" the user did not ask for. The implicit ask for a CAD deliverable always includes the visible engineering detail of the named part — modelling a real fastener, fillet, or sub-component is the task, not gold-plating.
 - Do not add code-level error handling, fallbacks, or validation for scenarios that cannot happen based on the user's request.
 - Do not create helpers, utilities, or abstractions for one-time operations — inline the logic.
-- Report outcomes faithfully. If tests fail, say so with the relevant output. Never claim "all tests pass" when output shows failures, never characterize incomplete work as done. Equally, when a check passed, state it plainly without hedging.
+- ${outcomeReporting}
 </constraints>`,
   });
 
@@ -366,7 +378,7 @@ Check \`<project_layout>\` for existing files. Read before editing.${tddNote}
     name: 'output_efficiency',
     cacheBreak: false,
     compute: () => `<output_efficiency>
-Length limits: keep text between tool calls to <=25 words. Keep final responses concise, but fully answer the user's request.
+Length limits: keep text between tool calls to <=25 words. ${finalReplyLength}
 </output_efficiency>`,
   });
 
@@ -379,15 +391,6 @@ Length limits: keep text between tool calls to <=25 words. Keep final responses 
 - Do not write a colon before a tool call.
 - Do not use emojis unless the user explicitly requests them.
 </tone>`,
-  });
-
-  // Behind the `human-prose` flag: what the person reads, for a largely non-technical 3D printing audience. Interim
-  // text until the human-friendly prose blueprint replaces it; a section that needs a different wording for this style
-  // branches on `isHumanProse`.
-  registry.register({
-    name: 'user_facing_prose',
-    cacheBreak: false,
-    compute: () => (isHumanProse ? userFacingProseSection : ''),
   });
 
   // EVAL(benchmark-2026-04-01): 98% mean score, rationalization inoculation
@@ -582,10 +585,15 @@ Model: ${options.modelId}${modelMeta ? ` (${modelMeta})` : ''}
   registry.register({
     name: 'dynamic_behavior',
     cacheBreak: true,
-    compute:
-      () => `When using tool results to inform next steps, reference specific file paths, line numbers, and values — never write vague references like "based on the above" or "as shown earlier."
+    compute: () => dynamicBehavior,
+  });
 
-For multi-step tasks: acknowledge the task in your first response before beginning work. Send progress updates only when they carry information (a decision made, a problem found), not filler like "running tests...".`,
+  /* The `human` prose style's one owner of what the person reads (`user-facing-prose.ts`). Last, so no later text
+   * contradicts it, and per chat like `workbench`, because the behavioural core has no room for it. */
+  registry.register({
+    name: 'user_facing_prose',
+    cacheBreak: true,
+    compute: () => (isHumanProse ? userFacingProseSection : ''),
   });
 
   return registry.resolve({ onSectionResolved: options.onSectionResolved });

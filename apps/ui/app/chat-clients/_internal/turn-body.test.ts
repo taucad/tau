@@ -8,7 +8,12 @@ import {
   dialExecutionHost,
   hostAdmission,
 } from '#chat-clients/_internal/turn-body.js';
-import { buildSnapshotKernel, renderKernelGuidance, renderPersonBlock } from '@taucad/chat/prompts';
+import {
+  buildSnapshotKernel,
+  renderKernelGuidance,
+  renderPersonBlock,
+  userFacingProseSection,
+} from '@taucad/chat/prompts';
 import { unknownIconId } from '@taucad/ui-kit/icons/svg-icon';
 import type { ResolvedModel } from '#hooks/use-models.js';
 import { AgentHostPlacementError, daemonPlacementOf } from '#lib/agent-host-placement.js';
@@ -240,10 +245,55 @@ describe('the person block in an admission', () => {
     expect(JSON.stringify(admission)).not.toContain('<person>');
     expect(JSON.stringify(admission)).not.toContain('Makes:');
   });
+});
 
-  it("should add the user-facing prose section to Tau's own agent's prompt only for the human style", () => {
-    expect(tauPrompt({ ...tau, proseStyle: 'human' })).toContain('<user_facing_prose>');
-    expect(tauPrompt({ ...tau, proseStyle: 'standard' })).toBe(tauPrompt(tau));
-    expect(tauPrompt(tau)).not.toContain('<user_facing_prose>');
+describe('the prose style in an admission', () => {
+  const tau: CadAgentConfigInput = {
+    profile: 'cad',
+    execution: { kind: 'tau', model: 'anthropic-claude-sonnet-5.5' },
+    kernel: 'replicad',
+    mode: 'agent',
+    toolChoice: 'auto',
+    testingEnabled: true,
+  };
+  const resolvedModel = { model: undefined } as unknown as ResolvedModel;
+  const admit = (agent: CadAgentConfigInput) => agentHostClientConfig({ agent, chatId: 'chat-prose', resolvedModel });
+
+  it("should end Tau's own agent's prompt with the user-facing prose section for the human style", () => {
+    const { systemPrompt, systemPromptBlocks } = admit({ ...tau, proseStyle: 'human' });
+    const cached = systemPromptBlocks.at(0);
+    const perChat = systemPromptBlocks.at(-1);
+
+    expect(systemPrompt.endsWith(`\n\n${userFacingProseSection}`)).toBe(true);
+    /* The section rides the per-chat block, last; the cached block only names it. */
+    expect(perChat?.text.endsWith(userFacingProseSection)).toBe(true);
+    expect(perChat?.cacheControl).toBeUndefined();
+    expect(cached?.cacheControl).toEqual({ type: 'ephemeral' });
+    expect(cached?.text).not.toContain('</user_facing_prose>');
+    expect(cached?.text).toContain('The final reply follows `<user_facing_prose>`.');
+  });
+
+  it('should reword the texts that asked for workshop detail, in both blocks', () => {
+    const { systemPrompt } = admit({ ...tau, proseStyle: 'human' });
+
+    expect(systemPrompt).toContain('before your first tool call');
+    expect(systemPrompt).toContain('In your reasoning and tool calls, use the exact file paths');
+    for (const absent of [
+      'reference specific file paths',
+      'Architects, engineers',
+      'Format math with LaTeX',
+      'acknowledge the task in your first response',
+    ]) {
+      expect(systemPrompt).not.toContain(absent);
+    }
+  });
+
+  it('should keep the admission as it was for the standard style and for no style', () => {
+    const absent = admit(tau);
+
+    expect(admit({ ...tau, proseStyle: 'standard' })).toEqual(absent);
+    expect(absent.systemPrompt).not.toContain('user_facing_prose');
+    expect(absent.systemPrompt).toContain('reference specific file paths, line numbers, and values');
+    expect(absent.systemPrompt).toContain('Architects, engineers, and product designers');
   });
 });

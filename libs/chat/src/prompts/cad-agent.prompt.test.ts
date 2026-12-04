@@ -5,8 +5,11 @@ import { getCadSystemPrompt, getChatStateNote, getConversationLogNote } from '#p
 import { kernelChoiceCondition, renderKernelGuidance } from '#prompts/kernel-routing.js';
 import type { KernelGuidanceInput } from '#prompts/kernel-routing.js';
 import { renderPersonBlock } from '#prompts/person-block.js';
+import { userFacingProseSection } from '#prompts/user-facing-prose.js';
 import type { AgentPerson } from '#schemas/agent-config.schema.js';
 import type { ResolvedSection } from '#prompts/prompt-section-registry.js';
+import { proseStyles } from '#constants/prose-style.constants.js';
+import type { ProseStyle } from '#constants/prose-style.constants.js';
 import { toolDescriptions } from '#constants/tool-description.constants.js';
 import { toolName } from '#constants/tool.constants.js';
 
@@ -21,7 +24,6 @@ const sectionMaxBytes = new Map([
   ['constraints', 2000],
   ['output_efficiency', 800],
   ['tone', 800],
-  ['user_facing_prose', 1400],
   ['visual_inspection', 3500],
   ['text_only_spatial_awareness', 1800],
   ['display_names', 1500],
@@ -40,6 +42,7 @@ const sectionMaxBytes = new Map([
   ['transcript_path', 500],
   ['environment', 600],
   ['dynamic_behavior', 1400],
+  ['user_facing_prose', 3400],
 ]);
 const migratedStaticSections = [
   'test_requirements',
@@ -52,16 +55,25 @@ const migratedStaticSections = [
 
 const estimatedTokens = (value: string): number => value.length / 4;
 
-const renderDefaultPrompt = (kernel: KernelProvider) =>
+/* Absent is `standard`: the budgets and the section contract hold for every style a person can get. */
+const renderedStyles: ReadonlyArray<ProseStyle | undefined> = [undefined, ...proseStyles];
+const styleLabel = (proseStyle: ProseStyle | undefined): string => proseStyle ?? 'absent';
+
+const renderDefaultPrompt = (kernel: KernelProvider, proseStyle?: ProseStyle) =>
   getCadSystemPrompt(kernel, 'agent', true, {
     chatId: 'prompt-budget-test',
     modelId: 'prompt-budget-model',
     contextWindow: 200_000,
     knowledgeCutoff: '2026-01',
     supportsImageInput: true,
+    ...(proseStyle === undefined ? {} : { proseStyle }),
   });
 
-const expectedSectionNames = (options: { mode: 'agent' | 'plan'; supportsImageInput: boolean }) => [
+const expectedSectionNames = (options: {
+  mode: 'agent' | 'plan';
+  supportsImageInput: boolean;
+  proseStyle?: ProseStyle | undefined;
+}) => [
   'role',
   'workflow',
   'tool_usage_policy',
@@ -84,6 +96,7 @@ const expectedSectionNames = (options: { mode: 'agent' | 'plan'; supportsImageIn
   'project_instructions',
   'environment',
   'dynamic_behavior',
+  ...(options.proseStyle === 'human' ? ['user_facing_prose'] : []),
 ];
 
 const promptBranches = [
@@ -98,45 +111,66 @@ const promptBranches = [
 ] as const;
 
 describe('getCadSystemPrompt progressive-disclosure contract', () => {
-  it('should render byte-identical Block 1 content for every configured KernelProvider', () => {
-    const prompts = allKernelProviders.map((kernel) => renderDefaultPrompt(kernel));
-    const reference = prompts[0]?.static;
+  it.each(renderedStyles.map((proseStyle) => ({ proseStyle, style: styleLabel(proseStyle) })))(
+    'should render byte-identical Block 1 content for every configured KernelProvider (prose style $style)',
+    ({ proseStyle }) => {
+      const prompts = allKernelProviders.map((kernel) => renderDefaultPrompt(kernel, proseStyle));
+      const reference = prompts[0]?.static;
 
-    expect(reference).toBeDefined();
-    for (const prompt of prompts.slice(1)) {
-      expect(prompt.static).toBe(reference);
-    }
-  });
+      expect(reference).toBeDefined();
+      for (const prompt of prompts.slice(1)) {
+        expect(prompt.static).toBe(reference);
+      }
+    },
+  );
 
-  it('should keep the behavioral core within 3,000 estimated tokens', () => {
-    const prompt = renderDefaultPrompt('openscad');
-    expect(estimatedTokens(prompt.static)).toBeLessThanOrEqual(maxCoreTokens);
-  });
+  it.each(renderedStyles.map((proseStyle) => ({ proseStyle, style: styleLabel(proseStyle) })))(
+    'should keep the behavioral core within 3,000 estimated tokens (prose style $style)',
+    ({ proseStyle }) => {
+      const prompt = renderDefaultPrompt('openscad', proseStyle);
+      expect(estimatedTokens(prompt.static)).toBeLessThanOrEqual(maxCoreTokens);
+    },
+  );
 
-  it('should keep total static content within 4,500 estimated tokens', () => {
-    for (const kernel of allKernelProviders) {
-      const prompt = renderDefaultPrompt(kernel);
-      expect(estimatedTokens(prompt.static)).toBeLessThanOrEqual(maxStaticTokens);
-    }
-  });
+  it.each(renderedStyles.map((proseStyle) => ({ proseStyle, style: styleLabel(proseStyle) })))(
+    'should keep total static content within 4,500 estimated tokens (prose style $style)',
+    ({ proseStyle }) => {
+      for (const kernel of allKernelProviders) {
+        const prompt = renderDefaultPrompt(kernel, proseStyle);
+        expect(estimatedTokens(prompt.static)).toBeLessThanOrEqual(maxStaticTokens);
+      }
+    },
+  );
 
-  it.each(allKernelProviders)('should keep the rendered %s prompt within 4,500 estimated tokens', (kernel) => {
-    const prompt = renderDefaultPrompt(kernel);
-    expect(estimatedTokens(`${prompt.static}\n\n${prompt.dynamic}`)).toBeLessThanOrEqual(maxRenderedTokens);
-  });
+  it.each(
+    renderedStyles.flatMap((proseStyle) =>
+      allKernelProviders.map((kernel) => ({ kernel, proseStyle, style: styleLabel(proseStyle) })),
+    ),
+  )(
+    'should keep the rendered $kernel prompt within 4,500 estimated tokens (prose style $style)',
+    ({ kernel, proseStyle }) => {
+      const prompt = renderDefaultPrompt(kernel, proseStyle);
+      expect(estimatedTokens(`${prompt.static}\n\n${prompt.dynamic}`)).toBeLessThanOrEqual(maxRenderedTokens);
+    },
+  );
 
-  it.each(promptBranches)(
-    'should preserve the exact section contract for $mode/testing=$testingEnabled/images=$supportsImageInput',
-    ({ mode, testingEnabled, supportsImageInput }) => {
+  it.each(
+    renderedStyles.flatMap((proseStyle) =>
+      promptBranches.map((branch) => ({ ...branch, proseStyle, style: styleLabel(proseStyle) })),
+    ),
+  )(
+    'should preserve the exact section contract for $mode/testing=$testingEnabled/images=$supportsImageInput (prose style $style)',
+    ({ mode, testingEnabled, supportsImageInput, proseStyle }) => {
       const sections: ResolvedSection[] = [];
       getCadSystemPrompt('replicad', mode, testingEnabled, {
         chatId: 'section-contract',
         modelId: 'section-contract-model',
         supportsImageInput,
+        ...(proseStyle === undefined ? {} : { proseStyle }),
         onSectionResolved: (section) => sections.push(section),
       });
 
-      expect(sections.map(({ name }) => name)).toEqual(expectedSectionNames({ mode, supportsImageInput }));
+      expect(sections.map(({ name }) => name)).toEqual(expectedSectionNames({ mode, supportsImageInput, proseStyle }));
       for (const section of sections) {
         const maxBytes = sectionMaxBytes.get(section.name);
         if (maxBytes === undefined) {
@@ -402,34 +436,124 @@ describe('the person block', () => {
 });
 
 describe('the human prose style', () => {
-  const render = (proseStyle?: 'standard' | 'human') =>
+  const render = (proseStyle?: ProseStyle) =>
     getCadSystemPrompt('replicad', 'agent', true, {
       chatId: 'prose-style',
       modelId: 'prose-style-model',
       ...(proseStyle === undefined ? {} : { proseStyle }),
     });
+  const section = (prompt: string, name: string): string | undefined =>
+    new RegExp(String.raw`<${name}>\n[\s\S]*?\n</${name}>`, 'u').exec(prompt)?.[0];
+  /* The standard texts the style rewords, as `main` renders them. */
+  const standardRole = `<role>
+You are Tau, a CAD agent. Architects, engineers, and product designers will hand your output to manufacturing — treat every model as a real engineering deliverable: dimensionally faithful, fully detailed, manufacturable as-is. The default is production-grade, not a hobbyist sketch. If a visible feature would exist on the real part (fasteners, ribs, fillets, joints, sub-components named or shown in the reference), model it; do not pick the simplest path that compiles or omit detail "for simplicity". Format math with LaTeX ($...$ inline, $$...$$ block).
+</role>`;
+  const standardOutcomeReporting =
+    '- Report outcomes faithfully. If tests fail, say so with the relevant output. Never claim "all tests pass" when output shows failures, never characterize incomplete work as done. Equally, when a check passed, state it plainly without hedging.';
+  const standardOutputEfficiency = `<output_efficiency>
+Length limits: keep text between tool calls to <=25 words. Keep final responses concise, but fully answer the user's request.
+</output_efficiency>`;
+  const standardDynamicBehavior = `When using tool results to inform next steps, reference specific file paths, line numbers, and values — never write vague references like "based on the above" or "as shown earlier."
 
-  it('should leave the whole prompt unchanged for the standard style', () => {
-    expect(render('standard')).toEqual(render());
-    expect(render().static).not.toContain('<user_facing_prose>');
+For multi-step tasks: acknowledge the task in your first response before beginning work. Send progress updates only when they carry information (a decision made, a problem found), not filler like "running tests...".`;
+
+  it('should leave the whole prompt unchanged for the standard style, with the texts the human style rewords', () => {
+    const standard = render();
+
+    expect(render('standard')).toEqual(standard);
+    expect(section(standard.static, 'role')).toBe(standardRole);
+    expect(section(standard.static, 'constraints')?.split('\n').at(-2)).toBe(standardOutcomeReporting);
+    expect(section(standard.static, 'output_efficiency')).toBe(standardOutputEfficiency);
+    expect(standard.dynamic.endsWith(standardDynamicBehavior)).toBe(true);
+    expect(`${standard.static}\n\n${standard.dynamic}`).not.toContain('user_facing_prose');
   });
 
-  it('should add the user-facing prose section to the cached block, right after the tone section', () => {
+  it('should end the per-chat block with the user-facing prose section, within its byte cap', () => {
     const sections: ResolvedSection[] = [];
     const prompt = getCadSystemPrompt('replicad', 'agent', true, {
+      chatId: 'prose-style',
+      modelId: 'prose-style-model',
+      person: { makes: ['printing'], reads: ['none'] },
       proseStyle: 'human',
-      onSectionResolved: (section) => sections.push(section),
+      onSectionResolved: (resolved) => sections.push(resolved),
     });
-    const names = sections.map(({ name }) => name);
-    const prose = sections.find(({ name }) => name === 'user_facing_prose');
+    const last = sections.at(-1);
 
-    expect(names.indexOf('user_facing_prose')).toBe(names.indexOf('tone') + 1);
-    expect(prompt.static).toContain('<user_facing_prose>');
-    expect(prompt.dynamic).not.toContain('<user_facing_prose>');
-    expect(prose?.byteSize).toBeLessThanOrEqual(sectionMaxBytes.get('user_facing_prose')!);
+    expect(last).toMatchObject({ name: 'user_facing_prose', cacheBreak: true });
+    expect(sections.filter(({ name }) => name === 'user_facing_prose')).toHaveLength(1);
+    expect(last?.byteSize).toBe(new TextEncoder().encode(userFacingProseSection).byteLength);
+    expect(last?.byteSize).toBeLessThanOrEqual(sectionMaxBytes.get('user_facing_prose')!);
+    expect(prompt.dynamic.endsWith(`\n\n${userFacingProseSection}`)).toBe(true);
+    /* The cached block names the section it defers to and never carries it. */
+    expect(prompt.static).not.toContain('<user_facing_prose>\n');
+    expect(prompt.static).not.toContain('</user_facing_prose>');
   });
 
-  it('should leave the dynamic block unchanged', () => {
-    expect(render('human').dynamic).toBe(render().dynamic);
+  it('should carry the section in every mode, with or without testing and image input', () => {
+    for (const { mode, testingEnabled, supportsImageInput } of promptBranches) {
+      const prompt = getCadSystemPrompt('auto', mode, testingEnabled, { supportsImageInput, proseStyle: 'human' });
+
+      expect(prompt.dynamic.endsWith(userFacingProseSection)).toBe(true);
+    }
+  });
+
+  it('should require an opening line and drop the instructions that asked for workshop detail', () => {
+    const { static: cached, dynamic } = render('human');
+    const prompt = `${cached}\n\n${dynamic}`;
+
+    expect(prompt).toContain('before your first tool call');
+    for (const absent of [
+      'reference specific file paths',
+      'Architects, engineers',
+      'Format math with LaTeX',
+      'acknowledge the task in your first response',
+      'say so with the relevant output',
+      'Keep final responses concise',
+    ]) {
+      expect(prompt).not.toContain(absent);
+    }
+  });
+
+  it('should reword the role, outcome reporting and the length limit to agree with the section', () => {
+    const { static: cached } = render('human');
+
+    expect(section(cached, 'role')).toBe(`<role>
+You are Tau, a CAD agent. People will make what you model, most on a home 3D printer — treat every model as a real part: dimensionally faithful, fully detailed, makeable as-is. The default is production-grade, not a rough sketch. If a visible feature would exist on the real part (fasteners, ribs, fillets, joints, sub-components named or shown in the reference), model it; do not pick the simplest path that compiles or omit detail "for simplicity". Write sizes as plain numbers with units (80 × 50 × 30 mm); LaTeX only for a formula the person asks for.
+</role>`);
+    expect(section(cached, 'constraints')?.split('\n').at(-2)).toBe(
+      '- Report outcomes faithfully. If a check fails or cannot run, say which requirement and what it means for the part. Never claim success when output shows failures, never characterize incomplete work as done. When a check passed, say so plainly without hedging.',
+    );
+    expect(section(cached, 'output_efficiency')).toBe(`<output_efficiency>
+Length limits: keep text between tool calls to <=25 words. The final reply follows \`<user_facing_prose>\`.
+</output_efficiency>`);
+  });
+
+  it('should change nothing else in the cached block', () => {
+    const standard = render().static;
+    const human = render('human').static;
+    const reworded = ['role', 'constraints', 'output_efficiency'];
+    const without = (cached: string): string => {
+      let text = cached;
+      for (const name of reworded) {
+        text = text.replace(section(text, name) ?? '', `<${name}/>`);
+      }
+      return text;
+    };
+
+    expect(without(human)).toBe(without(standard));
+    /* The quality bar keeps its words. */
+    expect(section(human, 'role')).toContain('The default is production-grade');
+    expect(section(human, 'role')).toContain('model it; do not pick the simplest path that compiles');
+  });
+
+  it('should keep exact file and line detail for reasoning and tool calls, and add only the section after it', () => {
+    const standard = render().dynamic;
+    const human = render('human').dynamic;
+    const humanDynamicBehavior =
+      'In your reasoning and tool calls, use the exact file paths, line numbers and values from tool results. What the person reads follows `<user_facing_prose>`.';
+
+    expect(human).toBe(
+      `${standard.slice(0, -standardDynamicBehavior.length)}${humanDynamicBehavior}\n\n${userFacingProseSection}`,
+    );
   });
 });

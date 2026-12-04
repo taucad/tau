@@ -560,6 +560,10 @@ const awaitAnswer = async (
     cancelled.resolve('aborted');
   };
   signal.addEventListener('abort', onAbort, { once: true });
+  /* An abort while the launch was staging fired before this listener existed. */
+  if (signal.aborted) {
+    onAbort();
+  }
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<Answer>((resolve) => {
     timer = setTimeout(() => {
@@ -590,6 +594,10 @@ const awaitLaunched = async (
     cancelled.resolve('aborted');
   };
   signal.addEventListener('abort', onAbort, { once: true });
+  /* An abort while the launch was staging fired before this listener existed. */
+  if (signal.aborted) {
+    onAbort();
+  }
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<Launched>((resolve) => {
     timer = setTimeout(() => {

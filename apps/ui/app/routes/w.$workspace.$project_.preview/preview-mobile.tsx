@@ -96,6 +96,7 @@ export const PreviewMobile = memo(function (): React.JSX.Element {
         </DrawerDescription>
 
         <DrawerContent
+          placement='edge'
           aria-labelledby='drawer-title'
           aria-describedby='drawer-description'
           className={cn(

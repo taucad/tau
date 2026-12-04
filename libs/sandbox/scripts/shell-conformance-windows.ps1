@@ -662,18 +662,47 @@ $answer | ConvertTo-Json -Compress -Depth 4
   $process = Start-Process -FilePath $pwsh -Credential $credential -LoadUserProfile -PassThru `
     -WorkingDirectory $env:SystemRoot -RedirectStandardOutput $out -RedirectStandardError $err `
     -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '&([scriptblock]::Create($env:TAU_SECOND_PROBE))')
-  $null = $process.Handle
-  $process | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue
-  $process.Refresh()
-  if (-not $process.HasExited) {
-    & taskkill.exe /PID $process.Id /T /F | Out-Null
-    throw "the probe as $account ran past two minutes."
+  # Start-Process -Credential keeps only the new process's id, not the handle CreateProcessWithLogonW returned, and a
+  # standard user cannot open a process of the sandbox account again: Wait-Process failed silently and HasExited read
+  # as not exited about 1.5 s after the start (run 47247773972). Its presence in the process table needs no handle, so
+  # that is what is waited on, and its exit code is read only where Windows lets this person read it.
+  $started = [DateTime]::UtcNow
+  $deadline = $started.AddSeconds(120)
+  while ($null -ne (Get-Process -Id $process.Id -ErrorAction SilentlyContinue) -and [DateTime]::UtcNow -lt $deadline) {
+    Start-Sleep -Milliseconds 250
   }
-  $report = if (Test-Path -LiteralPath $out) { (Get-Content -LiteralPath $out -Raw).Trim() } else { '' }
+  $seconds = [Math]::Round(([DateTime]::UtcNow - $started).TotalSeconds, 1)
+  $running = $null -ne (Get-Process -Id $process.Id -ErrorAction SilentlyContinue)
+  if ($running) { & taskkill.exe /PID $process.Id /T /F | Out-Null }
+  $exitCode = $null
+  $exitNote = $null
+  try { $exitCode = $process.ExitCode } catch { $exitNote = "exit code unreadable: $($_.Exception.Message)" }
+  if ($null -eq $exitCode -and -not $exitNote) { $exitNote = 'exit code unreadable by this person.' }
+  $report = if (Test-Path -LiteralPath $out) { (Get-Content -LiteralPath $out -Raw) } else { '' }
+  $report = "$report".Trim()
   $stderr = if (Test-Path -LiteralPath $err) { (Get-Content -LiteralPath $err -Raw) } else { '' }
+  $stderr = "$stderr".Trim()
   Remove-Item -LiteralPath $out, $err -Force -ErrorAction SilentlyContinue
-  $answer = [ordered]@{ person = $sid; account = $account; exit = $process.ExitCode; stderr = "$stderr".Trim() }
-  if ($report) { $answer.probe = $report | ConvertFrom-Json }
+  Write-Host "second: the probe as $account ran $seconds s; running $running; exit $exitCode $exitNote"
+  if ($stderr) { $stderr -split "`r?`n" | ForEach-Object { Write-Host "second: probe stderr: $_" } }
+  $parsed = $null
+  $parseNote = $null
+  if ($report) {
+    try { $parsed = $report | ConvertFrom-Json } catch { $parseNote = "the probe's report is not JSON: $($_.Exception.Message)" }
+  }
+  # The report is the probe's last statement, under ErrorActionPreference Stop, so a whole report on stdout means the
+  # probe ran to its end: that stands for exit 0 where the exit code cannot be read, and nothing else does.
+  if ($null -eq $exitCode) { $exitCode = if ($null -ne $parsed -and -not $running) { 0 } else { 1 } }
+  $answer = [ordered]@{ person = $sid; account = $account; exit = $exitCode; seconds = $seconds; stderr = $stderr }
+  if ($null -ne $parsed) { $answer.probe = $parsed }
+  $problems = @(
+    if ($running) { "the probe as $account ran past two minutes and was stopped." }
+    if ($null -eq $parsed) { "the probe as $account wrote no report; stdout: '$report'" }
+    $parseNote
+    $exitNote
+  ) | Where-Object { $_ }
+  if ($running -or $null -eq $parsed) { $answer.error = $problems -join ' ' }
+  elseif ($exitNote) { $answer.note = $exitNote }
   $answer | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ResultFile -Encoding utf8NoBOM
 }
 

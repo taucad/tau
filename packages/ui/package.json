@@ -61,11 +61,13 @@
     "./components/command": "./src/components/command.tsx",
     "./components/context-menu": "./src/components/context-menu.tsx",
     "./components/copy-button": "./src/components/copy-button.tsx",
+    "./components/density-context": "./src/components/density-context.tsx",
     "./components/dialog": "./src/components/dialog.tsx",
     "./components/drawer": "./src/components/drawer.tsx",
     "./components/dropdown-menu": "./src/components/dropdown-menu.tsx",
     "./components/field": "./src/components/field.tsx",
     "./components/format-badge": "./src/components/format-badge.tsx",
+    "./components/header-bar": "./src/components/header-bar.tsx",
     "./components/heading": "./src/components/heading.tsx",
     "./components/heading.variants": "./src/components/heading.variants.ts",
     "./components/highlight-text": "./src/components/highlight-text.tsx",
@@ -98,6 +100,7 @@
     "./components/resizable": "./src/components/resizable.tsx",
     "./components/scroll-area": "./src/components/scroll-area.tsx",
     "./components/search-input": "./src/components/search-input.tsx",
+    "./components/segmented.variants": "./src/components/segmented.variants.ts",
     "./components/select": "./src/components/select.tsx",
     "./components/separator": "./src/components/separator.tsx",
     "./components/sheet": "./src/components/sheet.tsx",
@@ -251,6 +254,11 @@
         "import": "./dist/components/copy-button.mjs",
         "default": "./dist/components/copy-button.mjs"
       },
+      "./components/density-context": {
+        "types": "./dist/components/density-context.d.mts",
+        "import": "./dist/components/density-context.mjs",
+        "default": "./dist/components/density-context.mjs"
+      },
       "./components/dialog": {
         "types": "./dist/components/dialog.d.mts",
         "import": "./dist/components/dialog.mjs",
@@ -275,6 +283,11 @@
         "types": "./dist/components/format-badge.d.mts",
         "import": "./dist/components/format-badge.mjs",
         "default": "./dist/components/format-badge.mjs"
+      },
+      "./components/header-bar": {
+        "types": "./dist/components/header-bar.d.mts",
+        "import": "./dist/components/header-bar.mjs",
+        "default": "./dist/components/header-bar.mjs"
       },
       "./components/heading": {
         "types": "./dist/components/heading.d.mts",
@@ -435,6 +448,11 @@
         "types": "./dist/components/search-input.d.mts",
         "import": "./dist/components/search-input.mjs",
         "default": "./dist/components/search-input.mjs"
+      },
+      "./components/segmented.variants": {
+        "types": "./dist/components/segmented.variants.d.mts",
+        "import": "./dist/components/segmented.variants.mjs",
+        "default": "./dist/components/segmented.variants.mjs"
       },
       "./components/select": {
         "types": "./dist/components/select.d.mts",

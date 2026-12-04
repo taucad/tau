@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Dialog as SheetPrimitive } from 'radix-ui';
 import { XIcon } from 'lucide-react';
 import { cn } from '#utils/cn.js';
-import { Button } from '#components/button.js';
+import { Button, ControlSurface } from '#components/button.js';
 import { headingVariants } from '#components/heading.variants.js';
 
 /**
@@ -119,13 +119,16 @@ function SheetContent({
         )}
         {...properties}
       >
-        {children}
-        <SheetPrimitive.Close asChild data-slot='sheet-close'>
-          <Button variant='ghost' size='icon-sm' className='absolute top-2.5 right-2.5 text-muted-foreground'>
-            <XIcon />
-            <span className='sr-only'>Close</span>
-          </Button>
-        </SheetPrimitive.Close>
+        {/* What a sheet opens starts without a surface, so its opener's never reaches it. */}
+        <ControlSurface surface={undefined}>
+          {children}
+          <SheetPrimitive.Close asChild data-slot='sheet-close'>
+            <Button variant='ghost' size='icon-sm' className='absolute top-2.5 right-2.5 text-muted-foreground'>
+              <XIcon />
+              <span className='sr-only'>Close</span>
+            </Button>
+          </SheetPrimitive.Close>
+        </ControlSurface>
       </SheetPrimitive.Content>
     </SheetPortal>
   );

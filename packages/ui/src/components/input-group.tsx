@@ -3,9 +3,16 @@ import { cva } from 'class-variance-authority';
 import type { VariantProps } from 'class-variance-authority';
 
 import { cn } from '#utils/cn.js';
-import { Button } from '#components/button.js';
+import { Button, useControlSize } from '#components/button.js';
+import type { ControlSize } from '#components/button.js';
 import { Input } from '#components/input.js';
 import { Textarea } from '#components/textarea.js';
+
+/** The drawn height of an input group at phone width (Mobile UI Policy, Rule 2); from `md` up it is unchanged. */
+const inputGroupControlSizeClass: Record<ControlSize, string> = {
+  chrome: 'max-md:h-(--chrome-size) max-md:has-[>textarea]:h-auto',
+  control: 'max-md:h-(--control-size) max-md:has-[>textarea]:h-auto',
+};
 
 /**
  * Groups an input with inline or block addons and actions.
@@ -19,10 +26,20 @@ import { Textarea } from '#components/textarea.js';
  * createElement(InputGroup);
  * ```
  */
-function InputGroup({ className, ...props }: React.ComponentProps<'div'>): React.JSX.Element {
+function InputGroup({
+  className,
+  controlSize,
+  ...props
+}: React.ComponentProps<'div'> & {
+  /** Its drawn height at phone width: `chrome` (44px) or `control` (36px). Defaults to its container's, else unchanged. */
+  readonly controlSize?: ControlSize;
+}): React.JSX.Element {
+  const contextControlSize = useControlSize();
+  const resolvedControlSize = controlSize ?? contextControlSize;
   return (
     <div
       data-slot='input-group'
+      data-control-size={resolvedControlSize}
       role='group'
       className={cn(
         'group/input-group relative flex w-full items-center rounded-md border border-input shadow-xs transition-[color,box-shadow] outline-none dark:bg-input/30',
@@ -40,6 +57,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<'div'>): React
         // Error state.
         'has-[[data-slot][aria-invalid=true]]:border-feature',
 
+        resolvedControlSize && inputGroupControlSizeClass[resolvedControlSize],
         className,
       )}
       {...props}

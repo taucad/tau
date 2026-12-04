@@ -1,6 +1,9 @@
 import * as React from 'react';
 import { Slot as SlotPrimitive, Tabs as TabsPrimitive } from 'radix-ui';
 import { cn } from '#utils/cn.js';
+import { useControlSize, useControlSurface } from '#components/button.js';
+import type { ControlSize, Surface } from '#components/button.js';
+import { segmentedItemClass, segmentedSelectedClass, segmentedTrackClass } from '#components/segmented.variants.js';
 
 /**
  * Properties for the tabs root.
@@ -31,6 +34,13 @@ type TabsProps = React.ComponentProps<typeof TabsPrimitive.Root>;
  */
 type TabsListProps = React.ComponentProps<typeof TabsPrimitive.List> & {
   readonly activeClassName?: string;
+  /**
+   * The surface the track sits on (Mobile UI Policy, Rule 4). With a surface or a control size the track is a capsule
+   * at phone width, each tab a capsule inside it and the selected one filled; from `md` up nothing changes.
+   */
+  readonly surface?: Surface;
+  /** The track's drawn height at phone width: `chrome` (44px) or `control` (36px, the default with a surface). */
+  readonly controlSize?: ControlSize;
   /** Compatibility no-op; motion belongs in the consuming application. */
   readonly transition?: unknown;
   /** Compatibility no-op; the package indicator is always non-animated. */
@@ -94,6 +104,8 @@ type TabsContentsProps = React.ComponentProps<'div'> & {
 
 const TabsValueContext = React.createContext<string | undefined>(undefined);
 const TabsIndicatorClassContext = React.createContext<string | undefined>(undefined);
+/** Whether the tabs draw as a phone segmented capsule, set by a `TabsList` with a surface or a control size. */
+const TabsSegmentedContext = React.createContext(false);
 
 /**
  * Provide the ARIA tabs pattern. Arrow keys move focus according to Radix's
@@ -169,27 +181,38 @@ function TabsList({
   activeClassName,
   transition,
   enableAnimation,
+  surface,
+  controlSize,
   ...properties
 }: TabsListProps): React.JSX.Element {
   void transition;
   void enableAnimation;
+  const contextSurface = useControlSurface();
+  const contextControlSize = useControlSize();
+  const resolvedSurface = surface ?? contextSurface;
+  const resolvedControlSize = controlSize ?? (resolvedSurface === 'none' ? undefined : contextControlSize);
+  const isSegmented =
+    (resolvedSurface !== undefined && resolvedSurface !== 'none') || resolvedControlSize !== undefined;
 
   return (
     <TabsIndicatorClassContext.Provider value={activeClassName}>
-      <TabsPrimitive.List
-        ref={ref}
-        data-slot='tabs-list'
-        className={cn(
-          'w-fit items-center justify-center rounded-md border bg-sidebar p-0.75 text-sidebar-foreground',
-          'data-[orientation=vertical]:h-fit',
-          'data-[orientation=horizontal]:min-h-8',
-          'data-[orientation=horizontal]:inline-flex',
-          className,
-        )}
-        {...properties}
-      >
-        {children}
-      </TabsPrimitive.List>
+      <TabsSegmentedContext.Provider value={isSegmented}>
+        <TabsPrimitive.List
+          ref={ref}
+          data-slot='tabs-list'
+          className={cn(
+            'w-fit items-center justify-center rounded-md border bg-sidebar p-0.75 text-sidebar-foreground',
+            'data-[orientation=vertical]:h-fit',
+            'data-[orientation=horizontal]:min-h-8',
+            'data-[orientation=horizontal]:inline-flex',
+            isSegmented && segmentedTrackClass(resolvedSurface, resolvedControlSize),
+            className,
+          )}
+          {...properties}
+        >
+          {children}
+        </TabsPrimitive.List>
+      </TabsSegmentedContext.Provider>
     </TabsIndicatorClassContext.Provider>
   );
 }
@@ -223,6 +246,7 @@ function TabsTrigger({
 }: TabsTriggerProps): React.JSX.Element {
   const currentValue = React.useContext(TabsValueContext);
   const activeClassName = React.useContext(TabsIndicatorClassContext);
+  const isSegmented = React.useContext(TabsSegmentedContext);
   void enableAnimation;
 
   return (
@@ -230,6 +254,7 @@ function TabsTrigger({
       data-slot='tabs-trigger'
       className={cn(
         "relative isolate z-10 flex size-full items-center justify-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium whitespace-nowrap text-foreground transition-[background-color,box-shadow] select-none outline-none hover:bg-accent/60 focus-visible:focus-outline disabled:pointer-events-none disabled:opacity-50 dark:text-sidebar-foreground dark:data-[state=active]:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        isSegmented && segmentedItemClass,
         className,
       )}
       value={value}
@@ -241,6 +266,7 @@ function TabsTrigger({
           data-slot='tabs-active-indicator'
           className={cn(
             'pointer-events-none absolute inset-0 -z-10 rounded-sm bg-background shadow-sm',
+            isSegmented && segmentedSelectedClass,
             activeClassName,
           )}
         />

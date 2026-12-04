@@ -3,6 +3,7 @@ import * as React from 'react';
 import { Popover as PopoverPrimitive, Slot as SlotPrimitive } from 'radix-ui';
 import { cn } from '#utils/cn.js';
 import { popoverSurfaceVariants } from '#components/popover.variants.js';
+import { ControlSurface } from '#components/button.js';
 import { useFullscreenElement } from '#hooks/use-fullscreen-element.js';
 
 /**
@@ -62,6 +63,7 @@ function PopoverTrigger({ ...properties }: React.ComponentProps<typeof PopoverPr
  */
 function PopoverContent({
   className,
+  children,
   align = 'center',
   sideOffset = 4,
   withPortal = true,
@@ -96,7 +98,10 @@ function PopoverContent({
           className,
         )}
         {...properties}
-      />
+      >
+        {/* What a popover opens starts without a surface, so its opener's never reaches it. */}
+        <ControlSurface surface={undefined}>{children}</ControlSurface>
+      </PopoverPrimitive.Content>
     </Component>
   );
 }

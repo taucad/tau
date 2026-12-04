@@ -29,7 +29,8 @@ import { dialogSurface } from './support/mobile-surfaces/dialog.ts';
 import { drawerMenuSurface, drawerPickerSurface } from './support/mobile-surfaces/drawer.ts';
 import { homeSurface } from './support/mobile-surfaces/home.ts';
 import { projectSurface } from './support/mobile-surfaces/project.ts';
-import { projectsSurface } from './support/mobile-surfaces/projects.ts';
+import { communitySurface, newProjectSurface, notFoundSurface } from './support/mobile-surfaces/pages.ts';
+import { projectsFilterSurface, projectsSurface } from './support/mobile-surfaces/projects.ts';
 import { settingsSurface } from './support/mobile-surfaces/settings.ts';
 import { sidebarSurface } from './support/mobile-surfaces/sidebar.ts';
 // oxlint-enable no-restricted-imports
@@ -38,12 +39,16 @@ const surfaces: readonly MobileSurface[] = [
   homeSurface,
   sidebarSurface,
   projectsSurface,
+  projectsFilterSurface,
   settingsSurface,
   commandPaletteSurface,
   projectSurface,
   drawerMenuSurface,
   drawerPickerSurface,
   dialogSurface,
+  communitySurface,
+  newProjectSurface,
+  notFoundSurface,
 ];
 const buildRoot = resolve(import.meta.dirname, '../../ui/build');
 const outputRoot = resolve(import.meta.dirname, '../../../out/test-results/mobile-ui/probe');

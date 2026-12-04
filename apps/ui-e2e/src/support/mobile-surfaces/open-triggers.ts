@@ -1,4 +1,6 @@
 import type { IntendedDesktopChange, MobileSurface, SurfaceState } from '#support/mobile-probe.js';
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load the manifests without browser aliases.
+import { projectControlsChange } from './home.ts';
 
 /*
  * Rule 8's desktop states (WP2): a trigger opened, with the pointer moved off it, on the pages the other manifests
@@ -52,8 +54,8 @@ export const openTriggersHomeSurface: MobileSurface = {
     },
     opened('composer-agent-picker', '[data-slot="sidebar-inset"] [data-slot="agent-trigger"]'),
     opened('composer-add', '[data-slot="sidebar-inset"] [aria-label="Add"]'),
-    opened('sort', '[data-slot="sidebar-inset"] [aria-label="Sort"]'),
-    opened('view-mode', '[data-slot="sidebar-inset"] [aria-label="View mode"]'),
+    /* D10: one Filter control replaces Sort and View mode; the base build opens its Sort menu in the same place. */
+    opened('filter', '[data-slot="sidebar-inset"] :is([aria-label="Filter"], [aria-label="Sort"])'),
     opened('card-actions', '[data-slot="sidebar-inset"] [aria-label^="Actions for"]'),
     {
       name: 'sidebar-row-expanded',
@@ -67,7 +69,11 @@ export const openTriggersHomeSurface: MobileSurface = {
   expectations: [],
   sweep: noSweep,
   masks: ['canvas'],
-  intendedDesktopChanges: openTriggerChanges,
+  intendedDesktopChanges: [
+    ...openTriggerChanges,
+    projectControlsChange,
+    { id: 'D10', selector: '[data-radix-popper-content-wrapper]:has([data-slot="data-table-filter"])' },
+  ],
 };
 
 /** The chat's menu names how long ago the chat was active, which ticks between the two builds' shots. */

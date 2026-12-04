@@ -45,6 +45,8 @@ export const meta: MetaFunction = () => [
 ];
 
 const allKernels = 'all';
+/** A shelf tile from md up (name, count and a line of description); a segment of the chrome track below it. */
+const shelfItemClassName = 'shrink-0 md:h-auto md:flex-col md:items-start md:gap-0.5 md:px-3 md:py-2 md:text-left';
 
 /** Examples per kernel, in the curated order of each kernel's first example. */
 const kernelCounts = new Map<KernelId, number>();
@@ -208,7 +210,9 @@ export default function CadCommunity(): React.JSX.Element {
           type='single'
           variant='outline'
           spacing={2}
-          className='grid w-full grid-cols-2 sm:flex sm:w-auto sm:flex-wrap'
+          /* Rule 4: below md the shelf is one chrome segmented track that scrolls sideways; from md up, tiles. */
+          surface='chrome'
+          className='w-full max-md:[scrollbar-width:none] max-md:justify-start max-md:overflow-x-auto md:w-auto md:flex-wrap'
           aria-label='Kernel'
           value={kernel}
           onValueChange={(value) => {
@@ -217,23 +221,19 @@ export default function CadCommunity(): React.JSX.Element {
             }
           }}
         >
-          <ToggleGroupItem value={allKernels} className='h-auto flex-col items-start gap-0.5 px-3 py-2 text-left'>
+          <ToggleGroupItem value={allKernels} className={shelfItemClassName}>
             <span className='flex items-center gap-2'>
               All kernels <span className='text-muted-foreground tabular-nums'>{galleryProjects.length}</span>
             </span>{' '}
-            <span className='text-xs font-normal text-muted-foreground'>Every example</span>
+            <span className='text-xs font-normal text-muted-foreground max-md:hidden'>Every example</span>
           </ToggleGroupItem>
           {shelfKernels.map((shelfKernel) => (
-            <ToggleGroupItem
-              key={shelfKernel.id}
-              value={shelfKernel.id}
-              className='h-auto flex-col items-start gap-0.5 px-3 py-2 text-left'
-            >
+            <ToggleGroupItem key={shelfKernel.id} value={shelfKernel.id} className={shelfItemClassName}>
               <span className='flex items-center gap-2'>
                 <SvgIcon id={shelfKernel.id} className='size-4' aria-hidden />
                 {shelfKernel.name} <span className='text-muted-foreground tabular-nums'>{shelfKernel.count}</span>
               </span>{' '}
-              <span className='max-w-full truncate text-xs font-normal text-muted-foreground sm:max-w-56'>
+              <span className='max-w-56 truncate text-xs font-normal text-muted-foreground max-md:hidden'>
                 {shelfKernel.description}
               </span>
             </ToggleGroupItem>

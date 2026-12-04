@@ -107,6 +107,9 @@ describe.each(phoneViewports)('phone pages at $width×$height', (viewport) => {
     expectPageRules(audit, 'home');
     // Home is untitled and session-neutral: the bar is the sidebar trigger alone, with no action.
     await expectShellBar(undefined, viewport.width);
+    // OP54: the composer is followed directly by Projects; no "or" divider and no Build from code below md.
+    await target.expectHidden(selectors.getByRole('link', { name: 'Build from code' }));
+    await target.expectHidden(selectors.getByText('or', { exact: true }));
     const homeHeading = selectors.getByRole('heading', { level: 1, name: 'What do you want to build?' });
     const [headingBox, composerBox, projectsBox] = await Promise.all([
       box(homeHeading),

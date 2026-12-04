@@ -3,13 +3,14 @@ title: 'Settings Policy'
 description: 'How Tau designs, words, organizes and co-locates settings: one registry entry and one row per setting, short user-facing copy, detail in tooltips, and a fixed section taxonomy.'
 status: active
 created: '2026-10-29'
-updated: '2026-11-15'
+updated: '2026-12-04'
 related:
   - docs/policy/ux-policy.md
   - docs/policy/ui-policy.md
   - docs/policy/design-policy.md
   - docs/policy/accessibility-policy.md
   - docs/policy/agent-observability-policy.md
+  - docs/policy/mobile-ui-policy.md
   - docs/research/billing-redesign-blueprint.md
 ---
 
@@ -56,13 +57,13 @@ Group related rows in one `SettingsGroup`: an optional sentence-case heading abo
 | Need                         | Use                                                             |
 | ---------------------------- | --------------------------------------------------------------- |
 | On/off choice                | `Switch` with `aria-label` equal to the row title               |
-| One of a few named options   | `Select size='md'`, or an outline `Button` picker               |
+| One of a few named options   | `ComboBoxResponsive`: a nested page below `md` (Mobile UI Policy Rule 6, OP93), a popover or `Select size='md'` from `md` up |
 | Opens a flow or another page | Outline `Button` with a verb: Manage, Change                    |
 | Destructive or plan-changing | `variant='destructive'`, in its own group at the end            |
 | List of things (repos, keys) | One row per item, the item's action as its control              |
 | Status or progress           | Row `children` under the title, `text-xs text-muted-foreground` |
 
-Every field, select and button in a settings page is one size, 32 px: `Input`, `Select size='md'` and `Button` at its `default` size share that height, 14 px text and 16 px icons, and an icon-only button is `size='icon'`, the same 32 px square. Settings is a form read occasionally, so it takes the app's default control height rather than a denser one. A marker inside a select's value, such as Suggested, sits at its right edge beside the chevron.
+Every field, select and button in a settings page is one size, 32 px: `Input`, `Select size='md'` and `Button` at its `default` size share that height, 14 px text and 16 px icons, and an icon-only button is `size='icon'`, the same 32 px square. Settings is a form read occasionally, so it takes the app's default control height rather than a denser one. Suggested marks the option inside the open choice only, never the closed value (OP77). Below `md`, control sizes follow Mobile UI Policy Rule 2.
 
 ### 3. Organize By the User's Question, Not By the Code Owner
 

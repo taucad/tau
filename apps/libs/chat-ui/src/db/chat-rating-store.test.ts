@@ -105,6 +105,44 @@ describe('chat rating store', () => {
     expect(reread).toEqual(rated);
   });
 
+  it('should keep up to three unreadable records aside, oldest first, and drop a fourth with a logged reason', async () => {
+    const f = fixture();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const unreadable = [2, 3, 4, 5].map((version) => new TextEncoder().encode(`{"version":${version}}`));
+    for (const [index, bytes] of unreadable.entries()) {
+      f.files.set(f.path, bytes);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each record is lost after the previous one was replaced.
+      await f.open().rate({ chatId: 'chat', runId: `run${index}` }, 'positive', index);
+    }
+
+    expect(f.files.get(`${f.path}.unreadable`)).toEqual(unreadable[0]);
+    expect(f.files.get(`${f.path}.unreadable.2`)).toEqual(unreadable[1]);
+    expect(f.files.get(`${f.path}.unreadable.3`)).toEqual(unreadable[2]);
+    expect([...f.files.keys()].filter((key) => key.includes('.unreadable'))).toHaveLength(3);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('three are already kept'));
+    const after = await f.open().read();
+    expect(after.chats).toEqual({ chat: { run3: { value: 'positive', at: 3 } } });
+    warn.mockRestore();
+  });
+
+  it('should rate over an unreadable record when a backup cannot be read', async () => {
+    const f = fixture();
+    const bytes = new TextEncoder().encode('{"version":2}');
+    f.files.set(f.path, bytes);
+    const { readFile } = f.client;
+    f.client.readFile = async (path: string) => {
+      if (path === `${f.path}.unreadable`) {
+        throw Object.assign(new Error('EIO'), { code: 'EIO' });
+      }
+      return readFile(path);
+    };
+
+    const rated = await f.open().rate(run, 'positive', 10);
+
+    expect(rated.chats).toEqual({ chat: { run1: { value: 'positive', at: 10 } } });
+    expect(f.files.get(`${f.path}.unreadable.2`)).toEqual(bytes);
+  });
+
   it('should forget a chat’s ratings and keep every other chat’s', async () => {
     const f = fixture();
     const store = f.open();

@@ -776,6 +776,25 @@ describe('the ACP turn projection', () => {
     expect(output.content).toEqual({ formatted_output: 'tau.json\npackage.json', exit_code: 0 });
   });
 
+  it("reads Grok Build's canonical tool name from its `x.ai/tool` metadata", async () => {
+    const messages = await project([
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'ask-1',
+        kind: 'other',
+        title: 'Ask: Which wall thickness?',
+        status: 'pending',
+        rawInput: { questions: [{ question: 'Which wall thickness?', options: [] }] },
+        _meta: { 'x.ai/tool': { version: 1, name: 'ask_user_question', kind: 'ask_user', namespace: 'grok_build' } },
+      },
+    ]);
+
+    const input = messages[0] as MessageOf<'tool-input'>;
+    expect(input.toolName).toBe('ask_user_question');
+    expect(input.call?.nativeName).toBe('ask_user_question');
+    expect(input.call?.title).toBe('Ask: Which wall thickness?');
+  });
+
   it('does not duplicate a durable ACP tool-input on the live channel', async () => {
     const live: Array<Record<string, unknown>> = [];
     const projection = createTurnProjection({

@@ -54,14 +54,6 @@ export type TerminalConcernOptions = {
    * 2026-11-16).
    */
   readonly shell?: (() => Promise<ShellProbe>) | undefined;
-  /**
-   * The shell's one-time setup, then a fresh probe (`DesktopShell.provision` in the services host). Called once for each
-   * `open` while the probe answers `provisioning-required`: starting the Terminal is the person's own action (D21), so
-   * its first start runs the setup (on Windows, one administrator prompt) whether or not the frame carries `setUp` (the
-   * pane's Set up action). A declined setup refuses that start; the next start asks again. Absent, such a start is
-   * refused with the probe's own answer.
-   */
-  readonly provision?: (() => Promise<ShellProbe>) | undefined;
   /** Whether main's latest root allowlist still admits a project root. */
   readonly isTrustedRoot: (root: string) => boolean;
   /** The physical spelling a root is keyed by. */
@@ -373,9 +365,9 @@ export const createTerminalConcern = (options: TerminalConcernOptions): Terminal
     };
 
     /** Start one shell for this connection; refuses end the connection with the shell service's own words. */
-    const openShell = async (size: TerminalSize, access: TerminalAccess | undefined, setUp: boolean): Promise<void> => {
+    const openShell = async (size: TerminalSize, access: TerminalAccess | undefined): Promise<void> => {
       /* One admission bound for the whole start: main's allowlist, then the shell service's registration below. */
-      let settleBy = now() + admissionMilliseconds;
+      const settleBy = now() + admissionMilliseconds;
       awaitingAdmission = true;
       const admitted = await awaitAdmission(projectRoot, isEnded, settleBy).finally(() => {
         awaitingAdmission = false;
@@ -393,23 +385,11 @@ export const createTerminalConcern = (options: TerminalConcernOptions): Terminal
         );
         return;
       }
-      let probe = options.shell === undefined ? undefined : await options.shell().catch(() => undefined);
+      /* A shell waiting on the Windows sandbox's setup is refused `provisioning-required`: starting the Terminal never
+         starts setup (Windows sandbox target state, D3). The pane offers Set up, which is main's action, not this one. */
+      const probe = options.shell === undefined ? undefined : await options.shell().catch(() => undefined);
       if (isEnded()) {
         return;
-      }
-      if (
-        options.provision !== undefined &&
-        probe?.status === 'unavailable' &&
-        probe.code === 'provisioning-required'
-      ) {
-        /* The person started the Terminal or chose Set up: the host may wait on its administrator prompt for minutes. */
-        log('terminal.setup', { requested: setUp });
-        probe = await options.provision().catch(() => probe);
-        if (isEnded()) {
-          return;
-        }
-        /* The setup wait is the person's, not the registry's: the shell service's admission bound starts now. */
-        settleBy = now() + admissionMilliseconds;
       }
       if (probe === undefined) {
         await refuse(
@@ -522,7 +502,7 @@ export const createTerminalConcern = (options: TerminalConcernOptions): Terminal
     };
 
     /** Open a shell once quit holds no starts; a connection that ends while held opens nothing. */
-    const start = async (size: TerminalSize, access: TerminalAccess | undefined, setUp = false): Promise<void> => {
+    const start = async (size: TerminalSize, access: TerminalAccess | undefined): Promise<void> => {
       for (let hold = startHold; hold !== undefined; hold = startHold) {
         // oxlint-disable-next-line no-await-in-loop -- a released hold can be taken again by the next quit.
         await hold.promise;
@@ -532,7 +512,7 @@ export const createTerminalConcern = (options: TerminalConcernOptions): Terminal
       }
       starting = true;
       try {
-        await openShell(size, access, setUp);
+        await openShell(size, access);
       } finally {
         starting = false;
       }
@@ -566,7 +546,7 @@ export const createTerminalConcern = (options: TerminalConcernOptions): Terminal
           live.set(key, connection);
           claimed = true;
           size = frame.size;
-          await start(frame.size, undefined, frame.setUp === true);
+          await start(frame.size, undefined);
           return;
         }
         case 'input': {

@@ -1,4 +1,5 @@
 import type { DesktopNativeKernelBridge } from '@taucad/types/desktop-native-kernels';
+import type { DesktopSandboxBridge } from '@taucad/types/desktop-sandbox';
 import type { DesktopUpdateBridge } from '@taucad/types/desktop-updates';
 /**
  * Renderer-side seam onto the Electron shell.
@@ -38,6 +39,8 @@ type DesktopShell = {
   readonly updates?: DesktopUpdateBridge;
   /** First-use download of native kernels; absent on a shell that still bundles them. */
   readonly nativeKernels?: DesktopNativeKernelBridge;
+  /** "Set up Tau's sandbox", main's one route to a Windows elevation prompt; absent on a shell that predates it. */
+  readonly sandbox?: DesktopSandboxBridge;
   /** Relay tag preload stamps on the message carrying a services port. */
   readonly relayTag: string;
   readonly nodeFs: { readonly homeRoot: string };
@@ -578,6 +581,10 @@ export const onDesktopHostHandOff = (handler: (handOff: DesktopHostHandOff) => v
 /** Native kernels are prepared only by the desktop's main process, never in a web session. */
 export const desktopNativeKernels = (): DesktopNativeKernelBridge | undefined =>
   isDesktopBuildTarget ? (globalThis as { tau?: DesktopShell }).tau?.nativeKernels : undefined;
+
+/** "Set up Tau's sandbox" runs only in the desktop's main process, on the person's click, never in a web session. */
+export const desktopSandbox = (): DesktopSandboxBridge | undefined =>
+  isDesktopBuildTarget ? (globalThis as { tau?: DesktopShell }).tau?.sandbox : undefined;
 
 /** Updates are available only through the desktop preload, never in a web session. */
 export const desktopUpdates = (): DesktopUpdateBridge | undefined =>

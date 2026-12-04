@@ -29,9 +29,23 @@ import {
 import { observeLinuxCleanHost, startLinuxConsumer } from './qualification-linux-consumer.mjs';
 import type { LinuxConsumer } from './qualification-linux-consumer.mjs';
 import {
+  assertWindowsSandboxMigrated,
+  assertWindowsUpdateDrill,
+  collectWindowsElevations,
   createWindowsQualificationDriver,
   observeWindowsConsumerHost,
+  readWindowsV1AccountSid,
+  repairWindowsSandboxOnce,
+  startWindowsElevationObserver,
+  windowsElevationEvidence,
   windowsQualificationInstallationPath,
+  windowsSandboxLayout,
+  windowsUpdateDrillMode,
+} from './qualification-windows.mjs';
+import type {
+  WindowsElevationObserver,
+  WindowsMigrationObservation,
+  WindowsSandboxLayout,
 } from './qualification-windows.mjs';
 import { createLinuxAptQualificationDriver, isAptLockRefusal } from './qualification-linux.mjs';
 import { prepareQualificationAptEnrollment } from './qualification-apt-enrollment.mjs';
@@ -947,6 +961,66 @@ const main = async (): Promise<void> => {
         }
         await launch();
       }
+      /* Update drill (Windows sandbox charter W7, row U01): on a hosted Windows chain row, every process started
+       * elevated between A's sandboxed native launch and B's is recorded from the Security log. A steady chain allows
+       * none; the first candidate (A on the v1 helper, B on the component) allows exactly one, the repair action's
+       * setup, and then asserts M01. The consumer VM row is W9's and is not observed here. */
+      const drill:
+        | {
+            a: WindowsSandboxLayout;
+            observer?: WindowsElevationObserver | undefined;
+            v1AccountSid?: string | undefined;
+            b?: WindowsSandboxLayout | undefined;
+            migration?: WindowsMigrationObservation | undefined;
+          }
+        | undefined =
+        route === 'windows-nsis' && !windowsHost ? { a: await windowsSandboxLayout(installationPath) } : undefined;
+      const drillBeforeLaunch = async (stage: 'a' | 'b' | 'c'): Promise<void> => {
+        if (!drill?.observer || stage !== 'b') {
+          return;
+        }
+        drill.b = await windowsSandboxLayout(installationPath);
+        if (windowsUpdateDrillMode(drill.a, drill.b) === 'first-candidate' && drill.b.kind === 'component') {
+          // The first candidate: the repair action, once, after the update and before B's first native launch.
+          drill.migration = repairWindowsSandboxOnce({
+            component: drill.b.component,
+            v1AccountSid: drill.v1AccountSid!,
+          });
+        }
+      };
+      const drillAfterLaunch = async (stage: 'a' | 'b' | 'c', pid: number): Promise<void> => {
+        if (drill && stage === 'a') {
+          drill.v1AccountSid = drill.a.kind === 'v1' ? await readWindowsV1AccountSid() : undefined;
+          drill.observer = startWindowsElevationObserver({ tauMainPid: pid, tauDirectories: [installationPath] });
+          return;
+        }
+        if (!drill?.observer || !drill.b || stage !== 'b') {
+          return;
+        }
+        const window = collectWindowsElevations(drill.observer);
+        const mode = windowsUpdateDrillMode(drill.a, drill.b);
+        await writeFile(
+          join(root, 'qualification-update-drill.json'),
+          JSON.stringify(
+            {
+              row: 'U01',
+              mode,
+              layouts: { a: drill.a.kind, b: drill.b.kind },
+              ...(drill.migration ? { migration: drill.migration } : {}),
+              window: windowsElevationEvidence(window),
+            },
+            undefined,
+            2,
+          ),
+          { flag: 'wx' },
+        );
+        if (mode === 'first-candidate') {
+          assertWindowsSandboxMigrated(drill.migration!);
+        }
+        if (mode !== 'not-applicable' && drill.b.kind === 'component') {
+          assertWindowsUpdateDrill({ mode, elevated: window.elevated, component: drill.b.component });
+        }
+      };
       for (const [index, stage] of (['a', 'b', 'c'] as const).entries()) {
         const previousPid = currentPid;
         const ready = await waitFor(async () => {
@@ -958,6 +1032,7 @@ const main = async (): Promise<void> => {
           }
         }, `Installed ${stage} did not become ready`);
         currentPid = ready.pid;
+        await drillBeforeLaunch(stage);
         const rendered = await render(stage, ready.pid);
         if (diagnostic && stage === 'b') {
           throw new Error('DIAGNOSTIC: stage B first render completed after the update; stopping');
@@ -965,6 +1040,7 @@ const main = async (): Promise<void> => {
         if (!rendered) {
           throw new Error('Renderer evidence absent');
         }
+        await drillAfterLaunch(stage, ready.pid);
         if (linuxConsumer) {
           if (!rendered.glRenderer) {
             throw new Error('Clean-host viewer did not report its WebGL renderer');

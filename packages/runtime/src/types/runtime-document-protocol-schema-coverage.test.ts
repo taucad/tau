@@ -16,8 +16,8 @@ describe('document protocol schema coverage (C15)', () => {
     expect(Object.keys(runtimeDocumentProtocolSchemas.notifies)).toEqual([...documentProtocolNotifyNames]);
     expect(documentProtocolCallNames).toHaveLength(6);
     expect(documentProtocolClientNotifyNames).toHaveLength(9);
-    expect(documentProtocolWorkerNotifyNames).toHaveLength(13);
-    expect(documentProtocolNotifyNames).toHaveLength(22);
+    expect(documentProtocolWorkerNotifyNames).toHaveLength(14);
+    expect(documentProtocolNotifyNames).toHaveLength(23);
     expect(Object.keys(runtimeDocumentProtocolSchemas.listens)).toEqual([]);
   });
 

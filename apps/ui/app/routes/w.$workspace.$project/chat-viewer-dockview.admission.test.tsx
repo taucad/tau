@@ -24,6 +24,7 @@ import {
 import { ProjectWorkspaceContext } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import type { ProjectWorkspaceContextValue } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { workbenchLane } from '#routes/w.$workspace.$project/chat-interface-desktop.js';
+import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
 
 /* The page's admission context over a bare fold, as the project's provider gives it. */
 function FoldProvider({
@@ -160,6 +161,41 @@ describe('admission order (E2c)', () => {
       workbench: 'committed',
       other: 'committed',
     });
+  });
+
+  it('should say the viewer is not on this device offline with a disabled Try again, then Reload once online (WP4)', () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...globalThis.location, reload });
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    try {
+      const admission = createActor(admissionLogic).start();
+      report(admission, { route: 'ok', chunk: 'failed', checkout: 'c1', readiness: 'entryReady' });
+
+      renderWith(admission, <Layout />);
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent(codeNotOnDeviceCopy.join(''));
+      expect(alert).not.toHaveTextContent('Reload the page');
+      expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+      // Offline a new realm would load nothing new, so Try again waits for the network.
+      expect(screen.getByRole('button', { name: offlineRetryLabel })).toBeDisabled();
+      act(() => {
+        screen.getByRole('button', { name: offlineRetryLabel }).click();
+      });
+      expect(reload).not.toHaveBeenCalled();
+
+      vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+      act(() => {
+        globalThis.dispatchEvent(new Event('online'));
+      });
+      expect(alert).toHaveTextContent("Couldn't load the viewerReload the page to try again.");
+      expect(alert).not.toHaveTextContent(codeNotOnDeviceCopy[0]);
+      act(() => {
+        screen.getByRole('button', { name: 'Reload' }).click();
+      });
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('should draw the workbench frame, busy and named, until the workbench unit is admitted', () => {

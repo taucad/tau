@@ -1188,29 +1188,39 @@ const withoutDuplicateMcpContent = (
 /**
  * Where the emitter's *programmatic* tool name is read from, in order.
  *
- * ACP's own `ToolCall.name` is experimental and neither shipping adapter sets
- * it, so the chain continues into the two places they do use: Claude puts the
- * native name in `_meta.claudeCode.toolName`, and Codex routes an MCP call's
- * tool through `rawInput.tool`. It is one ordered chain rather than a per-agent
- * switch because the three never collide (V-W3), so a future adapter that
- * adopts the standard field is served by the first entry with no change
- * anywhere. `AcpAgentProfile.nativeToolName` overrides it per agent.
+ * ACP's own `ToolCall.name` is experimental and no shipping adapter sets it,
+ * so the chain continues into the places they do use: Claude puts the native
+ * name in `_meta.claudeCode.toolName`, Grok Build in its canonical
+ * `_meta["x.ai/tool"].name` (a key with a dot, so that path is written as its
+ * keys), and Codex routes an MCP call's tool through `rawInput.tool`. It is one
+ * ordered chain rather than a per-agent switch because they never collide
+ * (V-W3), so a future adapter that adopts the standard field is served by the
+ * first entry with no change anywhere. `AcpAgentProfile.nativeToolName`
+ * overrides it per agent.
  *
  * @public
  */
-export const acpNativeToolNamePaths: readonly string[] = ['name', '_meta.claudeCode.toolName', 'rawInput.tool'];
+export const acpNativeToolNamePaths: readonly AcpFieldPath[] = [
+  'name',
+  '_meta.claudeCode.toolName',
+  ['_meta', 'x.ai/tool', 'name'],
+  'rawInput.tool',
+];
+
+/** A field of a notification: a dotted path, or its keys when one holds a dot. @public */
+export type AcpFieldPath = string | readonly string[];
 
 /**
  * The emitter's *programmatic* tool name, from wherever it actually put it.
  *
  * @param update - The tool-call notification as received.
- * @param paths - Dotted paths to try, in order.
+ * @param paths - Paths to try, in order.
  * @returns The programmatic name, or `undefined` when only a title exists.
  */
-const nativeToolName = (update: AcpToolUpdate, paths: readonly string[]): string | undefined => {
+const nativeToolName = (update: AcpToolUpdate, paths: readonly AcpFieldPath[]): string | undefined => {
   for (const path of paths) {
     let value: unknown = update;
-    for (const key of path.split('.')) {
+    for (const key of typeof path === 'string' ? path.split('.') : path) {
       value = asRecord(value)?.[key];
     }
     if (typeof value === 'string' && value !== '') {
@@ -1580,7 +1590,7 @@ export const createTurnProjection = (options: {
   /** The pinned connection negotiated settings readback; never inferred from a tool update. */
   readonly permissionReadback?: boolean | undefined;
   /** Where this agent puts a call's native name; defaults to {@link acpNativeToolNamePaths}. */
-  readonly nativeToolName?: readonly string[] | undefined;
+  readonly nativeToolName?: readonly AcpFieldPath[] | undefined;
   /** The session's cumulative usage as of the end of the previous turn; see {@link usageMetadata}. */
   readonly priorUsage?: AcpUsage | undefined;
   /** Host-attested Tau MCP server name configured for this session. */

@@ -248,14 +248,15 @@ Start(b) ==
   /\ UNCHANGED <<sub, subs, shown, anchored, gap, waitEnd, resubs, folded, cpFolded, misplaced, over>>
 
 \* One delta. It extends the block's entry while the generation is live; without StartOnly a delta for a block with
-\* no entry creates one at its own position (a tail rebuilt from the middle of a block). Past the cap the message's
-\* tail is dropped and stays dropped; without DropAtCap it keeps growing.
+\* no entry creates one at its own position (a tail rebuilt from the middle of a block), unless the message's tail was
+\* dropped in this generation. Past the cap the message's tail is dropped and stays dropped until a new generation or
+\* holder; without DropAtCap it keeps growing.
 Produce(b) ==
   /\ Writer /\ Open(b) /\ produced[b] < MaxLen
   /\ LET p == produced[b]
          grown == IF KeepTail /\ gen = "live" /\ tail[b].st = "entry"
                   THEN [tail EXCEPT ![b].len = @ + 1]
-                  ELSE IF KeepTail /\ gen = "live" /\ ~StartOnly /\ tail[b].st \in {"absent", "dropped"}
+                  ELSE IF KeepTail /\ gen = "live" /\ ~StartOnly /\ ~msgDropped /\ tail[b].st \in {"absent", "dropped"}
                   THEN [tail EXCEPT ![b] = [st |-> "entry", base |-> p, len |-> 1]]
                   ELSE tail
          spill == DropAtCap /\ TailSize(grown) > TailCap

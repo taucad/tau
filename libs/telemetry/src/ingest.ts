@@ -378,13 +378,27 @@ const agentTurnEntrySchema = z.object({
   }),
 });
 
+/**
+ * How one client push or pull ended (`tau.sync.client.attempts`). `engine_unavailable`: git could not start on the
+ * device, so the attempt never reached the server (I8; cloud backup admission WP10). Server-side, this is the only
+ * count of the desktop engine gate, and it is consent-gated, so it corroborates and never alerts.
+ */
+export const syncClientAttemptOutcomes = [
+  'ok',
+  'retry',
+  'quota_refused',
+  'offline',
+  'engine_unavailable',
+  'error',
+] as const;
+
 /** One Tau Sync push or pull a client's `sync.machine` settled; `duration` is the attempt's own time. */
 const syncAttemptEntrySchema = z.object({
   name: z.literal(IngestEntryName.SYNC_ATTEMPT),
   duration: z.number().nonnegative(),
   detail: z.object({
     direction: z.enum(['push', 'pull']),
-    outcome: z.enum(['ok', 'retry', 'quota_refused', 'offline', 'error']),
+    outcome: z.enum(syncClientAttemptOutcomes),
     placement: z.enum(['browser', 'desktop', 'daemon']),
     /** First unsynced change (or the push request) to the server's ack, on an acknowledged push only. */
     lagMilliseconds: z.number().nonnegative().optional(),

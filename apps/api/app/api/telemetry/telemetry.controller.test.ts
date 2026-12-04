@@ -144,6 +144,23 @@ describe('TelemetryController', () => {
       ]);
     });
 
+    /* Cloud backup admission WP10: the desktop engine gate's only server-side count. */
+    it('should record a push that found git not starting on the device', () => {
+      ingestSignedIn({
+        entries: [
+          {
+            name: IngestEntryName.SYNC_ATTEMPT,
+            duration: 5,
+            detail: { direction: 'push', outcome: 'engine_unavailable', placement: 'desktop', pending: 2 },
+          },
+        ],
+      });
+
+      expect(mockMetrics.syncClientAttempts.add.mock.calls).toEqual([
+        [1, { direction: 'push', outcome: 'engine_unavailable', 'agent.placement': 'desktop' }],
+      ]);
+    });
+
     it('should record a tree read’s large-object fetch by cache state and source, minting no series for an unused source', () => {
       ingestSignedIn({
         entries: [

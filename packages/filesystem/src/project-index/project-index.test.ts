@@ -293,27 +293,6 @@ describe('ProjectIndex', () => {
       expect(index.entry('d')).toBeUndefined();
     });
 
-    it('should settle `observed` once the observations in flight at the call end, not later ones (E1b-2P)', async () => {
-      const index = observed([file('a.ts', 1, 1)]);
-      const first = index.beginObservation();
-      const steps: string[] = [];
-      const observing = (async () => {
-        await index.observed();
-        steps.push('observed');
-      })();
-      /* Begun after the call: not waited for. */
-      index.beginObservation();
-      /* A turn of the event loop: still waiting for the first. */
-      await new Promise<void>((resolve) => {
-        setImmediate(resolve);
-      });
-      steps.push('first ends');
-      index.completeObservation(first, '', [file('a.ts', 1, 1)]);
-      await observing;
-
-      expect(steps).toEqual(['first ends', 'observed']);
-    });
-
     it('should let a walk begun after a measure’s stat merge over what the measure recorded (E1b-2P)', () => {
       const index = observed([file('a', 4, 50)]);
       /* A local write, its mtime still pending; a measure stats it at mtime 100, then a walk begins. */

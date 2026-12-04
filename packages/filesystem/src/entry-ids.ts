@@ -26,9 +26,7 @@ export type EntryIdsCarrier = {
 /**
  * The receipt key a changeset's committed root version rides under (E1b-VI): the version its record stamped on every
  * row it wrote, set on the authority route only when the changeset touched one root and its record committed (rulings
- * 16 and 17). A tree write confirms its held ids at that version (`confirmIds`), so it never confirms a row another
- * record wrote since. The bare-provider route sets none, so a changeset applied there is never confirmed and its rows
- * measure; production tree writes go through the rooted view's `apply`.
+ * 16 and 17). The bare-provider route sets none; production tree writes go through the rooted view's `apply`.
  *
  * @internal
  */

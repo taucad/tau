@@ -84,8 +84,7 @@ export type {
  * hand back are exported. */
 export type { BulkMoveEdit, BulkMoveResult } from '#mutation-pipeline.js';
 export type { PrivateStore, RootedFileSystem, RootedPorcelain } from '#rooted-views.js';
-export type { FlaggedPath, MeasuredFile, TrustAnswer, TrustedEntry, UntrustReason } from '#backend/trust-rule.js';
-export type { AnsweredRow, RowIds } from '#backend/trust-table.js';
+export type { RowIds } from '#backend/trust-table.js';
 
 export { ProviderRegistry } from '#provider-registry.js';
 export type { ProviderLane, ProviderRegistryOptions } from '#provider-registry.js';

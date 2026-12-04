@@ -1996,8 +1996,9 @@ export class ProjectIndexes {
     if (!this._scanning.has(index)) {
       this._noteObserved(root, index, result.mismatched);
     }
+    /* Only the registered index's walk: an evicted one's would answer for the index opened after it (ruling 35). */
     const state = this._states.get(root);
-    if (state !== undefined && prefix === '') {
+    if (state?.index === index && prefix === '') {
       state.lastCompare = result;
     }
     /* An adopted mtime changes what the snapshot must hold, not the generation. */

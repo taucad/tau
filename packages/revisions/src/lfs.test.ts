@@ -5,12 +5,28 @@
  * hands its store are the tree's own bytes, and the result is cached for as
  * long as the tree lives (review finding 7).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ImmutableRevisionTree, revisionTreeFiles } from '#algorithms/revision-tree.js';
 import { cleanLargeObjects, largeObjectBasisOf, lfsPointerFor, mayBeLfsPointerSize, readLfsPointer } from '#lfs.js';
+import type * as ObjectHash from '#object-hash.js';
 import { blobOid } from '#tree-id-memo.js';
 import { generatedGitattributesContent, generatedIgnoreContent } from '#workspace-config.js';
+
+/* Every SHA-1 digest's input length, so a test can tell which bytes were hashed as a blob. */
+const sha1Inputs = vi.hoisted((): number[] => []);
+vi.mock('#object-hash.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof ObjectHash>();
+  return {
+    ...actual,
+    digest: (format: 'sha1' | 'sha256', input: Uint8Array<ArrayBuffer>) => {
+      if (format === 'sha1') {
+        sha1Inputs.push(input.byteLength);
+      }
+      return actual.digest(format, input);
+    },
+  };
+});
 
 const decoder = new TextDecoder();
 const tauBlock = generatedGitattributesContent(undefined);
@@ -278,5 +294,51 @@ describe('cleanLargeObjects with case folding (core.ignoreCase)', () => {
     /* The residual: a person's pattern matched only by case is a pointer only where the host folds case. */
     expect(readLfsPointer(folded.get('SCAN.RAW')!)).toBeDefined();
     expect(readLfsPointer(exact.get('SCAN.RAW')!)).toBeUndefined();
+  });
+});
+
+describe('cleanLargeObjects over a parent that holds the pointer (X2 O6)', () => {
+  const attributes = '*.bin filter=lfs diff=lfs merge=lfs -text\n';
+  const listing = (tree: ImmutableRevisionTree) =>
+    [...revisionTreeFiles(tree)].map(([path, { content }]) => ({ path, oid: blobOid(content, 'sha1') }));
+
+  it('should not hash an unchanged large object as a blob', () => {
+    const part = new Uint8Array(2 * 1024 * 1024).fill(9);
+    const parent = new ImmutableRevisionTree([
+      ['.gitattributes', attributes],
+      ['part.bin', lfsPointerFor(part).bytes],
+    ]);
+    const basis = largeObjectBasisOf('sha1', listing(parent));
+    const tree = new ImmutableRevisionTree([
+      ['.gitattributes', attributes],
+      ['part.bin', part],
+    ]);
+
+    sha1Inputs.length = 0;
+    const recorded = cleanLargeObjects(tree, { basis }).tree;
+
+    expect(readLfsPointer(recorded.get('part.bin')!)).toStrictEqual(lfsPointerFor(part).pointer);
+    expect(sha1Inputs.filter((length) => length >= part.byteLength)).toEqual([]);
+  });
+
+  it('should keep a merge’s first parent’s blob over a later parent’s pointer of the same content', () => {
+    const part = new Uint8Array(2 * 1024 * 1024).fill(8);
+    const first = new ImmutableRevisionTree([['part.bin', part]]);
+    const second = new ImmutableRevisionTree([
+      ['.gitattributes', attributes],
+      ['part.bin', lfsPointerFor(part).bytes],
+    ]);
+    const merged = new ImmutableRevisionTree([
+      ['.gitattributes', attributes],
+      ['part.bin', part],
+    ]);
+
+    const blobFirst = cleanLargeObjects(merged, { basis: largeObjectBasisOf('sha1', listing(first), listing(second)) });
+    const pointerFirst = cleanLargeObjects(merged, {
+      basis: largeObjectBasisOf('sha1', listing(second), listing(first)),
+    });
+
+    expect(sameRecord(blobFirst.tree, merged, 'part.bin')).toBe(true);
+    expect(readLfsPointer(pointerFirst.tree.get('part.bin')!)).toStrictEqual(lfsPointerFor(part).pointer);
   });
 });

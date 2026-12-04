@@ -213,6 +213,25 @@ function chatRow(chatId: string, projectId: string, overrides: Partial<ChatEntit
   return { id: chatId, resourceId: projectId, name: '', messages: [], createdAt: 0, updatedAt: 0, ...overrides };
 }
 
+/**
+ * One chat record that the store's own writes reach, as the real record does: a write's end, and a load's, re-read its
+ * saved error (turn reduction TQ2 C), so a stub that drops writes would read the error away.
+ *
+ * @param deps - The stub dependencies.
+ * @param initial - The record as the chat is loaded.
+ * @param before - What a read waits for first, for a row that holds the load.
+ */
+function holdRecord(deps: StubDeps, initial: ChatEntity, before: () => Promise<void> = async () => undefined): void {
+  let record = initial;
+  deps.getChat.mockImplementation(async () => {
+    await before();
+    return record;
+  });
+  deps.patchChat.mockImplementation((async (_chatId: string, key: keyof ChatEntity, value: unknown) => {
+    record = { ...record, [key]: value };
+  }) as ChatRecordWrites['patchChat']);
+}
+
 /** Let promise chains and zero-delay timers run out. */
 async function settle(): Promise<void> {
   for (let round = 0; round < 5; round += 1) {
@@ -1252,7 +1271,8 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         metadata: { status: 'pending' },
       };
       const deps = createStubDeps();
-      deps.getChat.mockResolvedValue(
+      holdRecord(
+        deps,
         chatRow(chatId, projectId, {
           messages: [seed],
           startupRequest: {
@@ -1367,10 +1387,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           createdAt: 1,
         },
       });
-      deps.getChat.mockImplementation(async () => {
-        await loaded.promise;
-        return row;
-      });
+      holdRecord(deps, row, async () => loaded.promise);
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       store.setDependencies(deps);
       const loadFailure = Object.assign(
@@ -2195,9 +2212,12 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
 
   /* HA5 (I1): a refused command keeps its code, so its card words it with its action, not "Host … refused". */
   it('should persist a Resume refused HOST_NOT_PAIRED with its code, so its card offers Pair', async () => {
-    const store = createStore();
     const chatId = 'chat_resume_unpaired';
     const projectId = 'project_resume_unpaired';
+    const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
+    const deps = createStubDeps();
+    holdRecord(deps, chatRow(chatId, projectId));
+    store.setDependencies(deps);
     const runId = 'req_resume_unpaired';
     const command: HostCommand = { type: 'resume', commandId: 'req_resume_unpaired_cmd', payload: { chatId, runId } };
     const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (sent) => ({
@@ -3395,7 +3415,8 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
       expect(replacement).not.toBe(first);
       await vi.waitFor(() => {
         expect(captures).toBe(2);
-        expect(deps.getChat).toHaveBeenCalledTimes(2);
+        /* The first load, its end's re-read of the saved error (TQ2 C), and the replacement's load. */
+        expect(deps.getChat).toHaveBeenCalledTimes(3);
       });
       expect(replacement.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(true);
       metadata.resolve(chatRow(chatId, projectId));

@@ -421,10 +421,10 @@ export const useCadAgentConfig = (): CadAgentConfigInput => {
   const mode = useChatSelector((state) => state.draftMode as ChatMode);
   const toolChoice = useChatSelector((state) => state.draftToolChoice as ToolSelection);
   const [testingEnabled] = useCookie(cookieName.chatTestingEnabled, true);
-  const snapshot = useChatSnapshot(preference);
+  const proseStyle = useProseStyleField(execution.kind);
+  const snapshot = useChatSnapshot(preference, proseStyle);
   const contextPayload = useContextPayload();
   const person = usePersonField(execution.kind);
-  const proseStyle = useProseStyleField(execution.kind);
 
   return {
     profile: 'cad',

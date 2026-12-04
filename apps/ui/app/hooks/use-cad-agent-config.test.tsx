@@ -58,9 +58,12 @@ const personHarness = vi.hoisted((): { onboarding: boolean; profile: HarnessProf
   onboarding: false,
   profile: { version: 1, goals: [], languages: [] },
 }));
+/** What PostHog has said about the `human-prose` flag: only a known `on` changes a turn. */
+const proseHarness = vi.hoisted((): { humanProse: 'on' | 'off' | 'unknown' } => ({ humanProse: 'off' }));
 vi.mock('#flags/use-feature.js', () => ({
   useFeature: () => false,
-  useFeatureState: (flag: string) => (flag === 'onboarding' && personHarness.onboarding ? 'on' : 'off'),
+  useFeatureState: (flag: string) =>
+    flag === 'humanProse' ? proseHarness.humanProse : flag === 'onboarding' && personHarness.onboarding ? 'on' : 'off',
 }));
 vi.mock('#preferences/use-person-record.js', () => ({
   usePersonRecord: () => ({ profile: personHarness.profile }),
@@ -205,6 +208,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   personHarness.onboarding = false;
   personHarness.profile = { version: 1, goals: [], languages: [] };
+  proseHarness.humanProse = 'off';
   resetBrowserAgentHostAvailability();
   directoryHarness.outage = undefined;
   directoryHarness.listings.length = 0;
@@ -643,4 +647,27 @@ describe('the person field', () => {
     expectTypeOf<NonNullable<CadAgentConfigInput['person']>['reads'][number]>().toEqualTypeOf<LanguageId>();
     expectTypeOf<PersonField>().toEqualTypeOf<NonNullable<CadAgentConfigInput['person']>>();
   });
+});
+
+describe('the prose style field', () => {
+  it('should send human and render the snapshot for it while the flag is on', () => {
+    proseHarness.humanProse = 'on';
+
+    const { result } = renderHook(() => useCadAgentConfig());
+
+    expect(result.current.proseStyle).toBe('human');
+    expect(useChatSnapshotMock).toHaveBeenLastCalledWith('replicad', 'human');
+  });
+
+  it.each(['off', 'unknown'] as const)(
+    'should send no field and no style to the snapshot while the flag is %s',
+    (state) => {
+      proseHarness.humanProse = state;
+
+      const { result } = renderHook(() => useCadAgentConfig());
+
+      expect('proseStyle' in result.current).toBe(false);
+      expect(useChatSnapshotMock).toHaveBeenLastCalledWith('replicad', undefined);
+    },
+  );
 });

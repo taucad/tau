@@ -546,14 +546,51 @@ Length limits: keep text between tool calls to <=25 words. The final reply follo
     expect(section(human, 'role')).toContain('model it; do not pick the simplest path that compiles');
   });
 
+  const humanDynamicBehavior =
+    'In your reasoning and tool calls, use the exact file paths, line numbers and values from tool results. What the person reads follows `<user_facing_prose>`.';
+
   it('should keep exact file and line detail for reasoning and tool calls, and add only the section after it', () => {
     const standard = render().dynamic;
     const human = render('human').dynamic;
-    const humanDynamicBehavior =
-      'In your reasoning and tool calls, use the exact file paths, line numbers and values from tool results. What the person reads follows `<user_facing_prose>`.';
 
     expect(human).toBe(
       `${standard.slice(0, -standardDynamicBehavior.length)}${humanDynamicBehavior}\n\n${userFacingProseSection}`,
     );
   });
+
+  /* C6 and C7: the kernel text and the person block follow the chat's style, and nothing else in the block moves. */
+  it.each([
+    { preference: 'auto' },
+    { preference: 'auto', owner: { kernel: 'replicad', entryPath: 'main.ts' } },
+    { preference: 'replicad' },
+    { preference: 'openscad', owner: { kernel: 'replicad', entryPath: 'main.ts' } },
+  ] as const satisfies ReadonlyArray<Omit<KernelGuidanceInput, 'profile'>>)(
+    'should reword only the kernel text and the person closing in the rest of the per-chat block ($preference, owner $owner.kernel)',
+    (state) => {
+      const profile = { available: ['openscad', 'replicad'] } as const;
+      const person: AgentPerson = { makes: ['printing'], reads: ['typescript'] };
+      const options = {
+        chatId: 'prose-style',
+        modelId: 'prose-style-model',
+        kernelProfile: profile,
+        person,
+        ...('owner' in state ? { kernelOwner: state.owner } : {}),
+      };
+      const standard = getCadSystemPrompt(state.preference, 'agent', true, options);
+      const human = getCadSystemPrompt(state.preference, 'agent', true, { ...options, proseStyle: 'human' });
+      const humanGuidance = renderKernelGuidance({ ...state, profile, proseStyle: 'human' });
+      const expected = standard.dynamic
+        .replace(renderKernelGuidance({ ...state, profile }), () => humanGuidance)
+        .replace(renderPersonBlock(person), () => renderPersonBlock(person, 'human'))
+        .slice(0, -standardDynamicBehavior.length);
+
+      expect(human.dynamic).toBe(`${expected}${humanDynamicBehavior}\n\n${userFacingProseSection}`);
+      expect(human.dynamic).toContain(`${humanGuidance}\n\n${renderPersonBlock(person, 'human')}\n\n`);
+      expect(human.dynamic).toContain('may tip the choice. It does not change how you write to them.\n</person>');
+      expect(human.dynamic).not.toMatch(/say (?:in one sentence )?which kernel|name the trade-off/u);
+      expect(getCadSystemPrompt(state.preference, 'agent', true, { ...options, proseStyle: 'standard' })).toEqual(
+        standard,
+      );
+    },
+  );
 });

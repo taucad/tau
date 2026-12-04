@@ -157,6 +157,7 @@ export function ChatTurnHost(): ReactNode {
                       isPlanAllowed: isPlanAllowedRef.current,
                       isSupplierOpen: getAllFlags().zooCloudDispatch,
                     }),
+                    proseStyle: withPayload.proseStyle,
                   }),
                 },
               };

@@ -5,6 +5,7 @@ import type { StaticShellClass } from '#lib/route-classes.js';
 import { clientFactsScript } from '#lib/client-facts.js';
 import {
   checkOfflineDocument,
+  checkOfflineNotice,
   checkShell,
   findSentinelLeaks,
   findStrayPrerenderOutputs,
@@ -164,6 +165,87 @@ describe('checkOfflineDocument', () => {
     staticHeaders.delete('cross-origin-embedder-policy');
     expect(checkOfflineDocument({ ...held(), staticHeaders })).toStrictEqual([
       '/usage: cross-origin-embedder-policy: the function sends "require-corp", the offline document gets undefined',
+    ]);
+  });
+});
+
+/* A parameterised page's sentinel shell renders no parameter, as the project shell does (shell invariant 6). */
+describe('checkOfflineDocument on a sentinel shell', () => {
+  const path = '/w/__shell/__shell/preview';
+  const held = (): Parameters<typeof checkOfflineDocument>[0] => ({
+    path,
+    exists: (file) => file === '__shell/offline/w/__shell/__shell/preview/index.html',
+    functionHeaders: functionHeaders(),
+    staticHeaders: matchingStaticHeaders(),
+    html: shell('<main aria-busy="true">Loading preview</main>'),
+  });
+
+  it('should pass a shell that renders no parameter', () => {
+    expect(checkOfflineDocument(held())).toStrictEqual([]);
+  });
+
+  it('should fail a shell that renders its placeholder, which would show on every project offline', () => {
+    expect(checkOfflineDocument({ ...held(), html: shell('<main><h1>__shell</h1></main>') })).toStrictEqual([
+      expect.stringMatching(/^\/w\/__shell\/__shell\/preview: the shell renders its placeholder: /u),
+    ]);
+  });
+});
+
+/* Tau's own offline notice: static, drawn by the app's stylesheets, isolated as the function's documents are. */
+describe('checkOfflineNotice', () => {
+  const notice = `<!DOCTYPE html><html lang="en"><head><script>${clientFactsScript}</script><link rel="stylesheet" href="/assets/root-A.css"></head><body><main><h1>You’re offline</h1></main></body></html>`;
+  const held = (): Parameters<typeof checkOfflineNotice>[0] => ({
+    html: notice,
+    functionHeaders: functionHeaders(),
+    staticHeaders: matchingStaticHeaders(),
+  });
+
+  it('should pass a static notice with only listed scripts and the function’s headers', () => {
+    expect(checkOfflineNotice(held())).toStrictEqual([]);
+  });
+
+  it('should fail when the build wrote no notice', () => {
+    expect(checkOfflineNotice({ ...held(), html: undefined })).toStrictEqual([
+      'offline notice: __shell/offline/notice/index.html was not written',
+    ]);
+  });
+
+  it('should fail a notice that runs app code or an unlisted inline script', () => {
+    const problems = checkOfflineNotice({
+      ...held(),
+      html: notice.replace(
+        '</body>',
+        '<script type="module" src="/assets/entry.client-A.js"></script><script>x()</script></body>',
+      ),
+    });
+    expect(problems).toStrictEqual([
+      'offline notice: it loads a script (/assets/entry.client-A.js); the notice runs no app code',
+      'offline notice: it runs an inline script other than the theme script: "x()"',
+    ]);
+  });
+
+  /* D21 round 2: React Router's boot, which the shells' check exempts as an unfixed script, is app code here. */
+  it("should fail a notice that boots the app through React Router's inline module loader or a module preload", () => {
+    const loader =
+      'import "/assets/manifest-abc.js";\nimport * as route0 from "/assets/root-X.js";\nimport("/assets/entry.client-Y.js");';
+    const problems = checkOfflineNotice({
+      ...held(),
+      html: notice
+        .replace('</head>', '<link rel="modulepreload" href="/assets/root-X.js"></head>')
+        .replace('</body>', `<script type="module">${loader}</script><script>window.ENV = {}</script></body>`),
+    });
+    expect(problems).toStrictEqual([
+      'offline notice: it preloads a module (/assets/root-X.js); the notice runs no app code',
+      `offline notice: it runs an inline module script: ${JSON.stringify(loader.slice(0, 120))}`,
+      'offline notice: it runs an inline script other than the theme script: "window.ENV = {}"',
+    ]);
+  });
+
+  it('should fail a notice whose static headers differ from the function document', () => {
+    const staticHeaders = matchingStaticHeaders();
+    staticHeaders.delete('cross-origin-opener-policy');
+    expect(checkOfflineNotice({ ...held(), staticHeaders })).toStrictEqual([
+      'offline notice: cross-origin-opener-policy: the function sends "same-origin", the offline document gets undefined',
     ]);
   });
 });

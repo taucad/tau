@@ -100,7 +100,8 @@ export default {
    * `buildEnd` is the only hook that runs after prerendering, so it is where
    * the Home shell is moved off `/`'s static path to the file the marketing edge
    * function rewrites to (progressive loading PL4, `scripts/place-static-shells.ts`), and each
-   * loader-less page's offline document off its own (offline-first course review Q4 A),
+   * loader-less page's offline document off its own and Tau's offline notice is written beside them
+   * (offline-first course review Q4 A, `scripts/write-offline-notice.ts`),
    * where the warm manifest is written from the Vite build manifest and the
    * module-id manifest (progressive loading PL8, `scripts/write-warm-manifest.ts`),
    * and where the web app's one service worker is built, its precache list generated
@@ -117,6 +118,8 @@ export default {
         `Static shell: ${placed.from} -> ${placed.to}${placed.removed.map((file) => `, removed ${file}`).join('')}`,
       );
     }
+    const { writeOfflineNotice } = await import('./scripts/write-offline-notice');
+    console.log(`Offline notice: ${writeOfflineNotice(clientDirectory)}`);
     const { writeWarmManifest } = await import('./scripts/write-warm-manifest');
     const warm = writeWarmManifest({
       clientDirectory: `${reactRouterConfig.buildDirectory}/client`,

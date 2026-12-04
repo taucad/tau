@@ -139,7 +139,7 @@ test.skipIf(process.env['TAU_E2E_GROK'] !== 'true')(
             // Permission pauses can collapse these groups before the tool starts running.
             const group = page
               .getByRole('button', {
-                name: /building the 3D shape|checking the part|looking at the part|building your model/iu,
+                name: /rendering models|running tests|capturing images|editing files/iu,
                 expanded: false,
               })
               .first();
@@ -194,7 +194,7 @@ test.skipIf(process.env['TAU_E2E_GROK'] !== 'true')(
       await phaseHistory.dispose();
       expect(approvals, 'Always approve should avoid interrupting harmless CAD MCP calls').toBe(0);
       expect([...observedToolLabels]).toEqual(expect.arrayContaining(['rendering', 'testing', 'capturing']));
-      expect([...observedActivities]).toContain('Checking the part');
+      expect([...observedActivities]).toContain('Running tests');
       expect([...rawMcpLabels]).toEqual([]);
       const cadRun = latestCompletedRun(readEvents());
       expect(

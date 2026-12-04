@@ -5,7 +5,7 @@ import { cn } from '@taucad/ui/utils/cn';
 import { activityChevronClassName } from '#components/chat-activity-group.js';
 
 type ChatWorkedFoldProps = {
-  /** Every tool family the narrative ran, as an activity summary reads it ("Looked at your project, worked on your project"). */
+  /** Every tool family the narrative ran, as an activity summary reads it ("Read files, ran commands"). */
   readonly summary: string;
   /** The working narrative: commentary and activity lines, in order. */
   readonly children: React.ReactNode;

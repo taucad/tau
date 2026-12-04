@@ -1810,6 +1810,43 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       ignoreCase: descriptor.ignoreCase === true,
     }).tree;
   };
+  /*
+   * One answer per head while it is among the last few, shared by every caller asking at once. A failure is
+   * forgotten, and so is a head the store did not hold: a fetch may bring it.
+   */
+  const heldForHead = async <Value>(
+    held: Map<string, Promise<Value | undefined>>,
+    head: string,
+    make: () => Promise<Value | undefined>,
+  ): Promise<Value | undefined> => {
+    let answer = held.get(head);
+    if (answer === undefined) {
+      answer = (async () => {
+        try {
+          const value = await make();
+          if (value === undefined) {
+            held.delete(head);
+          }
+          return value;
+        } catch (error) {
+          held.delete(head);
+          throw error;
+        }
+      })();
+      held.set(head, answer);
+      if (held.size > 8) {
+        held.delete(held.keys().next().value!);
+      }
+    }
+    return answer;
+  };
+  /*
+   * X2 O2: one listing of a head serves its modes (`headBasis`) and its large-object basis. Both read only
+   * each entry's path, mode and blob id, which the head's commit fixes.
+   */
+  const headListings = new Map<string, Promise<readonly RevisionTreeListing[] | undefined>>();
+  const headListing = async (head: string): Promise<readonly RevisionTreeListing[] | undefined> =>
+    heldForHead(headListings, head, async () => port.listTree?.(revisionId(head)));
   /* ponytail: a handful of heads are live at once; one entry per head keeps the clean step's per-basis cache warm. */
   const largeObjectBases = new Map<string, Promise<LargeObjectBasis | undefined>>();
   const largeObjectBasisFor = async (head: string): Promise<LargeObjectBasis | undefined> => {
@@ -1817,7 +1854,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     if (held === undefined) {
       held = (async () => {
         try {
-          const listing = await port.listTree?.(revisionId(head));
+          const listing = await headListing(head);
           return listing === undefined ? undefined : largeObjectBasisOf(await formatOf(), listing);
         } catch (error) {
           largeObjectBases.delete(head);
@@ -2429,14 +2466,20 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * out (a link, a submodule) is read whole, as before, so its modes stay the tree's.
    */
   const headModesFor = async (head: string): Promise<HeadModes | undefined> => {
-    const listing = await port.listTree?.(revisionId(head));
-    const paths = listing === undefined ? undefined : await port.diff({ from: undefined, to: revisionId(head) });
-    if (listing !== undefined && paths?.length === listing.length) {
+    const listing = await headListing(head);
+    if (listing !== undefined && (await listsWhole(head, listing.length)) === true) {
       return headModesOf(listing);
     }
     /* Nothing is fetched: a placeholder's mode is its file's (load-path audit, open first). */
     return port.readTree(revisionId(head), { largeObjects: 'local' });
   };
+
+  const wholeListings = new Map<string, Promise<boolean | undefined>>();
+  const listsWhole = async (head: string, listed: number): Promise<boolean | undefined> =>
+    heldForHead(wholeListings, head, async () => {
+      const paths = await port.diff({ from: undefined, to: revisionId(head) });
+      return paths.length === listed;
+    });
 
   /* Checkouts whose placeholders this session has declared at least once (D9). */
   const declaredCheckouts = new Set<string>();

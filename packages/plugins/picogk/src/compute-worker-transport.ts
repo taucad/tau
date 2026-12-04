@@ -1,21 +1,33 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { z } from 'zod';
 import { canonicalizeComputeAction } from '@taucad/cache-core';
 import type { ActionDigest, ContentDigest } from '@taucad/cache-core';
 import type { KernelComputeCapability, ComputeScopeReceipt, ResidentCacheBinding } from '@taucad/runtime/kernel';
+import { storedNativeAllowance } from '#compute-stored-envelope.js';
 import {
   checkComputeRecord,
   createCanonicalFragments,
   parseComputeManifest,
   readComputeResult,
 } from '#picogk-compute-contract.js';
+import type { ComputeLimits, ComputeMemoryBudget } from '#picogk-compute-budget.js';
 import { createPicogkComputeReuse } from '#picogk-compute-reuse.js';
+import type { picogkWorkerMetricsSchema } from '#picogk.protocol.js';
 import type { ComputeAdapterOptions } from '#picogk-compute-reuse.js';
 
-type ComputeTransportReceipt = ComputeScopeReceipt & {
+/**
+ * What a compute job reports when it closes: the store scope's receipt, any omission, and the budget's charge.
+ * @internal
+ */
+export type ComputeTransportReceipt = ComputeScopeReceipt & {
   readonly omission: { readonly boundary: string; readonly reason: string } | undefined;
+  /** The memory budget's charge after the build, when the limits are sized from the host's memory. */
+  readonly charge: ReturnType<ComputeMemoryBudget['charge']> | undefined;
 };
+/** The worker's working set after a build, as its metrics report it: none from a browser worker. */
+type WorkingSet = z.output<typeof picogkWorkerMetricsSchema>['processWorkingSetBytes'];
 type ComputeWorkerJob = {
   readonly signal: AbortSignal;
   readonly request: ComputeAdapterOptions & {
@@ -25,7 +37,7 @@ type ComputeWorkerJob = {
     readonly preloadManifest: string;
     readonly resultManifest: string;
   };
-  readonly delivered: (path: string | undefined) => Promise<ComputeTransportReceipt>;
+  readonly delivered: (path: string | undefined, workingSetBytes?: WorkingSet) => Promise<ComputeTransportReceipt>;
   readonly failed: () => Promise<ComputeTransportReceipt>;
 };
 type ComputeWorkerTransport = {
@@ -38,14 +50,6 @@ type ComputeWorkerTransport = {
   }) => Promise<ComputeWorkerJob | undefined>;
 };
 /**
- * The decode allowance in a stored envelope's header. Resident bytes were checked whole when they became resident, so the
- * preload reads the field instead of re-hashing the envelope on every build.
- * @param bytes - A resident entry's validated envelope.
- * @returns Its native decode allowance.
- */
-const headerAllowance = (bytes: Uint8Array<ArrayBuffer>): number =>
-  Number(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(24, true));
-/**
  * The records a worker holds after a build: every preload record it resolved or read, and every result it wrote. A
  * worker that reports another session (it restarted) holds none of the records that were sent by reference.
  * @param input - The preload as sent and the result as read.
@@ -53,6 +57,7 @@ const headerAllowance = (bytes: Uint8Array<ArrayBuffer>): number =>
  */
 const heldAfter = (input: {
   readonly generation: number;
+  readonly limits: ComputeLimits;
   readonly sent: {
     readonly session: string | undefined;
     readonly records: ReadonlyArray<{ readonly actionDigest: ActionDigest; readonly contentDigest: ContentDigest }>;
@@ -77,16 +82,46 @@ const heldAfter = (input: {
   for (const record of input.result.records) {
     records.set(record.actionDigest, record.contentDigest);
   }
-  return { session, generation: input.generation, records };
+  return { session, generation: input.generation, limits: input.limits, records };
+};
+/**
+ * The native bytes the worker held in a build: each preload record it resolved, and each result it wrote.
+ * @param sent - The preload records as sent.
+ * @param result - The result as read.
+ * @returns The native bytes carried.
+ */
+const carriedNative = (
+  sent: ReadonlyArray<{ readonly actionDigest: ActionDigest; readonly nativeBytes: number }>,
+  result: Awaited<ReturnType<typeof readComputeResult>>,
+): number => {
+  const missing = new Set<string>(result.unresolved);
+  const charges = new Map<ActionDigest, number>();
+  for (const record of sent) {
+    if (!missing.has(record.actionDigest)) {
+      charges.set(record.actionDigest, record.nativeBytes);
+    }
+  }
+  for (const record of result.records) {
+    charges.set(record.actionDigest, record.nativeBytes);
+  }
+  let total = 0;
+  for (const bytes of charges.values()) {
+    total += bytes;
+  }
+  return total;
 };
 /**
  * Private process bridge; its caller owns successful scene delivery and the session root.
- * @param options - Private codec or lifecycle input.
+ * @param options - Private codec or lifecycle input. With a `memory` budget, each build's encoded and native limits are
+ * sized from the host's memory, and the fixed limits are only the starting point; without one they stay fixed.
  * @returns The validated result or owned lifecycle receipt.
  * @internal
  */
-export const createComputeWorkerTransport = (options: ComputeAdapterOptions): ComputeWorkerTransport => {
-  const adapter = createPicogkComputeReuse(options);
+export const createComputeWorkerTransport = (
+  options: ComputeAdapterOptions & { readonly memory?: ComputeMemoryBudget },
+): ComputeWorkerTransport => {
+  const { memory, ...adapterOptions } = options;
+  const adapter = createPicogkComputeReuse(adapterOptions);
   /* What the worker process held after the last delivered build: its session, the generation, and the content of each
    * record it validated or wrote. A preload names the session and omits the files of these records; the worker reports
    * any it no longer holds, and a build without a result forgets them, so the next preload sends their files. */
@@ -94,6 +129,7 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
     | {
         readonly session: string;
         readonly generation: number;
+        readonly limits: ComputeLimits;
         readonly records: ReadonlyMap<ActionDigest, ContentDigest>;
       }
     | undefined;
@@ -105,6 +141,10 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
       readonly sessionRoot: string;
       readonly signal: AbortSignal;
     }): Promise<ComputeWorkerJob | undefined> => {
+      if (memory) {
+        // Under memory pressure this evicts the oldest resident records before the preload is chosen.
+        adapter.resize(memory.limits());
+      }
       const job = await adapter.openJob(input);
       if (!job) {
         // A build without compute reuse makes the worker drop the records it held.
@@ -123,7 +163,15 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
         const written = new Set<string>();
         // Records sent by reference, so a worker that restarted is known to hold none of them.
         const referenced = new Set<ActionDigest>();
-        const reference = held?.generation === job.generation ? held : undefined;
+        const { limits } = job;
+        /* The worker reuses a held record only under the limits it validated it with, so after the limits change every
+         * record is sent as a file again rather than named and reported unresolved. */
+        const reference =
+          held?.generation === job.generation &&
+          held.limits.maxEncodedBytes === limits.maxEncodedBytes &&
+          held.limits.maxNativeBytes === limits.maxNativeBytes
+            ? held
+            : undefined;
         let preloadNative = 0;
         for (const entry of job.preload()) {
           job.signal.throwIfAborted();
@@ -137,9 +185,9 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
           }
           // The resident budget is charged actual native bytes where the worker reported them; a store import
           // carries only its decode allowance. The worker still checks each decode against the allowance.
-          const nativeAllowance = headerAllowance(entry.bytes);
+          const nativeAllowance = storedNativeAllowance(entry.bytes);
           const nativeBytes = Math.min(entry.nativeBytes ?? nativeAllowance, nativeAllowance);
-          if (nativeBytes > options.maxNativeBytes - preloadNative) {
+          if (nativeBytes > limits.maxNativeBytes - preloadNative) {
             continue;
           }
           preloadNative += nativeBytes;
@@ -189,8 +237,8 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
           generation: job.generation,
           producer: options.producer,
           environment: options.environment,
-          maxEncodedBytes: options.maxEncodedBytes,
-          maxNativeBytes: options.maxNativeBytes,
+          maxEncodedBytes: limits.maxEncodedBytes,
+          maxNativeBytes: limits.maxNativeBytes,
           signal: job.signal,
         };
         // Prove the exact request manifest through the same confined parser used for results. Its record bytes are the
@@ -199,7 +247,7 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
         const sent = { session: reference?.session, records };
         const ownedDirectory = directory;
         const finish = async (outcome: Parameters<typeof job.finish>[0]): Promise<ComputeTransportReceipt> => {
-          const receipt = job.finish(outcome);
+          const receipt = { ...job.finish(outcome), charge: memory?.charge() };
           try {
             await rm(ownedDirectory, { recursive: true, force: true });
             return { ...receipt, omission: undefined };
@@ -222,17 +270,21 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
             ...fragments,
             preloadManifest,
             resultManifest: join(ownedDirectory, 'result.json'),
-            maxEncodedBytes: options.maxEncodedBytes,
-            maxNativeBytes: options.maxNativeBytes,
+            maxEncodedBytes: limits.maxEncodedBytes,
+            maxNativeBytes: limits.maxNativeBytes,
             maxEntries: options.maxEntries,
           },
           /**
            * Called after the ordinary scene artifact has passed validation and delivery.
            * @internal
            * @param path - Private codec or lifecycle input.
+           * @param workingSetBytes - The worker's working set after the build, when it reports one.
            * @returns The validated result or owned lifecycle receipt.
            */
-          delivered: async (path: string | undefined): Promise<ComputeTransportReceipt> => {
+          delivered: async (
+            path: string | undefined,
+            workingSetBytes?: WorkingSet,
+          ): Promise<ComputeTransportReceipt> => {
             try {
               job.signal.throwIfAborted();
               if (path === undefined) {
@@ -245,7 +297,12 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
               const result = await readComputeResult({ context, path });
               await job.acceptDelivered(result.records);
               job.signal.throwIfAborted();
-              held = heldAfter({ generation: job.generation, sent, referenced, result });
+              held = heldAfter({ generation: job.generation, limits, sent, referenced, result });
+              memory?.observe({
+                session: result.session,
+                nativeBytes: carriedNative(sent.records, result),
+                workingSetBytes: workingSetBytes ?? undefined,
+              });
               return await finish('delivered');
             } catch (error) {
               held = undefined;

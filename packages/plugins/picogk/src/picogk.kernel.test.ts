@@ -295,6 +295,39 @@ describe('PicoGK kernel', () => {
     expect(endedSpanAttributes('picogk.build')).not.toHaveProperty('processWorkingSetBytes');
   });
 
+  it('should pass the worker working set to the compute job and trace the compute charge beside it', async () => {
+    const value = context();
+    const charge = { factor: 4, nativeBytes: 5, chargedBytes: 20 };
+    const delivered = vi
+      .fn()
+      .mockResolvedValueOnce({ omission: undefined, charge })
+      .mockResolvedValueOnce({ omission: undefined, charge: undefined });
+    Object.assign(value, {
+      computeTransport: {
+        dispose: vi.fn(),
+        open: vi.fn().mockResolvedValue({ signal: runtime.signal, request: {}, delivered, failed: vi.fn() }),
+      },
+    });
+    const result = buildResult();
+    value.session.request.mockResolvedValueOnce(result).mockResolvedValueOnce({
+      ...result,
+      metrics: { ...result.metrics, processWorkingSetBytes: null },
+    });
+    await definition.evaluate({ entryPath: 'main.cs', parameters: {}, options: uniform }, runtime, value);
+    expect(delivered).toHaveBeenLastCalledWith(undefined, 20);
+    expect(endedSpanAttributes('picogk.build')).toMatchObject({
+      processWorkingSetBytes: 20,
+      computeChargeFactor: 4,
+      computeCarriedNativeBytes: 5,
+      computeChargedBytes: 20,
+    });
+    // A worker that reports no working set, under fixed limits: nothing is measured and no charge is traced.
+    runtime.tracer.startSpan.mockClear();
+    await definition.evaluate({ entryPath: 'main.cs', parameters: { size: 2 }, options: uniform }, runtime, value);
+    expect(delivered).toHaveBeenLastCalledWith(undefined, null);
+    expect(endedSpanAttributes('picogk.build')).not.toHaveProperty('computeChargeFactor');
+  });
+
   it('preserves worker warnings and shared mechanism warnings alongside valid geometry', async () => {
     const value = context();
     value.session.request.mockResolvedValueOnce({

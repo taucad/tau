@@ -341,8 +341,8 @@ type ChatViewerContentProps = ChatViewerProps & {
 };
 
 /**
- * The viewer empty state's quiet way to pick a file: an underlined text button that opens the file selector, so the
- * empty state offers a file without asking the person to choose one.
+ * The viewer empty state's quiet way to pick a file: a text link, styled like the Open file pane's "workspace tree"
+ * link, that opens the file selector, so the empty state offers a file without asking the person to choose one.
  */
 function ViewerFileLink({
   initialPath,
@@ -361,7 +361,7 @@ function ViewerFileLink({
       emptyMessage='No files found.'
       onSelect={onSelect}
     >
-      <Button variant='link' size='inline' className='text-sm text-muted-foreground hover:text-foreground'>
+      <Button variant='link' className='h-auto p-0 text-sm text-foreground'>
         Browse files
       </Button>
     </FileSelector>

@@ -16,7 +16,7 @@ import {
   autoResumableProviderUnavailableCode,
   nextProviderUnavailableRetry,
 } from '@taucad/chat-ui/utils/run-auto-resume';
-import { selectVisibleChatErrorEntry, selectVisibleFailureResumable } from '#utils/run-auto-resume-plan.js';
+import { selectShownChatErrorEntry, selectVisibleFailureResumable } from '#utils/run-auto-resume-plan.js';
 import type { AutoResumePlan, AutoResumeTarget } from '#utils/run-auto-resume-plan.js';
 import { useChatAutoResume, useChatComposer } from '#hooks/active-chat-provider.js';
 import { useOptionalChatSessionStore } from '#hooks/chat-session-store-provider.js';
@@ -38,42 +38,18 @@ import { useOpenNewChat } from '#routes/w.$workspace.$project/use-open-new-chat.
 import { externalAgentStopCodes, externalAgentStopSchema } from '@taucad/agent-host/wire';
 import { selectCurrentRun } from '#machines/chat-projection.logic.js';
 
-type VisibleChatErrorEntry = NonNullable<ReturnType<typeof selectVisibleChatErrorEntry>>;
-
-const isQuiet = (entry: VisibleChatErrorEntry): boolean =>
-  cardOf(entry.error.code, entry.error.category).category === 'quiet';
-
-/**
- * The visible failure the chat shows a card for. A `quiet` code shows none (HA5 code table): a transport or handoff
- * code is re-sent under the "Reconnecting…" cue (HA-I8), and a send a Stop superseded ends without a word. A quiet
- * refusal of a gesture never hides what it outranks: a Resume answered `HOST_CLOSED` leaves the run's own card.
- */
-const shownEntry = (
-  state: Pick<CombinedChatState, 'projection' | 'attachmentStatus' | 'persistedError'>,
-): VisibleChatErrorEntry | undefined => {
-  const entry = selectVisibleChatErrorEntry(state);
-  if (entry === undefined || !isQuiet(entry)) {
-    return entry;
-  }
-  const beneath =
-    state.persistedError === undefined
-      ? undefined
-      : selectVisibleChatErrorEntry({ ...state, persistedError: undefined });
-  return beneath === undefined || isQuiet(beneath) ? undefined : beneath;
-};
-
 /** The chat's visible failure, if any. */
 export function selectVisibleChatError(
   state: Pick<CombinedChatState, 'projection' | 'attachmentStatus' | 'persistedError'>,
 ): NormalizedChatError | undefined {
-  return shownEntry(state)?.error;
+  return selectShownChatErrorEntry(state)?.error;
 }
 
 /** The visible failure's durable identity (`run:…`, `refusal:…`), which the phone sheet acknowledges by (I5). */
 export function selectVisibleChatErrorId(
   state: Pick<CombinedChatState, 'projection' | 'attachmentStatus' | 'persistedError'>,
 ): string | undefined {
-  return shownEntry(state)?.id;
+  return selectShownChatErrorEntry(state)?.id;
 }
 
 /**

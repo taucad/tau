@@ -4,8 +4,9 @@ import { render, screen } from '@testing-library/react';
 import { interpolate, wcagContrast } from 'culori';
 import type { Color } from 'culori';
 import { describe, expect, it } from 'vitest';
-import { Button, buttonVariants } from '#components/button.js';
+import { Button, ControlSurface, buttonVariants } from '#components/button.js';
 import { Badge } from '#components/badge.js';
+import { cn } from '#utils/cn.js';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -207,5 +208,118 @@ describe('Button inline size', () => {
 
     expect(link).toHaveClass('underline', 'underline-offset-2');
     expect(link).not.toHaveClass('underline-offset-4');
+  });
+});
+
+describe('Button phone surfaces', () => {
+  const variants = ['default', 'inverse', 'destructive', 'outline', 'secondary', 'neutral', 'ghost', 'muted'] as const;
+  const sizes = ['default', 'sm', 'dense', 'icon', 'icon-sm', 'icon-xs'] as const;
+  const surfaces = ['chrome', 'floating', 'card', 'toolbar', 'content'] as const;
+  const classes = (value: string): Set<string> => new Set(value.split(/\s+/).filter(Boolean));
+
+  it.each(variants.flatMap((variant) => sizes.map((size) => [variant, size] as const)))(
+    'should add only phone-width or coarse-pointer classes to a %s %s button on any surface',
+    (variant, size) => {
+      const desktop = classes(buttonVariants({ variant, size }));
+      for (const surface of surfaces) {
+        for (const controlSize of [undefined, 'chrome', 'control'] as const) {
+          const added = [...classes(buttonVariants({ variant, size, surface, controlSize }))].filter(
+            (name) => !desktop.has(name),
+          );
+
+          expect(
+            added.filter((name) => !name.startsWith('max-md:') && !name.startsWith('pointer-coarse:')),
+            `${surface} ${controlSize ?? ''}`,
+          ).toEqual([]);
+        }
+      }
+    },
+  );
+
+  it('should never draw a round shape with a width-prefixed rounded-full', () => {
+    for (const surface of surfaces) {
+      expect(buttonVariants({ variant: 'outline', size: 'icon', surface })).not.toMatch(/\S+:rounded-full/);
+    }
+  });
+
+  it('should draw the round shape with shape-round alone', () => {
+    const value = cn(buttonVariants({ variant: 'outline', size: 'sm', shape: 'round' }));
+
+    expect(value).toContain('shape-round');
+    expect(value).not.toMatch(/(?:^|\s)rounded-/);
+  });
+
+  it.each([
+    [{ size: 'sm' }, 'max-md:h-(--chrome-size)', 'chrome'],
+    [{ size: 'sm' }, 'max-md:h-(--control-size)', 'control'],
+    [{ size: 'icon' }, 'max-md:size-(--chrome-size)', 'chrome'],
+    [{ size: 'icon' }, 'max-md:size-(--control-size)', 'control'],
+  ] as const)('should draw a %o button at the %s height for %s', (size, height, controlSize) => {
+    expect(buttonVariants({ variant: 'outline', ...size, surface: 'chrome', controlSize })).toContain(height);
+  });
+
+  it('should draw a control on a surface at the 36px control size unless told otherwise', () => {
+    expect(buttonVariants({ variant: 'outline', size: 'sm', surface: 'floating' })).toContain(
+      'max-md:h-(--control-size)',
+    );
+    expect(buttonVariants({ variant: 'outline', size: 'sm', surface: 'content' })).toContain('max-md:h-6');
+  });
+
+  it('should add no phone classes without a surface', () => {
+    expect(buttonVariants({ variant: 'outline', size: 'sm' })).not.toMatch(/max-md:h-|max-md:shape-round/);
+  });
+
+  it('should take its surface and control size from the nearest ControlSurface', () => {
+    render(
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        <Button variant='outline' size='icon' aria-label='Close'>
+          <svg aria-hidden />
+        </Button>
+      </ControlSurface>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass(
+      'max-md:size-(--chrome-size)',
+      'max-md:shape-round',
+      'max-md:bg-background',
+    );
+  });
+
+  it('should let the props of a control win over its ControlSurface', () => {
+    render(
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        <Button variant='outline' size='sm' surface='toolbar' controlSize='control'>
+          Filter
+        </Button>
+        <Button variant='outline' size='sm' surface='none'>
+          Plain
+        </Button>
+      </ControlSurface>,
+    );
+
+    const filter = screen.getByRole('button', { name: 'Filter' });
+    expect(filter).toHaveClass('max-md:h-(--control-size)', 'max-md:bg-transparent');
+    expect(filter).not.toHaveClass('max-md:h-(--chrome-size)');
+    expect(screen.getByRole('button', { name: 'Plain' }).className).not.toMatch(/max-md:h-|max-md:shape-round/);
+  });
+
+  it('should reset the surface inside an overlay nested in a surface', () => {
+    render(
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        <ControlSurface surface={undefined}>
+          <Button variant='outline' size='sm'>
+            Inside
+          </Button>
+        </ControlSurface>
+      </ControlSurface>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Inside' }).className).not.toMatch(/max-md:(?:h-|shape-round|bg-)/);
+  });
+
+  it('should compose the touch target on every button', () => {
+    render(<Button variant='link'>Docs</Button>);
+
+    expect(screen.getByRole('button', { name: 'Docs' })).toHaveClass('touch-target');
   });
 });

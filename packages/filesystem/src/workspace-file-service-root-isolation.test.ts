@@ -156,6 +156,54 @@ const untilResolved = async (condition: () => Promise<boolean>): Promise<void> =
   expect(met).toBe(true);
 };
 
+/**
+ * Admit Home under real timers, before a row fakes them.
+ *
+ * A row fakes `setTimeout` for the whole process, the in-process node host included. On Windows a native watch
+ * is admitted once its probe comes back or a 50 ms rewrite interval elapses (`awaitNativeWatchLive`); under a
+ * fake clock that interval, armed after the row's last advance, never fires, and Home's admission, which every
+ * configuration awaits in full, never settles. Home admitted here stays observed while later configurations
+ * keep it, so they mark it available without a probe and arm no native watch under the fake clock.
+ */
+const admitHome = async (service: WorkspaceFileService, home: string): Promise<void> => {
+  const { roots } = await service.configureProjectRoots({ projects: [], roots: [{ backend: 'node', path: home }] });
+  expect(roots.map(({ state }) => state)).toEqual(['available']);
+};
+
+/**
+ * Await `settling` while the fake clock follows the real one, as real timers would, in a row that fires no
+ * deadline by hand: a root that admits on its own I/O arms its Windows probe interval (see {@link admitHome}) as
+ * a fake timer, which fires when due, and a root deadline only once the wait has outlasted the row's own timeout.
+ */
+const settle = async <T>(settling: Promise<T>): Promise<T> => {
+  const state = { settled: false };
+  const watching = (async (): Promise<void> => {
+    try {
+      await settling;
+    } catch {
+      /* The caller's own await reports it. */
+    } finally {
+      state.settled = true;
+    }
+  })();
+  const startedAt = performance.now();
+  let advanced = 0;
+  while (!state.settled) {
+    // oxlint-disable-next-line no-await-in-loop -- Each turn yields to the host's message port.
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
+    const due = Math.floor(performance.now() - startedAt) - advanced;
+    if (due > 0) {
+      advanced += due;
+      // oxlint-disable-next-line no-await-in-loop -- The clock moves by the real time this turn took.
+      await vi.advanceTimersByTimeAsync(due);
+    }
+  }
+  await watching;
+  return settling;
+};
+
 /** Yield real I/O turns, so admissions and queued topology work run. */
 const turns = async (count: number): Promise<void> => {
   for (let turn = 0; turn < count; turn += 1) {
@@ -425,6 +473,7 @@ describe('WorkspaceFileService root isolation', () => {
     const late = Promise.withResolvers<() => void>();
     const { calls } = stubAdmission(new Map([[slow, async () => late.promise]]));
     const { service } = createNodeService([home, slow]);
+    await admitHome(service, home);
     const configuration: ProjectRootConfiguration = {
       projects: [],
       roots: [
@@ -469,6 +518,7 @@ describe('WorkspaceFileService root isolation', () => {
     const hung = Array.from({ length: 5 }, (_, index) => createRoot(`hung-${String(index)}`));
     const { calls } = stubAdmission(new Map(hung.map((root) => [root, 'hang'] as const)));
     const { service } = createNodeService([home, ...hung]);
+    await admitHome(service, home);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
     const configured = service.configureProjectRoots({
@@ -588,6 +638,7 @@ describe('WorkspaceFileService root isolation', () => {
         ? Promise.withResolvers<never>().promise
         : getProvider(scope),
     );
+    await admitHome(service, home);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const outcome: { result?: Awaited<ReturnType<WorkspaceFileService['configureProjectRoots']>> } = {};
     const configure = async (): Promise<void> => {
@@ -671,6 +722,7 @@ describe('WorkspaceFileService root isolation', () => {
       ]),
     );
     const { service, providerRegistry } = createNodeService([home, late, replacement]);
+    await admitHome(service, home);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const first = service.configureProjectRoots({
       projects: [nodeProject(home, homeProjectId, 'home'), nodeProject(late, lostProjectId, 'late')],
@@ -737,7 +789,7 @@ describe('WorkspaceFileService root isolation', () => {
     held.resolve();
     /* Every root of this configuration admits, however slowly: no deadline is fired by hand, so the slow
      * replacement settles on its own I/O. */
-    const secondResult = await second;
+    const secondResult = await settle(second);
     expect(secondResult.roots.map(({ state }) => state)).toEqual(['available', 'available', 'available']);
     await until(() => lateAttaches.length > 0);
     await Promise.all(lateAttaches);
@@ -785,6 +837,7 @@ describe('WorkspaceFileService root isolation', () => {
       ]),
     );
     const { service, providerRegistry } = createNodeService([home, first, second, queued]);
+    await admitHome(service, home);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const configured = service.configureProjectRoots({
       projects: [],

@@ -135,6 +135,11 @@
     "reason": "test fixture read from another project"
   },
   {
+    "file": "apps/libs/api-git-core/src/version-skew/provenance-corpus.test.ts",
+    "target": "packages/revisions/src/provenance/corpus/**",
+    "reason": "pushes the provenance golden corpus, which the revisions package owns, through the pre-receive hook (P8)"
+  },
+  {
     "file": "apps/libs/project-library/src/discovery-budget.test.ts",
     "target": "packages/filesystem/src/testing/discovery-unit-cost.json",
     "reason": "holds the library budget's per-call rows to the unit costs the filesystem cost test measures"

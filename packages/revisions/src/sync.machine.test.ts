@@ -3907,6 +3907,7 @@ describe('syncMachine telemetry (W36 D1)', () => {
       outcome: 'offline',
       durationMilliseconds: expect.any(Number) as unknown,
       pending: 0,
+      code: 'offline',
     });
 
     await settleWhenRunning(harness.effects, 'writePending', { output: undefined });
@@ -3928,6 +3929,32 @@ describe('syncMachine telemetry (W36 D1)', () => {
     expect(acknowledged?.['lagMilliseconds']).toEqual(expect.any(Number));
     expect(acknowledged?.['lagSince']).toBe('change');
     expect(harness.actor.getSnapshot().context.unsyncedSince).toBeUndefined();
+
+    harness.stop();
+  });
+
+  /* I8, cloud backup admission WP10: a push that found git not starting is its own outcome and its own class. */
+  it('reports a push that found git not starting as engine_unavailable, with the engineWaiting reason', async () => {
+    const harness = start();
+    await openCleanly(harness);
+
+    mint(harness, 'r1');
+    harness.clock.advance(2000);
+    await settleWhenRunning(harness.effects, 'push', {
+      error: Object.assign(new Error('Native Git could not start; waiting before trying again.'), {
+        code: 'ENGINE_UNAVAILABLE',
+      }),
+    });
+    await vi.waitFor(() => {
+      expect(attempts(harness).at(-1)).toMatchObject({
+        direction: 'push',
+        outcome: 'engine_unavailable',
+        code: 'engineWaiting',
+      });
+    });
+    await vi.waitFor(() => {
+      expect(harness.actor.getSnapshot().context.reason).toBe('engineWaiting');
+    });
 
     harness.stop();
   });

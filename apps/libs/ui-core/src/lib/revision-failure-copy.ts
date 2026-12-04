@@ -43,7 +43,8 @@ const hostedRemoteCopy: ReadonlyArray<readonly [string, string]> = [
 /** Whatever the engine itself could not do, said the same way for every verb. */
 const engineCopy: ReadonlyArray<readonly [string, string]> = [
   ['ENGINE_FAILED', 'Couldn’t read this project’s history. Reload the page and try again.'],
-  ['ENGINE_UNAVAILABLE', 'This project’s history is not ready yet. Wait a moment and try again.'],
+  /* I8: the host may wait up to five minutes before asking git again, so this promises no moment (M4 review M2). */
+  ['ENGINE_UNAVAILABLE', 'Git didn’t start on this device. Tau tries again as you work; restarting Tau can help.'],
   [
     'MISSING_LARGE_OBJECT',
     'A file this point in history needs is not on this device. Back up and sync, then try again.',

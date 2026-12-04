@@ -264,7 +264,7 @@ A label that is also dropped into sentences needs two forms: "Cloud" (label) and
 - "Confirm", "Submit" or "OK" on a button that moves money or deletes something
 - "Failed to …", "Unable to …", "An error occurred" in place of "Couldn't … Try again."
 - `US$` prefixes, or a money amount formatted outside the shared formatters
-- A second popover, a menu-stacked drawer, a drawer stacked over a drawer or sheet (`isNested`), or a hover flyout to nest a list (outside right-click menus)
+- A second popover, a menu-stacked drawer, a drawer stacked over a floating drawer or sheet (`isNested`), or a hover flyout to nest a list (outside right-click menus); a picker opened from a docked workbench pane opens its own floating drawer (R3-2) and is not this
 - A searchable listbox standing in for an action menu, or a menu standing in for a value picker
 
 ## Summary Checklist

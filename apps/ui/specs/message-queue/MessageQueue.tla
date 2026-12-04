@@ -222,7 +222,9 @@ Acknowledge(t) == /\ t = s.owner /\ s.prepared # None /\ s.prepared \in Accepted
 \* and it leaves the queue, its saved copy and the submitted set with its per-message facts (the person may submit
 \* it again), or the composer holds new text and it stays queued, parked. The store holds it first and removes it
 \* only once the composer has it; the model takes both writes as one step.
-\* The withdrawing tab's machine lets go of a turn for that send (`withdrawTurn`); another tab's turn is not told.
+\* The withdrawing tab lets go of its turn for that send in the same step, and another tab's turn is not told. As
+\* built, only the Stop take-back sends the machine `withdrawTurn`; Remove and Send here do not, and on `main` the
+\* release comes from reading the log (the store rows of H1 (d) and (e)).
 Withdraw(t, m) == /\ t \in s.alive /\ m \in Members(s.queue)
                   /\ (m # s.prepared \/ s.owner = None) /\ m \notin Accepted
                   /\ \/ s' = Touch([s EXCEPT !.queue = Remove(@, m),

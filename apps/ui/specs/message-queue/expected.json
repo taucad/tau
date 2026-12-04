@@ -121,7 +121,7 @@
     "MessageQueue.replay-move-wide.cfg": {
       "tier": "nightly",
       "expect": "pass",
-      "ref": "replay-move's twelve invariants at two tabs and one message: ruled limit of 2026-12-04 (formal verification policy rule 6), since with the turn's variables two tabs and two messages pass the 900 s watchdog"
+      "ref": "replay-move's twelve invariants at two tabs and one message: ruled limit of 2026-12-04 (formal verification policy rule 6), since with the turn's variables two tabs and two messages exceed the 900 s watchdog"
     },
     "MessageQueue.target-one-tab.cfg": {
       "tier": "pr",
@@ -145,6 +145,11 @@
       "kind": "witness",
       "ref": "StartAtZero removed (turn reduction blueprint review round 4, defect 1): a start turn that reads its attempt from an observation never sees an end above it; the duplicate first dispatch of a re-appended, steered send"
     },
+    "MessageQueue.replay-move-quiet.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The passing companion of stale-attempt-QuietLogFreesQueue: QuietLogFreesQueue with ReplayMove and every turn knob on (PresentById, StartAtZero, ReleaseOnOutcome, ReleaseByOutbox), ResumeRuns off, at one tab and one message"
+    },
     "MessageQueue.no-outcome-release-QuietLogFreesQueue.cfg": {
       "tier": "pr",
       "expect": {
@@ -166,6 +171,14 @@
       "tier": "pr",
       "expect": "pass",
       "ref": "QuietLogFreesQueue with a tab continuing a stopped run (ResumeRuns, D8's attempt rule) at one tab and one message; ResumeRuns stays off in every other configuration (README, Bounds and proof limits)"
+    },
+    "MessageQueue.resume-NoEarlyDelivery.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoEarlyDelivery"
+      },
+      "kind": "limit",
+      "ref": "Stated limit of programme control's 2026-12-04 ruling: no target combines continues (ResumeRuns) with NoEarlyDelivery. A run a tab continues is live again, and a terminal permission captured over it reaches a first delivery the host refuses as live (Stop, Observe, Submit, Persist, Prepare, ResumeRun, Deliver); one tab, one message"
     },
     "MessageQueue.liveness-hold.cfg": {
       "tier": "nightly",

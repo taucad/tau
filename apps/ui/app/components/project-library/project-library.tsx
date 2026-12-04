@@ -24,6 +24,7 @@ import { Button, buttonVariants } from '@taucad/ui/components/button';
 import { Card, CardHeader, CardFooter } from '@taucad/ui/components/card';
 import { Skeleton } from '@taucad/ui/components/skeleton';
 import { DataTable, DataTableSearch, DataTablePagination, DataTableFilter } from '@taucad/ui-kit/components/data-table';
+import type { DataTableFilterOption } from '@taucad/ui-kit/components/data-table';
 import { cn } from '@taucad/ui/utils/cn';
 import { useProjectThumbnail } from '#hooks/use-project-thumbnail.js';
 import { useProjects } from '#hooks/use-projects.js';
@@ -82,6 +83,12 @@ import { useOpenCloudProject } from '#hooks/use-open-cloud-project.js';
 import { CloudProjectCard, OnTauCloudMark, isCloudOnly, toLibraryRows } from '#routes/projects_/cloud-projects.js';
 import type { LibraryRow } from '#routes/projects_/cloud-projects.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
+
+/* The Filter control's picker, its popover and drawer, loads on the first press, out of the list's interactive tier. */
+const FilterPicker = lazyCode(async () => {
+  const module = await import('@taucad/ui/components/combobox-responsive');
+  return { default: module.ComboBoxResponsive<DataTableFilterOption> };
+});
 
 /* A card's live model preview, with its CAD and graphics machines, loads when it is first turned on (PL5). */
 const ProjectCardLivePreview = lazyCode(
@@ -1547,6 +1554,7 @@ function UnifiedProjectList({
         <div className='flex flex-wrap items-center touch-gap-2 touch-reach-y-1'>
           {selectedCount > 0 && <BulkActions table={table} deleteProject={actions.handleDelete} />}
           <DataTableFilter
+            Picker={FilterPicker}
             table={table}
             hasColumns={viewMode === 'table'}
             groups={[

@@ -1,5 +1,5 @@
-import type { ComponentProps, ReactNode } from 'react';
-import { lazy, Suspense, useRef, useState } from 'react';
+import type { ComponentProps, ComponentType, ReactNode } from 'react';
+import { Suspense, useRef, useState } from 'react';
 import type { Column, ColumnDef, Table as TanstackTable } from '@tanstack/react-table';
 import { flexRender } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -632,7 +632,15 @@ export type DataTableFilterGroup = {
   readonly options: readonly DataTableFilterOption[];
 };
 
+/** The properties of a {@link DataTableFilter}'s picker, as `ComboBoxResponsive` takes them for filter rows. */
+export type DataTableFilterPickerProperties = ComponentProps<typeof ComboBoxResponsive<DataTableFilterOption>>;
+
 type DataTableFilterProps<Data> = {
+  /**
+   * The picker, `ComboBoxResponsive` for filter rows. The app passes it lazily loaded through its code-loading owner, so
+   * a list page paints the trigger alone and the popover and drawer load on the first press (critical budget, G3).
+   */
+  readonly Picker: ComponentType<DataTableFilterPickerProperties>;
   readonly table: TanstackTable<Data>;
   /** The groups after Sort, such as View (OP7) and a filter toggle. */
   readonly groups?: readonly DataTableFilterGroup[];
@@ -663,22 +671,11 @@ function FilterOptionLabel({ option }: { readonly option: DataTableFilterOption 
  * and, for a table view, a Columns group. It is a chrome control at the search field's height on a phone (44px) and
  * 32px from `md` up.
  *
- * @param props - The table, the groups after Sort, whether to list the columns, and the phone control size.
+ * @param props - The picker, the table, the groups after Sort, whether to list the columns, and the phone control size.
  * @returns The filter control.
  */
-/**
- * The filter's picker, loaded on the first press: a list page paints its toolbar without the popover and drawer code,
- * which stays out of the page's interactive tier (critical budget, G3).
- */
-const FilterPicker = lazy(async () => {
-  const { ComboBoxResponsive: Picker } = await import('@taucad/ui/components/combobox-responsive');
-  return { default: Picker<DataTableFilterOption> };
-});
-
-/** The picker's properties, as `ComboBoxResponsive` takes them for filter rows. */
-type FilterPickerProperties = ComponentProps<typeof ComboBoxResponsive<DataTableFilterOption>>;
-
 export function DataTableFilter<Data>({
+  Picker,
   table,
   groups = [],
   hasColumns = false,
@@ -725,7 +722,7 @@ export function DataTableFilter<Data>({
   const allGroups = [sortGroup, ...groups, ...(hasColumns ? [columnsGroup] : [])];
   const options = new Map(allGroups.flatMap((group) => group.options.map((option) => [option.value, option])));
 
-  const pickerProperties: Omit<FilterPickerProperties, 'children'> = {
+  const pickerProperties: Omit<DataTableFilterPickerProperties, 'children'> = {
     title: 'Filter',
     description: 'Sort the list and choose how it is shown.',
     className: 'w-56',
@@ -746,7 +743,7 @@ export function DataTableFilter<Data>({
   const standIn = isPickerLoaded
     ? {}
     : {
-        'aria-haspopup': 'dialog' as const,
+        'aria-haspopup': 'dialog',
         'aria-expanded': false,
         onClick: () => {
           setIsPickerLoaded(true);
@@ -763,9 +760,9 @@ export function DataTableFilter<Data>({
   return isPickerLoaded ? (
     <Suspense fallback={trigger}>
       {/* `data-slot` names the surface it opens, popover or drawer, for the harness's D10 region. */}
-      <FilterPicker data-slot='data-table-filter' {...pickerProperties}>
+      <Picker data-slot='data-table-filter' {...pickerProperties}>
         {trigger}
-      </FilterPicker>
+      </Picker>
     </Suspense>
   ) : (
     trigger

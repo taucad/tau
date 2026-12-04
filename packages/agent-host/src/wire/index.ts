@@ -10,12 +10,13 @@ export {
   agentChannelAdmissionConfigSchema,
   agentChannelModelCostSchema,
   agentChannelModelSchema,
+  agentChannelProseStyleSchema,
   agentChannelRunKindSchema,
   agentChannelSystemPromptBlockSchema,
   agentChannelToolChoiceSchema,
   gatewayProviderKinds,
 } from '#wire/admission.schema.js';
-export type { AgentChannelAdmissionConfig, AgentChannelModel } from '#wire/admission.schema.js';
+export type { AgentChannelAdmissionConfig, AgentChannelModel, AgentChannelProseStyle } from '#wire/admission.schema.js';
 export { agentWireLimits } from '#wire/limits.js';
 export {
   attachmentImageBackground,

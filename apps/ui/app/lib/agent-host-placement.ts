@@ -18,6 +18,7 @@ import type { DesktopBridge, DesktopHostHandOff } from '@taucad/files-ui/filesys
 import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import { isServedPage } from '@taucad/files-ui/filesystem/node-host';
 import { getComputeReuseMode } from '@taucad/ui-core/lib/compute-reuse-preference';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { loopbackHostIdPrefix } from '@taucad/chat-ui/utils/chat-execution';
 
 /**
@@ -1163,6 +1164,23 @@ type OpenAgentHostChannelOptions = {
   readonly projectId?: string | undefined;
   /** Bridge override, for tests. */
   readonly bridge?: (() => { readonly agentHost: Pick<DesktopBridge['agentHost'], 'connect'> } | undefined) | undefined;
+  /** The Machines setting's reader, for tests; by default the app's `machines` flag. */
+  readonly machinesSetting?: (() => Promise<boolean>) | undefined;
+};
+
+/**
+ * The person's Machines setting (Experimental, off by default), which launcher 2 is told so the agent's machine tools
+ * follow it. Loaded on dial so this module stays free of the app's environment; a setting that cannot be read is off.
+ *
+ * @returns Whether Machines is on.
+ */
+const readMachinesSetting = async (): Promise<boolean> => {
+  try {
+    const { isFeatureEnabled } = await loadCode(async () => import('#flags/feature-flags.js'));
+    return isFeatureEnabled('machines');
+  } catch {
+    return false;
+  }
 };
 
 /**
@@ -1193,11 +1211,13 @@ const desktopAgentPort = async (options: OpenAgentHostChannelOptions): Promise<M
       `Tau has no permission to work in ${workspaceRoot}. Reopen the folder from the desktop app and try again.`,
     );
   };
+  const machines = (await (options.machinesSetting ?? readMachinesSetting)()) ? 'on' : 'off';
   return Promise.race([
     bridge.agentHost.connect({
       workspaceRoot,
       projectId,
       computeMode: getComputeReuseMode(),
+      machines,
     }),
     refusal(),
   ]);

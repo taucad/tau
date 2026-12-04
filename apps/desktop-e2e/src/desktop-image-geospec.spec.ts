@@ -125,7 +125,7 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
       .getByRole('button', { name: /^Worked\b/u })
       .last()
       .click();
-    const screenshotActivities = page.getByRole('button', { name: 'Looked at the part', exact: true });
+    const screenshotActivities = page.getByRole('button', { name: 'Captured images', exact: true });
     for (const activity of await screenshotActivities.all()) {
       // oxlint-disable-next-line no-await-in-loop -- Each disclosure must open before its child result is queried.
       await activity.click();
@@ -171,7 +171,7 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
     }
     expect(new Set(renderedCaptures.map(({ digest }) => digest)).size).toBe(2);
     /* The fixture says a line before every tool, so each tool is a group of one and its row names itself
-     * (`isSole`, #2816): the test run reads "Tested 2 requirements", not a "Checked the part" group line. */
+     * (`isSole`, #2816): the test run reads "Tested 2 requirements", not a "Ran tests" group line. */
     const testRun = page.getByRole('button', { name: /^Tested 2 requirements\b/u });
     await expectVisible(testRun, 300_000);
     await testRun.click();
@@ -220,7 +220,7 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
     if ((await replayedFold.getAttribute('aria-expanded')) !== 'true') {
       await replayedFold.click();
     }
-    const replayedScreenshotActivities = page.getByRole('button', { name: 'Looked at the part', exact: true });
+    const replayedScreenshotActivities = page.getByRole('button', { name: 'Captured images', exact: true });
     for (const activity of await replayedScreenshotActivities.all()) {
       // oxlint-disable-next-line no-await-in-loop -- Each disclosure must open before its child result is queried.
       await activity.click();

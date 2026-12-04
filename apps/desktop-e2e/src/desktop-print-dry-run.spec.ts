@@ -167,15 +167,17 @@ const openPrintProject = async (
   seededEmail = account.email;
   const token = await seedTauTestUser(account);
   fixture = await startGatewayFixture({ toolCalls: () => script.current });
-  session = await launchDesktopApp({
-    token,
-    /* Machines ship disabled unless the deployment opts in (37e93ead41), which an
-     * unpackaged qualification build may do; without it Settings has no Machines
-     * section and the shell offers no Print. */
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- environment variables keep their wire names.
-    env: { TAU_MACHINES_ENABLED: '1' },
-  });
+  session = await launchDesktopApp({ token });
   const { page } = session;
+  /* Machines are off until the person turns them on in Experimental; without it Settings has no Machines section and
+   * the shell offers no Print. The renderer reads its flags when it loads, so seed the setting and reload. */
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'tau:flags',
+      JSON.stringify({ ...JSON.parse(localStorage.getItem('tau:flags') ?? '{}'), machines: true }),
+    );
+  });
+  await page.reload({ waitUntil: 'load' });
   /* The runs need the chat (prompt, banner) beside the Print pane. Under xvfb the window takes the 1280 px screen,
    * which leaves the project workspace under `compactWorkspaceWidth` (1120 px) once the 224 px sidebar is open, and
    * a compact workspace shows one lane beside the viewer: the Workbench stays hidden behind the chat. */

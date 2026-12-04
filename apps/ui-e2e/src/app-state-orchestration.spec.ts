@@ -277,22 +277,22 @@ test('A0.1 row 1 (I10): project A keeps its arrangement across a round trip that
 });
 
 /*
- * I11 (`LayoutApply` `IntentAccounted`; flipped by A8b). On a cold load the pane a project link asks for opens
- * once the workbench is ready. Until A8b this row was report-only: before the layout record's first read,
- * `openPanel` deferred the intent through a callback that dropped it when the route key moved, and the intent's
- * own parameter cleanup and the `?chat=` correction both move it, so Print opened in only 2 of 20 runs at
- * `279a3a30` (3 of 20 at `4ff549a9`). The runtime's layout now queues the intent until the first read and an
- * attached workbench, and a replace navigation keeps the route key it is queued under, so the row asserts.
+ * I11 (`LayoutApply` `IntentAccounted`; flipped by A8b). The only pane a project link asks for is Print
+ * (`?workbench=print`, a machine's source-job link), and Machines is a desktop-only setting (`desktopOnly` in
+ * `flag.constants.ts`): the web build offers no machine host, ignores a stored `machines` override and never opens
+ * Print. This row reads that boundary on the web build: a cold source-job link opens the project and its workbench,
+ * with no Print pane, even when `tau:flags` asks for Machines. That the intent opens Print once the workbench is ready
+ * where Machines is on is covered by `project-print-route-intent.test.tsx` and the desktop print dry run.
  */
-test('A0.1 row 2 (I11, A8b): the Print pane intent of a cold project link opens once the workbench is ready', async ({
+test('A0.1 row 2 (I11): a cold Print link opens the project without Print on the web, where Machines is desktop-only', async ({
   annotate,
 }) => {
-  /* The intent is read only where machines are enabled; the page's own environment opts in before
-   * any app module evaluates (`client-env-script.ts` keeps a value that is already present). */
+  /* A stored override the web build must ignore: Machines is a desktop setting. */
   await target.addInitScript(() => {
-    const host = globalThis as typeof globalThis & { ENV?: Record<string, unknown> };
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- client environment wire name
-    host.ENV = { ...host.ENV, TAU_MACHINES_ENABLED: true };
+    localStorage.setItem(
+      'tau:flags',
+      JSON.stringify({ ...JSON.parse(localStorage.getItem('tau:flags') ?? '{}'), machines: true }),
+    );
   });
   await openSeed();
   const projectUrl = new URL(await target.currentUrl());
@@ -300,23 +300,12 @@ test('A0.1 row 2 (I11, A8b): the Print pane intent of a cold project link opens 
   /* A cold load: a new document on the project link, the way a source-job link arrives. */
   await target.navigate(`${projectUrl.pathname}?workbench=print`);
   await expectProjectReady('a');
-  /* The workbench is ready: its lane is open, its saved arrangement is applied and the intent is consumed. */
-  await target.expectAttribute(workbenchToggle(), 'aria-pressed', 'true', 30_000);
-  await target.expectVisible(dockTab('Parameters'), 60_000);
-  await expect.poll(async () => new URL(await target.currentUrl()).searchParams.has('workbench')).toBe(false);
 
-  /* The reading: is the pane the link asked for open and active, within a bound. */
-  const startedAt = performance.now();
-  const print = await readWithin(
-    async () => target.read(dockTab('Print')),
-    (state) => state.visible,
-    15_000,
-  );
-  const isOpened = print.visible && /\bdv-active-tab\b/u.test(print.className);
-  const reading = { opened: isOpened, visible: print.visible, waited: Math.round(performance.now() - startedAt) };
-  await annotate(`I11 Print opened: ${String(isOpened)} (waited ${String(reading.waited)} ms)`);
-  await target.writeArtifact(`a01-i11-report-${String(Date.now())}.json`, JSON.stringify(reading));
-  expect(reading).toMatchObject({ opened: true, visible: true });
+  /* Unread: the web build never takes a Print intent, so the link's parameter stays and no Print pane opens. */
+  expect(new URL(await target.currentUrl()).searchParams.get('workbench')).toBe('print');
+  const print = await target.read(dockTab('Print'));
+  await annotate(`I11 Print visible on the web: ${String(print.visible)}`);
+  expect(print.visible).toBe(false);
 });
 
 test('A0.1 row 3 (I8): a reload during a pending library operation recovers or reports it, and the project opens', async ({

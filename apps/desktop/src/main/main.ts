@@ -3,7 +3,6 @@ import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
 import type { WindowsSandboxSetUpOutcome } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdateSnapshot } from '@taucad/types/desktop-updates';
-import { isMachinesFeatureEnabled, machinesDisabledMessage } from '@taucad/types/constants';
 import { randomUUID } from 'node:crypto';
 import { createCallbackLogic } from 'xstate';
 import type { EventObject } from 'xstate';
@@ -1002,8 +1001,11 @@ const bootstrapElectronApp = async (): Promise<void> => {
    * directory: on a case-insensitive volume `…/Tau` and `…/tau` are one. */
   const tauConfigDirectory =
     desktopChannel === 'staging' ? join(app.getPath('userData'), 'config') : defaultConfigDirectory();
-  /* Safe mode skips the optional subsystems: machines, the browser host, Quick Look and agent discovery (D0). */
-  const machinesEnabled = !safeMode && isMachinesFeatureEnabled(environment['TAU_MACHINES_ENABLED']);
+  /* Safe mode skips the optional subsystems: machines, the browser host, Quick Look and agent discovery (D0). Outside
+   * it, machines are served whenever a window asks: the renderer's Machines setting (Experimental, off by default) is
+   * the one gate on whether it asks. */
+  const machinesEnabled = !safeMode;
+  const machinesDisabledMessage = 'Machines are off in safe mode.';
   const machinesDirectory = join(tauConfigDirectory, 'machines');
   if (machinesEnabled) {
     optionalStep(
@@ -1652,6 +1654,20 @@ const bootstrapElectronApp = async (): Promise<void> => {
     } catch (error) {
       /* A quiescing utility takes no request: a lost rating is only a missing feedback fact. */
       log.log('warn', 'main.agent-host-rating', error);
+    }
+  });
+  /* The renderer's Machines setting: relayed to the utility, which serves the agent's machine dials only while it is on,
+   * so turning it off reaches an agent connection that is already open. */
+  ipcMain.handle(machinesChannels.setting, async (event, payload) => {
+    const { enabled } = (payload ?? {}) as Record<string, unknown>;
+    if (!trusted(event.senderFrame) || typeof enabled !== 'boolean') {
+      throw new Error('Desktop shell refused an invalid Machines setting.');
+    }
+    try {
+      services.send({ type: 'machines-setting', enabled });
+    } catch (error) {
+      /* A quiescing utility takes no request; the next agent connection carries the setting again. */
+      log.log('warn', 'main.machines-setting', error);
     }
   });
   /* The secret half of the binding ceremony (D10). The renderer never keeps

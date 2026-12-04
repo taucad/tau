@@ -170,7 +170,7 @@ const textStreamState = (
  * Durable and live rows travel on independent subscriptions, so a live `tool-input-*` row can land after the
  * call's durable `tool-output`; projecting it would rewind the settled part and
  * drop its output, after which the finalize pass marks a successful call as
- * orphaned ("Couldn’t change your model", lane H5).
+ * orphaned ("File edits failed", lane H5).
  */
 const toolKey = (runId: string, toolCallId: string): string => JSON.stringify([runId, 'tool', toolCallId]);
 

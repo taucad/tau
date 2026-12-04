@@ -2107,7 +2107,7 @@ describe('funded admission reads no supplier state', () => {
             attempt: { version: 1, key: `other-route-${randomUUID()}` },
             providerWire: 'openai-responses',
             // eslint-disable-next-line @typescript-eslint/naming-convention -- native OpenAI ceiling field
-            body: { model: 'openai-gpt-6-sol', stream: true, max_output_tokens: 1, input: 'fixture' },
+            body: { model: 'openai-gpt-6.2-sol', stream: true, max_output_tokens: 1, input: 'fixture' },
             priceHeaders: {},
             activity: 'agent',
             signal: new AbortController().signal,

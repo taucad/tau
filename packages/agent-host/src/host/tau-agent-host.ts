@@ -836,6 +836,7 @@ const admissionConfigOf = (
         },
       }
     : {}),
+  ...(config?.proseStyle === undefined ? {} : { proseStyle: config.proseStyle }),
 });
 
 /** Settles when `promise` does, never rejecting: a queue link one failure does not wedge. */

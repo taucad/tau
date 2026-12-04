@@ -71,7 +71,7 @@ import { idDeclarationRule } from './rules/id-declaration.js';
 const plugin = {
   meta: {
     name: 'tau-lint',
-    version: '1.41.0',
+    version: '1.40.0',
   },
   rules: {
     'no-abusive-eslint-disable': noAbusiveEslintDisableRule,

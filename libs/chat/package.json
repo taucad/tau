@@ -46,6 +46,11 @@
       "import": "./src/prompts/kernel-routing-digest.ts",
       "default": "./src/prompts/kernel-routing-digest.ts"
     },
+    "./prompts/user-facing-prose": {
+      "types": "./src/prompts/user-facing-prose.ts",
+      "import": "./src/prompts/user-facing-prose.ts",
+      "default": "./src/prompts/user-facing-prose.ts"
+    },
     "./rpc": {
       "types": "./src/rpc/index.ts",
       "import": "./src/rpc/index.ts",

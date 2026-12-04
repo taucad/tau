@@ -149,7 +149,7 @@ const openLastWorkedFold = async (): Promise<ReturnType<typeof selectors.getByRo
  * The finished checks' turn shows its test_model row with the failed requirement, read the way a person reaches it.
  *
  * The checks' turn is the last, and finished, so its working narrative rests folded behind its "Worked …" line
- * (#2860). Inside it, the one-turn chat's writes and run share the "Changed your model, checked the part" group; the retry turn ran
+ * (#2860). Inside it, the one-turn chat's writes and run share the "Edited files, ran tests" group; the retry turn ran
  * only test_model, and a group of one is that item's own line, opening straight to its detail (#2816).
  *
  * @param isRetry - The checks ran in a second turn, after a first whose GeoSpec initialization failed.
@@ -159,8 +159,8 @@ const expectChecksRow = async (isRetry: boolean): Promise<void> => {
   await target.expectCount(selectors.getByRole('button', { name: /^Worked\b/u }), isRetry ? 2 : 1, 60_000);
   const narrative = await openLastWorkedFold();
   await (isRetry
-    ? target.expectCount(narrative.getByRole('button', { name: /checked the part$/iu }), 0)
-    : target.click(narrative.getByRole('button', { name: 'Changed your model, checked the part', exact: true })));
+    ? target.expectCount(narrative.getByRole('button', { name: /ran tests$/iu }), 0)
+    : target.click(narrative.getByRole('button', { name: 'Edited files, ran tests', exact: true })));
   const testRow = narrative.getByRole('button', { name: 'Tested 3 requirements', exact: true });
   await target.expectCount(testRow, 1);
   await target.expectVisible(narrative.getByText('Tested 3 requirements', { exact: true }));
@@ -232,12 +232,12 @@ const expectWorkspaceSuccess = async (): Promise<void> => {
   await target.expectCount(selectors.getByRole('status', { name: 'Waiting for geometry' }), 0, 60_000);
   await target.expectVisible(selectors.getByTestId('cad-viewer-canvas-region').getByCss('canvas').first(), 60_000);
 
-  /* The activity disclosure names each tool family it holds ("Looked at your project, …, checked that your model builds, checked the part, …"); the
+  /* The activity disclosure names each tool family it holds ("Read files, …, rendered models, ran tests, …"); the
    * "Explored …" summary went with the unified reasoning and activity disclosure (456f3875b6). The finished turn rests
    * folded behind its "Worked …" line (#2860), which names the same families, so the group is read inside the opened
    * narrative, and each row opens its own detail (#2816). */
   const narrative = await openLastWorkedFold();
-  const activityGroup = narrative.getByRole('button', { name: /checked that your model builds.*checked the part/u });
+  const activityGroup = narrative.getByRole('button', { name: /rendered models.*ran tests/u });
   await target.expectCount(activityGroup, 1);
   await target.click(activityGroup);
   await target.expectAttribute(activityGroup, 'aria-expanded', 'true');

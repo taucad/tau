@@ -12,10 +12,9 @@ publish = false
 name = "tau_windows_sandbox"
 path = "src/lib.rs"
 
-# The launcher: ships in the app and runs as the person (status, launch, restore, auto-inherit). It keeps the
-# helper's file name until the installer and the app name the launcher by its target name (charter W3).
+# The launcher: ships in the app and runs as the person (status, launch, restore, auto-inherit).
 [[bin]]
-name = "tau-windows-sandbox"
+name = "tau-sandbox-launcher"
 path = "src/launcher/main.rs"
 
 # The component: installed once per machine by an elevated setup (runner, setup, revoke, plan, status).

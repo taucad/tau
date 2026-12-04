@@ -2,7 +2,7 @@
 
 The Windows half of Tau's contained shell (desktop Bash/Terminal blueprint D14, D15, D20, D26; Q15). One Rust crate,
 two executables joined by a numbered protocol (Windows sandbox target state, W1; see
-[Launcher and component](#launcher-and-component)): the launcher `tau-windows-sandbox.exe`, which the win32
+[Launcher and component](#launcher-and-component)): the launcher `tau-sandbox-launcher.exe`, which the win32
 `ShellProvider` in `../src/shell/windows-shell-provider.ts` drives, and the machine component
 `tau-sandbox-component.exe`, which holds the runner, `setup`, `revoke`, `plan` and `status`. "The helper" below means
 the launcher. It is promoted from the Q2 spike (`claude/project-thread-8sx5nl`, `packages/core/native-process/spikes/shell/mxc/`, runs
@@ -11,8 +11,11 @@ the launcher. It is promoted from the Q2 spike (`claude/project-thread-8sx5nl`, 
 The desktop composes the provider by default on Windows (operator decision 2026-11-27, after WIN-X64 shell conformance
 was green on main's candidate gate, run 45966873741, Q15 acceptance). Starting Tau with `TAU_WINDOWS_SHELL_SANDBOX=0`
 turns it off for diagnostics; the shell, the Terminal and every native kernel are then unavailable, never uncontained.
-The one-time elevated `setup` (one UAC prompt) runs on the first shell, Terminal or native-kernel use, never from the
-installer; the per-user uninstaller runs `revoke` (one UAC prompt) when an install record exists.
+The installer provisions the sandbox (charter D2, W3): it runs the component's `plan --for-user <SID>` unelevated and,
+on a fresh install whose plan is `provision`, one elevated `setup --for-user <SID>` (one UAC prompt); an update never
+elevates. The app never starts `setup` on its own: its only route to elevation is the "Set up Tau's sandbox" action, on
+the person's click (`apps/libs/desktop-services-host/src/windows-native-sandbox-main.ts`). The per-user uninstaller
+runs `revoke` (one UAC prompt) when an install record exists.
 
 ## Launcher and component
 
@@ -22,10 +25,9 @@ The crate builds a library and two executables (`Cargo.toml`):
   payloads and the two numbers below), the launch spec, the frame codec, the install record (`src/install.rs`) and the
   Win32 helpers under `src/win/`, among them `src/win/record.rs` (the record and `status`). It is compiled into the
   component, so it is component source.
-- **The launcher, `tau-windows-sandbox.exe`** (`src/launcher/**`): ships in the app, in the person's profile, and may
-  change with every update. It runs as the person: `status`, `launch`, `restore`, `auto-inherit`, `version`. It keeps
-  the helper's file name until the installer and the app name it by its target name (charter W3). Asked for `setup`,
-  `revoke` or `plan`, it runs the `tau-sandbox-component.exe` beside it with the same arguments.
+- **The launcher, `tau-sandbox-launcher.exe`** (`src/launcher/**`): ships in the app, in the person's profile, and may
+  change with every update. It runs as the person: `status`, `launch`, `restore`, `auto-inherit`, `version`. Asked for
+  `setup`, `revoke` or `plan`, it runs the `tau-sandbox-component.exe` beside it with the same arguments.
 - **The component, `tau-sandbox-component.exe`** (`src/component/**`): installed once per machine by an elevated
   `setup`, changed only when privileged behaviour must change. It is the runner (`setup` copies it to
   `%ProgramFiles%\Tau\Sandbox\`, where `TauSandbox` can execute it and only administrators can change it), and it holds
@@ -412,6 +414,8 @@ starts the one at the fixed path regardless.
 (Windows Firewall is on for every profile in `CurrentProfileTypes`) and `rulesPresent` (the four firewall rules exist,
 are enabled, block, apply to every profile and name the account, and every WFP filter for the recorded proxy ports
 exists). Either is `false` when it cannot be read; the reasons go to stderr. `launch` refuses unless both are `true`.
+Without `--quick` it also adds `accountPresent`: the recorded account's name still resolves to the recorded SID, which
+`launch` checks first (an account removed or recreated under the same name can leave its profile behind).
 
 ## Launch protocol
 

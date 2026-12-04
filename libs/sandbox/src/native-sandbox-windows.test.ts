@@ -85,7 +85,7 @@ const helper =
     });
 
 const options = (scenario = 'echo', extra: Partial<WindowsNativeSandboxOptions> = {}): WindowsNativeSandboxOptions => ({
-  helperPath: join(root, 'tau-windows-sandbox.exe'),
+  helperPath: join(root, 'tau-sandbox-launcher.exe'),
   journalDirectory,
   spawnHelper: helper(scenario),
   ...extra,
@@ -272,36 +272,13 @@ describe('the Windows native sandbox adapter', () => {
 });
 
 describe('ensureWindowsNativeSandbox', () => {
-  it('should be unavailable until configured, and on a computer without the setup unless it may run it', async () => {
+  it('should be unavailable until configured, and on a computer where setup has not run', async () => {
     await expect(ensureWindowsNativeSandbox()).rejects.toThrow('the Windows sandbox is not enabled in this Tau build');
     control({ status: notInstalledStatus });
     configureWindowsNativeSandbox(options());
     await expect(ensureWindowsNativeSandbox()).rejects.toThrow(
       'the Windows sandbox has not been set up on this computer',
     );
-  });
-
-  it('should run the configured setup when the state asks for it, and again after a declined prompt', async () => {
-    control({ status: notInstalledStatus });
-    const setup = vi
-      .fn<() => Promise<void>>()
-      .mockRejectedValueOnce(new Error('The person declined the setup prompt.'))
-      .mockImplementation(async () => {
-        control({ status: readyStatus });
-      });
-    configureWindowsNativeSandbox(options('echo', { setup }));
-
-    await expect(ensureWindowsNativeSandbox()).rejects.toThrow('The person declined the setup prompt.');
-    await ensureWindowsNativeSandbox();
-    await ensureWindowsNativeSandbox();
-
-    expect(setup).toHaveBeenCalledTimes(2);
-    expect(records.filter((record) => record['kind'] === 'refusal')).toEqual([
-      expect.objectContaining({
-        state: 'not-provisioned',
-        refusal: 'the Windows sandbox setup did not run: The person declined the setup prompt.',
-      }),
-    ]);
   });
 
   it('should read the state from status --quick on every attempt', async () => {
@@ -330,13 +307,11 @@ describe('ensureWindowsNativeSandbox', () => {
     ]);
   });
 
-  it('should not run setup for a state setup cannot repair', async () => {
-    const setup = vi.fn<() => Promise<void>>(async () => undefined);
+  it('should refuse a state setup cannot repair with that state', async () => {
     control({ status: { ...readyStatus, protocol: 4, oldestSupportedLauncher: 3 } });
-    configureWindowsNativeSandbox(options('echo', { setup }));
+    configureWindowsNativeSandbox(options());
 
     await expect(ensureWindowsNativeSandbox()).rejects.toThrow(/^this Tau is older .* update Tau \(app-outdated: /u);
-    expect(setup).not.toHaveBeenCalled();
   });
 
   it('should refuse a launch without a well-formed verified digest', async () => {
@@ -344,6 +319,27 @@ describe('ensureWindowsNativeSandbox', () => {
     await expect(windowsNativeLaunchVector({ ...request, executableSha256: 'ABC' })).rejects.toThrow(
       'a native launch on Windows needs its executable’s verified sha256 digest',
     );
+  });
+});
+
+describe('the full status the Set up action reads', () => {
+  it.each([
+    ['needs-repair', { ...readyStatus, rulesPresent: false, firewallEnabled: true }, /firewall rules or filters/u],
+    ['unsupported', { ...readyStatus, rulesPresent: true, firewallEnabled: false }, /Windows Firewall is off/u],
+    ['unsupported', { ...readyStatus, rulesPresent: false, firewallEnabled: false }, /Windows Firewall is off/u],
+    [
+      'needs-repair',
+      { ...readyStatus, accountPresent: false, rulesPresent: true, firewallEnabled: true },
+      /recreated/u,
+    ],
+    ['ready', { ...readyStatus, accountPresent: true, rulesPresent: true, firewallEnabled: true }, /set up/u],
+  ] as const)('should read %s from the account and the network fence (%#)', async (state, status, reason) => {
+    control({ status });
+
+    expect(await readWindowsNativeSandboxState(options(), { full: true })).toMatchObject({
+      state,
+      reason: expect.stringMatching(reason) as unknown,
+    });
   });
 });
 
@@ -461,8 +457,7 @@ describe('D01: the typed Windows sandbox states', () => {
         diagnostic: 'the installed runner differs from this helper',
       },
     });
-    // The services host still passes `installed`; nothing reads it.
-    configureWindowsNativeSandbox(options('echo', { installed: async () => true }));
+    configureWindowsNativeSandbox(options());
 
     const refused = await settled(
       spawnWindowsNative(await windowsNativeLaunchVector(request), { cwd: request.workingDirectory, env: {} }),
@@ -492,8 +487,7 @@ describe('D01: the typed Windows sandbox states', () => {
       status: readyStatus,
       refusal: { status: 'sandbox-unavailable', message: 'the sandbox runner needs repair (run setup again)' },
     });
-    // The services host still passes `installed`; nothing reads it.
-    configureWindowsNativeSandbox(options('echo', { installed: async () => true }));
+    configureWindowsNativeSandbox(options());
     const refused = await settled(
       spawnWindowsNative(await windowsNativeLaunchVector(request), { cwd: request.workingDirectory, env: {} }),
     );

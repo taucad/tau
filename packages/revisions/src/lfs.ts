@@ -454,8 +454,11 @@ export const prepareLargeObjectHashes = async (
     try {
       // oxlint-disable-next-line no-await-in-loop -- one digest at a time, off this thread.
       const oid = bytesToHex(new Uint8Array(await subtle.digest('SHA-256', content)));
-      const { bytes } = pointerWith(Object.freeze({ oid, size: content.byteLength }));
-      pointers.set(content, Object.freeze({ oid, bytes }));
+      /* A clean that took the pointer meanwhile keeps its bytes, and the blob id memoised on them. */
+      if (!pointers.has(content)) {
+        const { bytes } = pointerWith(Object.freeze({ oid, size: content.byteLength }));
+        pointers.set(content, Object.freeze({ oid, bytes }));
+      }
     } catch {
       /* A digest WebCrypto refuses is the clean's own, in JS. */
     }

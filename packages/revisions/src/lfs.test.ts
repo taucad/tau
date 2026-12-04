@@ -396,4 +396,27 @@ describe('prepareLargeObjectHashes (X2 O7)', () => {
     expect(sha256Inputs).toEqual([part.byteLength]);
     expect(readLfsPointer(recorded.get('part.bin')!)?.size).toBe(part.byteLength);
   });
+
+  it('should keep the pointer a clean took while its digest was running', async () => {
+    const { tree } = fresh(5);
+    const digested = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    const subtle: Pick<SubtleCrypto, 'digest'> = {
+      digest: async (algorithm, data) => {
+        reached.resolve();
+        await digested.promise;
+        return crypto.subtle.digest(algorithm, data);
+      },
+    };
+
+    const preparing = prepareLargeObjectHashes(tree, { format: 'sha1', largeObjects: true, subtle });
+    await reached.promise;
+    const first = cleanLargeObjects(tree).tree;
+    digested.resolve();
+    await preparing;
+    /* Another case folding, so the clean is not its cached answer: the pointer bytes are the memo's. */
+    const second = cleanLargeObjects(tree, { ignoreCase: true }).tree;
+
+    expect(sameRecord(first, second, 'part.bin')).toBe(true);
+  });
 });

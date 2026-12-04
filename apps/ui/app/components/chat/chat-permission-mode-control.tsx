@@ -81,8 +81,12 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
   const [isConfirming, setIsConfirming] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const cancelRef = useRef<HTMLButtonElement>(null);
-  /* The mode last asked for while a change is saving, and the chain that saves changes in the order they were made. */
-  const pendingRef = useRef<{ readonly mode: PermissionMode; readonly request: number } | undefined>(undefined);
+  /*
+   * Per chat, the mode last asked for while a change is saving; and the chain that saves changes in the order they
+   * were made. Keyed by project and chat, so one chat's pending change never stands in for another's mode.
+   */
+  const pendingRef = useRef(new Map<string, { readonly mode: PermissionMode; readonly request: number }>());
+  const chatKey = `${projectId ?? ''}:${chatId ?? ''}`;
   const requestRef = useRef(0);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
 
@@ -90,7 +94,8 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
     /* Each request has its own number, so a finished save clears only its own pending mode, never a later request's. */
     requestRef.current += 1;
     const request = requestRef.current;
-    pendingRef.current = { mode: next, request };
+    const key = chatKey;
+    pendingRef.current.set(key, { mode: next, request });
     const run = async (): Promise<void> => {
       try {
         const applied = await setMode(next, confirmed);
@@ -98,8 +103,8 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
       } catch {
         toast.error('Tau could not change this chat’s permissions.');
       } finally {
-        if (pendingRef.current?.request === request) {
-          pendingRef.current = undefined;
+        if (pendingRef.current.get(key)?.request === request) {
+          pendingRef.current.delete(key);
         }
       }
     };
@@ -121,8 +126,8 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
           current,
           options: tauOptions,
           select: (value) => {
-            /* Compared with a change still saving, so Ask chosen while Bypass saves is not dropped. */
-            if (value === (pendingRef.current?.mode ?? mode)) {
+            /* Compared with this chat's change still saving, so Ask chosen while Bypass saves is not dropped. */
+            if (value === (pendingRef.current.get(chatKey)?.mode ?? mode)) {
               return 'applied';
             }
             if (value === 'bypass') {

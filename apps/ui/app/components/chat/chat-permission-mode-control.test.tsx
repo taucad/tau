@@ -87,14 +87,17 @@ function PermissionHarness(): React.JSX.Element | undefined {
   );
 }
 
-const renderControl = () =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
+let client = new QueryClient();
+const renderControl = () => {
+  client = new QueryClient();
+  return render(
+    <QueryClientProvider client={client}>
       <TooltipProvider>
         <PermissionHarness />
       </TooltipProvider>
     </QueryClientProvider>,
   );
+};
 
 describe('useTauPermissionMode (D19, RQ2, A19, OP5)', () => {
   it('names the chat’s mode, read from the host by project folder and chat', async () => {
@@ -209,6 +212,59 @@ describe('useTauPermissionMode (D19, RQ2, A19, OP5)', () => {
       });
       await waitFor(() => {
         expect(stored).toBe('ask');
+      });
+    } finally {
+      setChatMode.mockImplementation(async (_chat, mode) => {
+        stored = mode;
+        return mode;
+      });
+    }
+  });
+
+  it('keeps a pending change to its own chat, so another chat’s Ask and Bypass are never skipped', async () => {
+    const modes = new Map<string, PermissionMode>([
+      ['chat-1', 'bypass'],
+      ['chat-2', 'bypass'],
+    ]);
+    let release: () => void = () => undefined;
+    const bridge: DesktopPermissions = {
+      ...state.bridge!,
+      chatMode: vi.fn(async ({ chatId }: { chatId: string }) => modes.get(chatId) ?? 'ask'),
+    };
+    state.bridge = bridge;
+    setChatMode.mockImplementation(async ({ chatId }: { chatId: string }, mode) => {
+      if (chatId === 'chat-1') {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      modes.set(chatId, mode);
+      return mode;
+    });
+    try {
+      const user = userEvent.setup();
+      const view = renderControl();
+      await screen.findByRole('group', { name: 'Permission: Bypass' });
+      /* Chat 1 saves Ask and stays pending. */
+      await user.click(screen.getByRole('button', { name: 'Ask' }));
+
+      state.chatId = 'chat-2';
+      view.rerender(
+        <QueryClientProvider client={client}>
+          <TooltipProvider>
+            <PermissionHarness />
+          </TooltipProvider>
+        </QueryClientProvider>,
+      );
+      await screen.findByRole('group', { name: 'Permission: Bypass' });
+      /* Chat 2 is in Bypass: Ask saves for it after chat 1's change, not compared with chat 1's pending Ask. */
+      await user.click(screen.getByRole('button', { name: 'Ask' }));
+      release();
+      await waitFor(() => {
+        expect(setChatMode.mock.calls.map(([chat, mode]) => `${(chat as { chatId: string }).chatId}:${mode}`)).toEqual([
+          'chat-1:ask',
+          'chat-2:ask',
+        ]);
       });
     } finally {
       setChatMode.mockImplementation(async (_chat, mode) => {

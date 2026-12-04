@@ -142,34 +142,34 @@ What the model leaves to those rows: a replay refused for good that keeps its en
 
 ## Invariants and deliberate counterexamples
 
-| Configuration                           | Required result                                  | Removed safeguard                                                                   |
-| --------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `target`                                | All thirteen invariants pass                     | None; two tabs, one message                                                         |
-| `target-one-tab`                        | All thirteen invariants pass                     | None; one tab, two messages                                                         |
-| `today`                                 | `SubmitPreservesRun` violation                   | Ordinary submit interrupts the active run, reproducing the prior interaction        |
-| `duplicate`                             | `AtMostOnceCharge` violation                     | A lost-ACK retry invents a fresh acceptance identity                                |
-| `lost-payload`                          | `PayloadSurvives` violation                      | Submit does not durably store the queued payload                                    |
-| `follower-lag`                          | `NoEarlyDelivery` violation                      | The next item can use completed history from before the preceding item was accepted |
-| `wrong-cancel`                          | `CancelTargetsObservedRun` violation             | Cancellation follows a later current run instead of its persisted target            |
-| `early-steer`                           | `SteerWaitsForTerminal` violation                | A cancellation request is treated as terminal completion                            |
-| `release-stopped`                       | `NoEarlyDelivery` violation                      | Stop or failure releases an older ordinary item without fresh permission            |
-| `late-terminal-capture`                 | `NoEarlyDelivery` violation                      | A pre-stop gesture gains permission while its queue save awaits                     |
-| `withdraw-releases-held`                | `HeldWaitsForPerson` violation                   | A send queued behind one taken back with Stop leaves without the person's Send now  |
-| `refuse-accepted`                       | `ComposerExclusive` violation                    | A send the host accepted, then refused on a later try, goes back to the composer    |
-| `replay-move`                           | All twelve invariants pass                       | None; a crash-replayed move re-appends an acknowledged send (one tab)               |
-| `replay-move-wide`                      | All twelve invariants pass (nightly)             | None; as `replay-move`, with two tabs and one message (ruled limit, below)          |
-| `stale-resend`                          | `NoStaleResend` violation                        | The advance prepares a re-appended send its log read already shows applied          |
-| `today-QuietLogFreesQueue`              | `QuietLogFreesQueue` violation (defect, W6b)     | The as-built machine reads the current run only (run R1)                            |
-| `today-quiet-wide-QuietLogFreesQueue`   | `QuietLogFreesQueue` violation (nightly, defect) | As `today-QuietLogFreesQueue`, under `QuietBound` (run R1 at depth 16)              |
-| `stale-attempt-QuietLogFreesQueue`      | `QuietLogFreesQueue` violation                   | A start turn reads its attempt from an observation (`StartAtZero`)                  |
-| `replay-move-quiet`                     | `TypeOK` and `QuietLogFreesQueue` pass           | None; `stale-attempt`'s companion with `ReplayMove` and every knob on, one tab      |
-| `no-outcome-release-QuietLogFreesQueue` | `QuietLogFreesQueue` violation                   | A refusal does not release the acting tab's turn (`ReleaseOnOutcome`)               |
-| `no-outbox-release-QuietLogFreesQueue`  | `QuietLogFreesQueue` violation (defect, W6b)     | Another tab ending the send does not release the turn (`ReleaseByOutbox`)           |
-| `resume`                                | `TypeOK` and `QuietLogFreesQueue` pass           | None; a tab continues a stopped run (`ResumeRuns`), one tab, one message            |
-| `resume-NoEarlyDelivery`                | `NoEarlyDelivery` violation (limit)              | None; `resume` checking `NoEarlyDelivery` (stated limit, below)                     |
-| `quiet-wide`                            | `TypeOK` and `QuietLogFreesQueue` pass (nightly) | None; two tabs, two messages, under `QuietBound` (R1's passing companion)           |
-| `liveness-hold`                         | `HoldReleased` passes (nightly)                  | None; two tabs, one message, no symmetry                                            |
-| `no-outbox-release-HoldReleased`        | `HoldReleased` violation (nightly, defect, W6b)  | Another tab ending the send does not release the turn, as a lasso                   |
+| Configuration                           | Required result                                 | Removed safeguard                                                                   |
+| --------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `target`                                | All thirteen invariants pass                    | None; two tabs, one message                                                         |
+| `target-one-tab`                        | All thirteen invariants pass                    | None; one tab, two messages                                                         |
+| `today`                                 | `SubmitPreservesRun` violation                  | Ordinary submit interrupts the active run, reproducing the prior interaction        |
+| `duplicate`                             | `AtMostOnceCharge` violation                    | A lost-ACK retry invents a fresh acceptance identity                                |
+| `lost-payload`                          | `PayloadSurvives` violation                     | Submit does not durably store the queued payload                                    |
+| `follower-lag`                          | `NoEarlyDelivery` violation                     | The next item can use completed history from before the preceding item was accepted |
+| `wrong-cancel`                          | `CancelTargetsObservedRun` violation            | Cancellation follows a later current run instead of its persisted target            |
+| `early-steer`                           | `SteerWaitsForTerminal` violation               | A cancellation request is treated as terminal completion                            |
+| `release-stopped`                       | `NoEarlyDelivery` violation                     | Stop or failure releases an older ordinary item without fresh permission            |
+| `late-terminal-capture`                 | `NoEarlyDelivery` violation                     | A pre-stop gesture gains permission while its queue save awaits                     |
+| `withdraw-releases-held`                | `HeldWaitsForPerson` violation                  | A send queued behind one taken back with Stop leaves without the person's Send now  |
+| `refuse-accepted`                       | `ComposerExclusive` violation                   | A send the host accepted, then refused on a later try, goes back to the composer    |
+| `replay-move`                           | All twelve invariants pass                      | None; a crash-replayed move re-appends an acknowledged send (one tab)               |
+| `replay-move-wide`                      | All twelve invariants pass (nightly)            | None; as `replay-move`, with two tabs and one message (ruled limit, below)          |
+| `stale-resend`                          | `NoStaleResend` violation                       | The advance prepares a re-appended send its log read already shows applied          |
+| `today-QuietLogFreesQueue`              | `QuietLogFreesQueue` violation (defect, W6b)    | The as-built machine reads the current run only (run R1)                            |
+| `today-quiet-wide-QuietLogFreesQueue`   | `QuietLogFreesQueue` violation (defect, W6b)    | As `today-QuietLogFreesQueue`, nightly, under `QuietBound` (run R1 at depth 16)     |
+| `stale-attempt-QuietLogFreesQueue`      | `QuietLogFreesQueue` violation                  | A start turn reads its attempt from an observation (`StartAtZero`)                  |
+| `replay-move-quiet`                     | `TypeOK` and `QuietLogFreesQueue` pass          | None; `stale-attempt`'s companion with `ReplayMove` and every knob on, one tab      |
+| `no-outcome-release-QuietLogFreesQueue` | `QuietLogFreesQueue` violation                  | A refusal does not release the acting tab's turn (`ReleaseOnOutcome`)               |
+| `no-outbox-release-QuietLogFreesQueue`  | `QuietLogFreesQueue` violation (defect, W6b)    | Another tab ending the send does not release the turn (`ReleaseByOutbox`)           |
+| `resume`                                | `TypeOK` and `QuietLogFreesQueue` pass          | None; a tab continues a stopped run (`ResumeRuns`), one tab, one message            |
+| `resume-NoEarlyDelivery`                | `NoEarlyDelivery` violation (limit)             | None; `resume` checking `NoEarlyDelivery` (stated limit, below)                     |
+| `quiet-wide`                            | `TypeOK`, `QuietLogFreesQueue` pass (nightly)   | None; two tabs, two messages, under `QuietBound` (R1's passing companion)           |
+| `liveness-hold`                         | `HoldReleased` passes (nightly)                 | None; two tabs, one message, no symmetry                                            |
+| `no-outbox-release-HoldReleased`        | `HoldReleased` violation (nightly, defect, W6b) | Another tab ending the send does not release the turn, as a lasso                   |
 
 The target additionally checks unique queue membership, persistence of prepared payloads and FIFO delivery unless explicitly steering an item. Pause always prevents first delivery. Stop and failure preserve older ordinary queued work; only a newly captured exact-run permission can authorize the FIFO head before a later normal completion. Retries of an already accepted item do not count as a new delivery or charge.
 

@@ -284,7 +284,11 @@ export const ruleViolations = (report: ProbeReport): string[] => {
     if (![44, 36, 24].some((size) => Math.abs(drawn.height - size) <= 0.5)) {
       problems.push(`Rule 2 "${control.name}": drawn ${drawn.height}px high`);
     }
-    if (Number.parseFloat(control.radius) >= drawn.height / 2 - 0.5 && control.cornerShape !== 'round') {
+    /* `round` is `superellipse(1)` (CSS Borders 4), and Chromium reports the computed value in that form. */
+    if (
+      Number.parseFloat(control.radius) >= drawn.height / 2 - 0.5 &&
+      !['round', 'superellipse(1)'].includes(control.cornerShape)
+    ) {
       problems.push(`Rule 3 "${control.name}": full radius without corner-shape: round`);
     }
     if (!control.edgesReach.every(Boolean)) {

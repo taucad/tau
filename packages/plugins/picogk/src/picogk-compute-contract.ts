@@ -491,6 +491,31 @@ const verifiedRecords = new WeakSet<ComputeStoreEntry>();
  */
 export const isVerifiedComputeRecord = (record: ComputeStoreEntry): boolean => verifiedRecords.has(record);
 /**
+ * Checks one record's action, its producer and environment, and the media type and determinism its codec family requires.
+ * The manifest parser applies it to every record, and the resident adapter to every entry it admits, so an admitted entry
+ * passes a preload's self-check.
+ * @internal
+ * @param record - A store entry or manifest record.
+ * @param identity - The producer and environment the record must carry.
+ * @returns The record's codec family.
+ */
+export const checkComputeRecord = (
+  record: Pick<ComputeStoreEntry, 'action' | 'mediaType' | 'determinism'>,
+  identity: { readonly producer: ComputeAction['producer']; readonly environment: CacheValue },
+): (typeof operationCodecs)[keyof typeof operationCodecs] => {
+  validateComputeAction(record.action);
+  const family = operationCodecs[record.action.operation as keyof typeof operationCodecs];
+  if (
+    !sameValue(record.action.producer, identity.producer) ||
+    !sameValue(record.action.environment, identity.environment) ||
+    record.mediaType !== mediaFor[family] ||
+    record.determinism !== (family === 'vdb' ? 'equivalent' : 'byte-exact')
+  ) {
+    throw new TypeError('Compute action/codec identity mismatch.');
+  }
+  return family;
+};
+/**
  * Reads and checks a confined manifest's identity and every record's action and codec, without reading record files.
  * @internal
  * @param input - Private codec or lifecycle input.
@@ -546,20 +571,12 @@ export const parseComputeManifest = async (input: {
   });
   const seen = new Set<string>();
   for (const record of manifest.records) {
-    validateComputeAction(record.action);
+    const family = checkComputeRecord(record, context);
     if (seen.has(record.actionDigest)) {
       throw new TypeError('Duplicate/colliding compute action.');
     }
     seen.add(record.actionDigest);
-    const family = operationCodecs[record.action.operation];
-    if (
-      !sameValue(record.action.producer, context.producer) ||
-      !sameValue(record.action.environment, context.environment) ||
-      record.action.codec.id !== codecFor[family] ||
-      record.mediaType !== mediaFor[family] ||
-      record.filename !== `${record.contentDigest.slice(7)}.${family}` ||
-      record.determinism !== (family === 'vdb' ? 'equivalent' : 'byte-exact')
-    ) {
+    if (record.filename !== `${record.contentDigest.slice(7)}.${family}`) {
       throw new TypeError('Compute action/codec identity mismatch.');
     }
     if (

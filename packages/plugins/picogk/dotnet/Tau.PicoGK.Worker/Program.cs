@@ -211,6 +211,8 @@ internal static partial class Program
                 // Before anything is compiled or allocated, so a build never holds two scenes at once.
                 ReleaseRetainedScene();
 #endif
+                // The worker's held compute records outlive only a build that delivers a compute result.
+                using var held = ComputeWorkerResidency.Process.Scope();
                 var entryPath = ValidateEntryPath(request.Params, arguments.Workspace);
                 var parameters = request.Params.GetProperty("parameters");
                 // A build superseded before it started pays nothing beyond its own frame.
@@ -222,6 +224,8 @@ internal static partial class Program
                     try{compute=new ComputeWorkerSession(computeRequest,arguments.Artifacts,cancellation,ComputeWorkerResidency.Process);}
                     catch(Exception error) when(ComputeWorkerSession.IsDisposableFailure(error)){ComputeWorkerSession.ReportBypass("preload",error);}
                 }
+                // A build without compute reuse names no held record, so it does not carry them through its own peak.
+                else ComputeWorkerResidency.Process.Clear();
                 var meshing = ParseMeshing(request.Params);
                 // Both runtimes collect the author's own geometry files, so a desktop build offers the
                 // same STL and VDB exports a browser build does. It also gives the model its own output
@@ -305,6 +309,7 @@ internal static partial class Program
                 result = result with { SceneToken = handoff.Token };
 #endif
                 Write(new { protocolVersion = ProtocolVersion, requestId = request.RequestId, result });
+                if (result.ComputeReuseManifest is not null) held.Keep();
 #if !PICOGK_BROWSER
                 retainedScene = handoff.Take();
                 ModelRunner.CollectReleased();

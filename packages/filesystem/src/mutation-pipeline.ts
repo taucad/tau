@@ -93,8 +93,6 @@ import { workerTimings } from '#worker-timings.js';
 import { batchWriteScope, unsettledWrite, withWriteScope, withWriteScopes } from '#write-seam.js';
 import type { OpenWriteScope, WriteScope } from '#write-seam.js';
 import { changedFileError, firstChangedFile, soleWrites, treeWriteExpected, treeWriteOrigin } from '#tree-write.js';
-import { rowAnswers } from '#backend/trust-rule.js';
-import type { TrustMode } from '#backend/trust-switch.js';
 import type { MarkOperation, RowIds, WriteOrigin } from '#backend/trust-table.js';
 import { entryIdsKey, recordedVersionKey } from '#entry-ids.js';
 import type { EntryIdsCarrier } from '#entry-ids.js';
@@ -541,8 +539,6 @@ export class MutationPipeline {
   private readonly _eventBus: ChangeEventBus;
   private readonly _crossTabCoordinator: CrossTabCoordinator;
   private readonly _projectIndexes: ProjectIndexes;
-  /** The `trust` option (E1b): whether a tree write's precondition may be answered from trusted rows. */
-  private readonly _trust: TrustMode;
   /** Convenience entries this task is coalescing into one changeset, per origin (D22). */
   private readonly _pending = new Map<string, PendingChangeset>();
   /**
@@ -571,10 +567,7 @@ export class MutationPipeline {
     eventBus: ChangeEventBus;
     crossTabCoordinator: CrossTabCoordinator;
     projectIndexes: ProjectIndexes;
-    /** Whether to answer from trusted rows where the trust switch allows it (E1b); `'off'` by default. @internal */
-    trust?: TrustMode;
   }) {
-    this._trust = options.trust ?? 'off';
     this._mountTable = options.mountTable;
     this._resourceQueue = options.resourceQueue;
     this._eventBus = options.eventBus;
@@ -1996,8 +1989,7 @@ export class MutationPipeline {
     }
     const halted = refreshFailure !== undefined;
     /* The tree write's precondition, under the lock set and before anything is marked or written: each path it
-     * replaces or removes must still hold what it captured, or nothing of the changeset is written (E1a, step 3). A
-     * trusted row answers without a read, and rule 2 is read again before the write (E1b). */
+     * replaces or removes must still hold what it captured, or nothing of the changeset is written (E1a, step 3). */
     if (!halted) {
       const expected = prepared.flatMap(({ entry, resolution }, index) => {
         const file = treeWriteExpected(entry);
@@ -2005,7 +1997,7 @@ export class MutationPipeline {
           ? []
           : [{ index, provider: resolution.provider, path: resolution.path, expected: file }];
       });
-      const changed = expected.length === 0 ? -1 : await firstChangedFile(expected, rowAnswers(this._trust));
+      const changed = expected.length === 0 ? -1 : await firstChangedFile(expected);
       if (changed !== -1) {
         const { index } = expected[changed]!;
         for (const position of prepared.keys()) {

@@ -103,7 +103,6 @@ const service = new WorkspaceFileService({
   resourceQueue: new ResourceQueue({ timings: workerTimings }),
   eventBus,
   policy: tauPathPolicy,
-  trust,
 });
 const projects = new Map<string, ScenarioProject>();
 

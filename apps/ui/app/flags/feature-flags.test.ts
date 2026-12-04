@@ -27,12 +27,12 @@ beforeEach(() => {
 });
 
 describe('isFeatureEnabled', () => {
-  it('keeps machines disabled despite saved or newly written local overrides', () => {
-    const storage = createMockStorage({ 'tau:flags': JSON.stringify({ machines: true }) });
+  it('defaults machines off and lets the Experimental setting turn it on', () => {
+    const storage = createMockStorage();
     expect(featureFlagDefaults.machines).toBe(false);
     expect(isFeatureEnabled('machines', storage)).toBe(false);
     setFlagOverrides({ machines: true }, storage);
-    expect(isFeatureEnabled('machines', storage)).toBe(false);
+    expect(isFeatureEnabled('machines', storage)).toBe(true);
   });
   it('should keep code-only flags at their defaults even with stored overrides', () => {
     const storage = createMockStorage({ 'tau:flags': JSON.stringify({ automaticReload: true }) });

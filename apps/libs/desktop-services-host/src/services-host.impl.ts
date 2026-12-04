@@ -1,4 +1,4 @@
-import { isMachinesFeatureEnabled, machinesDisabledMessage } from '@taucad/types/constants';
+import { machinesDisabledMessage } from '@taucad/types/constants';
 import type { MachineQuitDecision, PermissionAnswerFrame, StreamingMachine } from '@taucad/types/desktop';
 /**
  * Services-utility behaviour (work item E7), separated from its entry so it is
@@ -487,7 +487,10 @@ const trustedRootSettleMilliseconds = 2000;
 const maxTrustedRootCanonicalisations = 2;
 
 export const createServicesHost = (options: ServicesHostOptions = {}): ServicesHost => {
-  const machinesEnabled = isMachinesFeatureEnabled(process.env['TAU_MACHINES_ENABLED']);
+  /* Whether the renderer that last connected a project's agent host has Machines on (its Experimental setting, off by
+   * default), by canonical workspace root. The setting is the one gate: a window that has it off never dials machines
+   * itself, and this keeps the agent's machine tools to the same answer. */
+  const agentMachinesAdmitted = new Map<string, boolean>();
   const log =
     options.log ??
     ((event: string, detail?: unknown, level?: 'info' | 'warn'): void => {
@@ -1045,9 +1048,6 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
 
   // oxlint-disable-next-line typescript/promise-function-async -- Promise identity is the once-per-utility contract.
   const ensureMachineHost = (): Promise<MachineHostServices> => {
-    if (!machinesEnabled) {
-      return Promise.reject(Object.assign(new Error(machinesDisabledMessage), { code: 'MACHINES_DISABLED' }));
-    }
     if (activeQuitRequest !== undefined && machineHost === undefined) {
       return Promise.reject(new Error('Tau is reviewing a quit request. Cancel quitting to connect a machine.'));
     }
@@ -1496,11 +1496,22 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     /* The agent's own machines facet: served by this utility's machine host
      * over an in-process channel once it opens, on an agent session of its own
      * beside the window's. One per actor, so every host it opens offers the same one. */
-    const machines = machinesEnabled ? localMachineFacet(async (port) => serveMachines(port, 'agent')) : undefined;
+    const machines = localMachineFacet(async (port) => {
+      /* Turned off since this host opened: refuse rather than serve, as a window with the setting off would. */
+      if (agentMachinesAdmitted.get(workspaceRoot) !== true) {
+        refuseMachines(port, Object.assign(new Error(machinesDisabledMessage), { code: 'MACHINES_DISABLED' }));
+        return;
+      }
+      await serveMachines(port, 'agent');
+    });
     let servedHost: ProjectHost | undefined;
     const actor = createProjectHostActor({
       root: workspaceRoot,
-      host: () => ({ ...projectHostOptions(workspaceRoot, projectId, route), ...(machines ? { machines } : {}) }),
+      /* The agent's machine tools exist only in a host opened while Machines was on. */
+      host: () => ({
+        ...projectHostOptions(workspaceRoot, projectId, route),
+        ...(agentMachinesAdmitted.get(workspaceRoot) === true ? { machines } : {}),
+      }),
       serve: (connectionId, host) => {
         const port = takeConnection(connectionId);
         if (port === undefined) {
@@ -1553,7 +1564,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       // async-iife: bootstrap -- completion has no caller; quiesce and dispose also await this actor.
       void settleRetired();
       mcpEndpoints.delete(route);
-      machines?.close();
+      machines.close();
       const checkoutsRoot = resolve(join(dirname(workspaceRoot), '.tau', 'checkouts', projectId));
       for (const root of runtimeClients.keys()) {
         if (root === workspaceRoot || root === checkoutsRoot || root.startsWith(`${checkoutsRoot}${sep}`)) {
@@ -1952,6 +1963,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     const connectionId = `connection-${String(connectionCount)}`;
     connections.set(connectionId, port);
     const generation = Number(context?.['attachmentGeneration']);
+    agentMachinesAdmitted.set(workspaceRoot, context?.['machines'] === 'on');
     projectHostFor(workspaceRoot, projectId).send({
       type: 'connect',
       gen:

@@ -4,7 +4,6 @@
  * Uses Zod for validation
  */
 import { z } from 'zod';
-import { isMachinesFeatureEnabled } from '@taucad/types/constants';
 import { isBuildReleaseLabel } from '#lib/build-identity.js';
 import { isDesktopTarget } from '#lib/build-target.js';
 
@@ -92,8 +91,6 @@ const environmentSchema = z.preprocess(
     TAU_RELEASE: z.string().optional(),
     /** Netlify deploy context of the build (`resolveDeployContext`), the error tracker's `deploy_context` tag. */
     TAU_DEPLOY_CONTEXT: z.enum(['production', 'deploy-preview', 'branch-deploy']).optional(),
-    /** Deployment opt-in while machine qualification is incomplete. Never a localStorage override. */
-    TAU_MACHINES_ENABLED: z.string().optional().transform(isMachinesFeatureEnabled),
     /**
      * Toggle in-app debug surfaces (per-route diagnostic panels, e2e
      * inspectors). Surfaced in the React tree via the `tauDebug` feature
@@ -189,7 +186,6 @@ const baseClientEnvironmentKeys = [
   'TAU_RELEASE',
   'TAU_DEPLOY_CONTEXT',
   'TAU_DEBUG',
-  'TAU_MACHINES_ENABLED',
   'TAU_GIT_REMOTE_ALLOW_PRIVATE',
   'TAU_ACQUISITION',
   'TAU_E2E_RUN_TIMING_SCALE',

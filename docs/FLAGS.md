@@ -89,13 +89,14 @@ localStorage.setItem(
 );
 ```
 
-Two kinds of flag ignore `tau:flags`: those marked `localOverride: false` (`machines`, `automaticReload`), and PostHog-backed flags, which use PostHog's console override below.
+Two kinds of flag ignore `tau:flags`: those marked `localOverride: false` (`automaticReload`), and PostHog-backed flags, which use PostHog's console override below.
 
-| Name           | Default             | Purpose                                      |
-| -------------- | ------------------- | -------------------------------------------- |
-| `planMode`     | false               | Planning selector and plan viewer.           |
-| `pluginsStore` | false               | Developing plugin/skill store.               |
-| `tauDebug`     | `TAU_DEBUG` default | Diagnostic panels; local override supported. |
+| Name           | Default             | Purpose                                                                                                                                                                                                                                                                                              |
+| -------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `machines`     | false               | Machines, the Print workbench and the agent's machine tools. Shown in Settings → Experimental. It is the only Machines gate: no deployment variable exists. The desktop app serves machines outside safe mode and passes the setting to its agent host. `tau serve` and `tau mcp` take `--machines`. |
+| `planMode`     | false               | Planning selector and plan viewer.                                                                                                                                                                                                                                                                   |
+| `pluginsStore` | false               | Developing plugin/skill store.                                                                                                                                                                                                                                                                       |
+| `tauDebug`     | `TAU_DEBUG` default | Diagnostic panels; local override supported.                                                                                                                                                                                                                                                         |
 
 ### PostHog-backed flags
 

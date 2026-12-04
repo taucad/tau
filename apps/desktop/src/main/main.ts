@@ -3,7 +3,6 @@ import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
 import type { WindowsSandboxSetUpOutcome } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdateSnapshot } from '@taucad/types/desktop-updates';
-import { isMachinesFeatureEnabled, machinesDisabledMessage } from '@taucad/types/constants';
 import { randomUUID } from 'node:crypto';
 import { createCallbackLogic } from 'xstate';
 import type { EventObject } from 'xstate';
@@ -1002,8 +1001,11 @@ const bootstrapElectronApp = async (): Promise<void> => {
    * directory: on a case-insensitive volume `…/Tau` and `…/tau` are one. */
   const tauConfigDirectory =
     desktopChannel === 'staging' ? join(app.getPath('userData'), 'config') : defaultConfigDirectory();
-  /* Safe mode skips the optional subsystems: machines, the browser host, Quick Look and agent discovery (D0). */
-  const machinesEnabled = !safeMode && isMachinesFeatureEnabled(environment['TAU_MACHINES_ENABLED']);
+  /* Safe mode skips the optional subsystems: machines, the browser host, Quick Look and agent discovery (D0). Outside
+   * it, machines are served whenever a window asks: the renderer's Machines setting (Experimental, off by default) is
+   * the one gate on whether it asks. */
+  const machinesEnabled = !safeMode;
+  const machinesDisabledMessage = 'Machines are off in safe mode.';
   const machinesDirectory = join(tauConfigDirectory, 'machines');
   if (machinesEnabled) {
     optionalStep(

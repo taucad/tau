@@ -1260,6 +1260,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     workspaceRoot: string,
     projectId = 'proj_test',
     geoSpecEngine?: 'legacy' | 'native',
+    machines?: 'on' | 'off',
   ): AgentChannelClient => {
     const channel = new MessageChannel();
     channels.push(channel);
@@ -1273,6 +1274,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
             nativeTrustFile: '/trust/widget',
             projectId,
             ...(geoSpecEngine === undefined ? {} : { geoSpecEngine }),
+            ...(machines === undefined ? {} : { machines }),
           },
         },
         [channel.port1 as unknown as UtilityPort],
@@ -1339,27 +1341,27 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
 
   const candidateCheckout = (cwd: string): TauHost.TurnCheckout => ({ cwd, mode: 'candidate', baseRevisionId: '' });
 
-  it('withholds the agent machine facet when the deployment is disabled', async () => {
-    vi.stubEnv('TAU_MACHINES_ENABLED', 'false');
-    try {
+  it.each([undefined, 'off'] as const)(
+    "withholds the agent machine facet when the renderer's Machines setting is %s",
+    async (machines) => {
       const { host, workspaceRoot } = await configuredHost();
-      connect(host, workspaceRoot);
+      connect(host, workspaceRoot, 'proj_test', undefined, machines);
+      await vi.waitFor(() => {
+        expect(toolRegistryCalls.length).toBeGreaterThan(0);
+      });
       expect(toolRegistryCalls.at(-1)!.machines).toBeUndefined();
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
+    },
+  );
 
   /* The agent's tools ride an agent session of their own (CA-2): a person's acts are not theirs to call. */
   it("should serve the agent tools' machines on an agent session that reads but refuses every person's act", async () => {
     /* The desktop picks the keychain on macOS; no test may touch a person's keychain. */
     vi.stubEnv('TAU_SECRET_VAULT', 'file');
-    vi.stubEnv('TAU_MACHINES_ENABLED', 'true');
     try {
       const machinesDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-machines-'));
       workspaces.push(machinesDirectory);
       const { host, workspaceRoot } = await configuredHost({}, { machinesDirectory });
-      connect(host, workspaceRoot);
+      connect(host, workspaceRoot, 'proj_test', undefined, 'on');
       const facet = toolRegistryCalls.at(-1)!.machines;
       if (facet?.available !== true) {
         throw new Error('The utility offered its agent tools no machines facet.');

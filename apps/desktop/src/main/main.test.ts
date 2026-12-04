@@ -446,7 +446,6 @@ vi.mock('#main/environment.js', async (importOriginal) => ({
   desktopAgentGatewayBaseUrl: vi.fn(() => 'http://127.0.0.1:1'),
   desktopAgentSystemPrompt: vi.fn(() => 'test'),
   desktopEnvironment: vi.fn(() => ({
-    TAU_MACHINES_ENABLED: 'true',
     TAU_API_URL: 'http://127.0.0.1:1',
     TAU_WEBSOCKET_URL: 'ws://127.0.0.1:1',
     TAU_FRONTEND_URL: 'http://127.0.0.1:1',
@@ -2277,15 +2276,15 @@ describe('desktop main Bambu Studio channels', () => {
 });
 
 describe('desktop main machine binding channel', () => {
-  it('refuses machine and slicer IPC without creating the machine store when disabled', async () => {
-    const { desktopEnvironment } = await import('#main/environment.js');
-    vi.mocked(desktopEnvironment).mockReturnValueOnce({
-      TAU_API_URL: 'http://127.0.0.1:1',
-      TAU_WEBSOCKET_URL: 'ws://127.0.0.1:1',
-      TAU_FRONTEND_URL: 'http://127.0.0.1:1',
-    });
+  it('refuses machine and slicer IPC without creating the machine store in safe mode', async () => {
     state.userData = await mkdtemp(join(tmpdir(), 'tau-main-machines-disabled-'));
-    await import('#main/main.js');
+    const original = process.argv;
+    process.argv = [...original, '--safe-mode'];
+    try {
+      await import('#main/main.js');
+    } finally {
+      process.argv = original;
+    }
     await vi.waitFor(() => {
       expect(state.handlers.has(machinesChannels.completeBinding)).toBe(true);
     });
@@ -2296,7 +2295,7 @@ describe('desktop main machine binding channel', () => {
     });
     expect(state.servicesCompleteBinding).not.toHaveBeenCalled();
     const status = state.handlers.get(slicersChannels.bambuStudio.status)!;
-    await expect(status({ senderFrame: {} })).rejects.toThrow('Machines are not available');
+    await expect(status({ senderFrame: {} })).rejects.toThrow('Machines are off in safe mode.');
     const postMessage = vi.fn();
     for (const listener of state.ipcListeners.get(servicesPortRelayTag) ?? []) {
       listener(
@@ -2306,7 +2305,7 @@ describe('desktop main machine binding channel', () => {
     }
     expect(postMessage).toHaveBeenCalledWith(servicesPortRelayTag, {
       requestId: 'disabled',
-      error: 'Machines are not available in this release.',
+      error: 'Machines are off in safe mode.',
     });
     expect(state.servicesConnect).not.toHaveBeenCalled();
     expect(existsSync(join(state.userData, 'config', 'machines'))).toBe(false);

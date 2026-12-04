@@ -227,6 +227,26 @@ describe('desktopBridge', () => {
     });
   });
 
+  it("should pass the renderer's Machines setting to the agent host", async () => {
+    const { port, requestServicesPort } = installShellGlobal();
+    const { desktopBridge } = await loadBridge();
+
+    await expect(
+      desktopBridge()?.agentHost.connect({
+        workspaceRoot: '/Users/tester/Projects/widget',
+        projectId: 'proj_widget',
+        computeMode: 'memory',
+        machines: 'on',
+      }),
+    ).resolves.toBe(port);
+    expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
+      workspaceRoot: '/Users/tester/Projects/widget',
+      projectId: 'proj_widget',
+      computeMode: 'memory',
+      machines: 'on',
+    });
+  });
+
   it('should connect machines without naming a root, since printers belong to the computer', async () => {
     const { port, requestServicesPort } = installShellGlobal();
     const { desktopBridge } = await loadBridge();

@@ -256,6 +256,11 @@ export type DesktopAgentHostConnectInput = {
   readonly workspaceRoot: string;
   readonly projectId: string;
   readonly computeMode: 'off' | 'memory' | 'durable';
+  /**
+   * The renderer's Machines setting: `on` gives the agent machine tools, anything else withholds them. A shell that
+   * predates it reads absent as `off`.
+   */
+  readonly machines?: 'on' | 'off';
 };
 
 export type DesktopBridge = {
@@ -487,11 +492,12 @@ export const desktopBridge = (): DesktopBridge | undefined => {
       connect: async () => connectServices('nodeFs'),
     },
     agentHost: {
-      connect: async ({ workspaceRoot, projectId, computeMode }) =>
+      connect: async ({ workspaceRoot, projectId, computeMode, machines }) =>
         connectServices('agentHost', {
           workspaceRoot,
           projectId,
           computeMode,
+          ...(machines === undefined ? {} : { machines }),
         }),
       retain: async (workspaceRoot, projectId, attachmentId) =>
         shell.agentHost.retain(workspaceRoot, projectId, attachmentId),

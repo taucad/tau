@@ -1,12 +1,6 @@
 /**
- * Resolve the deployment opt-in; absent, malformed and false values keep machines disabled.
+ * Explain a machine capability withheld because the Machines setting is off. Machines are off by default and turned on
+ * from Settings → Experimental.
  * @public
  */
-export const isMachinesFeatureEnabled = (value: unknown): boolean =>
-  value === true || (typeof value === 'string' && /^(1|true)$/iu.test(value));
-
-/**
- * Explain a machine capability withheld by deployment policy.
- * @public
- */
-export const machinesDisabledMessage = 'Machines are not available in this release.';
+export const machinesDisabledMessage = 'Machines are off. Turn them on in Settings → Experimental.';

@@ -57,7 +57,7 @@ describe('Workbench first-checkout readiness', () => {
         <PrintPanelBody />
       </MemoryRouter>,
     );
-    expect(screen.getByText('Machines are not available in this release.')).toBeInTheDocument();
+    expect(screen.getByText('Machines are off. Turn them on in Settings → Experimental.')).toBeInTheDocument();
     expect(mocks.machines).not.toHaveBeenCalled();
     expect(mocks.approvalBridge).not.toHaveBeenCalled();
   });

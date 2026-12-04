@@ -287,12 +287,12 @@ test('A0.1 row 1 (I10): project A keeps its arrangement across a round trip that
 test('A0.1 row 2 (I11, A8b): the Print pane intent of a cold project link opens once the workbench is ready', async ({
   annotate,
 }) => {
-  /* The intent is read only where machines are enabled; the page's own environment opts in before
-   * any app module evaluates (`client-env-script.ts` keeps a value that is already present). */
+  /* The intent is read only where the Machines setting is on; seed it before any app module evaluates. */
   await target.addInitScript(() => {
-    const host = globalThis as typeof globalThis & { ENV?: Record<string, unknown> };
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- client environment wire name
-    host.ENV = { ...host.ENV, TAU_MACHINES_ENABLED: true };
+    localStorage.setItem(
+      'tau:flags',
+      JSON.stringify({ ...JSON.parse(localStorage.getItem('tau:flags') ?? '{}'), machines: true }),
+    );
   });
   await openSeed();
   const projectUrl = new URL(await target.currentUrl());

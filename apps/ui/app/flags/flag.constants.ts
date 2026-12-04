@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { isMachinesFeatureEnabled } from '@taucad/types/constants';
 import { ENV } from '#environment.config.js';
 
 /**
@@ -61,11 +60,10 @@ const tauDebugDefault = resolveTauDebugDefault({
 
 export const flagRegistry = {
   machines: {
-    schema: z.boolean().default(isMachinesFeatureEnabled(ENV.TAU_MACHINES_ENABLED)),
-    showInExperimental: false,
-    localOverride: false,
+    schema: z.boolean().default(false),
+    showInExperimental: true,
     label: 'Machines',
-    description: 'Connect machines and use the Print workbench',
+    description: 'Connect 3D printers, CNC mills and other machines, and send jobs from the Print workbench',
   },
   automaticReload: {
     schema: z.boolean().default(false),

@@ -740,6 +740,7 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                     {/* This docked panel shares interaction with the viewer and persistent navigation. */}
                     {drawerOpen ? (
                       <DrawerContent
+                        placement='edge'
                         ref={sheetRef}
                         aria-labelledby='drawer-title'
                         aria-describedby='drawer-description'

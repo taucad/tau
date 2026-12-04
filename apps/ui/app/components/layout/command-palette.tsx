@@ -508,6 +508,7 @@ function CommandPaletteMobile({
         </TooltipContent>
       </Tooltip>
       <DrawerContent
+        placement='edge'
         data-slot='command-palette-sheet'
         className={cn(
           // Below the status bar with a sliver of page above, so its rounded top reads as a drawer like the others.

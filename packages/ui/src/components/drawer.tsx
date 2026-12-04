@@ -2,6 +2,8 @@ import { useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
 import * as React from 'react';
 import { Drawer as DrawerPrimitive } from 'vaul';
 import { Button } from '#components/button.js';
+import { ControlSurface } from '#components/control-surface.js';
+import { HeaderBar } from '#components/header-bar.js';
 import { headingVariants } from '#components/heading.variants.js';
 import { cn } from '#utils/cn.js';
 
@@ -410,6 +412,39 @@ function DrawerOverlay({
 }
 
 /**
+ * Where a bottom drawer sits at phone width; see {@link DrawerContent}'s `placement`.
+ *
+ * @public
+ */
+type DrawerPlacement = 'edge' | 'docked' | 'floating';
+
+/*
+ * A bottom drawer's geometry per placement. `edge` is the shipped geometry, unchanged. `docked` is that geometry with
+ * the concentric top corners. `floating` stands 8px (`--drawer-inset`) inside the sides and above the bottom safe area
+ * (`--drawer-dock`), with a border all round, top corners at `--drawer-top-radius` and bottom corners at
+ * `--drawer-radius`; vaul's exit runs the extra distance and its `::after` (painted below a bottom drawer in its own
+ * colour) is hidden, so the page shows in the gap. While the keyboard is open the bottom corners square on its edge.
+ */
+const bottomPlacementClasses: Record<DrawerPlacement, string> = {
+  edge: cn(
+    'data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[80vh] data-[vaul-drawer-direction=bottom]:rounded-t-(--drawer-radius) data-[vaul-drawer-direction=bottom]:border-x data-[vaul-drawer-direction=bottom]:border-t',
+    'data-[vaul-drawer-direction=bottom]:pb-[env(safe-area-inset-bottom)]',
+  ),
+  docked: cn(
+    'data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[80vh] data-[vaul-drawer-direction=bottom]:rounded-t-(--drawer-top-radius) data-[vaul-drawer-direction=bottom]:border-x data-[vaul-drawer-direction=bottom]:border-t',
+    'data-[vaul-drawer-direction=bottom]:pb-[env(safe-area-inset-bottom)]',
+  ),
+  floating: cn(
+    '[--drawer-inset:calc(var(--spacing)*2)]',
+    'data-[vaul-drawer-direction=bottom]:inset-x-(--drawer-inset) data-[vaul-drawer-direction=bottom]:bottom-[calc(var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))]',
+    'data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[80vh] data-[vaul-drawer-direction=bottom]:overflow-hidden data-[vaul-drawer-direction=bottom]:border data-[vaul-drawer-direction=bottom]:pb-0 data-[vaul-drawer-direction=bottom]:after:hidden',
+    'data-[vaul-drawer-direction=bottom]:rounded-t-(--drawer-top-radius) data-[vaul-drawer-direction=bottom]:rounded-b-(--drawer-radius)',
+    'data-[vaul-drawer-direction=bottom]:[--initial-transform:calc(100%+var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))]',
+    'data-[keyboard=open]:data-[vaul-drawer-direction=bottom]:rounded-b-none',
+  ),
+};
+
+/**
  * Renders the draggable drawer surface. While a field inside a bottom drawer has the software
  * keyboard, the drawer fills the part of the screen the keyboard leaves visible, so the field
  * stays in view, and it exposes that state as `data-keyboard="open"`.
@@ -426,6 +461,7 @@ function DrawerOverlay({
 function DrawerContent({
   className,
   overlayClassName,
+  placement = 'edge',
   children,
   style,
   onFocus,
@@ -434,6 +470,13 @@ function DrawerContent({
 }: React.ComponentProps<typeof DrawerPrimitive.Content> & {
   /** Classes for the overlay behind the drawer, such as a z-index that matches the content's. */
   readonly overlayClassName?: string;
+  /**
+   * Where a bottom drawer sits at phone width (Mobile UI Policy, Rule 5). `docked`: full width on the bottom safe
+   * area with square bottom corners, for the workbench drawers. `floating`: inset 8px from the sides and the bottom,
+   * every corner rounded, for every other sheet. Both take top corners concentric with the header's chrome circles
+   * (`--drawer-top-radius`). `edge` keeps the earlier full-width geometry while its sites migrate.
+   */
+  readonly placement?: DrawerPlacement;
 }): React.JSX.Element {
   const keyboardFrame = React.useSyncExternalStore(subscribeKeyboardFrame, readKeyboardFrame, readNoKeyboard);
   const isHandleOnly = React.useContext(DrawerSnapContext)?.isHandleOnly === true;
@@ -459,6 +502,7 @@ function DrawerContent({
       <DrawerOverlay className={overlayClassName} />
       <DrawerPrimitive.Content
         data-slot='drawer-content'
+        data-placement={placement === 'edge' ? undefined : placement}
         data-keyboard={keyboard ? 'open' : undefined}
         style={frameStyle ? { ...style, ...frameStyle } : style}
         className={cn(
@@ -481,9 +525,11 @@ function DrawerContent({
           'data-[keyboard=open]:data-[vaul-drawer-direction=bottom]:transform-none!',
           /* A drawer is a touch surface: its list rows and their filter field take the touch row height. */
           '[&_[data-slot=command-item]]:min-h-touch-row [&_[data-slot=command-input]]:h-touch-row',
-          'data-[vaul-drawer-direction=bottom]:pb-[env(safe-area-inset-bottom)]',
+          /* The concentric top radius: a chrome circle's radius plus its inset from the sheet's outer edge (16px inside
+             the 1px border), so the top corners follow the header's circles if either changes. */
+          '[--drawer-top-radius:calc(var(--chrome-size)/2+var(--spacing)*4+1px)]',
+          bottomPlacementClasses[placement],
           'data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=top]:rounded-b-(--drawer-radius) data-[vaul-drawer-direction=top]:border-x data-[vaul-drawer-direction=top]:border-b',
-          'data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[80vh] data-[vaul-drawer-direction=bottom]:rounded-t-(--drawer-radius) data-[vaul-drawer-direction=bottom]:border-x data-[vaul-drawer-direction=bottom]:border-t',
           'data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=right]:border-l data-[vaul-drawer-direction=right]:sm:max-w-sm',
           'data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=left]:border-r data-[vaul-drawer-direction=left]:sm:max-w-sm',
           className,
@@ -499,7 +545,8 @@ function DrawerContent({
         {...properties}
       >
         <DrawerHandleIndicator />
-        {children}
+        {/* What a drawer opens starts without a surface, so its opener's never reaches it. */}
+        <ControlSurface surface={undefined}>{children}</ControlSurface>
       </DrawerPrimitive.Content>
     </DrawerPortal>
   );
@@ -537,7 +584,8 @@ const drawerActionClass = 'size-11 min-h-11 min-w-11 shrink-0 rounded-full! bord
 
 /**
  * The header row of every drawer: its title and its actions on one 60px row (`--drawer-bar-height`), inset 16px, so a
- * menu, a switcher and a phone pane all share one header.
+ * menu, a switcher and a phone pane all share one header. With `start` or `end` it lays out as a {@link HeaderBar}:
+ * the title centred between chrome controls (44px at phone width) that cast the sheet header's soft shadow.
  *
  * @public
  * @example <caption>Render a drawer's header row.</caption>
@@ -547,14 +595,53 @@ const drawerActionClass = 'size-11 min-h-11 min-w-11 shrink-0 rounded-full! bord
  *
  * createElement(DrawerBar, null, 'Project details');
  * ```
+ *
+ * @example <caption>Render a drawer header with Close at the start.</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { DrawerAction, DrawerBar } from '@taucad/ui/components/drawer';
+ *
+ * createElement(DrawerBar, { start: createElement(DrawerAction, { 'aria-label': 'Close' }) }, 'Select model');
+ * ```
  */
-function DrawerBar({ className, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
+function DrawerBar({
+  className,
+  start,
+  end,
+  children,
+  ...properties
+}: React.ComponentProps<'div'> & {
+  /** The controls at the inline start (Close or Back). With `start` or `end` the row lays out as a `HeaderBar`. */
+  readonly start?: React.ReactNode;
+  /** The controls at the inline end (a magnifier, reset, ⋯ or Close). */
+  readonly end?: React.ReactNode;
+}): React.JSX.Element {
+  if (start === undefined && end === undefined) {
+    return (
+      <div
+        data-slot='drawer-bar'
+        className={cn('flex min-h-(--drawer-bar-height) shrink-0 items-center gap-2 px-4 py-2', className)}
+        {...properties}
+      >
+        {children}
+      </div>
+    );
+  }
   return (
-    <div
+    <HeaderBar
       data-slot='drawer-bar'
-      className={cn('flex min-h-(--drawer-bar-height) shrink-0 items-center gap-2 px-4 py-2', className)}
+      start={start}
+      end={end}
+      className={cn(
+        'min-h-(--drawer-bar-height) py-2',
+        /* A sheet header's chrome circles cast the reference's soft shadow; page headers keep `shadow-xs`. */
+        'max-md:[&_[data-slot=button]]:[box-shadow:var(--sheet-control-shadow)]',
+        className,
+      )}
       {...properties}
-    />
+    >
+      {children}
+    </HeaderBar>
   );
 }
 
@@ -761,6 +848,64 @@ function DrawerDivider({
   );
 }
 
+/**
+ * A rounded group card of rows in a drawer (Mobile UI Policy, Rule 5): the card fill (`--drawer-card`) on the drawer's
+ * darker ground (`--drawer-ground`), 16px from the drawer's sides and from the next card. A hairline parts each row
+ * marked with {@link drawerRowAttributes} from the one before it, from the row's text (past a 20px leading icon and its
+ * gap) to the card's trailing content edge. Where the card's fill cannot carry its edge (the Black and High contrast
+ * themes, `prefers-contrast: more`, forced colours) it keeps a `--control-edge` border.
+ *
+ * @public
+ * @example <caption>Group two rows in a card.</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { DrawerGroup, drawerRowAttributes } from '@taucad/ui/components/drawer';
+ *
+ * createElement(
+ *   DrawerGroup,
+ *   null,
+ *   createElement('button', drawerRowAttributes, 'Rename'),
+ *   createElement('button', drawerRowAttributes, 'Duplicate'),
+ * );
+ * ```
+ */
+function DrawerGroup({ className, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
+  return (
+    <div
+      data-slot='drawer-group'
+      className={cn(
+        'drawer-group-dividers mx-4 overflow-hidden rounded-xl bg-(--drawer-card) [[data-slot=drawer-group]+&]:mt-4',
+        '[--drawer-group-gap:0.75rem] [--drawer-group-icon:1.25rem] [--drawer-group-inset:1rem]',
+        'edge-needed:border edge-needed:border-(--control-edge)',
+        className,
+      )}
+      {...properties}
+    />
+  );
+}
+
+/**
+ * The optional muted label above a {@link DrawerGroup}, lined up with its rows' text.
+ *
+ * @public
+ * @example <caption>Label a group of rows.</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { DrawerGroupLabel } from '@taucad/ui/components/drawer';
+ *
+ * createElement(DrawerGroupLabel, null, 'Effort');
+ * ```
+ */
+function DrawerGroupLabel({ className, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
+  return (
+    <div
+      data-slot='drawer-group-label'
+      className={cn('mx-4 mt-4 mb-2 px-4 text-sm font-medium text-muted-foreground first:mt-0', className)}
+      {...properties}
+    />
+  );
+}
+
 export {
   drawerActionClass,
   drawerBarTitleClass,
@@ -781,8 +926,11 @@ export {
   DrawerDescription,
   DrawerList,
   DrawerDivider,
+  DrawerGroup,
+  DrawerGroupLabel,
   drawerListItemClass,
   drawerRowAttributes,
   drawerRowClass,
   useIsInsideDrawer,
 };
+export type { DrawerPlacement };

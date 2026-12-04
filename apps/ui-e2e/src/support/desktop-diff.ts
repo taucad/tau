@@ -1,0 +1,325 @@
+/**
+ * The desktop pixel diff (A8, Rule 10): the merge base's UI build served beside the branch's, each surface state of
+ * `mobile-surfaces/` shot in both at a desktop viewport under a fine pointer, at rest, with each swept control hovered
+ * and with each focused from the keyboard, and the two shots compared pixel for pixel.
+ *
+ * Outside the regions a manifest names in `intendedDesktopChanges` no pixel may differ. A region whose content only
+ * moves carries a `shift`: the branch's pixels in it are compared with the base's at the shifted place, never exempted,
+ * so a moved list that also changed (a tint, an opacity) still fails. A region with no shift is exempt for one pull
+ * request; once it merges the change is the new baseline.
+ *
+ * Each build is served as `apps/ui-e2e/production-server.ts` serves one (cross-origin isolated, the client's assets,
+ * the server bundle for documents), in this process on a free port. The shots are decoded and compared in a page of
+ * the same browser, so the harness needs no image library.
+ */
+import { createServer } from 'node:http';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { resolve } from 'node:path';
+import process from 'node:process';
+import { pathToFileURL } from 'node:url';
+import express from 'express';
+import { createRequestHandler } from '@react-router/express';
+import { coiMiddleware } from '@taucad/runtime/cross-origin-isolation/express';
+import type { Locator, Page } from 'playwright';
+import type { IntendedDesktopChange, MobileSurface, SurfaceState, SurfaceStep } from '#support/mobile-probe.js';
+
+export type BuildServer = Readonly<{ origin: string; close: () => Promise<void> }>;
+
+/** The env fixture `test:e2e` builds and serves the UI with (`apps/ui-e2e/project.json`). */
+/* eslint-disable @typescript-eslint/naming-convention -- environment variable names carry their own casing. */
+const selfHostEnvironment = {
+  TAU_CLOUD_ENABLED: 'false',
+  TAU_API_URL: 'http://localhost:4000',
+  TAU_WEBSOCKET_URL: 'ws://localhost:4001',
+  TAU_FRONTEND_URL: 'http://localhost:3000',
+  /* The `[__e2e]` seed routes answer only a debug server. */
+  TAU_DEBUG: 'true',
+} as const;
+/* eslint-enable @typescript-eslint/naming-convention -- back to camelCase. */
+
+/**
+ * Serves one UI build (the directory holding `client/` and `server/`) on a free local port.
+ *
+ * @param buildRoot - The build directory.
+ * @returns Its origin and a close function.
+ */
+export const startBuildServer = async (buildRoot: string): Promise<BuildServer> => {
+  /* The server bundle reads its origins when it loads: the self-host fixture of `test:e2e`, unless the run sets them. */
+  for (const [name, value] of Object.entries(selfHostEnvironment)) {
+    process.env[name] ??= value;
+  }
+  const build = (await import(pathToFileURL(resolve(buildRoot, 'server/index.js')).href)) as Parameters<
+    typeof createRequestHandler
+  >[0]['build'];
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(coiMiddleware());
+  app.use('/assets', express.static(resolve(buildRoot, 'client/assets'), { immutable: true, maxAge: '1y' }));
+  app.use(express.static(resolve(buildRoot, 'client'), { maxAge: '1h' }));
+  app.all('*splat', createRequestHandler({ build }));
+  const server: Server = createServer(app);
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const { port } = server.address() as AddressInfo;
+  return {
+    origin: `http://127.0.0.1:${port}`,
+    close: async () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => {
+          resolve();
+        });
+      }),
+  };
+};
+
+/** Stills what would otherwise differ between two shots of one build: motion, the caret, and masked elements. */
+const freezeStyle = (masks: readonly string[]): string =>
+  [
+    '*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }',
+    /* The boot watchdog's strip shows on a timer, not on what either build draws. */
+    '#tau-boot-strip { display: none !important; }',
+    /* The account row shows a skeleton while each session check runs, and with no API to answer, the checks repeat on
+       a timer: its pixels say when the shot was taken, not what the build draws. */
+    '[data-slot="sidebar-footer"] [data-slot="dropdown-menu-trigger"]:not([aria-label]) > * { visibility: hidden !important; }',
+    ...masks.map((mask) => `${mask} { visibility: hidden !important; }`),
+  ].join('\n');
+
+/** Waits two frames, so a hover or focus the last act set has been painted. */
+export const nextFrames = async (page: Page): Promise<void> => {
+  await page.evaluate(
+    async () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
+};
+
+/**
+ * Waits for fonts, the network, the sidebar's account row (a skeleton until the session check settles, which it does
+ * on a timer when no API answers) and two frames, so a shot is of a settled page.
+ */
+export const settle = async (page: Page): Promise<void> => {
+  await page.waitForLoadState('networkidle').catch(() => undefined);
+  await page.evaluate(async () => document.fonts.ready.then(() => undefined));
+  await page
+    .waitForFunction(
+      () => {
+        /* Before the footer renders there is nothing busy to see, so a page with a sidebar waits for its footer too. */
+        const footer = document.querySelector('[data-slot="sidebar-footer"]');
+        if (footer === null) {
+          return document.querySelector('[data-slot="sidebar"]') === null;
+        }
+        return footer.querySelector('[aria-busy="true"]') === null;
+      },
+      undefined,
+      { timeout: 30_000 },
+    )
+    .catch(() => undefined);
+  await nextFrames(page);
+};
+
+const runStep = async (page: Page, step: SurfaceStep): Promise<void> => {
+  if ('click' in step) {
+    await page.locator(step.click).first().click();
+  } else if ('press' in step) {
+    await page.keyboard.press(step.press);
+  } else if ('hover' in step) {
+    await page.locator(step.hover).first().hover();
+  } else {
+    await page.locator(step.waitFor).first().waitFor({ state: 'visible', timeout: 60_000 });
+  }
+};
+
+/** A surface and the state of it to open. */
+export type SurfaceTarget = Readonly<{ surface: MobileSurface; state: SurfaceState }>;
+
+/**
+ * Opens a surface state on a page: the seed route if the surface has one, its path, its steps, then the freeze.
+ *
+ * @param page - A page of a fresh context on one build.
+ * @param origin - The build's origin.
+ * @param target - The surface and the state to reach.
+ */
+export const openState = async (page: Page, origin: string, { surface, state }: SurfaceTarget): Promise<void> => {
+  if (surface.seed !== undefined) {
+    await page.goto(`${origin}${surface.seed}`);
+    await page.waitForURL((url) => url.pathname !== surface.seed, { timeout: 120_000 });
+    await settle(page);
+  }
+  if (surface.path !== undefined) {
+    await page.goto(`${origin}${surface.path}`);
+  }
+  await page.locator(surface.scope).locator('visible=true').first().waitFor({ timeout: 120_000 });
+  for (const step of state.steps) {
+    // oxlint-disable-next-line no-await-in-loop -- each step acts on the state the last one left.
+    await runStep(page, step);
+  }
+  await page.locator(state.ready).locator('visible=true').first().waitFor({ timeout: 60_000 });
+  await page.addStyleTag({ content: freezeStyle(surface.masks ?? []) });
+  /* The pointer rests outside every control, in both builds alike. */
+  await page.mouse.move(1, 899);
+  await settle(page);
+};
+
+/**
+ * Marks the controls a surface's sweep hovers and focuses, in document order, as they are at rest, and counts them. A
+ * virtualized list (the command palette's) renders other rows once a hover scrolls it, so the sweep names each control
+ * by this mark rather than by its place in a live query.
+ *
+ * @param page - A page with the surface state open.
+ * @param surface - The surface whose sweep selector to mark.
+ * @returns How many controls were marked.
+ */
+export const markSweep = async (page: Page, surface: MobileSurface): Promise<number> =>
+  page
+    .locator(`${surface.scope} :is(${surface.sweep.selector})`)
+    .locator('visible=true')
+    .evaluateAll((elements: HTMLElement[]) => {
+      for (const [index, element] of elements.entries()) {
+        element.dataset['diffSweep'] = String(index);
+      }
+      return elements.length;
+    });
+
+/** The control {@link markSweep} marked at an index; it matches nothing once a virtualized list has dropped it. */
+export const sweptControl = (page: Page, index: number): Locator => page.locator(`[data-diff-sweep="${index}"]`);
+
+/** A region of a shot, in device pixels, with the shift its content takes in the branch. */
+export type DiffRegion = Readonly<{
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  shift?: Readonly<{ dx: number; dy: number }>;
+}>;
+
+/**
+ * Resolves a surface's intended desktop changes to regions of the branch's page.
+ *
+ * @param page - The branch's page, in the state shot.
+ * @param changes - The surface's intended desktop changes.
+ * @returns The regions, one per matched element.
+ */
+export const regionsOf = async (page: Page, changes: readonly IntendedDesktopChange[]): Promise<DiffRegion[]> => {
+  const regions: DiffRegion[] = [];
+  for (const change of changes) {
+    // oxlint-disable-next-line no-await-in-loop -- one selector at a time.
+    const boxes = await page.locator(change.selector).evaluateAll((elements) =>
+      elements.map((element) => {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        return { left, top, width, height };
+      }),
+    );
+    for (const box of boxes) {
+      regions.push(change.shift === undefined ? box : { ...box, shift: change.shift });
+    }
+  }
+  return regions;
+};
+
+/** How two shots of one state differ. */
+export type ShotDiff = Readonly<{
+  /** Pixels that differ outside every exempt region, moved regions compared after their shift. */
+  differing: number;
+  /** The pixels compared. */
+  compared: number;
+  /** The bounding box of the differing pixels, for the report. */
+  bounds: DiffRegion | undefined;
+}>;
+
+/** Two PNG shots of one state: the merge base's and the branch's. */
+export type ShotPair = Readonly<{ before: Uint8Array<ArrayBuffer>; after: Uint8Array<ArrayBuffer> }>;
+
+/**
+ * Compares two PNG shots of the same size in a page of the browser (`decoder`, any page, such as `about:blank`).
+ *
+ * @param decoder - A page to decode and compare in.
+ * @param shots - The base build's shot and the branch's.
+ * @param regions - The intended regions: exempt, or compared after their shift.
+ * @returns The difference.
+ */
+export const compareShots = async (
+  decoder: Page,
+  { before, after }: ShotPair,
+  regions: readonly DiffRegion[],
+): Promise<ShotDiff> =>
+  decoder.evaluate(
+    async ({ beforeData, afterData, areas }) => {
+      const pixels = async (data: string): Promise<ImageData> => {
+        const response = await fetch(`data:image/png;base64,${data}`);
+        const bitmap = await createImageBitmap(await response.blob());
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext('2d', { willReadFrequently: true })!;
+        context.drawImage(bitmap, 0, 0);
+        return context.getImageData(0, 0, bitmap.width, bitmap.height);
+      };
+      const [base, branch] = await Promise.all([pixels(beforeData), pixels(afterData)]);
+      if (base.width !== branch.width || base.height !== branch.height) {
+        return {
+          differing: Math.max(base.width * base.height, branch.width * branch.height),
+          compared: 0,
+          bounds: undefined,
+        };
+      }
+      const { width, height } = branch;
+      const regionAt = (x: number, y: number) =>
+        areas.find(
+          (area) => x >= area.left && x < area.left + area.width && y >= area.top && y < area.top + area.height,
+        );
+      /* Whether the branch's pixel at (x, y) equals the base's shifted back by (dx, dy). */
+      const samePixel = (x: number, y: number, shift: Readonly<{ dx: number; dy: number }>): boolean => {
+        const sourceX = x - shift.dx;
+        const sourceY = y - shift.dy;
+        if (sourceX < 0 || sourceY < 0 || sourceX >= width || sourceY >= height) {
+          return false;
+        }
+        const at = (y * width + x) * 4;
+        const from = (sourceY * width + sourceX) * 4;
+        return [0, 1, 2, 3].every((channel) => branch.data[at + channel] === base.data[from + channel]);
+      };
+      let differing = 0;
+      let compared = 0;
+      const bounds = { minX: width, minY: height, maxX: -1, maxY: -1 };
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const area = regionAt(x, y);
+          if (area?.shift === undefined && area !== undefined) {
+            continue;
+          }
+          compared += 1;
+          if (!samePixel(x, y, area?.shift ?? { dx: 0, dy: 0 })) {
+            differing += 1;
+            bounds.minX = Math.min(bounds.minX, x);
+            bounds.minY = Math.min(bounds.minY, y);
+            bounds.maxX = Math.max(bounds.maxX, x);
+            bounds.maxY = Math.max(bounds.maxY, y);
+          }
+        }
+      }
+      return {
+        differing,
+        compared,
+        bounds:
+          differing === 0
+            ? undefined
+            : {
+                left: bounds.minX,
+                top: bounds.minY,
+                width: bounds.maxX - bounds.minX + 1,
+                height: bounds.maxY - bounds.minY + 1,
+              },
+      };
+    },
+    {
+      beforeData: Buffer.from(before).toString('base64'),
+      afterData: Buffer.from(after).toString('base64'),
+      areas: regions,
+    },
+  );

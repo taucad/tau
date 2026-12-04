@@ -3,6 +3,7 @@ import type { VariantProps } from 'class-variance-authority';
 import { Slot } from 'radix-ui';
 import { cn } from '#utils/cn.js';
 import { Separator } from '#components/separator.js';
+import { ControlSurface } from '#components/control-surface.js';
 
 /**
  * Build orientation-aware classes for attached controls.
@@ -21,14 +22,37 @@ const buttonGroupVariants = cva(
   {
     variants: {
       orientation: {
-        horizontal:
-          '[&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-lg! [&>*:not(:first-child)]:rounded-l-none [&>*:not(:first-child)]:border-l-0 [&>*:not(:last-child)]:rounded-r-none',
-        vertical:
-          '[&>[data-slot]:not(:has(~[data-slot]))]:rounded-b-lg! flex-col [&>*:not(:first-child)]:rounded-t-none [&>*:not(:first-child)]:border-t-0 [&>*:not(:last-child)]:rounded-b-none',
+        horizontal: '',
+        vertical: 'flex-col',
+      },
+      /*
+       * `joined`: segments that touch, sharing their borders. `capsule` (Mobile UI Policy, Rule 6): related header
+       * actions in one bordered capsule, 8px apart, each a transparent circle whose outer edge lies on the capsule's
+       * border, so two 44px actions make a 96px capsule.
+       */
+      appearance: {
+        joined: '',
+        capsule:
+          'shrink-0 items-center touch-gap-2 shape-round border border-border bg-background shadow-xs dark:border-border dark:bg-background *:shape-round *:border-0 *:bg-transparent *:shadow-none *:-my-px *:first:-ml-px *:last:-mr-px dark:*:bg-transparent',
       },
     },
+    compoundVariants: [
+      {
+        appearance: 'joined',
+        orientation: 'horizontal',
+        className:
+          '[&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-lg! [&>*:not(:first-child)]:rounded-l-none [&>*:not(:first-child)]:border-l-0 [&>*:not(:last-child)]:rounded-r-none',
+      },
+      {
+        appearance: 'joined',
+        orientation: 'vertical',
+        className:
+          '[&>[data-slot]:not(:has(~[data-slot]))]:rounded-b-lg! [&>*:not(:first-child)]:rounded-t-none [&>*:not(:first-child)]:border-t-0 [&>*:not(:last-child)]:rounded-b-none',
+      },
+    ],
     defaultVariants: {
       orientation: 'horizontal',
+      appearance: 'joined',
     },
   },
 );
@@ -38,7 +62,7 @@ const buttonGroupVariants = cva(
  * own keyboard contract; Tab moves among focusable controls.
  *
  * @public
- * @param properties - Group properties and orientation.
+ * @param properties - Group properties, orientation and appearance.
  * @returns The grouped-control container.
  *
  * @example <caption>Group related buttons</caption>
@@ -48,10 +72,20 @@ const buttonGroupVariants = cva(
  *
  * export const example = createElement(ButtonGroup, { 'aria-label': 'View options' });
  * ```
+ *
+ * @example <caption>Group two header actions in one capsule</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { ButtonGroup } from '@taucad/ui/components/button-group';
+ *
+ * export const example = createElement(ButtonGroup, { appearance: 'capsule', 'aria-label': 'Parameter actions' });
+ * ```
  */
 function ButtonGroup({
   className,
   orientation,
+  appearance,
+  children,
   ...props
 }: React.ComponentProps<'div'> & VariantProps<typeof buttonGroupVariants>): React.JSX.Element {
   return (
@@ -59,9 +93,19 @@ function ButtonGroup({
       role='group'
       data-slot='button-group'
       data-orientation={orientation}
-      className={cn(buttonGroupVariants({ orientation }), className)}
+      data-appearance={appearance ?? undefined}
+      className={cn(buttonGroupVariants({ orientation, appearance }), className)}
       {...props}
-    />
+    >
+      {appearance === 'capsule' ? (
+        /* The capsule is chrome: its slots draw at the chrome size at phone width, transparent on its fill. */
+        <ControlSurface surface={undefined} controlSize='chrome'>
+          {children}
+        </ControlSurface>
+      ) : (
+        children
+      )}
+    </div>
   );
 }
 

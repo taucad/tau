@@ -72,6 +72,7 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
     title: 'Buttons and toggles',
     entries: [
       'button',
+      'control-surface',
       'button-base',
       'menu-item-button',
       'more-icon',
@@ -79,6 +80,7 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
       'copy-button',
       'toggle',
       'toggle-group',
+      'segmented.variants',
       'actions',
       'nested-action.variants',
     ],
@@ -115,6 +117,8 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
     title: 'Layout and panes',
     entries: [
       'card',
+      'header-bar',
+      'density-context',
       'accordion',
       'collapsible',
       'tabs',

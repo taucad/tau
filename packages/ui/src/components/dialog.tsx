@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import { XIcon } from 'lucide-react';
 import { cn } from '#utils/cn.js';
 import { Button } from '#components/button.js';
+import { ControlSurface } from '#components/control-surface.js';
 import { headingVariants } from '#components/heading.variants.js';
 import { useFullscreenElement } from '#hooks/use-fullscreen-element.js';
 
@@ -149,13 +150,16 @@ function DialogContent({
         )}
         {...properties}
       >
-        {children}
-        <DialogPrimitive.Close asChild data-slot='dialog-close'>
-          <Button variant='ghost' size='icon-sm' className='absolute top-2.5 right-2.5 text-muted-foreground'>
-            <XIcon />
-            <span className='sr-only'>Close</span>
-          </Button>
-        </DialogPrimitive.Close>
+        {/* What a dialog opens starts without a surface, so its opener's never reaches it. */}
+        <ControlSurface surface={undefined}>
+          {children}
+          <DialogPrimitive.Close asChild data-slot='dialog-close'>
+            <Button variant='ghost' size='icon-sm' className='absolute top-2.5 right-2.5 text-muted-foreground'>
+              <XIcon />
+              <span className='sr-only'>Close</span>
+            </Button>
+          </DialogPrimitive.Close>
+        </ControlSurface>
       </DialogPrimitive.Content>
     </DialogPortal>
   );

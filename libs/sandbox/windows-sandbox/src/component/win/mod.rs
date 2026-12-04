@@ -9,5 +9,6 @@ pub use tau_windows_sandbox::win::{
 pub mod account;
 pub mod environment;
 pub mod layout;
+pub mod legacy;
 pub mod runner;
 pub mod setup;

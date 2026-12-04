@@ -5,6 +5,10 @@
 //! removes that person, and with the last person the component (D13). What every person shares (the group, the
 //! firewall rules and WFP filters that name it, the volume-root grants, the runner) is installed or repaired by any
 //! person's `setup` and removed only with the component.
+//!
+//! On a machine a helper from before the launcher protocol set up (record v1, charter W6), the same `setup` converts it:
+//! the person gets their own account and the v2 record, the rules and filters are re-scoped to the group, the volume
+//! grants carry over, and then the v1 account, profile and folder go (`legacy.rs`).
 
 use std::fs;
 use std::io::Write;
@@ -21,9 +25,10 @@ use super::account;
 use super::dpapi;
 use super::firewall;
 use super::layout::Layout;
+use super::legacy;
 use super::pipe::HandleIo;
 use super::profile;
-use super::record::{install_dir, load_record, system_drive_root};
+use super::record::{install_dir, legacy_install, load_record, system_drive_root};
 use super::sid::{ADMINISTRATORS, Sid};
 use super::util::{Error, Local, Owned, Result, check, program_files, random_bytes, wide, wipe};
 use super::volume;
@@ -146,7 +151,13 @@ fn write_record(layout: &Layout, record: &InstallRecord) -> Result<()> {
     Ok(())
 }
 
-pub fn setup(options: &SetupOptions) -> Result<InstallRecord> {
+/// What `setup` did: the record it wrote and, when it converted a v1 install, what it removed of it.
+pub struct SetupOutcome {
+    pub record: InstallRecord,
+    pub migrated: Option<serde_json::Value>,
+}
+
+pub fn setup(options: &SetupOptions) -> Result<SetupOutcome> {
     if !is_elevated_admin()? {
         return Err(Error::msg("setup must run elevated (as Administrator)"));
     }
@@ -250,7 +261,9 @@ pub fn setup(options: &SetupOptions) -> Result<InstallRecord> {
     };
     record.put_person(Person { sid: for_user_sddl, account, account_sid: account_sid.to_sddl() });
     write_record(&layout, &record)?;
-    Ok(record)
+    // Only now, with the person served from the v2 layout, does a v1 install's state go (charter W6).
+    let migrated = legacy::retire()?;
+    Ok(SetupOutcome { record, migrated })
 }
 
 /// Remove one sandbox account: its profile (with every AppContainer registration in it), the account, and its entry in
@@ -369,5 +382,5 @@ pub fn plan(for_user: &str) -> Plan {
             None
         }
     };
-    plan_for(record.as_ref(), for_user, COMPONENT_VERSION)
+    plan_for(record.as_ref(), legacy_install(), for_user, COMPONENT_VERSION)
 }

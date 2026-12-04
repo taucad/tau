@@ -13,8 +13,8 @@ use super::volume;
 use super::wfp;
 use crate::install::{self, InstallRecord, Person};
 
-/// `%ProgramFiles%\Tau\Sandbox`, through the known-folder API (charter D5). Nothing of the sandbox is read from or
-/// written to `%ProgramData%` any more.
+/// `%ProgramFiles%\Tau\Sandbox`, through the known-folder API (charter D5). Nothing of the sandbox is written to
+/// `%ProgramData%` any more; only `setup` reads a v1 record there, to convert and remove it (charter W6).
 pub fn install_dir() -> Result<PathBuf> {
     Ok(PathBuf::from(install::install_dir(&program_files()?)))
 }
@@ -23,6 +23,13 @@ pub fn install_dir() -> Result<PathBuf> {
 /// path read from anywhere else (charter D6).
 pub fn runner_path() -> Result<PathBuf> {
     Ok(PathBuf::from(install::runner_path(&program_files()?)))
+}
+
+/// Whether a v1 install's shared `TauSandbox` account is still there: the one sign of a v1 install a standard user
+/// cannot fake (a folder under `%ProgramData%` anyone may create). Its `setup` converts it (`plan` answers `migrate`,
+/// `status` says `legacyInstall`, which the app reads as `needs-repair`).
+pub fn legacy_install() -> bool {
+    Sid::lookup(install::LEGACY_ACCOUNT).ok().flatten().is_some()
 }
 
 /// The install record, `None` when there is none.
@@ -120,8 +127,10 @@ pub fn volume_roots_granted(record: &InstallRecord) -> bool {
 }
 
 /// `status`: the install record with `installed`, `currentPerson`, `profilePresent`, `accountPresent`,
-/// `volumeRootsGranted` and the network fence. `currentPerson` says whether the record lists the Windows user running `status`; when it does,
-/// `account` and `accountSid` name their own sandbox account and `profilePresent` is that account's. The record's
+/// `volumeRootsGranted` and the network fence. `currentPerson` says whether the record lists the Windows user running
+/// `status`; when it does, `account` and `accountSid` name their own sandbox account and `profilePresent` is that
+/// account's. `legacyInstall`, with or without a record, says a v1 install is still there for `setup` to convert
+/// (charter W6). The record's
 /// `componentVersion`, `protocol` and `oldestSupportedLauncher` describe the installed component (absent for a
 /// component from before the launcher protocol); `extra` adds what the calling binary knows of itself (the launcher's
 /// `launcherProtocol`). `quick` stops after the record and the profile: a host asking only whether
@@ -168,6 +177,7 @@ pub fn status(quick: bool, extra: &serde_json::Map<String, serde_json::Value>) -
             if quick { value } else { with_fence(value, None) }
         }
     };
+    value["legacyInstall"] = legacy_install().into();
     if let Some(object) = value.as_object_mut() {
         object.extend(extra.iter().map(|(name, field)| (name.clone(), field.clone())));
     }

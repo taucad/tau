@@ -463,13 +463,16 @@ const hasLoader = (entry: string): boolean =>
 /**
  * Loader-less app pages with no offline document, and why. Each needs a ruling of its own before it gets one: a
  * parameterised page needs a shell (as `/w/…` has), not a prerender at its own URL; a sign-in or connection page needs
- * the server, which Q4 A gives Tau's static notice; the not-found page answers every unmatched URL.
+ * the server, which Q4 A gives Tau's static notice; the not-found page answers every unmatched URL; a page whose route
+ * module statically imports a heavy family cannot be precached (shell invariant 8).
  */
 const withoutOfflineDocument: Readonly<Record<string, string>> = {
   $: 'answers every unmatched URL, so one prerender at its own URL cannot hydrate for them',
   'auth.cli': 'a sign-in hand-off that needs the server',
   'auth.desktop': 'a sign-in hand-off that needs the server',
   'connect.github-gist': 'a GitHub connection that needs the server',
+  convert:
+    'its route module imports the CAD viewer, so three.js, statically; the precache holds no heavy family (`check-critical-budget.mts`)',
   'github.complete': 'a GitHub connection that needs the server',
   'import.$': 'parameterised (a splat) and imports from the network; its loader is a client one',
   'machines.$hostId.$machineId': 'parameterised: needs a shell, not a prerender at its own URL',
@@ -488,7 +491,6 @@ describe('offline documents for loader-less app pages (offline-first course revi
       .map((entry) => pathOfEntry(entry));
     expect(answered).toStrictEqual([
       '/community',
-      '/convert',
       '/files',
       '/invitations',
       '/machines',

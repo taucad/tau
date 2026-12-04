@@ -11,10 +11,10 @@ import type {
 } from '@taucad/runtime/kernel';
 import { decodeStoredEnvelope } from '#compute-stored-envelope.js';
 import {
+  checkComputeRecord,
   computeNamespace,
   isVerifiedComputeRecord,
   operationCodecs,
-  validateComputeAction,
 } from '#picogk-compute-contract.js';
 
 type RecordEntry = ComputeStoreEntry & {
@@ -39,6 +39,7 @@ type ComputeJob = {
   readonly generation: ComputeGeneration;
   readonly signal: AbortSignal;
   readonly preload: () => readonly PreloadEntry[];
+  readonly evict: (digest: ActionDigest) => void;
   readonly acceptDelivered: (records: readonly RecordEntry[]) => Promise<readonly ActionDigest[]>;
   readonly finish: (outcome: 'delivered' | 'failed' | 'cancelled') => ComputeScopeReceipt;
 };
@@ -101,7 +102,8 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
   });
   const valid = async (entry: ComputeStoreEntry): Promise<boolean> => {
     try {
-      validateComputeAction(entry.action);
+      // The action, identity and labels a preload's self-check requires of every record.
+      checkComputeRecord(entry, options);
       decodeStoredEnvelope({
         bytes: entry.bytes,
         family: operationCodecs[entry.action.operation as keyof typeof operationCodecs],
@@ -338,6 +340,16 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
             const nativeBytes = charges.get(entry.actionDigest);
             return nativeBytes === undefined ? entry : { ...entry, nativeBytes };
           });
+        },
+        /**
+         * Drops a resident entry the preload cannot carry, so it is not offered to later builds either.
+         * @internal
+         * @param digest - The entry's action digest.
+         */
+        evict: (digest: ActionDigest): void => {
+          live();
+          remove(digest);
+          evictions++;
         },
         /**
          * Called only after stable native serialization and successful scene artifact delivery. Keeps each record

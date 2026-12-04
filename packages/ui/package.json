@@ -60,6 +60,7 @@
     "./components/combobox-responsive": "./src/components/combobox-responsive.tsx",
     "./components/command": "./src/components/command.tsx",
     "./components/context-menu": "./src/components/context-menu.tsx",
+    "./components/control-surface": "./src/components/control-surface.tsx",
     "./components/copy-button": "./src/components/copy-button.tsx",
     "./components/density-context": "./src/components/density-context.tsx",
     "./components/dialog": "./src/components/dialog.tsx",
@@ -248,6 +249,11 @@
         "types": "./dist/components/context-menu.d.mts",
         "import": "./dist/components/context-menu.mjs",
         "default": "./dist/components/context-menu.mjs"
+      },
+      "./components/control-surface": {
+        "types": "./dist/components/control-surface.d.mts",
+        "import": "./dist/components/control-surface.mjs",
+        "default": "./dist/components/control-surface.mjs"
       },
       "./components/copy-button": {
         "types": "./dist/components/copy-button.d.mts",

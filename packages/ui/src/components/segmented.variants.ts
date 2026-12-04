@@ -1,4 +1,4 @@
-import type { ControlSize, Surface } from '#components/button.js';
+import type { ControlSize, Surface } from '#components/control-surface.js';
 
 /*
  * The phone shape of a segmented group (`TabsList`, `ToggleGroup`), Mobile UI Policy Rules 2–4: a capsule track at the

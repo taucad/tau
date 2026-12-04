@@ -26,6 +26,7 @@ const baseConfig: UserConfig = {
     'src/components/combobox-responsive.tsx',
     'src/components/command.tsx',
     'src/components/context-menu.tsx',
+    'src/components/control-surface.tsx',
     'src/components/copy-button.tsx',
     'src/components/density-context.tsx',
     'src/components/dialog.tsx',

@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { cn } from '#utils/cn.js';
-import { ControlSurface } from '#components/button.js';
+import { ControlSurface } from '#components/control-surface.js';
 
 /**
  * The properties of a {@link HeaderBar}: its start and end controls, its title, and div properties.

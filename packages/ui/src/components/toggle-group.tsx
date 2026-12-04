@@ -3,8 +3,8 @@ import { ToggleGroup as ToggleGroupPrimitive } from 'radix-ui';
 import type { VariantProps } from 'class-variance-authority';
 import { cn } from '#utils/cn.js';
 import { toggleVariants } from '#components/toggle.js';
-import { useControlSize, useControlSurface } from '#components/button.js';
-import type { ControlSize, Surface } from '#components/button.js';
+import { useControlSize, useControlSurface } from '#components/control-surface.js';
+import type { ControlSize, Surface } from '#components/control-surface.js';
 import { segmentedItemClass, segmentedPressedClass, segmentedTrackClass } from '#components/segmented.variants.js';
 
 const ToggleGroupContext = React.createContext<

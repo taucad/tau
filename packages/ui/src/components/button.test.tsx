@@ -4,7 +4,8 @@ import { render, screen } from '@testing-library/react';
 import { interpolate, wcagContrast } from 'culori';
 import type { Color } from 'culori';
 import { describe, expect, it } from 'vitest';
-import { Button, ControlSurface, buttonVariants } from '#components/button.js';
+import { Button, buttonVariants } from '#components/button.js';
+import { ControlSurface } from '#components/control-surface.js';
 import { Badge } from '#components/badge.js';
 import { cn } from '#utils/cn.js';
 import {

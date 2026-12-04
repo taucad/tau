@@ -3,7 +3,7 @@ import type { VariantProps } from 'class-variance-authority';
 import { Slot } from 'radix-ui';
 import { cn } from '#utils/cn.js';
 import { Separator } from '#components/separator.js';
-import { ControlSurface } from '#components/button.js';
+import { ControlSurface } from '#components/control-surface.js';
 
 /**
  * Build orientation-aware classes for attached controls.

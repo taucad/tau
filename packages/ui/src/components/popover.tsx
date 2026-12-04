@@ -3,7 +3,7 @@ import * as React from 'react';
 import { Popover as PopoverPrimitive, Slot as SlotPrimitive } from 'radix-ui';
 import { cn } from '#utils/cn.js';
 import { popoverSurfaceVariants } from '#components/popover.variants.js';
-import { ControlSurface } from '#components/button.js';
+import { ControlSurface } from '#components/control-surface.js';
 import { useFullscreenElement } from '#hooks/use-fullscreen-element.js';
 
 /**

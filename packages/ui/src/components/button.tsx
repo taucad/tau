@@ -4,21 +4,8 @@ import { cva } from 'class-variance-authority';
 import type { VariantProps } from 'class-variance-authority';
 import { cn } from '#utils/cn.js';
 import { nestedActionVariants } from '#components/nested-action.variants.js';
-
-/**
- * The surface a control sits on (Mobile UI Policy, Rules 2–4); `none` opts one control out of its container's.
- *
- * @public
- */
-type Surface = 'none' | 'chrome' | 'floating' | 'card' | 'toolbar' | 'content';
-
-/**
- * The drawn height of a control at phone width (Rule 2): `chrome` (44px, a top-level header or capsule control) or
- * `control` (36px, everything inside a surface). From `md` up `size` alone sets the height.
- *
- * @public
- */
-type ControlSize = 'chrome' | 'control';
+import { useControlSize, useControlSurface } from '#components/control-surface.js';
+import type { ControlSize } from '#components/control-surface.js';
 
 /** The phone height a control resolves to: its control size, or a chip's 24px for content. Internal to the variants. */
 type PhoneSize = ControlSize | 'chip';
@@ -220,78 +207,6 @@ function buttonVariants(properties?: ButtonVariantProps & { readonly className?:
   return buttonClassVariants(className === undefined ? { ...rest, phoneSize } : { ...rest, phoneSize, className });
 }
 
-type ControlSurfaceValue = { readonly surface: Surface | undefined; readonly controlSize: ControlSize | undefined };
-const ControlSurfaceContext = React.createContext<ControlSurfaceValue>({ surface: undefined, controlSize: undefined });
-
-/**
- * Names the surface, and optionally the control size, once for every `Button`, field and segmented group inside a
- * container: a card, a pane body, a form or a header slot. A control's own prop wins, and `surface='none'` opts one
- * out. Overlay contents (`DialogContent`, `SheetContent`, `DrawerContent`, `PopoverContent`) start without one, so an
- * opener's surface never reaches what it opens.
- *
- * @public
- * @param properties - The surface, an optional control size, and the content.
- * @returns The content with the surface provided.
- *
- * @example <caption>Give a card's controls the card surface</caption>
- * ```typescript
- * import { createElement } from 'react';
- * import { Button, ControlSurface } from '@taucad/ui/components/button';
- *
- * export const example = createElement(ControlSurface, { surface: 'card' }, createElement(Button, null, 'Open'));
- * ```
- */
-function ControlSurface({
-  surface,
-  controlSize,
-  children,
-}: {
-  readonly surface: Surface | undefined;
-  readonly controlSize?: ControlSize;
-  readonly children?: React.ReactNode;
-}): React.JSX.Element {
-  const value = React.useMemo(() => ({ surface, controlSize }), [surface, controlSize]);
-  return <ControlSurfaceContext.Provider value={value}>{children}</ControlSurfaceContext.Provider>;
-}
-
-/**
- * Reads the surface the nearest {@link ControlSurface} names, for a control system other than `Button`.
- *
- * @public
- * @returns The surface, or `undefined` outside one.
- *
- * @example <caption>Style a pane button from its container's surface</caption>
- * ```typescript
- * import { buttonVariants, useControlSurface } from '@taucad/ui/components/button';
- *
- * export function usePaneButtonClass(): string {
- *   return buttonVariants({ variant: 'ghost', size: 'icon-sm', surface: useControlSurface() });
- * }
- * ```
- */
-function useControlSurface(): Surface | undefined {
-  return React.useContext(ControlSurfaceContext).surface;
-}
-
-/**
- * Reads the control size the nearest {@link ControlSurface} names, such as a header slot's `chrome`.
- *
- * @public
- * @returns The control size, or `undefined` outside one.
- *
- * @example <caption>Size a field from its container</caption>
- * ```typescript
- * import { useControlSize } from '@taucad/ui/components/button';
- *
- * export function useFieldSize(): 'chrome' | 'control' | undefined {
- *   return useControlSize();
- * }
- * ```
- */
-function useControlSize(): ControlSize | undefined {
-  return React.useContext(ControlSurfaceContext).controlSize;
-}
-
 /**
  * Render a native button or slot. Enter and Space activate native buttons;
  * consumers must preserve equivalent semantics when using `asChild`.
@@ -335,9 +250,10 @@ function Button({
     readonly asChild?: boolean;
   }): React.JSX.Element {
   const Comp = asChild ? SlotPrimitive.Slot : 'button';
-  const context = React.useContext(ControlSurfaceContext);
-  const resolvedSurface = surface ?? context.surface;
-  const resolvedControlSize = controlSize ?? (resolvedSurface === 'none' ? undefined : context.controlSize);
+  const contextSurface = useControlSurface();
+  const contextControlSize = useControlSize();
+  const resolvedSurface = surface ?? contextSurface;
+  const resolvedControlSize = controlSize ?? (resolvedSurface === 'none' ? undefined : contextControlSize);
 
   return (
     <Comp
@@ -350,5 +266,4 @@ function Button({
   );
 }
 
-export { Button, buttonVariants, ControlSurface, useControlSize, useControlSurface };
-export type { ControlSize, Surface };
+export { Button, buttonVariants };

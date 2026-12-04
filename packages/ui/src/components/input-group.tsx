@@ -3,8 +3,9 @@ import { cva } from 'class-variance-authority';
 import type { VariantProps } from 'class-variance-authority';
 
 import { cn } from '#utils/cn.js';
-import { Button, useControlSize } from '#components/button.js';
-import type { ControlSize } from '#components/button.js';
+import { Button } from '#components/button.js';
+import { useControlSize } from '#components/control-surface.js';
+import type { ControlSize } from '#components/control-surface.js';
 import { Input } from '#components/input.js';
 import { Textarea } from '#components/textarea.js';
 

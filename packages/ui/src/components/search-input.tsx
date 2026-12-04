@@ -1,8 +1,9 @@
 import { Search, X } from 'lucide-react';
 import React from 'react';
 import { Input } from '#components/input.js';
-import { Button, useControlSize } from '#components/button.js';
-import type { ControlSize } from '#components/button.js';
+import { Button } from '#components/button.js';
+import { useControlSize } from '#components/control-surface.js';
+import type { ControlSize } from '#components/control-surface.js';
 import { useDensity } from '#components/density-context.js';
 import { KeyShortcut } from '#components/key-shortcut.js';
 import { cn } from '#utils/cn.js';

@@ -2,7 +2,8 @@ import * as React from 'react';
 import { Dialog as SheetPrimitive } from 'radix-ui';
 import { XIcon } from 'lucide-react';
 import { cn } from '#utils/cn.js';
-import { Button, ControlSurface } from '#components/button.js';
+import { Button } from '#components/button.js';
+import { ControlSurface } from '#components/control-surface.js';
 import { headingVariants } from '#components/heading.variants.js';
 
 /**

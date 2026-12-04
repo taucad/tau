@@ -1,8 +1,8 @@
 import * as React from 'react';
 import { Slot as SlotPrimitive, Tabs as TabsPrimitive } from 'radix-ui';
 import { cn } from '#utils/cn.js';
-import { useControlSize, useControlSurface } from '#components/button.js';
-import type { ControlSize, Surface } from '#components/button.js';
+import { useControlSize, useControlSurface } from '#components/control-surface.js';
+import type { ControlSize, Surface } from '#components/control-surface.js';
 import { segmentedItemClass, segmentedSelectedClass, segmentedTrackClass } from '#components/segmented.variants.js';
 
 /**

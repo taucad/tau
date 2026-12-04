@@ -1,7 +1,8 @@
 import { useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
 import * as React from 'react';
 import { Drawer as DrawerPrimitive } from 'vaul';
-import { Button, ControlSurface } from '#components/button.js';
+import { Button } from '#components/button.js';
+import { ControlSurface } from '#components/control-surface.js';
 import { HeaderBar } from '#components/header-bar.js';
 import { headingVariants } from '#components/heading.variants.js';
 import { cn } from '#utils/cn.js';

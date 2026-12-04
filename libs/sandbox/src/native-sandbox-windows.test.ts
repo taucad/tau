@@ -354,8 +354,8 @@ describe('D01: the typed Windows sandbox states', () => {
     ['not-provisioned', { installed: false }, /has not been set up/u],
     ['not-provisioned', { ...readyStatus, persons: [] }, /lists no person/u],
     /* A helper from before the launcher protocol set the sandbox up (charter W6): one setup converts it. */
-    ['needs-repair', { installed: false, legacyInstall: true }, /^migrate: /u],
-    ['needs-repair', { ...readyStatus, legacyInstall: true }, /^migrate: /u],
+    ['needs-repair', { installed: false, legacyInstall: true }, /migrate: the sandbox was set up by an earlier Tau/u],
+    ['needs-repair', { ...readyStatus, legacyInstall: true }, /migrate: the sandbox was set up by an earlier Tau/u],
     /* Another person set the sandbox up (charter W5): this Windows user has no sandbox account of their own. */
     [
       'not-provisioned',

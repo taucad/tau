@@ -1636,7 +1636,9 @@ describe.runIf(enabled)('Windows shell conformance', () => {
   }))) {
     conformanceWithin(180_000)(id, title, body);
   }
-  for (const [id, title, body] of migrationRows()) conformanceWithin(60_000)(id, title, body);
+  for (const [id, title, body] of migrationRows()) {
+    conformanceWithin(60_000)(id, title, body);
+  }
   /* MU01 asks the elevated step for the second person's setup (up to 300 s); MU02 and W04b ask for their probe. */
   for (const [id, title, body] of multiUserRows(() => ({
     ...nativeWorkerContext(),

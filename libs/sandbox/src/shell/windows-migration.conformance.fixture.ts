@@ -22,10 +22,10 @@ import { readWindowsNativeSandboxState } from '#native-sandbox-windows.js';
 import type { WindowsSandboxStateReading } from '#native-sandbox-windows.js';
 
 type LegacyState = Readonly<{
-  account: string | null;
+  account?: string;
   profilePresent: boolean;
-  groupSid: string | null;
-  folder: Readonly<{ exists: boolean; owner: string | null; files: Readonly<Record<string, string>> }>;
+  groupSid?: string;
+  folder: Readonly<{ exists: boolean; owner?: string; files: Readonly<Record<string, string>> }>;
   rules: Readonly<Record<string, string>>;
   wfpDumped: boolean;
   wfpAccountSid: number;
@@ -70,7 +70,10 @@ const drillPath =
 
 const migrationCase = (id: 'M01' | 'M02'): MigrationCase => {
   assert.ok(existsSync(drillPath), `no migration drill at ${drillPath}; the elevated setup step writes it`);
-  const drill = JSON.parse(readFileSync(drillPath, 'utf8').replace(/^﻿/u, '')) as Record<string, MigrationCase>;
+  /* PowerShell writes an absent value as `null`; read it as absent. */
+  const drill = JSON.parse(readFileSync(drillPath, 'utf8').replace(/^\uFEFF/u, ''), (_key, value: unknown) =>
+    value === null ? undefined : value,
+  ) as Record<string, MigrationCase>;
   const found = drill[id];
   assert.ok(found !== undefined, `the migration drill has no case ${id}`);
   return found;
@@ -93,13 +96,15 @@ const setupAnswer = (output: string): SetupAnswer => {
  */
 const stateOf = async (view: PersonView): Promise<WindowsSandboxStateReading> => {
   assert.equal(view.statusExit, 0, `the launcher's status as the person failed: ${view.statusError}`);
+  const environment: NodeJS.ProcessEnv = { ...process.env };
+  environment['TAU_CAPTURED_STATUS'] = view.status;
   return readWindowsNativeSandboxState(
     {
       helperPath: 'status-as-captured',
       journalDirectory: 'unused',
       spawnHelper: () =>
         spawn(process.execPath, ['-e', 'process.stdout.write(process.env.TAU_CAPTURED_STATUS ?? "")'], {
-          env: { ...process.env, TAU_CAPTURED_STATUS: view.status },
+          env: environment,
           windowsHide: true,
         }),
     },
@@ -112,10 +117,10 @@ const assertV1Installed = async (drill: MigrationCase): Promise<void> => {
   const context = JSON.stringify({ before: drill.before, v1Output: drill.v1Output });
   assert.equal(drill.v1Exit, 0, context);
   const { before } = drill;
-  assert.ok(before.account !== null, context);
+  assert.ok(before.account !== undefined, context);
   assert.equal(before.profilePresent, true, context);
   assert.equal(before.folder.exists, true, context);
-  assert.ok('\\install.json' in before.folder.files, context);
+  assert.ok(String.raw`\install.json` in before.folder.files, context);
   /* The v1 fence names the v1 account; the dump is seen to name it, so its absence afterwards means something. */
   assert.ok(Object.keys(before.rules).length >= 4, context);
   for (const users of Object.values(before.rules)) {
@@ -147,9 +152,9 @@ const assertConverted = async (drill: MigrationCase): Promise<NonNullable<SetupA
 
   const { after } = drill;
   const v1Account = drill.before.account;
-  assert.equal(after.account, null, context);
+  assert.equal(after.account, undefined, context);
   assert.equal(after.profilePresent, false, context);
-  assert.ok(v1Account !== null && after.groupSid !== null, context);
+  assert.ok(v1Account !== undefined && after.groupSid !== undefined, context);
   assert.ok(Object.keys(after.rules).length >= 4, context);
   for (const users of Object.values(after.rules)) {
     assert.ok(!users.includes(v1Account), context);
@@ -184,7 +189,7 @@ const migrationConformance = async (): Promise<void> => {
 const foreignFolderConformance = async (): Promise<void> => {
   const drill = migrationCase('M02');
   assert.equal(drill.foreignOwned, true);
-  assert.notEqual(drill.before.folder.owner, null);
+  assert.notEqual(drill.before.folder.owner, undefined);
   assert.ok(
     !['S-1-5-32-544', 'S-1-5-18'].includes(drill.before.folder.owner ?? ''),
     `the harness did not hand the v1 folder to the standard user: ${String(drill.before.folder.owner)}`,

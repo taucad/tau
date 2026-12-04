@@ -33,7 +33,7 @@ import {
   collectWindowsElevations,
   createWindowsQualificationDriver,
   observeWindowsConsumerHost,
-  readWindowsV1AccountSid,
+  observeWindowsSandboxBaseline,
   repairWindowsSandboxOnce,
   startWindowsElevationObserver,
   windowsElevationEvidence,
@@ -44,6 +44,7 @@ import {
 import type {
   WindowsElevationObserver,
   WindowsMigrationObservation,
+  WindowsSandboxBaseline,
   WindowsSandboxLayout,
 } from './qualification-windows.mjs';
 import { createLinuxAptQualificationDriver, isAptLockRefusal } from './qualification-linux.mjs';
@@ -937,63 +938,89 @@ const main = async (): Promise<void> => {
         await launch();
       }
       /* Update drill (Windows sandbox charter W7, row U01): on a hosted Windows chain row, every process started
-       * elevated between A's sandboxed native launch and B's is recorded from the Security log. A steady chain allows
-       * none; the first candidate (A on the v1 helper, B on the component) allows exactly one, the repair action's
-       * setup, and then asserts M01. The consumer VM row is W9's and is not observed here. */
+       * elevated across each update, from the launch before it to the launch after it, is recorded from the Security
+       * log. What the installed build left on the machine decides the drill, never an input: a v1 install updating to
+       * the component is the first candidate, which clicks the app's repair action once after the update, allows that
+       * one elevation and asserts M01; a component install allows none. A first-candidate run therefore also proves the
+       * steady drill on its second update. The consumer VM row is W9's and is not observed here. */
       const drill:
         | {
-            a: WindowsSandboxLayout;
-            observer?: WindowsElevationObserver | undefined;
-            v1AccountSid?: string | undefined;
-            b?: WindowsSandboxLayout | undefined;
+            installed?: WindowsSandboxBaseline | undefined;
+            window?: { from: 'a' | 'b'; observer: WindowsElevationObserver } | undefined;
+            next?: WindowsSandboxLayout | undefined;
             migration?: WindowsMigrationObservation | undefined;
+            setUp?: unknown;
           }
-        | undefined =
-        route === 'windows-nsis' && !windowsHost ? { a: await windowsSandboxLayout(installationPath) } : undefined;
-      const drillBeforeLaunch = async (stage: 'a' | 'b' | 'c'): Promise<void> => {
-        if (!drill?.observer || stage !== 'b') {
+        | undefined = route === 'windows-nsis' && !windowsHost ? {} : undefined;
+      const drillBeforeLaunch = async (stage: 'a' | 'b' | 'c', pid: number): Promise<void> => {
+        if (!drill?.window || !drill.installed || stage === 'a') {
           return;
         }
-        drill.b = await windowsSandboxLayout(installationPath);
-        if (windowsUpdateDrillMode(drill.a, drill.b) === 'first-candidate' && drill.b.kind === 'component') {
-          // The first candidate: the repair action, once, after the update and before B's first native launch.
-          drill.migration = repairWindowsSandboxOnce({
-            component: drill.b.component,
-            v1AccountSid: drill.v1AccountSid!,
+        drill.next = await windowsSandboxLayout(installationPath);
+        drill.migration = undefined;
+        drill.setUp = undefined;
+        if (
+          windowsUpdateDrillMode(drill.installed, drill.next) === 'first-candidate' &&
+          drill.next.kind === 'component'
+        ) {
+          const { v1AccountSid } = drill.installed as Extract<WindowsSandboxBaseline, { kind: 'v1' }>;
+          // The first candidate: the person's one click on Set up, after the update and before the stage's render.
+          drill.migration = await repairWindowsSandboxOnce({
+            component: drill.next.component,
+            v1AccountSid,
+            repair: async () => {
+              await render(stage, pid, 'sandbox-set-up');
+            },
           });
+          drill.setUp = await json(join(root, `renderer-${stage}-${pid}-sandbox-set-up.json`));
         }
       };
       const drillAfterLaunch = async (stage: 'a' | 'b' | 'c', pid: number): Promise<void> => {
-        if (drill && stage === 'a') {
-          drill.v1AccountSid = drill.a.kind === 'v1' ? await readWindowsV1AccountSid() : undefined;
-          drill.observer = startWindowsElevationObserver({ tauMainPid: pid, tauDirectories: [installationPath] });
+        if (!drill) {
           return;
         }
-        if (!drill?.observer || !drill.b || stage !== 'b') {
-          return;
-        }
-        const window = collectWindowsElevations(drill.observer);
-        const mode = windowsUpdateDrillMode(drill.a, drill.b);
-        await writeFile(
-          join(root, 'qualification-update-drill.json'),
-          JSON.stringify(
-            {
-              row: 'U01',
+        if (drill.window && drill.installed && drill.next && stage !== 'a') {
+          const window = collectWindowsElevations(drill.window.observer);
+          const mode = windowsUpdateDrillMode(drill.installed, drill.next);
+          await writeFile(
+            join(root, `qualification-update-drill-${drill.window.from}-${stage}.json`),
+            JSON.stringify(
+              {
+                row: 'U01',
+                mode,
+                installed: drill.installed.kind,
+                update: drill.next.kind,
+                ...(drill.migration ? { migration: drill.migration, setUp: drill.setUp } : {}),
+                window: windowsElevationEvidence(window),
+              },
+              undefined,
+              2,
+            ),
+            { flag: 'wx' },
+          );
+          if (mode === 'first-candidate') {
+            assertWindowsSandboxMigrated(drill.migration!);
+          }
+          if (mode !== 'not-applicable' && drill.next.kind === 'component') {
+            assertWindowsUpdateDrill({
               mode,
-              layouts: { a: drill.a.kind, b: drill.b.kind },
-              ...(drill.migration ? { migration: drill.migration } : {}),
-              window: windowsElevationEvidence(window),
-            },
-            undefined,
-            2,
-          ),
-          { flag: 'wx' },
-        );
-        if (mode === 'first-candidate') {
-          assertWindowsSandboxMigrated(drill.migration!);
+              elevated: window.elevated,
+              component: drill.next.component,
+              repair: drill.migration?.repair,
+            });
+          }
         }
-        if (mode !== 'not-applicable' && drill.b.kind === 'component') {
-          assertWindowsUpdateDrill({ mode, elevated: window.elevated, component: drill.b.component });
+        drill.window = undefined;
+        if (stage === 'c') {
+          return;
+        }
+        // Read what this build left before observing its update; a v1 install after the update ends the drill.
+        if (stage === 'a' || drill.next?.kind === 'component') {
+          drill.installed = await observeWindowsSandboxBaseline(installationPath);
+          drill.window = {
+            from: stage,
+            observer: startWindowsElevationObserver({ tauMainPid: pid, tauDirectories: [installationPath] }),
+          };
         }
       };
       for (const [index, stage] of (['a', 'b', 'c'] as const).entries()) {
@@ -1007,7 +1034,7 @@ const main = async (): Promise<void> => {
           }
         }, `Installed ${stage} did not become ready`);
         currentPid = ready.pid;
-        await drillBeforeLaunch(stage);
+        await drillBeforeLaunch(stage, ready.pid);
         const rendered = await render(stage, ready.pid);
         if (!rendered) {
           throw new Error('Renderer evidence absent');

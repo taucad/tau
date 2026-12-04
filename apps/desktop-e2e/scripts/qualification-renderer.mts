@@ -135,6 +135,87 @@ const navigateAfterFirstLoad = async (page: Page, url: string): Promise<void> =>
   await page.goto(url);
 };
 
+/** This launch's Windows sandbox records in the app log: its state readings and refusals, and the Set up action's. */
+const windowsSandboxRecords = async (
+  profile: string,
+  logOffset: number,
+): Promise<Array<{ event: string; detail: Record<string, unknown> }>> => {
+  const log = await readFile(join(profile, 'logs', 'desktop.log'));
+  return log
+    .subarray(logOffset)
+    .toString()
+    .split('\n')
+    .flatMap((line) => {
+      const match = /^\S+ [A-Z]+ (sandbox\.state|sandbox\.refusal|windows-sandbox\.set-up) (\{.*\})$/u.exec(line);
+      return match?.[1] && match[2]
+        ? [{ event: match[1], detail: z.record(z.string(), z.unknown()).parse(JSON.parse(match[2])) }]
+        : [];
+    });
+};
+
+/**
+ * Windows sandbox charter W7b, the first candidate: click the app's own repair action once, as a person would after an
+ * update that found a v1 sandbox. The retained project's native render is refused as `needs-repair` ("migrate"), the
+ * viewer's notice offers Set up, and its one click runs main's "Set up Tau's sandbox". The app's own records are the
+ * evidence: the refusal's state, then the action's `started` in that state and `set-up`. The render after it is the
+ * stage's ordinary render, which the driver runs next.
+ */
+const clickWindowsSandboxSetUp = async (
+  page: Page,
+  options: Readonly<{ profile: string; logOffset: number; deadline: number }>,
+): Promise<{ notice: string; records: Array<{ event: string; detail: Record<string, unknown> }> }> => {
+  const issues = page.getByRole('region', { name: 'Issues', exact: true });
+  const setUp = issues.getByRole('button', { name: 'Set up', exact: true });
+  // A notice opens the issues list when it arrives; open the list only when it is closed.
+  while (!(await setUp.isVisible())) {
+    if (Date.now() > options.deadline) {
+      throw new Error("The viewer did not offer Set up for Tau's sandbox after the update");
+    }
+    if (!(await issues.isVisible())) {
+      await page
+        .getByRole('button', { name: /Issues:/u })
+        .first()
+        .click({ timeout: 5000 })
+        .catch(() => undefined);
+    }
+    await wait(500);
+  }
+  const notice = ((await setUp.locator('xpath=ancestor::li[1]').textContent()) ?? '').trim();
+  await setUp.click();
+  let records = await windowsSandboxRecords(options.profile, options.logOffset);
+  const settled = (): boolean =>
+    records.some(
+      (record) =>
+        record.event === 'windows-sandbox.set-up' &&
+        record.detail['status'] !== undefined &&
+        record.detail['status'] !== 'started',
+    );
+  while (!settled()) {
+    if (Date.now() > options.deadline) {
+      throw new Error("Set up Tau's sandbox did not settle");
+    }
+    await wait(1000);
+    records = await windowsSandboxRecords(options.profile, options.logOffset);
+  }
+  const actions = records.filter((record) => record.event === 'windows-sandbox.set-up');
+  const refused = records.filter((record) => record.event !== 'windows-sandbox.set-up');
+  if (
+    !refused.some(
+      (record) => record.detail['state'] === 'needs-repair' && String(record.detail['reason']).startsWith('migrate'),
+    ) ||
+    actions.length !== 2 ||
+    actions[0]?.detail['status'] !== 'started' ||
+    actions[0].detail['state'] !== 'needs-repair' ||
+    actions[1]?.detail['status'] !== 'set-up'
+  ) {
+    throw new Error(
+      `Set up Tau's sandbox did not convert the v1 install in one click: ${JSON.stringify(records).slice(0, 4000)}`,
+    );
+  }
+  await setUp.waitFor({ state: 'detached', timeout: Math.max(1000, options.deadline - Date.now()) });
+  return { notice, records };
+};
+
 const main = async (): Promise<void> => {
   if (process.env['TAU_QUALIFICATION_DISPOSABLE_HOST'] !== '1') {
     throw new Error('Renderer qualification requires an explicitly disposable host');
@@ -270,6 +351,25 @@ const main = async (): Promise<void> => {
         throw new Error('Retained project route required');
       }
       await navigateAfterFirstLoad(page, projectUrl);
+    }
+    if (action === 'sandbox-set-up') {
+      // The probe stops waiting for the driver fifteen minutes after readiness; keep a minute for the stage's render.
+      const readiness = await stat(join(profile, 'route-qualification.ready.json'));
+      const clicked = await clickWindowsSandboxSetUp(page, {
+        profile,
+        logOffset,
+        deadline: readiness.mtimeMs + 15 * 60_000 - 5 * 60_000,
+      });
+      await writeFile(
+        output,
+        JSON.stringify(
+          { stage, action, url: page.url(), ...clicked, observedAt: new Date().toISOString() },
+          undefined,
+          2,
+        ),
+        { flag: 'wx' },
+      );
+      return;
     }
     if (stage === 'a' && !process.env['TAU_QUALIFICATION_PROJECT_URL']) {
       await navigateAfterFirstLoad(page, 'app://tau/projects/new');

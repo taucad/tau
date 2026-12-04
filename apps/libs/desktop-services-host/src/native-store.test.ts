@@ -148,7 +148,7 @@ describe('startNativeStore', () => {
 
   it('should name the Windows sandbox main composed in every frame, so each utility contains its workers alike', async () => {
     const windowsSandbox = {
-      helperPath: String.raw`C:\Program Files\Tau\resources\sandbox\tau-sandbox-launcher.exe`,
+      helperPath: String.raw`C:\Program Files\Tau\resources\sandbox\tau-windows-sandbox.exe`,
       journalDirectory: String.raw`C:\Users\someone\AppData\Roaming\Tau\native-sandbox-journals`,
     };
     const opened = await start({ windowsSandbox });
@@ -194,7 +194,7 @@ describe('autoInheritDesktopStore', () => {
 
     await autoInheritDesktopStore({
       store: String.raw`C:\Users\person\AppData\Roaming\Tau\config\dependencies`,
-      helperPath: 'tau-sandbox-launcher.exe',
+      helperPath: 'tau-windows-sandbox.exe',
       log: (...entry) => logged.push(entry),
       autoInherit: async (helperPath, folder) => {
         calls.push([helperPath, folder]);
@@ -203,7 +203,7 @@ describe('autoInheritDesktopStore', () => {
     });
 
     expect(calls).toEqual([
-      ['tau-sandbox-launcher.exe', String.raw`C:\Users\person\AppData\Roaming\Tau\config\dependencies`],
+      ['tau-windows-sandbox.exe', String.raw`C:\Users\person\AppData\Roaming\Tau\config\dependencies`],
     ]);
     expect(logged).toEqual([
       [
@@ -223,7 +223,7 @@ describe('autoInheritDesktopStore', () => {
     await expect(
       autoInheritDesktopStore({
         store: 'store',
-        helperPath: 'tau-sandbox-launcher.exe',
+        helperPath: 'tau-windows-sandbox.exe',
         log: (...entry) => logged.push(entry),
         autoInherit: async () => {
           throw new Error('the folder is a link or junction');

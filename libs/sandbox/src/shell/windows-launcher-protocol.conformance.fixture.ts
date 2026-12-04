@@ -49,7 +49,7 @@ const launcherCopy = (
 ): string => {
   const folder = join(context.root, 'launchers', name);
   mkdirSync(folder, { recursive: true });
-  const copy = join(folder, 'tau-sandbox-launcher.exe');
+  const copy = join(folder, 'tau-windows-sandbox.exe');
   writeFileSync(copy, change(readFileSync(context.helperPath)));
   return copy;
 };

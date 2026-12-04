@@ -158,12 +158,12 @@ export const bundledShellSupervisor = (): SandboxShellProviderOptions['superviso
  * The launcher's file name, packaged under `<resources>/windows-sandbox/win32-x64/` by `desktop:prepare-windows-sandbox`
  * (`libs/sandbox/scripts/build-windows-sandbox.mts`), beside the component `tau-sandbox-component.exe`.
  */
-const windowsSandboxHelperName = 'tau-sandbox-launcher.exe';
+const windowsSandboxHelperName = 'tau-windows-sandbox.exe';
 
 /**
  * Where the Windows shell sandbox helper is: `TAU_WINDOWS_SANDBOX_HELPER` when set (main sets it to the packaged
  * helper, `windowsShellSandboxEnvironment` in the desktop app); in source execution, the release build in the sandbox
- * library's Cargo target; packaged, `<resources>/windows-sandbox/win32-x64/tau-sandbox-launcher.exe`. It does not check
+ * library's Cargo target; packaged, `<resources>/windows-sandbox/win32-x64/tau-windows-sandbox.exe`. It does not check
  * that the file exists.
  *
  * @param input - The environment, Electron's resources folder and whether this module runs from source; each defaults

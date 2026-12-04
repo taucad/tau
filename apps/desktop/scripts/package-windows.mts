@@ -84,7 +84,7 @@ const windowsSandboxOf = async (
     throw error;
   }
   const manifest = sandboxManifestSchema.parse(JSON.parse(text));
-  if ((await sha256(join(root, 'tau-sandbox-launcher.exe'))) !== manifest.sha256) {
+  if ((await sha256(join(root, 'tau-windows-sandbox.exe'))) !== manifest.sha256) {
     throw new Error('The staged Windows sandbox launcher is not the one its manifest names');
   }
   if ((await sha256(join(root, manifest.component.file))) !== manifest.component.sha256) {

@@ -510,7 +510,7 @@ vi.mock('#main/utility-environment.js', () => ({
   bundledGitEnvironment: vi.fn(() => ({})),
   bundledStoreGuardEnvironment: vi.fn(() => ({})),
   windowsShellSandboxEnvironment: vi.fn(() => ({
-    TAU_WINDOWS_SANDBOX_HELPER: String.raw`C:\Tau\resources\windows-sandbox\win32-x64\tau-sandbox-launcher.exe`,
+    TAU_WINDOWS_SANDBOX_HELPER: String.raw`C:\Tau\resources\windows-sandbox\win32-x64\tau-windows-sandbox.exe`,
   })),
   compileCacheEnvironment: vi.fn((userDataPath: string) => ({
     TAU_COMPILE_CACHE_DIR: join(userDataPath, 'compile-cache'),
@@ -1326,7 +1326,7 @@ describe('desktop main compute owner', () => {
       expect(carrying).toHaveLength(1);
       expect(carrying[0]).toHaveProperty('TAU_DESKTOP_USER_DATA_DIR', state.userData);
       expect(carrying[0]?.['TAU_WINDOWS_SANDBOX_HELPER']).toBe(
-        String.raw`C:\Tau\resources\windows-sandbox\win32-x64\tau-sandbox-launcher.exe`,
+        String.raw`C:\Tau\resources\windows-sandbox\win32-x64\tau-windows-sandbox.exe`,
       );
     },
     bootMilliseconds,

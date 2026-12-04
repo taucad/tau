@@ -2,7 +2,7 @@
 
 The Windows half of Tau's contained shell (desktop Bash/Terminal blueprint D14, D15, D20, D26; Q15). One Rust crate,
 two executables joined by a numbered protocol (Windows sandbox target state, W1; see
-[Launcher and component](#launcher-and-component)): the launcher `tau-sandbox-launcher.exe`, which the win32
+[Launcher and component](#launcher-and-component)): the launcher `tau-windows-sandbox.exe`, which the win32
 `ShellProvider` in `../src/shell/windows-shell-provider.ts` drives, and the machine component
 `tau-sandbox-component.exe`, which holds the runner, `setup`, `revoke`, `plan` and `status`. "The helper" below means
 the launcher. It is promoted from the Q2 spike (`claude/project-thread-8sx5nl`, `packages/core/native-process/spikes/shell/mxc/`, runs
@@ -25,8 +25,9 @@ The crate builds a library and two executables (`Cargo.toml`):
   payloads and the two numbers below), the launch spec, the frame codec, the install record (`src/install.rs`) and the
   Win32 helpers under `src/win/`, among them `src/win/record.rs` (the record and `status`). It is compiled into the
   component, so it is component source.
-- **The launcher, `tau-sandbox-launcher.exe`** (`src/launcher/**`): ships in the app, in the person's profile, and may
-  change with every update. It runs as the person: `status`, `launch`, `restore`, `auto-inherit`, `version`. Asked for `setup`,
+- **The launcher, `tau-windows-sandbox.exe`** (`src/launcher/**`): ships in the app, in the person's profile, and may
+  change with every update. It runs as the person: `status`, `launch`, `restore`, `auto-inherit`, `version`. It keeps
+  the helper's file name until it is renamed to `tau-sandbox-launcher.exe` (charter W3). Asked for `setup`,
   `revoke` or `plan`, it runs the `tau-sandbox-component.exe` beside it with the same arguments.
 - **The component, `tau-sandbox-component.exe`** (`src/component/**`): installed once per machine by an elevated
   `setup`, changed only when privileged behaviour must change. It is the runner (`setup` copies it to

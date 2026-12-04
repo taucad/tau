@@ -42,7 +42,7 @@ export type NativeKernelsFrame = {
 
 /** Where the Windows native sandbox's helper and launch journals are, as main resolved them. */
 export type DesktopWindowsNativeSandbox = {
-  /** `tau-sandbox-launcher.exe`. */
+  /** `tau-windows-sandbox.exe`. */
   readonly helperPath: string;
   /** Main's per-installation directory for launch journals and receipts, outside every grant. */
   readonly journalDirectory: string;

@@ -1,5 +1,5 @@
 /**
- * A direct session with `tau-sandbox-launcher.exe launch`, for the WIN-X64 conformance rows that test the helper's own
+ * A direct session with `tau-windows-sandbox.exe launch`, for the WIN-X64 conformance rows that test the helper's own
  * contract beneath the shell provider (NW01, native workers). It speaks the framed protocol with the provider's codec
  * and interprets nothing: every helper frame is kept in order, stdout is kept as text, and the helper's stderr goes to
  * the caller's diagnostic log line by line.

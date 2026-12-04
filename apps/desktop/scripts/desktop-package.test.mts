@@ -260,7 +260,7 @@ console.log('✓ a Linux release refuses to assemble without the store guard');
   assert.equal(desktopWindowsSandboxRefusal(linux, true, absent), undefined);
   assert.equal(
     desktopWindowsSandboxRefusal(windows, true, absent),
-    String.raw`A win32-x64 release package must ship the shell sandbox helper; at C:\r\windows-sandbox\win32-x64 tau-sandbox-launcher.exe is missing, NOTICE is missing. Run desktop:prepare-windows-sandbox first.`,
+    String.raw`A win32-x64 release package must ship the shell sandbox helper; at C:\r\windows-sandbox\win32-x64 tau-windows-sandbox.exe is missing, NOTICE is missing. Run desktop:prepare-windows-sandbox first.`,
   );
   assert.match(
     desktopWindowsSandboxRefusal(windows, true, {

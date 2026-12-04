@@ -1,5 +1,5 @@
 /**
- * The win32 shell provider over `tau-sandbox-launcher.exe` (blueprint D14, D15, D20, D26; Q15; `windows-sandbox/README.md`).
+ * The win32 shell provider over `tau-windows-sandbox.exe` (blueprint D14, D15, D20, D26; Q15; `windows-sandbox/README.md`).
  *
  * Each launch runs the helper's `launch` subcommand and speaks the framed protocol on its stdin and stdout
  * ({@link encodeWindowsHostFrame}): the spec, then `ready` once the helper journaled and applied the launch's
@@ -55,7 +55,7 @@ export type WindowsSandboxHelperSpawn = (arguments_: readonly string[]) => Child
 
 /** @public */
 export type WindowsShellProviderOptions = Readonly<{
-  /** The absolute path of `tau-sandbox-launcher.exe`. */
+  /** The absolute path of `tau-windows-sandbox.exe`. */
   helperPath: string;
   /**
    * Where the provider keeps its durable execution receipts and the helper's ACL journals (I7), and the one parent its

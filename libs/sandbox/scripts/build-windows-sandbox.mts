@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Purpose: Build the Windows shell sandbox (`libs/sandbox/windows-sandbox`): the launcher `tau-sandbox-launcher.exe` and
+ * Purpose: Build the Windows shell sandbox (`libs/sandbox/windows-sandbox`): the launcher `tau-windows-sandbox.exe` and
  *   the component `tau-sandbox-component.exe`, and stage both with their NOTICE and manifest under
  *   `out/windows-sandbox/win32-x64`.
  * Why: Both ship beside the Windows desktop app (`resources/windows-sandbox/win32-x64`). The launcher runs as the person
@@ -55,8 +55,8 @@ const crateRoot = resolve(workspaceRoot, 'libs/sandbox/windows-sandbox');
 const cargoTarget = resolve(crateRoot, 'target');
 const stageRoot = resolve(workspaceRoot, 'out/windows-sandbox/win32-x64');
 const target = 'x86_64-pc-windows-msvc';
-/* The launcher, named for the charter's layout (Windows sandbox target state, Target design). */
-const launcherName = 'tau-sandbox-launcher.exe';
+/* The launcher keeps the helper's file name until the installer and the app name it by its target name (charter W3). */
+const launcherName = 'tau-windows-sandbox.exe';
 const componentName = 'tau-sandbox-component.exe';
 const stagedFiles = [launcherName, componentName, 'NOTICE', 'manifest.json'] as const;
 

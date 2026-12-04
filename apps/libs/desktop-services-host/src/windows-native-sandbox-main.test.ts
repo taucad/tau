@@ -19,7 +19,7 @@ let helper: string;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'tau-windows-native-'));
-  helper = join(root, 'tau-sandbox-launcher.exe');
+  helper = join(root, 'tau-windows-sandbox.exe');
   writeFileSync(helper, '');
 });
 

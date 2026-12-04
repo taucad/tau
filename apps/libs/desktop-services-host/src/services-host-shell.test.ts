@@ -287,7 +287,7 @@ describe('desktopShellProvider', () => {
     const absentRecord = JSON.stringify({ installed: false, launcherProtocol: 1 });
     /* A stand-in launcher that answers `status` only; it never launches anything. */
     const statusHelper = async (installed: boolean | string): Promise<string> => {
-      const helper = join(base, 'tau-sandbox-launcher');
+      const helper = join(base, 'tau-windows-sandbox');
       const record = typeof installed === 'string' ? installed : installed ? installedRecord : absentRecord;
       await writeFile(helper, `#!/bin/sh\nprintf '%s' '${record}'\n`);
       await chmod(helper, 0o755);
@@ -367,7 +367,7 @@ describe('desktopShellProvider', () => {
     it.skipIf(process.platform === 'win32')(
       'says why a status run failed, and reads the state again at the next probe with nothing set up in between',
       async () => {
-        const helper = join(base, 'tau-sandbox-launcher');
+        const helper = join(base, 'tau-windows-sandbox');
         const record = join(base, 'install.json');
         await writeFile(
           helper,
@@ -422,7 +422,7 @@ describe('bundledWindowsSandboxHelper', () => {
     expect(helper).toBe(
       fileURLToPath(
         new URL(
-          '../../../../libs/sandbox/windows-sandbox/target/x86_64-pc-windows-msvc/release/tau-sandbox-launcher.exe',
+          '../../../../libs/sandbox/windows-sandbox/target/x86_64-pc-windows-msvc/release/tau-windows-sandbox.exe',
           import.meta.url,
         ),
       ),
@@ -436,7 +436,7 @@ describe('bundledWindowsSandboxHelper', () => {
         source: false,
         resourcesPath: String.raw`C:\Program Files\Tau\resources`,
       }),
-    ).toBe(String.raw`C:\Program Files\Tau\resources\windows-sandbox\win32-x64\tau-sandbox-launcher.exe`);
+    ).toBe(String.raw`C:\Program Files\Tau\resources\windows-sandbox\win32-x64\tau-windows-sandbox.exe`);
     expect(bundledWindowsSandboxHelper({ environment: {}, source: false, resourcesPath: '' })).toBeUndefined();
   });
 });

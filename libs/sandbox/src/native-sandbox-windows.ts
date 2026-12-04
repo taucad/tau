@@ -1,5 +1,5 @@
 /**
- * Native kernel workers on Windows, contained by `tau-sandbox-launcher.exe launch` (`windows-sandbox/README.md`, "Launch
+ * Native kernel workers on Windows, contained by `tau-windows-sandbox.exe launch` (`windows-sandbox/README.md`, "Launch
  * protocol"): the same launcher and the same installed component as the contained shell, with a per-launch AppContainer
  * package SID, read on the runtime root and the workspace mirror, write on the artifact root only, no network, and the
  * helper's kill-on-close job. The helper hashes the executable through a handle it holds until the process exists, so
@@ -52,7 +52,7 @@ export type WindowsNativeHelperSpawn = (arguments_: readonly string[]) => ChildP
  * @public
  */
 export type WindowsNativeSandboxOptions = Readonly<{
-  /** `tau-sandbox-launcher.exe`, as the shell's composition resolves it. */
+  /** `tau-windows-sandbox.exe`, as the shell's composition resolves it. */
   helperPath: string;
   /** A host-owned directory outside every grant for this host's launch journals and receipts. */
   journalDirectory: string;
@@ -455,7 +455,7 @@ const helperSpawn = (options: WindowsNativeSandboxOptions): WindowsNativeHelperS
  * 46861860425).
  *
  * @public
- * @param helperPath - `tau-sandbox-launcher.exe`.
+ * @param helperPath - `tau-windows-sandbox.exe`.
  * @param folder - An existing folder, by its real path.
  * @param spawnHelper - Starts the helper; tests replace it.
  * @returns The folder's DACL as SDDL, as the helper reads it back.

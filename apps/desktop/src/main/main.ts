@@ -1659,12 +1659,17 @@ const bootstrapElectronApp = async (): Promise<void> => {
   /* The renderer's Machines setting: relayed to the utility, which serves the agent's machine dials only while it is on,
    * so turning it off reaches an agent connection that is already open. */
   ipcMain.handle(machinesChannels.setting, async (event, payload) => {
-    const { enabled } = (payload ?? {}) as Record<string, unknown>;
-    if (!trusted(event.senderFrame) || typeof enabled !== 'boolean') {
+    const { enabled, asOf } = (payload ?? {}) as Record<string, unknown>;
+    if (
+      !trusted(event.senderFrame) ||
+      typeof enabled !== 'boolean' ||
+      typeof asOf !== 'number' ||
+      !Number.isFinite(asOf)
+    ) {
       throw new Error('Desktop shell refused an invalid Machines setting.');
     }
     try {
-      services.send({ type: 'machines-setting', enabled });
+      services.send({ type: 'machines-setting', enabled, asOf });
     } catch (error) {
       /* A quiescing utility takes no request; the next agent connection carries the setting again. */
       log.log('warn', 'main.machines-setting', error);

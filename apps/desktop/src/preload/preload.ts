@@ -243,8 +243,8 @@ contextBridge.exposeInMainWorld('tau', {
     completeBinding: async (input: { ceremonyId: string; address?: string; accessCode?: string }): Promise<unknown> =>
       ipcRenderer.invoke(machinesChannels.completeBinding, input),
     /* The Machines setting (Experimental): main relays it so the agent's machine tools follow it at once. */
-    setting: async (enabled: boolean): Promise<void> => {
-      await ipcRenderer.invoke(machinesChannels.setting, { enabled });
+    setting: async ({ enabled, asOf }: { enabled: boolean; asOf: number }): Promise<void> => {
+      await ipcRenderer.invoke(machinesChannels.setting, { enabled, asOf });
     },
   },
   slicers: {

@@ -60,9 +60,6 @@ import type { BulkMoveEdit, BulkMoveResult, MutationPipeline, ResolvedChangesetE
 import type { AppendFence, Changeset, ChangesetReceipt } from '#changeset.js';
 import type { ChangeSetWatchRequest, WatchRegistry } from '#watch-registry.js';
 import type { ChangeSet, ChangeSetEntry } from '#change-event-bus.js';
-import type { RowIds } from '#backend/trust-table.js';
-import { entryIdsKey } from '#entry-ids.js';
-import type { EntryIdsCarrier } from '#entry-ids.js';
 import { RootedFileSystemError, WorkspaceMutationError } from '#workspace-errors.js';
 import { mapConcurrent, statConcurrency } from '#concurrency.js';
 import { bufferToStream, validateFileReadStreamOptions } from '#backend/stream-utils.js';
@@ -933,23 +930,6 @@ export class RootedViews {
       }
       return { moved: result.moved, failed: edits.flatMap((edit) => failures.get(edit) ?? []) };
     };
-    /* The ids a changeset's entries write (`entryIdsKey`), rekeyed from this root's paths to authority paths. A key
-     * that names no path of this root is dropped: an id lost means a measure, never an id on the wrong file. */
-    const authorityIds = (changeset: Changeset): EntryIdsCarrier => {
-      const ids = (changeset as EntryIdsCarrier)[entryIdsKey];
-      if (ids === undefined) {
-        return {};
-      }
-      const rekeyed: Record<string, RowIds> = {};
-      for (const [path, value] of Object.entries(ids)) {
-        try {
-          rekeyed[resolveLocal(path).authorityPath] = value;
-        } catch {
-          /* Not a path of this root. */
-        }
-      }
-      return { [entryIdsKey]: rekeyed };
-    };
     const apply = async (changeset: Changeset): Promise<ChangesetReceipt> =>
       this._pipeline.apply(
         {
@@ -973,8 +953,6 @@ export class RootedViews {
           ...(changeset.signal === undefined ? {} : { signal: changeset.signal }),
           /* A tree write's origin passes through as it came (`tree-write.ts`). */
           ...(treeWriteOrigin(changeset) === undefined ? {} : { [treeWriteOriginKey]: treeWriteOrigin(changeset) }),
-          /* Its entries' ids too, keyed by authority path as the entries are (E1b-1 review, F2). */
-          ...authorityIds(changeset),
         },
         mutationContext,
       );

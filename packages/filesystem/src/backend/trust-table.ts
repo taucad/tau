@@ -100,15 +100,11 @@ export type TreeWriteRow = Readonly<{ id: string; owner: string; generation: num
 export type RowFlag = Readonly<{ reason: 'possibly-incomplete'; owner?: string; staged?: string }>;
 
 /**
- * A file's raw ids (E1b, ruling 3): its git blob id, its SHA-256, or both, as a write or a measure knew them; never
- * neither. Revisions derives the entry id from them; a row without ids, as every E1a row is, means "measure" (ruling
- * 6).
+ * One recorded file. A row an E1b build stored may also carry `ids` or `heldIds`: nothing reads them, and the next
+ * record of its path writes the row without them (no schema change, ruling 6).
  *
- * @public
+ * @internal
  */
-export type RowIds = Readonly<{ blobOid: string; sha256?: string } | { blobOid?: string; sha256: string }>;
-
-/** One recorded file. @internal */
 export type TrustRow = Readonly<{
   root: string;
   path: string;
@@ -118,13 +114,6 @@ export type TrustRow = Readonly<{
   epoch: number;
   origin: string;
   flag?: RowFlag;
-  /** The file's raw ids, when its writer or a measure knew them; missing means "measure" (E1b). */
-  ids?: RowIds;
-  /**
-   * The ids a changeset carried for the bytes it wrote (E1b-VI, ruling 22): unverified metadata that no reader uses.
-   * Nothing promotes them to {@link TrustRow.ids}, so the row's facts are measured.
-   */
-  heldIds?: RowIds;
 }>;
 
 /**
@@ -194,10 +183,6 @@ export type RowChange = Readonly<{
   path: string;
   stat?: Readonly<{ size: number; mtimeMs: number }>;
   flag?: RowFlag;
-  /** The file's raw ids, when the writer knew them; missing means "measure" (E1b). */
-  ids?: RowIds;
-  /** Ids the writer has not yet verified against the bytes it wrote: kept as the row's `heldIds` (E1b-VI). */
-  heldIds?: RowIds;
   /**
    * The path holds a directory now (E1b): the record writes its removal only over a live file row there (the file it
    * replaced had nothing under it), and otherwise writes nothing, since a row at a directory reads as its subtree's.
@@ -361,12 +346,12 @@ const markId = (mark: Pick<TrustMark, 'root' | 'realm' | 'sequence'>): [string, 
 type RowStamp = Readonly<{ version: number; epoch: number; origin: string }>;
 
 /**
- * Write one row change: its stat as a row, with its flag if recovery set one and its ids if the writer knew them. A
- * path that holds no file keeps a row at size and mtime -1, which no file's stat equals: a tombstone stamped with the
- * version that removed it, so a dead writer's older mark is never recovered over a later removal; or, with a flag, the
- * flag, so it lasts. A change without ids drops the old row's: they described the old content (E1b).
+ * Write one row change: its stat as a row, with its flag if recovery set one. A path that holds no file keeps a row at
+ * size and mtime -1, which no file's stat equals: a tombstone stamped with the version that removed it, so a dead
+ * writer's older mark is never recovered over a later removal; or, with a flag, the flag, so it lasts. The row is
+ * written whole, so ids an E1b build left on the old row are dropped.
  */
-const putRow = (store: IDBObjectStore, { root, path, stat, flag, ids, heldIds }: RowChange, stamp: RowStamp): void => {
+const putRow = (store: IDBObjectStore, { root, path, stat, flag }: RowChange, stamp: RowStamp): void => {
   store.put({
     root,
     path,
@@ -374,20 +359,8 @@ const putRow = (store: IDBObjectStore, { root, path, stat, flag, ids, heldIds }:
     mtimeMs: stat?.mtimeMs ?? -1,
     ...stamp,
     ...(flag === undefined ? {} : { flag }),
-    ...(stat !== undefined && hasId(ids) ? { ids } : {}),
-    ...(stat !== undefined && hasId(heldIds) ? { heldIds } : {}),
   } satisfies TrustRow);
 };
-
-/**
- * Whether ids name some id (ruling 20): a non-empty blob id or SHA-256.
- *
- * @internal
- * @param ids - Ids, as a writer or storage hands them.
- * @returns Whether they name one.
- */
-export const hasId = (ids: RowIds | undefined): ids is RowIds =>
-  (ids?.blobOid ?? '') !== '' || (ids?.sha256 ?? '') !== '';
 
 /** The keyed paths a change list leaves as tombstones in `root`: each removed prefix, and each path with no file. */
 const tombstonesIn = (

@@ -77,7 +77,7 @@ const getRaw = async (name: string, store: string, key: IDBValidKey): Promise<un
 };
 
 describe('E1a rows and records under the E1b contract', () => {
-  it("drops a row's ids when a record of its path carries none", async () => {
+  it('reads a row an E1b build stored with ids, and drops them when a record rewrites it (D4)', async () => {
     const { table, name } = await newTable();
     const withIds = {
       root: 'root-a',
@@ -88,9 +88,12 @@ describe('E1a rows and records under the E1b contract', () => {
       epoch: 0,
       origin: 'edit',
       ids: { blobOid: 'b'.repeat(40), sha256: 'c'.repeat(64) },
+      heldIds: { blobOid: 'd'.repeat(40) },
     };
     await putRaw(name, 'rows', [withIds]);
     await putRaw(name, 'roots', [{ root: 'root-a', version: 1 }]);
+    await expect(table.row('root-a', 'main.ts')).resolves.toEqual(withIds);
+    await expect(table.rows('root-a')).resolves.toEqual([withIds]);
 
     const [own] = await table.mark({
       realm: 'realm-a',
@@ -106,6 +109,45 @@ describe('E1a rows and records under the E1b contract', () => {
     const read = await table.row('root-a', 'main.ts');
     expect(read).toMatchObject({ size: 4, mtimeMs: 11, version: 2 });
     expect(read).not.toHaveProperty('ids');
+    expect(read).not.toHaveProperty('heldIds');
+  });
+
+  it('recovers a dead mark over a row an E1b build stored with ids, dropping them (D4)', async () => {
+    const { table, name } = await newTable();
+    await putRaw(name, 'rows', [
+      {
+        root: 'root-a',
+        path: 'main.ts',
+        size: 3,
+        mtimeMs: 10,
+        version: 1,
+        epoch: 0,
+        origin: 'edit',
+        ids: { blobOid: 'b'.repeat(40) },
+        heldIds: { sha256: 'c'.repeat(64) },
+      },
+    ]);
+    await putRaw(name, 'roots', [{ root: 'root-a', version: 1 }]);
+
+    const [dead] = await table.mark({
+      realm: 'realm-dead',
+      requests: [{ root: 'root-a', paths: ['main.ts'], prefixes: [] }],
+      origin: 'edit',
+    });
+    await expect(
+      table.recover({
+        mark: dead!,
+        rows: [{ root: 'root-a', path: 'main.ts', stat: { size: 5, mtimeMs: 12 } }],
+        prefixes: [],
+        settled: ['main.ts'],
+      }),
+    ).resolves.toBe(true);
+
+    const read = await table.row('root-a', 'main.ts');
+    expect(read).toMatchObject({ size: 5, mtimeMs: 12, version: 2 });
+    expect(read).not.toHaveProperty('ids');
+    expect(read).not.toHaveProperty('heldIds');
+    await expect(table.marks('root-a')).resolves.toEqual([]);
   });
 
   it('reads an E1a-shaped row that carries no ids', async () => {
@@ -123,7 +165,6 @@ describe('E1a rows and records under the E1b contract', () => {
 
     const read: TrustRow | undefined = await table.row('root-a', 'main.ts');
     expect(read).toEqual(legacyRow);
-    expect(read?.ids).toBeUndefined();
     await expect(table.rows('root-a')).resolves.toEqual([legacyRow]);
   });
 

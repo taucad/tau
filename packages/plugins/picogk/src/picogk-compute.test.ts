@@ -1035,15 +1035,22 @@ describe('PicoGK resident set passed by reference and validated once', () => {
 
 describe('PicoGK compute limits sized from host memory', () => {
   const session = '0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e';
-  it('should evict the oldest resident records when the limits shrink, charging reported bytes or the decode allowance', async () => {
+  it('should evict the records that save the least native time per byte when the limits shrink, charging reported bytes or the decode allowance', async () => {
     const adapter = createPicogkComputeReuse(options),
       fixture = capabilityFixture();
-    // A store import reports no charge, so its 900-byte allowance counts; it is the oldest entry.
+    // A store import reports no charge, so its 900-byte allowance counts, and no native time, so it goes first.
     const imported = await makeVoxelRecord({ tag: 44, allowance: 900, nativeBytes: 900, computeDuration: 0 });
     const warmed = await adapter.resident.importEntries({ entries: [imported], signal });
     expect(warmed.imported).toEqual([imported.actionDigest]);
+    // The oldest delivered record saves the most native time: a base model's records outlive later, cheaper ones.
     const delivered = await Promise.all(
-      [41, 42, 43].map(async (tag) => makeVoxelRecord({ tag, allowance: 900, nativeBytes: 300, computeDuration: 5 })),
+      [
+        [41, 50],
+        [42, 5],
+        [43, 20],
+      ].map(async ([tag, computeDuration]) =>
+        makeVoxelRecord({ tag: tag!, allowance: 900, nativeBytes: 300, computeDuration: computeDuration! }),
+      ),
     );
     const job = await adapter.openJob({ compute: fixture.compute, signal });
     if (!job) {
@@ -1059,13 +1066,13 @@ describe('PicoGK compute limits sized from host memory', () => {
     // More memory evicts nothing.
     adapter.resize({ maxEncodedBytes: 2_000_000, maxNativeBytes: 2_000_000 });
     expect(resident()).toEqual(all);
-    // Less memory evicts the oldest until the native charge fits: 900 + 3 × 300 = 1,800 → 900.
+    // Less memory evicts the least valuable until the native charge fits: 900 + 3 × 300 = 1,800 → 900.
     adapter.resize({ maxEncodedBytes: 2_000_000, maxNativeBytes: 1200 });
     expect(resident()).toEqual(delivered);
     expect(adapter.resident.stats().evictions).toBe(1);
-    // And until the encoded bytes fit.
+    // And until the encoded bytes fit: the record that saves 5 ms goes, not the oldest.
     adapter.resize({ maxEncodedBytes: adapter.resident.stats().logicalBytes - 1, maxNativeBytes: 1200 });
-    expect(resident()).toEqual(delivered.slice(1));
+    expect(resident()).toEqual([delivered[0], delivered[2]]);
     expect(adapter.resident.stats().evictions).toBe(2);
     // The next job opens under the smaller limits, and a delivery over them is refused.
     const nextFixture = capabilityFixture(),
@@ -1092,8 +1099,8 @@ describe('PicoGK compute limits sized from host memory', () => {
   it('should carry the sized limits to the worker, send held records again after they change and report what it carried', async () => {
     const root = await temporary();
     let sized = { maxEncodedBytes: 1_000_000, maxNativeBytes: 1_000_000 };
-    const charge = { factor: 4, nativeBytes: 300, chargedBytes: 1200 };
-    const memory = { limits: vi.fn(() => sized), observe: vi.fn(), charge: vi.fn(() => charge) };
+    const state = { limitBytes: 1_000_000, nativeBytes: 300, availableBytes: 8000, targetBytes: 6000 };
+    const memory = { limits: vi.fn(() => sized), observe: vi.fn(), state: vi.fn(() => state) };
     const transport = createComputeWorkerTransport({ ...options, memory });
     const first = await makeVoxelRecord({ tag: 51, allowance: 100, nativeBytes: 100, computeDuration: 5 });
     const second = await makeVoxelRecord({ tag: 52, allowance: 200, nativeBytes: 200, computeDuration: 6 });
@@ -1121,8 +1128,8 @@ describe('PicoGK compute limits sized from host memory', () => {
       }
       const receipt = await job.delivered(records ? job.request.resultManifest : undefined, workingSetBytes);
       expect(receipt.omission).toBeUndefined();
-      // Each receipt carries the budget's charge after the build.
-      expect(receipt.charge).toEqual(charge);
+      // Each receipt carries the budget's sizing after the build.
+      expect(receipt.memory).toEqual(state);
       fixture.settle();
       await receipt.settled;
       return { request: job.request, preload, files };
@@ -1139,7 +1146,7 @@ describe('PicoGK compute limits sized from host memory', () => {
     await build([], 4000, [first.actionDigest]);
     expect(memory.observe).toHaveBeenLastCalledWith({ session, nativeBytes: 200, workingSetBytes: 4000 });
     await build([second], null);
-    // Memory got tight: the oldest record is evicted to fit 250 native bytes, and the one kept is sent as a file because
+    // Memory got tight: the record saving the least native time per byte is evicted to fit 250 native bytes, and the one kept is sent as a file because
     // the worker validated its held copy under the old limits.
     sized = { maxEncodedBytes: 500_000, maxNativeBytes: 250 };
     const tight = await build(undefined);

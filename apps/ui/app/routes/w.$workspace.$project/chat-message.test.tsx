@@ -1212,9 +1212,9 @@ describe('ChatMessage ACP session state', () => {
             chatId: 'chat_01',
             items: [{ id: 'a', title: 'Model the pyramid', status: 'in_progress' }],
           },
-          // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
           output: {
             path: '.tau/chats/chat_01/todo.yaml',
+            // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
             counts: { pending: 0, in_progress: 1, done: 0 },
           },
         },

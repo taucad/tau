@@ -38,7 +38,7 @@ export const agentTaskListToolNames: ReadonlySet<string> = new Set(['todo_write'
 /** ACP plan entry statuses (`pending`, `in_progress`, `completed`) in Tau's words; anything else reads as pending. */
 const acpEntryStatuses: Readonly<Record<string, TodoItemStatus>> = {
   pending: 'pending',
-  // oxlint-disable-next-line typescript/naming-convention -- keys are the ACP wire values
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the ACP wire values
   in_progress: 'in_progress',
   completed: 'done',
 };

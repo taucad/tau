@@ -112,10 +112,10 @@ pub fn volume_roots_granted(record: &InstallRecord) -> bool {
         && record.volume_roots.iter().all(|root| volume::granted(root, &sid))
 }
 
-/// `status`: the install record with `installed`, `persons`, `profilePresent`, `volumeRootsGranted` and the network
-/// fence. The record's `componentVersion`, `protocol` and `oldestSupportedLauncher` describe the installed component
-/// (absent for a component from before the launcher protocol); `extra` adds what the calling binary knows of itself
-/// (the launcher's `launcherProtocol`). `quick` stops after the record and the profile: a host asking only whether
+/// `status`: the install record with `installed`, `persons`, `profilePresent`, `accountPresent`,
+/// `volumeRootsGranted` and the network fence. The record's `componentVersion`, `protocol` and
+/// `oldestSupportedLauncher` describe the installed component (absent for a component from before the launcher
+/// protocol); `extra` adds what the calling binary knows of itself (the launcher's `launcherProtocol`). `quick` stops after the record and the profile: a host asking only whether
 /// setup has run (the services probe, at app start) must not wait on the firewall's COM API and the WFP engine, which a
 /// launch checks for itself anyway.
 pub fn status(quick: bool, extra: &serde_json::Map<String, serde_json::Value>) -> i32 {
@@ -129,6 +129,12 @@ pub fn status(quick: bool, extra: &serde_json::Map<String, serde_json::Value>) -
             if quick {
                 value
             } else {
+                // The account `launch` resolves by name must still be the recorded one: an account removed or
+                // recreated under the same name leaves a profile behind, and `launch` refuses it (run setup again).
+                value["accountPresent"] = Sid::parse(&record.account_sid)
+                    .ok()
+                    .is_some_and(|recorded| Sid::lookup(&record.account).ok().flatten().as_ref() == Some(&recorded))
+                    .into();
                 value["volumeRootsGranted"] = volume_roots_granted(&record).into();
                 with_fence(value, Some(&record))
             }

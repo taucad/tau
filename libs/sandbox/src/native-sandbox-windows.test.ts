@@ -326,8 +326,14 @@ describe('the full status the Set up action reads', () => {
   it.each([
     ['needs-repair', { ...readyStatus, rulesPresent: false, firewallEnabled: true }, /firewall rules or filters/u],
     ['unsupported', { ...readyStatus, rulesPresent: true, firewallEnabled: false }, /Windows Firewall is off/u],
-    ['ready', { ...readyStatus, rulesPresent: true, firewallEnabled: true }, /set up/u],
-  ] as const)('should read %s from the network fence (%#)', async (state, status, reason) => {
+    ['unsupported', { ...readyStatus, rulesPresent: false, firewallEnabled: false }, /Windows Firewall is off/u],
+    [
+      'needs-repair',
+      { ...readyStatus, accountPresent: false, rulesPresent: true, firewallEnabled: true },
+      /recreated/u,
+    ],
+    ['ready', { ...readyStatus, accountPresent: true, rulesPresent: true, firewallEnabled: true }, /set up/u],
+  ] as const)('should read %s from the account and the network fence (%#)', async (state, status, reason) => {
     control({ status });
 
     expect(await readWindowsNativeSandboxState(options(), { full: true })).toMatchObject({

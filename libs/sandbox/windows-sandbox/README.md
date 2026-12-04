@@ -414,6 +414,8 @@ starts the one at the fixed path regardless.
 (Windows Firewall is on for every profile in `CurrentProfileTypes`) and `rulesPresent` (the four firewall rules exist,
 are enabled, block, apply to every profile and name the account, and every WFP filter for the recorded proxy ports
 exists). Either is `false` when it cannot be read; the reasons go to stderr. `launch` refuses unless both are `true`.
+Without `--quick` it also adds `accountPresent`: the recorded account's name still resolves to the recorded SID, which
+`launch` checks first (an account removed or recreated under the same name can leave its profile behind).
 
 ## Launch protocol
 

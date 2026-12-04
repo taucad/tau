@@ -192,14 +192,15 @@ const fullStatusMilliseconds = 60_000;
 /*
  * `status --quick` (`windows-sandbox/README.md`, "Commands"): `{"installed":false}` before setup, else the install
  * record with `installed`, `persons`, `profilePresent` and the component's three protocol fields; the launcher adds its
- * own `launcherProtocol` to either. `volumeRootsGranted`, `firewallEnabled` and `rulesPresent` come only without
- * `--quick`.
+ * own `launcherProtocol` to either. `accountPresent`, `volumeRootsGranted`, `firewallEnabled` and `rulesPresent` come
+ * only without `--quick`.
  */
 const protocolNumber = z.number().int().nonnegative();
 const statusSchema = z.looseObject({
   installed: z.boolean().optional(),
   launcherProtocol: protocolNumber.optional(),
   profilePresent: z.boolean().optional(),
+  accountPresent: z.boolean().optional(),
   volumeRootsGranted: z.boolean().optional(),
   firewallEnabled: z.boolean().optional(),
   rulesPresent: z.boolean().optional(),
@@ -290,18 +291,22 @@ const stateOfStatus = (status: SandboxStatus, launcherProtocol: number): readonl
       `this app's launcher speaks protocol ${String(launcherProtocol)}, older than the oldest the installed component serves (${String(status.oldestSupportedLauncher)})`,
     ];
   }
+  if (status.accountPresent === false) {
+    return ['needs-repair', 'the sandbox account is missing or was recreated'];
+  }
   if (status.profilePresent === false) {
     return ['needs-repair', 'the sandbox account has no profile'];
   }
   if (status.volumeRootsGranted === false) {
     return ['volume-not-granted', "the sandbox's volume capability is not granted on the volume roots"];
   }
-  /* The network fence, which only the full `status` reads: setup restores its rules, but not a firewall turned off. */
-  if (status.rulesPresent === false) {
-    return ['needs-repair', "the sandbox's firewall rules or filters are missing"];
-  }
+  /* The network fence, which only the full `status` reads. Setup restores its rules but does not turn the firewall on,
+     so a firewall that is off is answered first: setting up cannot make that sandbox ready. */
   if (status.firewallEnabled === false) {
     return ['unsupported', 'Windows Firewall is off for a network profile, so the sandbox cannot fence the network'];
+  }
+  if (status.rulesPresent === false) {
+    return ['needs-repair', "the sandbox's firewall rules or filters are missing"];
   }
   return ['ready', 'the sandbox is set up'];
 };
@@ -309,8 +314,8 @@ const stateOfStatus = (status: SandboxStatus, launcherProtocol: number): readonl
 /**
  * Read the sandbox's state from the helper's `status --quick`, which never elevates. Called on every attempt: no
  * earlier answer or refusal is remembered, so a cause repaired outside the app clears on the next attempt. With
- * `full`, the full `status` also reads the volume roots and the network fence, which `launch` checks and `--quick`
- * skips: what the Set up action reads before it offers a prompt for a sandbox the quick read calls `ready`.
+ * `full`, the full `status` also reads the account, the volume roots and the network fence, which `launch` checks and
+ * `--quick` skips: what the Set up action reads before it offers a prompt for a sandbox the quick read calls `ready`.
  *
  * @public
  * @param options - The configured sandbox.

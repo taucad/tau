@@ -152,7 +152,7 @@ export type WindowsSandboxSetUpAction = Readonly<{
 
 /**
  * Compose "Set up Tau's sandbox", the only in-app route to elevation. Each click first reads the sandbox's state, in
- * full when the quick read says `ready` (the volume roots and the network fence a launch checks); a sandbox that reads
+ * full when the quick read says `ready` (the account, the volume roots and the network fence a launch checks); a sandbox that reads
  * `ready` answers `set-up` with no prompt. Only a state setup repairs (`not-provisioned`, `component-outdated`,
  * `volume-not-granted`, `needs-repair`) raises the prompt, and the full state is read again after it, so `set-up` means
  * the sandbox reads `ready`. A click while a setup runs joins it. Nothing is remembered between clicks: a cancelled
@@ -188,7 +188,7 @@ export const createWindowsSandboxSetUpAction = (
   let running: Promise<WindowsSandboxSetUpOutcome> | undefined;
 
   const once = async (): Promise<WindowsSandboxSetUpOutcome> => {
-    /* The quick read misses the volume roots and the network fence, which a launch refuses as "run setup again"; a
+    /* The quick read misses the account, the volume roots and the network fence, which a launch refuses as "run setup again"; a
        quick `ready` is read in full before the click is answered. */
     const quick = await readState(false);
     const before = quick.state === 'ready' ? await readState(true) : quick;

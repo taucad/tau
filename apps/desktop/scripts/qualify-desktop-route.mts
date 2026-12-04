@@ -1061,13 +1061,16 @@ const main = async (): Promise<void> => {
         currentPid = ready.pid;
         await drillBeforeLaunch(stage, ready.pid);
         const rendered = await render(stage, ready.pid);
-        if (diagnostic && stage === 'b') {
-          throw new Error('DIAGNOSTIC: stage B first render completed after the update; stopping');
-        }
         if (!rendered) {
           throw new Error('Renderer evidence absent');
         }
         await drillAfterLaunch(stage, ready.pid);
+        if (diagnostic && stage === 'b') {
+          /* PROBE BRANCH ONLY: the drill judged A to B (U01, and M01 on the first candidate) after B's render; keep its
+           * evidence in the job log, since the workflow uploads only renderer files, and stop before C. */
+          console.log(await readFile(join(root, 'qualification-update-drill-a-b.json'), 'utf8'));
+          throw new Error('DIAGNOSTIC PASS: stage B rendered after the update and the drill held U01 and M01; stopping');
+        }
         if (linuxConsumer) {
           if (!rendered.glRenderer) {
             throw new Error('Clean-host viewer did not report its WebGL renderer');

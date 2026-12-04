@@ -572,7 +572,7 @@ describe('ParametersPane section header', () => {
     const selector = screen.getByLabelText('Parameter groups');
     expect(controls.className).not.toContain('opacity-0');
     expect(actions).toContainElement(selector);
-    expect(selector).toHaveClass('hover:bg-nested-action-hover', 'data-[state=open]:bg-nested-action-hover');
+    expect(selector).toHaveClass('hover:bg-nested-action-hover', 'trigger-open:bg-nested-action-hover');
     expect(actions.className).toContain('opacity-0');
     expect(actions.className).toContain('group-hover/paneview-header:opacity-100');
     expect(actions.className).toContain('group-focus-within/paneview-header:opacity-100');

@@ -6,6 +6,8 @@ import { testReporters, testRetry } from '@taucad/vitest-ci';
 import { defineConfig } from 'vitest/config';
 
 const emulationSessions = new WeakMap<Page, CDPSession>();
+/** The suites that call `emulateCoarsePointer`. */
+const coarsePointerSuites = ['src/components/mobile-primitives.browser.test.tsx'];
 
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
@@ -44,7 +46,18 @@ export default defineConfig({
           await page.emulateMedia({ contrast: more ? 'more' : 'no-preference' });
         },
       },
-      instances: [{ browser: 'chromium' }],
+      /* Turning Chromium's touch emulation back off leaves it reporting `hover: none` and no fine pointer for the rest
+         of the page's life, so a suite that emulates a coarse pointer runs in its own browser, and every other suite
+         keeps the fine pointer its `hover:` styles need. */
+      instances: [
+        { browser: 'chromium', exclude: coarsePointerSuites },
+        {
+          browser: 'chromium',
+          name: 'chromium-coarse',
+          include: coarsePointerSuites,
+          provider: playwright({ launchOptions: { channel: 'chromium' } }),
+        },
+      ],
     },
   },
 });

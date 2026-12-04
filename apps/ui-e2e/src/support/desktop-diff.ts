@@ -127,7 +127,10 @@ export const settle = async (page: Page): Promise<void> => {
 
 const runStep = async (page: Page, step: SurfaceStep): Promise<void> => {
   if ('click' in step) {
-    await page.locator(step.click).first().click();
+    await page
+      .locator(step.click)
+      .first()
+      .click(step.button === undefined ? undefined : { button: step.button });
   } else if ('press' in step) {
     await page.keyboard.press(step.press);
   } else if ('hover' in step) {

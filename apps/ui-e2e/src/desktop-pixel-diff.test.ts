@@ -35,6 +35,12 @@ import type { BuildServer, DiffRegion, ShotDiff } from './support/desktop-diff.t
 import type { MobileSurface, SurfaceState } from './support/mobile-probe.ts';
 import { commandPaletteSurface } from './support/mobile-surfaces/command-palette.ts';
 import { homeSurface } from './support/mobile-surfaces/home.ts';
+import {
+  openTriggersHomeSurface,
+  openTriggersPanesSurface,
+  openTriggersProjectSurface,
+  openTriggersSettingsSurface,
+} from './support/mobile-surfaces/open-triggers.ts';
 import { projectSurface } from './support/mobile-surfaces/project.ts';
 import { projectsSurface } from './support/mobile-surfaces/projects.ts';
 import { settingsSurface } from './support/mobile-surfaces/settings.ts';
@@ -48,6 +54,10 @@ const surfaces: readonly MobileSurface[] = [
   settingsSurface,
   commandPaletteSurface,
   projectSurface,
+  openTriggersHomeSurface,
+  openTriggersProjectSurface,
+  openTriggersPanesSurface,
+  openTriggersSettingsSurface,
 ];
 const viewports = [
   { width: 1440, height: 900 },
@@ -97,11 +107,15 @@ describe('the desktop pixel diff against the merge base (Rule 10)', () => {
   }, 120_000);
 
   afterAll(async () => {
+    /* Each release in its own `finally`, so a report that fails to write still closes the browser and the servers. */
     try {
       writeFileSync(join(outputRoot, 'report.json'), JSON.stringify(rows, undefined, 2));
-      await browser?.close();
     } finally {
-      await Promise.all([base?.close(), branch?.close()]);
+      try {
+        await browser?.close();
+      } finally {
+        await Promise.all([base?.close(), branch?.close()]);
+      }
     }
   });
 
@@ -167,7 +181,14 @@ describe('the desktop pixel diff against the merge base (Rule 10)', () => {
   };
 
   describe.each(viewports)('at $width×$height', (viewport) => {
-    const cases = surfaces.flatMap((surface) => surface.states.map((state) => ({ surface, state })));
+    /* A surface is shot only at the widths its manifest describes, as the phone probe reads them. */
+    const cases = surfaces
+      .filter(
+        (surface) =>
+          viewport.width >= (surface.widths?.min ?? 0) &&
+          viewport.width <= (surface.widths?.max ?? Number.POSITIVE_INFINITY),
+      )
+      .flatMap((surface) => surface.states.map((state) => ({ surface, state })));
 
     it.each(cases)(
       'should draw $surface.id ($state.name) as the merge base does, at rest, hovered and focused',
@@ -212,8 +233,12 @@ describe('the desktop pixel diff against the merge base (Rule 10)', () => {
                   }
                 }),
               );
+              /* Resolved again as shot: a trigger that opens its surface on hover (the Workbench lane's tab list)
+                 is an open trigger now, and its intended change is exempt like any other. */
               // oxlint-disable-next-line no-await-in-loop -- one control and one state at a time, in both builds.
-              const diff = await compare(pair, regions, { ...key, shot: `${shot}-${index}` });
+              const shotRegions = await regionsOf(pair.branch, surface.intendedDesktopChanges);
+              // oxlint-disable-next-line no-await-in-loop -- one control and one state at a time, in both builds.
+              const diff = await compare(pair, shotRegions, { ...key, shot: `${shot}-${index}` });
               if (diff.differing > 0) {
                 differing.push(`${shot} ${index}: ${diff.differing} px in ${JSON.stringify(diff.bounds)}`);
               }

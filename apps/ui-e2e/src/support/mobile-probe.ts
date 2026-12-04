@@ -14,7 +14,8 @@
 
 /** One step that brings a surface to a state. Selectors are CSS, resolved in the page. */
 export type SurfaceStep =
-  | Readonly<{ click: string }>
+  /* `button: 'right'` opens a context menu. */
+  | Readonly<{ click: string; button?: 'right' }>
   | Readonly<{ press: string }>
   | Readonly<{ hover: string }>
   | Readonly<{ waitFor: string }>;

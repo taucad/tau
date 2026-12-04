@@ -214,7 +214,9 @@ function DialogFooter({ className, children, ...properties }: React.ComponentPro
       {...properties}
     >
       {/* At phone width the actions are chrome capsules (OP1, OP27): stacked 36px, 8px apart, the commit on top. */}
-      <ControlSurface surface='chrome'>{children}</ControlSurface>
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        {children}
+      </ControlSurface>
     </div>
   );
 }

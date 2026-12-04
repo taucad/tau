@@ -170,7 +170,9 @@ function AlertDialogFooter({ className, children, ...props }: React.ComponentPro
       {...props}
     >
       {/* At phone width the actions are chrome capsules (OP1, OP27): stacked 36px, 8px apart, the commit on top. */}
-      <ControlSurface surface='chrome'>{children}</ControlSurface>
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        {children}
+      </ControlSurface>
     </div>
   );
 }
@@ -266,7 +268,7 @@ function AlertDialogAction({
   return (
     <AlertDialogPrimitive.Action
       data-slot='alert-dialog-action'
-      className={cn(buttonVariants({ surface: 'chrome' }), className)}
+      className={cn(buttonVariants({ surface: 'chrome', controlSize: 'chrome' }), className)}
       {...props}
     />
   );
@@ -291,7 +293,7 @@ function AlertDialogCancel({
   return (
     <AlertDialogPrimitive.Cancel
       data-slot='alert-dialog-cancel'
-      className={cn(buttonVariants({ variant: 'outline', surface: 'chrome' }), className)}
+      className={cn(buttonVariants({ variant: 'outline', surface: 'chrome', controlSize: 'chrome' }), className)}
       {...props}
     />
   );

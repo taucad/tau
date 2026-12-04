@@ -74,7 +74,10 @@ describe('the desktop pixel diff against the merge base (Rule 10)', () => {
     if (baseBuild === undefined || baseBuild === '') {
       throw new Error("TAU_E2E_BASE_UI_BUILD must name the merge base's built apps/ui/build (see this file's header).");
     }
-    [base, branch] = await Promise.all([startBuildServer(resolve(baseBuild)), startBuildServer(branchBuild)]);
+    mkdirSync(outputRoot, { recursive: true });
+    /* One at a time, so a server that started is assigned before the next can fail, and afterAll closes it. */
+    base = await startBuildServer(resolve(baseBuild));
+    branch = await startBuildServer(branchBuild);
     browser = await chromium.launch({
       executablePath: process.env['TAU_E2E_CHROMIUM_EXECUTABLE'],
       /* A repaint of part of a tile rasterizes a rounded corner's anti-aliasing a level or two off a whole-tile
@@ -91,13 +94,15 @@ describe('the desktop pixel diff against the merge base (Rule 10)', () => {
       ],
     });
     decoder = await browser.newPage();
-    mkdirSync(outputRoot, { recursive: true });
   }, 120_000);
 
   afterAll(async () => {
-    writeFileSync(join(outputRoot, 'report.json'), JSON.stringify(rows, undefined, 2));
-    await browser?.close();
-    await Promise.all([base?.close(), branch?.close()]);
+    try {
+      writeFileSync(join(outputRoot, 'report.json'), JSON.stringify(rows, undefined, 2));
+      await browser?.close();
+    } finally {
+      await Promise.all([base?.close(), branch?.close()]);
+    }
   });
 
   const newContext = async (viewport: Viewport): Promise<BrowserContext> =>

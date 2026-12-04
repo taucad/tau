@@ -160,7 +160,7 @@ test('serves the utility MCP endpoint to an agent it spawned', async () => {
     expect(await thoughtSummary.evaluate((element) => getComputedStyle(element).fontStyle)).toBe('italic');
     expect(await thoughtSummary.evaluate((element) => getComputedStyle(element).fontWeight)).toBe('400');
 
-    const testActivity = page.getByRole('button', { name: /(?:^|, )ran tests$/iu }).last();
+    const testActivity = page.getByRole('button', { name: /(?:^|, )checked the part$/iu }).last();
     await expectVisible(testActivity, 60_000);
     await testActivity.click();
     /* The card counts the requirements GeoSpec selected (`total`). Since

@@ -763,10 +763,9 @@ describe('createTauAgentHost', () => {
       state: 'failed',
       failure: { code: 'SESSION_LOG_INTEGRITY', message: 'durable compaction append rejected' },
     });
-    expect(failed.messages.at(-1)).toMatchObject({
-      role: 'assistant',
-      content: [{ type: 'text', text: 'Compaction failed: durable compaction append rejected' }],
-    });
+    /* Agent prose policy rule 14: the failure is the run's, told by its card; the reply slot holds no host error. */
+    expect(failed.messages.at(-1)).toMatchObject({ role: 'assistant', content: [] });
+    expect(JSON.stringify(failed.messages)).not.toContain('Compaction failed');
 
     const resumed = await host.resume('chat-compaction-resume');
     const events = await readLog(file);

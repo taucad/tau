@@ -743,7 +743,7 @@ test.skipIf(!process.env['TAU_E2E_PROJECTION_IMPORT_ROOT'])(
           60_000,
         );
         await expectVisible(latest.getByText('Created', { exact: true }), 60_000);
-        const group = latest.getByRole('button', { name: 'Read files', exact: true });
+        const group = latest.getByRole('button', { name: 'Looked at your project', exact: true });
         const grouped = await group.isVisible();
         if (grouped) {
           await group.click();

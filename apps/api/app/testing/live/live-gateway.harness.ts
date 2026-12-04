@@ -154,6 +154,33 @@ const liveEffortOverride = (): (typeof liveEfforts)[number] | undefined => {
   return effort;
 };
 
+/** The styles a live CAD prompt can be rendered in for the text a person reads (agent prose policy rule 17). */
+export const liveProseStyles = ['standard', 'human'] as const;
+
+/** One of {@link liveProseStyles}. */
+export type LiveProseStyle = (typeof liveProseStyles)[number];
+
+/** The section a `human` prompt carries, by its opening tag: how a rendered prompt shows the style it was given. */
+export const liveProseSectionTag = '<user_facing_prose>';
+
+/**
+ * The prose style `TAU_LIVE_PROSE` asks every live CAD prompt to be rendered in, for the prose evaluation's arms;
+ * unset leaves the prompt as a turn that names no style carries it.
+ *
+ * @returns The style, or undefined when the variable is unset.
+ */
+export const liveProseStyle = (): LiveProseStyle | undefined => {
+  const value = process.env['TAU_LIVE_PROSE'];
+  if (value === undefined || value === '') {
+    return undefined;
+  }
+  const style = liveProseStyles.find((candidate) => candidate === value);
+  if (style === undefined) {
+    throw new Error(`TAU_LIVE_PROSE must be one of ${liveProseStyles.join(', ')}; got ${value}.`);
+  }
+  return style;
+};
+
 /**
  * Project a catalog row onto the session model the agent host runs a turn with.
  *
@@ -238,8 +265,10 @@ export const liveCompletionCeiling = (modelId: string): number =>
  *
  * @param options - Kernel preference, the project's owner and the host's kernels, chat mode, chat identity and the
  * model row the prompt describes. Auto with no owner renders the routing card for `kernelProfile`; `person` adds the
- * `<person>` block after it.
+ * `<person>` block after it. `proseStyle` is the style of the text a person reads; absent, `TAU_LIVE_PROSE` names it.
  * @returns The static and dynamic sections joined the way the browser joins them.
+ * @throws When the style is `human` and the prompt renders no prose section: the run would measure the standard
+ * prompt under the other arm's name.
  */
 export const liveCadSystemPrompt = (options: {
   readonly kernel?: KernelPreference;
@@ -251,24 +280,39 @@ export const liveCadSystemPrompt = (options: {
   readonly chatId: string;
   readonly modelId: string;
   readonly testingEnabled?: boolean;
+  /** The style of the text a person reads; absent, the one `TAU_LIVE_PROSE` names. */
+  readonly proseStyle?: LiveProseStyle | undefined;
 }): string => {
   const entry = row(options.modelId);
+  const proseStyle = options.proseStyle ?? liveProseStyle();
+  /* The style goes to the prompt under the name a turn carries it by. A prompt that takes no style ignores the
+   * field, which the check below turns into a refusal instead of a mislabelled run. */
+  const promptOptions: NonNullable<Parameters<typeof getCadSystemPrompt>[3]> & {
+    readonly proseStyle?: LiveProseStyle;
+  } = {
+    chatId: options.chatId,
+    modelId: entry.id,
+    contextWindow: entry.details.contextWindow,
+    ...(entry.details.knowledgeCutoff === undefined ? {} : { knowledgeCutoff: entry.details.knowledgeCutoff }),
+    supportsImageInput: entry.support?.modalities?.input.includes('image') ?? false,
+    ...(options.kernelOwner === undefined ? {} : { kernelOwner: options.kernelOwner }),
+    ...(options.kernelProfile === undefined ? {} : { kernelProfile: options.kernelProfile }),
+    ...(options.person === undefined ? {} : { person: options.person }),
+    ...(proseStyle === undefined ? {} : { proseStyle }),
+  };
   const prompt = getCadSystemPrompt(
     options.kernel ?? 'replicad',
     options.mode ?? 'agent',
     options.testingEnabled ?? false,
-    {
-      chatId: options.chatId,
-      modelId: entry.id,
-      contextWindow: entry.details.contextWindow,
-      ...(entry.details.knowledgeCutoff === undefined ? {} : { knowledgeCutoff: entry.details.knowledgeCutoff }),
-      supportsImageInput: entry.support?.modalities?.input.includes('image') ?? false,
-      ...(options.kernelOwner === undefined ? {} : { kernelOwner: options.kernelOwner }),
-      ...(options.kernelProfile === undefined ? {} : { kernelProfile: options.kernelProfile }),
-      ...(options.person === undefined ? {} : { person: options.person }),
-    },
+    promptOptions,
   );
-  return [prompt.static, prompt.dynamic].join('\n\n');
+  const rendered = [prompt.static, prompt.dynamic].join('\n\n');
+  if (proseStyle === 'human' && !rendered.includes(liveProseSectionTag)) {
+    throw new Error(
+      `The human prose style needs a CAD prompt that renders ${liveProseSectionTag}, and this one renders none: the run would measure the standard prompt under the human arm's name.`,
+    );
+  }
+  return rendered;
 };
 
 /** A chat's settings, as the composer holds them; each absent one is at its default. */

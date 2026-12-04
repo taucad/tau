@@ -78,7 +78,7 @@ describe('ChatMessagePlanning', () => {
   it('should stay visible while response text streams', () => {
     setChat('streaming', [user('u1'), assistant('a1', [{ type: 'text', text: 'Drafting', state: 'streaming' }])]);
     render(<ChatMessagePlanning />);
-    expect(indicator()).toHaveTextContent('Writing response…');
+    expect(indicator()).toHaveTextContent('Writing a reply…');
   });
 
   it('should keep elapsed time across activity changes and remounts, then clean up on completion', () => {
@@ -88,6 +88,8 @@ describe('ChatMessagePlanning', () => {
       setChat('submitted', [user('u1')]);
       const view = render(<ChatMessagePlanning />);
       expect(screen.getByRole('timer')).toHaveTextContent('50s');
+      // The row and its clock show from the moment of send, in words about the request (agent prose policy rule 9).
+      expect(indicator()).toHaveTextContent('Reading your request…');
       act(() => {
         vi.advanceTimersByTime(11_000);
       });
@@ -129,6 +131,25 @@ describe('ChatMessagePlanning', () => {
     }
   });
 
+  it('should say what a running tool does to the part, not which tool runs, beside the clock', () => {
+    // Agent prose policy rule 9: "Building your model", never "Editing files".
+    setRun('tool');
+    setChat('streaming', [
+      user('u1'),
+      assistant('a1', [{ type: 'tool-edit_file', toolCallId: 'call-1', state: 'input-available', input: {} }]),
+    ]);
+    const view = render(<ChatMessagePlanning />);
+    expect(indicator()).toHaveTextContent('Building your model');
+    expect(screen.getByRole('timer')).toBeVisible();
+    setChat('streaming', [
+      user('u1'),
+      assistant('a1', [{ type: 'tool-test_model', toolCallId: 'call-2', state: 'input-available', input: {} }]),
+    ]);
+    view.rerender(<ChatMessagePlanning />);
+    expect(indicator()).toHaveTextContent('Checking the part');
+    expect(indicator()?.textContent).not.toMatch(/files|tests|tools/iu);
+  });
+
   it('should keep the timer visible during approval and reconnect waits', () => {
     setChat('streaming', [user('u1'), assistant('a1', [tool('approval-requested')])]);
     setRun('approval');
@@ -158,7 +179,7 @@ it('should show explicitly tagged progress, then clear it for a new request and 
   expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent(text);
   setChat('submitted', [...mockSelectorState.messages, user('u2')]);
   view.rerender(<ChatMessagePlanning />);
-  expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Planning next moves…');
+  expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Reading your request…');
   setRun('stopped');
   setChat('ready', mockSelectorState.messages);
   view.rerender(<ChatMessagePlanning />);

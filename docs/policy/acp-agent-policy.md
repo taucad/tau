@@ -5,6 +5,7 @@ status: active
 created: '2026-11-15'
 updated: '2026-12-04'
 related:
+  - docs/policy/agent-prose-policy.md
   - docs/research/acp-agent-install-paths-blueprint.md
   - docs/research/external-agent-acp-topology.md
   - docs/research/task-list-consistency-blueprint.md
@@ -23,7 +24,7 @@ An external agent runs the user's own vendor CLI under the user's own login. Ven
 
 ## Scope
 
-This policy covers `acpAgentProfiles`, discovery, the version probe, refusal codes, fix commands, re-discovery, sign-in commands and the permission mode a chat starts in, in the desktop app and in `tau serve`. Inside a turn it covers only how the agent's tool calls and task lists map onto Tau's presentation (rule 15).
+This policy covers `acpAgentProfiles`, discovery, the version probe, refusal codes, fix commands, re-discovery, sign-in commands and the permission mode a chat starts in, in the desktop app and in `tau serve`. Inside a turn it covers only how the agent's tool calls and task lists map onto Tau's presentation (rule 15); what an external agent's text must read like, and what Tau sends an agent to that end, is the [Agent Prose Policy](agent-prose-policy.md) (its rule 15).
 
 ## Rules
 

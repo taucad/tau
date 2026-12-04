@@ -128,7 +128,7 @@ test('keeps the task list above the composer in step with update_todos', async (
    * between them inside it and the answer in view. */
   const firstCard = selectors.getByRole('button', { name: 'Tasks · 0 of 3 done · Model the pyramid' });
   const latestCard = selectors.getByRole('button', { name: 'Tasks · 1 of 3 done · Slice for the X1C' });
-  const workedFold = selectors.getByRole('button', { name: /^Worked\b.*updated tasks/u });
+  const workedFold = selectors.getByRole('button', { name: /^Worked\b.*updated the task list/u });
   await target.expectCount(workedFold, 1);
   expect(await target.getAttribute(workedFold, 'aria-expanded')).toBe('false');
   await target.expectCount(firstCard, 0);

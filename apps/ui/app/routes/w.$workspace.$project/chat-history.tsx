@@ -10,6 +10,7 @@ import { XIcon } from 'lucide-react';
 import { ChatMessagePlanning } from '#routes/w.$workspace.$project/chat-message-planning.js';
 import { ChatMessage } from '#routes/w.$workspace.$project/chat-message.js';
 import { ChatRevisionMarker } from '#routes/w.$workspace.$project/chat-revision-marker.js';
+import { ChatTurnEnding } from '#routes/w.$workspace.$project/chat-turn-ending.js';
 import type { TurnGroup as TurnGroupData } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import { ScrollDownButton } from '@taucad/project-workspace/components/scroll-down-button';
 import {
@@ -84,6 +85,8 @@ const TurnGroup = memo(function ({
           footer={index === 0 ? <ChatRevisionMarker userMessageId={id} isLatestTurn={isLast} /> : undefined}
         />
       ))}
+      {/* A turn that stopped ends on the host's line, above the latest turn's card (agent prose policy rule 14). */}
+      <ChatTurnEnding messageIds={messageIds} isLatestTurn={isLast} className='mx-4' />
       {isLast ? <ChatError className='mx-4' /> : null}
     </div>
   );

@@ -113,91 +113,56 @@ const externalFamilies = new Map<string, ActivityFamily>([
   ['think', 'other'],
 ]);
 
-const familyLabels: Record<Exclude<ActivityFamily, 'other'>, Record<ActivityState, string>> = {
-  skill: {
-    active: 'Loading tools',
-    approval: 'Tool loading awaiting approval',
-    completed: 'Loaded tools',
-    denied: 'Tool loading denied',
-    error: 'Tool loading failed',
-  },
-  read: {
-    active: 'Reading files',
-    approval: 'File reads awaiting approval',
-    completed: 'Read files',
-    denied: 'File reads denied',
-    error: 'File reads failed',
-  },
-  search: {
-    active: 'Searching files',
-    approval: 'File search awaiting approval',
-    completed: 'Searched files',
-    denied: 'File search denied',
-    error: 'File search failed',
-  },
-  'web-search': {
-    active: 'Searching the web',
-    approval: 'Web search awaiting approval',
-    completed: 'Searched the web',
-    denied: 'Web search denied',
-    error: 'Web search failed',
-  },
-  'web-read': {
-    active: 'Reading web pages',
-    approval: 'Web reads awaiting approval',
-    completed: 'Read web pages',
-    denied: 'Web reads denied',
-    error: 'Web reads failed',
-  },
-  execute: {
-    active: 'Running commands',
-    approval: 'Commands awaiting approval',
-    completed: 'Ran commands',
-    denied: 'Commands denied',
-    error: 'Commands failed',
-  },
-  edit: {
-    active: 'Editing files',
-    approval: 'File edits awaiting approval',
-    completed: 'Edited files',
-    denied: 'File edits denied',
-    error: 'File edits failed',
-  },
-  render: {
-    active: 'Rendering models',
-    approval: 'Model rendering awaiting approval',
-    completed: 'Rendered models',
-    denied: 'Model rendering denied',
-    error: 'Model rendering failed',
-  },
-  screenshot: {
-    active: 'Capturing images',
-    approval: 'Image capture awaiting approval',
-    completed: 'Captured images',
-    denied: 'Image capture denied',
-    error: 'Image capture failed',
-  },
-  test: {
-    active: 'Running tests',
-    approval: 'Tests awaiting approval',
-    completed: 'Ran tests',
-    denied: 'Tests denied',
-    error: 'Tests failed',
-  },
-  chat: {
-    active: 'Reading chat',
-    approval: 'Chat read awaiting approval',
-    completed: 'Read chat',
-    denied: 'Chat read denied',
-    error: 'Chat read failed',
-  },
-  plan: {
-    active: 'Updating tasks',
-    approval: 'Task update awaiting approval',
-    completed: 'Updated tasks',
-    denied: 'Task update denied',
-    error: 'Task update failed',
-  },
+/**
+ * What each family is doing to the person's part, in the three forms its five states are worded from.
+ *
+ * Agent prose policy rule 9: the line shown while a turn runs, and the group and fold lines built from the same
+ * words, say what is happening to the person's part and never which tool family runs ("Editing files", "Running
+ * tests"). A settled phrase claims only what a returned call proves: a build that came back may have failed, so the
+ * line says the build was checked, not that the shape was built.
+ */
+const familyPhrases: Record<
+  Exclude<ActivityFamily, 'other'>,
+  { readonly doing: string; readonly did: string; readonly to: string }
+> = {
+  skill: { doing: 'Getting ready', did: 'Got ready', to: 'get ready' },
+  read: { doing: 'Looking at your project', did: 'Looked at your project', to: 'read part of your project' },
+  search: { doing: 'Searching your project', did: 'Searched your project', to: 'search your project' },
+  'web-search': { doing: 'Searching the web', did: 'Searched the web', to: 'search the web' },
+  'web-read': { doing: 'Reading web pages', did: 'Read web pages', to: 'read web pages' },
+  execute: { doing: 'Working on your project', did: 'Worked on your project', to: 'run a step' },
+  edit: { doing: 'Building your model', did: 'Changed your model', to: 'change your model' },
+  render: { doing: 'Building the 3D shape', did: 'Checked that your model builds', to: 'build the 3D shape' },
+  screenshot: { doing: 'Looking at the part', did: 'Looked at the part', to: 'look at the part' },
+  test: { doing: 'Checking the part', did: 'Checked the part', to: 'check the part' },
+  chat: { doing: 'Looking back over this chat', did: 'Looked back over this chat', to: 'look back over this chat' },
+  plan: { doing: 'Updating the task list', did: 'Updated the task list', to: 'update the task list' },
+};
+
+/** A Tau step with no family of its own (an export, a printer or machine step): plain words, never the tool's name. */
+const unnamedPhrases = { doing: 'Working on your request', did: 'Worked on your request', to: 'finish a step' };
+
+const phraseFor = (
+  { doing, did, to }: { readonly doing: string; readonly did: string; readonly to: string },
+  state: ActivityState,
+): string => {
+  switch (state) {
+    case 'active': {
+      return doing;
+    }
+    case 'approval': {
+      return `Waiting for approval to ${to}`;
+    }
+    case 'completed': {
+      return did;
+    }
+    case 'denied': {
+      return `Not allowed to ${to}`;
+    }
+    case 'error': {
+      return `Couldn’t ${to}`;
+    }
+  }
 };
 
 const tauFacts = (part: MyMessagePart): Record<string, unknown> | undefined =>
@@ -318,10 +283,7 @@ const partState = (part: MyMessagePart): ActivityState => {
  */
 export const isActivityPartActive = (part: MyMessagePart): boolean => partState(part) === 'active';
 
-const displayTitle = (part: MyMessagePart, isActive: boolean): string => {
-  if (part.type !== 'dynamic-tool') {
-    return 'Tool call';
-  }
+const displayTitle = (part: Extract<MyMessagePart, { type: 'dynamic-tool' }>, isActive: boolean): string => {
   /* The card's own phrase, so "Interact with subagent x" reads "Messaged subagent x" in both. */
   const summary = externalSummary(part);
   if (summary !== undefined) {
@@ -365,7 +327,7 @@ const lowerInitial = (value: string): string => `${value.charAt(0).toLowerCase()
  * @param options - `failuresFirst` leads with the families where something did not go through; `omitShortfall` leaves
  *   out each family's "(1 of 3 failed)" count, for a line that states the tally on its own; `settled` reads a call the
  *   turn ended without settling (a steered segment's) as done, never as still running or awaiting approval.
- * @returns The summary, such as "Read files, ran commands (1 of 3 failed)".
+ * @returns The summary, such as "Looked at your project, checked the part (1 of 3 failed)".
  */
 export const describeActivity = (
   parts: readonly MyMessagePart[],
@@ -398,13 +360,15 @@ export const describeActivity = (
       const { state: outcome, suffix: shortfall } = familyState(familyParts);
       const state = options.settled && (outcome === 'active' || outcome === 'approval') ? 'completed' : outcome;
       /* With the tally stated apart, a family that partly failed reads as the work it did; one that only failed still
-       * says so ("model rendering failed"). */
+       * says so ("couldn’t build the 3D shape"). */
       const suffix = options.omitShortfall ? '' : shortfall;
+      const last = familyParts.at(-1)!;
+      /* An external agent's own call keeps the title its agent gave it; everything else is Tau's words. */
       const phrase =
-        family === 'other'
-          ? `${displayTitle(familyParts.at(-1)!, state === 'active')}${
+        family === 'other' && last.type === 'dynamic-tool'
+          ? `${displayTitle(last, state === 'active')}${
               state === 'active'
-                ? externalSummary(familyParts.at(-1)!) === undefined
+                ? externalSummary(last) === undefined
                   ? ' — running'
                   : ''
                 : state === 'approval'
@@ -415,7 +379,7 @@ export const describeActivity = (
                       ? ' — denied'
                       : ''
             }${suffix}`
-          : `${familyLabels[family][state]}${suffix}`;
+          : `${phraseFor(family === 'other' ? unnamedPhrases : familyPhrases[family], state)}${suffix}`;
       return index === 0 ? phrase : lowerInitial(phrase);
     })
     .join(', ');

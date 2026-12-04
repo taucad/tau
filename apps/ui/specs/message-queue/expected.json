@@ -3,7 +3,7 @@
     "MessageQueue.target.cfg": {
       "tier": "pr",
       "expect": "pass",
-      "ref": "Every safeguard on, with the turn as the store drives it (PresentById, StartAtZero, ReleaseOnOutcome, ReleaseByOutbox) and QuietLogFreesQueue (chat reconnect charter I9) beside the twelve existing invariants, at two tabs and one message; two messages at one tab in target-one-tab. Two tabs and two messages do not finish within the nightly tier's 900 s watchdog with the turn's variables (11.3 million distinct states and a queue of a million at the cut, 3 GiB heap)"
+      "ref": "Every safeguard on, with the turn as the store drives it (PresentById, StartAtZero, ReleaseOnOutcome, ReleaseByOutbox) and QuietLogFreesQueue (chat reconnect charter I9) beside the twelve existing invariants, at two tabs and one message; two messages at one tab in target-one-tab. Two tabs and two messages do not finish within the nightly tier's 900 s watchdog with the turn's variables (11.3 million distinct states and a queue of a million at the cut, 3 GiB heap; ruled limit of 2026-12-04, formal verification policy rule 6); run R1's fix is checked at that bound by quiet-wide, under QuietBound"
     },
     "MessageQueue.today.cfg": {
       "tier": "pr",
@@ -192,6 +192,20 @@
       },
       "kind": "defect",
       "ref": "liveness-hold without ReleaseByOutbox: a turn kept on a wait whose send another tab withdraws is held for good over a quiet log, so liveness-hold is not vacuous; H1's delivery row (f) is red on main",
+      "fixedBy": "W6b (chat session turn reduction blueprint): the session machine holds only the turn, released by its run's end above its attempt and by the outbox"
+    },
+    "MessageQueue.quiet-wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Run R1's passing companion: TypeOK and QuietLogFreesQueue at two tabs and two messages, target knobs, under CONSTRAINT QuietBound (no Steer, Cancel, take-back or re-append); 576,385 distinct states, depth 33. The unconstrained two-by-two space is outside the ruled limit of 2026-12-04 (formal verification policy rule 6)"
+    },
+    "MessageQueue.today-quiet-wide-QuietLogFreesQueue.cfg": {
+      "tier": "nightly",
+      "expect": {
+        "violated": "QuietLogFreesQueue"
+      },
+      "kind": "defect",
+      "ref": "Run R1 under QuietBound (PresentById = FALSE): the same counterexample as today-QuietLogFreesQueue at depth 16, so quiet-wide's constraint still reaches the R1 shape",
       "fixedBy": "W6b (chat session turn reduction blueprint): the session machine holds only the turn, released by its run's end above its attempt and by the outbox"
     }
   }

@@ -368,5 +368,9 @@ QuietLogFreesQueue == \A t \in s.alive : (s.fresh[t] /\ UpToDate(t) /\ Holds(t))
 \* \A t \in s.alive : s.fresh[t] /\ UpToDate(t).
 HoldReleased == \A t \in Tabs : Holds(t) ~> (~Holds(t) \/ Live(s.phase[s.active]) \/ CommandInFlight(t))
 Quiescent == s.pending = None /\ s.queue = <<>> /\ s.prepared = None /\ s.owner = None
+\* The two-by-two bound for QuietLogFreesQueue alone (chat reconnect W1c, D21 round 2; the ruled limit leaves the
+\* full space out of reach): no Steer, Cancel, take-back or re-append. Run R1 needs none of them (two tabs, two sends,
+\* two ends), and Reorder, Crash, a parked send and a retried delivery stay in.
+QuietBound == /\ s.steerItem = None /\ s.cancelPending = {} /\ s.takenBack = {} /\ s.reappended = {}
 Symmetry == {messages @@ tabs : messages \in Permutations(Messages), tabs \in Permutations(Tabs)}
 =============================================================================

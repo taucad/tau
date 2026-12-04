@@ -74,6 +74,8 @@ describe('MessageQueue.tla implementation correspondence', () => {
           'MessageQueue.resume-NoEarlyDelivery.cfg',
           'MessageQueue.liveness-hold.cfg',
           'MessageQueue.no-outbox-release-HoldReleased.cfg',
+          'MessageQueue.quiet-wide.cfg',
+          'MessageQueue.today-quiet-wide-QuietLogFreesQueue.cfg',
           'QueuePlacement.target.cfg',
           'QueuePlacement.cross-host-replay.cfg',
           'QueuePlacement.unscoped-rebase.cfg',

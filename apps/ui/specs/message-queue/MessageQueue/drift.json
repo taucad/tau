@@ -22,7 +22,7 @@
     "withdrawTurn"
   ],
   "specs": {
-    "MessageQueue.tla": "bd17cf847926a27eafa33018135fd3187edca58143691d3b2e1b30c1ae0e232c",
+    "MessageQueue.tla": "ef08547f22ad93823e6228a44ea2348afff4ffd2d4f51a71765e442a765e893c",
     "QueuePlacement.tla": "3d0a18205f13f7ed448ecfac274b418ad2e8a67ab9ca0a3e4bf83840914e48c5"
   },
   "tables": {
@@ -35,6 +35,7 @@
     "MessageQueue.no-outbox-release-HoldReleased.cfg": "678bc8bf5539ef5772dd7de49e079b3c3564de4968f5a39f9bbf63b82fb2c338",
     "MessageQueue.no-outbox-release-QuietLogFreesQueue.cfg": "b11df852a053c4e8d216937b515809e7d2f0dfee2e91812feb9e5346a9f18254",
     "MessageQueue.no-outcome-release-QuietLogFreesQueue.cfg": "a1026306ad9ae610418a57e3e2f8f278c3838925fc8174b0b43db8c33ec77a0a",
+    "MessageQueue.quiet-wide.cfg": "a0d7a23f5bfb733c2e0f7999d26c0a71816c2f2c2d3dba5c2f0a101f9e146a23",
     "MessageQueue.refuse-accepted.cfg": "190084f770b23bc8d3783455239b0ad8c82589d8d8634fc6e947a5055ddde40e",
     "MessageQueue.release-stopped.cfg": "f465aabfb0f37ac7455fefaf5d89bf2125a3d5f792e2d8cb7709305e615a85f6",
     "MessageQueue.replay-move-quiet.cfg": "c571f19c9c59974b64d44be9f8a7a3ab6ac06c08763548dcf4cf6c7b0349645b",
@@ -47,13 +48,14 @@
     "MessageQueue.target-one-tab.cfg": "f9b0944da556eaafc96885f8e1cd1d71983b1579d160be241bf84c730f987ab1",
     "MessageQueue.target.cfg": "0aa77f97cf8318a015f6b46f442046edd646dd5426093a519473e02d2a545972",
     "MessageQueue.today-QuietLogFreesQueue.cfg": "2378ca314048172165433aaec59b6ff1ddf44c35ca3c82af47fe4d2d9ebfe035",
+    "MessageQueue.today-quiet-wide-QuietLogFreesQueue.cfg": "c7a1c2a70f2f37d9658b39b96eeee758e5c52d82e7aedfa2d94c9eeea744ce7d",
     "MessageQueue.today.cfg": "d7b9ab3706e6693b10f921808cc92ec737574dacce0f0846e38b2aeb2166c8af",
     "MessageQueue.withdraw-releases-held.cfg": "fdabcc5591f55af389448a0f3d164b4c82a3b2b6ac810938d6ac6d941636b740",
     "MessageQueue.wrong-cancel.cfg": "e8c4346b1d44c14848260833a8b340e28f9f70810cee32ee6c7bb0d46b65325a",
     "QueuePlacement.cross-host-replay.cfg": "507e578d96b08b85d0ee49b168dc7a8675482dba6106c6cda5453feb4ad0c2c0",
     "QueuePlacement.target.cfg": "b4aa19007cf832d8029dbcd5423c22fb7e571d3958c03d3a426781489ddf8877",
     "QueuePlacement.unscoped-rebase.cfg": "487bb85bad45f03a17631de6afcad8b44ac933198f40824630da3048dc5f22a8",
-    "expected.json": "42c55bfad651d69a5dc88a455081c939f4efa43df7d46e40c125ed5c27375b6e"
+    "expected.json": "03155dfe38409183da6446c5d2aeb44519dbb377b000faa34ae7ca111d4807db"
   },
   "versions": {
     "chat-message-queue": "1",

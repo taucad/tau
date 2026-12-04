@@ -323,7 +323,7 @@ describe('MobileProjectTopBar', () => {
     expect(sidebar).toHaveAccessibleName('Open sidebar');
     // OP13: the sidebar's 44px chrome circle with the two-stroke glyph.
     expect(sidebar).toHaveClass('max-md:size-(--chrome-size)');
-    expect(sidebar.querySelector('[data-slot=sidebar-phone-icon]')).not.toBeNull();
+    expect(sidebar?.querySelector('[data-slot=sidebar-phone-icon]')).not.toBeNull();
     expect(title).toBe(titleButton());
     expect(title).toHaveClass('h-10');
     expect(title).toHaveAttribute('aria-haspopup', 'dialog');

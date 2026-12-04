@@ -77,7 +77,7 @@ describe('NavChat', () => {
     renderNavChat();
     const link = screen.getByRole('link', { name: 'New project' });
 
-    expect(link).toHaveTextContent(/^New/);
+    expect(link.textContent).toMatch(/^New/u);
     expect(link).toHaveAttribute('aria-keyshortcuts', 'Control+N');
     expect(link.querySelector('svg.lucide-plus')).not.toBeNull();
   });

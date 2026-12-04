@@ -26,9 +26,16 @@ function RegisterItems(): undefined {
   useCommandPaletteItems(
     'test',
     () => [
-      { id: 'rotor', label: 'Rotor housing', group: 'Projects', link: '/projects/rotor', isRecent: true },
-      { id: 'gear', label: 'Gear train', group: 'Projects', link: '/projects/gear', isRecent: true },
-      { id: 'theme', label: 'Toggle theme', group: 'Actions', action: () => undefined },
+      {
+        id: 'rotor',
+        label: 'Rotor housing',
+        group: 'Projects',
+        link: '/projects/rotor',
+        isRecent: true,
+        icon: <span />,
+      },
+      { id: 'gear', label: 'Gear train', group: 'Projects', link: '/projects/gear', isRecent: true, icon: <span /> },
+      { id: 'theme', label: 'Toggle theme', group: 'Actions', action: () => undefined, icon: <span /> },
     ],
     [],
   );

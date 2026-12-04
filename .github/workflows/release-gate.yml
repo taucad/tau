@@ -191,6 +191,7 @@ jobs:
             pkgcheck-*) pnpm nx run-many -t pkgcheck audit-public-surface readme-quickstart --graph="$graph" > /dev/null ;;
             test-*) pnpm nx run-many -t test --exclude tag:scope:api,tag:ci:nightly-only --graph="$graph" > /dev/null ;;
             cross-root-reads) exit 0 ;;
+            writer-corpus) pnpm nx run-many -t check-writer-corpus --graph="$graph" > /dev/null ;;
             *) echo "Unknown lane $LANE" >&2; exit 1 ;;
           esac
           node scripts/src/ci-pinned-downloads.ts --graph "$graph" >> "$GITHUB_OUTPUT"

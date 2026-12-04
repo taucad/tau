@@ -174,6 +174,50 @@ describe('useTauPermissionMode (D19, RQ2, A19, OP5)', () => {
     expect(stored).toBe('ask');
   });
 
+  it('keeps a later Ask after Bypass, Ask, Bypass, where an earlier save finishing must not clear the later Bypass', async () => {
+    const holds: Array<() => void> = [];
+    setChatMode.mockImplementation(async (_chat, mode) => {
+      if (mode === 'bypass') {
+        await new Promise<void>((resolve) => {
+          holds.push(resolve);
+        });
+      }
+      stored = mode;
+      return mode;
+    });
+    try {
+      const user = userEvent.setup();
+      renderControl();
+      await screen.findByRole('group', { name: 'Permission: Ask' });
+      const confirmBypass = async (): Promise<void> => {
+        await user.click(screen.getByRole('button', { name: 'Bypass' }));
+        await user.click(await screen.findByRole('button', { name: bypassConfirmation.confirm }));
+      };
+      await confirmBypass();
+      await user.click(screen.getByRole('button', { name: 'Ask' }));
+      await confirmBypass();
+      /* The first Bypass and the Ask save; the second Bypass is still saving. */
+      holds.shift()?.();
+      await waitFor(() => {
+        expect(setChatMode.mock.calls.map(([, mode]) => mode)).toEqual(['bypass', 'ask', 'bypass']);
+      });
+      /* Ask again, while that Bypass saves: it is compared with the Bypass, so it is kept. */
+      await user.click(screen.getByRole('button', { name: 'Ask' }));
+      holds.shift()?.();
+      await waitFor(() => {
+        expect(setChatMode.mock.calls.map(([, mode]) => mode)).toEqual(['bypass', 'ask', 'bypass', 'ask']);
+      });
+      await waitFor(() => {
+        expect(stored).toBe('ask');
+      });
+    } finally {
+      setChatMode.mockImplementation(async (_chat, mode) => {
+        stored = mode;
+        return mode;
+      });
+    }
+  });
+
   it('has no mode for an external agent, a cloud run, before the chat exists, or off desktop', async () => {
     const cases: Array<() => void> = [
       () => {

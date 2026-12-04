@@ -82,11 +82,15 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
   const [announcement, setAnnouncement] = useState('');
   const cancelRef = useRef<HTMLButtonElement>(null);
   /* The mode last asked for while a change is saving, and the chain that saves changes in the order they were made. */
-  const pendingRef = useRef<PermissionMode | undefined>(undefined);
+  const pendingRef = useRef<{ readonly mode: PermissionMode; readonly request: number } | undefined>(undefined);
+  const requestRef = useRef(0);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
 
   const apply = async (next: PermissionMode, confirmed: boolean): Promise<void> => {
-    pendingRef.current = next;
+    /* Each request has its own number, so a finished save clears only its own pending mode, never a later request's. */
+    requestRef.current += 1;
+    const request = requestRef.current;
+    pendingRef.current = { mode: next, request };
     const run = async (): Promise<void> => {
       try {
         const applied = await setMode(next, confirmed);
@@ -94,7 +98,7 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
       } catch {
         toast.error('Tau could not change this chat’s permissions.');
       } finally {
-        if (pendingRef.current === next) {
+        if (pendingRef.current?.request === request) {
           pendingRef.current = undefined;
         }
       }
@@ -118,7 +122,7 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
           options: tauOptions,
           select: (value) => {
             /* Compared with a change still saving, so Ask chosen while Bypass saves is not dropped. */
-            if (value === (pendingRef.current ?? mode)) {
+            if (value === (pendingRef.current?.mode ?? mode)) {
               return 'applied';
             }
             if (value === 'bypass') {

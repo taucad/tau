@@ -227,6 +227,47 @@ export function selectVisibleChatErrorEntry(state: VisibleFailureSource): Visibl
     : { error: persistedError, id: refusalId(persistedError) ?? liveErrorId(persistedError) };
 }
 
+const isQuietEntry = (entry: VisibleChatError): boolean =>
+  cardOf(entry.error.code, entry.error.category).category === 'quiet';
+
+/**
+ * The failure the chat's card shows: {@link selectVisibleChatErrorEntry} with the card's quiet rule. A `quiet` code
+ * shows none (HA5 code table): a transport or handoff code is re-sent under the "Reconnecting…" cue (HA-I8), and a
+ * send a Stop superseded ends without a word. A quiet refusal of a gesture never hides what it outranks: a Resume
+ * answered `HOST_CLOSED` leaves the run's own card. The card and the sidebar row read this one selector (turn reduction
+ * TD4 rule 3), so they cannot disagree.
+ *
+ * @param state - The chat's projection, attachment and saved error.
+ * @returns The failure the card shows, or `undefined`.
+ * @public
+ */
+export function selectShownChatErrorEntry(state: VisibleFailureSource): VisibleChatError | undefined {
+  const entry = selectVisibleChatErrorEntry(state);
+  if (entry === undefined || !isQuietEntry(entry)) {
+    return entry;
+  }
+  const beneath =
+    state.persistedError === undefined
+      ? undefined
+      : selectVisibleChatErrorEntry({ ...state, persistedError: undefined });
+  return beneath === undefined || isQuietEntry(beneath) ? undefined : beneath;
+}
+
+/**
+ * The gesture a shown failure refused, when it is the page's refusal of one (a send, an edit, a retry, a resume, a
+ * stop), stamped by {@link refusalOfGesture}; `undefined` for a run's own failure or any other error.
+ *
+ * @param entry - A failure the chat shows.
+ * @returns The refused gesture's kind, or `undefined`.
+ * @public
+ */
+export const refusedGestureOf = (entry: VisibleChatError | undefined): RefusedGesture | undefined => {
+  const kind = entry?.id.startsWith('refusal:') === true ? entry.error.details?.[refusedGestureKey] : undefined;
+  return kind === 'send' || kind === 'edit' || kind === 'regenerate' || kind === 'continue' || kind === 'stop'
+    ? kind
+    : undefined;
+};
+
 /**
  * Whether the turn host will continue the chat's current run: the caught-up log's current run, never the error text,
  * which can outlive the run it names.

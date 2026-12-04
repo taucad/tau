@@ -56,6 +56,8 @@ type ChatPersistenceMachineEvents =
   | { type: 'setPersistedError'; error: ChatError }
   | { type: 'clearPersistedError' }
   | { type: 'turnRequested' }
+  /** The chat's record changed or its watch lost events, in this tab or another: read its saved error again (TQ2 C). */
+  | { type: 'recordChanged' }
   | { type: 'setActiveExecution'; execution: CadAgentExecution | undefined }
   /* This tab can now reach this device's held placement for the chat: run on it, persisting nothing (XD2). */
   | { type: 'placementReachable'; execution: CadAgentExecution }
@@ -84,6 +86,15 @@ const loadChatActor = createAsyncLogic<ChatLoadOutput, { chatId: string }>({
 const persistErrorActor = createAsyncLogic<void, { chatId: string; error: ChatError }>({
   run: async () => {
     throw new Error('chatPersistenceMachine: the persistErrorActor actor was not provided.');
+  },
+});
+
+/** What a re-read of the chat's record answers: the chat it read, and the error it holds there. @public */
+export type ChatErrorReadOutput = Readonly<{ chatId: string; error: ChatError | undefined }>;
+
+const readErrorActor = createAsyncLogic<ChatErrorReadOutput, { chatId: string }>({
+  run: async () => {
+    throw new Error('chatPersistenceMachine: the readErrorActor actor was not provided.');
   },
 });
 
@@ -145,13 +156,14 @@ export const chatPersistenceMachine = setup({
     loadChatActor,
     persistErrorActor,
     clearErrorActor,
+    readErrorActor,
     persistActiveExecutionActor,
     persistActiveKernelActor,
     persistKernelPreferenceActor,
   },
 }).createMachine({
   id: 'chatPersistence',
-  version: '2',
+  version: '3',
   onError: ({ event }) => ({
     context: { fault: event.error instanceof Error ? event.error.message : 'chat persistence fault' },
   }),
@@ -185,16 +197,20 @@ export const chatPersistenceMachine = setup({
           invoke: {
             src: 'loadChatActor',
             input: ({ context }) => ({ chatId: context.activeChatId! }),
-            onDone: {
-              target: 'idle',
-              context: ({ event }) => ({
-                isLoadingChat: false,
-                persistedError: event.output.chat?.error,
-                activeExecution: event.output.chat?.activeExecution,
-                heldPlacement: event.output.heldPlacement,
-                activeKernel: event.output.chat?.activeKernel,
-                kernelPreference: event.output.chat?.kernelPreference,
-              }),
+            /* A change of the record heard during the load is read after it (TQ2 C). */
+            onDone: ({ event }, enq) => {
+              enq.raise({ type: 'recordChanged' });
+              return {
+                target: 'idle',
+                context: {
+                  isLoadingChat: false,
+                  persistedError: event.output.chat?.error,
+                  activeExecution: event.output.chat?.activeExecution,
+                  heldPlacement: event.output.heldPlacement,
+                  activeKernel: event.output.chat?.activeKernel,
+                  kernelPreference: event.output.chat?.kernelPreference,
+                },
+              };
             },
             onError: {
               target: 'idle',
@@ -342,6 +358,11 @@ export const chatPersistenceMachine = setup({
         },
       },
     },
+    /*
+     * The saved error is live (TQ2 C): a change of the chat's record, in this tab or another, reads it again. A step's
+     * own end re-reads too, so a change heard during a write or a clear is read once it ends, and this tab's own refusal
+     * or clear always wins over a re-read still in flight.
+     */
     errorPersistence: {
       initial: 'idle',
       states: {
@@ -351,13 +372,14 @@ export const chatPersistenceMachine = setup({
               canPersist(context) ? { target: 'persisting', context: { persistedError: event.error } } : undefined,
             clearPersistedError: ({ context }) =>
               canPersist(context) ? { target: 'clearing', context: { persistedError: undefined } } : undefined,
+            recordChanged: ({ context }) => (canPersist(context) ? { target: 'rereading' } : undefined),
           },
         },
         persisting: {
           invoke: {
             src: 'persistErrorActor',
             input: ({ context }) => ({ chatId: context.activeChatId!, error: context.persistedError! }),
-            onDone: { target: 'idle' },
+            onDone: { target: 'rereading' },
             onError: { target: 'idle' },
           },
           on: {
@@ -373,11 +395,28 @@ export const chatPersistenceMachine = setup({
           invoke: {
             src: 'clearErrorActor',
             input: ({ context }) => ({ chatId: context.activeChatId! }),
-            onDone: { target: 'idle', context: { persistedError: undefined } },
+            onDone: { target: 'rereading', context: { persistedError: undefined } },
             onError: { target: 'idle', context: { persistedError: undefined } },
           },
           on: {
             setPersistedError: { target: 'persisting', context: ({ event }) => ({ persistedError: event.error }) },
+          },
+        },
+        rereading: {
+          invoke: {
+            src: 'readErrorActor',
+            input: ({ context }) => ({ chatId: context.activeChatId! }),
+            /* MC-R18: an answer for a chat this machine no longer holds changes nothing. */
+            onDone: ({ context, event }) =>
+              event.output.chatId === context.activeChatId
+                ? { target: 'idle', context: { persistedError: event.output.error } }
+                : { target: 'idle' },
+            onError: { target: 'idle' },
+          },
+          on: {
+            recordChanged: { target: 'rereading', reenter: true },
+            setPersistedError: { target: 'persisting', context: ({ event }) => ({ persistedError: event.error }) },
+            clearPersistedError: { target: 'clearing', context: { persistedError: undefined } },
           },
         },
       },
@@ -399,6 +438,11 @@ export const chatPersistenceMachine = setup({
 export const chatPersistenceIgnoredEvents: ReadonlyArray<readonly [state: string, eventType: string]> = [
   ['errorPersistence.idle', 'setPersistedError'],
   ['errorPersistence.idle', 'clearPersistedError'],
+  /* Before the chat is loaded there is no record to read; a load's end re-reads it. */
+  ['errorPersistence.idle', 'recordChanged'],
+  /* A write's or a clear's own end re-reads the record. */
+  ['errorPersistence.persisting', 'recordChanged'],
+  ['errorPersistence.clearing', 'recordChanged'],
   ['activeExecutionPersistence.idle', 'setActiveExecution'],
   ['activeExecutionPersistence.persisting', 'setActiveExecution'],
   ['activeKernelPersistence.idle', 'setActiveKernel'],

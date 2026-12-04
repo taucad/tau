@@ -105,6 +105,49 @@ const awaitChatTurnHold = async (hold: ChatTurnHold): Promise<void> => {
 };
 
 /**
+ * The admission's refusal when no turn host has published this chat's admission: the gesture never reached a host,
+ * so the page itself refused it. Named, so the store can save it as the gesture's refusal (turn reduction TD4, TF5)
+ * and tell it from the turn host's own refusals, which the host saves itself.
+ *
+ * @public
+ */
+export class ChatTurnUnpublishedError extends Error {
+  public override readonly name = 'ChatTurnUnpublishedError';
+
+  public constructor() {
+    super('This chat is not ready to run a turn yet.');
+  }
+}
+
+/** What `chatSessionMachine.run.queued` hands its admission. @public */
+export type ChatTurnAdmissionInput = Readonly<{ chatId: string; gesture: ChatTurnGesture }>;
+
+/** What the admission answers the machine. @public */
+export type ChatTurnAdmitted = Readonly<{ type: 'turnAdmitted'; turn: ChatTurn }>;
+
+/**
+ * Admit one gesture through the admission the chat's turn host published.
+ *
+ * @param input - The chat and the gesture.
+ * @param signal - Aborted when the admission actor stops.
+ * @returns The admitted turn, as the machine takes it.
+ * @throws {ChatTurnUnpublishedError} When no turn host published this chat's admission.
+ * @public
+ */
+export const admitChatTurn = async (input: ChatTurnAdmissionInput, signal: AbortSignal): Promise<ChatTurnAdmitted> => {
+  const admit = admissionsByChat.get(input.chatId);
+  if (admit === undefined) {
+    throw new ChatTurnUnpublishedError();
+  }
+  await awaitChatTurnHold('admission');
+  const turn = await admit(input.gesture, signal);
+  if (signal.aborted) {
+    throw new Error('This turn was replaced before it started.');
+  }
+  return { type: 'turnAdmitted', turn };
+};
+
+/**
  * The chat's admission, as `chatSessionMachine.run.queued` invokes it.
  *
  * It takes no lease: the host places the attempt when it runs it (W8 TS-S5),
@@ -113,18 +156,6 @@ const awaitChatTurnHold = async (hold: ChatTurnHold): Promise<void> => {
  *
  * @public
  */
-export const chatTurnAdmission = fromSafeAsync<
-  { readonly type: 'turnAdmitted'; readonly turn: ChatTurn },
-  { readonly chatId: string; readonly gesture: ChatTurnGesture }
->(async ({ input, signal }) => {
-  const admit = admissionsByChat.get(input.chatId);
-  if (admit === undefined) {
-    throw new Error('This chat is not ready to run a turn yet.');
-  }
-  await awaitChatTurnHold('admission');
-  const turn = await admit(input.gesture, signal);
-  if (signal.aborted) {
-    throw new Error('This turn was replaced before it started.');
-  }
-  return { type: 'turnAdmitted', turn };
-});
+export const chatTurnAdmission = fromSafeAsync<ChatTurnAdmitted, ChatTurnAdmissionInput>(async ({ input, signal }) =>
+  admitChatTurn(input, signal),
+);

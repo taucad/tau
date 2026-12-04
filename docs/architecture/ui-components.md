@@ -271,7 +271,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Variants (`tableCellVariants`): density `default`, `compact` (default `default`)
 - `@taucad/ui-kit/components/data-table`: _No doc comment._
   - Exports: `DataTable`, `DataTableVirtualized`, `DataTableSearch`, `DataTablePagination`, `DataTableColumnHeader`, `DataTableSortingDropdown`, `DataTableColumnVisibilityDropdown`, `DataTableFilter`
-  - Types: `DataTableFilterOption`, `DataTableFilterGroup`
+  - Types: `DataTableFilterOption`, `DataTableFilterGroup`, `DataTableFilterPickerProperties`
   - No doc comment: `DataTable`, `DataTableSearch`, `DataTablePagination`, `DataTableColumnHeader`, `DataTableSortingDropdown`, `DataTableColumnVisibilityDropdown`
 - `@taucad/ui/components/chart`: Provides chart configuration and responsive sizing to a Recharts chart.
   - Exports: `ChartContainer`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`, `ChartStyle`

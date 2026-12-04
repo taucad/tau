@@ -354,7 +354,13 @@ function Invoke-PersonStatus {
   $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
   $plan = (& $component plan --for-user $sid 2>&1 | Out-String).Trim()
   $planExit = $LASTEXITCODE
-  $errors = Join-Path ([IO.Path]::GetTempPath()) "tau-person-status-$([guid]::NewGuid().ToString('N')).err"
+  # Start-Process -Credential carries the elevated account's TEMP and TMP (run 47278142236 was refused writing there),
+  # so this person's own files, and their children's, go under their own profile, as `second` does.
+  $temporary = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'AppData\Local\Temp'
+  New-Item -ItemType Directory -Force -Path $temporary | Out-Null
+  $env:TEMP = $temporary
+  $env:TMP = $temporary
+  $errors = Join-Path $temporary "tau-person-status-$([guid]::NewGuid().ToString('N')).err"
   $status = (& $builtLauncher status 2>$errors | Out-String).Trim()
   $statusExit = $LASTEXITCODE
   $statusError = if (Test-Path -LiteralPath $errors) { (Get-Content -LiteralPath $errors -Raw) } else { '' }

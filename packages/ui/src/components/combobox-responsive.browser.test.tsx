@@ -43,6 +43,12 @@ const scrollerOf = (element: Element): HTMLElement => {
 /** Scrolls the list well down and returns how far the header moved on screen, and whether rows stay under it. */
 const scrollAndMeasure = async (header: HTMLElement): Promise<{ moved: number; isOnTop: boolean }> => {
   const scroller = scrollerOf(header);
+  /* From the top each time, so the open-search case scrolls too, not only the closed one before it. */
+  scroller.scrollTop = 0;
+  await new Promise((resolve) => {
+    requestAnimationFrame(resolve);
+  });
+  expect(scroller.scrollTop).toBe(0);
   const before = header.getBoundingClientRect().top;
   scroller.scrollTop = 1200;
   await new Promise((resolve) => {
@@ -124,5 +130,34 @@ describe('ComboBoxResponsive sheet search header', () => {
     await userEvent.type(field, 'Item 4');
     await userEvent.keyboard('{ArrowDown}{Enter}');
     expect(onSelect).toHaveBeenCalledWith('Item 41');
+  });
+
+  it('keeps a popover’s opening focus on a row action inside its list, where arrows still move the highlight', async () => {
+    await page.viewport(1440, 900);
+    render(
+      <ResponsiveSurfaceProvider isMobile={false} container={undefined}>
+        <ComboBoxResponsive
+          title='Rows'
+          description='Pick a row'
+          groupedItems={[{ name: 'Rows', items: ['A', 'B', 'C'] }]}
+          getValue={(item) => item}
+          renderLabel={(item) => (
+            <span>
+              {item}
+              <button type='button'>Edit {item}</button>
+            </span>
+          )}
+          searchPlaceHolder='Search rows'
+          onSelect={() => undefined}
+        >
+          <button type='button'>Open</button>
+        </ComboBoxResponsive>
+      </ResponsiveSurfaceProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await screen.findByRole('dialog');
+    await expect.poll(() => document.activeElement?.textContent).toBe('Edit A');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.getByRole('option', { name: /^B/ })).toHaveAttribute('aria-selected', 'true');
   });
 });

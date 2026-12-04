@@ -43,6 +43,10 @@ import { ComboBoxBackAction, ComboBoxSearchHeader, resolveSearchEnabled } from '
 import type { ComboBoxSearchSetting } from '#components/combobox-search.js';
 
 /** A phone list laid out at the drawer's full height, under its header (OP79); the drawer scrolls it at its top snap. */
+/** The elements a popover's opening focus can land on: its tab stops, in document order. */
+const tabbableSelector =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 const drawerListHeight = 'calc(100dvh - env(safe-area-inset-top) - var(--drawer-bar-height) - var(--spacing) * 6)';
 
 const coarsePointerQuery = '(pointer: coarse)';
@@ -481,13 +485,16 @@ export function ComboBoxResponsive<T>({
         }}
         onOpenAutoFocus={(event) => {
           popoverProperties?.onOpenAutoFocus?.(event);
-          /* With no search field, focus goes to the list's Command root, where cmdk reads arrows and Enter. A caller
+          /* With no search field, focus must land inside the list's Command root, where cmdk reads arrows and Enter.
+             The popover's own first stop (a row's action button) already is; otherwise the root takes focus. A caller
              that keeps focus where it was (a hover peek) has prevented this already. */
           if (!event.defaultPrevented && !isLevelSearchEnabled) {
             const content = event.currentTarget;
             const list =
               content instanceof HTMLElement ? content.querySelector<HTMLElement>('[data-slot=command]') : undefined;
-            if (list) {
+            const firstStop =
+              content instanceof HTMLElement ? content.querySelector<HTMLElement>(tabbableSelector) : undefined;
+            if (list && !(firstStop && list.contains(firstStop))) {
               event.preventDefault();
               list.focus({ preventScroll: true });
             }

@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/lib",
+    "module": "NodeNext",
+    "types": ["node", "vite/client"],
+    "target": "ESNext",
+    "paths": {
+      "libcascade": ["../api-extractor/src/generated/opencascade/modules/libcascade/index.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"],
+  // A bundler fixture: its asset queries, JSX and untyped modules are checked by the bundler suites, not tsc.
+  "exclude": ["src/kernels/replicad/bundler-feature-matrix/**"]
+}

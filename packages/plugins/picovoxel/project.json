@@ -1,0 +1,20 @@
+{
+  "name": "picovoxel",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/plugins/picovoxel",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:package"],
+  "targets": {
+    "test": {
+      "inputs": [
+        "default",
+        "^production",
+        "serviceEnvironment",
+        "{workspaceRoot}/apps/ui/public/textures/matcap-sculpt.jpg",
+        "{workspaceRoot}/infra/seed/default-thumb.webp",
+        "{workspaceRoot}/libs/tau-examples/src/kernels/picovoxel/sphere-minus-beams/*.ts",
+        "{workspaceRoot}/pnpm-workspace.yaml"
+      ]
+    }
+  }
+}

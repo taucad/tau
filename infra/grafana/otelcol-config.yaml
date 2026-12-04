@@ -1,0 +1,120 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        # In-container listener. The host mapping is 127.0.0.1; 127.0.0.1 here
+        # would refuse both that mapping and other containers.
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+        cors:
+          allowed_origins:
+            - http://*
+  prometheus/collector:
+    config:
+      scrape_configs:
+        - job_name: 'opentelemetry-collector'
+          scrape_interval: 1s
+          static_configs:
+            - targets: ['127.0.0.1:8888']
+  # The API and its billing worker are one service (Fly process groups `app` and `billing-operations` of
+  # the same app), so they share `job`/`service_name` and differ by `instance`. 9465 is the optional
+  # `api:billing-recovery` scale-out target, which no deployment runs; the API recovers holds in-process.
+  # Ports follow apps/api/project.json: the API's default 9464, then the workers' OTEL_METRICS_PORT.
+  prometheus/tau-api:
+    config:
+      scrape_configs:
+        - job_name: 'tau-api'
+          scrape_interval: 5s
+          static_configs:
+            - targets: ['host.docker.internal:9464']
+              labels: { tau_process: 'app' }
+            - targets: ['host.docker.internal:9465']
+              labels: { tau_process: 'billing-recovery' }
+            - targets: ['host.docker.internal:9466']
+              labels: { tau_process: 'billing-operations' }
+  # The database-free `tau-storage` worker app (Hosted Remote Storage DC1) on the next free port. The
+  # API's series carry no `app` label locally, which `$app = .*` matches; binding contract v2's
+  # `$storage_app = .*storage.*` needs a value, so this job sets the one Fly sets in the cloud. Until a
+  # local worker serves 9467, the target is down and its `up` series reads 0.
+  prometheus/tau-storage:
+    config:
+      scrape_configs:
+        - job_name: 'tau-storage'
+          scrape_interval: 5s
+          static_configs:
+            - targets: ['host.docker.internal:9467']
+              labels: { app: 'tau-storage' }
+  # Server-side views of the local dependencies, via Compose DNS. The host publication is
+  # loopback-only, so host.docker.internal cannot reach these ports. The API's postgres.js client
+  # has no OTel metrics, so pool and query health come from PostgreSQL itself. Credentials are the
+  # compose dev defaults.
+  postgresql:
+    endpoint: postgres:5432
+    transport: tcp
+    username: dev_user
+    password: dev_password
+    # Every database: each linked worktree runs on its own fork, `tau_dev_<worktree>`.
+    databases: []
+    collection_interval: 15s
+    tls:
+      insecure: true
+  redis:
+    endpoint: redis:6379
+    collection_interval: 15s
+  # The machine the stack runs on (the Docker VM under Colima/Docker Desktop): the local stand-in for
+  # Fly's per-machine CPU, memory, load, network and disk I/O.
+  hostmetrics:
+    collection_interval: 15s
+    scrapers:
+      cpu:
+      load:
+      memory:
+      network:
+      disk:
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+    path: '/ready'
+
+processors:
+  batch:
+
+exporters:
+  otlphttp/metrics:
+    endpoint: http://127.0.0.1:9090/api/v1/otlp
+    tls:
+      insecure: true
+  otlphttp/traces:
+    endpoint: http://127.0.0.1:4418
+    tls:
+      insecure: true
+  otlphttp/logs:
+    endpoint: http://127.0.0.1:3100/otlp
+    tls:
+      insecure: true
+  otlp/profiles:
+    endpoint: http://127.0.0.1:4040
+    tls:
+      insecure: true
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/traces]
+    metrics:
+      receivers:
+        [otlp, prometheus/collector, prometheus/tau-api, prometheus/tau-storage, postgresql, redis, hostmetrics]
+      processors: [batch]
+      exporters: [otlphttp/metrics]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/logs]
+    profiles:
+      receivers: [otlp]
+      exporters: [otlp/profiles]

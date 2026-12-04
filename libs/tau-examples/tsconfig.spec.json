@@ -1,0 +1,36 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/spec",
+    "types": ["node", "vitest/importMeta", "vitest", "vite/client"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowJs": true,
+    "jsx": "preserve",
+    "lib": ["DOM", "DOM.Iterable", "ES2024"],
+    "target": "ESNext",
+    "paths": {
+      "libcascade": ["../api-extractor/src/generated/opencascade/modules/libcascade/index.d.ts"]
+    }
+  },
+  "include": [
+    "example-health.geospec.ts",
+    "vitest.config.ts",
+    "vitest.viewer-parity.config.ts",
+    "scripts/**/*.ts",
+    "scripts/**/*.mts",
+    "scripts/**/*.test.ts",
+    ".agents/skills/*/scripts/*.mts",
+    ".agents/skills/*/scripts/*.test.ts",
+    "src/**/*.test.ts",
+    "src/**/*.spec.ts",
+    "src/**/*.test-d.ts",
+    "src/**/*.d.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "src/**/*.js",
+    "src/**/*.jsx"
+  ],
+  // A bundler fixture: its asset queries, JSX and untyped modules are checked by the bundler suites, not tsc.
+  "exclude": ["src/kernels/replicad/bundler-feature-matrix/**"]
+}

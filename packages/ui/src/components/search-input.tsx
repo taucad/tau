@@ -1,0 +1,139 @@
+import { Search, X } from 'lucide-react';
+import React from 'react';
+import { Input } from '#components/input.js';
+import { Button } from '#components/button.js';
+import { useControlSize } from '#components/control-surface.js';
+import type { ControlSize } from '#components/control-surface.js';
+import { useDensity } from '#components/density-context.js';
+import { KeyShortcut } from '#components/key-shortcut.js';
+import { cn } from '#utils/cn.js';
+
+/**
+ * Properties of {@link SearchInput}.
+ *
+ * @public
+ */
+export type SearchInputProperties = {
+  /**
+   * The current search value
+   */
+  readonly value?: string;
+  /**
+   * Additional className for the container
+   */
+  readonly containerClassName?: string;
+  /**
+   * Callback function called when the clear button is clicked
+   */
+  readonly onClear: () => void;
+  /**
+   * Optional keyboard shortcut to display when input is not focused
+   */
+  readonly keyboardShortcut?: string;
+  /** Visual treatment for the input surface. */
+  readonly variant?: 'default' | 'transparent';
+  /**
+   * Its drawn height at phone width (Mobile UI Policy, Rule 2): `chrome` (44px, a page or sheet search, with the row
+   * text and a 20px glyph inset 12px) or `control` (36px, a pane search, 16px text and a 16px glyph inset 10px).
+   * Defaults to its container's control size, then to its density (`sheet` is chrome, `pane` control), else today's.
+   */
+  readonly controlSize?: ControlSize;
+} & Omit<React.ComponentProps<typeof Input>, 'type' | 'variant'>;
+
+/* The field, its glyph and its clear button at phone width; from `md` up each keeps today's classes. A field's text is
+   never under 16px, where iOS zooms on focus. The row text restates itself under a coarse pointer, because the
+   field's own `pointer-coarse:text-base` sorts after a `max-md:` class. */
+const searchInputSizeClasses: Record<ControlSize, { readonly input: string; readonly glyph: string }> = {
+  chrome: {
+    input:
+      'max-md:h-(--chrome-size) max-md:pl-10 max-md:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row) max-md:placeholder:text-(length:--text-row)',
+    glyph: 'max-md:left-3 max-md:size-5',
+  },
+  control: {
+    input: 'max-md:h-(--control-size) max-md:pl-8.5 max-md:text-base max-md:placeholder:text-base',
+    glyph: 'max-md:left-2.5',
+  },
+};
+
+/**
+ * A search field with a leading glyph and a clear control that returns focus to the field.
+ *
+ * @param props - Input properties, the value and the clear handler.
+ * @returns The search field.
+ *
+ * @public
+ */
+export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProperties>(function (
+  {
+    value = '',
+    containerClassName,
+    className,
+    placeholder = 'Search…',
+    onClear,
+    keyboardShortcut,
+    variant = 'default',
+    controlSize,
+    ...properties
+  },
+  reference,
+) {
+  const contextControlSize = useControlSize();
+  const density = useDensity();
+  const resolvedControlSize =
+    controlSize ?? contextControlSize ?? (density === 'sheet' ? 'chrome' : density === 'pane' ? 'control' : undefined);
+  const sizeClasses = resolvedControlSize ? searchInputSizeClasses[resolvedControlSize] : undefined;
+  const inputReference = React.useRef<HTMLInputElement>(null);
+  React.useImperativeHandle(reference, () => inputReference.current!);
+
+  const handlePointerDown = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+  };
+
+  return (
+    <div className={cn('relative w-full', containerClassName)}>
+      <Input
+        ref={inputReference}
+        autoComplete='off'
+        type='search'
+        placeholder={placeholder}
+        value={value}
+        className={cn(
+          'peer/search-input pr-2 pl-8 not-placeholder-shown:pr-8 placeholder:text-sm placeholder-shown:truncate focus:placeholder:opacity-0 [&::-webkit-search-cancel-button]:appearance-none',
+          keyboardShortcut && 'placeholder-shown:pr-14',
+          variant === 'transparent' && 'bg-transparent dark:bg-transparent',
+          sizeClasses?.input,
+          className,
+        )}
+        {...properties}
+      />
+      <Search
+        className={cn(
+          'pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground',
+          sizeClasses?.glyph,
+        )}
+      />
+      {keyboardShortcut ? (
+        <KeyShortcut className='pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 peer-not-placeholder-shown/search-input:invisible peer-focus-within/search-input:invisible'>
+          {keyboardShortcut}
+        </KeyShortcut>
+      ) : null}
+      <Button
+        variant='secondary'
+        size='icon-xs'
+        /* The field's own inset control keeps its size inside a chrome or sheet surface. */
+        surface='none'
+        className='absolute top-1/2 right-1 -translate-y-1/2 bg-neutral/10 text-muted-foreground peer-placeholder-shown/search-input:invisible hover:bg-neutral/20 hover:text-foreground'
+        type='button'
+        aria-label='Clear search'
+        onClick={() => {
+          onClear();
+          // Clearing hides this button, so focus would otherwise fall to the document body.
+          inputReference.current?.focus();
+        }}
+        onPointerDown={handlePointerDown}
+      >
+        <X className='size-3.5' />
+      </Button>
+    </div>
+  );
+});

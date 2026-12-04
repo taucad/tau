@@ -1,0 +1,118 @@
+/**
+ * The Mobile UI Policy probe over every surface (blueprint A8): each manifest of `support/mobile-surfaces/` opened on
+ * this branch's UI build at 320×640, 360×800, 375×812, 390×844, 768×1024 and 1024×768 with touch, and at 600×800 and
+ * 1440×900 with a fine pointer, and probed (`support/mobile-probe.ts`). A `migrated` surface passes the checks of
+ * Rules 1–3 at a touch viewport; a `legacy` one holds the numbers its manifest records for today, so it does not get
+ * worse until its package migrates it. Every surface reports at least one control, so no check passes on an empty
+ * report.
+ *
+ * Each probe's report and a screenshot are written under `out/test-results/mobile-ui/probe/`. Needs a built UI (`nx run
+ * ui:build`); run from the workspace root:
+ *
+ * `vitest run --config apps/ui-e2e/vitest.node.config.ts --dir apps/ui-e2e apps/ui-e2e/src/mobile-ui-policy.test.ts
+ * --environment=node`
+ */
+// @vitest-environment node
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import process from 'node:process';
+import { chromium } from 'playwright';
+import type { Browser } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+// oxlint-disable no-restricted-imports -- The Node-only suite runs without browser aliases.
+import { openState, startBuildServer } from './support/desktop-diff.ts';
+import type { BuildServer } from './support/desktop-diff.ts';
+import { probeControls, probeViewports, ruleViolations, unmetExpectations } from './support/mobile-probe.ts';
+import type { MobileSurface, ProbeViewport } from './support/mobile-probe.ts';
+import { commandPaletteSurface } from './support/mobile-surfaces/command-palette.ts';
+import { dialogSurface } from './support/mobile-surfaces/dialog.ts';
+import { drawerMenuSurface, drawerPickerSurface } from './support/mobile-surfaces/drawer.ts';
+import { homeSurface } from './support/mobile-surfaces/home.ts';
+import { projectSurface } from './support/mobile-surfaces/project.ts';
+import { projectsSurface } from './support/mobile-surfaces/projects.ts';
+import { settingsSurface } from './support/mobile-surfaces/settings.ts';
+import { sidebarSurface } from './support/mobile-surfaces/sidebar.ts';
+// oxlint-enable no-restricted-imports
+
+const surfaces: readonly MobileSurface[] = [
+  homeSurface,
+  sidebarSurface,
+  projectsSurface,
+  settingsSurface,
+  commandPaletteSurface,
+  projectSurface,
+  drawerMenuSurface,
+  drawerPickerSurface,
+  dialogSurface,
+];
+const buildRoot = resolve(import.meta.dirname, '../../ui/build');
+const outputRoot = resolve(import.meta.dirname, '../../../out/test-results/mobile-ui/probe');
+
+/** Where an expectation applies: a phone is under 768px with touch, a desktop 1440px with a fine pointer. */
+const tierOf = (viewport: ProbeViewport): 'phone' | 'desktop' | undefined => {
+  if (viewport.touch && viewport.width < 768) {
+    return 'phone';
+  }
+  return !viewport.touch && viewport.width >= 1440 ? 'desktop' : undefined;
+};
+
+const drawnAt = (surface: MobileSurface, viewport: ProbeViewport): boolean =>
+  viewport.width >= (surface.widths?.min ?? 0) && viewport.width <= (surface.widths?.max ?? Number.POSITIVE_INFINITY);
+
+describe('the Mobile UI Policy probe (A8)', () => {
+  let browser: Browser | undefined;
+  let server: BuildServer | undefined;
+
+  beforeAll(async () => {
+    server = await startBuildServer(buildRoot);
+    browser = await chromium.launch({ executablePath: process.env['TAU_E2E_CHROMIUM_EXECUTABLE'] });
+    mkdirSync(outputRoot, { recursive: true });
+  }, 120_000);
+
+  afterAll(async () => {
+    await browser?.close();
+    await server?.close();
+  });
+
+  const cases = surfaces.flatMap((surface) =>
+    surface.states.flatMap((state) =>
+      probeViewports.filter((viewport) => drawnAt(surface, viewport)).map((viewport) => ({ surface, state, viewport })),
+    ),
+  );
+
+  it.each(cases)(
+    'should hold $surface.id ($state.name, $surface.status) at $viewport.width×$viewport.height, touch $viewport.touch',
+    async ({ surface, state, viewport }) => {
+      const context = await browser!.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+        deviceScaleFactor: 1,
+        hasTouch: viewport.touch,
+        isMobile: viewport.touch && viewport.width < 768,
+        serviceWorkers: 'block',
+        colorScheme: 'light',
+        reducedMotion: 'reduce',
+      });
+      try {
+        const page = await context.newPage();
+        await openState(page, server!.origin, { surface, state });
+        const selectors = surface.expectations.map((expectation) => expectation.selector);
+        const report = await page.evaluate(probeControls, { scope: surface.scope, selectors });
+        const stem = `${surface.id}-${state.name}-${viewport.width}x${viewport.height}${viewport.touch ? '-touch' : ''}`;
+        writeFileSync(join(outputRoot, `${stem}.json`), JSON.stringify(report, undefined, 2));
+        writeFileSync(join(outputRoot, `${stem}.png`), await page.screenshot({ animations: 'disabled' }));
+
+        expect(report.controls.length, 'controls probed').toBeGreaterThan(0);
+        const tier = tierOf(viewport);
+        if (tier !== undefined) {
+          expect(unmetExpectations(report, surface.expectations, tier)).toEqual([]);
+        }
+        if (surface.status === 'migrated' && viewport.touch) {
+          expect(ruleViolations(report)).toEqual([]);
+        }
+      } finally {
+        await context.close();
+      }
+    },
+    180_000,
+  );
+});

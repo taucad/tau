@@ -1,0 +1,112 @@
+# Vite
+**/vite.config.{js,ts,mjs,mts,cjs,cts}.timestamp*
+
+# Dependencies
+node_modules
+
+# pnpm store, when a local --store-dir puts it in-repo
+/.pnpm-store/
+
+# NX
+.nx/cache
+.nx/workspace-data
+.nx/migrate-runs
+.github/instructions/nx.instructions.md
+
+# Build
+build
+dist
+/out
+apps/desktop/package-out*
+apps/desktop/resources/python/*
+!apps/desktop/resources/python/manifest.json
+apps/desktop/resources/picogk/*
+packages/plugins/picogk/dotnet/**/bin
+packages/plugins/picogk/dotnet/**/obj
+apps/libs/csharp-language/dotnet/**/bin
+apps/libs/csharp-language/dotnet/**/obj
+apps/desktop/macos/generated/runtime
+out-tsc
+*.tsbuildinfo
+
+packages/plugins/openrscad/e2e/dist-fixture
+
+# Python bytecode (skills scripts, build123d plugin, tau-examples kernels)
+__pycache__/
+*.pyc
+
+# Geometry exports beside example sources; thumbnails are tracked, models are not
+libs/tau-examples/src/**/*.usdz
+
+# Benchmark output. The harness writes timestamped runs; results are attached
+# to a research doc, never committed. Replaces the `reports/` rule that
+# apps/api/.gitignore carried for the retired `benchmark:models` target.
+apps/api/app/testing/harness-bench/results/
+
+# Stray tool output at the repository root
+/results.json
+
+# Environment variables
+.env
+
+# Local API bare Git repositories
+/apps/api/.tau-git/
+
+# Bundler stats
+stats.html
+
+vite.config.*.timestamp*
+vitest.config.*.timestamp*
+
+# Vitest 5 artifacts: attachments, failure screenshots, json/junit defaults
+**/.vitest/
+
+# Docker pnpm deploy target directory
+pruned
+
+# Fumadocs / Next.js
+**/.next
+
+# Next.js
+next-env.d.ts
+
+# Local Netlify folder
+.netlify
+
+# Linter caches
+.oxlintcache
+
+# Repos CLI bundle (checked in); TUI bundle requires build
+!scripts/dist/
+scripts/dist/*
+!scripts/dist/repos.mjs
+
+# Repos - for integration context
+repos/**/*
+
+# React Router
+.react-router
+
+# Graphify generated graphs and extraction caches
+**/graphify-out/
+
+# Codex spike build scratch
+.codex-spike-build/
+
+# Exploration spikes: scratch trees, never tracked. Findings are promoted to
+# docs/research/ before a spike is retired.
+/spikes/
+
+# Machine-local dev server config (names gitignored repos/ paths)
+.claude/launch.json
+.claude/worktrees/
+
+# Vite dep-optimizer caches in mocker fixtures
+fixtures/mocker/*/.cache/
+
+# Local temporary artifacts
+/tmp/
+/temp/
+
+# Generated Husky hook wrappers
+tools/git-hooks/_/

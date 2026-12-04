@@ -1,0 +1,146 @@
+{
+  "extends": "./tools/typescript/base.json",
+  "compilerOptions": {
+    // Nx's secondary-entrypoint resolver reads root options without following extends.
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "outDir": "./out-tsc"
+  },
+  "references": [
+    {
+      "path": "./apps/ui"
+    },
+    {
+      "path": "./apps/api"
+    },
+    {
+      "path": "./apps/api-e2e"
+    },
+    {
+      "path": "./apps/ui-e2e"
+    },
+    {
+      "path": "./libs/api-extractor"
+    },
+    {
+      "path": "./libs/types"
+    },
+    {
+      "path": "./libs/json-schema"
+    },
+    {
+      "path": "./packages/runtime"
+    },
+    {
+      "path": "./packages/units"
+    },
+    {
+      "path": "./apps/libs/api-agent-observability"
+    },
+    {
+      "path": "./apps/libs/api-auth"
+    },
+    {
+      "path": "./apps/libs/api-billing"
+    },
+    {
+      "path": "./apps/libs/api-chat"
+    },
+    {
+      "path": "./apps/libs/api-core"
+    },
+    {
+      "path": "./apps/libs/api-database"
+    },
+    {
+      "path": "./apps/libs/api-email"
+    },
+    {
+      "path": "./apps/libs/api-git-core"
+    },
+    {
+      "path": "./apps/libs/api-git-mirror"
+    },
+    {
+      "path": "./apps/libs/api-hosts"
+    },
+    {
+      "path": "./apps/libs/api-lifecycle"
+    },
+    {
+      "path": "./apps/libs/api-llm-gateway"
+    },
+    {
+      "path": "./apps/libs/api-object-storage"
+    },
+    {
+      "path": "./apps/libs/api-observability"
+    },
+    {
+      "path": "./apps/libs/api-projects"
+    },
+    {
+      "path": "./apps/libs/api-redis"
+    },
+    {
+      "path": "./apps/libs/api-testing"
+    },
+    {
+      "path": "./apps/libs/billing"
+    },
+    {
+      "path": "./libs/chat"
+    },
+    {
+      "path": "./libs/utils"
+    },
+    {
+      "path": "./libs/vite"
+    },
+    {
+      "path": "./tools/workspace-plugin"
+    },
+    {
+      "path": "./packages/filesystem"
+    },
+    {
+      "path": "./apps/libs/fs-client"
+    },
+    {
+      "path": "./libs/telemetry"
+    },
+    {
+      "path": "./examples/electron"
+    },
+    {
+      "path": "./packages/plugins/openrscad"
+    },
+    {
+      "path": "./libs/events"
+    },
+    {
+      "path": "./libs/memory"
+    },
+    {
+      "path": "./packages/react"
+    },
+    {
+      "path": "./packages/cli"
+    },
+    {
+      "path": "./packages/rpc"
+    },
+    {
+      "path": "./libs/fs-bridge"
+    },
+    {
+      "path": "./apps/libs/lsp-fs"
+    },
+    {
+      "path": "./apps/libs/lsp"
+    }
+  ],
+  "files": [],
+  "include": ["eslint.config.mjs", "scripts/**/*", "tools/**/*"],
+  "exclude": ["node_modules", "tmp"]
+}

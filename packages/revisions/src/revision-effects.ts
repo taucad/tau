@@ -243,12 +243,7 @@ import type {
 } from '#turn.machine.js';
 import type { TurnAttemptKey, TurnCutOf, TurnLease as TurnLeaseRecord } from '#turn.types.js';
 
-import type {
-  ApplyingTreeOutcome,
-  RevisionActorsOptions,
-  RevisionFileSystem,
-  UseCheckoutFileSystem,
-} from '#revision-effects.types.js';
+import type { RevisionActorsOptions, RevisionFileSystem, UseCheckoutFileSystem } from '#revision-effects.types.js';
 import { coveredByIgnoreListing } from '#git-ignore.js';
 import { adoptRevisionTree, revisionTreeFiles } from '#algorithms/revision-tree.js';
 import { parseTemporarySibling } from '#revision-temporary-sibling.js';
@@ -2743,12 +2738,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         cancelFillRetry(place.id);
         largeObjects.forget(place.id);
       }
-      const release = options.onApplyingTree?.(place, paths, bracket);
-      return (outcome?: ApplyingTreeOutcome): void => {
-        if (typeof release === 'function') {
-          release(outcome);
-        }
-      };
+      return options.onApplyingTree?.(place, paths, bracket);
     },
     policy,
     withCheckoutFence,
@@ -2756,7 +2746,6 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     temporarySibling,
     unlinkIfPresent,
     attributesReading,
-    objectFormat: formatOf,
     /* What a write verified it left is the newest observation of those paths, as the capture that closed it said (E1b). */
     landed: (place, { written, removed }) => {
       const memos = memosOf(place.id);

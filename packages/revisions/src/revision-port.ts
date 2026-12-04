@@ -730,9 +730,9 @@ export type RevisionPort = Readonly<{
    *
    * Every object answered must be verified: its bytes hash (SHA-256) to the
    * oid they are answered under, at the size the pointer names. A fill writes
-   * those bytes and records the pointer's oid as their `sha256` without
-   * hashing them again (STO-25 E1b-4), so an unverified object would leave a
-   * row naming bytes the disk does not hold.
+   * those bytes under the pointer's oid without hashing them again, so an
+   * unverified object would leave a file that is not the object its pointer
+   * names.
    */
   fetchLargeObjects?(
     pointers: ReadonlyArray<Readonly<{ oid: string; size: number }>>,

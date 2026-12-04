@@ -8,22 +8,32 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { ImmutableRevisionTree, revisionTreeFiles } from '#algorithms/revision-tree.js';
-import { cleanLargeObjects, largeObjectBasisOf, lfsPointerFor, mayBeLfsPointerSize, readLfsPointer } from '#lfs.js';
+import {
+  cleanLargeObjects,
+  largeObjectBasisOf,
+  lfsPointerFor,
+  mayBeLfsPointerSize,
+  prepareLargeObjectHashes,
+  readLfsPointer,
+} from '#lfs.js';
 import type * as ObjectHash from '#object-hash.js';
 import { blobOid } from '#tree-id-memo.js';
 import { generatedGitattributesContent, generatedIgnoreContent } from '#workspace-config.js';
 
 /* Every SHA-1 digest's input length, so a test can tell which bytes were hashed as a blob. */
 const sha1Inputs = vi.hoisted((): number[] => []);
+const sha256Inputs = vi.hoisted((): number[] => []);
 vi.mock('#object-hash.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ObjectHash>();
   return {
     ...actual,
     digest: (format: 'sha1' | 'sha256', input: Uint8Array<ArrayBuffer>) => {
-      if (format === 'sha1') {
-        sha1Inputs.push(input.byteLength);
-      }
+      (format === 'sha1' ? sha1Inputs : sha256Inputs).push(input.byteLength);
       return actual.digest(format, input);
+    },
+    digestHex: (format: 'sha1' | 'sha256', input: Uint8Array<ArrayBuffer>) => {
+      (format === 'sha1' ? sha1Inputs : sha256Inputs).push(input.byteLength);
+      return actual.digestHex(format, input);
     },
   };
 });
@@ -340,5 +350,50 @@ describe('cleanLargeObjects over a parent that holds the pointer (X2 O6)', () =>
 
     expect(sameRecord(blobFirst.tree, merged, 'part.bin')).toBe(true);
     expect(readLfsPointer(pointerFirst.tree.get('part.bin')!)).toStrictEqual(lfsPointerFor(part).pointer);
+  });
+});
+
+describe('prepareLargeObjectHashes (X2 O7)', () => {
+  const attributes = '*.bin filter=lfs diff=lfs merge=lfs -text\n';
+  const fresh = (fill: number) => {
+    const part = new Uint8Array(2 * 1024 * 1024).fill(fill);
+    const large = new Uint8Array(512 * 1024).fill(fill);
+    return {
+      part,
+      large,
+      tree: new ImmutableRevisionTree([
+        ['.gitattributes', attributes],
+        ['part.bin', part],
+        ['large.txt', large],
+        ['small.txt', 'small\n'],
+      ]),
+    };
+  };
+
+  it('should digest a tracked file’s pointer and a large blob off the JS hasher, to the same answers', async () => {
+    const { part, large, tree } = fresh(3);
+    const expected = { pointer: lfsPointerFor(part).pointer, blob: blobOid(large, 'sha1') };
+    /* The tree's own bytes, which the memos are keyed on. */
+    const held = revisionTreeFiles(tree).get('large.txt')!.content;
+
+    await prepareLargeObjectHashes(tree, { format: 'sha1', largeObjects: true });
+    sha1Inputs.length = 0;
+    sha256Inputs.length = 0;
+    const recorded = cleanLargeObjects(tree).tree;
+
+    expect(readLfsPointer(recorded.get('part.bin')!)).toStrictEqual(expected.pointer);
+    expect(blobOid(held, 'sha1')).toBe(expected.blob);
+    expect([...sha1Inputs, ...sha256Inputs].filter((length) => length >= large.byteLength)).toEqual([]);
+  });
+
+  it('should leave every digest to the JS hasher where WebCrypto is absent', async () => {
+    const { part, tree } = fresh(4);
+
+    await prepareLargeObjectHashes(tree, { format: 'sha1', largeObjects: true, subtle: false });
+    sha256Inputs.length = 0;
+    const recorded = cleanLargeObjects(tree).tree;
+
+    expect(sha256Inputs).toEqual([part.byteLength]);
+    expect(readLfsPointer(recorded.get('part.bin')!)?.size).toBe(part.byteLength);
   });
 });

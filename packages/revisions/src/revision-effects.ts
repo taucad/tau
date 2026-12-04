@@ -122,6 +122,7 @@ import {
   cleanLargeObjects,
   largeObjectBasisOf,
   mayBeLfsPointerSize,
+  prepareLargeObjectHashes,
   readLfsPointer,
   withOwedAttributes,
 } from '#lfs.js';
@@ -2604,8 +2605,19 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return tree;
   };
   /* The tree id of one checkout's capture, through that checkout's warm memo (E3). */
-  const checkoutTreeId = async (checkoutId: string, tree: ImmutableRevisionTree): Promise<string> =>
-    memosOf(checkoutId).treeIds.treeId(await recordedTree(tree, await recordingParentOf(checkoutId)), await formatOf());
+  const checkoutTreeId = async (checkoutId: string, tree: ImmutableRevisionTree): Promise<string> => {
+    const descriptor = await describePort();
+    /* X2 O7: the large files' digests through WebCrypto first, where the realm has it; the clean and the id find them. */
+    await prepareLargeObjectHashes(tree, {
+      format: descriptor.objectFormat,
+      largeObjects: descriptor.largeObjects,
+      ignoreCase: descriptor.ignoreCase === true,
+    });
+    return memosOf(checkoutId).treeIds.treeId(
+      await recordedTree(tree, await recordingParentOf(checkoutId)),
+      descriptor.objectFormat,
+    );
+  };
   /* The head a cut of this checkout would follow — asked only of a store that pointerises. */
   const recordingParentOf = async (checkoutId: string): Promise<string | undefined> => {
     const descriptor = await describePort();

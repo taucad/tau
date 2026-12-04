@@ -40,7 +40,8 @@ vi.mock('#hooks/active-chat-provider.js', () => ({
 vi.mock('@taucad/ui/components/sonner', () => ({ toast: { error: vi.fn() } }));
 
 let stored: PermissionMode = 'ask';
-const setChatMode = vi.fn(async (_chat: unknown, mode: PermissionMode, _confirmed: boolean) => {
+type ChatRef = Parameters<DesktopPermissions['setChatMode']>[0];
+const setChatMode = vi.fn(async (_chat: ChatRef, mode: PermissionMode, _confirmed: boolean) => {
   stored = mode;
   return mode;
 });
@@ -229,10 +230,10 @@ describe('useTauPermissionMode (D19, RQ2, A19, OP5)', () => {
     let release: () => void = () => undefined;
     const bridge: DesktopPermissions = {
       ...state.bridge!,
-      chatMode: vi.fn(async ({ chatId }: { chatId: string }) => modes.get(chatId) ?? 'ask'),
+      chatMode: vi.fn(async ({ chatId }: ChatRef) => modes.get(chatId) ?? 'ask'),
     };
     state.bridge = bridge;
-    setChatMode.mockImplementation(async ({ chatId }: { chatId: string }, mode) => {
+    setChatMode.mockImplementation(async ({ chatId }, mode) => {
       if (chatId === 'chat-1') {
         await new Promise<void>((resolve) => {
           release = resolve;
@@ -261,7 +262,7 @@ describe('useTauPermissionMode (D19, RQ2, A19, OP5)', () => {
       await user.click(screen.getByRole('button', { name: 'Ask' }));
       release();
       await waitFor(() => {
-        expect(setChatMode.mock.calls.map(([chat, mode]) => `${(chat as { chatId: string }).chatId}:${mode}`)).toEqual([
+        expect(setChatMode.mock.calls.map(([chat, mode]) => `${chat.chatId}:${mode}`)).toEqual([
           'chat-1:ask',
           'chat-2:ask',
         ]);

@@ -7,11 +7,11 @@
  */
 
 import type { MyMessagePart } from '@taucad/chat';
-import { updateTodosInputSchema } from '@taucad/chat';
 import { isRecord } from '@taucad/utils/schema';
 import { agentApprovalToolName } from '#services/agent-host-event-projection.js';
 import { summarizeExternalCall } from '#utils/external-call-summary.js';
 import { isQuestionTool } from '#utils/question-tool.js';
+import { isTaskListPart } from '#utils/task-list-source.js';
 
 export type ActivityCategory = 'text' | 'reasoning' | 'research' | 'write' | 'data' | 'skip';
 
@@ -224,7 +224,11 @@ const externalCallFacts = (part: MyMessagePart): { title: string | undefined; lo
 /** The summary an external call renders under, when Tau can name it. */
 const externalSummary = (part: MyMessagePart) =>
   part.type === 'dynamic-tool'
-    ? summarizeExternalCall({ ...externalCallFacts(part), kind: externalToolKind(part), input: part.input })
+    ? summarizeExternalCall({
+        ...externalCallFacts(part),
+        kind: externalToolKind(part),
+        input: part.input,
+      })
     : undefined;
 
 const tauMcpToolName = (part: MyMessagePart): string | undefined => {
@@ -368,7 +372,11 @@ const lowerInitial = (value: string): string => `${value.charAt(0).toLowerCase()
  */
 export const describeActivity = (
   parts: readonly MyMessagePart[],
-  options: { readonly failuresFirst?: boolean; readonly omitShortfall?: boolean; readonly settled?: boolean } = {},
+  options: {
+    readonly failuresFirst?: boolean;
+    readonly omitShortfall?: boolean;
+    readonly settled?: boolean;
+  } = {},
 ): string => {
   const orderedFamilies: ActivityFamily[] = [];
   const byFamily = new Map<ActivityFamily, MyMessagePart[]>();
@@ -430,78 +438,14 @@ export const findLastMeaningfulPartIndex = (parts: readonly MyMessagePart[]): nu
   return -1;
 };
 
-/** A native task-list update whose input is complete and valid: what the task card draws. */
-export type ShowableTaskListUpdate = Extract<
-  MyMessagePart,
-  { type: 'tool-update_todos'; state: 'input-available' | 'output-available' }
->;
-
-/**
- * Whether a part is a task-list update whose list is fully written, valid and was not refused: one the task card can
- * show. A malformed input is never shown, so the card never reads items that are not there.
- *
- * @param part - Any assistant message part.
- * @returns True for a native `update_todos` call with its input complete and valid, whatever its output.
- */
-export const isShowableTaskListUpdate = (part: MyMessagePart): part is ShowableTaskListUpdate =>
-  part.type === 'tool-update_todos' &&
-  (part.state === 'input-available' || part.state === 'output-available') &&
-  isValidTaskListInput(part);
-
-/* Parts are immutable (a streamed change replaces the part), so a part's validity is decided once. */
-const taskListInputValidity = new WeakMap<MyMessagePart, boolean>();
-const isValidTaskListInput = (part: MyMessagePart & { readonly input: unknown }): boolean => {
-  let valid = taskListInputValidity.get(part);
-  if (valid === undefined) {
-    valid = updateTodosInputSchema.safeParse(part.input).success;
-    taskListInputValidity.set(part, valid);
-  }
-  return valid;
-};
-
-/** What task-list lookups read of a message: its parts. */
-type TaskListSource = { readonly parts: readonly MyMessagePart[] };
-
-/* A message's own latest showable update (`false` for none), kept while the message keeps its identity. */
-const latestTaskListByMessage = new WeakMap<TaskListSource, ShowableTaskListUpdate | false>();
-
-/**
- * The chat's latest showable task-list update: the one update the transcript draws as its task card.
- *
- * Each message's answer is cached by its identity, so a call after a streamed change re-reads only the messages that
- * changed and walks the rest as cache hits, newest first, stopping at the first message that has an update.
- *
- * @param messages - The chat's messages in order, each with its parts.
- * @returns The update's part, or `undefined` while the chat has no showable update.
- */
-export const findLatestTaskListUpdate = (
-  messages: ReadonlyArray<TaskListSource | undefined>,
-): ShowableTaskListUpdate | undefined => {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message === undefined) {
-      continue;
-    }
-    let found = latestTaskListByMessage.get(message);
-    if (found === undefined) {
-      found = message.parts.findLast(isShowableTaskListUpdate) ?? false;
-      latestTaskListByMessage.set(message, found);
-    }
-    if (found !== false) {
-      return found;
-    }
-  }
-  return undefined;
-};
-
 /**
  * Group adjacent reasoning and tool activity while preserving order.
  *
  * Reasoning between or beside tool calls belongs to that activity group, so a
  * thought never splits one semantic summary. A run with no tool call stays a
- * standalone reasoning group. The promoted call (the chat's latest task-list
- * update) stands on its own, so the activity around it splits in two; every
- * other native task-list update is left out.
+ * standalone reasoning group. The promoted part (the chat's latest task list,
+ * from any agent) stands on its own, so the activity around it splits in two;
+ * every other task-list part is left out.
  *
  * @param parts - The message's parts.
  * @param options - `promotedPart` is the one part drawn as a standalone card instead of an activity row.
@@ -533,9 +477,9 @@ export const groupAssistantParts = (
     pendingIndices = [];
   };
 
-  /* The chat's latest task-list update is its task card; every other update draws nothing and splits nothing. */
+  /* The chat's latest task list is its task card; every other task-list part draws nothing and splits nothing. */
   const categoryOf = (part: MyMessagePart): ActivityCategory =>
-    part === options.promotedPart ? 'data' : part.type === 'tool-update_todos' ? 'skip' : cachedCategory(part);
+    part === options.promotedPart ? 'data' : isTaskListPart(part) ? 'skip' : cachedCategory(part);
   for (const [partIndex, part] of parts.entries()) {
     const category = categoryOf(part);
     if (category === 'skip') {
@@ -644,7 +588,11 @@ export const splitWorkingNarrative = (groups: readonly ActivityGroup[]): Working
     leading,
     kept,
     answer,
-    summary: describeActivity(toolParts, { failuresFirst: true, omitShortfall: true, settled: true }),
+    summary: describeActivity(toolParts, {
+      failuresFirst: true,
+      omitShortfall: true,
+      settled: true,
+    }),
     shortfall: [...count('error', 'failed'), ...count('denied', 'denied')].join(', '),
   };
 };

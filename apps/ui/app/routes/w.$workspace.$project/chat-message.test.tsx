@@ -5,13 +5,15 @@ import type { MyUIMessage, SkillMetadata, ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessage } from '#routes/w.$workspace.$project/chat-message.js';
 import { AtReferenceProvider } from '@taucad/chat-ui/components/at-reference-context';
-import { findLatestTaskListUpdate } from '@taucad/chat-ui/utils/assistant-message-activity';
+import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
 
 const { mockMessagesById, mockMessageOrder, mockStatus, mockSkillsCatalog, mockStartEditingMessage, textRenderCounts } =
   vi.hoisted(() => ({
     mockMessagesById: new Map<string, MyUIMessage>(),
     mockMessageOrder: [] as string[],
-    mockStatus: { value: 'ready' as 'ready' | 'streaming' | 'submitted' | 'error' },
+    mockStatus: {
+      value: 'ready' as 'ready' | 'streaming' | 'submitted' | 'error',
+    },
     mockSkillsCatalog: [] as SkillMetadata[],
     mockStartEditingMessage: vi.fn(),
     textRenderCounts: new Map<string, number>(),
@@ -22,7 +24,7 @@ const getMockChatSelectorState = (): {
   messagesById: Map<string, MyUIMessage>;
   messageEdits: Record<string, MyUIMessage>;
   messageOrder: string[];
-  latestTaskList: ReturnType<typeof findLatestTaskListUpdate>;
+  latestTaskList: ReturnType<typeof findLatestTaskList>;
   status: 'ready' | 'streaming' | 'submitted' | 'error';
 } => {
   const messages = mockMessageOrder.map((id) => {
@@ -38,7 +40,7 @@ const getMockChatSelectorState = (): {
     messagesById: mockMessagesById,
     messageEdits: {},
     messageOrder: mockMessageOrder,
-    latestTaskList: findLatestTaskListUpdate(messages),
+    latestTaskList: findLatestTaskList(messages),
     status: mockStatus.value,
   };
 };
@@ -90,7 +92,10 @@ vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
 }));
 
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ appliedWorkbenchRevisions: new Map(), appliedEntryRevisions: new Map() }),
+  useProject: () => ({
+    appliedWorkbenchRevisions: new Map(),
+    appliedEntryRevisions: new Map(),
+  }),
 }));
 
 vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
@@ -123,7 +128,9 @@ vi.mock('#routes/w.$workspace.$project/chat-message-tool-use-skill.js', () => ({
   ChatMessageToolUseSkill({
     part,
   }: {
-    readonly part: { output?: { skillName: string; skillPath?: string; resourceUri?: string } };
+    readonly part: {
+      output?: { skillName: string; skillPath?: string; resourceUri?: string };
+    };
   }) {
     return (
       <div data-testid='chat-message-tool-use-skill'>
@@ -319,9 +326,19 @@ afterEach(() => {
 
 describe('ChatMessage completed activity rendering', () => {
   it('renders a completed paragraph once while the active tail receives five updates', () => {
-    const completed: MyUIMessage['parts'][number] = { type: 'text', text: 'Completed paragraph', state: 'done' };
+    const completed: MyUIMessage['parts'][number] = {
+      type: 'text',
+      text: 'Completed paragraph',
+      state: 'done',
+    };
     setMessages(
-      [{ id: 'stream', role: 'assistant', parts: [completed, { type: 'text', text: 'Live 0', state: 'streaming' }] }],
+      [
+        {
+          id: 'stream',
+          role: 'assistant',
+          parts: [completed, { type: 'text', text: 'Live 0', state: 'streaming' }],
+        },
+      ],
       'streaming',
     );
     const view = render(<ChatMessage messageId='stream' footer={<span>0</span>} />);
@@ -331,7 +348,14 @@ describe('ChatMessage completed activity rendering', () => {
           {
             id: 'stream',
             role: 'assistant',
-            parts: [completed, { type: 'text', text: `Live ${String(index)}`, state: 'streaming' }],
+            parts: [
+              completed,
+              {
+                type: 'text',
+                text: `Live ${String(index)}`,
+                state: 'streaming',
+              },
+            ],
           },
         ],
         'streaming',
@@ -465,7 +489,9 @@ describe('ChatMessage column wrapper layout', () => {
     fireEvent.click(bubble);
     expect(mockStartEditingMessage).toHaveBeenCalledWith('msg-1');
     expect(screen.getByTestId('chat-textarea')).toBeInTheDocument();
-    expect(mockMessagesById.get('msg-1')?.parts[0]).toMatchObject({ text: fullText });
+    expect(mockMessagesById.get('msg-1')?.parts[0]).toMatchObject({
+      text: fullText,
+    });
   });
 });
 
@@ -547,7 +573,11 @@ describe('ChatMessage activity composition', () => {
           input: { targetFile: 'main.scad' },
           output: { content: '', size: 0, contentKind: 'text', totalLines: 0 },
         },
-        { type: 'reasoning', text: '**Refining blade geometry**', state: 'streaming' },
+        {
+          type: 'reasoning',
+          text: '**Refining blade geometry**',
+          state: 'streaming',
+        },
       ],
     };
     setMessages([message], 'streaming');
@@ -569,7 +599,11 @@ describe('ChatMessage activity composition', () => {
           input: { targetFile: 'main.scad' },
           output: { content: '', size: 0, contentKind: 'text', totalLines: 0 },
         },
-        { type: 'reasoning', text: 'Left open by a failed run', state: 'streaming' },
+        {
+          type: 'reasoning',
+          text: 'Left open by a failed run',
+          state: 'streaming',
+        },
       ],
     };
     setMessages([message], 'ready');
@@ -610,7 +644,14 @@ describe('ChatMessage activity composition', () => {
     const message: MyUIMessage = {
       id: 'msg-settled',
       role: 'assistant',
-      parts: [{ type: 'tool-read_file', toolCallId: 'read-1', state: 'input-available', input: { targetFile: 'a' } }],
+      parts: [
+        {
+          type: 'tool-read_file',
+          toolCallId: 'read-1',
+          state: 'input-available',
+          input: { targetFile: 'a' },
+        },
+      ],
     };
     setMessages([message], 'streaming');
     const { unmount } = render(<ChatMessage messageId={message.id} />);
@@ -632,13 +673,25 @@ describe('ChatMessage activity composition', () => {
           type: 'tool-update_todos',
           toolCallId: 'todos-1',
           state: 'output-available',
-          input: { chatId: 'chat_01', items: [{ id: 'a', title: 'Model the pyramid', status: 'done' }] },
+          input: {
+            chatId: 'chat_01',
+            items: [{ id: 'a', title: 'Model the pyramid', status: 'done' }],
+          },
           // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
-          output: { path: '.tau/chats/chat_01/todo.yaml', counts: { pending: 0, in_progress: 0, done: 1 } },
+          output: {
+            path: '.tau/chats/chat_01/todo.yaml',
+            counts: { pending: 0, in_progress: 0, done: 1 },
+          },
         },
         {
           type: 'data-acp-session',
-          data: { type: 'acp-session', id: 'state-1', agentId: 'codex', commands: [], configOptions: [] },
+          data: {
+            type: 'acp-session',
+            id: 'state-1',
+            agentId: 'codex',
+            commands: [],
+            configOptions: [],
+          },
         },
         readPart('read-2'),
       ],
@@ -656,7 +709,10 @@ describe('ChatMessage activity composition', () => {
       type: 'tool-update_todos',
       toolCallId,
       state: 'output-available',
-      input: { chatId: 'chat_01', items: [{ id: 'a', title: 'Model the pyramid', status }] },
+      input: {
+        chatId: 'chat_01',
+        items: [{ id: 'a', title: 'Model the pyramid', status }],
+      },
       output: {
         path: '.tau/chats/chat_01/todo.yaml',
         // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
@@ -731,7 +787,9 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} isPastTurn />);
 
-    const line = screen.getByRole('button', { name: /^Worked · 1 failed · commands failed, read files$/u });
+    const line = screen.getByRole('button', {
+      name: /^Worked · 1 failed · commands failed, read files$/u,
+    });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('The nut is 8 mm across flats.')).toBeVisible();
     expect(screen.queryByText('Reading the model first.')).not.toBeInTheDocument();
@@ -767,7 +825,10 @@ describe('ChatMessage older turn fold', () => {
   /** `worked` is milliseconds. */
   const finished = (message: MyUIMessage, worked: number): MyUIMessage => ({
     ...message,
-    metadata: { createdAt: 1_788_220_800_000, endedAt: 1_788_220_800_000 + worked },
+    metadata: {
+      createdAt: 1_788_220_800_000,
+      endedAt: 1_788_220_800_000 + worked,
+    },
   });
 
   it('folds the latest turn once it has finished, with the time it worked', () => {
@@ -775,7 +836,9 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} />);
 
-    const line = screen.getByRole('button', { name: /^Worked for 5m 32s · 1 failed · commands failed, read files$/u });
+    const line = screen.getByRole('button', {
+      name: /^Worked for 5m 32s · 1 failed · commands failed, read files$/u,
+    });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('The nut is 8 mm across flats.')).toBeVisible();
     expect(screen.queryByText('Reading the model first.')).not.toBeInTheDocument();
@@ -787,7 +850,9 @@ describe('ChatMessage older turn fold', () => {
     render(<ChatMessage messageId={narrated.id} isPastTurn />);
 
     expect(
-      screen.getByRole('button', { name: /^Worked for 7s · 1 failed · commands failed, read files$/u }),
+      screen.getByRole('button', {
+        name: /^Worked for 7s · 1 failed · commands failed, read files$/u,
+      }),
     ).toBeVisible();
   });
 
@@ -812,7 +877,10 @@ describe('ChatMessage older turn fold', () => {
   });
 
   it('moves keyboard focus to the fold line when the narrative it was in folds away', () => {
-    const focused: MyUIMessage = { ...narrated, id: 'msg-focused-while-running' };
+    const focused: MyUIMessage = {
+      ...narrated,
+      id: 'msg-focused-while-running',
+    };
     setMessages([focused]);
     const { rerender } = render(<ChatMessage messageId={focused.id} />);
     const [firstLine] = screen.getAllByRole('button', { expanded: false });
@@ -917,9 +985,15 @@ describe('ChatMessage older turn fold', () => {
             type: 'tool-update_todos',
             toolCallId: 'todos-1',
             state: 'output-available',
-            input: { chatId: 'chat_01', items: [{ id: 'a', title: 'Thicken the bracket', status: 'done' }] },
+            input: {
+              chatId: 'chat_01',
+              items: [{ id: 'a', title: 'Thicken the bracket', status: 'done' }],
+            },
             // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
-            output: { path: '.tau/chats/chat_01/todo.yaml', counts: { pending: 0, in_progress: 0, done: 1 } },
+            output: {
+              path: '.tau/chats/chat_01/todo.yaml',
+              counts: { pending: 0, in_progress: 0, done: 1 },
+            },
           },
         ],
       },
@@ -938,7 +1012,11 @@ describe('ChatMessage older turn fold', () => {
 
   it('folds a one-line narrative when the line adds the time worked', () => {
     const message: MyUIMessage = finished(
-      { id: 'msg-one-line-timed', role: 'assistant', parts: [read('read-1'), { type: 'text', text: 'Done.' }] },
+      {
+        id: 'msg-one-line-timed',
+        role: 'assistant',
+        parts: [read('read-1'), { type: 'text', text: 'Done.' }],
+      },
       12_000,
     );
     setMessages([message]);
@@ -954,7 +1032,11 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} />);
 
-    expect(screen.getByRole('button', { name: /^Worked · 1 failed · commands failed, read files$/u })).toBeVisible();
+    expect(
+      screen.getByRole('button', {
+        name: /^Worked · 1 failed · commands failed, read files$/u,
+      }),
+    ).toBeVisible();
   });
 
   it('leaves a turn whose narrative is one line alone', () => {
@@ -1014,7 +1096,14 @@ describe('ChatMessage source part rendering', () => {
     const message: MyUIMessage = {
       id: 'msg-unsafe-source-url',
       role: 'assistant',
-      parts: [{ type: 'source-url', sourceId: 'source-1', url, title: 'Unsafe reference' }],
+      parts: [
+        {
+          type: 'source-url',
+          sourceId: 'source-1',
+          url,
+          title: 'Unsafe reference',
+        },
+      ],
     };
     setMessages([message]);
 
@@ -1054,7 +1143,11 @@ describe('ChatMessage agent media', () => {
       role: 'assistant',
       parts: [
         { type: 'text', text: 'Here is the render.' },
-        { type: 'file', mediaType: 'image/png', url: 'data:image/png;base64,iVBORw0K' },
+        {
+          type: 'file',
+          mediaType: 'image/png',
+          url: 'data:image/png;base64,iVBORw0K',
+        },
         { type: 'text', text: 'Saved beside the project.' },
       ],
     };
@@ -1078,7 +1171,11 @@ describe('ChatMessage agent media', () => {
         id: 'msg-user-file',
         role: 'user',
         parts: [
-          { type: 'file', mediaType: 'image/png', url: 'data:image/png;base64,iVBORw0K' },
+          {
+            type: 'file',
+            mediaType: 'image/png',
+            url: 'data:image/png;base64,iVBORw0K',
+          },
           { type: 'text', text: 'Render this' },
         ],
       },
@@ -1104,7 +1201,13 @@ describe('ChatMessage ACP session state', () => {
             id: 'progress-1',
             agentId: 'grok',
             activity: { kind: 'retry', status: 'running', label: 'Retrying' },
-            subagents: [{ id: 'child-1', description: 'Check cube dimensions', status: 'running' }],
+            subagents: [
+              {
+                id: 'child-1',
+                description: 'Check cube dimensions',
+                status: 'running',
+              },
+            ],
             servedModel: 'grok-4.7',
           },
         },
@@ -1117,7 +1220,7 @@ describe('ChatMessage ACP session state', () => {
     expect(screen.getByText(/Model used: grok-4.7/u)).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Agent plan' })).not.toBeInTheDocument();
   });
-  it('renders the current ACP plan as one read-only plan surface', () => {
+  it("draws an ACP agent's plan entries as the task card, in Tau's task statuses", () => {
     const message: MyUIMessage = {
       id: 'msg-acp-plan',
       role: 'assistant',
@@ -1133,8 +1236,21 @@ describe('ChatMessage ACP session state', () => {
             plan: {
               type: 'items',
               entries: [
-                { content: 'Inspect the model', priority: 'high', status: 'completed' },
-                { content: 'Validate the kernel', priority: 'medium', status: 'in_progress' },
+                {
+                  content: 'Inspect the model',
+                  priority: 'high',
+                  status: 'completed',
+                },
+                {
+                  content: 'Validate the kernel',
+                  priority: 'medium',
+                  status: 'in_progress',
+                },
+                {
+                  content: 'Export the STEP file',
+                  priority: 'low',
+                  status: 'pending',
+                },
               ],
             },
           },
@@ -1145,11 +1261,111 @@ describe('ChatMessage ACP session state', () => {
 
     render(<ChatMessage messageId='msg-acp-plan' />);
 
-    expect(screen.getByRole('region', { name: 'Agent plan' })).toHaveTextContent('Inspect the model');
-    expect(screen.getByRole('region', { name: 'Agent plan' })).toHaveTextContent('Validate the kernel');
-    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
-    expect(screen.getAllByRole('checkbox')[0]).toBeChecked();
-    expect(screen.getByText('in progress')).toBeInTheDocument();
+    const card = screen.getByTestId('chat-task-card');
+    expect(card).toHaveAccessibleName('Tasks, 1 of 3 done');
+    expect(
+      within(card)
+        .getAllByRole('listitem')
+        .map((item) => item.dataset['status']),
+    ).toEqual(['done', 'in_progress', 'pending']);
+    expect(card).toHaveTextContent('Inspect the model');
+    expect(screen.queryByRole('region', { name: 'Agent plan' })).not.toBeInTheDocument();
+  });
+
+  it("draws one card across agents, from the newest list, and no row for an agent's own todo tool", () => {
+    const readPart = (toolCallId: string): MyUIMessage['parts'][number] => ({
+      type: 'tool-read_file',
+      toolCallId,
+      state: 'output-available',
+      input: { targetFile: 'main.scad' },
+      output: { content: '', size: 0, contentKind: 'text', totalLines: 0 },
+    });
+    const grokTodoWrite: MyUIMessage['parts'][number] = {
+      type: 'dynamic-tool',
+      toolName: 'Updating plan',
+      toolCallId: 'grok-todo-1',
+      state: 'output-available',
+      input: { todos: [] },
+      output: null,
+      toolMetadata: {
+        tau: {
+          origin: 'external',
+          agentId: 'grok',
+          kind: 'think',
+          title: 'Updating plan',
+          meta: {
+            'x.ai/tool': {
+              name: 'todo_write',
+              kind: 'plan',
+              namespace: 'grok_build',
+            },
+          },
+        },
+      },
+    };
+    const native: MyUIMessage = {
+      id: 'msg-native',
+      role: 'assistant',
+      parts: [
+        {
+          type: 'tool-update_todos',
+          toolCallId: 'todos-1',
+          state: 'output-available',
+          input: {
+            chatId: 'chat_01',
+            items: [{ id: 'a', title: 'Model the pyramid', status: 'in_progress' }],
+          },
+          // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
+          output: {
+            path: '.tau/chats/chat_01/todo.yaml',
+            counts: { pending: 0, in_progress: 1, done: 0 },
+          },
+        },
+      ],
+    };
+    const grok: MyUIMessage = {
+      id: 'msg-grok',
+      role: 'assistant',
+      parts: [
+        readPart('read-1'),
+        grokTodoWrite,
+        {
+          type: 'data-acp-session',
+          data: {
+            type: 'acp-session',
+            id: 'state-2',
+            agentId: 'grok',
+            commands: [],
+            configOptions: [],
+            plan: {
+              type: 'items',
+              entries: [
+                {
+                  content: 'Fillet the edges',
+                  priority: 'medium',
+                  status: 'pending',
+                },
+              ],
+            },
+          },
+        },
+        readPart('read-2'),
+      ],
+    };
+    setMessages([native, grok]);
+
+    render(
+      <>
+        <ChatMessage messageId={native.id} />
+        <ChatMessage messageId={grok.id} />
+      </>,
+    );
+
+    expect(screen.getAllByTestId('chat-task-card')).toHaveLength(1);
+    expect(screen.getByTestId('chat-task-card')).toHaveTextContent('Fillet the edges');
+    // Grok's own todo call is not a row; the reads split around the card.
+    expect(screen.getAllByTestId('chat-activity-group')).toHaveLength(2);
+    expect(screen.getAllByTestId('chat-activity-row')).toHaveLength(2);
   });
 
   it('keeps unsafe ACP plan links inert and strips display controls', () => {
@@ -1166,7 +1382,11 @@ describe('ChatMessage ACP session state', () => {
             commands: [],
             configOptions: [],
             // oxlint-disable-next-line eslint/no-script-url -- Malicious fixture verifies unsafe schemes stay inert.
-            plan: { type: 'file', planId: 'plan-unsafe', uri: 'javascript:alert(1)\u202E' },
+            plan: {
+              type: 'file',
+              planId: 'plan-unsafe',
+              uri: 'javascript:alert(1)\u202E',
+            },
           },
         },
       ],
@@ -1183,6 +1403,39 @@ describe('ChatMessage ACP session state', () => {
 });
 
 describe('ChatMessage external Tau MCP porcelain', () => {
+  it("draws an external agent's Tau MCP update_todos as the task card, not as a row", () => {
+    const message: MyUIMessage = {
+      id: 'msg-mcp-todos',
+      role: 'assistant',
+      parts: [
+        {
+          type: 'dynamic-tool',
+          toolName: 'update_todos',
+          toolCallId: 'mcp-todos-1',
+          state: 'output-available',
+          input: {
+            chatId: 'chat_01',
+            items: [{ id: 'mesh', title: 'Mesh the bracket', status: 'in_progress' }],
+          },
+          output: null,
+          toolMetadata: {
+            tau: {
+              origin: 'external',
+              nativeName: 'update_todos',
+              presentation: 'tau-mcp',
+            },
+          },
+        },
+      ],
+    };
+    setMessages([message]);
+
+    render(<ChatMessage messageId={message.id} />);
+
+    expect(screen.getByTestId('chat-task-card')).toHaveTextContent('in progress: Mesh the bracket');
+    expect(screen.queryByTestId('chat-activity-group')).toBeNull();
+  });
+
   it.each(['direct', 'qualified MCP'] as const)(
     'should keep the %s arrangement standalone and its routine details collapsed',
     (carrier) => {
@@ -1193,7 +1446,13 @@ describe('ChatMessage external Tau MCP porcelain', () => {
         input: { views: [{ id: 'front', name: 'Front' }] },
         output: {
           status: 'written',
-          revisions: [{ path: '.tau/workbench/layout.json', digest, previousDigest: 'missing' }],
+          revisions: [
+            {
+              path: '.tau/workbench/layout.json',
+              digest,
+              previousDigest: 'missing',
+            },
+          ],
           visible: [{ kind: 'view', view: 'front' }],
         },
       };
@@ -1206,7 +1465,12 @@ describe('ChatMessage external Tau MCP porcelain', () => {
             toolCallId: 'read-1',
             state: 'output-available',
             input: { targetFile: 'main.scad' },
-            output: { content: '', size: 0, contentKind: 'text', totalLines: 0 },
+            output: {
+              content: '',
+              size: 0,
+              contentKind: 'text',
+              totalLines: 0,
+            },
           },
           carrier === 'direct'
             ? { type: 'tool-arrange_workbench', ...arrangement }
@@ -1214,7 +1478,13 @@ describe('ChatMessage external Tau MCP porcelain', () => {
                 type: 'dynamic-tool',
                 toolName: 'arrange_workbench',
                 ...arrangement,
-                toolMetadata: { tau: { origin: 'external', nativeName: 'arrange_workbench', presentation: 'tau-mcp' } },
+                toolMetadata: {
+                  tau: {
+                    origin: 'external',
+                    nativeName: 'arrange_workbench',
+                    presentation: 'tau-mcp',
+                  },
+                },
               },
         ],
       };
@@ -1236,7 +1506,11 @@ describe('ChatMessage external Tau MCP porcelain', () => {
   it.each(['direct', 'qualified MCP'] as const)(
     'should expose %s interruption/denial and treat preliminary MCP output as running',
     (carrier) => {
-      const call = { toolCallId: 'arrange-running', input: {}, state: 'input-available' } as const;
+      const call = {
+        toolCallId: 'arrange-running',
+        input: {},
+        state: 'input-available',
+      } as const;
       let message: MyUIMessage = {
         id: `states-${carrier}`,
         role: 'assistant',
@@ -1250,7 +1524,12 @@ describe('ChatMessage external Tau MCP porcelain', () => {
                 state: 'output-available',
                 output: {},
                 preliminary: true,
-                toolMetadata: { tau: { nativeName: 'arrange_workbench', presentation: 'tau-mcp' } },
+                toolMetadata: {
+                  tau: {
+                    nativeName: 'arrange_workbench',
+                    presentation: 'tau-mcp',
+                  },
+                },
               },
         ],
       };
@@ -1273,26 +1552,44 @@ describe('ChatMessage external Tau MCP porcelain', () => {
                 ...call,
                 state: 'output-denied',
                 approval: { id: 'decision', approved: false },
-                toolMetadata: { tau: { nativeName: 'arrange_workbench', presentation: 'tau-mcp' } },
+                toolMetadata: {
+                  tau: {
+                    nativeName: 'arrange_workbench',
+                    presentation: 'tau-mcp',
+                  },
+                },
               },
         ],
       };
       setMessages([message]);
       rendered.rerender(<ChatMessage key='denied' messageId={message.id} />);
       expect(screen.getByRole('button', { name: 'Denied workbench' })).toBeVisible();
-      const errorText = JSON.stringify({ errorCode: 'USER_INTERRUPTED', message: 'Interrupted by operator' });
+      const errorText = JSON.stringify({
+        errorCode: 'USER_INTERRUPTED',
+        message: 'Interrupted by operator',
+      });
       message = {
         ...message,
         parts: [
           carrier === 'direct'
-            ? { type: 'tool-arrange_workbench', ...call, state: 'output-error', errorText }
+            ? {
+                type: 'tool-arrange_workbench',
+                ...call,
+                state: 'output-error',
+                errorText,
+              }
             : {
                 type: 'dynamic-tool',
                 toolName: 'arrange_workbench',
                 ...call,
                 state: 'output-error',
                 errorText,
-                toolMetadata: { tau: { nativeName: 'arrange_workbench', presentation: 'tau-mcp' } },
+                toolMetadata: {
+                  tau: {
+                    nativeName: 'arrange_workbench',
+                    presentation: 'tau-mcp',
+                  },
+                },
               },
         ],
       };
@@ -1316,7 +1613,11 @@ describe('ChatMessage external Tau MCP porcelain', () => {
           input: { targetFile: 'main.ts' },
           output: { status: 'ready' },
           toolMetadata: {
-            tau: { origin: 'external', nativeName: 'evaluate_model', presentation: 'tau-mcp' },
+            tau: {
+              origin: 'external',
+              nativeName: 'evaluate_model',
+              presentation: 'tau-mcp',
+            },
           },
         },
       ],
@@ -1341,7 +1642,9 @@ describe('ChatMessage external Tau MCP porcelain', () => {
           state: 'output-available',
           input: { targetFile: 'main.ts' },
           output: { status: 'ready' },
-          toolMetadata: { tau: { origin: 'external', nativeName: 'evaluate_model' } },
+          toolMetadata: {
+            tau: { origin: 'external', nativeName: 'evaluate_model' },
+          },
         },
       ],
     };
@@ -1362,7 +1665,11 @@ describe('ChatMessage external Tau MCP porcelain', () => {
       output: { status: 'pending' },
       preliminary: true,
       toolMetadata: {
-        tau: { origin: 'external', nativeName: 'evaluate_model', presentation: 'tau-mcp' },
+        tau: {
+          origin: 'external',
+          nativeName: 'evaluate_model',
+          presentation: 'tau-mcp',
+        },
       },
     };
     const message: MyUIMessage = {
@@ -1545,15 +1852,34 @@ describe('ChatMessage machine tools', () => {
       id: 'msg-machine-tools',
       role: 'assistant',
       parts: [
-        { type: 'tool-list_machines', toolCallId: 'call-list', state: 'input-available', input: {} },
-        { type: 'tool-get_machine', toolCallId: 'call-machine', state: 'input-available', input: {} },
+        {
+          type: 'tool-list_machines',
+          toolCallId: 'call-list',
+          state: 'input-available',
+          input: {},
+        },
+        {
+          type: 'tool-get_machine',
+          toolCallId: 'call-machine',
+          state: 'input-available',
+          input: {},
+        },
         {
           type: 'tool-machine_action',
           toolCallId: 'call-action',
           state: 'input-available',
-          input: { componentId: 'chamber-light', action: 'switch.set', parameters: { on: true } },
+          input: {
+            componentId: 'chamber-light',
+            action: 'switch.set',
+            parameters: { on: true },
+          },
         },
-        { type: 'tool-stop_machine', toolCallId: 'call-stop', state: 'input-available', input: {} },
+        {
+          type: 'tool-stop_machine',
+          toolCallId: 'call-stop',
+          state: 'input-available',
+          input: {},
+        },
         {
           type: 'tool-check_job',
           toolCallId: 'call-check',
@@ -1597,7 +1923,12 @@ it('shows generic diagnostics for a part that is not a tool part at all', () => 
   const message: MyUIMessage = {
     id: 'msg-unknown-data',
     role: 'assistant',
-    parts: [{ type: 'data-retired', data: {} } as unknown as MyUIMessage['parts'][number]],
+    parts: [
+      {
+        type: 'data-retired',
+        data: {},
+      } as unknown as MyUIMessage['parts'][number],
+    ],
   };
   setMessages([message]);
   render(<ChatMessage messageId='msg-unknown-data' />);
@@ -1649,7 +1980,12 @@ describe('assistant action row', () => {
   it('gives a user message the same copy and timestamp, and no usage button', () => {
     const createdAt = Date.now() - 2 * 60 * 60_000;
     setMessages([
-      { id: 'msg-u', role: 'user', parts: [{ type: 'text', text: 'make the blade longer' }], metadata: { createdAt } },
+      {
+        id: 'msg-u',
+        role: 'user',
+        parts: [{ type: 'text', text: 'make the blade longer' }],
+        metadata: { createdAt },
+      },
     ]);
 
     render(<ChatMessage messageId='msg-u' />);
@@ -1690,7 +2026,12 @@ describe('assistant action row', () => {
 
   it('centres the copy button and timestamp on one line', () => {
     setMessages([
-      { id: 'msg-c', role: 'assistant', parts: [{ type: 'text', text: 'Hi' }], metadata: { createdAt: Date.now() } },
+      {
+        id: 'msg-c',
+        role: 'assistant',
+        parts: [{ type: 'text', text: 'Hi' }],
+        metadata: { createdAt: Date.now() },
+      },
     ]);
 
     render(<ChatMessage messageId='msg-c' />);

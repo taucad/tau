@@ -136,8 +136,8 @@ import { refusalOf } from '@taucad/agent-host/wire';
 import type { CommandAnswer, HostCommand } from '@taucad/agent-host/wire';
 import type { OwnSegmentSource, OwnSegmentVerdict } from '#services/chat-own-segment-source.js';
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
-import { findLatestTaskListUpdate } from '@taucad/chat-ui/utils/assistant-message-activity';
-import type { ShowableTaskListUpdate } from '@taucad/chat-ui/utils/assistant-message-activity';
+import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
+import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
 import {
   composerTraysOf,
   readRememberedComposerTrays,
@@ -369,8 +369,8 @@ type MessagePresentation = {
   readonly order: readonly string[];
   readonly groups: ReturnType<typeof buildTurnGroups>;
   readonly agentInvocations: string;
-  /** The chat's latest showable task-list update: the one the transcript draws as its task card. */
-  readonly latestTaskList: ShowableTaskListUpdate | undefined;
+  /** The chat's latest task list from any agent: the one the transcript draws as its task card. */
+  readonly latestTaskList: TaskList | undefined;
 };
 
 export type CachedMessagePresentation = MessagePresentation & {
@@ -453,7 +453,7 @@ export const presentMessages = (
     groups: buildTurnGroups(messages),
     agentInvocations: cached?.agentInvocations === agentInvocations ? cached.agentInvocations : agentInvocations,
     /* Once per transcript change, for the whole chat: every message's renderer reads this one answer. */
-    latestTaskList: findLatestTaskListUpdate(messages),
+    latestTaskList: findLatestTaskList(messages),
   };
 };
 
@@ -566,7 +566,14 @@ const outboxWaitOf = (
   }
   const code = getErrno(outcome.thrown);
   return code !== undefined && refusalOf(code).retry === 'wait'
-    ? { commandId, generation: 0, status: 'refused', effect: 'unknown', code, message: String(outcome.thrown) }
+    ? {
+        commandId,
+        generation: 0,
+        status: 'refused',
+        effect: 'unknown',
+        code,
+        message: String(outcome.thrown),
+      }
     : undefined;
 };
 
@@ -711,7 +718,11 @@ type InternalSession = ChatSession & {
   departing: QueuedChatMessage | undefined;
   /** The transcript with {@link InternalSession.departing} appended, kept while neither changes. */
   departingView:
-    | Readonly<{ base: readonly MyUIMessage[]; message: MyUIMessage; messages: readonly MyUIMessage[] }>
+    | Readonly<{
+        base: readonly MyUIMessage[];
+        message: MyUIMessage;
+        messages: readonly MyUIMessage[];
+      }>
     | undefined;
   /** The outbox's record as this page last read it: the gate reads its handover receipt. */
   outboxRecord: ChatMessageQueueRecord | undefined;
@@ -1220,7 +1231,11 @@ const receivedAtOf = async (client: SegmentStatClient, path: string): Promise<Re
 /* The attempt route, asked with the page's session cookie while a chat waits on a pending model attempt (RA-R1). */
 const modelAttemptLookup = createAsyncLogic<'settled' | 'waiting', { readonly attemptId: string }>({
   run: async ({ input, signal }) => {
-    const answer = await lookUpModelAttempt({ apiBaseUrl: ENV.TAU_API_URL, attemptId: input.attemptId, signal });
+    const answer = await lookUpModelAttempt({
+      apiBaseUrl: ENV.TAU_API_URL,
+      attemptId: input.attemptId,
+      signal,
+    });
     signal.throwIfAborted();
     return answer;
   },
@@ -1319,7 +1334,11 @@ export class ChatSessionStore {
   readonly #frame: (callback: () => void) => () => void;
   readonly #inactiveProjections = new Map<
     string,
-    { projectId: string; actor: Actor<typeof chatProjectionLogic>; weight: number }
+    {
+      projectId: string;
+      actor: Actor<typeof chatProjectionLogic>;
+      weight: number;
+    }
   >();
   readonly #deletedProjections = new WeakSet<Actor<typeof chatProjectionLogic>>();
   /**
@@ -1346,7 +1365,9 @@ export class ChatSessionStore {
   >();
   /** The chat the person has in front of them (R3); only it counts as attended. */
   #focusedChatId: string | undefined;
-  readonly #membershipTopic = new Topic<void>({ name: 'ChatSessionStore.membership' });
+  readonly #membershipTopic = new Topic<void>({
+    name: 'ChatSessionStore.membership',
+  });
   /** Any chat's unread answer may have moved (PV-S8). */
   readonly #unreadTopic = new Topic<void>({ name: 'ChatSessionStore.unread' });
   readonly #chatTopics = new Map<string, Topic<void>>();
@@ -1406,7 +1427,10 @@ export class ChatSessionStore {
     this.#chatSessionLogic =
       chatSession ??
       chatSessionMachine.provide({
-        actors: { admitTurn: chatTurnAdmission, lookUpModelAttempt: modelAttemptLookup },
+        actors: {
+          admitTurn: chatTurnAdmission,
+          lookUpModelAttempt: modelAttemptLookup,
+        },
       });
     this.#rootOptions = rootOptions;
     if (projectSessions !== undefined) {
@@ -1535,7 +1559,11 @@ export class ChatSessionStore {
     if (existing !== undefined && existing.projectId !== projectId) {
       throw new Error(`Chat ${chatId} is already observed in project ${existing.projectId}.`);
     }
-    const observed: ObservedChat = existing ?? { projectId, refs: 0, status: 'unknown' };
+    const observed: ObservedChat = existing ?? {
+      projectId,
+      refs: 0,
+      status: 'unknown',
+    };
     observed.refs += 1;
     if (existing === undefined) {
       this.#observed.set(chatId, observed);
@@ -2062,7 +2090,12 @@ export class ChatSessionStore {
   }
 
   public subscribeChat(chatId: string, listener: () => void): () => void {
-    return this.#addPerChatListener({ bucket: this.#chatTopics, namePrefix: 'chat', chatId, listener });
+    return this.#addPerChatListener({
+      bucket: this.#chatTopics,
+      namePrefix: 'chat',
+      chatId,
+      listener,
+    });
   }
 
   /**
@@ -2253,7 +2286,12 @@ export class ChatSessionStore {
    * @public
    */
   public subscribeProjection(chatId: string, listener: () => void): () => void {
-    return this.#addPerChatListener({ bucket: this.#projectionTopics, namePrefix: 'projection', chatId, listener });
+    return this.#addPerChatListener({
+      bucket: this.#projectionTopics,
+      namePrefix: 'projection',
+      chatId,
+      listener,
+    });
   }
 
   /** Capture the observed terminal run before asynchronous message preparation begins. */
@@ -2372,7 +2410,10 @@ export class ChatSessionStore {
   ): Readonly<{ store: ChatMessageQueueStore; path: string }> {
     const { client, queueLock } = this.#deps;
     return chatId === undefined
-      ? { store: createPendingSendsStore(client, projectId, queueLock), path: pendingSendsPath(projectId) }
+      ? {
+          store: createPendingSendsStore(client, projectId, queueLock),
+          path: pendingSendsPath(projectId),
+        }
       : {
           store: createChatMessageQueueStore(client, chatMessageQueuePath(projectId, chatId), queueLock),
           path: chatMessageQueuePath(projectId, chatId),
@@ -2538,7 +2579,13 @@ export class ChatSessionStore {
       session.messageQueueStore.update((current) => ({
         ...current,
         items: current.items.map((item) =>
-          item.id === id ? { ...unprepared(item), requestId: generatePrefixedId(idPrefix.request), execution } : item,
+          item.id === id
+            ? {
+                ...unprepared(item),
+                requestId: generatePrefixedId(idPrefix.request),
+                execution,
+              }
+            : item,
         ),
       })),
     );
@@ -2835,7 +2882,12 @@ export class ChatSessionStore {
    * @public
    */
   public subscribeDraftReturned(chatId: string, listener: () => void): () => void {
-    return this.#addPerChatListener({ bucket: this.#draftReturnTopics, namePrefix: 'draftReturned', chatId, listener });
+    return this.#addPerChatListener({
+      bucket: this.#draftReturnTopics,
+      namePrefix: 'draftReturned',
+      chatId,
+      listener,
+    });
   }
 
   /**
@@ -3235,9 +3287,14 @@ export class ChatSessionStore {
           /* The attachment closed its client under this command: nothing was answered, so the key is sent again on a
            * connection of its own, as after any closed channel. */
           if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'CLIENT_CLOSED') {
-            throw Object.assign(new Error('The chat attachment closed under a command.', { cause: error }), {
-              code: 'CHANNEL_CLOSED',
-            });
+            throw Object.assign(
+              new Error('The chat attachment closed under a command.', {
+                cause: error,
+              }),
+              {
+                code: 'CHANNEL_CLOSED',
+              },
+            );
           }
           throw error;
         }
@@ -3276,7 +3333,10 @@ export class ChatSessionStore {
         }
         if (item.commandPlacement !== undefined && item.commandPlacement !== destination) {
           /* R1 (HA-I4): the person removes it or sends it here under a new id; it is never replayed elsewhere. */
-          this.#pinElsewhere(session, { queueId, placement: item.commandPlacement });
+          this.#pinElsewhere(session, {
+            queueId,
+            placement: item.commandPlacement,
+          });
           throw new Error("The latest turns are on another computer. They'll appear here when it's back online.");
         }
         if (destination === undefined || item.commandPlacement === destination) {
@@ -3356,11 +3416,19 @@ export class ChatSessionStore {
       const { item } = gate;
       if (gate.kind === 'replay' && item.command !== undefined) {
         session.queueHold = undefined;
-        session.messageQueueRef.send({ type: 'loaded', items: record.items, sendingId: item.id });
+        session.messageQueueRef.send({
+          type: 'loaded',
+          items: record.items,
+          sendingId: item.id,
+        });
         let acceptingPlacement: string | undefined;
         const { commandId } = item.command;
         const unknownEffect = (tags: Readonly<Record<string, string>>): void => {
-          chatReadReporter.report('outbox.unknown-effect', { chatId: session.chatId, occurrence: commandId, tags });
+          chatReadReporter.report('outbox.unknown-effect', {
+            chatId: session.chatId,
+            occurrence: commandId,
+            tags,
+          });
         };
         try {
           let answer: Awaited<ReturnType<typeof sendHostCommand>>;
@@ -3393,7 +3461,11 @@ export class ChatSessionStore {
           /* HA-I4: a `wait` keeps the item to send again by its id; its effect, if unknown, is the log's to resolve. */
           const wait = outboxWaitOf(commandId, answer);
           if (wait !== undefined) {
-            this.#holdForHost(session, { queueId: item.id, command: item.command, refusal: wait });
+            this.#holdForHost(session, {
+              queueId: item.id,
+              command: item.command,
+              refusal: wait,
+            });
             return this.#holdQueue(session, record.items, 'host-wait');
           }
           /* `never`, `resume` and `reauth` end the item with the code's card. */
@@ -3411,7 +3483,9 @@ export class ChatSessionStore {
                 projection: this.#projectionContext(session.chatId),
               }),
             });
-            throw Object.assign(new Error('Your message wasn’t sent.'), { code: answer.code });
+            throw Object.assign(new Error('Your message wasn’t sent.'), {
+              code: answer.code,
+            });
           }
           if (answer.effect !== 'durable') {
             /* HA-I4 (HA4, `QueuePlacement`'s `AnswerNoop`): applied with nothing to do. The item ends with no receipt and
@@ -3449,7 +3523,11 @@ export class ChatSessionStore {
         }
         this.#endHostWait(session);
         const after = await session.messageQueueStore.acknowledge(item.id, item.command.commandId, acceptingPlacement);
-        this.#handOff(session, { queueId: item.id, message: item.message, runId: item.command.payload.runId });
+        this.#handOff(session, {
+          queueId: item.id,
+          message: item.message,
+          runId: item.command.payload.runId,
+        });
         this.#loadOutbox(session, after, false);
         return { items: after.items, status: 'changed' };
       }
@@ -3464,7 +3542,13 @@ export class ChatSessionStore {
           signal.throwIfAborted();
           answer = await this.#sendHostCommand(
             connect,
-            { ...steer, payload: { chatId: steer.payload.chatId, runId: steer.payload.runId } },
+            {
+              ...steer,
+              payload: {
+                chatId: steer.payload.chatId,
+                runId: steer.payload.runId,
+              },
+            },
             { signal },
           );
         }
@@ -3475,7 +3559,11 @@ export class ChatSessionStore {
       }
       signal.throwIfAborted();
       session.queueHold = undefined;
-      session.messageQueueRef.send({ type: 'loaded', items: record.items, sendingId: item.id });
+      session.messageQueueRef.send({
+        type: 'loaded',
+        items: record.items,
+        sendingId: item.id,
+      });
       session.dispatchTask = undefined;
       await this.#requestTurn(
         session,
@@ -3563,7 +3651,11 @@ export class ChatSessionStore {
       keepSending && sendingId !== undefined && record.items.some((entry) => entry.id === sendingId)
         ? { sendingId }
         : {};
-    session.messageQueueRef.send({ type: 'loaded', items: record.items, ...sending });
+    session.messageQueueRef.send({
+      type: 'loaded',
+      items: record.items,
+      ...sending,
+    });
   }
 
   /**
@@ -3625,7 +3717,15 @@ export class ChatSessionStore {
    */
   #holdForHost(
     session: InternalSession,
-    { queueId, command, refusal }: Readonly<{ queueId: string; command: QueuedStartCommand; refusal: CommandRefusal }>,
+    {
+      queueId,
+      command,
+      refusal,
+    }: Readonly<{
+      queueId: string;
+      command: QueuedStartCommand;
+      refusal: CommandRefusal;
+    }>,
   ): void {
     const previous = session.hostWait;
     const same = previous?.commandId === command.commandId ? previous : undefined;
@@ -4033,7 +4133,10 @@ export class ChatSessionStore {
       cancelId: undefined,
     };
     if (admitting) {
-      session.stateActorRef.send({ type: 'withdrawTurn', queueId: departing.id });
+      session.stateActorRef.send({
+        type: 'withdrawTurn',
+        queueId: departing.id,
+      });
     }
     this.#refreshDeparting(session);
     this.#chatTopics.get(session.chatId)?.emit();
@@ -4062,7 +4165,10 @@ export class ChatSessionStore {
             return current;
           }
           taken.removed = true;
-          return { ...current, items: current.items.filter((candidate) => candidate.id !== id) };
+          return {
+            ...current,
+            items: current.items.filter((candidate) => candidate.id !== id),
+          };
         }),
       );
       if (this.#sessions.get(session.chatId) === session) {
@@ -4102,7 +4208,10 @@ export class ChatSessionStore {
   /** The turn a taken-back waiting send held ends with nothing placed: the chat holds nothing afterwards. */
   #letGoOfWaitingTurn(session: InternalSession, waited: HostWait): void {
     this.#endHostWait(session);
-    session.stateActorRef.send({ type: 'withdrawTurn', queueId: waited.queueId });
+    session.stateActorRef.send({
+      type: 'withdrawTurn',
+      queueId: waited.queueId,
+    });
     if (session.activeCommand?.type === 'start' && session.activeCommand.payload.runId === waited.runId) {
       session.activeCommand = undefined;
       session.watchedRunId = undefined;
@@ -4128,7 +4237,13 @@ export class ChatSessionStore {
       messageId: entry.id,
       origin,
     });
-    session.stop = { origin, withdrawing: entry.id, target: wait.runId, sent: undefined, cancelId: undefined };
+    session.stop = {
+      origin,
+      withdrawing: entry.id,
+      target: wait.runId,
+      sent: undefined,
+      cancelId: undefined,
+    };
     this.#refreshDeparting(session);
     this.#chatTopics.get(session.chatId)?.emit();
     await this.#finishWithdrawal(session, entry, { waited: wait });
@@ -4145,7 +4260,10 @@ export class ChatSessionStore {
     {
       waited,
       disposition = 'offer',
-    }: { readonly waited?: HostWait; readonly disposition?: WithdrawalDisposition } = {},
+    }: {
+      readonly waited?: HostWait;
+      readonly disposition?: WithdrawalDisposition;
+    } = {},
   ): Promise<QueuedSendOutcome> {
     let record: ChatMessageQueueRecord;
     try {
@@ -4156,7 +4274,10 @@ export class ChatSessionStore {
           }
           /* Dropped: the composer kept the text, and the work queued behind it goes on as it would have. */
           if (disposition === 'drop') {
-            return { ...current, items: current.items.filter((item) => item.id !== departing.id) };
+            return {
+              ...current,
+              items: current.items.filter((item) => item.id !== departing.id),
+            };
           }
           return {
             ...current,
@@ -4455,7 +4576,13 @@ export class ChatSessionStore {
     try {
       let answer = await this.#sendHostCommand(async () => this.#connectForCommand(session.chatId, connector), command);
       if (answer.status === 'refused' && answer.code === 'COMMAND_UNREADABLE' && 'withdraw' in command.payload) {
-        if (!this.#ownsLiveAttempt(session, { cancelId: command.commandId, runId, attempt: entry?.attempt })) {
+        if (
+          !this.#ownsLiveAttempt(session, {
+            cancelId: command.commandId,
+            runId,
+            attempt: entry?.attempt,
+          })
+        ) {
           /* The Stop settled, or its run ended and resumed, while the host refused: the retry is no longer the
            * person's, and it must not stop an attempt nobody asked to stop. */
           return;
@@ -4464,7 +4591,10 @@ export class ChatSessionStore {
          * the run, which then keeps its request in the thread. */
         answer = await this.#sendHostCommand(async () => this.#connectForCommand(session.chatId, connector), {
           ...command,
-          payload: { chatId: command.payload.chatId, runId: command.payload.runId },
+          payload: {
+            chatId: command.payload.chatId,
+            runId: command.payload.runId,
+          },
         });
       }
       if (answer.status === 'refused' && answer.code === 'RUN_NOT_LIVE') {
@@ -4505,7 +4635,15 @@ export class ChatSessionStore {
   /** Whether the cancel `cancelId` is still the pending Stop's, and the attempt it aimed at is still the live one. */
   #ownsLiveAttempt(
     session: InternalSession,
-    { cancelId, runId, attempt }: Readonly<{ cancelId: string; runId: string; attempt: number | undefined }>,
+    {
+      cancelId,
+      runId,
+      attempt,
+    }: Readonly<{
+      cancelId: string;
+      runId: string;
+      attempt: number | undefined;
+    }>,
   ): boolean {
     if (sentCancel(session) !== cancelId) {
       return false;
@@ -4560,7 +4698,11 @@ export class ChatSessionStore {
       session.persistenceActorRef.send({
         type: 'setPersistedError',
         error: parseErrorForPersistence(
-          failure instanceof Error ? failure : new Error('Local chat log could not be checked.', { cause: failure }),
+          failure instanceof Error
+            ? failure
+            : new Error('Local chat log could not be checked.', {
+                cause: failure,
+              }),
         ),
       });
     }
@@ -4974,7 +5116,11 @@ export class ChatSessionStore {
       }
       const session = this.#sessions.get(chatId);
       if (session !== undefined && session.displayedOwn === undefined) {
-        chatReadReporter.report('chat.read.cold-hidden', { chatId, occurrence: session, tags });
+        chatReadReporter.report('chat.read.cold-hidden', {
+          chatId,
+          occurrence: session,
+          tags,
+        });
       }
       const projection = this.#projectionContext(chatId);
       const run =
@@ -4982,7 +5128,11 @@ export class ChatSessionStore {
           ? selectCurrentRun(projection)
           : undefined;
       if (run !== undefined) {
-        chatReadReporter.report('run.unsettled.own', { chatId, occurrence: run.runId, tags });
+        chatReadReporter.report('run.unsettled.own', {
+          chatId,
+          occurrence: run.runId,
+          tags,
+        });
       }
     }, chatReadLossBoundMilliseconds); // Bound: chatReadLossBoundMilliseconds.
   }
@@ -5011,8 +5161,13 @@ export class ChatSessionStore {
     const failure =
       error instanceof Error
         ? error
-        : Object.assign(new Error('The agent host worker did not load.'), { code: 'WORKER_LOAD_FAILED' });
-    session.persistenceActorRef.send({ type: 'setPersistedError', error: parseErrorForPersistence(failure) });
+        : Object.assign(new Error('The agent host worker did not load.'), {
+            code: 'WORKER_LOAD_FAILED',
+          });
+    session.persistenceActorRef.send({
+      type: 'setPersistedError',
+      error: parseErrorForPersistence(failure),
+    });
   }
 
   /** The host's code loaded after all: R9 no longer holds, and the chat drops the card it saved for it. */
@@ -5031,7 +5186,13 @@ export class ChatSessionStore {
    */
   #overlayStatus(
     chatId: string,
-    { observed, attachment }: Readonly<{ observed: ObservedChat; attachment: Actor<typeof hostAttachment> }>,
+    {
+      observed,
+      attachment,
+    }: Readonly<{
+      observed: ObservedChat;
+      attachment: Actor<typeof hostAttachment>;
+    }>,
     event: HostAttachmentStatus,
   ): void {
     if (event.type === 'attachment.attached') {
@@ -5538,11 +5699,16 @@ export class ChatSessionStore {
 
   /** Put a message in the composer wholesale: it replaces the draft's text and attachments rather than adding to them. */
   #loadDraft(session: InternalSession, message: MyUIMessage): void {
-    session.draftActorRef.send({ type: 'loadDraftFromMessageTransient', draft: message });
+    session.draftActorRef.send({
+      type: 'loadDraftFromMessageTransient',
+      draft: message,
+    });
     const draft = session.draftActorRef.getSnapshot().context;
     session.composerRecordRef.send({
       type: 'patch',
-      fields: { draft: buildDraftMessage(draft.draftText, draft.draftAttachments, draft.draftAnnotations) },
+      fields: {
+        draft: buildDraftMessage(draft.draftText, draft.draftAttachments, draft.draftAnnotations),
+      },
     });
   }
 
@@ -5722,7 +5888,10 @@ export class ChatSessionStore {
       awaitsPull = awaits;
       stateActorRef.send(
         awaits
-          ? { type: 'runElsewhereAwaitsPull', heartbeatMilliseconds: runHeartbeatMilliseconds }
+          ? {
+              type: 'runElsewhereAwaitsPull',
+              heartbeatMilliseconds: runHeartbeatMilliseconds,
+            }
           : { type: 'runElsewherePullSettled' },
       );
     };
@@ -5843,7 +6012,11 @@ export class ChatSessionStore {
       const wait =
         request.queueId !== undefined && command.type === 'start' ? outboxWaitOf(command.commandId, answer) : undefined;
       if (wait !== undefined && request.queueId !== undefined && command.type === 'start') {
-        this.#holdForHost(session, { queueId: request.queueId, command, refusal: wait });
+        this.#holdForHost(session, {
+          queueId: request.queueId,
+          command,
+          refusal: wait,
+        });
         return;
       }
       if (answer.status === 'refused') {
@@ -5879,7 +6052,11 @@ export class ChatSessionStore {
         }
         abort.signal.throwIfAborted();
         if (request.kind === 'send') {
-          this.#handOff(session, { queueId: request.queueId, message: request.message, runId: command.payload.runId });
+          this.#handOff(session, {
+            queueId: request.queueId,
+            message: request.message,
+            runId: command.payload.runId,
+          });
         }
       }
       const { seedRequestId } = session;
@@ -6168,9 +6345,17 @@ export class ChatSessionStore {
         /* A dispatched `continue` names no run, so it waits to see its run open again before an end is its own
          * (`#presentRun`). Show it the reopening its read folded away; otherwise it would wait for good, holding every
          * later gesture. */
-        this.#presentRun(session, { runId: run.runId, phase: 'running', reason: undefined });
+        this.#presentRun(session, {
+          runId: run.runId,
+          phase: 'running',
+          reason: undefined,
+        });
       }
-      this.#presentRun(session, { runId: run.runId, phase, reason: selectRunFailure(projection, run.runId) });
+      this.#presentRun(session, {
+        runId: run.runId,
+        phase,
+        reason: selectRunFailure(projection, run.runId),
+      });
     }
     if (
       session.watchedRunId !== undefined &&
@@ -6520,7 +6705,11 @@ export class ChatSessionStore {
     ) {
       return;
     }
-    owner.send({ type: 'projectedRunsChanged', runs: plan.liveChatIds, stoppableRuns: plan.stoppableChatIds });
+    owner.send({
+      type: 'projectedRunsChanged',
+      runs: plan.liveChatIds,
+      stoppableRuns: plan.stoppableChatIds,
+    });
   }
 
   /**
@@ -6630,7 +6819,10 @@ export class ChatSessionStore {
     if (!record.loaded) {
       record.changedBeforeLoad.add(chatId);
     }
-    record.ref.send({ type: 'patch', fields: { unread: { [chatId]: false }, readThrough: { [chatId]: false } } });
+    record.ref.send({
+      type: 'patch',
+      fields: { unread: { [chatId]: false }, readThrough: { [chatId]: false } },
+    });
     this.#unreadTopic.emit();
   }
 
@@ -6782,7 +6974,12 @@ export class ChatSessionStore {
       }
     };
     const adoptInto = async (chatId: string, placement: TauAgentHostId): Promise<void> => {
-      await writeChatPlacement({ client: depsRef().client, projectId, chatId, placement });
+      await writeChatPlacement({
+        client: depsRef().client,
+        projectId,
+        chatId,
+        placement,
+      });
     };
     /* Assigned once the persistence actor exists; the load only calls it after its first await. */
     let settleAfterLoad: (placement: TauAgentHostId, adopting: string | undefined) => Promise<void> = async () =>
@@ -6809,7 +7006,12 @@ export class ChatSessionStore {
       chatId: string,
       placement: TauAgentHostId | undefined,
       adopting: boolean,
-    ): Promise<Readonly<{ applied: TauAgentHostId | undefined; held: TauAgentHostId | undefined }>> => {
+    ): Promise<
+      Readonly<{
+        applied: TauAgentHostId | undefined;
+        held: TauAgentHostId | undefined;
+      }>
+    > => {
       const deps = depsRef();
       if (placement === undefined) {
         return { applied: undefined, held: undefined };
@@ -6902,7 +7104,10 @@ export class ChatSessionStore {
                 this.#presentTranscript(session, this.#projectionContext(input.chatId));
                 void this.#refreshRemoteSegmentsSafely(input.chatId, session.projectId);
                 this.startPendingSeed(input.chatId);
-                return { chat: { ...loadedChat, error: undefined }, heldPlacement };
+                return {
+                  chat: { ...loadedChat, error: undefined },
+                  heldPlacement,
+                };
               }
 
               session.draftActorRef.send({ type: 'initializeFromChat' });
@@ -6935,7 +7140,12 @@ export class ChatSessionStore {
                 if (input.persist) {
                   const placement = chatPlacementOf(input.activeExecution);
                   if (placement !== undefined || input.heldPlacement === undefined) {
-                    await writeChatPlacement({ client: depsRef().client, projectId, chatId: input.chatId, placement });
+                    await writeChatPlacement({
+                      client: depsRef().client,
+                      projectId,
+                      chatId: input.chatId,
+                      placement,
+                    });
                   }
                   /* The chat store writes it portable: a device-relative host never reaches the synced record. */
                   await depsRef()
@@ -6970,7 +7180,9 @@ export class ChatSessionStore {
                 const destination =
                   observed?.placement === undefined || input.activeExecution === undefined
                     ? undefined
-                    : connectionPlacement({ hostId: daemonPlacementOf(input.activeExecution) });
+                    : connectionPlacement({
+                        hostId: daemonPlacementOf(input.activeExecution),
+                      });
                 await session.messageQueueStore.update((record) => {
                   const items = record.items.map((item) =>
                     item.command !== undefined && item.commandPlacement === undefined
@@ -7059,7 +7271,10 @@ export class ChatSessionStore {
     );
     // Subscribed before the record actor starts, so its read cannot resolve unheard (D7).
     const recordLoadedSubscription = composerRecordRef.on('recordLoaded', ({ record }) => {
-      draftActorRef.send({ type: 'hydrateDraft', ...draftHydrationOf(record) });
+      draftActorRef.send({
+        type: 'hydrateDraft',
+        ...draftHydrationOf(record),
+      });
       if (record !== 'absent' && record.draft !== undefined && record.draft.parts.length > 0) {
         void this.#dropQueuedDraft(session, record.draft);
       }
@@ -7098,7 +7313,10 @@ export class ChatSessionStore {
       }
       const placed = withChatPlacement(persistenceActorRef.getSnapshot().context.activeExecution, held);
       if (placed !== undefined) {
-        persistenceActorRef.send({ type: 'placementReachable', execution: placed });
+        persistenceActorRef.send({
+          type: 'placementReachable',
+          execution: placed,
+        });
       }
     };
     const unsubscribeReachability = depsRef().onPlacementReachabilityChanged?.(() => {
@@ -7127,7 +7345,10 @@ export class ChatSessionStore {
     // oxlint-disable-next-line eslint/prefer-const -- assigned after `session.dispose` captures it so immediate actor emissions cannot observe a partial session.
     let lifecycleSubscription: { unsubscribe: () => void } | undefined;
     let loading: 'before' | 'loading' | 'loaded' = 'before';
-    const chatRoot = createActor(this.#chatSessionLogic, { ...this.#rootOptions, input: { chatId, projectId } });
+    const chatRoot = createActor(this.#chatSessionLogic, {
+      ...this.#rootOptions,
+      input: { chatId, projectId },
+    });
     session = {
       chatId,
       get messages() {
@@ -7185,7 +7406,12 @@ export class ChatSessionStore {
       displayedOwn: undefined,
       displayedRemote: undefined,
       displayedFold: noMessages,
-      displayedMessages: { fold: noMessages, gesture: undefined, seed: undefined, messages: noMessages },
+      displayedMessages: {
+        fold: noMessages,
+        gesture: undefined,
+        seed: undefined,
+        messages: noMessages,
+      },
       acceptedGesture: undefined,
       announcedMessages: noMessages,
       publishedMessages: noMessages,
@@ -7456,7 +7682,9 @@ export class ChatSessionStore {
   }): () => void {
     let topic = bucket.get(chatId);
     if (!topic) {
-      topic = new Topic<void>({ name: `ChatSessionStore.${namePrefix}[${chatId}]` });
+      topic = new Topic<void>({
+        name: `ChatSessionStore.${namePrefix}[${chatId}]`,
+      });
       bucket.set(chatId, topic);
     }
     const unsubscribe = topic.subscribe(listener);
@@ -7583,7 +7811,11 @@ export class ChatSessionStore {
     ) {
       this.#remoteReadCompletedVersions.set(chatId, version);
       const before = this.#projectionContext(chatId);
-      this.#projectionOf(chatId).send({ type: 'remote', segments, at: Date.now() });
+      this.#projectionOf(chatId).send({
+        type: 'remote',
+        segments,
+        at: Date.now(),
+      });
       // A rescan that finds the same foreign history leaves the reducer unchanged, yet it is what makes the local
       // log displayable again: a turn logged while it was out was held back, and nothing else would present it.
       if (this.#projectionContext(chatId) === before) {

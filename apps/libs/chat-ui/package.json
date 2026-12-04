@@ -105,6 +105,7 @@
     "./utils/question-tool": "./src/utils/question-tool.ts",
     "./utils/run-auto-resume": "./src/utils/run-auto-resume.ts",
     "./utils/shell-command-summary": "./src/utils/shell-command-summary.ts",
+    "./utils/task-list-source": "./src/utils/task-list-source.ts",
     "./package.json": "./package.json"
   },
   "imports": {

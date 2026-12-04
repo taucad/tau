@@ -12,10 +12,10 @@ import {
   classifyActivityPart,
   describeActivity,
   findLastMeaningfulPartIndex,
-  findLatestTaskListUpdate,
   groupAssistantParts,
   splitWorkingNarrative,
 } from '@taucad/chat-ui/utils/assistant-message-activity';
+import { findLatestTaskList, taskListItemsOf } from '@taucad/chat-ui/utils/task-list-source';
 import { finalizeInterruptedToolParts } from '#utils/chat.utils.js';
 import pingPongTurnLog from '#utils/__fixtures__/in-project-ping-pong-turn.jsonl?raw';
 
@@ -25,7 +25,13 @@ const text = (value: string): Part => ({ type: 'text', text: value });
 const reasoning = (value: string): Part => ({ type: 'reasoning', text: value });
 const stepStart = (): Part => ({ type: 'step-start' });
 const tool = (type: string, state = 'output-available'): Part =>
-  ({ type, toolCallId: `${type}-${state}`, state, input: {}, output: {} }) as unknown as Part;
+  ({
+    type,
+    toolCallId: `${type}-${state}`,
+    state,
+    input: {},
+    output: {},
+  }) as unknown as Part;
 const dynamic = (
   options: {
     readonly kind?: string;
@@ -115,7 +121,10 @@ describe('assistant message activity', () => {
     ]);
 
     expect(groups.map((group) => group.kind)).toEqual(['aggregated', 'singleton', 'aggregated']);
-    expect(groups[0]).toMatchObject({ summary: 'Read files, ran commands', partIndices: [0, 2] });
+    expect(groups[0]).toMatchObject({
+      summary: 'Read files, ran commands',
+      partIndices: [0, 2],
+    });
     expect(groups[2]).toMatchObject({ summary: 'Rendered models' });
   });
 
@@ -153,12 +162,22 @@ describe('assistant message activity', () => {
       },
     });
     expect(describeActivity([skillReads])).toBe('Loaded tools');
-    expect(describeActivity([dynamic({ kind: 'execute', input: { command: 'rg -n foo src | head' } })])).toBe(
-      'Searched files',
-    );
+    expect(
+      describeActivity([
+        dynamic({
+          kind: 'execute',
+          input: { command: 'rg -n foo src | head' },
+        }),
+      ]),
+    ).toBe('Searched files');
     expect(describeActivity([dynamic({ kind: 'execute', input: { command: 'git status' } })])).toBe('Ran commands');
     expect(
-      describeActivity([dynamic({ kind: 'execute', input: { command: "sed -n '1,9p' a.ts && git status" } })]),
+      describeActivity([
+        dynamic({
+          kind: 'execute',
+          input: { command: "sed -n '1,9p' a.ts && git status" },
+        }),
+      ]),
     ).toBe('Read files');
     expect(describeActivity([dynamic({ kind: 'execute', input: { command: 'git push' } })])).toBe('Ran commands');
     // A web call is not a file search, and an agent action reads as the card does.
@@ -170,7 +189,13 @@ describe('assistant message activity', () => {
       'Messaged subagent airframe',
     );
     expect(
-      describeActivity([dynamic({ kind: 'other', title: 'Start subagent gimbal', state: 'input-available' })]),
+      describeActivity([
+        dynamic({
+          kind: 'other',
+          title: 'Start subagent gimbal',
+          state: 'input-available',
+        }),
+      ]),
     ).toBe('Starting subagent gimbal');
   });
 
@@ -195,7 +220,11 @@ describe('assistant message activity', () => {
 
   it('retains unknown ACP titles and never falls back to Activity or Working', () => {
     const active = describeActivity([
-      dynamic({ kind: 'future-kind', state: 'input-available', title: 'Index dependency graph' }),
+      dynamic({
+        kind: 'future-kind',
+        state: 'input-available',
+        title: 'Index dependency graph',
+      }),
     ]);
     const completed = describeActivity([dynamic({ kind: 'future-kind', title: 'Index dependency graph' })]);
 
@@ -204,19 +233,32 @@ describe('assistant message activity', () => {
     expect(`${active} ${completed}`).not.toMatch(/\b(?:Activity|Working|Stopped)\b/u);
   });
 
-  it('leaves out a native task-list update that is not the card, and folds one through Tau MCP into the activity', () => {
+  it("leaves out every task-list part that is not the card: native, through Tau MCP, or an agent's own todo tool", () => {
+    const grokTodoWrite = {
+      ...dynamic({ title: 'Updating plan', kind: 'think' }),
+      toolMetadata: {
+        tau: {
+          kind: 'think',
+          meta: {
+            'x.ai/tool': { name: 'todo_write', namespace: 'grok_build' },
+          },
+        },
+      },
+    } as unknown as Part;
     const groups = groupAssistantParts([
       tool('tool-read_file'),
       tool('tool-update_todos'),
       dynamic({ nativeName: 'update_todos' }),
+      grokTodoWrite,
       tool('tool-shell'),
     ]);
 
     expect(groups).toHaveLength(1);
-    expect(groups[0]).toMatchObject({ kind: 'aggregated', summary: 'Read files, updated tasks, ran commands' });
-    expect(groups[0]?.kind === 'aggregated' && groups[0].parts.map((part) => part.type)).not.toContain(
-      'tool-update_todos',
-    );
+    expect(groups[0]).toMatchObject({
+      kind: 'aggregated',
+      summary: 'Read files, ran commands',
+    });
+    expect(groups[0]?.kind === 'aggregated' && groups[0].parts).toHaveLength(2);
     expect(describeActivity([tool('tool-update_todos', 'input-available')])).toBe('Updating tasks');
   });
 
@@ -225,18 +267,29 @@ describe('assistant message activity', () => {
     const groups = groupAssistantParts(parts, { promotedPart: parts[1] });
 
     expect(groups.map((group) => group.kind)).toEqual(['aggregated', 'singleton', 'aggregated']);
-    expect(groups[1]).toMatchObject({ kind: 'singleton', part: parts[1], category: 'data' });
+    expect(groups[1]).toMatchObject({
+      kind: 'singleton',
+      part: parts[1],
+      category: 'data',
+    });
   });
 
-  it("finds the chat's latest task-list update whose list is fully written and valid", () => {
-    const validInput = { chatId: 'chat_01', items: [{ id: 'a', title: 'Model the pyramid', status: 'pending' }] };
+  it("finds the chat's latest task list whose list is fully written and valid", () => {
+    const validInput = {
+      chatId: 'chat_01',
+      items: [{ id: 'a', title: 'Model the pyramid', status: 'pending' }],
+    };
     const update = (toolCallId: string, state: string, input: unknown = validInput): Part =>
-      ({ ...tool('tool-update_todos', state), toolCallId, input }) as unknown as Part;
+      ({
+        ...tool('tool-update_todos', state),
+        toolCallId,
+        input,
+      }) as unknown as Part;
 
     const latest = update('b', 'output-available');
 
     expect(
-      findLatestTaskListUpdate([
+      findLatestTaskList([
         { parts: [update('a', 'output-available')] },
         {
           parts: [
@@ -248,16 +301,90 @@ describe('assistant message activity', () => {
           ],
         },
         undefined,
-      ]),
+      ])?.part,
     ).toBe(latest);
-    expect(findLatestTaskListUpdate([{ parts: [tool('tool-read_file')] }])).toBeUndefined();
+    expect(findLatestTaskList([{ parts: [tool('tool-read_file')] }])).toBeUndefined();
+  });
+
+  it("reads every agent's list into Tau's task shape, and lets the newest list win whichever agent wrote it", () => {
+    type SessionPart = Extract<Part, { type: 'data-acp-session' }>;
+    const session = (plan?: SessionPart['data']['plan']): SessionPart => ({
+      type: 'data-acp-session',
+      data: {
+        type: 'acp-session',
+        id: 'state-1',
+        agentId: 'claude',
+        commands: [],
+        configOptions: [],
+        plan,
+      },
+    });
+    const acp = session({
+      type: 'items',
+      entries: [
+        {
+          content: 'Inspect\u202E the   model',
+          priority: 'high',
+          status: 'completed',
+        },
+        { content: 'Validate', priority: 'medium', status: 'in_progress' },
+        { content: '   ', priority: 'low', status: 'pending' },
+        { content: 'Retire the stub', priority: 'low', status: 'cancelled' },
+        { content: 'x'.repeat(300), priority: 'low', status: 'pending' },
+      ],
+    });
+    const items = taskListItemsOf(acp);
+
+    expect(items?.map(({ id, status }) => [id, status])).toEqual([
+      ['task-1', 'done'],
+      ['task-2', 'in_progress'],
+      ['task-3', 'pending'],
+      ['task-4', 'pending'],
+    ]);
+    expect(items?.[0]?.title).toBe('Inspect the model');
+    expect(items?.[3]?.title).toHaveLength(200);
+
+    const native = {
+      ...tool('tool-update_todos'),
+      input: {
+        chatId: 'chat_01',
+        items: [{ id: 'a', title: 'Model', status: 'pending' }],
+      },
+    } as unknown as Part;
+    const mcp = {
+      ...dynamic({ nativeName: 'update_todos' }),
+      input: {
+        chatId: 'chat_01',
+        items: [{ id: 'b', title: 'Mesh', status: 'done' }],
+      },
+    } as unknown as Part;
+    const markdown = session({
+      type: 'markdown',
+      planId: 'plan-1',
+      content: '# Plan',
+    });
+
+    expect(findLatestTaskList([{ parts: [native] }, { parts: [acp] }])?.part).toBe(acp);
+    expect(findLatestTaskList([{ parts: [acp] }, { parts: [mcp, session()] }])?.part).toBe(mcp);
+    // A plan document replaced the agent's list, and an empty list is no card.
+    expect(findLatestTaskList([{ parts: [native] }, { parts: [markdown] }])).toBeUndefined();
+    expect(
+      findLatestTaskList([{ parts: [native] }, { parts: [session({ type: 'items', entries: [] })] }]),
+    ).toBeUndefined();
   });
 
   it('lets a session record without a plan pass without splitting activity, and keeps one with a plan visible', () => {
     type SessionPart = Extract<Part, { type: 'data-acp-session' }>;
     const session = (plan?: SessionPart['data']['plan']): SessionPart => ({
       type: 'data-acp-session',
-      data: { type: 'acp-session', id: 'state-1', agentId: 'codex', commands: [], configOptions: [], plan },
+      data: {
+        type: 'acp-session',
+        id: 'state-1',
+        agentId: 'codex',
+        commands: [],
+        configOptions: [],
+        plan,
+      },
     });
 
     expect(classifyActivityPart(session())).toBe('skip');
@@ -268,8 +395,15 @@ describe('assistant message activity', () => {
       type: 'items',
       entries: [{ content: 'Inspect', priority: 'high', status: 'pending' }],
     };
-    expect(classifyActivityPart(session(plan))).toBe('data');
-    expect(groupAssistantParts([tool('tool-read_file'), session(plan), tool('tool-shell')])).toHaveLength(3);
+    // A list of entries is a task list: drawn only as the card. A plan document keeps its own section.
+    expect(groupAssistantParts([tool('tool-read_file'), session(plan), tool('tool-shell')])).toHaveLength(1);
+    const markdown: SessionPart['data']['plan'] = {
+      type: 'markdown',
+      planId: 'plan-1',
+      content: '# Plan',
+    };
+    expect(classifyActivityPart(session(markdown))).toBe('data');
+    expect(groupAssistantParts([tool('tool-read_file'), session(markdown), tool('tool-shell')])).toHaveLength(3);
   });
 
   it('keeps export artifacts standalone while ordinary edits stay in the activity stack', () => {
@@ -288,7 +422,10 @@ describe('assistant message activity', () => {
     ]);
 
     expect(groups.map((group) => group.category)).toEqual(['research', 'write', 'write', 'research']);
-    expect(groups[3]).toMatchObject({ kind: 'aggregated', partIndices: [3, 4] });
+    expect(groups[3]).toMatchObject({
+      kind: 'aggregated',
+      partIndices: [3, 4],
+    });
   });
 });
 

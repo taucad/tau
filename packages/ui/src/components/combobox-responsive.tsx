@@ -416,8 +416,8 @@ export function ComboBoxResponsive<T>({
             {description}
           </DrawerDescription>
           <DrawerList
-            /* The list's Command lets its search header stick to the drawer's top as the list scrolls (OP79). */
-            className='drawer-command-rows drawer-command-cards contents drawer-inset-hairlines [&_[data-slot=command]]:overflow-visible'
+            /* The list's Command grows with its rows and lets its header stick to the drawer's top as the sheet scrolls (OP79). */
+            className='drawer-command-rows drawer-command-cards contents drawer-inset-hairlines [&_[data-slot=command]]:h-auto [&_[data-slot=command]]:overflow-visible'
           >
             <ItemList
               groupedItems={groupedItems}
@@ -937,7 +937,8 @@ function NestedItemList<T>({
       setHighlighted(returnedTo);
     }
   }, [returnedTo, depth]);
-  const groups = isSearching
+  /* A search group's key tells same-title groups apart; a level's own groups are keyed by name. */
+  const groups: ReadonlyArray<GroupedItems<T> & Readonly<{ key?: string }>> = isSearching
     ? searchGroups({ groups: levelGroups, subViews: levelSubViews }, search, { getValue, getKeywords })
     : levelGroups.filter((group) => group.items.length > 0);
   /* A search highlights its best match that can be chosen, so Enter picks it from any field, the sheet header's included. */
@@ -994,7 +995,7 @@ function NestedItemList<T>({
           </CommandGroup>
         ) : null}
         {groups.map((group) => (
-          <CommandGroup key={'key' in group ? group.key : group.name} heading={group.name}>
+          <CommandGroup key={group.key ?? group.name} heading={group.name}>
             {group.items.map((item) => renderItem(group.name, item))}
           </CommandGroup>
         ))}

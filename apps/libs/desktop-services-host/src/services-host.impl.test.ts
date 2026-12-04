@@ -1261,6 +1261,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     projectId = 'proj_test',
     geoSpecEngine?: 'legacy' | 'native',
     machines?: 'on' | 'off',
+    machinesAsOf = 1,
   ): AgentChannelClient => {
     const channel = new MessageChannel();
     channels.push(channel);
@@ -1274,7 +1275,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
             nativeTrustFile: '/trust/widget',
             projectId,
             ...(geoSpecEngine === undefined ? {} : { geoSpecEngine }),
-            ...(machines === undefined ? {} : { machines }),
+            ...(machines === undefined ? {} : { machines, machinesAsOf: String(machinesAsOf) }),
           },
         },
         [channel.port1 as unknown as UtilityPort],
@@ -1366,7 +1367,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         throw new Error('The utility offered its agent tools no machines facet.');
       }
 
-      host.handleMessage(frame({ type: 'machines-setting', enabled: false }));
+      host.handleMessage(frame({ type: 'machines-setting', enabled: false, asOf: 2 }));
       await expect(facet.list({})).rejects.toThrow('Machines are off');
     } finally {
       vi.unstubAllEnvs();
@@ -1382,14 +1383,51 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     hosts.push(host);
     host.handleMessage(frame({ type: 'allowRoots', roots: [workspaceRoot] }));
     // The connection read the setting as on, then parks until main's `agentHost` frame lands.
-    connect(host, workspaceRoot, 'proj_test', undefined, 'on');
-    host.handleMessage(frame({ type: 'machines-setting', enabled: false }));
+    connect(host, workspaceRoot, 'proj_test', undefined, 'on', 1);
+    host.handleMessage(frame({ type: 'machines-setting', enabled: false, asOf: 2 }));
     host.handleMessage(frame({ type: 'agentHost', config }));
 
     await vi.waitFor(() => {
       expect(toolRegistryCalls.length).toBeGreaterThan(0);
     });
     expect(toolRegistryCalls.at(-1)!.machines).toBeUndefined();
+  });
+
+  it('keeps Machines off when a connection that read it on arrives after the renderer turned it off', async () => {
+    const { host, workspaceRoot } = await configuredHost();
+    host.handleMessage(frame({ type: 'machines-setting', enabled: false, asOf: 2 }));
+    // Read before the change, delivered after it.
+    connect(host, workspaceRoot, 'proj_test', undefined, 'on', 1);
+
+    await vi.waitFor(() => {
+      expect(toolRegistryCalls.length).toBeGreaterThan(0);
+    });
+    expect(toolRegistryCalls.at(-1)!.machines).toBeUndefined();
+  });
+
+  it('opens the host with machine tools when two connections that read Machines on wait for it together', async () => {
+    vi.stubEnv('TAU_SECRET_VAULT', 'file');
+    try {
+      const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-'));
+      workspaces.push(workspaceRoot);
+      const authorityDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-authority-'));
+      workspaces.push(authorityDirectory);
+      const machinesDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-machines-pair-'));
+      workspaces.push(machinesDirectory);
+      const { host } = hostHarness({ authorityDirectory, serve: serveNodeFsProvider, machinesDirectory });
+      hosts.push(host);
+      host.handleMessage(frame({ type: 'allowRoots', roots: [workspaceRoot] }));
+      connect(host, workspaceRoot, 'proj_test', undefined, 'on', 1);
+      connect(host, workspaceRoot, 'proj_test', undefined, 'on', 2);
+      host.handleMessage(frame({ type: 'agentHost', config }));
+
+      await vi.waitFor(() => {
+        expect(toolRegistryCalls.length).toBeGreaterThan(0);
+      });
+      expect(toolRegistryCalls.at(-1)!.machines?.available).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("should serve the agent tools' machines on an agent session that reads but refuses every person's act", async () => {

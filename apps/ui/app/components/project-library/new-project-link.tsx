@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router';
+import { NavLink, useNavigation } from 'react-router';
 import { Button } from '@taucad/ui/components/button';
 import { Loader } from '@taucad/ui/components/loader';
 import { cn } from '@taucad/ui/utils/cn';
@@ -20,17 +20,14 @@ export function NewProjectLink({
   readonly isDeferredToPhoneBar?: boolean;
 }): React.JSX.Element {
   const isInPhoneBar = usePhoneTopBar().hasAction && isDeferredToPhoneBar;
+  /* The link itself is busy while the navigation to Home is pending (Page Composition Rule 10); its name stays. */
+  const navigation = useNavigation();
+  const isPending = navigation.state !== 'idle' && navigation.location.pathname === '/';
   return (
     <Button asChild size={size} className={cn(isInPhoneBar && 'max-md:hidden')} data-slot='new-project-link'>
-      <NavLink to='/'>
-        {/* While the navigation to Home is pending the link's content says so, as Build from code's does; the
-            accessible name stays "New project". `contents` leaves the button's own layout untouched. */}
-        {({ isPending }) => (
-          <span aria-busy={isPending || undefined} className='contents'>
-            New project
-            {isPending ? <Loader /> : null}
-          </span>
-        )}
+      <NavLink to='/' aria-busy={isPending || undefined}>
+        New project
+        {isPending ? <Loader /> : null}
       </NavLink>
     </Button>
   );

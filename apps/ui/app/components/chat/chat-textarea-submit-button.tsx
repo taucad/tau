@@ -22,9 +22,9 @@ export const cancelChatStreamKeyCombination = {
 } satisfies KeyCombination;
 
 /**
- * Monochrome action treatment for a raw solid action outside the composer (a comment's send).
- *
- * @deprecated Use `Button variant='inverse'`, or the composer's `chatComposerSendProps`.
+ * Monochrome action treatment for a raw solid action outside the composer (a comment's send). The composer itself
+ * draws Send from `chatComposerSendProps` (`Button variant='inverse'`); the comment card moves to that with its own
+ * surface's migration.
  */
 export const chatComposerActionButtonClassName =
   'rounded-full bg-foreground text-background shadow-xs hover:bg-foreground/85 hover:text-background dark:bg-foreground dark:text-background dark:hover:bg-foreground/85 dark:hover:text-background';

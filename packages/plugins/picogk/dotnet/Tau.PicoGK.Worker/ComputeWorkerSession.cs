@@ -8,24 +8,44 @@ namespace Tau.PicoGK.Worker;
 
 // The encoded records this worker process holds between builds: the records of the last preload it validated and the
 // results it wrote since. A preload that names this session may omit the file of a record held here, which is then taken
-// as validated without being read or hashed again. Each preload replaces the held set, so it never exceeds one preload
-// plus one build's results. It holds encoded bytes only, never a Library or native handle.
+// as validated without being read or hashed again. Each preload replaces the held set, and the held bodies never exceed
+// the request's maxEncodedBytes: a result that would pass it evicts the oldest held records first, as the host's
+// resident set does, so the records the next preload names by reference are the ones still held. Only a build that
+// delivers a compute result keeps the set (Scope). It holds encoded bytes only, never a Library or native handle.
 internal sealed class ComputeWorkerResidency
 {
     internal static readonly ComputeWorkerResidency Process=new();
     private readonly object gate=new();
-    private Dictionary<string,TauComputeWarmRecord> records=new(StringComparer.Ordinal);
+    private OrderedDictionary<string,TauComputeWarmRecord> records=new(StringComparer.Ordinal);
     private string context="";
+    private ulong limit,bytes;
     internal string Session{get;}=Guid.NewGuid().ToString("D");
     internal int Count{get{lock(gate)return records.Count;}}
+    internal ulong Bytes{get{lock(gate)return bytes;}}
     // A held record is reused only under the producer, environment and limits it was validated with.
     internal TauComputeWarmRecord? Find(string validation,string actionDigest,string contentDigest,string canonical,string codec)
     {
         lock(gate)return validation==context&&records.TryGetValue(actionDigest,out var held)&&held.ContentDigest==contentDigest&&held.Action==canonical&&held.Codec==codec?held:null;
     }
-    internal void Replace(string validation,IEnumerable<TauComputeWarmRecord> held){lock(gate){context=validation;records=held.ToDictionary(record=>record.ActionDigest,StringComparer.Ordinal);}}
-    internal void Add(string validation,TauComputeWarmRecord record){lock(gate){if(validation==context)records[record.ActionDigest]=record;}}
-    internal void Clear(){lock(gate){context="";records=new(StringComparer.Ordinal);}}
+    internal void Replace(string validation,ulong maximum,IEnumerable<TauComputeWarmRecord> held){lock(gate){context=validation;limit=maximum;records=new(StringComparer.Ordinal);bytes=0;foreach(var record in held)Append(record);}}
+    internal void Add(string validation,TauComputeWarmRecord record){lock(gate){if(validation==context)Append(record);}}
+    internal void Clear(){lock(gate){context="";records=new(StringComparer.Ordinal);bytes=0;}}
+    // A record already held keeps its place; a new one is the newest, and the oldest go while the bodies exceed the limit.
+    private void Append(TauComputeWarmRecord record)
+    {
+        if(records.TryGetValue(record.ActionDigest,out var old))bytes-=(ulong)old.Bytes.LongLength;
+        records[record.ActionDigest]=record;bytes+=(ulong)record.Bytes.LongLength;
+        while(bytes>limit){var oldest=records.GetAt(0).Value;records.RemoveAt(0);bytes-=(ulong)oldest.Bytes.LongLength;}
+    }
+    // One build's hold on the set: disposing it clears the set unless the build delivered a compute result (Keep). A
+    // failed, cancelled or compute-off build therefore keeps nothing, as the host then forgets what it sent by reference.
+    internal Hold Scope()=>new(this);
+    internal sealed class Hold(ComputeWorkerResidency residency):IDisposable
+    {
+        private bool kept;
+        internal void Keep()=>kept=true;
+        public void Dispose(){if(!kept)residency.Clear();}
+    }
 }
 
 // Request-local transport authority. It owns encoded buffers, never a cross-Go Library/handle.
@@ -40,6 +60,7 @@ internal sealed class ComputeWorkerSession
     private readonly IReadOnlyList<TauComputeWarmRecord> warm;
     private readonly ComputeWorkerResidency residency;
     private readonly string validation;
+    private readonly ulong maximumEncoded;
     private readonly List<string> unresolved=new();
     internal ComputeWorkerSession(JsonElement value,string artifactRoot,CancellationToken cancellation,ComputeWorkerResidency? process=null)
     {
@@ -55,7 +76,7 @@ internal sealed class ComputeWorkerSession
         var producer=request.GetProperty("producer");var environment=request.GetProperty("environment");
         var producerCanonical=request.GetProperty("producerCanonical").GetString()!;var environmentCanonical=request.GetProperty("environmentCanonical").GetString()!;
         options=new(generation,encoded,native,count,1,TauComputeActionKeys.FromFragments(producerCanonical,environmentCanonical,producer,environment),()=>!cancellation.IsCancellationRequested,TauComputeActionKeys.IdentityCharge(producerCanonical,environmentCanonical));
-        validation=producerCanonical+"\n"+environmentCanonical+"\n"+encoded+"\n"+native;
+        validation=producerCanonical+"\n"+environmentCanonical+"\n"+encoded+"\n"+native;maximumEncoded=encoded;
         cancellation.ThrowIfCancellationRequested();var manifestBytes=ReadOwned(preload,MaximumManifest);
         using var parsed=JsonDocument.Parse(manifestBytes,new(){MaxDepth=32});var manifest=parsed.RootElement;
         // A preload names this process's session only after a result manifest reported it; it may then omit held records' files.
@@ -102,7 +123,7 @@ internal sealed class ComputeWorkerSession
         }
         warm=checkedRecords;cancellation.ThrowIfCancellationRequested();
         }catch{residency.Clear();throw;}
-        residency.Replace(validation,warm);
+        residency.Replace(validation,maximumEncoded,warm);
     }
     internal TauComputeRun Attach(Library library) {
         cancellation.ThrowIfCancellationRequested();var run=new TauComputeRun(library,options);

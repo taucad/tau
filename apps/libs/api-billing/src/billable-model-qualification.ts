@@ -238,15 +238,25 @@ const routes = [
     rates('2', '.1', '2.5', '7.5', '30m'),
     { pricingRevision: '2026-10-29' },
   ),
+  // https://developers.openai.com/api/docs/pricing (long-context tier; base tier in tieredValuations)
   route(
-    'openai-gpt-6-astra',
-    'GPT-6 Astra',
+    'openai-gpt-6.2-astra',
+    'GPT-6.2 Astra',
     'openai-responses',
     1_050_000,
     128_000,
-    rates('20', '2', '25', '75', '30m'),
+    rates('16', '.8', '20', '60', '30m'),
+    { pricingRevision: '2026-12-04' },
   ),
-  route('openai-gpt-6-sol', 'GPT-6 Sol', 'openai-responses', 1_050_000, 128_000, rates('4', '.4', '5', '15', '30m')),
+  route(
+    'openai-gpt-6.2-sol',
+    'GPT-6.2 Sol',
+    'openai-responses',
+    1_050_000,
+    128_000,
+    rates('4', '.2', '5', '15', '30m'),
+    { pricingRevision: '2026-12-04' },
+  ),
   route(
     'openai-gpt-6-luna',
     'GPT-6 Luna',
@@ -379,8 +389,8 @@ const routes = [
 
 const tieredValuations = new Map<string, { minimum: bigint; baseRates: readonly Rate[] }>([
   ['openai-gpt-6.1-terra', { minimum: 272_001n, baseRates: rates('1', '.05', '1.25', '5', '30m') }],
-  ['openai-gpt-6-astra', { minimum: 272_001n, baseRates: rates('10', '1', '12.5', '50', '30m') }],
-  ['openai-gpt-6-sol', { minimum: 272_001n, baseRates: rates('2', '.2', '2.5', '10', '30m') }],
+  ['openai-gpt-6.2-astra', { minimum: 272_001n, baseRates: rates('8', '.4', '10', '40', '30m') }],
+  ['openai-gpt-6.2-sol', { minimum: 272_001n, baseRates: rates('2', '.1', '2.5', '10', '30m') }],
   ['openai-gpt-6-luna', { minimum: 272_001n, baseRates: rates('.1', '.01', '.125', '.5', '30m') }],
   ['anthropic-claude-haiku-5.5', { minimum: 100_001n, baseRates: anthropicRates('.1', '.01', '.125', '.5') }],
   ['xai-grok-4.7', { minimum: 200_000n, baseRates: rates('2', '.5', undefined, '6') }],

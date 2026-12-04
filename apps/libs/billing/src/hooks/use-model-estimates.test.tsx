@@ -13,8 +13,8 @@ const estimates = {
   ownerId: 'user',
   routes: [
     {
-      routeId: 'openai-gpt-6-astra',
-      modelId: 'gpt-6-astra',
+      routeId: 'openai-gpt-6.2-astra',
+      modelId: 'gpt-6.2-astra',
       typicalHoldAtoms: '3084332',
       minimumHoldAtoms: '1133877',
       tier: 'base',

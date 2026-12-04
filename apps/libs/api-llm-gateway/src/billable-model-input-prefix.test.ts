@@ -115,7 +115,7 @@ describe('billableModelInputPrefix (WP-15 step 6, O-6)', () => {
             change === 'instructions'
               ? responses(items, { instructions: 'Be thorough.' })
               : change === 'model'
-                ? responses(items, { model: 'gpt-6-sol' })
+                ? responses(items, { model: 'gpt-6.2-sol' })
                 : change === 'tools'
                   ? responses(items, {
                       tools: [{ type: 'function', name: 'read', parameters: { type: 'object' } }],

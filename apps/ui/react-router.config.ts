@@ -33,11 +33,13 @@ const prerenderConcurrency = 4;
 const prerenderTimeout = 60_000;
 
 /**
- * `getStaticPaths()` is not used: most routes here (`/projects`,
- * `/files`, `/usage`, `/settings_`, `/health/*`, `/action/migrate-theme`,
- * `/api/*`, `/_index`) are auth-gated, runtime-only, or proxy endpoints that
- * would fail prerender. Each safelisted path below is one that genuinely has
- * no per-request work.
+ * `getStaticPaths()` is not used: many routes here (`/settings_`, `/health/*`,
+ * `/action/migrate-theme`, `/api/*`, `/_index`) are auth-gated, runtime-only, or
+ * proxy endpoints that would fail prerender. Each safelisted path below is one
+ * that genuinely has no per-request work. Loader-less app pages (`/projects`,
+ * `/files`, `/usage`, … `offlineDocumentPaths`) are prerendered only for their
+ * offline documents, which `buildEnd` moves off their URLs
+ * (`scripts/place-static-shells.ts`), so no static file answers them online.
  *
  * Static paths delegate to `./app/lib/static-paths` via `import()` so the Nx
  * config loader (`loadConfigFile`) does not eagerly resolve `#` aliases or an

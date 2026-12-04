@@ -280,11 +280,11 @@ export const routeClasses: readonly RouteClass[] = [
     ],
     /*
      * Every loader-less page that renders for no visitor at its own URL, and the project preview as a sentinel shell. The
-     * rest open offline as Tau's notice ({@link offlineNoticeClass}); `route-classes.test.ts` holds the split.
+     * rest open offline as Tau's notice ({@link offlineNoticeClass}), `/convert` among them because its viewer is a heavy
+     * family the precache refuses; `route-classes.test.ts` holds the split.
      */
     offline: [
       '/community',
-      '/convert',
       '/files',
       '/invitations',
       '/machines',

@@ -295,7 +295,7 @@ export const menuSwitchRowVariants = cva('justify-between', {
  * export const className = menuSwitchRowDescriptionClass;
  * ```
  */
-export const menuSwitchRowDescriptionClass = 'text-xs font-medium text-muted-foreground/80';
+export const menuSwitchRowDescriptionClass = 'text-xs font-medium text-muted-foreground';
 
 /**
  * The view-stack Back row: a full-width row at the list's own size, its ChevronLeft and "Back" muted.

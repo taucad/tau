@@ -116,6 +116,8 @@ export type ProbedControl = Readonly<{
   open: boolean;
   /** The inset ring it draws, from `box-shadow`, while open. */
   ring: string;
+  /** Disabled: it takes no tap, so Rule 1's checks of where a tap lands skip it. */
+  disabled: boolean;
 }>;
 
 export type ProbeReport = Readonly<{
@@ -174,6 +176,7 @@ export const probeControls = (argument: {
     return reach;
   };
 
+  const disabledSelector = ':disabled, [aria-disabled="true"], [data-disabled="true"]';
   const controls = [...root.querySelectorAll(actionSelector)].filter((element) => {
     const box = element.getBoundingClientRect();
     return (
@@ -225,6 +228,7 @@ export const probeControls = (argument: {
         borderWidth: style.borderTopWidth,
         open: isOpen,
         ring: isOpen ? style.boxShadow : '',
+        disabled: control.matches(disabledSelector),
       };
     }),
   };
@@ -284,10 +288,12 @@ export const ruleViolations = (report: ProbeReport): string[] => {
     if (![44, 36, 24].some((size) => Math.abs(drawn.height - size) <= 0.5)) {
       problems.push(`Rule 2 "${control.name}": drawn ${drawn.height}px high`);
     }
-    if (Number.parseFloat(control.radius) >= drawn.height / 2 - 0.5 && control.cornerShape !== 'round') {
+    /* Chromium serializes a computed `corner-shape: round` as `superellipse(1)`. */
+    const isRound = control.cornerShape === 'round' || control.cornerShape === 'superellipse(1)';
+    if (Number.parseFloat(control.radius) >= drawn.height / 2 - 0.5 && !isRound) {
       problems.push(`Rule 3 "${control.name}": full radius without corner-shape: round`);
     }
-    if (!control.edgesReach.every(Boolean)) {
+    if (!control.disabled && !control.edgesReach.every(Boolean)) {
       problems.push(`Rule 1 "${control.name}": a tap inside its drawn box reaches another control`);
     }
   }

@@ -154,7 +154,14 @@ function DialogContent({
         <ControlSurface surface={undefined}>
           {children}
           <DialogPrimitive.Close asChild data-slot='dialog-close'>
-            <Button variant='ghost' size='icon-sm' className='absolute top-2.5 right-2.5 text-muted-foreground'>
+            {/* At phone width a chrome circle (OP27): 44px, outlined, inset from the corner. */}
+            <Button
+              variant='ghost'
+              size='icon-sm'
+              surface='chrome'
+              controlSize='chrome'
+              className='absolute top-2.5 right-2.5 text-muted-foreground'
+            >
               <XIcon />
               <span className='sr-only'>Close</span>
             </Button>
@@ -199,13 +206,18 @@ function DialogHeader({ className, ...properties }: React.ComponentProps<'div'>)
  * createElement(DialogFooter, null, 'Actions');
  * ```
  */
-function DialogFooter({ className, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
+function DialogFooter({ className, children, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
   return (
     <div
       data-slot='dialog-footer'
       className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}
       {...properties}
-    />
+    >
+      {/* At phone width the actions are chrome capsules (OP1, OP27): stacked 36px, 8px apart, the commit on top. */}
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        {children}
+      </ControlSurface>
+    </div>
   );
 }
 

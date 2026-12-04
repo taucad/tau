@@ -102,14 +102,24 @@ describe.each([
     return { user, onSelect, click, focusSearch };
   };
 
-  it('should replace the list with the sub-view and a Back row, in one surface', async () => {
+  /* A phone sheet's Back is the header's chrome circle (A9); the popover keeps its Back row. */
+  const back = (): HTMLElement =>
+    isMobile
+      ? screen.getByRole('button', { name: 'Back to Select kernel' })
+      : screen.getByRole('option', { name: 'Back to Select kernel' });
+
+  it('should replace the list with the sub-view and a Back control, in one surface', async () => {
     const { click } = await open();
     expect(options()).toEqual(['Replicad', 'OpenSCAD', 'More kernels']);
 
     await click(screen.getByRole('option', { name: 'More kernels' }));
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(options()).toEqual(['Back', 'OpenCascade', 'Manifold', 'JSCAD']);
-    expect(screen.getByRole('option', { name: 'Back to Select kernel' })).toMatchTextContent(/^Back$/u);
+    expect(options()).toEqual([...(isMobile ? [] : ['Back']), 'OpenCascade', 'Manifold', 'JSCAD']);
+    if (isMobile) {
+      expect(back().closest('[data-slot=header-bar-start]')).not.toBeNull();
+    } else {
+      expect(back()).toMatchTextContent(/^Back$/u);
+    }
     await waitFor(() => {
       expect(screen.getByRole('option', { name: 'OpenCascade' })).toHaveAttribute('aria-selected', 'true');
     });
@@ -120,7 +130,7 @@ describe.each([
     const more = (): HTMLElement => screen.getByRole('option', { name: 'More kernels' });
 
     await click(more());
-    await click(screen.getByRole('option', { name: 'Back to Select kernel' }));
+    await click(back());
     expect(options()).toEqual(['Replicad', 'OpenSCAD', 'More kernels']);
     await waitFor(() => {
       expect(more()).toHaveAttribute('aria-selected', 'true');

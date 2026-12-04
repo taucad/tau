@@ -1,6 +1,6 @@
 import '#styles/global.css';
 import 'dockview-react/dist/styles/dockview.css';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState, useSyncExternalStore } from 'react';
@@ -152,9 +152,13 @@ afterEach(() => {
   state.singleView = false;
 });
 
+/*
+ * The viewer's menus are tested as desktop menus in a narrow pane: the window is md wide or more, and the pane's own
+ * width comes from the fixture. Under md every menu opens as a drawer (G18), which the last case covers.
+ */
 describe('viewer pane projection picker in Chromium', () => {
   it('keeps the header free of picker controls and gives split panes independent choices', async () => {
-    await page.viewport(760, 480);
+    await page.viewport(1024, 480);
     render(
       <TooltipProvider>
         <DockFixture width={720} isSplit />
@@ -183,7 +187,7 @@ describe('viewer pane projection picker in Chromium', () => {
   });
 
   it('keeps the command palette Show action and offers no Open beside', async () => {
-    await page.viewport(760, 480);
+    await page.viewport(1024, 480);
     render(
       <TooltipProvider>
         <DockFixture width={720} />
@@ -200,7 +204,7 @@ describe('viewer pane projection picker in Chromium', () => {
 
   it('keeps the view and instance menus reachable in a narrow pane, with options left to Viewer settings', async () => {
     state.records.set('pane-0', { ...newViewRecord('main.tsx'), selectedKernelView: 'drawing' });
-    await page.viewport(360, 520);
+    await page.viewport(1024, 520);
     render(
       <TooltipProvider>
         <DockFixture width={320} />
@@ -223,7 +227,7 @@ describe('viewer pane projection picker in Chromium', () => {
   });
 
   it('opens by keyboard and returns focus on Escape', async () => {
-    await page.viewport(480, 480);
+    await page.viewport(1024, 480);
     render(
       <TooltipProvider>
         <DockFixture width={440} />
@@ -235,5 +239,19 @@ describe('viewer pane projection picker in Chromium', () => {
     expect(await screen.findByRole('menuitemradio', { name: 'PCB' })).toBeVisible();
     await userEvent.keyboard('{Escape}');
     expect(trigger).toHaveFocus();
+  });
+
+  it('opens the view picker as a drawer on a phone, with no menu role', async () => {
+    await page.viewport(390, 844);
+    render(
+      <TooltipProvider>
+        <DockFixture width={360} />
+      </TooltipProvider>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'View: Model' }));
+    const drawer = await screen.findByRole('dialog');
+    expect(drawer).toHaveAttribute('data-slot', 'drawer-content');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(within(drawer).getByText('PCB')).toBeVisible();
   });
 });

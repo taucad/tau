@@ -789,6 +789,63 @@
   }
 }
 
+/* A command list in a phone drawer laid out as Rule 5's grouped cards (OP2, OP59): each group's rows sit in one
+   card (`--drawer-card`, 16px from the drawer's sides and from the next card) on the drawer's ground, its heading a
+   muted label above it, and the rows keep `drawer-row-dividers`' hairlines from their text to the card's trailing
+   content edge. Selection draws the check, not a fill. Where the card's fill cannot carry its edge it keeps a
+   `--control-edge` border, as `DrawerGroup` does. */
+@utility drawer-command-cards {
+  & [data-slot='command-list'] {
+    gap: 0;
+    padding-block: 0.5rem 1rem;
+  }
+
+  & :is([data-slot='command-group'], [data-slot='combobox-sub-views']) {
+    border-top-width: 0;
+    padding-block: 0;
+  }
+
+  &
+    :is([data-slot='command-group'], [data-slot='combobox-sub-views'])
+    + :is([data-slot='command-group'], [data-slot='combobox-sub-views']) {
+    margin-top: 1rem;
+  }
+
+  & [data-slot='command-group'] [cmdk-group-heading] {
+    padding-inline: 2rem;
+    padding-block: 0 0.5rem;
+  }
+
+  &
+    :is(
+      :is([data-slot='command-group'], [data-slot='combobox-sub-views']) [cmdk-group-items],
+      [data-slot='combobox-virtual-list']
+    ) {
+    margin-inline: 1rem;
+    border-radius: var(--radius-xl);
+    background-color: var(--drawer-card);
+    overflow: hidden;
+  }
+
+  &:where(.black, .black *, .high-contrast, .high-contrast *)
+    :is(
+      :is([data-slot='command-group'], [data-slot='combobox-sub-views']) [cmdk-group-items],
+      [data-slot='combobox-virtual-list']
+    ) {
+    border: 1px solid var(--control-edge);
+  }
+
+  @media (prefers-contrast: more), (forced-colors: active) {
+    &
+      :is(
+        :is([data-slot='command-group'], [data-slot='combobox-sub-views']) [cmdk-group-items],
+        [data-slot='combobox-virtual-list']
+      ) {
+      border: 1px solid var(--control-edge);
+    }
+  }
+}
+
 /* Content shared with a desktop popover draws its section hairlines as full-width `border-t` and `border-b`. Inside a
    drawer, where a divider never spans the full width, this redraws each one inset 1rem from both edges, as
    `DrawerDivider` does, without moving the section's own content. */
@@ -992,9 +1049,9 @@
   --font-sans: 'Geist Sans', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, monospace;
   /* The touch row: one height for every menu and picker row under a coarse pointer, a drawer list's
-     filter field and a nested drawer's Back control. Fixed at 40px whatever the spacing scale, so
+     filter field and a nested drawer's Back control. The touch target (44px) whatever the spacing scale, so
      `min-h-touch-row`, `h-touch-row` and `size-touch-row` change together from here. */
-  --spacing-touch-row: 2.5rem;
+  --spacing-touch-row: var(--touch-target);
   --color-*: initial;
   --color-black: black;
   --color-white: white;

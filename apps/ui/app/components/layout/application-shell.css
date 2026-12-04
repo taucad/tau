@@ -19,6 +19,14 @@
   left: 0;
 }
 
+/* With `viewport-fit=cover` (root layout) the page reaches under the notch and the rounded corners: the shell pads the
+   top and the sides once, so nothing inside sets them. The bottom stays the bars' and drawers' (`--drawer-dock`). */
+[data-slot='application-shell'] {
+  padding-top: env(safe-area-inset-top);
+  padding-right: env(safe-area-inset-right);
+  padding-left: env(safe-area-inset-left);
+}
+
 /* Before hydration the client facts on `<html>` carry the stored sidebar state (`#lib/client-facts`). */
 :root:not([data-sidebar-closed])
   [data-slot='application-shell'][data-sidebar-open='true']

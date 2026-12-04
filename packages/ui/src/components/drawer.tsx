@@ -11,6 +11,24 @@ const DrawerContext = React.createContext(false);
 
 type SnapPoint = number | string;
 type ActiveSnapPoint = React.ComponentProps<typeof DrawerPrimitive.Root>['activeSnapPoint'];
+
+/**
+ * How far a bottom drawer whose snaps the primitive owns reaches (Mobile UI Policy, Rule 5; OP48, OP49, OP69): `half`
+ * when its content fits inside the 50% snap, so it has that one height and an upward drag meets vaul's resistance, and
+ * `full` when it does not, so its snaps are 50% and full. A nested drawer takes its top-level drawer's reach.
+ *
+ * @public
+ */
+type DrawerReach = 'half' | 'full';
+
+/** What a drawer's content reports to its root: whether it fits in 50%, or that the site keeps its own geometry. */
+type DrawerFit = 'fits' | 'overflows' | 'unowned';
+
+/** The snap every bottom drawer opens at (OP49). */
+const openingSnapPoint = 0.5;
+/** The snaps of a drawer whose content needs more than 50% (OP69). One array, so vaul's offsets stay memoised. */
+const fullReachSnapPoints: SnapPoint[] = [openingSnapPoint, 1];
+
 type DrawerSnapState = {
   readonly points: SnapPoint[];
   readonly names: readonly string[] | undefined;
@@ -18,8 +36,21 @@ type DrawerSnapState = {
   readonly setActive: (point: ActiveSnapPoint) => void;
   /** Whether only the grabber drags the sheet (vaul's `handleOnly`), so a grab strip widens its target. */
   readonly isHandleOnly: boolean;
+  /** Whether the drawer slides from the bottom, the only direction whose snaps the primitive owns. */
+  readonly isBottom: boolean;
+  /** Whether the site passed its own `snapPoints`, so the primitive leaves them alone. */
+  readonly isSiteSnapped: boolean;
+  /** The primitive's reach while it owns the snaps; undefined while the site does or the content keeps `edge`. */
+  readonly reach: DrawerReach | undefined;
+  /** {@link DrawerContent} reports its fit once on open and again when its content or the viewport resizes. */
+  readonly reportFit: (fit: DrawerFit) => void;
+  /** Forget a measured overflow, so the next open measures afresh. */
+  readonly resetFit: () => void;
 };
 const DrawerSnapContext = React.createContext<DrawerSnapState | undefined>(undefined);
+
+/** The reach a nested drawer inherits: its top-level drawer's, or `full` under a site whose top snap is full. */
+const DrawerReachContext = React.createContext<DrawerReach | undefined>(undefined);
 
 type DrawerDetentNames = {
   /**
@@ -32,8 +63,25 @@ type DrawerDetentNames = {
 function useDrawerSnapState(
   properties: React.ComponentProps<typeof DrawerPrimitive.Root>,
   names: readonly string[] | undefined,
+  isNested: boolean,
 ): DrawerSnapState {
+  const inheritedReach = React.useContext(DrawerReachContext);
+  const [fit, setFit] = React.useState<DrawerFit | undefined>(undefined);
+  const isSiteSnapped = properties.snapPoints !== undefined;
+  const isBottom = (properties.direction ?? 'bottom') === 'bottom';
+  const isOwned = !isSiteSnapped && isBottom && fit !== undefined && fit !== 'unowned';
+  /* A drawer that has overflowed once keeps its full snap until it closes, so a shrinking list never drops the snap the
+     user is standing on. A nested drawer takes its top-level drawer's reach, whatever its own content needs. */
+  const ownReach: DrawerReach = fit === 'overflows' ? 'full' : 'half';
+  const reach = isOwned ? ((isNested ? inheritedReach : undefined) ?? ownReach) : undefined;
+  const points = properties.snapPoints ?? (reach === 'full' ? fullReachSnapPoints : undefined);
   const [localPoint, setLocalPoint] = React.useState<ActiveSnapPoint>(properties.snapPoints?.[0] ?? null);
+  const reportFit = React.useCallback((next: DrawerFit) => {
+    setFit((current) => (current === 'overflows' && next === 'fits' ? current : next));
+  }, []);
+  const resetFit = React.useCallback(() => {
+    setFit((current) => (current === 'overflows' ? 'fits' : current));
+  }, []);
   const setActive = React.useCallback(
     (point: ActiveSnapPoint) => {
       setLocalPoint(point);
@@ -42,13 +90,43 @@ function useDrawerSnapState(
     [properties.setActiveSnapPoint],
   );
   return {
-    points: properties.snapPoints ?? [],
+    points: points ?? [],
     names,
     isHandleOnly: properties.handleOnly === true,
-    active: properties.activeSnapPoint === undefined ? localPoint : properties.activeSnapPoint,
+    isBottom,
+    isSiteSnapped,
+    reach,
+    reportFit,
+    resetFit,
+    active: properties.activeSnapPoint === undefined ? (localPoint ?? points?.[0] ?? null) : properties.activeSnapPoint,
     setActive,
   };
 }
+
+/**
+ * The open-change handler a drawer root passes to vaul: each open of a drawer whose snaps the primitive owns lands at
+ * 50% again and measures its content afresh.
+ */
+function useOwnedOpenChange(
+  snaps: DrawerSnapState,
+  onOpenChange: ((open: boolean) => void) | undefined,
+): (open: boolean) => void {
+  const { isSiteSnapped, setActive, resetFit } = snaps;
+  return React.useCallback(
+    (open: boolean) => {
+      if (open && !isSiteSnapped) {
+        resetFit();
+        setActive(openingSnapPoint);
+      }
+      onOpenChange?.(open);
+    },
+    [isSiteSnapped, setActive, resetFit, onOpenChange],
+  );
+}
+
+/** The reach a drawer's descendants inherit: its own, or `full` when the site's top snap is the full screen. */
+const inheritableReach = (snaps: DrawerSnapState): DrawerReach | undefined =>
+  snaps.reach ?? (snaps.isSiteSnapped && snaps.points.at(-1) === 1 ? 'full' : undefined);
 
 /** A visual viewport shorter than the layout viewport by less than this is browser chrome, not a keyboard. CSS pixels. */
 const softKeyboardThreshold = 120;
@@ -140,7 +218,9 @@ function Drawer({
   ...properties
 }: React.ComponentProps<typeof DrawerPrimitive.Root> & DrawerDetentNames): React.JSX.Element {
   const container = useResponsiveSurfaceContainer();
-  const snaps = useDrawerSnapState(properties, detentNames);
+  const snaps = useDrawerSnapState(properties, detentNames, false);
+  const onOpenChange = useOwnedOpenChange(snaps, properties.onOpenChange);
+  const reach = inheritableReach(snaps);
   return (
     // oxlint-disable-next-line react/jsx-boolean-value -- we want to explicitly set the value to true
     <DrawerContext.Provider value={true}>
@@ -148,14 +228,18 @@ function Drawer({
           drawer a second time on top of iOS's pan, and with snap points it counts the snap offset
           twice, so it pushes the field off screen. */}
       <DrawerSnapContext.Provider value={snaps}>
-        <DrawerPrimitive.Root
-          data-slot='drawer'
-          container={container}
-          repositionInputs={repositionInputs}
-          {...properties}
-          activeSnapPoint={snaps.active ?? null}
-          setActiveSnapPoint={snaps.setActive}
-        />
+        <DrawerReachContext.Provider value={reach}>
+          <DrawerPrimitive.Root
+            data-slot='drawer'
+            container={container}
+            repositionInputs={repositionInputs}
+            {...properties}
+            {...(snaps.points.length > 0 ? { snapPoints: snaps.points } : {})}
+            onOpenChange={onOpenChange}
+            activeSnapPoint={snaps.active ?? null}
+            setActiveSnapPoint={snaps.setActive}
+          />
+        </DrawerReachContext.Provider>
       </DrawerSnapContext.Provider>
     </DrawerContext.Provider>
   );
@@ -179,17 +263,23 @@ function DrawerNestedRoot({
   ...properties
 }: React.ComponentProps<typeof DrawerPrimitive.NestedRoot> & DrawerDetentNames): React.JSX.Element {
   const container = useResponsiveSurfaceContainer();
-  const snaps = useDrawerSnapState(properties, detentNames);
+  const snaps = useDrawerSnapState(properties, detentNames, true);
+  const onOpenChange = useOwnedOpenChange(snaps, properties.onOpenChange);
+  const reach = inheritableReach(snaps);
   return (
     <DrawerSnapContext.Provider value={snaps}>
-      <DrawerPrimitive.NestedRoot
-        data-slot='drawer-nested-root'
-        container={container}
-        repositionInputs={repositionInputs}
-        {...properties}
-        activeSnapPoint={snaps.active ?? null}
-        setActiveSnapPoint={snaps.setActive}
-      />
+      <DrawerReachContext.Provider value={reach}>
+        <DrawerPrimitive.NestedRoot
+          data-slot='drawer-nested-root'
+          container={container}
+          repositionInputs={repositionInputs}
+          {...properties}
+          {...(snaps.points.length > 0 ? { snapPoints: snaps.points } : {})}
+          onOpenChange={onOpenChange}
+          activeSnapPoint={snaps.active ?? null}
+          setActiveSnapPoint={snaps.setActive}
+        />
+      </DrawerReachContext.Provider>
     </DrawerSnapContext.Provider>
   );
 }
@@ -359,18 +449,84 @@ const drawerGrabStrip = {
   ),
 } as const;
 
+/** A pointer that moves further than this between press and release dragged the sheet; its click is not a tap. */
+const tapSlop = 8;
+
+/**
+ * The grabber of a drawer whose snaps the primitive owns and that reaches full (WCAG 2.5.7, Dragging Movements): a
+ * button that toggles 50% and full, named for what it does ("Expand" at 50%, "Collapse" at full), with a 44px target
+ * centred on the bar. A drag that starts on it still moves the sheet, and its click then changes nothing.
+ */
+function DrawerExpandButton({ snaps }: { readonly snaps: DrawerSnapState }): React.JSX.Element {
+  const isFull = snaps.active === 1;
+  const pressedAt = React.useRef<number | undefined>(undefined);
+  const toggle = (): void => {
+    snaps.setActive(isFull ? openingSnapPoint : 1);
+  };
+  return (
+    <DrawerPrimitive.Handle
+      data-slot='drawer-expand'
+      preventCycle
+      role='button'
+      tabIndex={0}
+      aria-hidden={false}
+      aria-label={isFull ? 'Collapse' : 'Expand'}
+      className={cn(
+        /* 44px square at least, from the sheet's edge down over the header's centre, which holds only the title. */
+        'absolute! top-0! left-1/2! z-1 m-0! h-11! w-20! -translate-x-1/2 opacity-100! bg-transparent!',
+        '[&>[data-vaul-handle-hitarea]]:size-full! focus-visible:focus-outline rounded-full! outline-none',
+      )}
+      onPointerDown={(event) => {
+        pressedAt.current = event.clientY;
+      }}
+      onClick={(event) => {
+        const start = pressedAt.current;
+        pressedAt.current = undefined;
+        if (start !== undefined && event.detail > 0 && Math.abs(event.clientY - start) > tapSlop) {
+          return;
+        }
+        toggle();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          event.stopPropagation();
+          toggle();
+        }
+      }}
+    />
+  );
+}
+
 /**
  * The grabber row: an 8px row whose bar sits 4px below the sheet's edge and ends where the row does, so no empty band
- * separates it from the header below. A header's actions then keep the same space above them as below. The target
- * starts 8px above the sheet's edge, so content docked above a sheet keeps 8px clear of it, and spans the row; in a
- * sheet only the grabber drags, it also reaches down over a grab strip ({@link drawerGrabStrip}) under the row
- * (`--drawer-handle-reach`), 76px in all, without a pixel of space of its own. It paints above the sheet's content
- * (`z-1`) and under the strip (`z-2`), whose controls alone take a pointer there.
+ * separates it from the header below. A header's actions then keep the same space above them as below.
+ *
+ * On a drawer whose snaps the primitive owns, the grabber is an Expand / Collapse button where the drawer reaches full,
+ * and decorative where it has only its 50% snap (OP69): the whole sheet drags, so nothing else is needed. On a site's
+ * own snaps the target starts 8px above the sheet's edge, so content docked above a sheet keeps 8px clear of it, and
+ * spans the row; in a sheet only the grabber drags, it also reaches down over a grab strip ({@link drawerGrabStrip})
+ * under the row (`--drawer-handle-reach`), 76px in all, without a pixel of space of its own. It paints above the
+ * sheet's content (`z-1`) and under the strip (`z-2`), whose controls alone take a pointer there.
  */
 function DrawerHandleIndicator({ className, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
+  const snaps = React.useContext(DrawerSnapContext);
+  const isOwned = snaps?.reach !== undefined;
+  const hasExpand = snaps?.reach === 'full' && !snaps.isHandleOnly;
   return (
-    <div className='relative hidden h-(--drawer-handle-height) shrink-0 group-data-[vaul-drawer-direction=bottom]/drawer-content:block has-[:focus-visible]:focus-outline'>
-      <DrawerHandle className='absolute! inset-x-0! -top-2! bottom-[calc(-1*var(--drawer-handle-reach))]! z-1 m-0! h-auto! w-full! opacity-0! [&>[data-vaul-handle-hitarea]]:size-full!' />
+    <div
+      data-slot='drawer-handle-row'
+      className={cn(
+        'relative hidden h-(--drawer-handle-height) shrink-0 group-data-[vaul-drawer-direction=bottom]/drawer-content:block',
+        /* On an owned drawer the row stays on top while the content scrolls under it, and its button over the header. */
+        isOwned ? 'sticky top-0 z-4 bg-(--drawer-ground)' : 'has-[:focus-visible]:focus-outline',
+      )}
+    >
+      {hasExpand ? (
+        <DrawerExpandButton snaps={snaps} />
+      ) : (
+        <DrawerHandle className='absolute! inset-x-0! -top-2! bottom-[calc(-1*var(--drawer-handle-reach))]! z-1 m-0! h-auto! w-full! opacity-0! [&>[data-vaul-handle-hitarea]]:size-full!' />
+      )}
       <div
         data-slot='drawer-handle-indicator'
         className={cn(
@@ -419,11 +575,12 @@ function DrawerOverlay({
 type DrawerPlacement = 'edge' | 'docked' | 'floating';
 
 /*
- * A bottom drawer's geometry per placement. `edge` is the shipped geometry, unchanged. `docked` is that geometry with
- * the concentric top corners. `floating` stands 8px (`--drawer-inset`) inside the sides and above the bottom safe area
- * (`--drawer-dock`), with a border all round, top corners at `--drawer-top-radius` and bottom corners at
- * `--drawer-radius`; vaul's exit runs the extra distance and its `::after` (painted below a bottom drawer in its own
- * colour) is hidden, so the page shows in the gap. While the keyboard is open the bottom corners square on its edge.
+ * A bottom drawer's geometry per placement, on a site's own snaps or none. `edge` is the shipped geometry, unchanged.
+ * `docked` is that geometry with the concentric top corners. `floating` stands 8px (`--drawer-inset`) inside the sides
+ * and above the bottom safe area (`--drawer-dock`), with a border all round, top corners at `--drawer-top-radius` and
+ * bottom corners at `--drawer-radius`; vaul's exit runs the extra distance and its `::after` (painted below a bottom
+ * drawer in its own colour) is hidden, so the page shows in the gap. While the keyboard is open the bottom corners
+ * square on its edge.
  */
 const bottomPlacementClasses: Record<DrawerPlacement, string> = {
   edge: cn(
@@ -444,10 +601,265 @@ const bottomPlacementClasses: Record<DrawerPlacement, string> = {
   ),
 };
 
+/*
+ * A bottom drawer whose snaps the primitive owns (OP48, OP49, OP69, OP82, OP85, OP90). Its box runs from below the top
+ * safe area to its placement's bottom when it reaches full, and from the 50% line when it has only that snap, so vaul's
+ * 50% offset shows the same top either way. Nothing sizes it to its content (`mt-24 max-h-[80vh]` go).
+ *
+ * A `floating` drawer's visible surface floats at 50% and widens to full width at its top snap (OP82): its side inset,
+ * bottom gap and bottom radius scale with `--drawer-float` (1 at 50% and below, 0 at full), which the drawer's
+ * progress loop writes from vaul's translate during a drag or a snap transition, and its box is clipped by
+ * `--drawer-clip`, the translate capped at the 50% snap's, so the rounded bottom shows on screen rather than the box's
+ * own bottom running off it (OP90). At full the box reaches the screen bottom and its body pads the safe area once.
+ */
+const ownedReachClasses: Record<DrawerReach, string> = {
+  full: 'top-[env(safe-area-inset-top)]',
+  half: 'top-[calc(50%+env(safe-area-inset-top))]',
+};
+const ownedPlacementClasses: Record<Exclude<DrawerPlacement, 'edge'>, string> = {
+  docked: cn('inset-x-0 bottom-0 rounded-t-(--drawer-top-radius) border-x border-t pb-[env(safe-area-inset-bottom)]'),
+  floating: cn(
+    '[--drawer-inset:calc(var(--spacing)*2)] [--drawer-float:1]',
+    'right-[calc(var(--drawer-inset)*var(--drawer-float))] left-[calc(var(--drawer-inset)*var(--drawer-float))]',
+    'bottom-[calc((var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))*var(--drawer-float))]',
+    'border after:hidden',
+    'rounded-t-(--drawer-top-radius) rounded-b-[calc(var(--drawer-radius)*var(--drawer-float))]',
+    '[clip-path:inset(0_0_var(--drawer-clip,0px)_0_round_var(--drawer-top-radius)_var(--drawer-top-radius)_calc(var(--drawer-radius)*var(--drawer-float))_calc(var(--drawer-radius)*var(--drawer-float)))]',
+    /* At full the box stands on the screen bottom: its body ends above the home indicator, counted once (R3-1). */
+    'pb-[calc(env(safe-area-inset-bottom)*(1-var(--drawer-float)))]',
+    '[--initial-transform:calc(100%+var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))]',
+    'data-[keyboard=open]:rounded-b-none data-[keyboard=open]:[clip-path:none]',
+  ),
+};
+
+/** The vertical translate vaul has set on a drawer, from its computed transform (its drag, snap or open animation). */
+function readTranslateY(element: HTMLElement): number {
+  const { transform } = getComputedStyle(element);
+  const values = /^matrix(3d)?\((.+)\)$/u.exec(transform);
+  if (!values) {
+    return 0;
+  }
+  const entries = values[2]!.split(',');
+  /* `matrix(a, b, c, d, tx, ty)` or `matrix3d(…, tx, ty, tz, 1)`. */
+  return Number.parseFloat(entries[values[1] ? 13 : 5] ?? '0') || 0;
+}
+
+/** Frames without movement after which the progress loop stops: a settled drawer does no work (A12 Cost). */
+const settledFrames = 6;
+
+type PinnedSlot = { readonly slot: HTMLElement; readonly lift: HTMLElement };
+
+type DrawerMotionOptions = {
+  /** Whether the drawer floats with the primitive's full reach, so its geometry follows the translate (OP82, OP90). */
+  readonly isFloating: boolean;
+  /** The {@link DrawerPinnedBottom} slot and its lift spacer, if the drawer has one (A12). */
+  readonly pinned: PinnedSlot | undefined;
+};
+
+/**
+ * The per-frame loop a drawer runs only while it moves (a press, vaul's snap transition, its open animation, a resize):
+ * it reads vaul's translate and writes the floating geometry (`--drawer-float`, `--drawer-clip`) and the
+ * {@link DrawerPinnedBottom} lift, each only when its value changes, and stops once the drawer has settled. A plain
+ * controller owned by the content element's ref, not a React effect: it starts from the element's own events.
+ *
+ * @param element - The drawer's content element.
+ * @param readOptions - Reads the drawer's current options each frame.
+ * @returns Stops the loop and removes its listeners.
+ */
+function startDrawerMotion(element: HTMLElement, readOptions: () => DrawerMotionOptions): () => void {
+  let frame = 0;
+  let still = 0;
+  let previous = Number.NaN;
+  let isPressed = false;
+  let written = { float: '', clip: '', lift: '' };
+  const write = (): number => {
+    const { isFloating, pinned } = readOptions();
+    const translate = Math.max(0, readTranslateY(element));
+    const half = globalThis.innerHeight * openingSnapPoint;
+    const clip = Math.min(translate, half);
+    if (isFloating) {
+      const float = half > 0 ? String(clip / half) : '1';
+      const clipValue = `${clip}px`;
+      if (float !== written.float) {
+        element.style.setProperty('--drawer-float', float);
+      }
+      if (clipValue !== written.clip) {
+        element.style.setProperty('--drawer-clip', clipValue);
+      }
+      written = { ...written, float, clip: clipValue };
+    } else if (written.float !== '') {
+      element.style.removeProperty('--drawer-float');
+      element.style.removeProperty('--drawer-clip');
+      written = { ...written, float: '', clip: '' };
+    }
+    if (pinned) {
+      const cap = element.clientHeight - pinned.slot.offsetHeight;
+      const lift = `${Math.max(0, Math.min(isFloating ? clip : translate, cap))}px`;
+      if (lift !== written.lift) {
+        pinned.lift.style.height = lift;
+        written = { ...written, lift };
+      }
+    }
+    return translate;
+  };
+  const tick = (): void => {
+    const translate = write();
+    still = translate === previous && !isPressed ? still + 1 : 0;
+    previous = translate;
+    frame = still > settledFrames ? 0 : requestAnimationFrame(tick);
+  };
+  const start = (): void => {
+    still = 0;
+    if (frame === 0) {
+      frame = requestAnimationFrame(tick);
+    }
+  };
+  const press = (): void => {
+    isPressed = true;
+    start();
+  };
+  const release = (): void => {
+    isPressed = false;
+    start();
+  };
+  start();
+  element.addEventListener('pointerdown', press);
+  globalThis.addEventListener('pointerup', release);
+  globalThis.addEventListener('pointercancel', release);
+  element.addEventListener('transitionrun', start);
+  element.addEventListener('animationstart', start);
+  globalThis.addEventListener('resize', start);
+  return () => {
+    cancelAnimationFrame(frame);
+    element.removeEventListener('pointerdown', press);
+    globalThis.removeEventListener('pointerup', release);
+    globalThis.removeEventListener('pointercancel', release);
+    element.removeEventListener('transitionrun', start);
+    element.removeEventListener('animationstart', start);
+    globalThis.removeEventListener('resize', start);
+  };
+}
+
+/**
+ * Measures whether a drawer's content fits inside its 50% snap (OP69): once on open and again whenever the content or
+ * the viewport resizes, through one `ResizeObserver`, never per frame. The content is laid out at full height (OP79),
+ * so what overflows the half-height box, and what its own scroll regions hide, is what does not fit.
+ */
+function useContentFit(
+  element: HTMLDivElement | undefined,
+  isOwned: boolean,
+  reportFit: ((fit: DrawerFit) => void) | undefined,
+): void {
+  React.useLayoutEffect(() => {
+    if (!reportFit || !element) {
+      return undefined;
+    }
+    if (!isOwned) {
+      reportFit('unowned');
+      return undefined;
+    }
+    const measure = (): void => {
+      let hidden = Math.max(0, element.scrollHeight - element.clientHeight);
+      for (const descendant of element.querySelectorAll<HTMLElement>(
+        '[data-slot=command-list], [data-drawer-scroll]',
+      )) {
+        hidden += Math.max(0, descendant.scrollHeight - descendant.clientHeight);
+      }
+      reportFit(hidden > 1 ? 'overflows' : 'fits');
+    };
+    if (typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+    const observer = new ResizeObserver(measure);
+    const observeChildren = (): void => {
+      observer.observe(element);
+      for (const child of element.children) {
+        observer.observe(child);
+      }
+    };
+    /* A row added straight into the content resizes nothing the observer watches yet: watch it, and measure. */
+    const children = new MutationObserver(() => {
+      observeChildren();
+      measure();
+    });
+    measure();
+    observeChildren();
+    children.observe(element, { childList: true });
+    return () => {
+      observer.disconnect();
+      children.disconnect();
+    };
+  }, [element, isOwned, reportFit]);
+}
+
+/** The minimum downward drag before the release rule may close a drawer (OP84). */
+const closeDragThreshold = 8;
+
+/**
+ * OP84's release rule, read before vaul's own: after a downward drag of at least 8px, a drawer whose visible height is
+ * under half its 50% snap's closes in one motion, instead of vaul settling it on its nearest snap. A fling closes by
+ * vaul's velocity threshold; otherwise vaul settles it.
+ */
+function useCloseOnLowRelease({
+  element,
+  close,
+  isEnabled,
+  isFloating,
+}: {
+  readonly element: HTMLDivElement | undefined;
+  readonly close: React.RefObject<HTMLButtonElement | undefined>;
+  readonly isEnabled: boolean;
+  readonly isFloating: boolean;
+}): void {
+  React.useEffect(() => {
+    if (!isEnabled || !element) {
+      return undefined;
+    }
+    let startY: number | undefined;
+    const press = (event: PointerEvent): void => {
+      startY = event.clientY;
+    };
+    const release = (event: PointerEvent): void => {
+      const start = startY;
+      startY = undefined;
+      if (start === undefined || event.clientY - start < closeDragThreshold) {
+        return;
+      }
+      const translate = Math.max(0, readTranslateY(element));
+      const half = globalThis.innerHeight * openingSnapPoint;
+      const rect = element.getBoundingClientRect();
+      const clip = isFloating ? Math.min(translate, half) : 0;
+      /* What shows now, and what shows at the 50% snap: the box less the half screen vaul translates it by. */
+      const visible = Math.min(rect.bottom - clip, globalThis.innerHeight) - rect.top;
+      const halfVisible = rect.height - half;
+      if (halfVisible > 0 && visible < halfVisible / 2) {
+        event.stopPropagation();
+        close.current?.click();
+      }
+    };
+    element.addEventListener('pointerdown', press, { capture: true });
+    element.addEventListener('pointerup', release, { capture: true });
+    return () => {
+      element.removeEventListener('pointerdown', press, { capture: true });
+      element.removeEventListener('pointerup', release, { capture: true });
+    };
+  }, [element, close, isEnabled, isFloating]);
+}
+
+type DrawerPinnedRegistry = {
+  readonly register: (slot: PinnedSlot) => void;
+  readonly unregister: (slot: PinnedSlot) => void;
+};
+const DrawerPinnedContext = React.createContext<DrawerPinnedRegistry | undefined>(undefined);
+
 /**
  * Renders the draggable drawer surface. While a field inside a bottom drawer has the software
  * keyboard, the drawer fills the part of the screen the keyboard leaves visible, so the field
  * stays in view, and it exposes that state as `data-keyboard="open"`.
+ *
+ * A bottom drawer whose root has no `snapPoints` takes the primitive's (Mobile UI Policy, Rule 5): it opens at 50%,
+ * measures its content and reaches full only when the content needs it, scrolls only at its top snap, and closes from
+ * full in one motion when released low. Its grabber is an Expand / Collapse button where it reaches full.
  *
  * @public
  * @example <caption>Render drawer content.</caption>
@@ -461,27 +873,82 @@ const bottomPlacementClasses: Record<DrawerPlacement, string> = {
 function DrawerContent({
   className,
   overlayClassName,
-  placement = 'edge',
+  placement = 'floating',
   children,
   style,
   onFocus,
   onBlur,
+  ref,
   ...properties
 }: React.ComponentProps<typeof DrawerPrimitive.Content> & {
   /** Classes for the overlay behind the drawer, such as a z-index that matches the content's. */
   readonly overlayClassName?: string;
   /**
-   * Where a bottom drawer sits at phone width (Mobile UI Policy, Rule 5). `docked`: full width on the bottom safe
-   * area with square bottom corners, for the workbench drawers. `floating`: inset 8px from the sides and the bottom,
-   * every corner rounded, for every other sheet. Both take top corners concentric with the header's chrome circles
-   * (`--drawer-top-radius`). `edge` keeps the earlier full-width geometry while its sites migrate.
+   * Where a bottom drawer sits at phone width (Mobile UI Policy, Rule 5). `floating`, the default: inset 8px from the
+   * sides and the bottom with every corner rounded at 50%, full width at its top snap, for every sheet. `docked`: full
+   * width on the bottom safe area with square bottom corners, for the workbench drawers. Both take top corners
+   * concentric with the header's chrome circles (`--drawer-top-radius`). `edge` keeps the earlier full-width geometry
+   * and the site's own sizing while its sites migrate.
    */
   readonly placement?: DrawerPlacement;
 }): React.JSX.Element {
   const keyboardFrame = React.useSyncExternalStore(subscribeKeyboardFrame, readKeyboardFrame, readNoKeyboard);
-  const isHandleOnly = React.useContext(DrawerSnapContext)?.isHandleOnly === true;
+  const snaps = React.useContext(DrawerSnapContext);
+  const isHandleOnly = snaps?.isHandleOnly === true;
   const [isEditing, setIsEditing] = React.useState(false);
   const keyboard = isEditing ? keyboardFrame : undefined;
+  /* State, not a ref: vaul's portal mounts the content a render after this component, and the hooks wait for it. */
+  const [contentElement, setContentElement] = React.useState<HTMLDivElement | undefined>(undefined);
+  const closeReference = React.useRef<HTMLButtonElement | undefined>(undefined);
+  const pinnedReference = React.useRef<PinnedSlot | undefined>(undefined);
+  const [hasPinned, setHasPinned] = React.useState(false);
+
+  /* The primitive owns a bottom drawer's snaps unless its site passed them or keeps the `edge` geometry. */
+  const isOwnable = snaps?.isBottom === true && !snaps.isSiteSnapped && placement !== 'edge';
+  const reach = isOwnable ? (snaps.reach ?? 'half') : undefined;
+  const isFloating = reach !== undefined && placement === 'floating';
+  const isAtTop = reach === 'half' || (reach === 'full' && snaps?.active === 1);
+  useContentFit(contentElement, isOwnable, snaps?.reportFit);
+  const motionOptions = React.useRef<DrawerMotionOptions>({ isFloating: false, pinned: undefined });
+  React.useLayoutEffect(() => {
+    motionOptions.current = { isFloating: isFloating && reach === 'full', pinned: pinnedReference.current };
+  });
+  const stopMotion = React.useRef<(() => void) | undefined>(undefined);
+  /* Called with the node and then with null (React 18 and 19 alike), so the loop's lifetime is the element's. */
+  const contentReferenceCallback = React.useCallback<React.RefCallback<HTMLDivElement>>(
+    (node) => {
+      stopMotion.current?.();
+      stopMotion.current = node ? startDrawerMotion(node, () => motionOptions.current) : undefined;
+      setContentElement(node ?? undefined);
+      if (typeof ref === 'function') {
+        ref(node);
+      } else if (ref) {
+        ref.current = node;
+      }
+    },
+    [ref],
+  );
+  useCloseOnLowRelease({ element: contentElement, close: closeReference, isEnabled: reach === 'full', isFloating });
+
+  const pinnedRegistry = React.useMemo<DrawerPinnedRegistry>(
+    () => ({
+      register(slot) {
+        if (pinnedReference.current && pinnedReference.current.slot !== slot.slot) {
+          console.warn('DrawerPinnedBottom: a drawer pins one slot; only the first is pinned.');
+          return;
+        }
+        pinnedReference.current = slot;
+        setHasPinned(true);
+      },
+      unregister(slot) {
+        if (pinnedReference.current?.slot === slot.slot) {
+          pinnedReference.current = undefined;
+          setHasPinned(false);
+        }
+      },
+    }),
+    [],
+  );
 
   /* Fitting the drawer to the frame can leave the field below the fold of a scrolling panel. */
   React.useEffect(() => {
@@ -501,12 +968,16 @@ function DrawerContent({
     <DrawerPortal data-slot='drawer-portal'>
       <DrawerOverlay className={overlayClassName} />
       <DrawerPrimitive.Content
+        ref={contentReferenceCallback}
         data-slot='drawer-content'
         data-placement={placement === 'edge' ? undefined : placement}
+        data-reach={reach}
+        data-snap={reach === undefined ? undefined : isAtTop ? 'top' : 'below'}
         data-keyboard={keyboard ? 'open' : undefined}
         style={frameStyle ? { ...style, ...frameStyle } : style}
         className={cn(
-          'group/drawer-content fixed z-50 flex h-auto flex-col bg-background [--drawer-handle-height:calc(var(--spacing)*2)]',
+          /* One ground for every drawer (OP12): cards inside sit on `--drawer-card`. */
+          'group/drawer-content fixed z-50 flex h-auto flex-col bg-(--drawer-ground) [--drawer-handle-height:calc(var(--spacing)*2)]',
           /* A touch past concentric with the header's close button (its 22px radius plus its 16px inset). The edge's
              border runs down its sides too, so the hairline follows the rounded corners instead of tapering out. */
           '[--drawer-radius:calc(var(--spacing)*11)]',
@@ -528,7 +999,18 @@ function DrawerContent({
           /* The concentric top radius: a chrome circle's radius plus its inset from the sheet's outer edge (16px inside
              the 1px border), so the top corners follow the header's circles if either changes. */
           '[--drawer-top-radius:calc(var(--chrome-size)/2+var(--spacing)*4+1px)]',
-          bottomPlacementClasses[placement],
+          reach === undefined
+            ? bottomPlacementClasses[placement]
+            : cn(
+                ownedReachClasses[reach],
+                ownedPlacementClasses[placement === 'edge' ? 'floating' : placement],
+                /* Content is laid out at full height, never in a half-height scroller (OP79): the drawer scrolls
+                   only at its top snap, its lists unclipped inside it, and its header stays on top. A drawer with a
+                   pinned slot scrolls its own body instead (A12). */
+                hasPinned ? 'overflow-hidden' : isAtTop ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden',
+                '[&_[data-slot=command-list]]:max-h-none [&_[data-slot=command-list]]:overflow-visible',
+                '[&>[data-slot=drawer-bar]]:sticky [&>[data-slot=drawer-bar]]:top-(--drawer-handle-height) [&>[data-slot=drawer-bar]]:z-3 [&>[data-slot=drawer-bar]]:bg-(--drawer-ground)',
+              ),
           'data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=top]:rounded-b-(--drawer-radius) data-[vaul-drawer-direction=top]:border-x data-[vaul-drawer-direction=top]:border-b',
           'data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=right]:border-l data-[vaul-drawer-direction=right]:sm:max-w-sm',
           'data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=left]:border-r data-[vaul-drawer-direction=left]:sm:max-w-sm',
@@ -545,10 +1027,71 @@ function DrawerContent({
         {...properties}
       >
         <DrawerHandleIndicator />
+        {reach === 'full' ? (
+          <DrawerPrimitive.Close
+            ref={(node) => {
+              closeReference.current = node ?? undefined;
+            }}
+            hidden
+            tabIndex={-1}
+            aria-hidden
+            data-slot='drawer-release-close'
+          />
+        ) : null}
         {/* What a drawer opens starts without a surface, so its opener's never reaches it. */}
-        <ControlSurface surface={undefined}>{children}</ControlSurface>
+        <DrawerPinnedContext.Provider value={pinnedRegistry}>
+          <ControlSurface surface={undefined}>{children}</ControlSurface>
+        </DrawerPinnedContext.Provider>
       </DrawerPrimitive.Content>
     </DrawerPortal>
+  );
+}
+
+/**
+ * A slot for a control that belongs to the screen's bottom rather than the drawer's content (A12, OP83), such as the
+ * docked chat composer. The last child of a {@link DrawerContent}: it stays on the visible bottom while the drawer
+ * rises to full or settles at 50%, holds while the drawer collapses until the drawer's visible top reaches it, then
+ * travels down with it. The body above is the drawer's `flex-1 min-h-0` scroll region and never sits under it. It adds
+ * no safe area of its own (R3-1) and no position prop: where it sits is the primitive's.
+ *
+ * @public
+ * @example <caption>Pin a composer to a drawer's visible bottom.</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { DrawerPinnedBottom } from '@taucad/ui/components/drawer';
+ *
+ * createElement(DrawerPinnedBottom, { 'aria-label': 'Composer' }, 'Ask Tau');
+ * ```
+ */
+function DrawerPinnedBottom({ className, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
+  const registry = React.useContext(DrawerPinnedContext);
+  if (registry === undefined) {
+    throw new Error('DrawerPinnedBottom must be rendered inside a DrawerContent.');
+  }
+  const slotReference = React.useRef<HTMLDivElement>(null);
+  const liftReference = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const slot = slotReference.current;
+    const lift = liftReference.current;
+    if (!slot || !lift) {
+      return undefined;
+    }
+    const pinned = { slot, lift };
+    registry.register(pinned);
+    return () => {
+      registry.unregister(pinned);
+    };
+  }, [registry]);
+  return (
+    <>
+      <div
+        ref={slotReference}
+        data-slot='drawer-pinned-bottom'
+        className={cn('shrink-0 bg-(--drawer-ground)', className)}
+        {...properties}
+      />
+      <div ref={liftReference} data-slot='drawer-pinned-lift' aria-hidden className='shrink-0' />
+    </>
   );
 }
 
@@ -928,9 +1471,10 @@ export {
   DrawerDivider,
   DrawerGroup,
   DrawerGroupLabel,
+  DrawerPinnedBottom,
   drawerListItemClass,
   drawerRowAttributes,
   drawerRowClass,
   useIsInsideDrawer,
 };
-export type { DrawerPlacement };
+export type { DrawerPlacement, DrawerReach };

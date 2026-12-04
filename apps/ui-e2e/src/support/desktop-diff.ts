@@ -159,11 +159,13 @@ export const openState = async (page: Page, origin: string, { surface, state }: 
   if (surface.path !== undefined) {
     await page.goto(`${origin}${surface.path}`);
   }
-  await page.locator(surface.scope).locator('visible=true').first().waitFor({ timeout: 120_000 });
+  /* Steps wait for what they act on (Playwright's actionability), so the page settles under them. */
   for (const step of state.steps) {
     // oxlint-disable-next-line no-await-in-loop -- each step acts on the state the last one left.
     await runStep(page, step);
   }
+  /* The scope is awaited after the steps: a drawer or dialog surface's scope exists only once a step opens it. */
+  await page.locator(surface.scope).locator('visible=true').first().waitFor({ timeout: 120_000 });
   await page.locator(state.ready).locator('visible=true').first().waitFor({ timeout: 60_000 });
   await page.addStyleTag({ content: freezeStyle(surface.masks ?? []) });
   /* The pointer rests outside every control, in both builds alike. */

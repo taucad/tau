@@ -45,9 +45,9 @@ function ContextMenu({
   );
 
   return (
-    <ContextMenuOpenContext value={isOpen}>
+    <ContextMenuOpenContext.Provider value={isOpen}>
       <ContextMenuPrimitive.Root data-slot='context-menu' onOpenChange={handleOpenChange} {...props} />
-    </ContextMenuOpenContext>
+    </ContextMenuOpenContext.Provider>
   );
 }
 

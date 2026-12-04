@@ -18,16 +18,20 @@ export const composerBarChanges: readonly IntendedDesktopChange[] = [
     id: 'D14',
     selector: '[data-radix-popper-content-wrapper]:has([data-slot="tooltip-content"]:text-matches("^Add( context)?$"))',
   },
-  {
-    id: 'D8',
-    selector:
-      '[data-radix-popper-content-wrapper]:has([data-slot="tooltip-content"]:text-matches("^Agent and model:"))',
-  },
+  /* The pill's tooltip text sits in a child of the content, where the anchored match finds it. */
+  { id: 'D8', selector: '[data-radix-popper-content-wrapper]:has(:text-matches("^Agent and model:"))' },
 ];
+
+/** How far a popover's shadow (`0 16px 32px -12px`) reaches past its box: 36px below it, less on the other sides. */
+const popoverShadow = 36;
 
 /** D25: the Workbench tab list, whose search shows only above 8 tabs (OP91). Its open popover. */
 export const tabListSearchChanges: readonly IntendedDesktopChange[] = [
-  { id: 'D25', selector: '[data-radix-popper-content-wrapper]:has([data-slot="command"]):has-text("Open tabs")' },
+  {
+    id: 'D25',
+    selector: '[data-radix-popper-content-wrapper]:has([data-slot="command"]):has-text("Open tabs")',
+    outset: popoverShadow,
+  },
 ];
 
 /**
@@ -37,8 +41,12 @@ export const tabListSearchChanges: readonly IntendedDesktopChange[] = [
  * popover's content.
  */
 export const composerPickerChanges: readonly IntendedDesktopChange[] = [
-  { id: 'D22', selector: '[data-radix-popper-content-wrapper]:has([data-slot="command"])' },
-  { id: 'D17', selector: '[data-radix-popper-content-wrapper]:has([data-slot="agent-sheet"])' },
+  { id: 'D22', selector: '[data-radix-popper-content-wrapper]:has([data-slot="command"])', outset: popoverShadow },
+  {
+    id: 'D17',
+    selector: '[data-radix-popper-content-wrapper]:has([data-slot="agent-sheet"])',
+    outset: popoverShadow,
+  },
 ];
 
 /**

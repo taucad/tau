@@ -1,0 +1,55 @@
+{
+  "entries": [
+    {
+      "key": "src/shell/shell-qualification.conformance.test.ts > shell qualification > T12-custody: a run placed in an agent candidate checkout changes and verifies it; the live project changes only on adoption, once",
+      "owner": "rifont",
+      "recorded": "2026-11-25",
+      "expiryDay": "2026-12-09",
+      "note": "Flaked in runs 43294119942, 43351789817, 43356549848, 43547069480, 43554767389, 43820397560, 43841970570. Owner: the operator; first responder: the flake-fixing agent, which fixes it at the cause by the expiry. Owner issue: taucad/tau#3193."
+    },
+    {
+      "key": "task filesystem:pkgcheck",
+      "owner": "rifont",
+      "recorded": "2026-11-25",
+      "expiryDay": "2026-12-09",
+      "note": "Flaked in runs 44085399737, 44093869091, 44171067506. Owner: the operator; first responder: the flake-fixing agent, which fixes it at the cause by the expiry. Owner issue: taucad/tau#3194."
+    },
+    {
+      "key": "task filesystem:size",
+      "owner": "rifont",
+      "recorded": "2026-11-25",
+      "expiryDay": "2026-12-09",
+      "note": "Flaked in runs 44083614723, 44096318250. Owner: the operator; first responder: the flake-fixing agent, which fixes it at the cause by the expiry. Owner issue: taucad/tau#3195."
+    }
+  ],
+  "aliases": [],
+  "retractions": [
+    {
+      "identity": "ui › app/routes/w.$workspace.$project/chat-workbench-dockview.test.tsx > workbench adapter record apply (A0.3) > I10: should not land a record apply computed before the person's edit over that edit",
+      "kinds": ["retry"],
+      "before": "2026-11-27T20:10:00Z",
+      "reason": "Recorded in error: before #2937 (b66e73f) the vitest-ci reporters recorded an it.fails test, which passes by failing, as a retried pass. Not a flake.",
+      "issue": 2874
+    },
+    {
+      "identity": "agent-host › src/node/node-event-log.test.ts > Node event log > the kernel writer lock > should admit a writer after the holding worker thread terminates",
+      "kinds": ["retry"],
+      "before": "2026-11-27T20:10:00Z",
+      "reason": "Recorded in error: before #2937 (b66e73f) the vitest-ci reporters recorded an it.fails test, which passes by failing, as a retried pass. Not a flake.",
+      "issue": 2875
+    },
+    {
+      "identity": "xstate-testing › src/inspect.test.ts > guardActors > should fail a test that leaves a dead letter untaken",
+      "kinds": ["retry"],
+      "before": "2026-11-27T20:10:00Z",
+      "reason": "Recorded in error: before #2937 (b66e73f) the vitest-ci reporters recorded an it.fails test, which passes by failing, as a retried pass. Not a flake."
+    },
+    {
+      "identity": "api-chat › src/chat.controller.json-schema.test.ts > chatTurnRequestSchema JSON Schema contract (R13) > agent field structure > should keep the cad agent branch contract stable (inline snapshot guards regressions)",
+      "kinds": ["lineage"],
+      "before": "2026-11-27T02:14:00Z",
+      "reason": "Recorded in error: before #3083's fix the queue inheritance check looked only at the failing group's direct base. Both failures (runs 45915867593 and 45918773256) were stacked behind the evicted #2922 entry c35ddc73, which changed the schema without its snapshot and failed the test. Not a flake.",
+      "issue": 2944
+    }
+  ]
+}

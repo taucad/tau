@@ -1,0 +1,451 @@
+import type { ActorRefFrom, SnapshotFrom } from 'xstate';
+import { asKnownArtifact } from '@taucad/runtime';
+import { recordMemoryBreadcrumb } from '#lib/memory-kill-signal.js';
+import type { Rendering } from '@taucad/runtime';
+import {
+  buildViewerCaptureImageOptions,
+  canonicalCaptureViews,
+  createIsometricCaptureCamera,
+  captureFilesToDataUrls as encodeCaptureDataUrls,
+} from '@taucad/agent-tools/capture';
+import type { ExportFile } from '@taucad/types';
+import { hashString } from '@taucad/utils/hash';
+import type { CameraState } from '@taucad/camera';
+import { toNanorasterCamera } from '@taucad/image/camera';
+import { normalizeImageLabel } from '@taucad/image/label';
+import { selectCadFailureIssues } from '#machines/cad.machine.js';
+import type { cadMachine } from '#machines/cad.machine.js';
+import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
+import { getGraphicsCameraState } from '@taucad/viewer/graphics/graphics-camera';
+import { getModelInteractionUnitState } from '@taucad/viewer/machines/model-interaction.machine';
+import { getKinematicsUnitState } from '@taucad/viewer/machines/kinematics.machine';
+import { prepareCapturePresentation } from '@taucad/ui-core/services/headless-capture-presentation';
+import type { CaptureModelPresentation } from '@taucad/ui-core/services/headless-capture-presentation';
+import { awaitFreshRender } from '#machines/await-fresh-render.js';
+import type { HeadlessImageJob, HeadlessImageService } from '#services/headless-image.service.js';
+import { recordHeadlessImageTiming } from '#services/headless-image-debug.js';
+import {
+  buildGltfComponentManifest,
+  listReachableGltfPrimitiveReferences,
+} from '@taucad/viewer/graphics/metadata/gltf-component-manifest';
+import { filterVisibleGltfPrimitives } from '@taucad/viewer/graphics/metadata/gltf-component-visibility';
+import { resolveSectionFaces, resolveSectionPieces } from '@taucad/viewer/graphics/section-cuts';
+import type { SectionCut, SectionVector } from '@taucad/viewer/graphics/section-cuts';
+
+/* The canonical views live with the agent capture recipe so a browser-placed
+ * and a daemon-placed `screenshot` cannot drift. Re-exported rather than
+ * `export … from` because this module also consumes them. */
+// oxlint-disable-next-line no-barrel-files/no-barrel-files, unicorn-js/prefer-export-from -- relocation shim over a value this module itself uses.
+export { canonicalCaptureViews };
+
+export type HeadlessCaptureRecipe =
+  | { readonly purpose: 'chat'; readonly mode: 'current' | 'isometric' | 'orthographic' }
+  | { readonly purpose: 'agent'; readonly mode: 'isometric' | 'orthographic'; readonly includeEdges: boolean }
+  | { readonly purpose: 'utility'; readonly mode: 'current' }
+  /** A comment pin's picture: the view as the person saw it, with nothing drawn over the model (charter D7). */
+  | { readonly purpose: 'pin'; readonly mode: 'current' };
+
+/** The long side of a pin's picture, in pixels: the largest a vision model reads without downscaling. */
+export const pinPictureLongSide = 1568;
+
+/**
+ * The size a pin's picture is taken at for a camera.
+ *
+ * @param aspect - The camera's width over height.
+ * @returns The width and height in pixels.
+ */
+export const pinPictureSize = (aspect: number): readonly [number, number] =>
+  aspect >= 1
+    ? [pinPictureLongSide, Math.max(16, Math.round(pinPictureLongSide / aspect))]
+    : [Math.max(16, Math.round(pinPictureLongSide * aspect)), pinPictureLongSide];
+
+type CaptureCadImagesOptions = {
+  readonly cadRef: ActorRefFrom<typeof cadMachine>;
+  readonly graphicsRef?: ActorRefFrom<typeof graphicsMachine>;
+  readonly cameraState?: CameraState;
+  readonly imageService: Pick<HeadlessImageService, 'export'>;
+  readonly recipe: HeadlessCaptureRecipe;
+  /** The active pane owns its view, options, instance and freshness. */
+  readonly captureRendering?: () => Promise<Rendering>;
+  /**
+   * A rendering already held, drawn as it is with no wait for a newer build, as the thumbnail does. A pin passes the
+   * one it was placed on, so its picture always shows the geometry under its point, even while a newer build fails.
+   */
+  readonly heldRendering?: Rendering;
+};
+
+type CaptureSettledCadImagesOptions = Omit<
+  CaptureCadImagesOptions,
+  'cadRef' | 'graphicsRef' | 'captureRendering' | 'heldRendering'
+> & {
+  readonly cadSnapshot: SnapshotFrom<typeof cadMachine>;
+  readonly cameraState?: CameraState;
+  readonly presentation?: CapturePresentationIntent;
+  readonly rendering?: Rendering;
+};
+
+export type CapturePresentationIntent = {
+  readonly upDirection: 'x' | 'y' | 'z';
+  readonly enableSurfaces: boolean;
+  readonly enableLines: boolean;
+  readonly hiddenComponentIds: readonly string[];
+  readonly isolatedComponentIds: readonly string[];
+  readonly model?: CaptureModelPresentation;
+  /** The cuts the viewer draws: its committed cut list while Section is on. */
+  readonly sectionCuts?: readonly SectionCut[];
+};
+
+/** A capture's images, and the ids of the committed cuts they leave out. */
+export type CadImageCapture = { readonly files: ExportFile[]; readonly omittedSectionCutIds: readonly string[] };
+
+/** The line a capture's caller shows the person, or gives the agent, when the capture leaves cuts out. */
+export const omittedSectionCutsNotice = 'Section cutaways narrower than 180° are not shown in captures.';
+
+/** A cutaway narrower than 180° removes an intersection of half-spaces, which the image cannot draw. */
+const isOmittedFromCapture = (cut: SectionCut): boolean => cut.kind === 'revolution' && cut.sweep < 180;
+
+type RetainedHalfSpace = { point: [number, number, number]; normal: [number, number, number] };
+
+// Adding zero turns a negative zero into zero.
+const scaled = (vector: SectionVector, factor: number): [number, number, number] => [
+  vector[0] * factor + 0,
+  vector[1] * factor + 0,
+  vector[2] * factor + 0,
+];
+
+/**
+ * The image's section options for the cuts, as retained half-spaces in metres in the Tau root frame. The image keeps
+ * only the points inside every one, so it removes a union of half-spaces: a plane removes its face's half-space, and a
+ * cutaway of 180° or more the union of its two faces' half-spaces, each kept as its complement. A narrower cutaway
+ * removes an intersection, which the image cannot draw, so it is left out with a diagnostic naming it. Four cuts need
+ * at most eight half-spaces, the image's limit.
+ */
+const toSectionExportOptions = (
+  cuts: readonly SectionCut[] = [],
+): { readonly sections?: { planes: RetainedHalfSpace[]; clipSurfaces: boolean; clipLines: boolean } } => {
+  const planes: RetainedHalfSpace[] = [];
+  const omittedCutIds: string[] = [];
+  for (const cut of cuts) {
+    if (isOmittedFromCapture(cut)) {
+      omittedCutIds.push(cut.id);
+      continue;
+    }
+    for (const { plane } of resolveSectionFaces(resolveSectionPieces([cut]))) {
+      planes.push({ point: scaled(plane.normal, plane.constant), normal: scaled(plane.normal, -1) });
+    }
+  }
+  if (omittedCutIds.length > 0) {
+    recordHeadlessImageTiming('capture.section-omitted', performance.now(), { cutIds: omittedCutIds });
+  }
+  // The viewer's cuts clip surfaces and lines alike.
+  return planes.length > 0 ? { sections: { planes, clipSurfaces: true, clipLines: true } } : {};
+};
+
+const copyCameraState = (cameraState: CameraState | undefined): CameraState | undefined =>
+  cameraState
+    ? {
+        ...cameraState,
+        position: [...cameraState.position],
+        target: [...cameraState.target],
+        up: [...cameraState.up],
+        projection: { ...cameraState.projection },
+        clipping: { ...cameraState.clipping },
+      }
+    : undefined;
+
+const snapshotPresentationIntent = (
+  graphicsSnapshot: SnapshotFrom<typeof graphicsMachine> | undefined,
+): CapturePresentationIntent | undefined => {
+  if (!graphicsSnapshot) {
+    return undefined;
+  }
+  const { context } = graphicsSnapshot;
+  const modelContext = context.modelInteractionRef.getSnapshot().context;
+  const unit = context.modelInteractionUnitId
+    ? getModelInteractionUnitState(modelContext, context.modelInteractionUnitId)
+    : undefined;
+  const kinematics = context.modelInteractionUnitId
+    ? getKinematicsUnitState(context.kinematicsRef.getSnapshot().context, context.modelInteractionUnitId)
+    : undefined;
+  return {
+    upDirection: context.upDirection,
+    enableSurfaces: context.enableSurfaces,
+    enableLines: context.enableLines,
+    hiddenComponentIds: [...(unit?.hiddenComponentIds ?? [])],
+    isolatedComponentIds: [...(unit?.isolatedComponentIds ?? [])],
+    model: {
+      mechanism: kinematics?.mechanism,
+      pose: kinematics?.pose ? structuredClone(kinematics.pose) : undefined,
+      opacityByComponentId: { ...unit?.opacityByComponentId },
+    },
+    sectionCuts: context.isSectionViewActive ? context.committedSectionCuts : [],
+  };
+};
+
+/**
+ * An opaque hash of what a viewer presents beside its camera and geometry: display, hidden parts, pose and section.
+ * Two pins placed while it is equal can share one picture.
+ *
+ * @param graphicsRef - The viewer's graphics.
+ * @returns The hash.
+ */
+export const presentedSceneHash = (graphicsRef: ActorRefFrom<typeof graphicsMachine>): string =>
+  hashString(JSON.stringify(snapshotPresentationIntent(graphicsRef.getSnapshot())));
+
+const recipeSize = (recipe: HeadlessCaptureRecipe, cameraState?: CameraState): readonly [number, number] => {
+  if (recipe.purpose === 'agent' || recipe.mode === 'orthographic') {
+    return [1600, 1600];
+  }
+  if (recipe.purpose === 'pin' && cameraState) {
+    return pinPictureSize(cameraState.aspect);
+  }
+  if (cameraState) {
+    return cameraState.aspect >= 1
+      ? [2400, Math.max(16, Math.round(2400 / cameraState.aspect))]
+      : [Math.max(16, Math.round(2400 * cameraState.aspect)), 2400];
+  }
+  return [2400, 1350];
+};
+
+const captureBackground = '#242424';
+/** A pin's picture is light, as the viewer it was pinned in (operator choice, 2026-11-28); other captures stay dark. */
+const pinCaptureBackground = '#fafafa';
+const tauWorld = { up: '+z', forward: '-y', unit: 'meter' } as const;
+type GlbCaptureOptions = Extract<HeadlessImageJob, { sourceFormat: 'glb' }>['exportOptions'];
+type SingleGlbCamera = Extract<GlbCaptureOptions, { mode?: 'single' }>['camera'];
+const copyCameraVector = (vector: readonly [number, number, number]): [number, number, number] => [
+  vector[0],
+  vector[1],
+  vector[2],
+];
+
+const requireSettledArtifact = (
+  snapshot: SnapshotFrom<typeof cadMachine>,
+  selectedRendering?: Rendering,
+  allowTransient = false,
+) => {
+  const { context } = snapshot;
+  const failedIssues = selectedRendering
+    ? selectedRendering.success
+      ? undefined
+      : selectedRendering.issues
+    : selectCadFailureIssues(snapshot);
+  if (failedIssues) {
+    throw new Error(failedIssues.map((issue) => issue.message).join('; '));
+  }
+  const rendering = selectedRendering ?? context.rendering;
+  // The entry the rendering names first: a good rendering is never refused for the unit's own state.
+  const entryPath = rendering?.success ? (rendering.sourceRevision?.entry ?? context.entryPath) : undefined;
+  if (!rendering?.success || (rendering.transient && !allowTransient) || !entryPath) {
+    throw new Error('The selected CAD view has no committed rendering');
+  }
+  const artifact = asKnownArtifact(rendering.artifact);
+  if (!artifact) {
+    throw new Error(`Unsupported CAD artifact: ${rendering.artifact.mimeType}`);
+  }
+  return { artifact, rendering, entryPath };
+};
+
+const requireImages = (
+  files: ExportFile[] | undefined,
+  options: {
+    readonly count: number;
+    readonly mimeType: 'image/png' | 'image/webp';
+  },
+): ExportFile[] => {
+  const startedAt = performance.now();
+  try {
+    if (!files || files.length !== options.count) {
+      throw new Error(`Image capture expected ${options.count} artifact(s), received ${files?.length ?? 0}`);
+    }
+    for (const file of files) {
+      if (file.mimeType !== options.mimeType || file.bytes.length === 0) {
+        throw new Error(`Image capture expected non-empty ${options.mimeType} artifacts`);
+      }
+    }
+    return files;
+  } finally {
+    recordHeadlessImageTiming('capture.validate', startedAt, { count: files?.length ?? 0 });
+  }
+};
+
+/** Capture from an already-settled CAD snapshot through the shared image service. */
+export const captureSettledCadImages = async (options: CaptureSettledCadImagesOptions): Promise<ExportFile[]> => {
+  const { cadSnapshot, cameraState, imageService, presentation, recipe } = options;
+  // A pin's picture may draw the preview frame it was placed on; every other capture waits for a committed one.
+  const { artifact, rendering, entryPath } = requireSettledArtifact(
+    cadSnapshot,
+    options.rendering,
+    recipe.purpose === 'pin' && options.rendering !== undefined,
+  );
+  const [width, height] = recipeSize(recipe, artifact.mimeType === 'image/svg+xml' ? undefined : cameraState);
+  // A pin's picture carries no label, axes or scale bar: its pins are painted over it when the message is sent.
+  const annotated = recipe.purpose !== 'utility' && recipe.purpose !== 'pin';
+  const background = recipe.purpose === 'pin' ? pinCaptureBackground : captureBackground;
+
+  if (artifact.mimeType === 'image/svg+xml') {
+    const files = await imageService.export({
+      kind: 'capture',
+      identity: `capture:${entryPath}:${rendering.hash}:${recipe.purpose}:drawing`,
+      sourceFormat: 'svg',
+      sourcePath: entryPath,
+      content: artifact.content,
+      format: 'png',
+      exportOptions: {
+        width,
+        height,
+        margin: 0.1,
+        background,
+        ...(annotated ? { label: normalizeImageLabel(entryPath), axes: true, scaleBar: true } : {}),
+        ...(annotated ? { lengthSymbol: artifact.units?.length ?? 'mm' } : {}),
+      },
+    });
+    return requireImages(files, { count: 1, mimeType: 'image/png' });
+  }
+
+  const includeEdges = recipe.purpose === 'agent' ? recipe.includeEdges : true;
+  const format = recipe.purpose === 'utility' ? 'png' : 'webp';
+  const visiblePrimitives =
+    presentation && (presentation.hiddenComponentIds.length > 0 || presentation.isolatedComponentIds.length > 0)
+      ? filterVisibleGltfPrimitives({
+          primitives: listReachableGltfPrimitiveReferences(artifact.content),
+          manifest: buildGltfComponentManifest(artifact.content, {
+            sourceFile: entryPath,
+            geometryHash: rendering.hash,
+          }),
+          hiddenComponentIds: presentation.hiddenComponentIds,
+          isolatedComponentIds: presentation.isolatedComponentIds,
+        })
+      : undefined;
+  const prepared =
+    recipe.mode === 'current' && presentation?.model
+      ? await prepareCapturePresentation(artifact.content, {
+          ...presentation.model,
+          sourceFile: entryPath,
+          geometryHash: rendering.hash,
+        })
+      : undefined;
+  const common = {
+    width,
+    height,
+    // The light-scheme viewer's look, chosen by the operator on 2026-11-05 for black edges, on the capture background.
+    ...buildViewerCaptureImageOptions({ width, height, colorScheme: 'light' }),
+    background,
+    ...(presentation?.enableSurfaces === false ? { surfaces: false } : {}),
+    ...(!includeEdges || presentation?.enableLines === false ? { lines: false } : {}),
+    world: tauWorld,
+    ...(visiblePrimitives
+      ? { visiblePrimitives: prepared?.remapPrimitives(visiblePrimitives) ?? visiblePrimitives }
+      : {}),
+    ...toSectionExportOptions(presentation?.sectionCuts),
+    ...(annotated ? { axes: true, scaleBar: true } : {}),
+  } as const;
+  let exportOptions: GlbCaptureOptions;
+  if (recipe.mode === 'orthographic') {
+    exportOptions = {
+      ...common,
+      mode: 'batch',
+      views: canonicalCaptureViews.map((view) => ({
+        id: view.id,
+        label: annotated ? normalizeImageLabel(view.label) : view.label,
+        camera: {
+          framing: 'bounds',
+          direction: copyCameraVector(view.direction),
+          up: copyCameraVector(view.up),
+          margin: 0.1,
+          projection: { kind: 'orthographic' },
+        },
+      })),
+      quality: 1,
+    } as const;
+  } else {
+    let camera: SingleGlbCamera | undefined;
+    if (recipe.mode === 'isometric') {
+      camera = createIsometricCaptureCamera();
+    } else if (cameraState) {
+      const fixed = toNanorasterCamera({ cameraState });
+      if (fixed.framing !== 'fixed') {
+        throw new Error('The selected viewer camera state is not fixed');
+      }
+      camera = {
+        ...fixed,
+        position: copyCameraVector(fixed.position),
+        target: copyCameraVector(fixed.target),
+        up: copyCameraVector(fixed.up),
+      };
+    }
+    if (!camera) {
+      throw new Error('The selected viewer camera state is not ready');
+    }
+    exportOptions = {
+      ...common,
+      mode: 'single',
+      camera,
+      ...(annotated ? { label: normalizeImageLabel(recipe.purpose === 'agent' ? 'Isometric' : entryPath) } : {}),
+      ...(format === 'webp' ? { quality: 1 } : {}),
+    } as const;
+  }
+
+  const geometryHash = prepared?.geometryHash ?? rendering.hash;
+  const identity = `capture:${entryPath}:${geometryHash}:${recipe.purpose}:${recipe.mode}`;
+  const job = {
+    kind: 'capture',
+    identity,
+    sourceFormat: 'glb',
+    sourcePath: entryPath,
+    geometryHash,
+    content: prepared?.content ?? artifact.content,
+    exportOptions,
+  } as const;
+  const files = await imageService.export(format === 'webp' ? { ...job, format: 'webp' } : { ...job, format: 'png' });
+  return requireImages(files, {
+    count: recipe.mode === 'orthographic' ? canonicalCaptureViews.length : 1,
+    mimeType: format === 'webp' ? 'image/webp' : 'image/png',
+  });
+};
+
+/**
+ * Capture current CAD intent, copying live camera state before awaiting render freshness. The capture also names the
+ * committed cuts it leaves out, so its caller can say so.
+ */
+export const captureCadImages = async (options: CaptureCadImagesOptions): Promise<CadImageCapture> => {
+  const graphicsSnapshot = options.graphicsRef?.getSnapshot();
+  const cameraState =
+    options.recipe.mode === 'current'
+      ? copyCameraState(options.cameraState ?? getGraphicsCameraState(options.graphicsRef))
+      : undefined;
+  const presentation = snapshotPresentationIntent(graphicsSnapshot);
+  recordMemoryBreadcrumb('capture');
+  const freshnessStartedAt = performance.now();
+  const rendering = options.heldRendering ?? (options.captureRendering ? await options.captureRendering() : undefined);
+  const cadSnapshot = rendering === undefined ? await awaitFreshRender(options.cadRef) : options.cadRef.getSnapshot();
+  recordHeadlessImageTiming('capture.freshness', freshnessStartedAt);
+  const files = await captureSettledCadImages({
+    cadSnapshot,
+    cameraState,
+    presentation,
+    imageService: options.imageService,
+    recipe: options.recipe,
+    rendering,
+  });
+  const omittedSectionCutIds = (presentation?.sectionCuts ?? [])
+    .filter((cut) => isOmittedFromCapture(cut))
+    .map(({ id }) => id);
+  return { files, omittedSectionCutIds };
+};
+
+/**
+ * Encode validated image files for the existing chat draft pipeline.
+ *
+ * The encoding itself lives with the capture recipe in
+ * `@taucad/agent-tools/capture`: `uint8array-extras` spreads 65 535 arguments
+ * per chunk and overflows the stack on a capture-sized image
+ * (`agent-host-transports-and-offline.md` § "Addendum: FIX-SCREENSHOT",
+ * defect 3). This wrapper is the page's timed call site, nothing more.
+ */
+export const captureFilesToDataUrls = (files: readonly ExportFile[]): string[] => {
+  const startedAt = performance.now();
+  const dataUrls = encodeCaptureDataUrls(files);
+  recordHeadlessImageTiming('capture.encode-data-url', startedAt, { count: files.length });
+  return dataUrls;
+};

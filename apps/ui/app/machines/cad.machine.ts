@@ -1,0 +1,1618 @@
+import { interactiveViewContent } from '#lib/interactive-view-content.js';
+import { markGeometryReceipt } from '@taucad/viewer/lib/renderer-telemetry';
+import { observeKillWork, recordGeometryReceived } from '#lib/kill-work-context.js';
+import { recordKillWork } from '#lib/memory-kill-signal.js';
+import { createAsyncLogic, setup, types, waitFor } from 'xstate';
+import type { ActorRefFrom, AnyActorRef, EnqueueObject, SnapshotFrom, SystemRegistry } from 'xstate';
+import type { CodeIssue, LogLevel, LogOrigin } from '@taucad/types';
+import type {
+  Description,
+  Evaluation,
+  KernelIssue,
+  Rendering,
+  RuntimeDocument,
+  TelemetryBatch,
+  TelemetrySpanRecord,
+  ViewSubscription,
+} from '@taucad/runtime';
+import type { ParameterManifest } from '@taucad/parameters';
+import { asKnownArtifact, isKernelIssueCode } from '@taucad/runtime/types';
+import { safeDispose } from '@taucad/utils/dispose';
+import type { LengthSymbol } from '@taucad/viewer/constants/length-units';
+import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
+import { actorIdOf, eventSchemas, fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
+import { getComputeReuseMode } from '@taucad/ui-core/lib/compute-reuse-preference';
+import type { logMachine } from '#machines/logs.machine.js';
+import type { fileManagerMachine } from '#machines/file-manager.machine.js';
+import type { FileContentService } from '@taucad/fs-client/file-content-service';
+import type {
+  AppCapabilitiesManifest,
+  AppRuntimeClient,
+  LazyKernelOptionsFactory,
+} from '#types/runtime-client.alias.js';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import type { WorkerCodeLoadError } from '@taucad/ui-core/lib/worker-factory';
+import { workerReplacement, workerReplacementBound } from '#lib/worker-realm-recovery.js';
+export type LatestRenderingOutcome = 'success' | 'failure' | undefined;
+
+type CadTag = 'cad-loading' | 'cad-runtime-error';
+
+export type CadContext = {
+  entryPath: string | undefined;
+  screenshot: string | undefined;
+  /** What the next render carries beyond the entry, cleared by any other render trigger. */
+  parameterRender: ParameterRender | undefined;
+  units: { length: LengthSymbol };
+  /** Outcome of the latest default-view projection. */
+  latestRenderingOutcome: LatestRenderingOutcome;
+  /** Last successful default projection retained across later failures. */
+  rendering: Rendering | undefined;
+  /** Latest projection verdict, including failures, for operation correlation. */
+  lastProjection: Rendering | undefined;
+  /** Latest document evaluation, including offered views and exports. */
+  evaluation: Evaluation | undefined;
+  kernelIssues: Map<string, KernelIssue[]>;
+  codeIssues: CodeIssue[];
+  shouldInitializeKernelOnStart: boolean;
+  parentRef?: AnyActorRef;
+  logActorRef?: ActorRefFrom<typeof logMachine>;
+  fileManagerRef?: ActorRefFrom<typeof fileManagerMachine>;
+  kernelOptionsFactory: LazyKernelOptionsFactory;
+  fileSystemRoot: string;
+  parameterManifest?: ParameterManifest;
+  renderPhase: string | undefined;
+  telemetryEntries: TelemetrySpanRecord[];
+  operationTimeout: number;
+  /** The kernel's evaluate options this unit asks for, such as a mesh adaptivity; `{}` takes the kernel's defaults. */
+  evaluateOptions: Record<string, unknown>;
+  kernelClient?: AppRuntimeClient;
+  /** Allocated ownership, not connected readiness. */
+  connectingClient?: AppRuntimeClient;
+  runtimeCloseError?: Error;
+  document?: RuntimeDocument;
+  defaultView?: ViewSubscription;
+  /**
+   * Whether each viewer presenting this unit shows lines, by viewer id. The default view asks for
+   * GLB edges while any of them does, or while none has said (captures and previews).
+   */
+  edgeViewers: Readonly<Record<string, boolean>>;
+  capabilities?: AppCapabilitiesManifest;
+  activeKernelId?: string;
+  eventCleanups: Array<() => void>;
+  documentCleanups: Array<() => void>;
+  /** A park requested during connection or rendering runs after the unit settles. */
+  parkWhenIdle: boolean;
+  /** Kernel heap above which an idle unit recycles its runtime (device-scaled); `undefined` never recycles. */
+  recycleHeapBytes: number | undefined;
+  /** Kernel heap reported by this runtime's first and latest renderings; cleared with the runtime. */
+  heapWatch: Readonly<{ baseline: number; latest: number }> | undefined;
+  /** Invalidates an asynchronous document opening superseded by newer actor intent. */
+  openAttempt: number;
+  /** Runtime workers replaced since the last connect because their code failed to load (FP10); a local bound. */
+  workerReplacements: number;
+  /** Milliseconds before the next runtime worker starts, from the page's backoff (`workerReplacement`). */
+  workerReplacementDelay: number;
+};
+
+type KernelConnectedEvent = {
+  type: 'kernelConnected';
+  client: AppRuntimeClient;
+  cleanups: Array<() => void>;
+};
+
+type FileSystemBindingChangedEvent = {
+  type: 'filesystemBindingChanged';
+};
+
+type CadEvent =
+  | {
+      type: 'initializeModel';
+      entryPath: string;
+      parameters?: Record<string, unknown>;
+      /** Bytes the first render stages for a kernel that cannot see the files (a desktop ephemeral utility). */
+      stage?: Record<string, Uint8Array<ArrayBuffer>>;
+    }
+  | { type: 'setEntryPath'; entryPath: string }
+  | { type: 'commitParameters'; stage: Record<string, Uint8Array<ArrayBuffer>> }
+  | { type: 'setPreviewParameters'; parameters: Record<string, unknown> }
+  | { type: 'scrubParameters'; parameters: Record<string, unknown> }
+  | { type: 'restoreParameters' }
+  | { type: 'setCodeIssues'; errors: CadContext['codeIssues'] }
+  | { type: 'defaultRendered'; rendering: Rendering }
+  | { type: 'documentEvaluated'; evaluation: Evaluation }
+  | {
+      type: 'defaultViewChanged';
+      document: RuntimeDocument;
+      view: ViewSubscription | undefined;
+    }
+  | { type: 'documentDescribed'; description: Description }
+  | {
+      type: 'documentOpened';
+      document: RuntimeDocument;
+      defaultView: ViewSubscription | undefined;
+      cleanups: Array<() => void>;
+      requestId: number;
+    }
+  | {
+      type: 'documentStatusChanged';
+      status: 'evaluating' | 'ready' | 'error' | 'closed';
+    }
+  | {
+      type: 'defaultViewStatusChanged';
+      status: 'rendering' | 'ready' | 'error' | 'closed';
+    }
+  | { type: 'parametersParsed'; manifest: ParameterManifest }
+  | { type: 'kernelIssue'; errors: KernelIssue[] }
+  | { type: 'kernelProgress'; phase: string }
+  | { type: 'kernelTelemetry'; batch: TelemetryBatch }
+  | {
+      type: 'kernelLog';
+      level: LogLevel;
+      message: string;
+      origin?: LogOrigin;
+      data?: unknown;
+    }
+  | { type: 'stateChanged'; state: 'idle' | 'busy' | 'error'; detail?: string }
+  | { type: 'setOperationTimeout'; operationTimeout: number }
+  /** Replaces the evaluate options and re-evaluates the open document with them. */
+  | { type: 'setEvaluateOptions'; evaluateOptions: Record<string, unknown> }
+  /** A viewer shows or hides lines; `undefined` when it stops presenting this unit. */
+  | { type: 'setViewerEdges'; viewerId: string; shown: boolean | undefined }
+  | { type: 'capabilitiesUpdated'; capabilities: AppCapabilitiesManifest }
+  | { type: 'activeKernelChanged'; kernelId: string | undefined }
+  | { type: 'parkRuntime' }
+  | { type: 'resumeRuntime' }
+  | { type: 'closeRuntime' }
+  | { type: 'kernelAllocated'; client: AppRuntimeClient; cleanups: Array<() => void> }
+  /** The client's runtime worker could not load its code (its script, or an import inside it): FP10. */
+  | { type: 'kernelWorkerCodeLoadFailed'; client: AppRuntimeClient; failure: WorkerCodeLoadError }
+  | KernelConnectedEvent
+  | FileSystemBindingChangedEvent;
+
+type CadEmitted = { type: 'defaultRendered'; rendering: Rendering };
+
+const consoleLogData = (data: unknown): string => {
+  if (data === undefined) {
+    return '';
+  }
+  try {
+    return ` ${JSON.stringify(data)}`;
+  } catch {
+    return ' [data is not serialisable]';
+  }
+};
+
+type CadInput = {
+  shouldInitializeKernelOnStart: boolean;
+  parentRef?: AnyActorRef;
+  logRef?: ActorRefFrom<typeof logMachine>;
+  fileManagerRef?: ActorRefFrom<typeof fileManagerMachine>;
+  kernelOptionsFactory: LazyKernelOptionsFactory;
+  fileSystemRoot: string;
+  /** Milliseconds. Create-only seed from the entry's durable record; the actor owns it afterwards. */
+  operationTimeout?: number;
+  /** Kernel heap in bytes above which the unit recycles its runtime once idle (`runtimeRecycleHeapBytes`). */
+  recycleHeapBytes?: number;
+};
+
+/**
+ * Whether the default view asks for GLB edges: while any viewer shows lines, or while no viewer has
+ * said, so captures and previews without a viewer keep them.
+ */
+export const cadEdgesWanted = (edgeViewers: Readonly<Record<string, boolean>>): boolean => {
+  const shown = Object.values(edgeViewers);
+  return shown.length === 0 || shown.includes(true);
+};
+
+/** Ask an open default view for edges or none; the view's own events report the outcome. */
+const requestDefaultViewEdges = async (view: ViewSubscription, includeEdges: boolean): Promise<void> => {
+  try {
+    await view.update({ content: { includeEdges } });
+  } catch {
+    // The view closed before the update; its replacement opens with the current answer.
+  }
+};
+
+/** Release the runtime resources held by one CAD unit. */
+export const disposeCadRuntime = (
+  context: Pick<
+    CadContext,
+    'eventCleanups' | 'documentCleanups' | 'document' | 'defaultView' | 'kernelClient' | 'connectingClient'
+  >,
+): void => {
+  for (const cleanup of context.documentCleanups) {
+    safeDispose(cleanup);
+  }
+  safeDispose(() => context.defaultView?.close());
+  safeDispose(() => context.document?.close());
+  for (const cleanup of context.eventCleanups) {
+    safeDispose(cleanup);
+  }
+  safeDispose(() => context.kernelClient?.terminate());
+  if (context.connectingClient !== context.kernelClient) {
+    safeDispose(() => context.connectingClient?.terminate());
+  }
+};
+
+/** Await this unit's owned shutdown before its project drops the actor tree. */
+export const closeCadRuntime = async (actor: ActorRefFrom<typeof cadMachine>, signal?: AbortSignal): Promise<void> => {
+  actor.send({ type: 'closeRuntime' });
+  const snapshot = await waitFor(
+    actor,
+    (state) => state.matches('runtimeClosed') || state.matches('runtimeCloseFailed'),
+    { signal },
+  );
+  if (snapshot.matches('runtimeCloseFailed')) {
+    const error: unknown = snapshot.context.runtimeCloseError;
+    if (error instanceof Error) {
+      throw error;
+    }
+    throw new Error('CAD runtime shutdown failed');
+  }
+};
+
+type ConnectKernelInput = {
+  kernelOptionsFactory: LazyKernelOptionsFactory;
+  fileManagerRef?: ActorRefFrom<typeof fileManagerMachine>;
+  machineRef: AnyActorRef;
+  fileSystemRoot: string;
+};
+
+type RenderModelInput = {
+  client: AppRuntimeClient | undefined;
+  /** Whether a newly opened default view should ask for GLB edges. */
+  edgesWanted: () => boolean;
+  document: RuntimeDocument | undefined;
+  machineRef: AnyActorRef;
+  requestId: number;
+  entryPath: string | undefined;
+  parameterRender: ParameterRender | undefined;
+  evaluateOptions: Record<string, unknown>;
+};
+
+/**
+ * What one render carries beyond the entry: initial preview values and staged files, committed
+ * sidecar bytes, or a drag sample.
+ */
+type ParameterRender =
+  | Readonly<{ kind: 'commit'; stage: Record<string, Uint8Array<ArrayBuffer>> }>
+  | Readonly<{ kind: 'preview'; parameters: Record<string, unknown> }>
+  | Readonly<{ kind: 'scrub'; parameters: Record<string, unknown> }>
+  | Readonly<{
+      kind: 'initial';
+      parameters?: Record<string, unknown>;
+      stage?: Record<string, Uint8Array<ArrayBuffer>>;
+    }>;
+
+const fallbackCadFailureIssues: readonly KernelIssue[] = Object.freeze([
+  Object.freeze({
+    message: 'The selected CAD render failed',
+    code: 'RUNTIME',
+    type: 'runtime',
+    severity: 'error',
+  }),
+]);
+
+const selectIssuesByPrecedence = (
+  context: CadContext,
+  keys: ReadonlyArray<string | undefined>,
+): readonly KernelIssue[] => {
+  for (const key of keys) {
+    if (!key) {
+      continue;
+    }
+    const issues = context.kernelIssues.get(key);
+    if (issues && issues.length > 0) {
+      return issues;
+    }
+  }
+  return fallbackCadFailureIssues;
+};
+
+const connectKernelActor = fromSafeAsync<KernelConnectedEvent, ConnectKernelInput>(async ({ input, signal }) => {
+  const { kernelOptionsFactory: lazyKernelOptionsFactory, fileManagerRef, machineRef, fileSystemRoot } = input;
+
+  if (!fileManagerRef) {
+    throw new Error('File manager not initialized');
+  }
+
+  // None of the kernel module graph depends on the filesystem, so load it while we wait for it.
+  const modules = Promise.all([
+    loadCode(async () => import('@taucad/runtime/client')),
+    loadCode(async () => import('@taucad/runtime/filesystem')),
+    lazyKernelOptionsFactory(),
+    loadCode(async () => import('#telemetry/runtime-telemetry.js')),
+  ]);
+  // oxlint-disable-next-line promise/prefer-await-to-then -- an abort can skip the await below, and an unhandled rejection would take the page with it
+  modules.catch(() => undefined);
+
+  const snapshot = await waitFor(fileManagerRef, (state) => state.matches('ready'), { signal });
+
+  if (!snapshot.context.openFileSystemBridge) {
+    throw new Error('File manager filesystem bridge is not available');
+  }
+
+  const capturedContentService: FileContentService | undefined = snapshot.context.contentService;
+  if (!capturedContentService) {
+    throw new Error('File manager content service is not available');
+  }
+
+  // oxlint-disable-next-line prefer-const -- assigned after lazy imports while the abort teardown must already close over it.
+  let client: AppRuntimeClient | undefined;
+  const replacementState = { notified: false };
+  const cleanups: Array<() => void> = [];
+  const fileManagerSubscription = fileManagerRef.subscribe((nextSnapshot) => {
+    if (
+      replacementState.notified ||
+      !nextSnapshot.matches('ready') ||
+      !nextSnapshot.context.contentService ||
+      nextSnapshot.context.contentService === capturedContentService
+    ) {
+      return;
+    }
+    replacementState.notified = true;
+    machineRef.send({ type: 'filesystemBindingChanged' });
+  });
+  cleanups.push(() => {
+    fileManagerSubscription.unsubscribe();
+  });
+
+  let tornDown = false;
+  let ownershipTransferred = false;
+  const teardown = () => {
+    if (tornDown || ownershipTransferred) {
+      return;
+    }
+    tornDown = true;
+    for (const cleanup of cleanups) {
+      cleanup();
+    }
+    client?.terminate();
+  };
+
+  signal.addEventListener('abort', teardown, { once: true });
+
+  signal.throwIfAborted();
+
+  const [{ createRuntimeClient }, { fromFileSystemBridge }, resolveKernelOptions, { observeRuntimeClient }] =
+    await modules;
+  signal.throwIfAborted();
+
+  const computeConnection =
+    getComputeReuseMode() === 'durable' && snapshot.context.projectId
+      ? snapshot.context.openComputeBinding?.(snapshot.context.projectId)
+      : undefined;
+  if (computeConnection) {
+    cleanups.push(computeConnection.dispose);
+  }
+  const kernelOptions = resolveKernelOptions({
+    /* The kernel executes project code the agent wrote, so it reads the agent's
+     * own view and never the working copy: the control plane is absent from it and
+     * the records Tau keeps are read-only (invariant CI1, W14). */
+    fileSystem: fromFileSystemBridge(() => snapshot.context.openFileSystemBridge!(fileSystemRoot, 'agent')),
+    compute: computeConnection?.compute,
+    /* FP10: the worker's code failed to load. The transport sees only its channel close; the unit replaces the
+     * worker. The worker starts after `client` is assigned, so the failure always names it. */
+    onWorkerCodeLoadFailure: (failure) => {
+      if (client !== undefined) {
+        machineRef.send({ type: 'kernelWorkerCodeLoadFailed', client, failure });
+      }
+    },
+  });
+  client = createRuntimeClient(kernelOptions);
+
+  cleanups.push(
+    /* Runtime observability (FR-14): attached before `connect()` so `initialize` is observed. */
+    observeRuntimeClient(client, 'editor'),
+    /* Crash capture: the step in flight is written to the tab-kill marker as it begins. */
+    observeKillWork(client),
+    client.on('state', (state) => {
+      machineRef.send({ type: 'stateChanged', state });
+    }),
+    client.on('log', (entry: { level: string; message: string; origin?: LogOrigin; data?: unknown }) => {
+      machineRef.send({
+        type: 'kernelLog',
+        level: entry.level as LogLevel,
+        message: entry.message,
+        origin: entry.origin,
+        data: entry.data,
+      });
+    }),
+    client.on('telemetry', (batch: TelemetryBatch) => {
+      machineRef.send({ type: 'kernelTelemetry', batch });
+    }),
+    client.on('error', (issues) => {
+      machineRef.send({ type: 'kernelIssue', errors: [...issues] });
+    }),
+    client.on('capabilities', (capabilities) => {
+      machineRef.send({ type: 'capabilitiesUpdated', capabilities });
+    }),
+  );
+
+  signal.throwIfAborted();
+
+  machineRef.send({ type: 'kernelAllocated', client, cleanups });
+  ownershipTransferred = true;
+
+  await client.connect();
+  signal.throwIfAborted();
+
+  const currentSnapshot = fileManagerRef.getSnapshot();
+  if (!currentSnapshot.matches('ready') || currentSnapshot.context.contentService !== capturedContentService) {
+    if (!replacementState.notified) {
+      replacementState.notified = true;
+      machineRef.send({ type: 'filesystemBindingChanged' });
+    }
+    if (!signal.aborted) {
+      await new Promise<void>((resolve) => {
+        signal.addEventListener(
+          'abort',
+          () => {
+            resolve();
+          },
+          { once: true },
+        );
+      });
+    }
+    signal.throwIfAborted();
+  }
+
+  signal.removeEventListener('abort', teardown);
+
+  return { type: 'kernelConnected', client, cleanups };
+});
+
+/** What a fresh document opens with; a heap recycle reopens mid-preview and keeps the previewed values. */
+const openingParameters = (
+  change: ParameterRender | undefined,
+): Partial<Pick<Extract<ParameterRender, { kind: 'initial' }>, 'parameters' | 'stage'>> => {
+  if (change?.kind === 'preview') {
+    return { parameters: change.parameters };
+  }
+  if (change?.kind !== 'initial') {
+    return {};
+  }
+  return {
+    ...(change.parameters === undefined ? {} : { parameters: change.parameters }),
+    ...(change.stage === undefined ? {} : { stage: change.stage }),
+  };
+};
+
+const renderModelActor = fromSafeAsync<void, RenderModelInput>(async ({ input, signal }) => {
+  if (!input.client) {
+    throw new Error('Kernel client is not connected');
+  }
+  if (!input.entryPath) {
+    throw new Error('No model file is selected');
+  }
+
+  if (!input.document) {
+    const document = input.client.open({
+      source: { path: input.entryPath },
+      ...openingParameters(input.parameterRender),
+      ...(Object.keys(input.evaluateOptions).length > 0 ? { evaluateOptions: input.evaluateOptions } : {}),
+      watch: true,
+    });
+    let defaultView: ViewSubscription | undefined;
+    let kernelId: string | undefined;
+    let selectedViewKey = '';
+    let viewCleanups: Array<() => void> = [];
+    const subscribeView = (view: ViewSubscription): void => {
+      viewCleanups = [
+        view.on('rendered', (rendering) => {
+          const artifact = rendering.success ? asKnownArtifact(rendering.artifact) : undefined;
+          if (artifact?.mimeType === 'model/gltf-binary') {
+            recordGeometryReceived(artifact.content.byteLength);
+            markGeometryReceipt(artifact.content);
+          }
+          input.machineRef.send({ type: 'defaultRendered', rendering });
+        }),
+        view.on('status', (status) => {
+          input.machineRef.send({ type: 'defaultViewStatusChanged', status });
+        }),
+      ];
+    };
+    const followDefaultOffer = (evaluation: Evaluation): void => {
+      if (!evaluation.success) {
+        return;
+      }
+      const offer = evaluation.views[0];
+      const content = interactiveViewContent({
+        mimeType: offer?.mimeType,
+        kernelId,
+        capabilities: input.client?.capabilities,
+        edgesShown: input.edgesWanted(),
+      });
+      // Keyed on whether the route takes content, not on its value: `setViewerEdges` updates the
+      // open view in place, so showing or hiding lines never reopens it.
+      const key = `${offer?.id ?? ''}:${Boolean(content)}`;
+      if (key === selectedViewKey) {
+        return;
+      }
+      selectedViewKey = key;
+      for (const cleanup of viewCleanups) {
+        cleanup();
+      }
+      defaultView?.close();
+      defaultView = offer ? document.view(offer.id, content ? { content } : {}) : undefined;
+      input.machineRef.send({
+        type: 'defaultViewChanged',
+        document,
+        view: defaultView,
+      });
+      if (defaultView) {
+        subscribeView(defaultView);
+      }
+    };
+    const cleanups = [
+      document.on('described', (description) => {
+        kernelId = description.kernelId;
+        recordKillWork({ kernel: description.kernelId });
+        input.machineRef.send({ type: 'documentDescribed', description });
+      }),
+      document.on('evaluated', (evaluation) => {
+        input.machineRef.send({ type: 'documentEvaluated', evaluation });
+        followDefaultOffer(evaluation);
+      }),
+      document.on('progress', ({ phase }) => {
+        input.machineRef.send({ type: 'kernelProgress', phase });
+      }),
+      document.on('status', (status) => {
+        input.machineRef.send({ type: 'documentStatusChanged', status });
+      }),
+      () => {
+        const failures: unknown[] = [];
+        const failedCleanups: Array<() => void> = [];
+        for (const cleanup of viewCleanups) {
+          try {
+            cleanup();
+          } catch (error) {
+            failures.push(error);
+            failedCleanups.push(cleanup);
+          }
+        }
+        viewCleanups = failedCleanups;
+        if (failures.length === 1 && failures[0] instanceof Error) {
+          throw failures[0];
+        }
+        if (failures.length > 0) {
+          throw new AggregateError(failures, 'CAD view subscription cleanup failed');
+        }
+      },
+    ];
+    signal.throwIfAborted();
+    input.machineRef.send({
+      type: 'documentOpened',
+      document,
+      defaultView,
+      cleanups,
+      requestId: input.requestId,
+    });
+    const outcome = await document.evaluation({ signal });
+    if (!outcome.superseded) {
+      followDefaultOffer(outcome.evaluation);
+    }
+    return;
+  }
+
+  /* Committed sidecar bytes reach the watched document once; transient drag parameters never
+   * become the export baseline. An empty update cancels a drag and restores committed values. */
+  const change = input.parameterRender;
+  const update =
+    change?.kind === 'commit'
+      ? { stage: change.stage }
+      : change?.kind === 'preview'
+        ? { parameters: change.parameters }
+        : change?.kind === 'scrub'
+          ? { parameters: change.parameters, transient: true }
+          : change?.kind === 'initial'
+            ? {
+                ...(change.parameters === undefined ? {} : { parameters: change.parameters }),
+                ...(change.stage === undefined ? {} : { stage: change.stage }),
+              }
+            : {};
+  await input.document.update(update);
+});
+
+/** Traces retained for the telemetry pane. A root span closes its trace, so the cut is trace-aligned. */
+const maxTelemetryTraces = 20;
+/** Entry ceiling so one pathological trace cannot grow the retained window without bound. */
+const maxTelemetryEntries = 2000;
+
+/**
+ * Bound retained telemetry to the most recent traces. `RuntimeTracer` omits
+ * `parentSpanId` on a root span and ends a parent after its children, so
+ * counting roots backwards finds the boundary between whole traces.
+ */
+const boundTelemetryEntries = (entries: TelemetrySpanRecord[]): TelemetrySpanRecord[] => {
+  const windowed = entries.length > maxTelemetryEntries ? entries.slice(-maxTelemetryEntries) : entries;
+  let traces = 0;
+  for (let index = windowed.length - 1; index >= 0; index--) {
+    if (windowed[index]?.detail?.['parentSpanId'] !== undefined) {
+      continue;
+    }
+    traces++;
+    if (traces > maxTelemetryTraces) {
+      return windowed.slice(index + 1);
+    }
+  }
+  return windowed;
+};
+
+const cadActors = {
+  connectKernelActor,
+  renderModelActor,
+  shutdownKernelActor: createAsyncLogic<
+    {
+      clientClosed: boolean;
+      eventCleanups: Array<() => void>;
+      documentCleanups: Array<() => void>;
+      attemptedDocumentCleanups: Array<() => void>;
+      document: RuntimeDocument | undefined;
+      defaultView: ViewSubscription | undefined;
+      error?: Error;
+    },
+    Pick<
+      CadContext,
+      'kernelClient' | 'connectingClient' | 'eventCleanups' | 'documentCleanups' | 'document' | 'defaultView'
+    >
+  >({
+    run: async ({ input }) => {
+      const failures: unknown[] = [];
+      const eventCleanups: Array<() => void> = [];
+      const documentCleanups: Array<() => void> = [];
+      let { document, defaultView } = input;
+      let clientClosed = false;
+      try {
+        await (input.kernelClient ?? input.connectingClient)?.shutdown();
+        clientClosed = true;
+      } catch (error) {
+        failures.push(error);
+      }
+      for (const cleanup of input.documentCleanups) {
+        try {
+          cleanup();
+        } catch (error) {
+          failures.push(error);
+          documentCleanups.push(cleanup);
+        }
+      }
+      try {
+        defaultView?.close();
+        defaultView = undefined;
+      } catch (error) {
+        failures.push(error);
+      }
+      try {
+        document?.close();
+        document = undefined;
+      } catch (error) {
+        failures.push(error);
+      }
+      for (const cleanup of input.eventCleanups) {
+        try {
+          cleanup();
+        } catch (error) {
+          failures.push(error);
+          eventCleanups.push(cleanup);
+        }
+      }
+      const error =
+        failures.length === 0
+          ? undefined
+          : failures.length === 1 && failures[0] instanceof Error
+            ? failures[0]
+            : new AggregateError(failures, 'CAD runtime cleanup failed');
+      return {
+        clientClosed,
+        eventCleanups,
+        documentCleanups,
+        attemptedDocumentCleanups: input.documentCleanups,
+        document,
+        defaultView,
+        error,
+      };
+    },
+  }),
+};
+
+type CadEnqueue = EnqueueObject<CadEvent, CadEmitted, SystemRegistry, typeof cadActors>;
+type CadPatch = Partial<CadContext>;
+type ActorIdentity = AnyActorRef;
+
+type CadArgs<EventType extends CadEvent['type']> = Readonly<{
+  context: CadContext;
+  event: Extract<CadEvent, { type: EventType }>;
+}>;
+
+/** Retain late open ownership without adopting a new document during shutdown. */
+const retainClosingDocument = ({ context, event }: CadArgs<'documentOpened'>): { context: CadPatch } => ({
+  context: {
+    documentCleanups: [
+      ...context.documentCleanups,
+      ...event.cleanups,
+      () => event.defaultView?.close(),
+      () => {
+        event.document.close();
+      },
+    ],
+  },
+});
+type RenderTrigger = Extract<
+  CadEvent,
+  {
+    type: 'initializeModel' | 'setEntryPath' | 'commitParameters' | 'setPreviewParameters' | 'scrubParameters';
+  }
+>;
+
+/*
+ * R4: why this unit has no kernel, told to the project that owns it.
+ *
+ * A refusal — the desktop's fork guard, a resolver saying no — rejects the
+ * connect and leaves nothing on screen to explain it. The project machine
+ * keeps the last word so the sidebar row can say it without reaching into
+ * the units; `undefined` on every fresh attempt, because a unit that is
+ * trying again is not refused.
+ */
+const notifyKernelRefusal = (
+  context: CadContext,
+  enq: CadEnqueue,
+  refusal: Readonly<{ self: ActorIdentity; reason: string | undefined }>,
+): void => {
+  const { self, reason } = refusal;
+  if (context.parentRef) {
+    enq.sendTo(context.parentRef, { type: 'geometryUnit.kernelRefused', actorId: actorIdOf(self), reason });
+  }
+};
+
+/** Release the kernel. The disposal runs as an effect; the refs clear with the transition. */
+const destroyKernel = (context: CadContext, enq: CadEnqueue): CadPatch => {
+  const { eventCleanups, documentCleanups, document, defaultView, kernelClient, connectingClient } = context;
+  enq(() => {
+    disposeCadRuntime({ eventCleanups, documentCleanups, document, defaultView, kernelClient, connectingClient });
+  });
+  return {
+    eventCleanups: [],
+    documentCleanups: [],
+    document: undefined,
+    defaultView: undefined,
+    kernelClient: undefined,
+    connectingClient: undefined,
+    heapWatch: undefined,
+  };
+};
+
+/*
+ * FP10 (PL7 staging verification 2026-11-21, row 5): this unit's runtime worker could not load its code, its script
+ * or an import inside it, so the worker, a realm of its own, can never load it. The unit starts another worker within
+ * the page's bound and backoff (`workerReplacement`). Past them the page's own recovery has the failure (it reloads an
+ * untouched page into the live build), and the unit shows the load failure itself, for which the viewer offers
+ * Reload: never only the closed channel the transport saw. A failure from a worker the unit already let go is stale.
+ */
+const replaceFailedWorker = ({ context, event }: CadArgs<'kernelWorkerCodeLoadFailed'>, enq: CadEnqueue) => {
+  if (event.client !== context.kernelClient && event.client !== context.connectingClient) {
+    return {};
+  }
+  const released = destroyKernel(context, enq);
+  const replacement = workerReplacement(event.failure.worker);
+  if (replacement.replace && context.workerReplacements < workerReplacementBound) {
+    return {
+      target: '#cad.replacingWorker',
+      context: {
+        ...released,
+        workerReplacements: context.workerReplacements + 1,
+        workerReplacementDelay: replacement.replacementDelay,
+      },
+    };
+  }
+  const kernelIssues = new Map(context.kernelIssues);
+  kernelIssues.set('__connection__', [
+    { message: event.failure.message, code: 'RUNTIME', type: 'runtime', severity: 'error' },
+  ]);
+  return { target: '#cad.error', context: { ...released, kernelIssues, workerReplacements: 0 } };
+};
+
+/*
+ * D-RT-03: WebAssembly memory never shrinks, so a runtime keeps the largest heap it ever reached. Recycle it through
+ * the park and reconnect path once its heap has passed the device threshold and grown a quarter of that threshold past
+ * its first render on this runtime: the first render is what the model itself needs, so a fresh runtime never
+ * recycles on it, and a model that needs more than the threshold is rendered rather than recycled in a loop. A drag
+ * is never interrupted; the commit that ends it renders on a fresh runtime instead.
+ */
+const heapRecycleDue = (context: CadContext): boolean => {
+  const { recycleHeapBytes, heapWatch } = context;
+  return (
+    recycleHeapBytes !== undefined &&
+    heapWatch !== undefined &&
+    heapWatch.latest > recycleHeapBytes &&
+    heapWatch.latest > heapWatch.baseline + recycleHeapBytes / 4 &&
+    context.parameterRender?.kind !== 'scrub'
+  );
+};
+
+/** Close a source's document and every default-view listener before opening another source. */
+const destroyDocument = (context: CadContext, enq: CadEnqueue): CadPatch => {
+  const { documentCleanups, document, defaultView } = context;
+  enq(() => {
+    for (const cleanup of documentCleanups) {
+      safeDispose(cleanup);
+    }
+    safeDispose(() => defaultView?.close());
+    safeDispose(() => document?.close());
+  });
+  return {
+    documentCleanups: [],
+    document: undefined,
+    defaultView: undefined,
+    evaluation: undefined,
+    lastProjection: undefined,
+  };
+};
+
+/** Record new actor intent so a superseded asynchronous document open can be closed. */
+const renderRequestPatch = (context: CadContext, event: RenderTrigger): CadPatch => {
+  const bumped = { openAttempt: context.openAttempt + 1 };
+  switch (event.type) {
+    case 'initializeModel': {
+      return {
+        ...bumped,
+        entryPath: event.entryPath,
+        // Evaluate options belong to the entry's kernel; another entry starts from its defaults.
+        ...(event.entryPath === context.entryPath ? {} : { evaluateOptions: {} }),
+        codeIssues: [],
+        latestRenderingOutcome: undefined,
+        parameterManifest: undefined,
+        /* The initial stage rides only this render; a later commit or scrub replaces it. */
+        parameterRender:
+          event.parameters === undefined && event.stage === undefined
+            ? undefined
+            : {
+                kind: 'initial',
+                ...(event.parameters ? { parameters: event.parameters } : {}),
+                ...(event.stage ? { stage: event.stage } : {}),
+              },
+      };
+    }
+    case 'setEntryPath': {
+      const kernelIssues = new Map(context.kernelIssues);
+      kernelIssues.delete(event.entryPath);
+      return {
+        ...bumped,
+        entryPath: event.entryPath,
+        // Evaluate options belong to the entry's kernel; another entry starts from its defaults.
+        ...(event.entryPath === context.entryPath ? {} : { evaluateOptions: {} }),
+        // The staged bytes belong to the entry that was open; the new entry re-supplies its own.
+        parameterRender: undefined,
+        latestRenderingOutcome: undefined,
+        codeIssues: [],
+        kernelIssues,
+      };
+    }
+    /* Persistence has already landed these bytes; carrying them makes the runtime observe the
+     * revision it is about to be told about, so the sidecar's watch event renders nothing. */
+    case 'commitParameters': {
+      return { ...bumped, parameterRender: { kind: 'commit', stage: event.stage }, latestRenderingOutcome: undefined };
+    }
+    case 'setPreviewParameters': {
+      return {
+        ...bumped,
+        parameterRender: { kind: 'preview', parameters: event.parameters },
+        latestRenderingOutcome: undefined,
+      };
+    }
+    case 'scrubParameters': {
+      return {
+        ...bumped,
+        parameterRender: { kind: 'scrub', parameters: event.parameters },
+        latestRenderingOutcome: undefined,
+      };
+    }
+  }
+};
+
+/** A render-triggering event: record it and go where the state sends it. */
+const renderRequest =
+  (target?: string, options: Readonly<{ reenter?: boolean; destroy?: boolean }> = {}) =>
+  ({ context, event }: Readonly<{ context: CadContext; event: RenderTrigger }>, enq: CadEnqueue) => {
+    /* A hidden unit keeps the latest intent for reconnect, but may not restart
+     * an in-flight render just because a parameter sidecar settled. */
+    const parkPending = context.parkWhenIdle;
+    const destroyed = options.destroy === true && !parkPending ? destroyKernel(context, enq) : {};
+    const replaced =
+      event.type === 'initializeModel' || event.type === 'setEntryPath'
+        ? destroyDocument({ ...context, ...destroyed }, enq)
+        : {};
+    return {
+      ...(target === undefined || parkPending ? {} : { target }),
+      ...(options.reenter === true && !parkPending ? { reenter: true } : {}),
+      context: { ...destroyed, ...replaced, ...renderRequestPatch({ ...context, ...destroyed, ...replaced }, event) },
+    };
+  };
+
+/** Record issues against the entry this unit renders; nothing to key them by without one. */
+const withEntryIssues = (
+  context: CadContext,
+  update: (issues: Map<string, KernelIssue[]>, entryPath: string) => void,
+): Map<string, KernelIssue[]> => {
+  if (!context.entryPath) {
+    return context.kernelIssues;
+  }
+  const next = new Map(context.kernelIssues);
+  update(next, context.entryPath);
+  return next;
+};
+
+const kernelLog = ({ context, event }: CadArgs<'kernelLog'>, enq: CadEnqueue) => {
+  const logMethod = event.level === 'error' ? console.error : event.level === 'warn' ? console.warn : console.debug;
+  const origin = typeof event.origin === 'string' ? event.origin : 'worker';
+  enq(() => {
+    logMethod(`[Kernel:${origin}] ${event.message}${consoleLogData(event.data)}`);
+  });
+  if (context.logActorRef) {
+    const storedOrigin = context.entryPath ? { ...event.origin, file: context.entryPath } : event.origin;
+    enq.sendTo(context.logActorRef, {
+      type: 'addLog',
+      message: event.message,
+      options: { level: event.level, origin: storedOrigin, data: event.data },
+    });
+  }
+  return {};
+};
+
+const kernelTelemetry = ({ context, event }: CadArgs<'kernelTelemetry'>) => {
+  /* The producer and its clock anchor are batch fields on the wire, and this store outlives the
+   * batch: fold them into each span so a recycled client's `spanId` 0 cannot parent under the
+   * previous client's (I5). This is the same record the JSONL sink writes. */
+  const { origin, epoch } = event.batch;
+  const arrived = event.batch.entries.map((entry) => ({ ...entry, origin, epoch }));
+  return { context: { telemetryEntries: boundTelemetryEntries([...context.telemetryEntries, ...arrived]) } };
+};
+
+/** Signals every connected unit takes, whatever its render state. */
+const runtimeSignals = {
+  kernelLog,
+  kernelProgress: ({ event }: CadArgs<'kernelProgress'>) => ({ context: { renderPhase: event.phase } }),
+  kernelTelemetry,
+  capabilitiesUpdated: ({ event }: CadArgs<'capabilitiesUpdated'>) => ({
+    context: { capabilities: event.capabilities },
+  }),
+  activeKernelChanged: ({ context, event }: CadArgs<'activeKernelChanged'>) => ({
+    context: {
+      activeKernelId: event.kernelId,
+      // Another kernel's evaluate options mean nothing to this one.
+      ...(event.kernelId === context.activeKernelId ? {} : { evaluateOptions: {} }),
+    },
+  }),
+};
+
+/** Results and issues a unit with a kernel records in every state after connecting. */
+const resultSignals = {
+  ...runtimeSignals,
+  setCodeIssues: ({ event }: CadArgs<'setCodeIssues'>) => ({ context: { codeIssues: event.errors } }),
+  defaultRendered: ({ context, event }: CadArgs<'defaultRendered'>, enq: CadEnqueue) => {
+    // A successful export-only build offers no default projection. Its automatic
+    // VIEW_UNAVAILABLE reply must not turn the document's success into failure.
+    if (context.evaluation?.success && context.evaluation.views.length === 0) {
+      return {};
+    }
+    if (!event.rendering.transient) {
+      enq.emit({ type: 'defaultRendered', rendering: event.rendering });
+    }
+    const combinedIssues = [...(context.evaluation?.issues ?? [])];
+    for (const issue of event.rendering.issues) {
+      if (
+        !combinedIssues.some(
+          (existing) =>
+            existing.code === issue.code &&
+            existing.message === issue.message &&
+            existing.type === issue.type &&
+            existing.severity === issue.severity,
+        )
+      ) {
+        combinedIssues.push(issue);
+      }
+    }
+    if (!event.rendering.success) {
+      const patch: CadPatch = {
+        lastProjection: event.rendering,
+        latestRenderingOutcome: 'failure',
+        kernelIssues: withEntryIssues(context, (issues, entryPath) => {
+          issues.set(entryPath, combinedIssues);
+        }),
+      };
+      return {
+        context: patch,
+      };
+    }
+    const { heapBytes } = event.rendering;
+    const patch: CadPatch = {
+      rendering: event.rendering,
+      lastProjection: event.rendering,
+      latestRenderingOutcome: 'success',
+      ...(heapBytes === undefined
+        ? {}
+        : { heapWatch: { baseline: context.heapWatch?.baseline ?? heapBytes, latest: heapBytes } }),
+      kernelIssues: withEntryIssues(context, (issues, entryPath) => {
+        if (combinedIssues.length > 0) {
+          issues.set(entryPath, combinedIssues);
+        } else {
+          issues.delete(entryPath);
+        }
+      }),
+    };
+    return { context: patch };
+  },
+  documentEvaluated: ({ context, event }: CadArgs<'documentEvaluated'>) => {
+    const patch: CadPatch = {
+      evaluation: event.evaluation,
+      ...(event.evaluation.success && event.evaluation.views.length === 0
+        ? { rendering: undefined, latestRenderingOutcome: 'success' }
+        : {}),
+      ...(event.evaluation.success ? {} : { latestRenderingOutcome: 'failure' }),
+      kernelIssues: withEntryIssues(context, (issues, entryPath) => {
+        if (event.evaluation.issues.length > 0) {
+          issues.set(entryPath, [...event.evaluation.issues]);
+        } else {
+          issues.delete(entryPath);
+        }
+      }),
+    };
+    return { context: patch };
+  },
+  documentDescribed: ({ event }: CadArgs<'documentDescribed'>) => ({
+    context: {
+      activeKernelId: event.description.kernelId,
+      ...(event.description.success ? { parameterManifest: event.description.parameters } : {}),
+    },
+  }),
+  parametersParsed: ({ event }: CadArgs<'parametersParsed'>) => ({ context: { parameterManifest: event.manifest } }),
+  kernelIssue: ({ context, event }: CadArgs<'kernelIssue'>) => ({
+    context: {
+      kernelIssues: withEntryIssues(context, (issues, entryPath) => {
+        issues.set(entryPath, event.errors);
+      }),
+    },
+  }),
+};
+
+/** Follow the runtime's own state report, from wherever it is not already. */
+const errorMessageOf = (error: unknown, fallback: string): string =>
+  error instanceof Error || error instanceof DOMException ? error.message : fallback;
+
+/**
+ * CAD Machine -- Autonomous Kernel Topology
+ *
+ * 4-state display machine: connecting | idle | rendering | error
+ *
+ * The worker self-schedules rendering internally. The main thread is a
+ * display-only consumer of geometry results and worker state changes.
+ * Debouncing is handled in the worker (500ms for files, 50ms for params).
+ * Render timeout is enforced by the RuntimeClient via SharedArrayBuffer.
+ */
+export const cadMachine = setup({
+  schemas: {
+    context: types<CadContext>(),
+    events: eventSchemas<CadEvent>(),
+    input: types<CadInput>(),
+    emitted: eventSchemas<CadEmitted>(),
+    tags: types<CadTag>(),
+  },
+  actors: cadActors,
+  delays: {
+    workerReplacementDelay: ({ context }) => context.workerReplacementDelay,
+  },
+}).createMachine({
+  id: 'cad',
+  context: ({ input }) => ({
+    entryPath: undefined,
+    screenshot: undefined,
+    units: { length: 'mm' },
+    parameterRender: undefined,
+    latestRenderingOutcome: undefined,
+    rendering: undefined,
+    lastProjection: undefined,
+    evaluation: undefined,
+    kernelIssues: new Map(),
+    codeIssues: [],
+    shouldInitializeKernelOnStart: input.shouldInitializeKernelOnStart,
+    parentRef: input.parentRef,
+    logActorRef: input.logRef,
+    fileManagerRef: input.fileManagerRef,
+    kernelOptionsFactory: input.kernelOptionsFactory,
+    fileSystemRoot: input.fileSystemRoot,
+    parameterManifest: undefined,
+    renderPhase: undefined,
+    telemetryEntries: [],
+    operationTimeout: input.operationTimeout ?? defaultOperationTimeout,
+    evaluateOptions: {},
+    kernelClient: undefined,
+    document: undefined,
+    defaultView: undefined,
+    edgeViewers: {},
+    capabilities: undefined,
+    activeKernelId: undefined,
+    eventCleanups: [],
+    documentCleanups: [],
+    parkWhenIdle: false,
+    recycleHeapBytes: input.recycleHeapBytes,
+    heapWatch: undefined,
+    openAttempt: 0,
+    workerReplacements: 0,
+    workerReplacementDelay: 0,
+  }),
+  exit: ({ context }, enq) => ({ context: destroyKernel(context, enq) }),
+  on: {
+    closeRuntime: { target: '.runtimeClosing', context: { runtimeCloseError: undefined } },
+    kernelAllocated: ({ event }) => ({
+      context: { connectingClient: event.client, eventCleanups: event.cleanups },
+    }),
+    kernelWorkerCodeLoadFailed: replaceFailedWorker,
+    stateChanged: ({ event }) => (event.state === 'error' ? { target: '.error' } : {}),
+    documentOpened: ({ context, event }, enq) => {
+      if (event.requestId !== context.openAttempt || context.parkWhenIdle) {
+        enq(() => {
+          for (const cleanup of event.cleanups) {
+            safeDispose(cleanup);
+          }
+          event.defaultView?.close();
+          event.document.close();
+        });
+        return {};
+      }
+      return {
+        context: {
+          document: event.document,
+          defaultView: event.defaultView,
+          documentCleanups: event.cleanups,
+        },
+      };
+    },
+    defaultViewChanged: ({ context, event }) =>
+      context.document === event.document ? { context: { defaultView: event.view } } : {},
+    documentStatusChanged: ({ event }) => {
+      if (event.status === 'evaluating') {
+        return { target: '.rendering.active' };
+      }
+      if (event.status === 'error') {
+        return { target: '.error' };
+      }
+      if (event.status === 'ready') {
+        return { target: '.idle' };
+      }
+      return {};
+    },
+    defaultViewStatusChanged: ({ context, event }) => {
+      if (context.evaluation?.success && context.evaluation.views.length === 0) {
+        return {};
+      }
+      if (event.status === 'rendering') {
+        return { target: '.rendering.active' };
+      }
+      if (event.status === 'error') {
+        return { target: '.error' };
+      }
+      if (event.status === 'ready') {
+        return { target: '.idle' };
+      }
+      return {};
+    },
+    parkRuntime: { context: { parkWhenIdle: true } },
+    resumeRuntime: { context: { parkWhenIdle: false } },
+    restoreParameters: ({ context }) => ({
+      ...(context.parkWhenIdle ? {} : { target: '.rendering.submitting' }),
+      context: {
+        openAttempt: context.openAttempt + 1,
+        parameterRender: undefined,
+        latestRenderingOutcome: undefined,
+      },
+    }),
+    /* Re-entering from the root runs the root's `exit`, which releases the
+     * kernel; releasing it here as well would dispose the same client twice,
+     * because this transition reads the context from before that exit (S12). */
+    filesystemBindingChanged: { target: '.connecting', reenter: true },
+    setViewerEdges: ({ context, event }, enq) => {
+      const { [event.viewerId]: _previous, ...others } = context.edgeViewers;
+      const edgeViewers = event.shown === undefined ? others : { ...others, [event.viewerId]: event.shown };
+      const wanted = cadEdgesWanted(edgeViewers);
+      const view = context.defaultView;
+      const requested = view?.request.content?.includeEdges;
+      // Only a view whose route takes edges carries an explicit `includeEdges`.
+      if (view && requested !== undefined && requested !== wanted) {
+        enq(() => {
+          // async-iife: fire-and-forget; the view's own events report the new rendering.
+          void requestDefaultViewEdges(view, wanted);
+        });
+      }
+      return { context: { edgeViewers } };
+    },
+    setOperationTimeout: ({ context, event }, enq) => {
+      const client = context.kernelClient;
+      enq(() => {
+        client?.setOperationTimeout(event.operationTimeout);
+      });
+      return { context: { operationTimeout: event.operationTimeout } };
+    },
+    setEvaluateOptions: ({ context, event }, enq) => {
+      const { document } = context;
+      // A document not open yet takes them when it opens.
+      enq(async () => {
+        try {
+          await document?.update({ evaluateOptions: event.evaluateOptions });
+        } catch {
+          // A refused or superseded update reports through the evaluation; nothing to do here.
+        }
+      });
+      return { context: { evaluateOptions: event.evaluateOptions } };
+    },
+  },
+  initial: 'connecting',
+  states: {
+    runtimeClosing: {
+      on: {
+        closeRuntime: {},
+        kernelWorkerCodeLoadFailed: {},
+        filesystemBindingChanged: {},
+        restoreParameters: {},
+        stateChanged: {},
+        documentStatusChanged: {},
+        defaultViewStatusChanged: {},
+        defaultViewChanged: {},
+        documentOpened: retainClosingDocument,
+      },
+      invoke: {
+        src: 'shutdownKernelActor',
+        input: ({ context }) => ({
+          kernelClient: context.kernelClient,
+          connectingClient: context.connectingClient,
+          eventCleanups: context.eventCleanups,
+          documentCleanups: context.documentCleanups,
+          document: context.document,
+          defaultView: context.defaultView,
+        }),
+        onDone: ({ context, event }) => {
+          const pendingCleanups = context.documentCleanups.filter(
+            (cleanup) => !event.output.attemptedDocumentCleanups.includes(cleanup),
+          );
+          return {
+            target: event.output.error
+              ? 'runtimeCloseFailed'
+              : pendingCleanups.length > 0
+                ? 'runtimeClosing'
+                : 'runtimeClosed',
+            reenter: pendingCleanups.length > 0,
+            context: {
+              ...(event.output.clientClosed ? { kernelClient: undefined, connectingClient: undefined } : {}),
+              eventCleanups: event.output.eventCleanups,
+              documentCleanups: [...event.output.documentCleanups, ...pendingCleanups],
+              document: event.output.document,
+              defaultView: event.output.defaultView,
+              runtimeCloseError: event.output.error,
+            },
+          };
+        },
+        onError: ({ event }) => ({
+          target: 'runtimeCloseFailed',
+          context: {
+            runtimeCloseError:
+              event.error instanceof Error
+                ? event.error
+                : new Error(errorMessageOf(event.error, 'CAD shutdown failed')),
+          },
+        }),
+      },
+    },
+    runtimeClosed: {
+      entry: ({ context, self }, enq) => {
+        if (context.parentRef) {
+          enq.sendTo(context.parentRef, { type: 'geometryUnit.runtimeClosed', unit: self });
+        }
+        return {};
+      },
+      on: {
+        closeRuntime: {},
+        kernelWorkerCodeLoadFailed: {},
+        filesystemBindingChanged: {},
+        restoreParameters: {},
+        stateChanged: {},
+        documentStatusChanged: {},
+        defaultViewStatusChanged: {},
+        defaultViewChanged: {},
+        documentOpened: (args) => ({ ...retainClosingDocument(args), target: 'runtimeClosing' }),
+      },
+    },
+    runtimeCloseFailed: {
+      on: {
+        kernelWorkerCodeLoadFailed: {},
+        filesystemBindingChanged: {},
+        restoreParameters: {},
+        stateChanged: {},
+        documentStatusChanged: {},
+        defaultViewStatusChanged: {},
+        defaultViewChanged: {},
+        documentOpened: retainClosingDocument,
+      },
+    },
+    connecting: {
+      tags: ['cad-loading'],
+      /* R4: a unit that is trying again is not refused. */
+      entry: ({ context, self }, enq) => {
+        notifyKernelRefusal(context, enq, { self, reason: undefined });
+      },
+      invoke: {
+        id: 'connectKernelActor',
+        src: 'connectKernelActor',
+        input: ({ context, self }) => ({
+          kernelOptionsFactory: context.kernelOptionsFactory,
+          fileSystemRoot: context.fileSystemRoot,
+          fileManagerRef: context.fileManagerRef,
+          machineRef: self,
+        }),
+        onDone: { target: 'idle' },
+        onError: ({ context, event, self }, enq) => {
+          const errorMessage = errorMessageOf(event.error, 'Failed to connect kernel');
+          const kernelIssues = new Map(context.kernelIssues);
+          kernelIssues.set('__connection__', [
+            { message: errorMessage, code: 'RUNTIME', type: 'runtime', severity: 'error' },
+          ]);
+          notifyKernelRefusal(context, enq, { self, reason: errorMessage });
+          return { target: 'error', context: { kernelIssues } };
+        },
+      },
+      on: {
+        kernelConnected: ({ context, event }, enq) => {
+          const { client } = event;
+          const { operationTimeout } = context;
+          enq(() => {
+            client.setOperationTimeout(operationTimeout);
+          });
+          if (context.parkWhenIdle) {
+            return {
+              target: 'parked',
+              context: {
+                ...destroyKernel({ ...context, kernelClient: client, eventCleanups: event.cleanups }, enq),
+                parkWhenIdle: false,
+              },
+            };
+          }
+          return {
+            target: context.entryPath ? '#cad.rendering.submitting' : 'idle',
+            context: {
+              kernelClient: event.client,
+              connectingClient: undefined,
+              eventCleanups: event.cleanups,
+              workerReplacements: 0,
+            },
+          };
+        },
+        initializeModel: renderRequest(),
+        setEntryPath: renderRequest(),
+        ...runtimeSignals,
+      },
+    },
+
+    /* FP10: the runtime worker's code failed to load; the next worker starts after the page's backoff. */
+    replacingWorker: {
+      tags: ['cad-loading'],
+      after: {
+        workerReplacementDelay: { target: 'connecting' },
+      },
+      on: {
+        parkRuntime: { target: 'parked', context: { parkWhenIdle: false } },
+        initializeModel: renderRequest(),
+        setEntryPath: renderRequest(),
+        commitParameters: renderRequest(),
+        setPreviewParameters: renderRequest(),
+        scrubParameters: renderRequest(),
+        restoreParameters: ({ context }) => ({
+          context: {
+            openAttempt: context.openAttempt + 1,
+            parameterRender: undefined,
+            latestRenderingOutcome: undefined,
+          },
+        }),
+        setCodeIssues: resultSignals.setCodeIssues,
+      },
+    },
+
+    idle: {
+      always: ({ context }, enq) => {
+        if (context.parkWhenIdle) {
+          return { target: 'parked', context: { ...destroyKernel(context, enq), parkWhenIdle: false } };
+        }
+        /* Keeps the frame, entry and session, and renders the current intent again on a fresh runtime. */
+        return heapRecycleDue(context) ? { target: 'connecting', context: destroyKernel(context, enq) } : undefined;
+      },
+      on: {
+        /* R3: release the kernel process while retaining geometry, editor state and
+         * session. An in-flight render finishes before a pending park takes effect. */
+        parkRuntime: ({ context }, enq) => ({
+          target: 'parked',
+          context: { ...destroyKernel(context, enq), parkWhenIdle: false },
+        }),
+        initializeModel: renderRequest('#cad.rendering.submitting'),
+        setEntryPath: renderRequest('#cad.rendering.submitting'),
+        commitParameters: renderRequest('#cad.rendering.submitting'),
+        setPreviewParameters: renderRequest('#cad.rendering.submitting'),
+        scrubParameters: renderRequest('#cad.rendering.submitting'),
+        ...resultSignals,
+      },
+    },
+
+    buffering: {
+      tags: ['cad-loading'],
+      on: {
+        initializeModel: renderRequest('#cad.rendering.submitting'),
+        setEntryPath: renderRequest('#cad.rendering.submitting'),
+        commitParameters: renderRequest('#cad.rendering.submitting'),
+        setPreviewParameters: renderRequest('#cad.rendering.submitting'),
+        scrubParameters: renderRequest('#cad.rendering.submitting'),
+        ...resultSignals,
+      },
+    },
+
+    rendering: {
+      tags: ['cad-loading'],
+      initial: 'active',
+      exit: () => ({ context: { renderPhase: undefined } }),
+      states: {
+        submitting: {
+          invoke: {
+            src: 'renderModelActor',
+            input: ({ context, self }) => ({
+              client: context.kernelClient,
+              edgesWanted: () => cadEdgesWanted(self.getSnapshot().context.edgeViewers),
+              entryPath: context.entryPath,
+              parameterRender: context.parameterRender,
+              evaluateOptions: context.evaluateOptions,
+              document: context.document,
+              machineRef: self,
+              requestId: context.openAttempt,
+            }),
+            onDone: { target: '#cad.idle' },
+            onError: ({ context, event }) => {
+              const entryPath = context.entryPath ?? '__render__';
+              const errorCode =
+                event.error &&
+                typeof event.error === 'object' &&
+                'code' in event.error &&
+                isKernelIssueCode(event.error.code)
+                  ? event.error.code
+                  : 'RUNTIME';
+              const kernelIssues = new Map(context.kernelIssues);
+              kernelIssues.set(entryPath, [
+                {
+                  message: errorMessageOf(event.error, 'Failed to render model'),
+                  code: errorCode,
+                  type: 'runtime',
+                  severity: 'error',
+                },
+              ]);
+              return { target: '#cad.error', context: { kernelIssues } };
+            },
+          },
+          on: {},
+        },
+        active: {},
+      },
+      on: {
+        initializeModel: renderRequest('#cad.rendering.submitting', { reenter: true }),
+        setEntryPath: renderRequest('#cad.rendering.submitting', { reenter: true }),
+        commitParameters: renderRequest('#cad.rendering.submitting', { reenter: true }),
+        setPreviewParameters: renderRequest('#cad.rendering.submitting', { reenter: true }),
+        scrubParameters: renderRequest('#cad.rendering.submitting', { reenter: true }),
+        ...resultSignals,
+      },
+    },
+
+    /**
+     * No kernel client, everything else intact (R3).
+     *
+     * The kernel process is gone; the entry path, geometry, issues and telemetry
+     * this unit already has stay, so returning is a reconnect and not a reload.
+     * `connecting` adopts the desktop's warm spare, and compute reuse (`durable`)
+     * renders the first frame from cache.
+     */
+    parked: {
+      on: {
+        resumeRuntime: { target: 'connecting', context: { parkWhenIdle: false } },
+        /* Changes while parked retarget the unit; rendering happens on resume. */
+        setEntryPath: renderRequest(),
+        commitParameters: renderRequest(),
+        setPreviewParameters: renderRequest(),
+        scrubParameters: renderRequest(),
+        /* The root's `restoreParameters` renders, and there is no client to render
+         * with: take the intent (drop the staged values) and leave the render to
+         * the reconnect, instead of failing into `error` (V1-4). */
+        restoreParameters: ({ context }) => ({
+          context: {
+            openAttempt: context.openAttempt + 1,
+            parameterRender: undefined,
+            latestRenderingOutcome: undefined,
+          },
+        }),
+        setCodeIssues: resultSignals.setCodeIssues,
+      },
+    },
+
+    error: {
+      tags: ['cad-runtime-error'],
+      always: ({ context }, enq) =>
+        context.parkWhenIdle
+          ? { target: 'parked', context: { ...destroyKernel(context, enq), parkWhenIdle: false } }
+          : undefined,
+      on: {
+        parkRuntime: ({ context }, enq) => ({
+          target: 'parked',
+          context: { ...destroyKernel(context, enq), parkWhenIdle: false },
+        }),
+        /* Every way a parked unit can fall into `error` ends here, so the session's
+         * next resume has to be heard from `error` too, or the unit dead-ends
+         * until an unrelated entry change arrives (V1-4). */
+        resumeRuntime: ({ context }, enq) => ({
+          target: 'connecting',
+          context: { ...destroyKernel(context, enq), parkWhenIdle: false },
+        }),
+        initializeModel: renderRequest('connecting', { destroy: true }),
+        setEntryPath: renderRequest('connecting', { destroy: true }),
+        setPreviewParameters: renderRequest('connecting', { destroy: true }),
+        ...resultSignals,
+      },
+    },
+  },
+});
+
+type CadSnapshot = SnapshotFrom<typeof cadMachine>;
+
+/** Select the canonical issues for the latest failed CAD result without allocating a derived view model. */
+export const selectCadFailureIssues = (snapshot: CadSnapshot): readonly KernelIssue[] | undefined => {
+  if (snapshot.context.latestRenderingOutcome === 'failure') {
+    return selectIssuesByPrecedence(snapshot.context, [snapshot.context.entryPath, '__render__', '__connection__']);
+  }
+  if (!snapshot.hasTag('cad-runtime-error')) {
+    return undefined;
+  }
+  return selectIssuesByPrecedence(snapshot.context, ['__connection__', snapshot.context.entryPath, '__render__']);
+};
+
+/**
+ * The phase a viewer shows while the CAD actor is busy, or `undefined` when it is not.
+ *
+ * A drag sample renders under the same tag but is a live preview, not a load, so it shows no phase.
+ */
+export const selectCadLoadingPhase = (snapshot: CadSnapshot): 'buffering' | 'connecting' | 'rendering' | undefined => {
+  if (!snapshot.hasTag('cad-loading')) {
+    return undefined;
+  }
+  if (snapshot.matches('connecting') || snapshot.matches('replacingWorker')) {
+    return 'connecting';
+  }
+  if (snapshot.context.parameterRender?.kind === 'scrub') {
+    return undefined;
+  }
+  return snapshot.matches('buffering') ? 'buffering' : 'rendering';
+};
+
+/** Select one entry's kernel issues. A factory because the entry path is the caller's, not the machine's. */
+export const selectCadEntryIssues =
+  (entryPath: string) =>
+  (snapshot: CadSnapshot): readonly KernelIssue[] | undefined =>
+    snapshot.context.kernelIssues.get(entryPath);
+
+export const selectCadOperationTimeout = (snapshot: CadSnapshot): number => snapshot.context.operationTimeout;
+/** The kernel evaluate options the unit asks for. */
+export const selectCadEvaluateOptions = (snapshot: CadSnapshot): Record<string, unknown> =>
+  snapshot.context.evaluateOptions;
+
+export const selectCadRendering = (snapshot: CadSnapshot): Rendering | undefined => snapshot.context.rendering;
+export const selectCadEvaluation = (snapshot: CadSnapshot): Evaluation | undefined => snapshot.context.evaluation;
+export const selectCadDocument = (snapshot: CadSnapshot): RuntimeDocument | undefined => snapshot.context.document;
+export const selectCadUnits = (snapshot: CadSnapshot): CadContext['units'] => snapshot.context.units;
+export const selectCadKernelClient = (snapshot: CadSnapshot): AppRuntimeClient | undefined =>
+  snapshot.context.kernelClient;
+export const selectIsCadLoading = (snapshot: CadSnapshot): boolean => snapshot.hasTag('cad-loading');
+
+/** Capabilities advertised by the connected runtime. */
+export const selectCadCapabilities = (snapshot: CadSnapshot): AppCapabilitiesManifest | undefined =>
+  snapshot.context.capabilities;
+/** Kernel owning the current document description. */
+export const selectCadActiveKernelId = (snapshot: CadSnapshot): string | undefined => snapshot.context.activeKernelId;

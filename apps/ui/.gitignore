@@ -1,0 +1,17 @@
+# Build
+build
+dist
+
+# Public
+public/build
+public/entry.worker.js
+
+# Vendored assets generated from node_modules dependencies (copy-files-from-to.cjson)
+public/fonts/Geist-Variable.woff2
+public/fonts/GeistMono-Variable.woff2
+
+# React Router
+.react-router
+
+# Local Netlify folder
+.netlify

@@ -1,0 +1,4645 @@
+{
+  "schemaVersion": 1,
+  "dependencies": {
+    "engine": [
+      {
+        "target": {
+          "runtime": "native",
+          "os": "darwin",
+          "arch": "arm64",
+          "minimumOsVersion": "12.0"
+        },
+        "files": [
+          {
+            "name": "python",
+            "integrity": "sha256-05BL1qByJG4Hqgva3umhToBSHkKpQ8CEgFn+sWooFtw=",
+            "byteLength": 25147663,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.13.15%2B20260901-aarch64-apple-darwin-install_only_stripped.tar.gz"
+              ]
+            },
+            "destination": "python",
+            "stripComponents": 1,
+            "unpackedByteLength": 64347794
+          },
+          {
+            "name": "anytree",
+            "integrity": "sha256-TLzxDfNrHxy6Ext+SH/z7a/J1ukyo8cAcbW3aLq5Af8=",
+            "byteLength": 45077,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/7b/98/f6aa7fe0783e42be3093d8ef1b0ecdc22c34c0d69640dfb37f56925cb141/anytree-2.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 147881
+          },
+          {
+            "name": "asttokens",
+            "integrity": "sha256-naExV/Wyi+zeC9N0/Gd9zTwpBhQmTv8JbxZ8RpzZ+TM=",
+            "byteLength": 28702,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d4/2b/04b8a15f3a1c77bc79ddf5c73875327f34b4fa75982df2b76e45e402d364/asttokens-3.0.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 80904
+          },
+          {
+            "name": "bd-materials",
+            "integrity": "sha256-J6Q7p15OsRXAOwo84YjuhIIijQGZZdLn2JL/nArTh0I=",
+            "byteLength": 74803,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d3/fb/ea1f307dfcecb7a5e842d48031086dac70633fe61de0c0fb53ee6c8d7d35/bd_materials-0.2.4-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 311049
+          },
+          {
+            "name": "build123d",
+            "integrity": "sha256-F38RTl8FFAVBiRNDRtOGxwBASPjlhDC5uEt0oE+8lP4=",
+            "byteLength": 387753,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/16/a2/da58cdab8a6978376d66c909b06f4a1c9aafbd23163540741c75a51b675e/build123d-0.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1480661
+          },
+          {
+            "name": "cadquery-ocp-novtk",
+            "integrity": "sha256-czyXayEC2WhOTNP3+62KuocmQmMi8rHVR6XMas6w1vs=",
+            "byteLength": 63040335,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/65/4d/a2536f16fc299c51b8b196fcca010a0720dd9080eee0fdf90f3653871815/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-macosx_11_0_arm64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 232502027
+          },
+          {
+            "name": "cadquery-ocp-proxy",
+            "integrity": "sha256-1qaQmnPSMAykWB/3YszwE3mTrHXFei3ILhK/+joStoA=",
+            "byteLength": 3249,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/15/36/4a8dbfdf4ab61a7841c36398615c6ab3d3c932d4254b978963690650feea/cadquery_ocp_proxy-8.0.1.0.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 5412
+          },
+          {
+            "name": "certifi",
+            "integrity": "sha256-YvInQrWKGjMBSitrcGWIqNfiqIrnvRpuvoyZKShIN3U=",
+            "byteLength": 136983,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 248921
+          },
+          {
+            "name": "charset-normalizer",
+            "integrity": "sha256-6QJRwMe91UoQCg3OPAe35jcnjJOvKdv3jruJpYxLrH0=",
+            "byteLength": 340473,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a4/a0/562247944386f7d4ef94467e84876600cc1e0f1b93239aaa9213d2bc3cbd/charset_normalizer-3.5.1-cp313-cp313-macosx_10_13_universal2.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1068292
+          },
+          {
+            "name": "cloudpickle",
+            "integrity": "sha256-mstH9q/XP2DcHfk7uAG0cvBf9C+myEFn0lyyBr4fv0o=",
+            "byteLength": 22228,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/88/39/799be3f2f0f38cc727ee3b4f1445fe6d5e4133064ec2e4115069418a5bb6/cloudpickle-3.1.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 68989
+          },
+          {
+            "name": "coverage",
+            "integrity": "sha256-c6sWAfhNyAT3gS3Cl+k82ZOBFi2jnEcECoJ9To2v5js=",
+            "byteLength": 218575,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/72/4f/732fff31c119bb73b35236dd333030f32c4bfe909f445b423e6c7594f9a2/coverage-7.10.7-cp313-cp313-macosx_11_0_arm64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 749537
+          },
+          {
+            "name": "dataclasses-json",
+            "integrity": "sha256-Db8z8myNUwW+/WGznSs0FOikB77cKDTeqbjWQmZvtAo=",
+            "byteLength": 28686,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c3/be/d0d44e092656fe7a06b55e6103cbce807cdbdee17884a5367c68c9860853/dataclasses_json-0.6.7-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 92719
+          },
+          {
+            "name": "deprecated",
+            "integrity": "sha256-WCBM9Kf2Jw1UevXCeO56a7VgRaSz2EQaHNEWYPQbeTk=",
+            "byteLength": 21912,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/83/ae/676feae8e4644a6d7169951a97f61c56f416c73f67bf1761f2461d75cc81/deprecated-3.0.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 68879
+          },
+          {
+            "name": "executing",
+            "integrity": "sha256-dgZD00UrTXd9KVuxZ8zHTGSoHfI/teCO/yUMQlpLIBc=",
+            "byteLength": 28317,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c1/ea/53f2148663b321f21b5a606bd5f191517cf40b7072c0497d3c92c4a13b1e/executing-2.2.1-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 95449
+          },
+          {
+            "name": "ezdxf",
+            "integrity": "sha256-xFHRwg8IswxzXKTWUP7ltEFHQC9LVmL4VQBT7YowCcI=",
+            "byteLength": 2999048,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/8b/aa/1e8d3130eaabb780c5e8adfdc1ead023bb04468779b18169d60f7ce5b291/ezdxf-1.4.4-cp313-cp313-macosx_11_0_arm64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 15001902
+          },
+          {
+            "name": "fonttools",
+            "integrity": "sha256-lEPu//WKrVWGCPNSCS4b5tJ4mA6MO06GIfy/2peBhQA=",
+            "byteLength": 3092750,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/44/7b/49b0054a79b9ed918c018e70e09b56eb5678ee8b44e59e126c79de4d8d73/fonttools-4.64.0-cp313-cp313-macosx_10_13_universal2.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 13680162
+          },
+          {
+            "name": "idna",
+            "integrity": "sha256-gV5756eAbVSrtYbclDrdx56LLuFpFQWWWMvv9LG0O/Q=",
+            "byteLength": 68550,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/57/b0/0e52c878c53f245edd3a11020f20979b3f490f245af532c7cae3027754b5/idna-3.19-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 337228
+          },
+          {
+            "name": "ipython",
+            "integrity": "sha256-bRZFdDz9GgfraV2Fqitfpmch+MuulDHUBJ9whLvwZQk=",
+            "byteLength": 639038,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/2d/1e/65b59cf518c106aa755e7f7da3099027738687a862ec785060702a481320/ipython-9.17.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 2056941
+          },
+          {
+            "name": "ipython-pygments-lexers",
+            "integrity": "sha256-qUYiJKUFreGaYF9x+PpjwgSIM85Qq8hnaKDYHYdtyBw=",
+            "byteLength": 8074,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d9/33/1f075bf72b0b747cb3288d011319aaf64083cf2efef8354174e3ed4540e2/ipython_pygments_lexers-1.1.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 23118
+          },
+          {
+            "name": "jedi",
+            "integrity": "sha256-e92cJjT1ZxMpmXb0y9Wcs/qSFlzF4F6oEfslNIByi2c=",
+            "byteLength": 4884812,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/9a/93/242e2eab5fe682ffcb8b0084bde703a41d51e17ee0f3a31ff0d9d813620a/jedi-0.20.0-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 14579803
+          },
+          {
+            "name": "joblib",
+            "integrity": "sha256-Pbv59uS1kqI1e4VGCOmA/mOQ0THXqC8BGjd+8uvvero=",
+            "byteLength": 306115,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/18/53/84099323c2ec4be98d935f63c033ac4151ee83836ca1050ede3b3aadf155/joblib-1.6.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 921902
+          },
+          {
+            "name": "lib3mf",
+            "integrity": "sha256-99xX6iIhT6ktrHKLpm5YxLJLd11GeIgmKoIDONfYQUU=",
+            "byteLength": 2216305,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/04/87/47504d69f0f36841670d12ce3fe1668025bad74d83ed361ead378f626fed/lib3mf-2.5.0-py3-none-macosx_10_9_universal2.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 8669900
+          },
+          {
+            "name": "marshmallow",
+            "integrity": "sha256-AT+oo8TCdsJNJthM6TTclk4qp5Q0Wg+MflpxkUgsinM=",
+            "byteLength": 50964,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/be/2f/5108cb3ee4ba6501748c4908b908e55f42a5b66245b4cfe0c99326e1ef6e/marshmallow-3.26.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 197850
+          },
+          {
+            "name": "matplotlib-inline",
+            "integrity": "sha256-PIIc8cIJ9Z+y0tZKu/WyO2e8siENZj+ZGN2FHG2h/PY=",
+            "byteLength": 9534,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/41/09/5b161152e2d90f7b87f781c2e1267494aef9c32498df793f73ad0a0a494a/matplotlib_inline-0.2.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 21367
+          },
+          {
+            "name": "mpmath",
+            "integrity": "sha256-oLK5/oC7zYGmZH/xMQhzjPtILUgdgmzA4C9bNeXIjSw=",
+            "byteLength": 536198,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1950197
+          },
+          {
+            "name": "mypy-extensions",
+            "integrity": "sha256-G+TMzbDySCM3xHQ+YEId46NWzZdQirrdV9R0A+lPVQU=",
+            "byteLength": 4963,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/79/7b/2c79738432f5c924bef5071f933bcc9efd0473bac3b4aa584a6f7c1c8df8/mypy_extensions-1.1.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 10550
+          },
+          {
+            "name": "narwhals",
+            "integrity": "sha256-Hw9APox+RGPN6b/nixL92Anjrj3abZsvgCk0+5x6ao8=",
+            "byteLength": 467373,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/eb/dc/55481808fd70ef1567cf13540ffd4702af3f74b112e35427564b03f79c2d/narwhals-2.25.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 2002355
+          },
+          {
+            "name": "numpy",
+            "integrity": "sha256-UsgI+WSE9VcaXMhjd1zlAkfBffs7A2H47WtLBFb4AIA=",
+            "byteLength": 11896845,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/65/60/f2d208d366f263f39c6e69ed309290717aab41078b6d04c9be2a84fa2a07/numpy-2.5.2-cp313-cp313-macosx_11_0_arm64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 38436332
+          },
+          {
+            "name": "ocp-gordon",
+            "integrity": "sha256-XfFMOAMtzKWCuniOU/jS6LOaZGpep4agMJ6ElLMGGoE=",
+            "byteLength": 52347,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/3e/dc/ffc8307cd048f4f1e28d95cff6fe694af74f2bae771af6da272701d9646a/ocp_gordon-0.3.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 199150
+          },
+          {
+            "name": "ocpsvg",
+            "integrity": "sha256-pHa7SLay4tnx86Y1b95Xk3PWgWGLOaatnJmoCKAROZc=",
+            "byteLength": 20946,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f1/a5/4143c35ee979c5decc985ba4621f50fae1ec6977adf8ab0429c2a74be668/ocpsvg-0.7.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 71490
+          },
+          {
+            "name": "packaging",
+            "integrity": "sha256-1xk/fI5Ok/RE/eAmK/kK8w4W+grQrUTLVTyHM5sjzRw=",
+            "byteLength": 129956,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 499179
+          },
+          {
+            "name": "parso",
+            "integrity": "sha256-qJJusqG5FUhpQf29MehqS6+I/owhDyXy817OxbV0yhw=",
+            "byteLength": 107025,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/99/5d/8268b644392ee874ee82a635cd0df1773de230bde356c38de28e298392cc/parso-0.8.7-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 355069
+          },
+          {
+            "name": "pexpect",
+            "integrity": "sha256-cjbR4IDkk2vi3D4ybOwK9yrPkhKn4dBgIQ5wpH4lNSM=",
+            "byteLength": 63772,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/9e/c3/059298687310d527a58bb01f3b1965787ee3b40dce76752eda8b44e9a2c5/pexpect-4.9.0-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 191354
+          },
+          {
+            "name": "pillow",
+            "integrity": "sha256-VrJTNvUCtu0C6In07OiUpyYS/ohYiaboxMgCOf9uX18=",
+            "byteLength": 4695402,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/71/43/905a14a8b17fdb1ccb58d282454490662d2cb89a6bfec26af6d3520da5ec/pillow-12.2.0-cp313-cp313-macosx_11_0_arm64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 13178885
+          },
+          {
+            "name": "platformdirs",
+            "integrity": "sha256-Pbz0zXCPIc+HbE6qkOWEErxPAz2HFD9BsUk/93wlt+E=",
+            "byteLength": 32724,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/8d/15/1633010b26e88e872c93b67c0b6c5e174fb74cb6fb5c1472b4d51d4a8f22/platformdirs-4.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 152393
+          },
+          {
+            "name": "prompt-toolkit",
+            "integrity": "sha256-AcCJHX+SN9XjOffT5Cza6At1NKuxx8DjNS77piMUkvI=",
+            "byteLength": 392288,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/54/6f/84908cad2d6aa5144abcf7b42709fe4fdb459bc640ec7ac5786e7693dabc/prompt_toolkit-3.0.53-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1397699
+          },
+          {
+            "name": "psutil",
+            "integrity": "sha256-GnsEwQ8yzIirOcv2BuEX/XRyHIMcmKJ9wEV43rDBaXk=",
+            "byteLength": 129859,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/80/c4/f5af4c1ca8c1eeb2e92ccca14ce8effdeec651d5ab6053c589b074eda6e1/psutil-7.2.2-cp36-abi3-macosx_11_0_arm64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 475567
+          },
+          {
+            "name": "ptyprocess",
+            "integrity": "sha256-S0Hzln/OOvV8x+lLiIYmwYvzegg+NlHKj+62bUkv7zU=",
+            "byteLength": 13993,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/22/a6/858897256d0deac81a172289110f31629fc4cee19b6f01283303e18c8db3/ptyprocess-0.7.0-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 39907
+          },
+          {
+            "name": "pure-eval",
+            "integrity": "sha256-HbjjW2ez0hjYGK5lPifwbDqkIJAfp7CBypjL7ch04NA=",
+            "byteLength": 11842,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/8e/37/efad0257dc6e593a18957422533ff0f87ede7c9c6ea010a2177d738fb82f/pure_eval-0.2.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 32912
+          },
+          {
+            "name": "pygltflib",
+            "integrity": "sha256-QdM0nFnc8Vhvrq7inJZ74HrCv3zs24ritSfaHyWv2qw=",
+            "byteLength": 27557,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/91/d6/7eb8a0e4eb30add2b76c957a41107a5f2ba26472d656e2733728bec0476b/pygltflib-1.16.5-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 96776
+          },
+          {
+            "name": "pygments",
+            "integrity": "sha256-I2PGm2HEqXyDjaOxMNzWRo9ISJkrIagvKmPsNDdxN9k=",
+            "byteLength": 1250147,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 4621166
+          },
+          {
+            "name": "pyparsing",
+            "integrity": "sha256-hQuhSL2QjX4kEVh+JHoeTwMng5xA4uXm0FoAfsxpkR0=",
+            "byteLength": 122781,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/10/bd/c038d7cc38edc1aa5bf91ab8068b63d4308c66c4c8bb3cbba7dfbc049f9c/pyparsing-3.3.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 464007
+          },
+          {
+            "name": "requests",
+            "integrity": "sha256-Kg1gwXL4OsarMeRVSQbA87NYjTe1y5ObHAYfSQfieOA=",
+            "byteLength": 73075,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 234397
+          },
+          {
+            "name": "scikit-learn",
+            "integrity": "sha256-W5NMRcJShEqR1p/aOjTP9ecwfh2xDXfLEKOYAxLHRxM=",
+            "byteLength": 8228299,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/3e/04/5acd7ae280c5f93b6ac5ef6cdec14eef4c8d1cd91d85b3292989c94d96b1/scikit_learn-1.9.0-cp313-cp313-macosx_12_0_arm64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 30289986
+          },
+          {
+            "name": "scipy",
+            "integrity": "sha256-5vtqVcwLqXtZofKI+4bcb86L38D//L/QFeOpVL8qLZM=",
+            "byteLength": 28715106,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/2a/f5/769f36d14922b8071a43e95d24d18b6bdafad10d7f5cf647867e1ac052bc/scipy-1.18.1-cp313-cp313-macosx_12_0_arm64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 95908027
+          },
+          {
+            "name": "stack-data",
+            "integrity": "sha256-1VWODCWkywhTzdrT132piRoIy4Xdn5+RufjNZuUR5pU=",
+            "byteLength": 24521,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f1/7b/ce1eafaf1a76852e2ec9b22edecf1daa58175c090266e9f6c64afcd81d91/stack_data-0.6.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 75301
+          },
+          {
+            "name": "svgelements",
+            "integrity": "sha256-ilzyzAZtmOcT1bh1sdbl7rm5LoVeg169fKqycTrh3K0=",
+            "byteLength": 137856,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/48/2c/6c9bb53db56c8a12a736d2158a8b842a5993b96daabc29d90a098e840280/svgelements-1.9.6-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 681153
+          },
+          {
+            "name": "svgpathtools",
+            "integrity": "sha256-ZcT8QoIV/iff+Mhms6rQzoeYhX7PXS9OWP5eveZNTdk=",
+            "byteLength": 69135,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/0e/47/824c69a16715206a77b4d0fb34f1c0518ab50940abed4368c25013dbfea4/svgpathtools-1.7.4-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 252395
+          },
+          {
+            "name": "svgwrite",
+            "integrity": "sha256-u2srVFDx7b+ll9kk+awt0JnmJVYuSSAh191hT2X4oi0=",
+            "byteLength": 67122,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/84/15/640e399579024a6875918839454025bb1d5f850bb70d96a11eabb644d11c/svgwrite-1.4.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 281972
+          },
+          {
+            "name": "sympy",
+            "integrity": "sha256-4JHMPpnSFBoLooRzKPVHmwXZSmY1y5YUjMs/NGcb2PU=",
+            "byteLength": 6299353,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 26841861
+          },
+          {
+            "name": "threadpoolctl",
+            "integrity": "sha256-Q6C4/VopKFABEAOeQ6Xu2EgLkYlnCD6kjcOrnxPEp/s=",
+            "byteLength": 18638,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/32/d5/f9a850d79b0851d1d4ef6456097579a9005b31fea68726a4ae5f2d82ddd9/threadpoolctl-3.6.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 66556
+          },
+          {
+            "name": "threejs-materials",
+            "integrity": "sha256-eR5G/DclR06OvPSD6BVwD0uvbn1716AE2YJc0N6tC2A=",
+            "byteLength": 89793013,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ec/ae/bd040384fb244d112467e45a63b470ac1c6b09b998a457675d31db7aac13/threejs_materials-1.2.4-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 90053685
+          },
+          {
+            "name": "traitlets",
+            "integrity": "sha256-93VhgWbKoDlsjjNwmSQPK9Pl6RfSA7Lm++IaWNPLH2s=",
+            "byteLength": 86211,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ad/66/0d785f0bc5e4315a96c989bb476d0fc07ea4f85132550c7b156ca2035d52/traitlets-5.16.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 319664
+          },
+          {
+            "name": "trianglesolver",
+            "integrity": "sha256-qgkDw3CLTitJbwbUkMrnLG/2J0sA0e3OQg/Po7K3ZoI=",
+            "byteLength": 5377,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ff/8e/43d45cf3e18e3f455e4b5ab333a7c27b8e38c4e535f7346b7148ce08eb65/trianglesolver-1.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 12210
+          },
+          {
+            "name": "typing-extensions",
+            "integrity": "sha256-SByqSBN06BPBsXatoU6X8fZ6RTnOnP6z81DXjWNwwug=",
+            "byteLength": 45571,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 182767
+          },
+          {
+            "name": "typing-inspect",
+            "integrity": "sha256-nub8WQYjEe+FR1lqtrlV4biqRiQthUv8ePT2sO/zX58=",
+            "byteLength": 8827,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/65/f3/107a22063bf27bdccf2024833d3445f4eea42b2e598abfbd46f6a63b6cb0/typing_inspect-0.9.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 31427
+          },
+          {
+            "name": "urllib3",
+            "integrity": "sha256-DPPK5WjTaqlXayjfs18RMo8cuXTKdkfZR167hsdaxuM=",
+            "byteLength": 135717,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 450461
+          },
+          {
+            "name": "wcwidth",
+            "integrity": "sha256-1bc9umFYpZXsk3A1Dn8mN7ysjWxeT9408w/P+2EDpeQ=",
+            "byteLength": 331669,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c4/0e/57f6bb3024a597b2e8ec4aee710ffe62ddc95af2e2bb1ee7a7abdc22c68c/wcwidth-0.8.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1841615
+          },
+          {
+            "name": "webcolors",
+            "integrity": "sha256-/Ew7WTWK2hZFUghKjr7mN8Ih5AWSZ9D4Mls7Vg9sfwo=",
+            "byteLength": 15027,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f0/33/12020ba99beaff91682b28dc0bbf0345bbc3244a4afbae7644e4fa348f23/webcolors-24.8.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 45995
+          },
+          {
+            "name": "wrapt",
+            "integrity": "sha256-q2230qGNNmzFfCIoJTzyZEMZCroKbdCTmzweisbiniw=",
+            "byteLength": 106190,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/01/b9/41642877fe741db56d240833c8822188b663c4c5d52beb087964774035d4/wrapt-2.5.1-cp313-cp313-macosx_11_0_arm64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 507170
+          },
+          {
+            "name": "worker.py",
+            "integrity": "sha256-6YhYSvk9pT75U+9X1wP3eNs9tyJIQ7qgSEANIy0z7AY=",
+            "byteLength": 38930,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/worker.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "native_materials.py",
+            "integrity": "sha256-3MJnm5no1ssgbZrR1OeMJ3qxTJBPUlh08cXzdYP4fhs=",
+            "byteLength": 4166,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/native_materials.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "mechanisms.py",
+            "integrity": "sha256-HNWR/kqnnzxIBIh3maZS/n/eEpc7waP/ceVTABWcB5M=",
+            "byteLength": 26677,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/mechanisms.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "analyzer.py",
+            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
+            "byteLength": 25276,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "glb.py",
+            "integrity": "sha256-0JTKuMOO0qgzULwBB8uwc1KfAeK5e2Q31lJp3EoBuCs=",
+            "byteLength": 13561,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/glb.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "model.py",
+            "integrity": "sha256-7MLKCwDx/eZw7b+kcOhECKDHyemy0nU+t+m6yRf/s5w=",
+            "byteLength": 6996,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/model.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "protocol.py",
+            "integrity": "sha256-L6YZea8O0gQwX1Tl5vUod9xus6BDWcpYnTpJXZAm4Wg=",
+            "byteLength": 13394,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/protocol.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          }
+        ]
+      },
+      {
+        "target": {
+          "runtime": "native",
+          "os": "darwin",
+          "arch": "x64",
+          "minimumOsVersion": "11.0"
+        },
+        "files": [
+          {
+            "name": "python",
+            "integrity": "sha256-9xKpFDyKXSSEOOx5IaC0jVSLyk8TN9M8aQ0owtBQQTc=",
+            "byteLength": 24912286,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.13.15%2B20260901-x86_64-apple-darwin-install_only_stripped.tar.gz"
+              ]
+            },
+            "destination": "python",
+            "stripComponents": 1,
+            "unpackedByteLength": 64850592
+          },
+          {
+            "name": "anytree",
+            "integrity": "sha256-TLzxDfNrHxy6Ext+SH/z7a/J1ukyo8cAcbW3aLq5Af8=",
+            "byteLength": 45077,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/7b/98/f6aa7fe0783e42be3093d8ef1b0ecdc22c34c0d69640dfb37f56925cb141/anytree-2.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 147881
+          },
+          {
+            "name": "asttokens",
+            "integrity": "sha256-naExV/Wyi+zeC9N0/Gd9zTwpBhQmTv8JbxZ8RpzZ+TM=",
+            "byteLength": 28702,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d4/2b/04b8a15f3a1c77bc79ddf5c73875327f34b4fa75982df2b76e45e402d364/asttokens-3.0.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 80904
+          },
+          {
+            "name": "bd-materials",
+            "integrity": "sha256-J6Q7p15OsRXAOwo84YjuhIIijQGZZdLn2JL/nArTh0I=",
+            "byteLength": 74803,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d3/fb/ea1f307dfcecb7a5e842d48031086dac70633fe61de0c0fb53ee6c8d7d35/bd_materials-0.2.4-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 311049
+          },
+          {
+            "name": "build123d",
+            "integrity": "sha256-F38RTl8FFAVBiRNDRtOGxwBASPjlhDC5uEt0oE+8lP4=",
+            "byteLength": 387753,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/16/a2/da58cdab8a6978376d66c909b06f4a1c9aafbd23163540741c75a51b675e/build123d-0.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1480661
+          },
+          {
+            "name": "cadquery-ocp-novtk",
+            "integrity": "sha256-dXc5MhrmuZ+NRUEijOVYTLLtttiX6QodEFYia5El00s=",
+            "byteLength": 67881048,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/e5/bb/090f501d57bbe1b64efc2bc0ec260b3283bdf3658b3db3e4af49cd368495/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-macosx_11_0_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 229804331
+          },
+          {
+            "name": "cadquery-ocp-proxy",
+            "integrity": "sha256-1qaQmnPSMAykWB/3YszwE3mTrHXFei3ILhK/+joStoA=",
+            "byteLength": 3249,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/15/36/4a8dbfdf4ab61a7841c36398615c6ab3d3c932d4254b978963690650feea/cadquery_ocp_proxy-8.0.1.0.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 5412
+          },
+          {
+            "name": "certifi",
+            "integrity": "sha256-YvInQrWKGjMBSitrcGWIqNfiqIrnvRpuvoyZKShIN3U=",
+            "byteLength": 136983,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 248921
+          },
+          {
+            "name": "charset-normalizer",
+            "integrity": "sha256-6QJRwMe91UoQCg3OPAe35jcnjJOvKdv3jruJpYxLrH0=",
+            "byteLength": 340473,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a4/a0/562247944386f7d4ef94467e84876600cc1e0f1b93239aaa9213d2bc3cbd/charset_normalizer-3.5.1-cp313-cp313-macosx_10_13_universal2.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1068292
+          },
+          {
+            "name": "cloudpickle",
+            "integrity": "sha256-mstH9q/XP2DcHfk7uAG0cvBf9C+myEFn0lyyBr4fv0o=",
+            "byteLength": 22228,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/88/39/799be3f2f0f38cc727ee3b4f1445fe6d5e4133064ec2e4115069418a5bb6/cloudpickle-3.1.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 68989
+          },
+          {
+            "name": "coverage",
+            "integrity": "sha256-mBplH1Q/KFSr07X8syY6rFgbGCCb5Jhjuldd5u30wU0=",
+            "byteLength": 218320,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/9a/94/b765c1abcb613d103b64fcf10395f54d69b0ef8be6a0dd9c524384892cc7/coverage-7.10.7-cp313-cp313-macosx_10_13_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 732763
+          },
+          {
+            "name": "dataclasses-json",
+            "integrity": "sha256-Db8z8myNUwW+/WGznSs0FOikB77cKDTeqbjWQmZvtAo=",
+            "byteLength": 28686,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c3/be/d0d44e092656fe7a06b55e6103cbce807cdbdee17884a5367c68c9860853/dataclasses_json-0.6.7-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 92719
+          },
+          {
+            "name": "deprecated",
+            "integrity": "sha256-WCBM9Kf2Jw1UevXCeO56a7VgRaSz2EQaHNEWYPQbeTk=",
+            "byteLength": 21912,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/83/ae/676feae8e4644a6d7169951a97f61c56f416c73f67bf1761f2461d75cc81/deprecated-3.0.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 68879
+          },
+          {
+            "name": "executing",
+            "integrity": "sha256-dgZD00UrTXd9KVuxZ8zHTGSoHfI/teCO/yUMQlpLIBc=",
+            "byteLength": 28317,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c1/ea/53f2148663b321f21b5a606bd5f191517cf40b7072c0497d3c92c4a13b1e/executing-2.2.1-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 95449
+          },
+          {
+            "name": "ezdxf",
+            "integrity": "sha256-sKeH+OvL3Ll5jG/P6Qwjr9GgmTyNQwK2zOXY8ZrgUq4=",
+            "byteLength": 3012646,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/4e/b1/8ca9408a2b382a806837e72d35f10931fdd9f53fe66cf208a6340358fbc5/ezdxf-1.4.4-cp313-cp313-macosx_10_13_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 14697805
+          },
+          {
+            "name": "fonttools",
+            "integrity": "sha256-CWV4F7dVdYIrzWCY7w6/A4bzRDCDnuUxCecP1Ap/ZTk=",
+            "byteLength": 2583001,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/83/e2/08e73bd2f6e6248f071d3e9debe4c2b4cecda3a7dc057c56b44e255421c3/fonttools-4.64.0-cp313-cp313-macosx_10_13_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 12080405
+          },
+          {
+            "name": "idna",
+            "integrity": "sha256-gV5756eAbVSrtYbclDrdx56LLuFpFQWWWMvv9LG0O/Q=",
+            "byteLength": 68550,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/57/b0/0e52c878c53f245edd3a11020f20979b3f490f245af532c7cae3027754b5/idna-3.19-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 337228
+          },
+          {
+            "name": "ipython",
+            "integrity": "sha256-bRZFdDz9GgfraV2Fqitfpmch+MuulDHUBJ9whLvwZQk=",
+            "byteLength": 639038,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/2d/1e/65b59cf518c106aa755e7f7da3099027738687a862ec785060702a481320/ipython-9.17.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 2056941
+          },
+          {
+            "name": "ipython-pygments-lexers",
+            "integrity": "sha256-qUYiJKUFreGaYF9x+PpjwgSIM85Qq8hnaKDYHYdtyBw=",
+            "byteLength": 8074,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d9/33/1f075bf72b0b747cb3288d011319aaf64083cf2efef8354174e3ed4540e2/ipython_pygments_lexers-1.1.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 23118
+          },
+          {
+            "name": "jedi",
+            "integrity": "sha256-e92cJjT1ZxMpmXb0y9Wcs/qSFlzF4F6oEfslNIByi2c=",
+            "byteLength": 4884812,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/9a/93/242e2eab5fe682ffcb8b0084bde703a41d51e17ee0f3a31ff0d9d813620a/jedi-0.20.0-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 14579803
+          },
+          {
+            "name": "joblib",
+            "integrity": "sha256-Pbv59uS1kqI1e4VGCOmA/mOQ0THXqC8BGjd+8uvvero=",
+            "byteLength": 306115,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/18/53/84099323c2ec4be98d935f63c033ac4151ee83836ca1050ede3b3aadf155/joblib-1.6.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 921902
+          },
+          {
+            "name": "lib3mf",
+            "integrity": "sha256-99xX6iIhT6ktrHKLpm5YxLJLd11GeIgmKoIDONfYQUU=",
+            "byteLength": 2216305,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/04/87/47504d69f0f36841670d12ce3fe1668025bad74d83ed361ead378f626fed/lib3mf-2.5.0-py3-none-macosx_10_9_universal2.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 8669900
+          },
+          {
+            "name": "marshmallow",
+            "integrity": "sha256-AT+oo8TCdsJNJthM6TTclk4qp5Q0Wg+MflpxkUgsinM=",
+            "byteLength": 50964,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/be/2f/5108cb3ee4ba6501748c4908b908e55f42a5b66245b4cfe0c99326e1ef6e/marshmallow-3.26.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 197850
+          },
+          {
+            "name": "matplotlib-inline",
+            "integrity": "sha256-PIIc8cIJ9Z+y0tZKu/WyO2e8siENZj+ZGN2FHG2h/PY=",
+            "byteLength": 9534,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/41/09/5b161152e2d90f7b87f781c2e1267494aef9c32498df793f73ad0a0a494a/matplotlib_inline-0.2.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 21367
+          },
+          {
+            "name": "mpmath",
+            "integrity": "sha256-oLK5/oC7zYGmZH/xMQhzjPtILUgdgmzA4C9bNeXIjSw=",
+            "byteLength": 536198,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1950197
+          },
+          {
+            "name": "mypy-extensions",
+            "integrity": "sha256-G+TMzbDySCM3xHQ+YEId46NWzZdQirrdV9R0A+lPVQU=",
+            "byteLength": 4963,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/79/7b/2c79738432f5c924bef5071f933bcc9efd0473bac3b4aa584a6f7c1c8df8/mypy_extensions-1.1.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 10550
+          },
+          {
+            "name": "narwhals",
+            "integrity": "sha256-Hw9APox+RGPN6b/nixL92Anjrj3abZsvgCk0+5x6ao8=",
+            "byteLength": 467373,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/eb/dc/55481808fd70ef1567cf13540ffd4702af3f74b112e35427564b03f79c2d/narwhals-2.25.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 2002355
+          },
+          {
+            "name": "numpy",
+            "integrity": "sha256-jky5p1TIoMYuqognOl+6M5H0phDR3uiTwHVdoxwIPxU=",
+            "byteLength": 16886595,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f5/d2/6b24738a0ef4557d189b150046cd07823c50e4273e8aebd651222e24306f/numpy-2.5.2-cp313-cp313-macosx_10_13_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 56660545
+          },
+          {
+            "name": "ocp-gordon",
+            "integrity": "sha256-XfFMOAMtzKWCuniOU/jS6LOaZGpep4agMJ6ElLMGGoE=",
+            "byteLength": 52347,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/3e/dc/ffc8307cd048f4f1e28d95cff6fe694af74f2bae771af6da272701d9646a/ocp_gordon-0.3.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 199150
+          },
+          {
+            "name": "ocpsvg",
+            "integrity": "sha256-pHa7SLay4tnx86Y1b95Xk3PWgWGLOaatnJmoCKAROZc=",
+            "byteLength": 20946,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f1/a5/4143c35ee979c5decc985ba4621f50fae1ec6977adf8ab0429c2a74be668/ocpsvg-0.7.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 71490
+          },
+          {
+            "name": "packaging",
+            "integrity": "sha256-1xk/fI5Ok/RE/eAmK/kK8w4W+grQrUTLVTyHM5sjzRw=",
+            "byteLength": 129956,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 499179
+          },
+          {
+            "name": "parso",
+            "integrity": "sha256-qJJusqG5FUhpQf29MehqS6+I/owhDyXy817OxbV0yhw=",
+            "byteLength": 107025,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/99/5d/8268b644392ee874ee82a635cd0df1773de230bde356c38de28e298392cc/parso-0.8.7-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 355069
+          },
+          {
+            "name": "pexpect",
+            "integrity": "sha256-cjbR4IDkk2vi3D4ybOwK9yrPkhKn4dBgIQ5wpH4lNSM=",
+            "byteLength": 63772,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/9e/c3/059298687310d527a58bb01f3b1965787ee3b40dce76752eda8b44e9a2c5/pexpect-4.9.0-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 191354
+          },
+          {
+            "name": "pillow",
+            "integrity": "sha256-XS/Q+mtdnR3kFQYDY0M/KNqLFSbBwSkCBDXhhnlLN5U=",
+            "byteLength": 5308094,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/34/46/6c717baadcd62bc8ed51d238d521ab651eaa74838291bda1f86fe1f864c9/pillow-12.2.0-cp313-cp313-macosx_10_13_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 14155523
+          },
+          {
+            "name": "platformdirs",
+            "integrity": "sha256-Pbz0zXCPIc+HbE6qkOWEErxPAz2HFD9BsUk/93wlt+E=",
+            "byteLength": 32724,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/8d/15/1633010b26e88e872c93b67c0b6c5e174fb74cb6fb5c1472b4d51d4a8f22/platformdirs-4.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 152393
+          },
+          {
+            "name": "prompt-toolkit",
+            "integrity": "sha256-AcCJHX+SN9XjOffT5Cza6At1NKuxx8DjNS77piMUkvI=",
+            "byteLength": 392288,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/54/6f/84908cad2d6aa5144abcf7b42709fe4fdb459bc640ec7ac5786e7693dabc/prompt_toolkit-3.0.53-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1397699
+          },
+          {
+            "name": "psutil",
+            "integrity": "sha256-7Qys6TkRT2JzjYCP3OzUyGkiJQfiZuV0eZ6cD6oX1IY=",
+            "byteLength": 129090,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/e7/36/5ee6e05c9bd427237b11b3937ad82bb8ad2752d72c6969314590dd0c2f6e/psutil-7.2.2-cp36-abi3-macosx_10_9_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 433159
+          },
+          {
+            "name": "ptyprocess",
+            "integrity": "sha256-S0Hzln/OOvV8x+lLiIYmwYvzegg+NlHKj+62bUkv7zU=",
+            "byteLength": 13993,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/22/a6/858897256d0deac81a172289110f31629fc4cee19b6f01283303e18c8db3/ptyprocess-0.7.0-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 39907
+          },
+          {
+            "name": "pure-eval",
+            "integrity": "sha256-HbjjW2ez0hjYGK5lPifwbDqkIJAfp7CBypjL7ch04NA=",
+            "byteLength": 11842,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/8e/37/efad0257dc6e593a18957422533ff0f87ede7c9c6ea010a2177d738fb82f/pure_eval-0.2.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 32912
+          },
+          {
+            "name": "pygltflib",
+            "integrity": "sha256-QdM0nFnc8Vhvrq7inJZ74HrCv3zs24ritSfaHyWv2qw=",
+            "byteLength": 27557,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/91/d6/7eb8a0e4eb30add2b76c957a41107a5f2ba26472d656e2733728bec0476b/pygltflib-1.16.5-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 96776
+          },
+          {
+            "name": "pygments",
+            "integrity": "sha256-I2PGm2HEqXyDjaOxMNzWRo9ISJkrIagvKmPsNDdxN9k=",
+            "byteLength": 1250147,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 4621166
+          },
+          {
+            "name": "pyparsing",
+            "integrity": "sha256-hQuhSL2QjX4kEVh+JHoeTwMng5xA4uXm0FoAfsxpkR0=",
+            "byteLength": 122781,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/10/bd/c038d7cc38edc1aa5bf91ab8068b63d4308c66c4c8bb3cbba7dfbc049f9c/pyparsing-3.3.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 464007
+          },
+          {
+            "name": "requests",
+            "integrity": "sha256-Kg1gwXL4OsarMeRVSQbA87NYjTe1y5ObHAYfSQfieOA=",
+            "byteLength": 73075,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 234397
+          },
+          {
+            "name": "scikit-learn",
+            "integrity": "sha256-gHRtY71LbqylTTb+X+r00ouzjcb5Rw+Bx8rXxAFV8Rk=",
+            "byteLength": 8705188,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/3c/01/cf3310626b6d48d3e9be69a1223f9180360b5e6edb045f50fade723ce494/scikit_learn-1.9.0-cp313-cp313-macosx_10_13_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 29710475
+          },
+          {
+            "name": "scipy",
+            "integrity": "sha256-OrNSPaRHSRVuH2i0ZNxWrxGuTLxcc5pJ0F8yuYLsqfM=",
+            "byteLength": 31089958,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/b6/55/4540ee0f9c42a9ad7109d0d1a8cc70de54c3572b01c6693a2b1c70e90ceb/scipy-1.18.1-cp313-cp313-macosx_10_15_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 99536970
+          },
+          {
+            "name": "stack-data",
+            "integrity": "sha256-1VWODCWkywhTzdrT132piRoIy4Xdn5+RufjNZuUR5pU=",
+            "byteLength": 24521,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f1/7b/ce1eafaf1a76852e2ec9b22edecf1daa58175c090266e9f6c64afcd81d91/stack_data-0.6.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 75301
+          },
+          {
+            "name": "svgelements",
+            "integrity": "sha256-ilzyzAZtmOcT1bh1sdbl7rm5LoVeg169fKqycTrh3K0=",
+            "byteLength": 137856,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/48/2c/6c9bb53db56c8a12a736d2158a8b842a5993b96daabc29d90a098e840280/svgelements-1.9.6-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 681153
+          },
+          {
+            "name": "svgpathtools",
+            "integrity": "sha256-ZcT8QoIV/iff+Mhms6rQzoeYhX7PXS9OWP5eveZNTdk=",
+            "byteLength": 69135,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/0e/47/824c69a16715206a77b4d0fb34f1c0518ab50940abed4368c25013dbfea4/svgpathtools-1.7.4-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 252395
+          },
+          {
+            "name": "svgwrite",
+            "integrity": "sha256-u2srVFDx7b+ll9kk+awt0JnmJVYuSSAh191hT2X4oi0=",
+            "byteLength": 67122,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/84/15/640e399579024a6875918839454025bb1d5f850bb70d96a11eabb644d11c/svgwrite-1.4.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 281972
+          },
+          {
+            "name": "sympy",
+            "integrity": "sha256-4JHMPpnSFBoLooRzKPVHmwXZSmY1y5YUjMs/NGcb2PU=",
+            "byteLength": 6299353,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 26841861
+          },
+          {
+            "name": "threadpoolctl",
+            "integrity": "sha256-Q6C4/VopKFABEAOeQ6Xu2EgLkYlnCD6kjcOrnxPEp/s=",
+            "byteLength": 18638,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/32/d5/f9a850d79b0851d1d4ef6456097579a9005b31fea68726a4ae5f2d82ddd9/threadpoolctl-3.6.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 66556
+          },
+          {
+            "name": "threejs-materials",
+            "integrity": "sha256-eR5G/DclR06OvPSD6BVwD0uvbn1716AE2YJc0N6tC2A=",
+            "byteLength": 89793013,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ec/ae/bd040384fb244d112467e45a63b470ac1c6b09b998a457675d31db7aac13/threejs_materials-1.2.4-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 90053685
+          },
+          {
+            "name": "traitlets",
+            "integrity": "sha256-93VhgWbKoDlsjjNwmSQPK9Pl6RfSA7Lm++IaWNPLH2s=",
+            "byteLength": 86211,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ad/66/0d785f0bc5e4315a96c989bb476d0fc07ea4f85132550c7b156ca2035d52/traitlets-5.16.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 319664
+          },
+          {
+            "name": "trianglesolver",
+            "integrity": "sha256-qgkDw3CLTitJbwbUkMrnLG/2J0sA0e3OQg/Po7K3ZoI=",
+            "byteLength": 5377,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ff/8e/43d45cf3e18e3f455e4b5ab333a7c27b8e38c4e535f7346b7148ce08eb65/trianglesolver-1.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 12210
+          },
+          {
+            "name": "typing-extensions",
+            "integrity": "sha256-SByqSBN06BPBsXatoU6X8fZ6RTnOnP6z81DXjWNwwug=",
+            "byteLength": 45571,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 182767
+          },
+          {
+            "name": "typing-inspect",
+            "integrity": "sha256-nub8WQYjEe+FR1lqtrlV4biqRiQthUv8ePT2sO/zX58=",
+            "byteLength": 8827,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/65/f3/107a22063bf27bdccf2024833d3445f4eea42b2e598abfbd46f6a63b6cb0/typing_inspect-0.9.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 31427
+          },
+          {
+            "name": "urllib3",
+            "integrity": "sha256-DPPK5WjTaqlXayjfs18RMo8cuXTKdkfZR167hsdaxuM=",
+            "byteLength": 135717,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 450461
+          },
+          {
+            "name": "wcwidth",
+            "integrity": "sha256-1bc9umFYpZXsk3A1Dn8mN7ysjWxeT9408w/P+2EDpeQ=",
+            "byteLength": 331669,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c4/0e/57f6bb3024a597b2e8ec4aee710ffe62ddc95af2e2bb1ee7a7abdc22c68c/wcwidth-0.8.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1841615
+          },
+          {
+            "name": "webcolors",
+            "integrity": "sha256-/Ew7WTWK2hZFUghKjr7mN8Ih5AWSZ9D4Mls7Vg9sfwo=",
+            "byteLength": 15027,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f0/33/12020ba99beaff91682b28dc0bbf0345bbc3244a4afbae7644e4fa348f23/webcolors-24.8.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 45995
+          },
+          {
+            "name": "wrapt",
+            "integrity": "sha256-+Y6veEzRK8acd685gIQXRTEAfNgYScliFjzPxueR8+o=",
+            "byteLength": 106068,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/e4/6d/cfe55762435f36107815d56a2cfbebe7e3129b593c47a670c6eb1d7917d3/wrapt-2.5.1-cp313-cp313-macosx_10_13_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 465459
+          },
+          {
+            "name": "worker.py",
+            "integrity": "sha256-6YhYSvk9pT75U+9X1wP3eNs9tyJIQ7qgSEANIy0z7AY=",
+            "byteLength": 38930,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/worker.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "native_materials.py",
+            "integrity": "sha256-3MJnm5no1ssgbZrR1OeMJ3qxTJBPUlh08cXzdYP4fhs=",
+            "byteLength": 4166,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/native_materials.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "mechanisms.py",
+            "integrity": "sha256-HNWR/kqnnzxIBIh3maZS/n/eEpc7waP/ceVTABWcB5M=",
+            "byteLength": 26677,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/mechanisms.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "analyzer.py",
+            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
+            "byteLength": 25276,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "glb.py",
+            "integrity": "sha256-0JTKuMOO0qgzULwBB8uwc1KfAeK5e2Q31lJp3EoBuCs=",
+            "byteLength": 13561,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/glb.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "model.py",
+            "integrity": "sha256-7MLKCwDx/eZw7b+kcOhECKDHyemy0nU+t+m6yRf/s5w=",
+            "byteLength": 6996,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/model.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "protocol.py",
+            "integrity": "sha256-L6YZea8O0gQwX1Tl5vUod9xus6BDWcpYnTpJXZAm4Wg=",
+            "byteLength": 13394,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/protocol.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          }
+        ]
+      },
+      {
+        "target": {
+          "runtime": "native",
+          "os": "linux",
+          "arch": "arm64",
+          "libc": "glibc",
+          "minimumLibcVersion": "2.28"
+        },
+        "files": [
+          {
+            "name": "python",
+            "integrity": "sha256-Ac4M6Rif6urTKYq/ENTv6ZjFWkibPV04yk+D3afnl34=",
+            "byteLength": 29222533,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.13.15%2B20260901-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz"
+              ]
+            },
+            "destination": "python",
+            "stripComponents": 1,
+            "unpackedByteLength": 79034817
+          },
+          {
+            "name": "anytree",
+            "integrity": "sha256-TLzxDfNrHxy6Ext+SH/z7a/J1ukyo8cAcbW3aLq5Af8=",
+            "byteLength": 45077,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/7b/98/f6aa7fe0783e42be3093d8ef1b0ecdc22c34c0d69640dfb37f56925cb141/anytree-2.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 147881
+          },
+          {
+            "name": "asttokens",
+            "integrity": "sha256-naExV/Wyi+zeC9N0/Gd9zTwpBhQmTv8JbxZ8RpzZ+TM=",
+            "byteLength": 28702,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d4/2b/04b8a15f3a1c77bc79ddf5c73875327f34b4fa75982df2b76e45e402d364/asttokens-3.0.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 80904
+          },
+          {
+            "name": "bd-materials",
+            "integrity": "sha256-J6Q7p15OsRXAOwo84YjuhIIijQGZZdLn2JL/nArTh0I=",
+            "byteLength": 74803,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d3/fb/ea1f307dfcecb7a5e842d48031086dac70633fe61de0c0fb53ee6c8d7d35/bd_materials-0.2.4-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 311049
+          },
+          {
+            "name": "build123d",
+            "integrity": "sha256-F38RTl8FFAVBiRNDRtOGxwBASPjlhDC5uEt0oE+8lP4=",
+            "byteLength": 387753,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/16/a2/da58cdab8a6978376d66c909b06f4a1c9aafbd23163540741c75a51b675e/build123d-0.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1480661
+          },
+          {
+            "name": "cadquery-ocp-novtk",
+            "integrity": "sha256-OTi8sbxgLGUZIsig9dKiVbneVbQ2sp7LPLAjBuiaAm4=",
+            "byteLength": 61443554,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a8/06/ae17a2b53b8193941e7c73cc79d20ab5aedd2994f40976a31e304e9f0961/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-manylinux_2_28_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 264671787
+          },
+          {
+            "name": "cadquery-ocp-proxy",
+            "integrity": "sha256-1qaQmnPSMAykWB/3YszwE3mTrHXFei3ILhK/+joStoA=",
+            "byteLength": 3249,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/15/36/4a8dbfdf4ab61a7841c36398615c6ab3d3c932d4254b978963690650feea/cadquery_ocp_proxy-8.0.1.0.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 5412
+          },
+          {
+            "name": "certifi",
+            "integrity": "sha256-YvInQrWKGjMBSitrcGWIqNfiqIrnvRpuvoyZKShIN3U=",
+            "byteLength": 136983,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 248921
+          },
+          {
+            "name": "charset-normalizer",
+            "integrity": "sha256-lNeOzsJgWo0DmLDzZdXxKmMkhDhRb12sU2pe/3M330o=",
+            "byteLength": 240156,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/31/e7/1d994be1b93d41e9502b8b0460eaa88a1dd8df335df415db87d6c3e91ab2/charset_normalizer-3.5.1-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 914861
+          },
+          {
+            "name": "cloudpickle",
+            "integrity": "sha256-mstH9q/XP2DcHfk7uAG0cvBf9C+myEFn0lyyBr4fv0o=",
+            "byteLength": 22228,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/88/39/799be3f2f0f38cc727ee3b4f1445fe6d5e4133064ec2e4115069418a5bb6/cloudpickle-3.1.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 68989
+          },
+          {
+            "name": "coverage",
+            "integrity": "sha256-x5Ek9wRloVDok0DeWWP5Nu6XCX0u92yGlwjEJIxjykk=",
+            "byteLength": 253447,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/b1/20/b6ea4f69bbb52dac0aebd62157ba6a9dddbfe664f5af8122dac296c3ee15/coverage-7.10.7-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1001446
+          },
+          {
+            "name": "dataclasses-json",
+            "integrity": "sha256-Db8z8myNUwW+/WGznSs0FOikB77cKDTeqbjWQmZvtAo=",
+            "byteLength": 28686,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c3/be/d0d44e092656fe7a06b55e6103cbce807cdbdee17884a5367c68c9860853/dataclasses_json-0.6.7-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 92719
+          },
+          {
+            "name": "deprecated",
+            "integrity": "sha256-WCBM9Kf2Jw1UevXCeO56a7VgRaSz2EQaHNEWYPQbeTk=",
+            "byteLength": 21912,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/83/ae/676feae8e4644a6d7169951a97f61c56f416c73f67bf1761f2461d75cc81/deprecated-3.0.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 68879
+          },
+          {
+            "name": "executing",
+            "integrity": "sha256-dgZD00UrTXd9KVuxZ8zHTGSoHfI/teCO/yUMQlpLIBc=",
+            "byteLength": 28317,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c1/ea/53f2148663b321f21b5a606bd5f191517cf40b7072c0497d3c92c4a13b1e/executing-2.2.1-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 95449
+          },
+          {
+            "name": "ezdxf",
+            "integrity": "sha256-PT2aZmOZP8ZEdRZH/XhDBXtRdC/6wnxIzijqn4EjlhM=",
+            "byteLength": 5747890,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/cd/ca/1dd390b79df9c104c2d4b5964e80db25362edf704ac742c9db9b279658a5/ezdxf-1.4.4-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 25435306
+          },
+          {
+            "name": "fonttools",
+            "integrity": "sha256-fXmVuQZmYDfXEUwgpVZqNykCdHRSr31b1M1ryo8aJVA=",
+            "byteLength": 5392765,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/2f/58/6dc0ff0963fc1e12f53bac59175617ec5927342ee7a4ffb871b44d56d81b/fonttools-4.64.0-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 23896300
+          },
+          {
+            "name": "idna",
+            "integrity": "sha256-gV5756eAbVSrtYbclDrdx56LLuFpFQWWWMvv9LG0O/Q=",
+            "byteLength": 68550,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/57/b0/0e52c878c53f245edd3a11020f20979b3f490f245af532c7cae3027754b5/idna-3.19-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 337228
+          },
+          {
+            "name": "ipython",
+            "integrity": "sha256-bRZFdDz9GgfraV2Fqitfpmch+MuulDHUBJ9whLvwZQk=",
+            "byteLength": 639038,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/2d/1e/65b59cf518c106aa755e7f7da3099027738687a862ec785060702a481320/ipython-9.17.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 2056941
+          },
+          {
+            "name": "ipython-pygments-lexers",
+            "integrity": "sha256-qUYiJKUFreGaYF9x+PpjwgSIM85Qq8hnaKDYHYdtyBw=",
+            "byteLength": 8074,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d9/33/1f075bf72b0b747cb3288d011319aaf64083cf2efef8354174e3ed4540e2/ipython_pygments_lexers-1.1.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 23118
+          },
+          {
+            "name": "jedi",
+            "integrity": "sha256-e92cJjT1ZxMpmXb0y9Wcs/qSFlzF4F6oEfslNIByi2c=",
+            "byteLength": 4884812,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/9a/93/242e2eab5fe682ffcb8b0084bde703a41d51e17ee0f3a31ff0d9d813620a/jedi-0.20.0-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 14579803
+          },
+          {
+            "name": "joblib",
+            "integrity": "sha256-Pbv59uS1kqI1e4VGCOmA/mOQ0THXqC8BGjd+8uvvero=",
+            "byteLength": 306115,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/18/53/84099323c2ec4be98d935f63c033ac4151ee83836ca1050ede3b3aadf155/joblib-1.6.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 921902
+          },
+          {
+            "name": "marshmallow",
+            "integrity": "sha256-AT+oo8TCdsJNJthM6TTclk4qp5Q0Wg+MflpxkUgsinM=",
+            "byteLength": 50964,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/be/2f/5108cb3ee4ba6501748c4908b908e55f42a5b66245b4cfe0c99326e1ef6e/marshmallow-3.26.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 197850
+          },
+          {
+            "name": "matplotlib-inline",
+            "integrity": "sha256-PIIc8cIJ9Z+y0tZKu/WyO2e8siENZj+ZGN2FHG2h/PY=",
+            "byteLength": 9534,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/41/09/5b161152e2d90f7b87f781c2e1267494aef9c32498df793f73ad0a0a494a/matplotlib_inline-0.2.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 21367
+          },
+          {
+            "name": "mpmath",
+            "integrity": "sha256-oLK5/oC7zYGmZH/xMQhzjPtILUgdgmzA4C9bNeXIjSw=",
+            "byteLength": 536198,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1950197
+          },
+          {
+            "name": "mypy-extensions",
+            "integrity": "sha256-G+TMzbDySCM3xHQ+YEId46NWzZdQirrdV9R0A+lPVQU=",
+            "byteLength": 4963,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/79/7b/2c79738432f5c924bef5071f933bcc9efd0473bac3b4aa584a6f7c1c8df8/mypy_extensions-1.1.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 10550
+          },
+          {
+            "name": "narwhals",
+            "integrity": "sha256-Hw9APox+RGPN6b/nixL92Anjrj3abZsvgCk0+5x6ao8=",
+            "byteLength": 467373,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/eb/dc/55481808fd70ef1567cf13540ffd4702af3f74b112e35427564b03f79c2d/narwhals-2.25.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 2002355
+          },
+          {
+            "name": "numpy",
+            "integrity": "sha256-Cq3xO2AEjVAeBfppnvr3c04klPNJikwqVSHYImQDJPM=",
+            "byteLength": 15609566,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/29/f1/2a64a307d92c5d98f5255a4014eb43bb6103ee477087b61ecae44a3aa9b9/numpy-2.5.2-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 54106294
+          },
+          {
+            "name": "ocp-gordon",
+            "integrity": "sha256-XfFMOAMtzKWCuniOU/jS6LOaZGpep4agMJ6ElLMGGoE=",
+            "byteLength": 52347,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/3e/dc/ffc8307cd048f4f1e28d95cff6fe694af74f2bae771af6da272701d9646a/ocp_gordon-0.3.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 199150
+          },
+          {
+            "name": "ocpsvg",
+            "integrity": "sha256-pHa7SLay4tnx86Y1b95Xk3PWgWGLOaatnJmoCKAROZc=",
+            "byteLength": 20946,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f1/a5/4143c35ee979c5decc985ba4621f50fae1ec6977adf8ab0429c2a74be668/ocpsvg-0.7.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 71490
+          },
+          {
+            "name": "packaging",
+            "integrity": "sha256-1xk/fI5Ok/RE/eAmK/kK8w4W+grQrUTLVTyHM5sjzRw=",
+            "byteLength": 129956,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 499179
+          },
+          {
+            "name": "parso",
+            "integrity": "sha256-qJJusqG5FUhpQf29MehqS6+I/owhDyXy817OxbV0yhw=",
+            "byteLength": 107025,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/99/5d/8268b644392ee874ee82a635cd0df1773de230bde356c38de28e298392cc/parso-0.8.7-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 355069
+          },
+          {
+            "name": "pexpect",
+            "integrity": "sha256-cjbR4IDkk2vi3D4ybOwK9yrPkhKn4dBgIQ5wpH4lNSM=",
+            "byteLength": 63772,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/9e/c3/059298687310d527a58bb01f3b1965787ee3b40dce76752eda8b44e9a2c5/pexpect-4.9.0-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 191354
+          },
+          {
+            "name": "pillow",
+            "integrity": "sha256-XN/r11LsUr9btONdnGS0CCa8W0ChPffDzaIKLAOg9e0=",
+            "byteLength": 6395194,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/4b/6e/3ccb54ce8ec4ddd1accd2d89004308b7b0b21c4ac3d20fa70af4760a4330/pillow-12.2.0-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 22481087
+          },
+          {
+            "name": "platformdirs",
+            "integrity": "sha256-Pbz0zXCPIc+HbE6qkOWEErxPAz2HFD9BsUk/93wlt+E=",
+            "byteLength": 32724,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/8d/15/1633010b26e88e872c93b67c0b6c5e174fb74cb6fb5c1472b4d51d4a8f22/platformdirs-4.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 152393
+          },
+          {
+            "name": "prompt-toolkit",
+            "integrity": "sha256-AcCJHX+SN9XjOffT5Cza6At1NKuxx8DjNS77piMUkvI=",
+            "byteLength": 392288,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/54/6f/84908cad2d6aa5144abcf7b42709fe4fdb459bc640ec7ac5786e7693dabc/prompt_toolkit-3.0.53-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1397699
+          },
+          {
+            "name": "psutil",
+            "integrity": "sha256-sHJs7NhPlHRBnWclKt1KwM2YEbBNYRIwVLn7b1ffbp4=",
+            "byteLength": 156997,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/63/65/37648c0c158dc222aba51c089eb3bdfa238e621674dc42d48706e639204f/psutil-7.2.2-cp36-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 691641
+          },
+          {
+            "name": "ptyprocess",
+            "integrity": "sha256-S0Hzln/OOvV8x+lLiIYmwYvzegg+NlHKj+62bUkv7zU=",
+            "byteLength": 13993,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/22/a6/858897256d0deac81a172289110f31629fc4cee19b6f01283303e18c8db3/ptyprocess-0.7.0-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 39907
+          },
+          {
+            "name": "pure-eval",
+            "integrity": "sha256-HbjjW2ez0hjYGK5lPifwbDqkIJAfp7CBypjL7ch04NA=",
+            "byteLength": 11842,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/8e/37/efad0257dc6e593a18957422533ff0f87ede7c9c6ea010a2177d738fb82f/pure_eval-0.2.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 32912
+          },
+          {
+            "name": "py-lib3mf",
+            "integrity": "sha256-vNyes2BsZqszb8rbpZaBYCiH0F33h8/XQyYiMH9KQ2I=",
+            "byteLength": 1632922,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/75/1d/6b7db799a635ae283240daaf91d1c9e50af8de66625565f0b3bc9d6f3635/py_lib3mf-2.5.0-cp313-cp313-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 6843065
+          },
+          {
+            "name": "pygltflib",
+            "integrity": "sha256-QdM0nFnc8Vhvrq7inJZ74HrCv3zs24ritSfaHyWv2qw=",
+            "byteLength": 27557,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/91/d6/7eb8a0e4eb30add2b76c957a41107a5f2ba26472d656e2733728bec0476b/pygltflib-1.16.5-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 96776
+          },
+          {
+            "name": "pygments",
+            "integrity": "sha256-I2PGm2HEqXyDjaOxMNzWRo9ISJkrIagvKmPsNDdxN9k=",
+            "byteLength": 1250147,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 4621166
+          },
+          {
+            "name": "pyparsing",
+            "integrity": "sha256-hQuhSL2QjX4kEVh+JHoeTwMng5xA4uXm0FoAfsxpkR0=",
+            "byteLength": 122781,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/10/bd/c038d7cc38edc1aa5bf91ab8068b63d4308c66c4c8bb3cbba7dfbc049f9c/pyparsing-3.3.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 464007
+          },
+          {
+            "name": "requests",
+            "integrity": "sha256-Kg1gwXL4OsarMeRVSQbA87NYjTe1y5ObHAYfSQfieOA=",
+            "byteLength": 73075,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 234397
+          },
+          {
+            "name": "scikit-learn",
+            "integrity": "sha256-OMPcuaH/uFUF7FPVTHtK6gz/cAUEJad2DCr2YayF3wU=",
+            "byteLength": 8789690,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/0c/39/ffe829a5b8ecb40a518724a997794657fdc354ada5e8fe8e64d998c0bac9/scikit_learn-1.9.0-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 39738232
+          },
+          {
+            "name": "scipy",
+            "integrity": "sha256-1BaxbMz9cPv2JADoTQuy9OavUZpFVX8WksdJs38UsxU=",
+            "byteLength": 33998146,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/e6/5f/4634e9d35c68496e4e34cb6946eafab044458e6cedab42b40b6588e475b6/scipy-1.18.1-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 121476633
+          },
+          {
+            "name": "stack-data",
+            "integrity": "sha256-1VWODCWkywhTzdrT132piRoIy4Xdn5+RufjNZuUR5pU=",
+            "byteLength": 24521,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f1/7b/ce1eafaf1a76852e2ec9b22edecf1daa58175c090266e9f6c64afcd81d91/stack_data-0.6.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 75301
+          },
+          {
+            "name": "svgelements",
+            "integrity": "sha256-ilzyzAZtmOcT1bh1sdbl7rm5LoVeg169fKqycTrh3K0=",
+            "byteLength": 137856,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/48/2c/6c9bb53db56c8a12a736d2158a8b842a5993b96daabc29d90a098e840280/svgelements-1.9.6-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 681153
+          },
+          {
+            "name": "svgpathtools",
+            "integrity": "sha256-ZcT8QoIV/iff+Mhms6rQzoeYhX7PXS9OWP5eveZNTdk=",
+            "byteLength": 69135,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/0e/47/824c69a16715206a77b4d0fb34f1c0518ab50940abed4368c25013dbfea4/svgpathtools-1.7.4-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 252395
+          },
+          {
+            "name": "svgwrite",
+            "integrity": "sha256-u2srVFDx7b+ll9kk+awt0JnmJVYuSSAh191hT2X4oi0=",
+            "byteLength": 67122,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/84/15/640e399579024a6875918839454025bb1d5f850bb70d96a11eabb644d11c/svgwrite-1.4.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 281972
+          },
+          {
+            "name": "sympy",
+            "integrity": "sha256-4JHMPpnSFBoLooRzKPVHmwXZSmY1y5YUjMs/NGcb2PU=",
+            "byteLength": 6299353,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 26841861
+          },
+          {
+            "name": "threadpoolctl",
+            "integrity": "sha256-Q6C4/VopKFABEAOeQ6Xu2EgLkYlnCD6kjcOrnxPEp/s=",
+            "byteLength": 18638,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/32/d5/f9a850d79b0851d1d4ef6456097579a9005b31fea68726a4ae5f2d82ddd9/threadpoolctl-3.6.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 66556
+          },
+          {
+            "name": "threejs-materials",
+            "integrity": "sha256-eR5G/DclR06OvPSD6BVwD0uvbn1716AE2YJc0N6tC2A=",
+            "byteLength": 89793013,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ec/ae/bd040384fb244d112467e45a63b470ac1c6b09b998a457675d31db7aac13/threejs_materials-1.2.4-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 90053685
+          },
+          {
+            "name": "traitlets",
+            "integrity": "sha256-93VhgWbKoDlsjjNwmSQPK9Pl6RfSA7Lm++IaWNPLH2s=",
+            "byteLength": 86211,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ad/66/0d785f0bc5e4315a96c989bb476d0fc07ea4f85132550c7b156ca2035d52/traitlets-5.16.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 319664
+          },
+          {
+            "name": "trianglesolver",
+            "integrity": "sha256-qgkDw3CLTitJbwbUkMrnLG/2J0sA0e3OQg/Po7K3ZoI=",
+            "byteLength": 5377,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ff/8e/43d45cf3e18e3f455e4b5ab333a7c27b8e38c4e535f7346b7148ce08eb65/trianglesolver-1.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 12210
+          },
+          {
+            "name": "typing-extensions",
+            "integrity": "sha256-SByqSBN06BPBsXatoU6X8fZ6RTnOnP6z81DXjWNwwug=",
+            "byteLength": 45571,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 182767
+          },
+          {
+            "name": "typing-inspect",
+            "integrity": "sha256-nub8WQYjEe+FR1lqtrlV4biqRiQthUv8ePT2sO/zX58=",
+            "byteLength": 8827,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/65/f3/107a22063bf27bdccf2024833d3445f4eea42b2e598abfbd46f6a63b6cb0/typing_inspect-0.9.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 31427
+          },
+          {
+            "name": "urllib3",
+            "integrity": "sha256-DPPK5WjTaqlXayjfs18RMo8cuXTKdkfZR167hsdaxuM=",
+            "byteLength": 135717,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 450461
+          },
+          {
+            "name": "wcwidth",
+            "integrity": "sha256-1bc9umFYpZXsk3A1Dn8mN7ysjWxeT9408w/P+2EDpeQ=",
+            "byteLength": 331669,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c4/0e/57f6bb3024a597b2e8ec4aee710ffe62ddc95af2e2bb1ee7a7abdc22c68c/wcwidth-0.8.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1841615
+          },
+          {
+            "name": "webcolors",
+            "integrity": "sha256-/Ew7WTWK2hZFUghKjr7mN8Ih5AWSZ9D4Mls7Vg9sfwo=",
+            "byteLength": 15027,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f0/33/12020ba99beaff91682b28dc0bbf0345bbc3244a4afbae7644e4fa348f23/webcolors-24.8.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 45995
+          },
+          {
+            "name": "wrapt",
+            "integrity": "sha256-2ADHaJFUYisLopIs7KRKPPLvYcO5pMTusdizBQ1+3to=",
+            "byteLength": 248488,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/3d/e9/8d81185bc9a40cfb43d91fc70a1e80ecde752c95dc98f5452cae82037976/wrapt-2.5.1-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1138478
+          },
+          {
+            "name": "worker.py",
+            "integrity": "sha256-6YhYSvk9pT75U+9X1wP3eNs9tyJIQ7qgSEANIy0z7AY=",
+            "byteLength": 38930,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/worker.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "native_materials.py",
+            "integrity": "sha256-3MJnm5no1ssgbZrR1OeMJ3qxTJBPUlh08cXzdYP4fhs=",
+            "byteLength": 4166,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/native_materials.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "mechanisms.py",
+            "integrity": "sha256-HNWR/kqnnzxIBIh3maZS/n/eEpc7waP/ceVTABWcB5M=",
+            "byteLength": 26677,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/mechanisms.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "analyzer.py",
+            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
+            "byteLength": 25276,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "glb.py",
+            "integrity": "sha256-0JTKuMOO0qgzULwBB8uwc1KfAeK5e2Q31lJp3EoBuCs=",
+            "byteLength": 13561,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/glb.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "model.py",
+            "integrity": "sha256-7MLKCwDx/eZw7b+kcOhECKDHyemy0nU+t+m6yRf/s5w=",
+            "byteLength": 6996,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/model.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "protocol.py",
+            "integrity": "sha256-L6YZea8O0gQwX1Tl5vUod9xus6BDWcpYnTpJXZAm4Wg=",
+            "byteLength": 13394,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/protocol.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          }
+        ]
+      },
+      {
+        "target": {
+          "runtime": "native",
+          "os": "linux",
+          "arch": "x64",
+          "libc": "glibc",
+          "minimumLibcVersion": "2.28"
+        },
+        "files": [
+          {
+            "name": "python",
+            "integrity": "sha256-imiaB3M3vqbRxLwLffHVL8qij19n5Q34v0F8Hj+diHQ=",
+            "byteLength": 34810677,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.13.15%2B20260901-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+              ]
+            },
+            "destination": "python",
+            "stripComponents": 1,
+            "unpackedByteLength": 98354555
+          },
+          {
+            "name": "anytree",
+            "integrity": "sha256-TLzxDfNrHxy6Ext+SH/z7a/J1ukyo8cAcbW3aLq5Af8=",
+            "byteLength": 45077,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/7b/98/f6aa7fe0783e42be3093d8ef1b0ecdc22c34c0d69640dfb37f56925cb141/anytree-2.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 147881
+          },
+          {
+            "name": "asttokens",
+            "integrity": "sha256-naExV/Wyi+zeC9N0/Gd9zTwpBhQmTv8JbxZ8RpzZ+TM=",
+            "byteLength": 28702,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d4/2b/04b8a15f3a1c77bc79ddf5c73875327f34b4fa75982df2b76e45e402d364/asttokens-3.0.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 80904
+          },
+          {
+            "name": "bd-materials",
+            "integrity": "sha256-J6Q7p15OsRXAOwo84YjuhIIijQGZZdLn2JL/nArTh0I=",
+            "byteLength": 74803,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d3/fb/ea1f307dfcecb7a5e842d48031086dac70633fe61de0c0fb53ee6c8d7d35/bd_materials-0.2.4-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 311049
+          },
+          {
+            "name": "build123d",
+            "integrity": "sha256-F38RTl8FFAVBiRNDRtOGxwBASPjlhDC5uEt0oE+8lP4=",
+            "byteLength": 387753,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/16/a2/da58cdab8a6978376d66c909b06f4a1c9aafbd23163540741c75a51b675e/build123d-0.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1480661
+          },
+          {
+            "name": "cadquery-ocp-novtk",
+            "integrity": "sha256-FwLfyPW9y5Fs5l6gxjFP5FPMeKaj1JoET7MGLUew758=",
+            "byteLength": 66755109,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/83/a8/752777f38c5bd8cb6e239f4639f3a64a704b5812f3247b0a11f2ecb48900/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-manylinux_2_28_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 394584211
+          },
+          {
+            "name": "cadquery-ocp-proxy",
+            "integrity": "sha256-1qaQmnPSMAykWB/3YszwE3mTrHXFei3ILhK/+joStoA=",
+            "byteLength": 3249,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/15/36/4a8dbfdf4ab61a7841c36398615c6ab3d3c932d4254b978963690650feea/cadquery_ocp_proxy-8.0.1.0.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 5412
+          },
+          {
+            "name": "certifi",
+            "integrity": "sha256-YvInQrWKGjMBSitrcGWIqNfiqIrnvRpuvoyZKShIN3U=",
+            "byteLength": 136983,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 248921
+          },
+          {
+            "name": "charset-normalizer",
+            "integrity": "sha256-YrVfZyJzWmxHL4g2HN5mQGCHc9lEPOvbtRq/Q2ofzdM=",
+            "byteLength": 250638,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/fb/af/63240b0c0248c075c2535a1f1bd992821d8251b9f173abc13329661d09e4/charset_normalizer-3.5.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 728088
+          },
+          {
+            "name": "cloudpickle",
+            "integrity": "sha256-mstH9q/XP2DcHfk7uAG0cvBf9C+myEFn0lyyBr4fv0o=",
+            "byteLength": 22228,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/88/39/799be3f2f0f38cc727ee3b4f1445fe6d5e4133064ec2e4115069418a5bb6/cloudpickle-3.1.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 68989
+          },
+          {
+            "name": "coverage",
+            "integrity": "sha256-ELa6AKsRMqDORCj/aM9Qol79aECkLN9COcm5mq2Dvos=",
+            "byteLength": 252174,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a2/77/8c6d22bf61921a59bce5471c2f1f7ac30cd4ac50aadde72b8c48d5727902/coverage-7.10.7-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 820798
+          },
+          {
+            "name": "dataclasses-json",
+            "integrity": "sha256-Db8z8myNUwW+/WGznSs0FOikB77cKDTeqbjWQmZvtAo=",
+            "byteLength": 28686,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c3/be/d0d44e092656fe7a06b55e6103cbce807cdbdee17884a5367c68c9860853/dataclasses_json-0.6.7-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 92719
+          },
+          {
+            "name": "deprecated",
+            "integrity": "sha256-WCBM9Kf2Jw1UevXCeO56a7VgRaSz2EQaHNEWYPQbeTk=",
+            "byteLength": 21912,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/83/ae/676feae8e4644a6d7169951a97f61c56f416c73f67bf1761f2461d75cc81/deprecated-3.0.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 68879
+          },
+          {
+            "name": "executing",
+            "integrity": "sha256-dgZD00UrTXd9KVuxZ8zHTGSoHfI/teCO/yUMQlpLIBc=",
+            "byteLength": 28317,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c1/ea/53f2148663b321f21b5a606bd5f191517cf40b7072c0497d3c92c4a13b1e/executing-2.2.1-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 95449
+          },
+          {
+            "name": "ezdxf",
+            "integrity": "sha256-gsAizwlNIa09toVXqoNijkFSNV6Ki+8P/9T3Gp6jJd8=",
+            "byteLength": 5774707,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/8f/1e/226a6e636ae533e0bc0afe4435d1058fac173564e4af4102862f055a46d9/ezdxf-1.4.4-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 24856791
+          },
+          {
+            "name": "fonttools",
+            "integrity": "sha256-LEIje36MaBNkPlfT7+074JTUwGM53CFmtibizFwS7pM=",
+            "byteLength": 5373969,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/7a/dd/4d3911049680da7b3aecf97cb5094e3a05554f5d94829358fc7664640456/fonttools-4.64.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 22828772
+          },
+          {
+            "name": "idna",
+            "integrity": "sha256-gV5756eAbVSrtYbclDrdx56LLuFpFQWWWMvv9LG0O/Q=",
+            "byteLength": 68550,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/57/b0/0e52c878c53f245edd3a11020f20979b3f490f245af532c7cae3027754b5/idna-3.19-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 337228
+          },
+          {
+            "name": "ipython",
+            "integrity": "sha256-bRZFdDz9GgfraV2Fqitfpmch+MuulDHUBJ9whLvwZQk=",
+            "byteLength": 639038,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/2d/1e/65b59cf518c106aa755e7f7da3099027738687a862ec785060702a481320/ipython-9.17.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 2056941
+          },
+          {
+            "name": "ipython-pygments-lexers",
+            "integrity": "sha256-qUYiJKUFreGaYF9x+PpjwgSIM85Qq8hnaKDYHYdtyBw=",
+            "byteLength": 8074,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d9/33/1f075bf72b0b747cb3288d011319aaf64083cf2efef8354174e3ed4540e2/ipython_pygments_lexers-1.1.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 23118
+          },
+          {
+            "name": "jedi",
+            "integrity": "sha256-e92cJjT1ZxMpmXb0y9Wcs/qSFlzF4F6oEfslNIByi2c=",
+            "byteLength": 4884812,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/9a/93/242e2eab5fe682ffcb8b0084bde703a41d51e17ee0f3a31ff0d9d813620a/jedi-0.20.0-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 14579803
+          },
+          {
+            "name": "joblib",
+            "integrity": "sha256-Pbv59uS1kqI1e4VGCOmA/mOQ0THXqC8BGjd+8uvvero=",
+            "byteLength": 306115,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/18/53/84099323c2ec4be98d935f63c033ac4151ee83836ca1050ede3b3aadf155/joblib-1.6.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 921902
+          },
+          {
+            "name": "lib3mf",
+            "integrity": "sha256-tMAAM8R8/qyTt9qgaftG6N6kOR1VIrec1un2r3XjMBM=",
+            "byteLength": 1575000,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/88/83/8b987ba95ac0ed9cc7e9c407a579bf43eff6349b1792b4a66c992ce4f76b/lib3mf-2.5.0-py3-none-manylinux2014_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 6053441
+          },
+          {
+            "name": "marshmallow",
+            "integrity": "sha256-AT+oo8TCdsJNJthM6TTclk4qp5Q0Wg+MflpxkUgsinM=",
+            "byteLength": 50964,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/be/2f/5108cb3ee4ba6501748c4908b908e55f42a5b66245b4cfe0c99326e1ef6e/marshmallow-3.26.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 197850
+          },
+          {
+            "name": "matplotlib-inline",
+            "integrity": "sha256-PIIc8cIJ9Z+y0tZKu/WyO2e8siENZj+ZGN2FHG2h/PY=",
+            "byteLength": 9534,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/41/09/5b161152e2d90f7b87f781c2e1267494aef9c32498df793f73ad0a0a494a/matplotlib_inline-0.2.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 21367
+          },
+          {
+            "name": "mpmath",
+            "integrity": "sha256-oLK5/oC7zYGmZH/xMQhzjPtILUgdgmzA4C9bNeXIjSw=",
+            "byteLength": 536198,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1950197
+          },
+          {
+            "name": "mypy-extensions",
+            "integrity": "sha256-G+TMzbDySCM3xHQ+YEId46NWzZdQirrdV9R0A+lPVQU=",
+            "byteLength": 4963,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/79/7b/2c79738432f5c924bef5071f933bcc9efd0473bac3b4aa584a6f7c1c8df8/mypy_extensions-1.1.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 10550
+          },
+          {
+            "name": "narwhals",
+            "integrity": "sha256-Hw9APox+RGPN6b/nixL92Anjrj3abZsvgCk0+5x6ao8=",
+            "byteLength": 467373,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/eb/dc/55481808fd70ef1567cf13540ffd4702af3f74b112e35427564b03f79c2d/narwhals-2.25.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 2002355
+          },
+          {
+            "name": "numpy",
+            "integrity": "sha256-Kbhv+KbMVWtH7GtksZSBXMgOa/Xu3MbN39ZTGMsLTu4=",
+            "byteLength": 16709995,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/7b/44/59a1eb68e773c4098d107ef34a0dbdeca501d72ffcfbff9a7707343921ce/numpy-2.5.2-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 57129209
+          },
+          {
+            "name": "ocp-gordon",
+            "integrity": "sha256-XfFMOAMtzKWCuniOU/jS6LOaZGpep4agMJ6ElLMGGoE=",
+            "byteLength": 52347,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/3e/dc/ffc8307cd048f4f1e28d95cff6fe694af74f2bae771af6da272701d9646a/ocp_gordon-0.3.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 199150
+          },
+          {
+            "name": "ocpsvg",
+            "integrity": "sha256-pHa7SLay4tnx86Y1b95Xk3PWgWGLOaatnJmoCKAROZc=",
+            "byteLength": 20946,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f1/a5/4143c35ee979c5decc985ba4621f50fae1ec6977adf8ab0429c2a74be668/ocpsvg-0.7.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 71490
+          },
+          {
+            "name": "packaging",
+            "integrity": "sha256-1xk/fI5Ok/RE/eAmK/kK8w4W+grQrUTLVTyHM5sjzRw=",
+            "byteLength": 129956,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 499179
+          },
+          {
+            "name": "parso",
+            "integrity": "sha256-qJJusqG5FUhpQf29MehqS6+I/owhDyXy817OxbV0yhw=",
+            "byteLength": 107025,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/99/5d/8268b644392ee874ee82a635cd0df1773de230bde356c38de28e298392cc/parso-0.8.7-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 355069
+          },
+          {
+            "name": "pexpect",
+            "integrity": "sha256-cjbR4IDkk2vi3D4ybOwK9yrPkhKn4dBgIQ5wpH4lNSM=",
+            "byteLength": 63772,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/9e/c3/059298687310d527a58bb01f3b1965787ee3b40dce76752eda8b44e9a2c5/pexpect-4.9.0-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 191354
+          },
+          {
+            "name": "pillow",
+            "integrity": "sha256-7t9LdO2itaSysvtMAG1ild878p5FnhmMkOpI4TDcdcM=",
+            "byteLength": 7082423,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/67/ee/21d4e8536afd1a328f01b359b4d3997b291ffd35a237c877b331c1c3b71c/pillow-12.2.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 19517482
+          },
+          {
+            "name": "platformdirs",
+            "integrity": "sha256-Pbz0zXCPIc+HbE6qkOWEErxPAz2HFD9BsUk/93wlt+E=",
+            "byteLength": 32724,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/8d/15/1633010b26e88e872c93b67c0b6c5e174fb74cb6fb5c1472b4d51d4a8f22/platformdirs-4.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 152393
+          },
+          {
+            "name": "prompt-toolkit",
+            "integrity": "sha256-AcCJHX+SN9XjOffT5Cza6At1NKuxx8DjNS77piMUkvI=",
+            "byteLength": 392288,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/54/6f/84908cad2d6aa5144abcf7b42709fe4fdb459bc640ec7ac5786e7693dabc/prompt_toolkit-3.0.53-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1397699
+          },
+          {
+            "name": "psutil",
+            "integrity": "sha256-B2otL5I/1IIWRPW6ifBZUj2pDckBToX45FpXdMpbxvk=",
+            "byteLength": 155560,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/b5/70/5d8df3b09e25bce090399cf48e452d25c935ab72dad19406c77f4e828045/psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 520630
+          },
+          {
+            "name": "ptyprocess",
+            "integrity": "sha256-S0Hzln/OOvV8x+lLiIYmwYvzegg+NlHKj+62bUkv7zU=",
+            "byteLength": 13993,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/22/a6/858897256d0deac81a172289110f31629fc4cee19b6f01283303e18c8db3/ptyprocess-0.7.0-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 39907
+          },
+          {
+            "name": "pure-eval",
+            "integrity": "sha256-HbjjW2ez0hjYGK5lPifwbDqkIJAfp7CBypjL7ch04NA=",
+            "byteLength": 11842,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/8e/37/efad0257dc6e593a18957422533ff0f87ede7c9c6ea010a2177d738fb82f/pure_eval-0.2.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 32912
+          },
+          {
+            "name": "pygltflib",
+            "integrity": "sha256-QdM0nFnc8Vhvrq7inJZ74HrCv3zs24ritSfaHyWv2qw=",
+            "byteLength": 27557,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/91/d6/7eb8a0e4eb30add2b76c957a41107a5f2ba26472d656e2733728bec0476b/pygltflib-1.16.5-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 96776
+          },
+          {
+            "name": "pygments",
+            "integrity": "sha256-I2PGm2HEqXyDjaOxMNzWRo9ISJkrIagvKmPsNDdxN9k=",
+            "byteLength": 1250147,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 4621166
+          },
+          {
+            "name": "pyparsing",
+            "integrity": "sha256-hQuhSL2QjX4kEVh+JHoeTwMng5xA4uXm0FoAfsxpkR0=",
+            "byteLength": 122781,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/10/bd/c038d7cc38edc1aa5bf91ab8068b63d4308c66c4c8bb3cbba7dfbc049f9c/pyparsing-3.3.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 464007
+          },
+          {
+            "name": "requests",
+            "integrity": "sha256-Kg1gwXL4OsarMeRVSQbA87NYjTe1y5ObHAYfSQfieOA=",
+            "byteLength": 73075,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 234397
+          },
+          {
+            "name": "scikit-learn",
+            "integrity": "sha256-2nbQkwSkcG23zB4+uqO2uYpnNlzBHSmWxPHli6R99xQ=",
+            "byteLength": 9087723,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/1f/88/8dab5de10c638c083772a6be83a3d8106ced492f74a928c8693638e5bb50/scikit_learn-1.9.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 30893646
+          },
+          {
+            "name": "scipy",
+            "integrity": "sha256-/a9eqJCmGD0FZfUaYXmdZwgb1bHPA8X0s/03MhCGJck=",
+            "byteLength": 35312578,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/41/48/6450ed9243315322bbc19ac57b9b70d66a20bf1d38d124c96bc4bf6af9ea/scipy-1.18.1-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 111865355
+          },
+          {
+            "name": "stack-data",
+            "integrity": "sha256-1VWODCWkywhTzdrT132piRoIy4Xdn5+RufjNZuUR5pU=",
+            "byteLength": 24521,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f1/7b/ce1eafaf1a76852e2ec9b22edecf1daa58175c090266e9f6c64afcd81d91/stack_data-0.6.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 75301
+          },
+          {
+            "name": "svgelements",
+            "integrity": "sha256-ilzyzAZtmOcT1bh1sdbl7rm5LoVeg169fKqycTrh3K0=",
+            "byteLength": 137856,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/48/2c/6c9bb53db56c8a12a736d2158a8b842a5993b96daabc29d90a098e840280/svgelements-1.9.6-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 681153
+          },
+          {
+            "name": "svgpathtools",
+            "integrity": "sha256-ZcT8QoIV/iff+Mhms6rQzoeYhX7PXS9OWP5eveZNTdk=",
+            "byteLength": 69135,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/0e/47/824c69a16715206a77b4d0fb34f1c0518ab50940abed4368c25013dbfea4/svgpathtools-1.7.4-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 252395
+          },
+          {
+            "name": "svgwrite",
+            "integrity": "sha256-u2srVFDx7b+ll9kk+awt0JnmJVYuSSAh191hT2X4oi0=",
+            "byteLength": 67122,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/84/15/640e399579024a6875918839454025bb1d5f850bb70d96a11eabb644d11c/svgwrite-1.4.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 281972
+          },
+          {
+            "name": "sympy",
+            "integrity": "sha256-4JHMPpnSFBoLooRzKPVHmwXZSmY1y5YUjMs/NGcb2PU=",
+            "byteLength": 6299353,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 26841861
+          },
+          {
+            "name": "threadpoolctl",
+            "integrity": "sha256-Q6C4/VopKFABEAOeQ6Xu2EgLkYlnCD6kjcOrnxPEp/s=",
+            "byteLength": 18638,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/32/d5/f9a850d79b0851d1d4ef6456097579a9005b31fea68726a4ae5f2d82ddd9/threadpoolctl-3.6.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 66556
+          },
+          {
+            "name": "threejs-materials",
+            "integrity": "sha256-eR5G/DclR06OvPSD6BVwD0uvbn1716AE2YJc0N6tC2A=",
+            "byteLength": 89793013,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ec/ae/bd040384fb244d112467e45a63b470ac1c6b09b998a457675d31db7aac13/threejs_materials-1.2.4-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 90053685
+          },
+          {
+            "name": "traitlets",
+            "integrity": "sha256-93VhgWbKoDlsjjNwmSQPK9Pl6RfSA7Lm++IaWNPLH2s=",
+            "byteLength": 86211,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ad/66/0d785f0bc5e4315a96c989bb476d0fc07ea4f85132550c7b156ca2035d52/traitlets-5.16.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 319664
+          },
+          {
+            "name": "trianglesolver",
+            "integrity": "sha256-qgkDw3CLTitJbwbUkMrnLG/2J0sA0e3OQg/Po7K3ZoI=",
+            "byteLength": 5377,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ff/8e/43d45cf3e18e3f455e4b5ab333a7c27b8e38c4e535f7346b7148ce08eb65/trianglesolver-1.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 12210
+          },
+          {
+            "name": "typing-extensions",
+            "integrity": "sha256-SByqSBN06BPBsXatoU6X8fZ6RTnOnP6z81DXjWNwwug=",
+            "byteLength": 45571,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 182767
+          },
+          {
+            "name": "typing-inspect",
+            "integrity": "sha256-nub8WQYjEe+FR1lqtrlV4biqRiQthUv8ePT2sO/zX58=",
+            "byteLength": 8827,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/65/f3/107a22063bf27bdccf2024833d3445f4eea42b2e598abfbd46f6a63b6cb0/typing_inspect-0.9.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 31427
+          },
+          {
+            "name": "urllib3",
+            "integrity": "sha256-DPPK5WjTaqlXayjfs18RMo8cuXTKdkfZR167hsdaxuM=",
+            "byteLength": 135717,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 450461
+          },
+          {
+            "name": "wcwidth",
+            "integrity": "sha256-1bc9umFYpZXsk3A1Dn8mN7ysjWxeT9408w/P+2EDpeQ=",
+            "byteLength": 331669,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c4/0e/57f6bb3024a597b2e8ec4aee710ffe62ddc95af2e2bb1ee7a7abdc22c68c/wcwidth-0.8.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1841615
+          },
+          {
+            "name": "webcolors",
+            "integrity": "sha256-/Ew7WTWK2hZFUghKjr7mN8Ih5AWSZ9D4Mls7Vg9sfwo=",
+            "byteLength": 15027,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f0/33/12020ba99beaff91682b28dc0bbf0345bbc3244a4afbae7644e4fa348f23/webcolors-24.8.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 45995
+          },
+          {
+            "name": "wrapt",
+            "integrity": "sha256-8WMCAbDiqWuyYwS3rfvZGk70hqu1pMSDd0RKC+10nzc=",
+            "byteLength": 248519,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/37/62/20edad100b93552ec5c172e509a9db898a73d5043ae701fcb6e9986f9d33/wrapt-2.5.1-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl"
+              ]
+            },
+            "destination": "python/lib/python3.13/site-packages",
+            "unpackedByteLength": 1007862
+          },
+          {
+            "name": "worker.py",
+            "integrity": "sha256-6YhYSvk9pT75U+9X1wP3eNs9tyJIQ7qgSEANIy0z7AY=",
+            "byteLength": 38930,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/worker.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "native_materials.py",
+            "integrity": "sha256-3MJnm5no1ssgbZrR1OeMJ3qxTJBPUlh08cXzdYP4fhs=",
+            "byteLength": 4166,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/native_materials.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "mechanisms.py",
+            "integrity": "sha256-HNWR/kqnnzxIBIh3maZS/n/eEpc7waP/ceVTABWcB5M=",
+            "byteLength": 26677,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/mechanisms.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "analyzer.py",
+            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
+            "byteLength": 25276,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "glb.py",
+            "integrity": "sha256-0JTKuMOO0qgzULwBB8uwc1KfAeK5e2Q31lJp3EoBuCs=",
+            "byteLength": 13561,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/glb.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "model.py",
+            "integrity": "sha256-7MLKCwDx/eZw7b+kcOhECKDHyemy0nU+t+m6yRf/s5w=",
+            "byteLength": 6996,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/model.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "protocol.py",
+            "integrity": "sha256-L6YZea8O0gQwX1Tl5vUod9xus6BDWcpYnTpJXZAm4Wg=",
+            "byteLength": 13394,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/protocol.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          }
+        ]
+      },
+      {
+        "target": {
+          "runtime": "native",
+          "os": "win32",
+          "arch": "x64",
+          "minimumOsVersion": "10.0"
+        },
+        "files": [
+          {
+            "name": "python",
+            "integrity": "sha256-Y9JjqwFi80okGlbcWyg8ItbhMfVRYRfmqSE1DGm6fU8=",
+            "byteLength": 21936514,
+            "format": "tar.gz",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.13.15%2B20260901-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
+              ]
+            },
+            "destination": "python",
+            "stripComponents": 1,
+            "unpackedByteLength": 62669961
+          },
+          {
+            "name": "anytree",
+            "integrity": "sha256-TLzxDfNrHxy6Ext+SH/z7a/J1ukyo8cAcbW3aLq5Af8=",
+            "byteLength": 45077,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/7b/98/f6aa7fe0783e42be3093d8ef1b0ecdc22c34c0d69640dfb37f56925cb141/anytree-2.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 147881
+          },
+          {
+            "name": "asttokens",
+            "integrity": "sha256-naExV/Wyi+zeC9N0/Gd9zTwpBhQmTv8JbxZ8RpzZ+TM=",
+            "byteLength": 28702,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d4/2b/04b8a15f3a1c77bc79ddf5c73875327f34b4fa75982df2b76e45e402d364/asttokens-3.0.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 80904
+          },
+          {
+            "name": "bd-materials",
+            "integrity": "sha256-J6Q7p15OsRXAOwo84YjuhIIijQGZZdLn2JL/nArTh0I=",
+            "byteLength": 74803,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d3/fb/ea1f307dfcecb7a5e842d48031086dac70633fe61de0c0fb53ee6c8d7d35/bd_materials-0.2.4-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 311049
+          },
+          {
+            "name": "build123d",
+            "integrity": "sha256-F38RTl8FFAVBiRNDRtOGxwBASPjlhDC5uEt0oE+8lP4=",
+            "byteLength": 387753,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/16/a2/da58cdab8a6978376d66c909b06f4a1c9aafbd23163540741c75a51b675e/build123d-0.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 1480661
+          },
+          {
+            "name": "cadquery-ocp-novtk",
+            "integrity": "sha256-qe7apOVJrC60vpscuFBySXJjrmY/rlgiA5ZghvmSbgQ=",
+            "byteLength": 47693034,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d7/b9/e350209cc87210df5f989ffc5d19cae8c499d69bca9cb36ec770be6cd9c7/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 175095983
+          },
+          {
+            "name": "cadquery-ocp-proxy",
+            "integrity": "sha256-1qaQmnPSMAykWB/3YszwE3mTrHXFei3ILhK/+joStoA=",
+            "byteLength": 3249,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/15/36/4a8dbfdf4ab61a7841c36398615c6ab3d3c932d4254b978963690650feea/cadquery_ocp_proxy-8.0.1.0.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 5412
+          },
+          {
+            "name": "certifi",
+            "integrity": "sha256-YvInQrWKGjMBSitrcGWIqNfiqIrnvRpuvoyZKShIN3U=",
+            "byteLength": 136983,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 248921
+          },
+          {
+            "name": "charset-normalizer",
+            "integrity": "sha256-rqmWpquiUmCCfJ6lEdGt394tqetoaslhg4UJCGGIt+Y=",
+            "byteLength": 199295,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/8a/33/56d97ade41c8db611e727168c52ae46c9224c362ec28d4b65d7e9869e8da/charset_normalizer-3.5.1-cp313-cp313-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 555340
+          },
+          {
+            "name": "cloudpickle",
+            "integrity": "sha256-mstH9q/XP2DcHfk7uAG0cvBf9C+myEFn0lyyBr4fv0o=",
+            "byteLength": 22228,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/88/39/799be3f2f0f38cc727ee3b4f1445fe6d5e4133064ec2e4115069418a5bb6/cloudpickle-3.1.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 68989
+          },
+          {
+            "name": "colorama",
+            "integrity": "sha256-Tx2ZkfWswMoRn51ENiC3f51rM3A+UQEcFrr1evsoX8Y=",
+            "byteLength": 25335,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 77669
+          },
+          {
+            "name": "coverage",
+            "integrity": "sha256-ysD9yhewNq84ganScpqFC3ZVPz9xbMsDYK1NvAazuEM=",
+            "byteLength": 221541,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/b1/b1/a75fd25df44eab52d1931e89980d1ada46824c7a3210be0d3c88a44aaa99/coverage-7.10.7-cp313-cp313-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 734304
+          },
+          {
+            "name": "dataclasses-json",
+            "integrity": "sha256-Db8z8myNUwW+/WGznSs0FOikB77cKDTeqbjWQmZvtAo=",
+            "byteLength": 28686,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c3/be/d0d44e092656fe7a06b55e6103cbce807cdbdee17884a5367c68c9860853/dataclasses_json-0.6.7-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 92719
+          },
+          {
+            "name": "deprecated",
+            "integrity": "sha256-WCBM9Kf2Jw1UevXCeO56a7VgRaSz2EQaHNEWYPQbeTk=",
+            "byteLength": 21912,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/83/ae/676feae8e4644a6d7169951a97f61c56f416c73f67bf1761f2461d75cc81/deprecated-3.0.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 68879
+          },
+          {
+            "name": "executing",
+            "integrity": "sha256-dgZD00UrTXd9KVuxZ8zHTGSoHfI/teCO/yUMQlpLIBc=",
+            "byteLength": 28317,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c1/ea/53f2148663b321f21b5a606bd5f191517cf40b7072c0497d3c92c4a13b1e/executing-2.2.1-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 95449
+          },
+          {
+            "name": "ezdxf",
+            "integrity": "sha256-IH7tVEQXRk/68lcIgNWKeS7NJTTJwt7eReiV8yALd+Y=",
+            "byteLength": 2960937,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/dd/22/b511a8d9ea8f23447a67fe8977213fac5e4e69df30130a3ef31043613eaf/ezdxf-1.4.4-cp313-cp313-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 14659729
+          },
+          {
+            "name": "fonttools",
+            "integrity": "sha256-5IEvccOdd+xQQTSNr6QAUyrfe/jx//qapklfzlh217g=",
+            "byteLength": 2480199,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/dd/ed/bb1c217c9e1fbfa59f42b266af57df937a703882a73e59a309773752228f/fonttools-4.64.0-cp313-cp313-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 11897922
+          },
+          {
+            "name": "idna",
+            "integrity": "sha256-gV5756eAbVSrtYbclDrdx56LLuFpFQWWWMvv9LG0O/Q=",
+            "byteLength": 68550,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/57/b0/0e52c878c53f245edd3a11020f20979b3f490f245af532c7cae3027754b5/idna-3.19-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 337228
+          },
+          {
+            "name": "ipython",
+            "integrity": "sha256-bRZFdDz9GgfraV2Fqitfpmch+MuulDHUBJ9whLvwZQk=",
+            "byteLength": 639038,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/2d/1e/65b59cf518c106aa755e7f7da3099027738687a862ec785060702a481320/ipython-9.17.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 2056941
+          },
+          {
+            "name": "ipython-pygments-lexers",
+            "integrity": "sha256-qUYiJKUFreGaYF9x+PpjwgSIM85Qq8hnaKDYHYdtyBw=",
+            "byteLength": 8074,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/d9/33/1f075bf72b0b747cb3288d011319aaf64083cf2efef8354174e3ed4540e2/ipython_pygments_lexers-1.1.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 23118
+          },
+          {
+            "name": "jedi",
+            "integrity": "sha256-e92cJjT1ZxMpmXb0y9Wcs/qSFlzF4F6oEfslNIByi2c=",
+            "byteLength": 4884812,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/9a/93/242e2eab5fe682ffcb8b0084bde703a41d51e17ee0f3a31ff0d9d813620a/jedi-0.20.0-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 14579803
+          },
+          {
+            "name": "joblib",
+            "integrity": "sha256-Pbv59uS1kqI1e4VGCOmA/mOQ0THXqC8BGjd+8uvvero=",
+            "byteLength": 306115,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/18/53/84099323c2ec4be98d935f63c033ac4151ee83836ca1050ede3b3aadf155/joblib-1.6.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 921902
+          },
+          {
+            "name": "lib3mf",
+            "integrity": "sha256-43hHCFXWNHCMaufy8sb82J5JljUN6GAghJ57LVH/5qw=",
+            "byteLength": 857560,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a9/b3/7a844247dfa1f0b24de6fa0425afb808dd1feeef2d05d6335170433c1071/lib3mf-2.5.0-py3-none-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 3278247
+          },
+          {
+            "name": "marshmallow",
+            "integrity": "sha256-AT+oo8TCdsJNJthM6TTclk4qp5Q0Wg+MflpxkUgsinM=",
+            "byteLength": 50964,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/be/2f/5108cb3ee4ba6501748c4908b908e55f42a5b66245b4cfe0c99326e1ef6e/marshmallow-3.26.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 197850
+          },
+          {
+            "name": "matplotlib-inline",
+            "integrity": "sha256-PIIc8cIJ9Z+y0tZKu/WyO2e8siENZj+ZGN2FHG2h/PY=",
+            "byteLength": 9534,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/41/09/5b161152e2d90f7b87f781c2e1267494aef9c32498df793f73ad0a0a494a/matplotlib_inline-0.2.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 21367
+          },
+          {
+            "name": "mpmath",
+            "integrity": "sha256-oLK5/oC7zYGmZH/xMQhzjPtILUgdgmzA4C9bNeXIjSw=",
+            "byteLength": 536198,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 1950197
+          },
+          {
+            "name": "mypy-extensions",
+            "integrity": "sha256-G+TMzbDySCM3xHQ+YEId46NWzZdQirrdV9R0A+lPVQU=",
+            "byteLength": 4963,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/79/7b/2c79738432f5c924bef5071f933bcc9efd0473bac3b4aa584a6f7c1c8df8/mypy_extensions-1.1.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 10550
+          },
+          {
+            "name": "narwhals",
+            "integrity": "sha256-Hw9APox+RGPN6b/nixL92Anjrj3abZsvgCk0+5x6ao8=",
+            "byteLength": 467373,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/eb/dc/55481808fd70ef1567cf13540ffd4702af3f74b112e35427564b03f79c2d/narwhals-2.25.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 2002355
+          },
+          {
+            "name": "numpy",
+            "integrity": "sha256-harMskGCwl34ka0OwzNYWWfhFSadXxsX8smuAFvJZlc=",
+            "byteLength": 12460532,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/15/20/f3489f86d81ea460b2bcdceaed094142ca6579f6be0ec527b781d39afe68/numpy-2.5.2-cp313-cp313-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 41694462
+          },
+          {
+            "name": "ocp-gordon",
+            "integrity": "sha256-XfFMOAMtzKWCuniOU/jS6LOaZGpep4agMJ6ElLMGGoE=",
+            "byteLength": 52347,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/3e/dc/ffc8307cd048f4f1e28d95cff6fe694af74f2bae771af6da272701d9646a/ocp_gordon-0.3.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 199150
+          },
+          {
+            "name": "ocpsvg",
+            "integrity": "sha256-pHa7SLay4tnx86Y1b95Xk3PWgWGLOaatnJmoCKAROZc=",
+            "byteLength": 20946,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f1/a5/4143c35ee979c5decc985ba4621f50fae1ec6977adf8ab0429c2a74be668/ocpsvg-0.7.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 71490
+          },
+          {
+            "name": "packaging",
+            "integrity": "sha256-1xk/fI5Ok/RE/eAmK/kK8w4W+grQrUTLVTyHM5sjzRw=",
+            "byteLength": 129956,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 499179
+          },
+          {
+            "name": "parso",
+            "integrity": "sha256-qJJusqG5FUhpQf29MehqS6+I/owhDyXy817OxbV0yhw=",
+            "byteLength": 107025,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/99/5d/8268b644392ee874ee82a635cd0df1773de230bde356c38de28e298392cc/parso-0.8.7-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 355069
+          },
+          {
+            "name": "pillow",
+            "integrity": "sha256-OQ7eNGYozMYm5XMBB83hbELTg2uJZioRWpIfKEQOajs=",
+            "byteLength": 7081266,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/3f/82/8a3739a5e470b3c6cbb1d21d315800d8e16bff503d1f16b03a4ec3212786/pillow-12.2.0-cp313-cp313-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 14681016
+          },
+          {
+            "name": "platformdirs",
+            "integrity": "sha256-Pbz0zXCPIc+HbE6qkOWEErxPAz2HFD9BsUk/93wlt+E=",
+            "byteLength": 32724,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/8d/15/1633010b26e88e872c93b67c0b6c5e174fb74cb6fb5c1472b4d51d4a8f22/platformdirs-4.13.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 152393
+          },
+          {
+            "name": "prompt-toolkit",
+            "integrity": "sha256-AcCJHX+SN9XjOffT5Cza6At1NKuxx8DjNS77piMUkvI=",
+            "byteLength": 392288,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/54/6f/84908cad2d6aa5144abcf7b42709fe4fdb459bc640ec7ac5786e7693dabc/prompt_toolkit-3.0.53-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 1397699
+          },
+          {
+            "name": "psutil",
+            "integrity": "sha256-636BQ0yNIj7Eohm1/BxH0EF7Er5+qGbiT7WtboSz2Yg=",
+            "byteLength": 137737,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/b4/90/e2159492b5426be0c1fef7acba807a03511f97c5f86b3caeda6ad92351a7/psutil-7.2.2-cp37-abi3-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 451054
+          },
+          {
+            "name": "pure-eval",
+            "integrity": "sha256-HbjjW2ez0hjYGK5lPifwbDqkIJAfp7CBypjL7ch04NA=",
+            "byteLength": 11842,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/8e/37/efad0257dc6e593a18957422533ff0f87ede7c9c6ea010a2177d738fb82f/pure_eval-0.2.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 32912
+          },
+          {
+            "name": "pygltflib",
+            "integrity": "sha256-QdM0nFnc8Vhvrq7inJZ74HrCv3zs24ritSfaHyWv2qw=",
+            "byteLength": 27557,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/91/d6/7eb8a0e4eb30add2b76c957a41107a5f2ba26472d656e2733728bec0476b/pygltflib-1.16.5-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 96776
+          },
+          {
+            "name": "pygments",
+            "integrity": "sha256-I2PGm2HEqXyDjaOxMNzWRo9ISJkrIagvKmPsNDdxN9k=",
+            "byteLength": 1250147,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 4621166
+          },
+          {
+            "name": "pyparsing",
+            "integrity": "sha256-hQuhSL2QjX4kEVh+JHoeTwMng5xA4uXm0FoAfsxpkR0=",
+            "byteLength": 122781,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/10/bd/c038d7cc38edc1aa5bf91ab8068b63d4308c66c4c8bb3cbba7dfbc049f9c/pyparsing-3.3.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 464007
+          },
+          {
+            "name": "requests",
+            "integrity": "sha256-Kg1gwXL4OsarMeRVSQbA87NYjTe1y5ObHAYfSQfieOA=",
+            "byteLength": 73075,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 234397
+          },
+          {
+            "name": "scikit-learn",
+            "integrity": "sha256-WAjZjxXGv22dltI0jBmXOSpYiM5wl+ZkEF+TDEvKEnc=",
+            "byteLength": 8184330,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/20/3f/7917ca72464038f6240ec70c29f94862d08a34a74291ae4d4ec5eb8186a0/scikit_learn-1.9.0-cp313-cp313-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 27207820
+          },
+          {
+            "name": "scipy",
+            "integrity": "sha256-VZ7WX2DBr1oD85EmBaG1EU9SLHwy+yPDN2ro8DIZ/ig=",
+            "byteLength": 36622841,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/93/0e/e0348fbc0dbab65c114cf78957e7dfeb49f8e8b556b4d930cc12ff195e18/scipy-1.18.1-cp313-cp313-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 107929804
+          },
+          {
+            "name": "stack-data",
+            "integrity": "sha256-1VWODCWkywhTzdrT132piRoIy4Xdn5+RufjNZuUR5pU=",
+            "byteLength": 24521,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f1/7b/ce1eafaf1a76852e2ec9b22edecf1daa58175c090266e9f6c64afcd81d91/stack_data-0.6.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 75301
+          },
+          {
+            "name": "svgelements",
+            "integrity": "sha256-ilzyzAZtmOcT1bh1sdbl7rm5LoVeg169fKqycTrh3K0=",
+            "byteLength": 137856,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/48/2c/6c9bb53db56c8a12a736d2158a8b842a5993b96daabc29d90a098e840280/svgelements-1.9.6-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 681153
+          },
+          {
+            "name": "svgpathtools",
+            "integrity": "sha256-ZcT8QoIV/iff+Mhms6rQzoeYhX7PXS9OWP5eveZNTdk=",
+            "byteLength": 69135,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/0e/47/824c69a16715206a77b4d0fb34f1c0518ab50940abed4368c25013dbfea4/svgpathtools-1.7.4-py2.py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 252395
+          },
+          {
+            "name": "svgwrite",
+            "integrity": "sha256-u2srVFDx7b+ll9kk+awt0JnmJVYuSSAh191hT2X4oi0=",
+            "byteLength": 67122,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/84/15/640e399579024a6875918839454025bb1d5f850bb70d96a11eabb644d11c/svgwrite-1.4.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 281972
+          },
+          {
+            "name": "sympy",
+            "integrity": "sha256-4JHMPpnSFBoLooRzKPVHmwXZSmY1y5YUjMs/NGcb2PU=",
+            "byteLength": 6299353,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 26841861
+          },
+          {
+            "name": "threadpoolctl",
+            "integrity": "sha256-Q6C4/VopKFABEAOeQ6Xu2EgLkYlnCD6kjcOrnxPEp/s=",
+            "byteLength": 18638,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/32/d5/f9a850d79b0851d1d4ef6456097579a9005b31fea68726a4ae5f2d82ddd9/threadpoolctl-3.6.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 66556
+          },
+          {
+            "name": "threejs-materials",
+            "integrity": "sha256-eR5G/DclR06OvPSD6BVwD0uvbn1716AE2YJc0N6tC2A=",
+            "byteLength": 89793013,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ec/ae/bd040384fb244d112467e45a63b470ac1c6b09b998a457675d31db7aac13/threejs_materials-1.2.4-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 90053685
+          },
+          {
+            "name": "traitlets",
+            "integrity": "sha256-93VhgWbKoDlsjjNwmSQPK9Pl6RfSA7Lm++IaWNPLH2s=",
+            "byteLength": 86211,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ad/66/0d785f0bc5e4315a96c989bb476d0fc07ea4f85132550c7b156ca2035d52/traitlets-5.16.1-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 319664
+          },
+          {
+            "name": "trianglesolver",
+            "integrity": "sha256-qgkDw3CLTitJbwbUkMrnLG/2J0sA0e3OQg/Po7K3ZoI=",
+            "byteLength": 5377,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/ff/8e/43d45cf3e18e3f455e4b5ab333a7c27b8e38c4e535f7346b7148ce08eb65/trianglesolver-1.2-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 12210
+          },
+          {
+            "name": "typing-extensions",
+            "integrity": "sha256-SByqSBN06BPBsXatoU6X8fZ6RTnOnP6z81DXjWNwwug=",
+            "byteLength": 45571,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 182767
+          },
+          {
+            "name": "typing-inspect",
+            "integrity": "sha256-nub8WQYjEe+FR1lqtrlV4biqRiQthUv8ePT2sO/zX58=",
+            "byteLength": 8827,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/65/f3/107a22063bf27bdccf2024833d3445f4eea42b2e598abfbd46f6a63b6cb0/typing_inspect-0.9.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 31427
+          },
+          {
+            "name": "urllib3",
+            "integrity": "sha256-DPPK5WjTaqlXayjfs18RMo8cuXTKdkfZR167hsdaxuM=",
+            "byteLength": 135717,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 450461
+          },
+          {
+            "name": "wcwidth",
+            "integrity": "sha256-1bc9umFYpZXsk3A1Dn8mN7ysjWxeT9408w/P+2EDpeQ=",
+            "byteLength": 331669,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/c4/0e/57f6bb3024a597b2e8ec4aee710ffe62ddc95af2e2bb1ee7a7abdc22c68c/wcwidth-0.8.3-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 1841615
+          },
+          {
+            "name": "webcolors",
+            "integrity": "sha256-/Ew7WTWK2hZFUghKjr7mN8Ih5AWSZ9D4Mls7Vg9sfwo=",
+            "byteLength": 15027,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/f0/33/12020ba99beaff91682b28dc0bbf0345bbc3244a4afbae7644e4fa348f23/webcolors-24.8.0-py3-none-any.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 45995
+          },
+          {
+            "name": "wrapt",
+            "integrity": "sha256-CbGJPuQGNwZXTBgTq/R5uLUZJmM/vbb5aquNx7CXZmg=",
+            "byteLength": 105870,
+            "format": "wheel",
+            "origin": {
+              "kind": "url",
+              "urls": [
+                "https://files.pythonhosted.org/packages/7b/dc/6a5735874ea79816f85c1ec9d92139d7073c20d1881c15ff2108c211354b/wrapt-2.5.1-cp313-cp313-win_amd64.whl"
+              ]
+            },
+            "destination": "python/Lib/site-packages",
+            "unpackedByteLength": 460227
+          },
+          {
+            "name": "worker.py",
+            "integrity": "sha256-6YhYSvk9pT75U+9X1wP3eNs9tyJIQ7qgSEANIy0z7AY=",
+            "byteLength": 38930,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/worker.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "native_materials.py",
+            "integrity": "sha256-3MJnm5no1ssgbZrR1OeMJ3qxTJBPUlh08cXzdYP4fhs=",
+            "byteLength": 4166,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/native_materials.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "mechanisms.py",
+            "integrity": "sha256-HNWR/kqnnzxIBIh3maZS/n/eEpc7waP/ceVTABWcB5M=",
+            "byteLength": 26677,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/mechanisms.py"
+            },
+            "destination": "tau-worker"
+          },
+          {
+            "name": "analyzer.py",
+            "integrity": "sha256-cKIQwhSabt5waGNfsHHbF1Svj3VfTN0zC0kPdDVYZZo=",
+            "byteLength": 25276,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/analyzer.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "glb.py",
+            "integrity": "sha256-0JTKuMOO0qgzULwBB8uwc1KfAeK5e2Q31lJp3EoBuCs=",
+            "byteLength": 13561,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/glb.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "model.py",
+            "integrity": "sha256-7MLKCwDx/eZw7b+kcOhECKDHyemy0nU+t+m6yRf/s5w=",
+            "byteLength": 6996,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/model.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          },
+          {
+            "name": "protocol.py",
+            "integrity": "sha256-L6YZea8O0gQwX1Tl5vUod9xus6BDWcpYnTpJXZAm4Wg=",
+            "byteLength": 13394,
+            "format": "raw",
+            "origin": {
+              "kind": "packagePath",
+              "path": "python/tau_kernel/protocol.py"
+            },
+            "destination": "tau-worker/tau_kernel"
+          }
+        ]
+      }
+    ]
+  },
+  "kernels": {
+    "build123d": {
+      "requires": [
+        "engine"
+      ],
+      "extensions": [
+        "py"
+      ]
+    }
+  }
+}

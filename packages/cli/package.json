@@ -1,0 +1,133 @@
+{
+  "name": "@taucad/cli",
+  "version": "0.1.0-beta.9",
+  "description": "CLI for @taucad/runtime",
+  "type": "module",
+  "sideEffects": [
+    "./src/bin.ts",
+    "./dist/bin/tau.mjs"
+  ],
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/taucad/tau.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/taucad/tau/tree/main/packages/cli#readme",
+  "bugs": {
+    "url": "https://github.com/taucad/tau/issues"
+  },
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "bin": {
+    "tau": "./dist/bin/tau.mjs"
+  },
+  "files": [
+    "dist",
+    "dist-acp",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "keywords": [
+    "cad",
+    "cli",
+    "typescript",
+    "export",
+    "glb",
+    "stl",
+    "step"
+  ],
+  "author": "Richard Fontein",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24.0.0",
+    "npm": ">=11.0.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./geospec": "./src/geospec/index.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "bin": {
+      "tau": "./dist/bin/tau.mjs"
+    },
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs",
+        "default": "./dist/index.mjs"
+      },
+      "./geospec": {
+        "types": "./dist/geospec/index.d.mts",
+        "import": "./dist/geospec/index.mjs",
+        "default": "./dist/geospec/index.mjs"
+      },
+      "./package.json": "./package.json"
+    },
+    "imports": {}
+  },
+  "imports": {
+    "#*.js": "./src/*.ts",
+    "#*": "./src/*"
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "catalog:",
+    "@parcel/watcher": "catalog:",
+    "@taucad/agent-host": "workspace:*",
+    "@taucad/assimp": "workspace:*",
+    "@taucad/brep": "workspace:*",
+    "@taucad/build123d": "workspace:*",
+    "@taucad/bundler-core": "workspace:*",
+    "@taucad/cadmpeg": "workspace:*",
+    "@taucad/camera": "workspace:*",
+    "@taucad/esbuild": "workspace:*",
+    "@taucad/filesystem": "workspace:*",
+    "@taucad/gltf": "workspace:*",
+    "@taucad/heif": "workspace:*",
+    "@taucad/host": "workspace:*",
+    "@taucad/image": "workspace:*",
+    "@taucad/jscad": "workspace:*",
+    "@taucad/manifold": "workspace:*",
+    "@taucad/middleware": "workspace:*",
+    "@taucad/native-process-core": "workspace:*",
+    "@taucad/opencascade": "workspace:*",
+    "@taucad/openrscad": "workspace:*",
+    "@taucad/parameters": "workspace:*",
+    "@taucad/picogk": "workspace:*",
+    "@taucad/picovoxel": "workspace:*",
+    "@taucad/replicad": "workspace:*",
+    "@taucad/runtime": "workspace:*",
+    "@taucad/skills": "workspace:*",
+    "@taucad/slicer": "workspace:*",
+    "@taucad/smlib": "workspace:*",
+    "@taucad/smlibpy": "workspace:*",
+    "@taucad/tscircuit": "workspace:*",
+    "@taucad/zoo": "workspace:*",
+    "citty": "catalog:",
+    "consola": "catalog:",
+    "geospec": "catalog:",
+    "geospec-engine": "catalog:",
+    "ink": "catalog:",
+    "proper-lockfile": "catalog:",
+    "react": "catalog:",
+    "semver": "catalog:",
+    "ws": "catalog:",
+    "xstate": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@agentclientprotocol/claude-agent-acp": "catalog:",
+    "@agentclientprotocol/codex-acp": "catalog:",
+    "@taucad/cache-core": "workspace:*",
+    "@taucad/nx": "workspace:*",
+    "@taucad/runtime-testing": "workspace:*",
+    "@taucad/types": "workspace:*",
+    "@types/proper-lockfile": "catalog:",
+    "@types/react": "catalog:",
+    "@types/semver": "catalog:",
+    "@types/ws": "^8.18.1"
+  }
+}

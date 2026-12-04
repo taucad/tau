@@ -1,0 +1,42 @@
+{
+  "name": "@taucad/api-extractor",
+  "version": "0.1.0",
+  "description": "Tau API Extractor",
+  "type": "module",
+  "private": true,
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./kernel-types": {
+      "types": "./src/kernel-types.ts",
+      "import": "./src/kernel-types.ts",
+      "default": "./src/kernel-types.ts"
+    },
+    "./authoring-types": {
+      "types": "./src/authoring-types.ts",
+      "import": "./src/authoring-types.ts",
+      "default": "./src/authoring-types.ts"
+    },
+    "./kcl-stdlib": {
+      "types": "./src/kcl-stdlib.ts",
+      "import": "./src/kcl-stdlib.ts",
+      "default": "./src/kcl-stdlib.ts"
+    }
+  },
+  "imports": {
+    "#*.js": "./src/*.ts",
+    "#*": "./src/*"
+  },
+  "dependencies": {
+    "typescript": "catalog:"
+  },
+  "devDependencies": {
+    "@classcad/smlibwasm": "catalog:",
+    "@taucad/kcl-wasm-lib": "catalog:",
+    "picovoxel": "catalog:"
+  }
+}

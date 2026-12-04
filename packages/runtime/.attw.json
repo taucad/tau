@@ -1,0 +1,4 @@
+{
+  "profile": "esm-only",
+  "ignoreRules": ["false-export-default"]
+}

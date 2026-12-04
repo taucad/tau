@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/schema",
+  "$id": "TauPackage",
+  "title": "Create a @taucad/* workspace project",
+  "description": "Scaffolds a policy-routed @taucad/* project with placement-owned tags, build mode, tests, and Tau conventions.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Package name without the @taucad/ prefix (e.g. 'react' → @taucad/react)",
+      "$default": { "$source": "argv", "index": 0 },
+      "x-prompt": "What is the package name (without @taucad/ prefix)?",
+      "x-priority": "important"
+    },
+    "description": {
+      "type": "string",
+      "description": "Package description for package.json and README",
+      "default": ""
+    },
+    "scope": {
+      "type": "string",
+      "enum": ["packages", "libs", "apps/libs", "tools"],
+      "default": "packages",
+      "description": "Placement, which derives tags, privacy, and build defaults (packages for publishable surfaces, libs for shared capabilities, apps/libs for private application capabilities, tools for private dev-time-only tooling)"
+    },
+    "scopeTag": {
+      "type": "string",
+      "enum": ["shared", "ui", "api"],
+      "default": "shared",
+      "description": "Audience tag; packages, libs, and tools require shared, while apps/libs supports shared, ui, or api (an API server library named api-<name>, which also gets the api:<name> tag)"
+    },
+    "layer": {
+      "type": "string",
+      "enum": ["feature", "ui", "data-access", "util"],
+      "description": "Required architecture layer for apps/libs projects"
+    },
+    "react": {
+      "type": "boolean",
+      "default": false,
+      "description": "Configure React peers, JSX, jsdom, and Testing Library for an apps/libs project"
+    },
+    "build": {
+      "type": "boolean",
+      "description": "Placement-owned build mode: false for apps/libs and true for packages, libs, and tools; a supplied value must match"
+    }
+  },
+  "required": ["name"]
+}

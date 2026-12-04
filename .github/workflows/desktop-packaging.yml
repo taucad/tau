@@ -1,0 +1,211 @@
+name: Desktop packaging assembly
+
+on:
+  pull_request:
+    # `ready_for_review` so a draft, which requests no macOS runner, gets its rows once it is ready.
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'apps/desktop/**'
+      - 'libs/types/src/desktop-updates.ts'
+      - 'packages/filesystem/src/backend/node/**'
+      - 'packages/filesystem/project.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/desktop-packaging.yml'
+      # Not `.github/actions/setup-nx/**`: a change to the shared setup action alone requests no macOS
+      # runner here; dispatch this workflow on the branch to qualify one on macOS.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+# A newer push to a pull request's head branch cancels its outdated run; a dispatch is never cancelled.
+concurrency:
+  group: desktop-packaging-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  pnpm_config_verify_deps_before_run: error
+  NX_NO_CLOUD: 'true'
+  # `NX_NO_CLOUD` turns off Nx Cloud only; the self-hosted cache below is Nx's HTTP remote cache, which it
+  # leaves on. Nx remote cache, provisioned by tau-cloud `tau-ci-cache`, read with the read token only: no job
+  # here has an environment or `id-token: write`, so none can write (`ci.yml` writes, from `main` and its queue).
+  # The server is set only when a token is present (fork and Dependabot runs get none, and Nx fails on
+  # a tokenless 403).
+  NX_SELF_HOSTED_REMOTE_CACHE_SERVER: ${{ secrets.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN != '' && vars.NX_SELF_HOSTED_REMOTE_CACHE_SERVER || '' }}
+  NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN: ${{ secrets.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN }}
+
+jobs:
+  # `pnpm-lock.yaml` is a trigger path so a dependency change of the desktop closure packages, but
+  # a lockfile change elsewhere must not start the macOS, Windows and Linux legs. On a pull request
+  # this reads the lockfile's changed importers and asks Nx whether they affect `desktop`
+  # (scripts/src/desktop-packaging-select.ts). It fails open: any other trigger path, a change
+  # outside the importers section, an error, or a failed or skipped job here runs packaging.
+  select:
+    name: Select packaging
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      run: ${{ steps.select.outputs.run }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup Nx Environment
+        uses: ./.github/actions/setup-nx
+        with:
+          save-pnpm-store: 'false'
+      - name: Select packaging for this pull request
+        id: select
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/src/desktop-packaging-select.ts "$BASE_SHA" "$HEAD_SHA"
+
+  assembly:
+    name: Native assembly (${{ matrix.os }})
+    needs: [select]
+    if: ${{ !cancelled() && needs.select.outputs.run != 'false' }}
+    strategy:
+      fail-fast: false
+      # A draft pull request runs the Linux and Windows legs only and requests no macOS runner;
+      # marking it ready for review runs all three.
+      matrix:
+        os: >-
+          ${{ github.event.pull_request.draft
+          && fromJSON('["ubuntu-24.04", "windows-2025"]')
+          || fromJSON('["ubuntu-24.04", "windows-2025", "macos-15"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Preserve source bytes on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+      - name: Observe free hosted Linux virtualization capability (not qualification)
+        if: runner.os == 'Linux'
+        run: |
+          python3 - <<'PYTHON'
+          import fcntl, json, os, platform
+          result = {'architecture': platform.machine(), 'kvmDevice': os.path.exists('/dev/kvm'), 'vmCreated': False}
+          try:
+              with open('/dev/kvm', 'rb') as device:
+                  result['kvmApi'] = fcntl.ioctl(device, 0xAE00, 0)
+                  vm = fcntl.ioctl(device, 0xAE01, 0)
+                  os.close(vm)
+                  result['vmCreated'] = True
+          except OSError as error:
+              result['error'] = str(error)
+          print(json.dumps(result))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('Hosted KVM capability only; no stock guest or signed app tested.\n```json\n' + json.dumps(result) + '\n```\n')
+          PYTHON
+      - uses: ./.github/actions/setup-nx
+      - name: Shared ASAR runtime payloads and executable permissions
+        run: pnpm nx run desktop:test-desktop-package
+      - name: Native filesystem authority exclusion and mutations
+        env:
+          TAU_WINDOWS_DISPOSABLE_HOST: ${{ runner.os == 'Windows' && '1' || '' }}
+        run: pnpm nx run filesystem:test:authority-writer
+      - name: Desktop service authority lifecycle
+        run: pnpm nx run desktop:test:authority-writer
+      - name: Actual sandboxed preload bridges
+        if: runner.os != 'Linux'
+        run: pnpm nx run desktop:test-preload-sandbox
+      - name: Windows NSIS artifact identity and per-user structure
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          export PATH="/c/Program Files/7-Zip:$PATH"
+          TAU_WINDOWS_DISPOSABLE_HOST=1 pnpm nx run desktop:test-windows-package
+      # The DMG window layout is built by hash-pinned dmgbuild wheels installed with uv.
+      - name: Install uv for the DMG layout builder
+        if: runner.os == 'macOS'
+        run: |
+          command -v uv || pipx install uv
+          uv --version
+      - name: Mac DMG exact app contents and trust refusal
+        if: runner.os == 'macOS'
+        run: pnpm nx run desktop:test-macos-dmg
+      - name: Native AppImage maker and sandbox-preserving launcher
+        if: runner.os == 'Linux'
+        run: pnpm nx run desktop:test-appimage-package
+      - name: Linux transaction fixtures with real filesystem failures
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          pnpm exec esbuild apps/desktop/scripts/appimage-transaction.test.mts --bundle --platform=node --format=esm --outfile=out/research/desktop-packaging-ci/appimage-test.mjs
+          pnpm exec esbuild apps/desktop/scripts/linux-apt-package.test.mts --bundle --platform=node --format=esm --outfile=out/research/desktop-packaging-ci/apt-test.mjs
+          docker run --rm --user 1000:1000 --tmpfs /limited:size=1m,mode=1777 --mount type=bind,source="$PWD/out/research/desktop-packaging-ci/appimage-test.mjs",target=/test.mjs,readonly node:26.13.1-bookworm-slim node /test.mjs
+          docker run --rm --tmpfs /opt/tau-staging:size=1m,exec -e TAU_APT_DISPOSABLE_CONTAINER=1 --mount type=bind,source="$PWD/out/research/desktop-packaging-ci/apt-test.mjs",target=/test.mjs,readonly node:26.13.1-bookworm-slim node /test.mjs
+      - name: Linux repository enrollment refusals and scoped policy
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          docker run --rm -e TAU_APT_DISPOSABLE_CONTAINER=1 -e TAU_APT_ENROLLMENT_SCRIPT=/configure-linux-apt.sh --mount type=bind,source="$PWD/apps/desktop/scripts/configure-linux-apt.test.mts",target=/test.mts,readonly --mount type=bind,source="$PWD/apps/desktop/scripts/configure-linux-apt.sh",target=/configure-linux-apt.sh,readonly node:26.13.1-bookworm-slim bash -c 'apt-get update -qq && apt-get install -y -qq gnupg && node /test.mts'
+      - name: Route contracts, protected publication and first-download verification
+        if: runner.os == 'Linux'
+        run: pnpm nx run-many -p desktop -t test-route-publication test-route-transport test-publication-authority test-receipt-provenance test-first-download test-installer-candidate test-intel-beta-dmg test-linux-receipts-replay
+      - name: Signed APT publication, interruption and metadata renewal
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          pnpm exec esbuild apps/desktop/scripts/linux-apt-repository.test.mts --bundle --platform=node --format=esm --outfile=out/research/desktop-packaging-ci/linux-apt-repository.mjs
+          pnpm exec esbuild apps/desktop/scripts/desktop-apt-publication.test.mts --bundle --platform=node --format=esm --outfile=out/research/desktop-packaging-ci/desktop-apt-publication.mjs
+          pnpm exec esbuild apps/desktop/scripts/renew-desktop-apt.test.mts --bundle --platform=node --format=esm --outfile=out/research/desktop-packaging-ci/renew-desktop-apt.mjs
+          docker run --rm -e TAU_APT_DISPOSABLE_CONTAINER=1 --mount type=bind,source="$PWD/out/research/desktop-packaging-ci",target=/fixtures,readonly node:26.13.1-bookworm-slim bash -c 'apt-get update -qq && apt-get install -y -qq gnupg && node /fixtures/linux-apt-repository.mjs && node /fixtures/desktop-apt-publication.mjs && node /fixtures/renew-desktop-apt.mjs'
+      - name: Qualification evidence refuses incomplete and synthetic acceptance
+        run: pnpm nx run-many -p desktop -t test-qualification-evidence test-qualification-metadata test-qualification-profile-access test-qualification-recovery
+      - name: Real probe processes and isolated HTTPS transport
+        run: pnpm nx run-many -p desktop -t test-qualification-probe-process test-qualification-mirror test-qualification-tls test-collect-qualification-rows
+      - name: Native quit refuses foreign processes and stale sessions
+        run: pnpm nx run desktop-e2e:test:qualification-quit
+      - name: Windows qualification artifact admission
+        if: runner.os == 'Windows'
+        run: pnpm nx run desktop:test-qualification-windows
+      - name: Mac qualification artifact admission
+        if: runner.os == 'macOS'
+        run: pnpm nx run desktop:test-qualification-macos
+      - name: Linux qualification drivers and public-only signed snapshot preparation
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          pnpm exec esbuild apps/desktop/scripts/qualification-linux.test.mts --bundle --platform=node --format=esm --outfile=out/research/desktop-packaging-ci/qualification-linux.mjs
+          pnpm exec esbuild apps/desktop/scripts/qualification-apt-mirror.test.mts --bundle --platform=node --format=esm --outfile=out/research/desktop-packaging-ci/qualification-apt-mirror.mjs
+          pnpm exec esbuild apps/desktop/scripts/qualification-apt-snapshot.test.mts --bundle --platform=node --format=esm --outfile=out/research/desktop-packaging-ci/qualification-apt-snapshot.mjs
+          docker run --rm -e TAU_APT_DISPOSABLE_CONTAINER=1 --mount type=bind,source="$PWD/out/research/desktop-packaging-ci",target=/fixtures,readonly node:26.13.1-bookworm-slim bash -c 'apt-get update -qq && apt-get install -y -qq gnupg python3 openssl && node /fixtures/qualification-linux.mjs && node /fixtures/qualification-apt-snapshot.mjs && node /fixtures/qualification-apt-mirror.mjs'
+      - name: Keep assembly distinct from installed qualification
+        shell: bash
+        run: |
+          echo 'Assembly checks do not produce release-trust, installed A-to-B, VM or public-promotion receipts.' >> "$GITHUB_STEP_SUMMARY"
+
+  # Review evidence only: how the install window looks on current macOS. Never signs and gates nothing
+  # beyond the DMG still building and mounting.
+  dmg-window-preview:
+    name: DMG window preview (macos-26)
+    # Not on a draft pull request: it runs once the pull request is ready for review.
+    needs: [select]
+    if: ${{ !cancelled() && needs.select.outputs.run != 'false' && !github.event.pull_request.draft }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: ./.github/actions/setup-nx
+      - name: Install uv for the DMG layout builder
+        run: |
+          command -v uv || pipx install uv
+          uv --version
+      - name: Build an unsigned preview DMG and capture its Finder window
+        run: node --import @oxc-node/core/register apps/desktop/scripts/macos-dmg-preview.mts out/dmg-preview
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: dmg-window-preview
+          path: out/dmg-preview/*.png
+          retention-days: 14
+          if-no-files-found: warn

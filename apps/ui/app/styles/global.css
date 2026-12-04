@@ -1,0 +1,430 @@
+@import 'tailwindcss' source(none);
+
+/* Keep typography and code styles without safelisting unused documentation layouts. */
+@import 'fumadocs-ui/css/lib/base.css';
+@import 'fumadocs-ui/css/lib/shiki.css';
+@plugin '@fumadocs/tailwind/typography';
+@source inline('prose prose-sm prose-no-margin');
+
+@import 'tw-animate-css';
+@import '@taucad/ui/styles/tokens.css';
+@import '@taucad/ui/styles/base.css';
+@import 'streamdown/styles.css';
+@import '@taucad/workbench-panes/styles/panes.css';
+@import '../components/layout/application-shell.css';
+@import './client-facts.css';
+@import './scroll-shadows.css';
+@import './syntax-highlight.css';
+@import './shiny-text.css';
+
+/*
+ * Keep source discovery explicit. The web and desktop Vite roots differ, and
+ * an automatic scan also walks generated build output and workspace package
+ * symlinks below those roots. Naming the source owners outright gives both
+ * builds the same bounded candidate set.
+ */
+@source '..';
+@source '../components/auth';
+@source '../../../../node_modules/streamdown/dist';
+@source '../../../../node_modules/@streamdown/code/dist';
+@source '../../../../node_modules/@streamdown/math/dist';
+@source '../../../../node_modules/@streamdown/mermaid/dist';
+@source '../../../libs/ui-kit/src';
+@source '../../../libs/chat-ui/src';
+@source '../../../libs/chat-surfaces/src';
+@source '../../../libs/project-library/src';
+@source '../../../libs/project-workspace/src';
+@source '../../../libs/files-ui/src';
+@source '../../../libs/editor-ui/src';
+@source '../../../libs/revisions-ui/src';
+@source '../../../libs/settings-ui/src';
+@source '../../../libs/publish-ui/src';
+@source '../../../libs/billing-ui/src';
+@source '../../../libs/ui-core/src';
+@source '../../../../packages/ui/src';
+@source '../../../../packages/viewer/src';
+@source '../../../../packages/workbench-panes/src';
+
+/*
+ * Vendor cursor adapters. Dockview and lazy runtime styles are unlayered, so
+ * these declarations need `!important`. All action cursors still resolve
+ * through the one shared preference token.
+ */
+@layer base {
+  .dockview-theme-tau
+    :where(
+      .dv-default-tab-action,
+      .dv-tabs-overflow-dropdown-default,
+      .dv-tab,
+      .dv-pinned-tab,
+      .dv-tab-group-chip,
+      .dv-tabs-overflow-group-header,
+      .dv-edge-peek-pin,
+      .dv-edge-peek-close,
+      .dv-default-header,
+      .dv-pane-header.dv-pane-draggable,
+      .dv-context-menu-item:not(.dv-context-menu-item--disabled),
+      .dv-context-menu-color-swatch
+    ) {
+    cursor: var(--cursor-action) !important;
+  }
+
+  .dockview-theme-tau :where(.dv-pinned-tab, .dv-default-header, .dv-pane-header.dv-pane-draggable):hover {
+    background-color: var(--dv-icon-hover-background-color);
+  }
+
+  .dockview-theme-tau .dv-tab-group-chip:hover {
+    filter: brightness(1.08);
+  }
+
+  :where([data-sonner-toast] [data-button], [data-sonner-toast] [data-close-button]) {
+    cursor: var(--cursor-action) !important;
+  }
+
+  :where(
+    #profiler-toggle,
+    .builtin-tab-btn,
+    .mini-panel-content .list-item.actionable,
+    #floating-btn,
+    #maximize-btn,
+    #hide-panel-btn,
+    .list-item-row.collapsible,
+    .list-item-row.actionable,
+    .console-copy-button,
+    .param-control button,
+    .custom-checkbox,
+    .detached-reattach-btn,
+    .panel-action-btn
+  ):not(:any-link) {
+    cursor: var(--cursor-action) !important;
+  }
+
+  .param-control input[type='range']::-webkit-slider-thumb,
+  .param-control input[type='range']::-moz-range-thumb {
+    cursor: var(--cursor-action) !important;
+  }
+
+  :where(#profiler-panel, .detached-tab-content) .custom-checkbox:hover .checkmark {
+    background-color: color-mix(in srgb, var(--accent-color) 15%, transparent);
+  }
+}
+
+/* Typography is provided by fumadocs-ui/css/preset.css (forked @tailwindcss/typography with fd-* color support) */
+
+:root {
+  /* macOS hiddenInset traffic lights end near 65px; leave one control gap after them.
+     Shared by the application shell and standalone window headers. */
+  --desktop-titlebar-inset: calc(var(--spacing) * 20);
+  --chat-streaming-fade-duration: 150ms;
+  --chat-streaming-fade-easing: cubic-bezier(0.37, 0.55, 0.86, 0.88);
+  --scrollbar-thumb: var(--border);
+  --scrollbar-track: transparent;
+  --scrollbar-thickness: 9px;
+  --scrollbar-padding: 1.5px;
+  --diagram-node: oklch(0.96 0.015 var(--hue-primary));
+  --diagram-node-border: oklch(0.8 0.05 var(--hue-primary));
+  --diagram-node-text: var(--foreground);
+  --diagram-cluster: oklch(0.97 0.008 var(--hue-primary));
+  --diagram-cluster-border: oklch(0.88 0.03 var(--hue-primary));
+  --diagram-line: oklch(0.55 0.05 var(--hue-primary));
+  --diagram-text: var(--muted-foreground);
+  --diagram-note: oklch(0.96 0.012 calc(var(--hue-primary) + 60deg));
+  --diagram-note-border: oklch(0.78 0.04 calc(var(--hue-primary) + 60deg));
+  --diagram-accent: var(--muted-foreground);
+  /* The running viewer tool's glyph (Section, Measure): 3:1 on accent and sidebar at every primary hue. Its per-theme
+     values below are a recorded exception in docs/policy/color-policy.md (Separate Dark Mode Authoring). */
+  --viewer-tool-active: oklch(0.53 0.12 var(--hue-primary));
+  /* Comment pins and drawn marks: one ink in both themes, cased in white, so a sent picture matches the viewer
+     (annotation-painter.ts holds the canvas copy). */
+  --markup-ink: #d6249f;
+  /* A comment's number as the chat and a card wear it: the ink's hue (345deg) as a quiet fill and a numeral that
+     holds 4.5:1 on it and on the page. Both ride the lightness scale, so every theme derives its own pair. */
+  --markup-badge: oklch(var(--l-surface) 0.04 345deg);
+  --markup-badge-foreground: oklch(var(--l-emphasized) 0.2 345deg);
+}
+
+@keyframes chat-streaming-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+[data-chat-streaming-fade] {
+  animation: chat-streaming-fade var(--chat-streaming-fade-duration) var(--chat-streaming-fade-easing) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-chat-streaming-fade] {
+    animation-delay: 0ms;
+    animation-duration: 0.01ms;
+    opacity: 1;
+  }
+}
+
+.dark,
+:root[class~='dark'] {
+  --diagram-node: oklch(0.28 0.02 var(--hue-primary));
+  --diagram-node-border: oklch(0.4 0.03 var(--hue-primary));
+  --diagram-cluster: oklch(0.22 0.01 var(--hue-primary));
+  --diagram-cluster-border: oklch(0.3 0.02 var(--hue-primary));
+  --diagram-line: oklch(0.5 0.03 var(--hue-primary));
+  --diagram-note: oklch(0.26 0.015 calc(var(--hue-primary) + 60deg));
+  --diagram-note-border: oklch(0.38 0.025 calc(var(--hue-primary) + 60deg));
+  --viewer-tool-active: oklch(0.75 0.1 var(--hue-primary));
+}
+
+.black,
+:root[class~='black'] {
+  --diagram-node: oklch(0.13 0.012 var(--hue-primary));
+  --diagram-node-border: oklch(0.27 0.025 var(--hue-primary));
+  --diagram-cluster: oklch(0.055 0.006 var(--hue-primary));
+  --diagram-cluster-border: oklch(0.2 0.015 var(--hue-primary));
+  --diagram-note: oklch(0.11 0.01 calc(var(--hue-primary) + 60deg));
+  --diagram-note-border: oklch(0.25 0.02 calc(var(--hue-primary) + 60deg));
+}
+
+.high-contrast,
+:root[class~='high-contrast'] {
+  --scrollbar-thumb: oklch(0.65 0 none);
+  --diagram-node: oklch(0.18 0.012 var(--hue-primary));
+  --diagram-node-border: oklch(0.72 0.05 var(--hue-primary));
+  --diagram-cluster: oklch(0.11 0.006 var(--hue-primary));
+  --diagram-cluster-border: oklch(0.62 0.03 var(--hue-primary));
+  --diagram-line: oklch(0.82 0.04 var(--hue-primary));
+  --diagram-note: oklch(0.2 0.012 calc(var(--hue-primary) + 60deg));
+  --diagram-note-border: oklch(0.72 0.04 calc(var(--hue-primary) + 60deg));
+  --viewer-tool-active: oklch(0.85 0.06 var(--hue-primary));
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --scrollbar-thumb: oklch(0.48 0 none);
+    --diagram-node: oklch(0.92 0.012 var(--hue-primary));
+    --diagram-node-border: oklch(0.48 0.05 var(--hue-primary));
+    --diagram-cluster: oklch(0.96 0.006 var(--hue-primary));
+    --diagram-cluster-border: oklch(0.5 0.03 var(--hue-primary));
+    --diagram-line: oklch(0.38 0.04 var(--hue-primary));
+    --diagram-note: oklch(0.9 0.012 calc(var(--hue-primary) + 60deg));
+    --diagram-note-border: oklch(0.46 0.04 calc(var(--hue-primary) + 60deg));
+    --viewer-tool-active: oklch(0.41 0.12 var(--hue-primary));
+  }
+
+  .dark,
+  :root[class~='dark'] {
+    --scrollbar-thumb: oklch(0.65 0 none);
+    --diagram-node: oklch(0.18 0.012 var(--hue-primary));
+    --diagram-node-border: oklch(0.72 0.05 var(--hue-primary));
+    --diagram-cluster: oklch(0.11 0.006 var(--hue-primary));
+    --diagram-cluster-border: oklch(0.62 0.03 var(--hue-primary));
+    --diagram-line: oklch(0.82 0.04 var(--hue-primary));
+    --diagram-note: oklch(0.2 0.012 calc(var(--hue-primary) + 60deg));
+    --diagram-note-border: oklch(0.72 0.04 calc(var(--hue-primary) + 60deg));
+    --viewer-tool-active: oklch(0.85 0.06 var(--hue-primary));
+  }
+}
+
+/* Fumadocs emits all four palettes; these selectors choose the contrast pair. */
+.high-contrast .shiki:not(.not-fumadocs-codeblock *) code span {
+  color: var(--shiki-high-contrast-dark);
+  font-style: var(--shiki-high-contrast-dark-font-style);
+}
+
+.high-contrast code.shiki:not(.not-fumadocs-code *) span {
+  color: var(--shiki-high-contrast-dark);
+  font-style: var(--shiki-high-contrast-dark-font-style);
+}
+
+@media (prefers-contrast: more) {
+  .shiki:not(.not-fumadocs-codeblock *) code span {
+    color: var(--shiki-high-contrast-light);
+    font-style: var(--shiki-high-contrast-light-font-style);
+  }
+
+  code.shiki:not(.not-fumadocs-code *) span {
+    color: var(--shiki-high-contrast-light);
+    font-style: var(--shiki-high-contrast-light-font-style);
+  }
+
+  .dark .shiki:not(.not-fumadocs-codeblock *) code span {
+    color: var(--shiki-high-contrast-dark);
+    font-style: var(--shiki-high-contrast-dark-font-style);
+  }
+
+  .dark code.shiki:not(.not-fumadocs-code *) span {
+    color: var(--shiki-high-contrast-dark);
+    font-style: var(--shiki-high-contrast-dark-font-style);
+  }
+}
+
+/* Dark variant is provided by fumadocs-ui/css/preset.css: @variant dark (&:where(.dark, .dark *)) */
+
+/*
+ * Inside a closed desktop sidebar's shell. The shell's own attribute decides once React renders; before hydration the
+ * client-facts head script's `data-sidebar-closed` on `<html>` decides, so a closed sidebar paints closed
+ * (`#lib/client-facts`). The writer keeps that attribute equal to the stored state.
+ */
+@custom-variant sidebar-closed (&:where([data-slot='application-shell'][data-sidebar-open='false'] *, :root[data-sidebar-closed] [data-slot='application-shell'] *));
+
+@theme inline {
+  --color-viewer-tool-active: var(--viewer-tool-active);
+  --color-markup-ink: var(--markup-ink);
+  --color-markup-badge: var(--markup-badge);
+  --color-markup-badge-foreground: var(--markup-badge-foreground);
+
+  --animate-pulse-subtle: pulse-subtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-bounce-subtle: gentle-bounce 2s infinite;
+  /* Dictation waveform scroll: the bar row glides one bar pitch (a 0.75 bar plus a 0.75 gap) left over each 100ms
+     microphone batch. Each batch swaps to the other, identical glide, which restarts it as the levels shift one slot,
+     so even a silent row visibly travels. Transform only, per DESIGN Motion; the waveform is hidden under reduced
+     motion. */
+  --animate-dictation-scroll: dictation-scroll 100ms linear forwards;
+  --animate-dictation-scroll-alternate: dictation-scroll-alternate 100ms linear forwards;
+
+  @keyframes dictation-scroll {
+    to {
+      transform: translateX(calc(var(--spacing) * -1.5));
+    }
+  }
+
+  @keyframes dictation-scroll-alternate {
+    to {
+      transform: translateX(calc(var(--spacing) * -1.5));
+    }
+  }
+  --color-fd-primary: var(--primary);
+  --color-fd-primary-foreground: var(--primary-foreground);
+  --color-fd-secondary: var(--secondary);
+  --color-fd-secondary-foreground: var(--secondary-foreground);
+  --color-fd-background: var(--background);
+  --color-fd-foreground: var(--foreground);
+  --color-fd-muted: var(--muted);
+  --color-fd-muted-foreground: var(--muted-foreground);
+  --color-fd-border: var(--border);
+  --color-fd-card: var(--card);
+  --color-fd-card-foreground: var(--card-foreground);
+  --color-fd-accent: var(--accent);
+  --color-fd-accent-foreground: var(--foreground);
+  --color-fd-ring: var(--ring);
+  --color-fd-popover: var(--popover);
+  --color-fd-popover-foreground: var(--popover-foreground);
+
+  --color-fd-info: var(--color-information);
+  --color-fd-warning: var(--color-warning);
+  --color-fd-error: var(--color-feature);
+  --color-fd-success: var(--color-success);
+  --color-fd-diff-remove: rgba(200, 10, 100, 0.12);
+  --color-fd-diff-remove-symbol: rgb(230, 10, 100);
+  --color-fd-diff-add: rgba(14, 180, 100, 0.1);
+  --color-fd-diff-add-symbol: rgb(10, 200, 100);
+
+  @keyframes pulse-subtle {
+    0%,
+    100% {
+      opacity: 1;
+    }
+
+    50% {
+      opacity: 0.85;
+    }
+  }
+
+  @keyframes gentle-bounce {
+    0%,
+    100% {
+      transform: translateY(0);
+      animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
+    }
+
+    50% {
+      transform: translateY(6px);
+      animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
+    }
+  }
+
+  @keyframes typewriter {
+    0% {
+      width: 0%;
+    }
+
+    100% {
+      width: 100%;
+    }
+  }
+}
+
+/* ANIMATION UTILITIES */
+@utility animate-typewriter-* {
+  animation: typewriter 1s steps(--value(integer)) forwards;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* END ANIMATION UTILITIES */
+
+/* The document base every Tau surface shares (border colour, focus fallback, body type, selection): @taucad/ui owns
+   it so the agent plugin viewer page draws the same. The app only adds its scrolling behaviour. */
+@layer base {
+  html,
+  body {
+    @apply scroll-smooth;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+}
+
+/* FONTS */
+
+/* Self-hosted Geist Fonts */
+@font-face {
+  font-family: 'Geist Sans';
+  src: url('/fonts/Geist-Variable.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/GeistMono-Variable.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* END FONTS */
+
+/* START SCROLLBAR STYLES */
+@plugin 'tailwind-scrollbar' {
+  nocompatible: true;
+  preferredstrategy: 'pseudoelements';
+}
+
+:root {
+  --scrollbar-corner: var(--scrollbar-track);
+  --scrollbar-width: var(--scrollbar-thickness);
+  --scrollbar-height: var(--scrollbar-thickness);
+  --scrollbar-radius: calc(var(--scrollbar-thickness) / 2);
+  --scrollbar-thumb-radius: var(--scrollbar-radius);
+  --scrollbar-track-radius: var(--scrollbar-radius);
+  --scrollbar-corner-radius: var(--scrollbar-radius);
+}
+
+@layer base {
+  * {
+    @apply scrollbar;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+
+    /* Ensures the scrollbar thumb is correctly padded in Webkit browsers */
+    ::-webkit-scrollbar-thumb {
+      border: var(--scrollbar-padding) var(--scrollbar-track) solid;
+      background-clip: padding-box;
+    }
+  }
+}
+
+/* END SCROLLBAR STYLES */

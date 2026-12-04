@@ -1,0 +1,72 @@
+{
+  "name": "agent-plugin",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/agent-plugin",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:package", "ci:windows-unit"],
+  "release": {
+    "version": {
+      "versionActions": "packages/agent-plugin/scripts/version-actions.ts"
+    }
+  },
+  "targets": {
+    "build": {
+      "dependsOn": ["assemble", "build-app"]
+    },
+    "build-app": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/app/**/*",
+        "{projectRoot}/vite.app.config.ts",
+        "{projectRoot}/package.json",
+        "^production"
+      ],
+      "outputs": ["{projectRoot}/dist-app"],
+      "dependsOn": ["^build"],
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vite build -c vite.app.config.ts"
+      }
+    },
+    "assemble": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "commands": [
+          "node -e \"const { readdirSync, rmSync } = require('node:fs'); for (const entry of readdirSync('packages/agent-plugin/skills')) if (entry !== 'tau') rmSync('packages/agent-plugin/skills/' + entry, { recursive: true, force: true })\"",
+          "tsx packages/skills/src/cli.ts packages/agent-plugin/skills @taucad/build123d @taucad/jscad @taucad/manifold @taucad/openrscad @taucad/picogk @taucad/picovoxel @taucad/replicad @taucad/smlib @taucad/smlibpy @taucad/tscircuit @taucad/workbench geospec",
+          "node -e \"const { mkdirSync, writeFileSync } = require('node:fs'); const { resolve } = require('node:path'); mkdirSync('packages/agent-plugin/.dev', { recursive: true }); writeFileSync('packages/agent-plugin/.dev/cli.json', JSON.stringify({ argv: [resolve('node_modules/tsx/dist/cli.mjs'), resolve('packages/cli/src/bin.ts')] }, null, 2) + '\\n')\""
+        ],
+        "parallel": false
+      }
+    },
+    "test": {
+      "dependsOn": ["build"],
+      "inputs": ["default", "^production", "serviceEnvironment", "reactEventLayer", "{workspaceRoot}/NOTICE"]
+    },
+    "test:e2e:queue": {
+      "executor": "nx:noop",
+      "dependsOn": ["test:e2e"],
+      "metadata": {
+        "description": "The merge-queue e2e ratchet: the suites of this project that passed two consecutive e2e-nightly runs. ci.yml's e2e-queue lane runs each one as its own job in the merge queue whenever this project is affected, and e2e-nightly.yml leaves every suite listed here out of its matrix. A suite joins by being added to dependsOn (a target of this project) once green on two consecutive nightlies, and never moves back. Running this target runs them all."
+      }
+    },
+    "test:e2e": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build-app", { "projects": ["brep", "esbuild", "image", "replicad"], "target": "copy-assets" }],
+      "metadata": {
+        "queueBuild": false,
+        "description": "The built viewer page in Chromium: the ext-apps basic-host harness (AppBridge, sandboxed frame, declared CSP) and the loopback page, against a real tau mcp. The tau mcp it spawns runs the CLI from source, so the plugins' copied wasm (STEP import's occt-import-js among them) is staged first. Named test:e2e so the nightly lane that installs Chromium selects it."
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run -c vitest.hosts.config.ts"
+      }
+    },
+    "typecheck": {
+      "inputs": ["default", "^production", "reactEventLayer"]
+    }
+  }
+}

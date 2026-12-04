@@ -1,0 +1,473 @@
+{
+  "uid": "tau-slo-executive",
+  "title": "SLO / Executive",
+  "tags": ["tau", "slo", "executive"],
+  "timezone": "browser",
+  "refresh": "1m",
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "app",
+        "label": "Application",
+        "type": "constant",
+        "query": ".*",
+        "description": "Local default matches unlabeled series. Hosted provisioning binds this to exactly one application.",
+        "current": { "text": ".*", "value": ".*" },
+        "hide": 2
+      },
+      {
+        "name": "mirror_app",
+        "label": "Mirror application",
+        "type": "constant",
+        "query": ".*mirror.*",
+        "description": "Binding contract v2: the local default matches a tau-mirror job. Hosted provisioning binds this to exactly one tau-mirror application.",
+        "current": { "text": ".*mirror.*", "value": ".*mirror.*" },
+        "hide": 2
+      },
+      {
+        "name": "service",
+        "label": "Service",
+        "type": "custom",
+        "query": "tau-api",
+        "description": "Tau runs one service. A constant, so panels never lose their filter when the API's own series go stale during an outage.",
+        "current": { "text": "tau-api", "value": "tau-api" },
+        "options": [{ "text": "tau-api", "value": "tau-api", "selected": true }],
+        "includeAll": false
+      },
+      {
+        "name": "instance",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "query": "label_values(process_uptime{app=~\"$app\",service_name=\"$service\"}, instance)",
+        "current": { "text": "All", "value": "$__all" },
+        "includeAll": true,
+        "allValue": ".*",
+        "refresh": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "title": "API Availability (% requests < 5xx)",
+      "type": "gauge",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "(1 - ((sum(rate(http_server_request_duration_count{app=~\"$app\",service_name=~\"$service\",http_response_status_code=~\"5..\"}[24h])) or vector(0)) / clamp_min(sum(rate(http_server_request_duration_count{app=~\"$app\",service_name=~\"$service\"}[24h])), 1e-10))) * 100"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 95,
+          "max": 100,
+          "thresholds": {
+            "steps": [
+              { "value": 95, "color": "red" },
+              { "value": 99, "color": "yellow" },
+              { "value": 99.5, "color": "orange" },
+              { "value": 99.9, "color": "green" }
+            ]
+          }
+        }
+      },
+      "id": 1
+    },
+    {
+      "title": "Tau Sync Availability, SLO-1 Push / SLO-2 Fetch (24h)",
+      "type": "gauge",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 },
+      "targets": [
+        {
+          "expr": "(1 - ((sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"push\",outcome=\"error\"}[24h])) or vector(0)) / clamp_min(sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"push\"}[24h])), 1e-10))) * 100",
+          "legendFormat": "SLO-1 push",
+          "refId": "A"
+        },
+        {
+          "expr": "(1 - ((sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"fetch\",outcome=\"error\"}[24h])) or vector(0)) / clamp_min(sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"fetch\"}[24h])), 1e-10))) * 100",
+          "legendFormat": "SLO-2 fetch",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 95,
+          "max": 100,
+          "thresholds": {
+            "steps": [
+              { "value": 95, "color": "red" },
+              { "value": 99, "color": "yellow" },
+              { "value": 99.5, "color": "orange" },
+              { "value": 99.9, "color": "green" }
+            ]
+          }
+        }
+      },
+      "id": 2,
+      "description": "Git requests not ending outcome=\"error\" (W14 SLO-1, SLO-2; objective 99.9%). Client-caused outcomes (ref_rejected, quota_refused, unauthorized) and retryable refusals (busy, conflict) are not errors. Replaces HTTP 5xx on /v1/git/*, which counted every refusal as a failure.",
+      "links": [{ "title": "Storage — critical", "url": "/d/tau-storage-critical" }]
+    },
+    {
+      "title": "API Latency SLO (p95 < 500ms)",
+      "type": "gauge",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(http_server_request_duration_bucket{app=~\"$app\",service_name=~\"$service\"}[24h])) by (le))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "max": 2,
+          "thresholds": {
+            "steps": [
+              { "value": 0, "color": "green" },
+              { "value": 0.3, "color": "#73BF69" },
+              { "value": 0.5, "color": "yellow" },
+              { "value": 1, "color": "red" }
+            ]
+          }
+        }
+      },
+      "id": 3
+    },
+    {
+      "title": "Active Sessions",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum by (ws_gateway) (ws_connections_active{app=~\"$app\",service_name=~\"$service\"})",
+          "legendFormat": "WebSocket {{ws_gateway}}"
+        }
+      ],
+      "id": 4
+    },
+    {
+      "title": "User-Charged LLM Spend (24h)",
+      "description": "User-charged: what Tau bills the user for the call (priced from the model catalog), not the supplier invoice.",
+      "type": "stat",
+      "gridPos": { "h": 8, "w": 6, "x": 12, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum(increase(gen_ai_client_cost_total{app=~\"$app\",service_name=~\"$service\"}[24h]))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "currencyUSD" }
+      },
+      "id": 5
+    },
+    {
+      "title": "Total Kernel Executions (24h)",
+      "type": "stat",
+      "gridPos": { "h": 8, "w": 6, "x": 18, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum(increase(tau_runtime_operations_total{app=~\"$app\",service_name=~\"$service\",tau_runtime_operation=~\"evaluate|render\",tau_runtime_outcome=~\"succeeded|issue|failed|timed-out|terminated|discarded\"}[24h]))"
+        }
+      ],
+      "id": 6
+    },
+    {
+      "title": "Error Budget",
+      "type": "row",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 9 },
+      "collapsed": false,
+      "panels": [],
+      "id": 7
+    },
+    {
+      "title": "API Error Budget Remaining",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 10 },
+      "targets": [
+        {
+          "expr": "1 - ((sum(rate(http_server_request_duration_count{app=~\"$app\",service_name=~\"$service\",http_response_status_code=~\"5..\"}[$__range])) or vector(0)) / clamp_min(sum(rate(http_server_request_duration_count{app=~\"$app\",service_name=~\"$service\"}[$__range])), 1e-10) / 0.001)",
+          "legendFormat": "Error Budget Remaining",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "steps": [
+              { "value": 0, "color": "red" },
+              { "value": 0.25, "color": "yellow" },
+              { "value": 0.5, "color": "green" }
+            ]
+          },
+          "custom": { "fillOpacity": 20 }
+        }
+      },
+      "id": 8
+    },
+    {
+      "title": "Tau Sync Error Budget Remaining (SLO-1 / SLO-2)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 10 },
+      "targets": [
+        {
+          "expr": "1 - ((sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"push\",outcome=\"error\"}[$__range])) or vector(0)) / clamp_min(sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"push\"}[$__range])), 1e-10)) / 0.001",
+          "legendFormat": "SLO-1 push",
+          "refId": "A"
+        },
+        {
+          "expr": "1 - ((sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"fetch\",outcome=\"error\"}[$__range])) or vector(0)) / clamp_min(sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"fetch\"}[$__range])), 1e-10)) / 0.001",
+          "legendFormat": "SLO-2 fetch",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "steps": [
+              { "value": 0, "color": "red" },
+              { "value": 0.25, "color": "yellow" },
+              { "value": 0.5, "color": "green" }
+            ]
+          },
+          "custom": { "fillOpacity": 20 }
+        }
+      },
+      "id": 9,
+      "description": "1 − (error share over the selected range ÷ the 0.1% budget), per operation (W14 SLO-1 push, SLO-2 fetch)."
+    },
+    {
+      "title": "API Burn Rate (1h)",
+      "description": "How fast the error budget is being consumed. >1 means burning faster than sustainable.",
+      "type": "stat",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 10 },
+      "targets": [
+        {
+          "expr": "((sum(rate(http_server_request_duration_count{app=~\"$app\",service_name=~\"$service\",http_response_status_code=~\"5..\"}[1h])) or vector(0)) / clamp_min(sum(rate(http_server_request_duration_count{app=~\"$app\",service_name=~\"$service\"}[1h])), 1e-10)) / 0.001",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 2,
+          "thresholds": {
+            "steps": [
+              { "value": 0, "color": "green" },
+              { "value": 1, "color": "yellow" },
+              { "value": 5, "color": "red" }
+            ]
+          }
+        }
+      },
+      "id": 10
+    },
+    {
+      "title": "API Burn Rate (6h)",
+      "description": "6-hour error budget consumption rate. >1 means burning faster than sustainable.",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 18 },
+      "targets": [
+        {
+          "expr": "((sum(rate(http_server_request_duration_count{app=~\"$app\",service_name=~\"$service\",http_response_status_code=~\"5..\"}[6h])) or vector(0)) / clamp_min(sum(rate(http_server_request_duration_count{app=~\"$app\",service_name=~\"$service\"}[6h])), 1e-10)) / 0.001",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 2,
+          "thresholds": {
+            "steps": [
+              { "value": 0, "color": "green" },
+              { "value": 1, "color": "yellow" },
+              { "value": 5, "color": "red" }
+            ]
+          }
+        }
+      },
+      "id": 11
+    },
+    {
+      "title": "API Burn Rate (24h)",
+      "description": "24-hour error budget consumption rate. >1 means burning faster than sustainable.",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 18 },
+      "targets": [
+        {
+          "expr": "((sum(rate(http_server_request_duration_count{app=~\"$app\",service_name=~\"$service\",http_response_status_code=~\"5..\"}[24h])) or vector(0)) / clamp_min(sum(rate(http_server_request_duration_count{app=~\"$app\",service_name=~\"$service\"}[24h])), 1e-10)) / 0.001",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 2,
+          "thresholds": {
+            "steps": [
+              { "value": 0, "color": "green" },
+              { "value": 1, "color": "yellow" },
+              { "value": 5, "color": "red" }
+            ]
+          }
+        }
+      },
+      "id": 12
+    },
+    {
+      "title": "Tau Sync Burn Rate (6h, SLO-1 / SLO-2)",
+      "description": "6h error budget consumption of git push (SLO-1) and fetch (SLO-2): outcome=\"error\" share ÷ 0.1%. >1 means burning faster than sustainable; storage-push-slo-fast-burn and storage-fetch-slo-fast-burn page at 14.4× over 1 h and 5 m.",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 18 },
+      "targets": [
+        {
+          "expr": "((sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"push\",outcome=\"error\"}[6h])) or vector(0)) / clamp_min(sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"push\"}[6h])), 1e-10)) / 0.001",
+          "legendFormat": "SLO-1 push",
+          "refId": "A"
+        },
+        {
+          "expr": "((sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"fetch\",outcome=\"error\"}[6h])) or vector(0)) / clamp_min(sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"fetch\"}[6h])), 1e-10)) / 0.001",
+          "legendFormat": "SLO-2 fetch",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 2,
+          "thresholds": {
+            "steps": [
+              { "value": 0, "color": "green" },
+              { "value": 1, "color": "yellow" },
+              { "value": 5, "color": "red" }
+            ]
+          }
+        }
+      },
+      "id": 13
+    },
+    {
+      "title": "Tau Sync Burn Rate (24h, SLO-1 / SLO-2)",
+      "description": "24h error budget consumption of git push (SLO-1) and fetch (SLO-2): outcome=\"error\" share ÷ 0.1%. >1 means burning faster than sustainable; storage-push-slo-fast-burn and storage-fetch-slo-fast-burn page at 14.4× over 1 h and 5 m.",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 18 },
+      "targets": [
+        {
+          "expr": "((sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"push\",outcome=\"error\"}[24h])) or vector(0)) / clamp_min(sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"push\"}[24h])), 1e-10)) / 0.001",
+          "legendFormat": "SLO-1 push",
+          "refId": "A"
+        },
+        {
+          "expr": "((sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"fetch\",outcome=\"error\"}[24h])) or vector(0)) / clamp_min(sum(rate(tau_sync_operations_total{app=~\"$app\",service_name=~\"$service\",tau_sync_operation=\"fetch\"}[24h])), 1e-10)) / 0.001",
+          "legendFormat": "SLO-2 fetch",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 2,
+          "thresholds": {
+            "steps": [
+              { "value": 0, "color": "green" },
+              { "value": 1, "color": "yellow" },
+              { "value": 5, "color": "red" }
+            ]
+          }
+        }
+      },
+      "id": 14
+    },
+    {
+      "id": 17,
+      "title": "B2 Copy Freshness, SLO-6 (30d)",
+      "type": "stat",
+      "description": "Share of one-minute samples with second-copy lag ≤ 15 min over 30 days (W13 B5, W14 SLO-6; objective 99.9%, proposed). Empty until a tau-mirror copier reports.",
+      "gridPos": { "h": 4, "w": 8, "x": 0, "y": 22 },
+      "targets": [
+        {
+          "expr": "avg_over_time((max(tau_mirror_copy_lag_seconds{app=~\"$mirror_app\",service_name=\"tau-mirror\",destination=\"b2\"}) <= bool 900)[30d:1m]) * 100",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2,
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "steps": [
+              { "value": null, "color": "red" },
+              { "value": 99, "color": "yellow" },
+              { "value": 99.9, "color": "green" }
+            ]
+          }
+        }
+      },
+      "links": [{ "title": "Storage capability: B2 second copy", "url": "/d/tau-sync" }]
+    },
+    {
+      "title": "Error Logs",
+      "type": "logs",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 100 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "expr": "{service_name=~\"$service\"} | detected_level=~\"error|fatal|critical\"",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "sortOrder": "Descending"
+      },
+      "id": 15
+    },
+    {
+      "title": "Recent Traces",
+      "type": "traces",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 108 },
+      "datasource": { "type": "tempo", "uid": "tempo" },
+      "targets": [
+        {
+          "query": "{resource.service.name=~\"$service\"}",
+          "refId": "A",
+          "queryType": "traceqlSearch"
+        }
+      ],
+      "id": 16
+    }
+  ],
+  "schemaVersion": 39,
+  "links": [
+    {
+      "title": "Storage — critical",
+      "type": "link",
+      "url": "/d/tau-storage-critical",
+      "icon": "dashboard",
+      "targetBlank": false
+    },
+    {
+      "title": "System Overview",
+      "type": "link",
+      "url": "/d/tau-system-overview",
+      "icon": "dashboard",
+      "targetBlank": false
+    }
+  ]
+}

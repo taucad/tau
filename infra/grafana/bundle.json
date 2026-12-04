@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "files": {
+    "dashboards/agent-latency.json": "73c8f54eefc5580c1b4c097847ff107ea6c890c425a8a1757c40a5c5485e69c2",
+    "dashboards/agent-prompt-cache.json": "494a03d62e8dfb342d2efc0f10ab5ef54d868b6763f038ceb44a5eedf3994661",
+    "dashboards/agents.json": "ce23c81d06f87e167f94fa2434f303478c075114211039bdbbc4248dcf5675c5",
+    "dashboards/ai-agent.json": "1f9126c9dcd120005520b74cb2a48dde86016630c3d39a7f5a9542caef379f69",
+    "dashboards/api-overview.json": "ab7171fad20d106f123364435ad5c4b4eb81c5e4209fd7a33769083587494aab",
+    "dashboards/billing.json": "d825454adc874573af91fe3a8cd13f96763ac3906b4755864ff9abf2c278483b",
+    "dashboards/cad-kernel.json": "4982151e608ab225525aa2947d3742fe283a385ebc9e6f77729dbb27cd2ce12a",
+    "dashboards/infrastructure.json": "cabd3764cf29b50550f69ef6a5e834c8f37908f930471fa159b9054a5f99dee9",
+    "dashboards/postgresql.json": "c58a54feae94dc8596d0d262a3054303f341633b3bd28fc025e440f0d4afe2b5",
+    "dashboards/profiling.json": "51436f6ad4244dd7db2844aff04eebb04c6c5f414ff80eedb0d2dcb7b9ea39e3",
+    "dashboards/r2-buckets.json": "bc2dd5921a1f6d99ee9b7e70edb943363df0cf251310d88ed0e07b6434b2f90a",
+    "dashboards/redis.json": "b62d94e1b03a4271694ce516674c983aca275de5e4409b6c7d5fbd5a5c8c7d8d",
+    "dashboards/runtime-operations.json": "93307212fd95169d33106f939c250b13a12516b80813162b82dc121d77e17b49",
+    "dashboards/runtime-product.json": "913c8fbe293ba1f89878068381357bc5ce17a00f160ece6bb7abe6e06290dd72",
+    "dashboards/runtime.json": "3cc9701e351d0c30355cb786776faedcc35e2af08746c7b745b1135788facb44",
+    "dashboards/slo-executive.json": "ee49a67a413e739c117ce2b8c26484dc8bb2f13d72215b51f56b11645fd637cd",
+    "dashboards/storage-critical.json": "c4ee80b5c3d5b72d0de405ee0b0bd70c2153f64163b1a63a876497eafdcdb7ad",
+    "dashboards/system-overview.json": "dcddff671c3a75e30f2094d1df5b76ffbd06ba2c4aa18b1ff728775b30924a8f",
+    "dashboards/tau-sync.json": "a06aeacaca46f5ca4ccaf6c6842fd957c53d5ec5d495e023044a7cc83821825e",
+    "dashboards/websocket-rpc.json": "4b79c58efc8e1ae5215b956e1346d4629a4f83a50215eb1b5ba4fc0fcd05a3fd",
+    "alerts/tau-critical.json": "aeb310a1d2763330b1513ed23bd0f24ad30f166224adcd920bc480127e280fd6",
+    "alerts/tau-storage-critical.json": "35586fa3d7c00117607cb8eabab379f966bdd15f9d26dc253d6b1ba21edb1a26",
+    "alerts/tau-storage-integrity.json": "6a19b2e257207bc7e58a60756d42a31666b5ca18f027de795872c783cb5cd343",
+    "alerts/tau-storage-triggers.json": "38c6ab3d5e70bfc7bdcf6ac29f4154758534c4ce435f3f9b79914ae9fac8d485",
+    "alerts/tau-storage-warning.json": "631d6c1cf9cd9f9ddfc4d4194631b32081da0bab81950f2c6d3247b1e00adfbf",
+    "alerts/tau-warning.json": "8026cb0568e95dc60a18676d2f316d3abd4d22ec80d72f5d3bb575404e158e12"
+  }
+}

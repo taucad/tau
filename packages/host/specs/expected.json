@@ -1,0 +1,155 @@
+{
+  "configs": {
+    "AttachGeneration.reuse.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoReuseOfClosingLauncher"
+      },
+      "kind": "witness",
+      "ref": "L6 N2; FixUtil guards it (W0.11, RV6-F3)"
+    },
+    "AttachGeneration.aba-deadline.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoStaleReleaseDeletesNewEpoch"
+      },
+      "kind": "witness",
+      "ref": "L6 N3; FixMain guards it (W0.11, RV6-F3)"
+    },
+    "AttachGeneration.fixed.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "W0.11; W6 RH-S1, RH-A8: FixMain and FixUtil, ConnectServed, and W6.r1 finding 14's ReleasedHostCloses (1,882 states with `act`)"
+    },
+    "AttachGeneration.export.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "W6.f1 graph export (graphs.AttachGeneration): projectHost replay and walk"
+    },
+    "AttachGeneration.main-only-NoReuseOfClosingLauncher.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoReuseOfClosingLauncher"
+      },
+      "kind": "witness",
+      "ref": "W6 RH-S1, RH-A8: FixMain alone leaves L6 N2 (9-state trace)"
+    },
+    "AttachGeneration.util-only-NoStaleReleaseDeletesNewEpoch.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoStaleReleaseDeletesNewEpoch"
+      },
+      "kind": "witness",
+      "ref": "W6 RH-S1, RH-A8: FixUtil alone leaves L6 N3 (14-state trace)"
+    },
+    "AcpSessions.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "W10 I33 safety parts, EA-S1"
+    },
+    "AcpSessions.target-live.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "W10 I33 CancelSettles, Terminates; DrainSettles with no fairness on TurnEnded (launch audit E-1, E-11)"
+    },
+    "AcpSessions.export.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "W10 graph export (graphs.AcpSessions)"
+    },
+    "AcpSessions.target-two-runs.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "W10 I33 under the L2a D2 gap"
+    },
+    "AcpSessions.target-two-runs-live.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "W10 liveness, two runs per key"
+    },
+    "AcpSessions.no-lease.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoPromptPastCapability"
+      },
+      "kind": "witness",
+      "ref": "W10 LEASE knob"
+    },
+    "AcpSessions.no-evict-on-end.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AtMostLimitIdle"
+      },
+      "kind": "witness",
+      "ref": "W10 EVICT_ON_END knob"
+    },
+    "AcpSessions.no-keep-key.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OneSessionPerKey"
+      },
+      "kind": "witness",
+      "ref": "W10 KEEP_KEY knob"
+    },
+    "AcpSessions.no-busy-guard.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoEvictBusy"
+      },
+      "kind": "witness",
+      "ref": "W10 BUSY_GUARD knob"
+    },
+    "AcpSessions.no-hard-close.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Terminates"
+      },
+      "kind": "witness",
+      "ref": "W10 HARD_CLOSE knob"
+    },
+    "AcpSessions.no-queued-cancel.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoPromptAfterCancel"
+      },
+      "kind": "witness",
+      "ref": "W10 QUEUED_CANCEL knob (W10.r1 finding 1)"
+    },
+    "AcpSessions.no-adopt-warming.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "PrewarmNeverBlocks"
+      },
+      "kind": "witness",
+      "ref": "Chat performance WP-18 step 1 (F-9): ADOPT_WARMING knob, a prewarm blocks its own turn (3-state trace)"
+    },
+    "AcpSessions.no-drain-bound.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CancelSettles"
+      },
+      "kind": "defect",
+      "ref": "DRAIN_BOUND knob: busy.flushing and busy.recording had no timer, so a stopped turn whose drain never answered stayed lent and its chat refused every later turn (launch audit E-1)",
+      "fixedBy": "taucad/tau#2815"
+    },
+    "AcpSessions.no-drain-bound-settles.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "DrainSettles"
+      },
+      "kind": "defect",
+      "ref": "DRAIN_BOUND knob, DrainSettles: without the bound a turn whose own flush or record never answers stays in finishing while its adapter stays open, so no later turn is lent (launch audit E-1)",
+      "fixedBy": "taucad/tau#2815"
+    }
+  },
+  "graphs": {
+    "AttachGeneration": {
+      "config": "AttachGeneration.export.cfg",
+      "phase": "lstate"
+    },
+    "AcpSessions": {
+      "config": "AcpSessions.export.cfg",
+      "phase": "ent"
+    }
+  }
+}

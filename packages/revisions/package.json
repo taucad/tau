@@ -1,0 +1,186 @@
+{
+  "name": "@taucad/revisions",
+  "version": "0.1.0-beta.9",
+  "description": "Host-neutral revision port, isomorphic-git and native-Git backends, and the revision lifecycle machines for Tau",
+  "type": "module",
+  "sideEffects": false,
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/taucad/tau.git",
+    "directory": "packages/revisions"
+  },
+  "homepage": "https://github.com/taucad/tau/tree/main/packages/revisions#readme",
+  "bugs": {
+    "url": "https://github.com/taucad/tau/issues"
+  },
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "keywords": [
+    "cad",
+    "typescript",
+    "revisions",
+    "git"
+  ],
+  "author": "Richard Fontein",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./algorithms": "./src/algorithms/index.ts",
+    "./node": "./src/node/index.ts",
+    "./package.json": "./package.json",
+    "./apply-tree": "./src/apply-tree.ts",
+    "./revision-effects": "./src/revision-effects.ts",
+    "./project-revisions-machine": "./src/project-revisions.machine.ts",
+    "./revision-projection": "./src/revision-projection.ts",
+    "./turn-machine": "./src/turn.machine.ts",
+    "./turn-placement": "./src/turn-placement.ts",
+    "./checkout-machine": "./src/checkout.machine.ts",
+    "./restore-machine": "./src/restore.machine.ts",
+    "./checkouts-machine": "./src/checkouts.machine.ts",
+    "./branch-machine": "./src/branch.machine.ts",
+    "./resolution-machine": "./src/resolution.machine.ts",
+    "./remote-machine": "./src/remote.machine.ts",
+    "./sync-machine": "./src/sync.machine.ts",
+    "./publish-machine": "./src/publish.machine.ts",
+    "./provenance": "./src/provenance/index.ts",
+    "./provenance/server": "./src/provenance/server.ts"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs",
+        "default": "./dist/index.mjs"
+      },
+      "./algorithms": {
+        "types": "./dist/algorithms/index.d.mts",
+        "import": "./dist/algorithms/index.mjs",
+        "default": "./dist/algorithms/index.mjs"
+      },
+      "./node": {
+        "types": "./dist/node/index.d.mts",
+        "import": "./dist/node/index.mjs",
+        "default": "./dist/node/index.mjs"
+      },
+      "./package.json": "./package.json",
+      "./apply-tree": {
+        "types": "./dist/apply-tree.d.mts",
+        "import": "./dist/apply-tree.mjs",
+        "default": "./dist/apply-tree.mjs"
+      },
+      "./revision-effects": {
+        "types": "./dist/revision-effects.d.mts",
+        "import": "./dist/revision-effects.mjs",
+        "default": "./dist/revision-effects.mjs"
+      },
+      "./project-revisions-machine": {
+        "types": "./dist/project-revisions.machine.d.mts",
+        "import": "./dist/project-revisions.machine.mjs",
+        "default": "./dist/project-revisions.machine.mjs"
+      },
+      "./revision-projection": {
+        "types": "./dist/revision-projection.d.mts",
+        "import": "./dist/revision-projection.mjs",
+        "default": "./dist/revision-projection.mjs"
+      },
+      "./turn-machine": {
+        "types": "./dist/turn.machine.d.mts",
+        "import": "./dist/turn.machine.mjs",
+        "default": "./dist/turn.machine.mjs"
+      },
+      "./turn-placement": {
+        "types": "./dist/turn-placement.d.mts",
+        "import": "./dist/turn-placement.mjs",
+        "default": "./dist/turn-placement.mjs"
+      },
+      "./checkout-machine": {
+        "types": "./dist/checkout.machine.d.mts",
+        "import": "./dist/checkout.machine.mjs",
+        "default": "./dist/checkout.machine.mjs"
+      },
+      "./restore-machine": {
+        "types": "./dist/restore.machine.d.mts",
+        "import": "./dist/restore.machine.mjs",
+        "default": "./dist/restore.machine.mjs"
+      },
+      "./checkouts-machine": {
+        "types": "./dist/checkouts.machine.d.mts",
+        "import": "./dist/checkouts.machine.mjs",
+        "default": "./dist/checkouts.machine.mjs"
+      },
+      "./branch-machine": {
+        "types": "./dist/branch.machine.d.mts",
+        "import": "./dist/branch.machine.mjs",
+        "default": "./dist/branch.machine.mjs"
+      },
+      "./resolution-machine": {
+        "types": "./dist/resolution.machine.d.mts",
+        "import": "./dist/resolution.machine.mjs",
+        "default": "./dist/resolution.machine.mjs"
+      },
+      "./remote-machine": {
+        "types": "./dist/remote.machine.d.mts",
+        "import": "./dist/remote.machine.mjs",
+        "default": "./dist/remote.machine.mjs"
+      },
+      "./sync-machine": {
+        "types": "./dist/sync.machine.d.mts",
+        "import": "./dist/sync.machine.mjs",
+        "default": "./dist/sync.machine.mjs"
+      },
+      "./publish-machine": {
+        "types": "./dist/publish.machine.d.mts",
+        "import": "./dist/publish.machine.mjs",
+        "default": "./dist/publish.machine.mjs"
+      },
+      "./provenance": {
+        "types": "./dist/provenance/index.d.mts",
+        "import": "./dist/provenance/index.mjs",
+        "default": "./dist/provenance/index.mjs"
+      },
+      "./provenance/server": {
+        "types": "./dist/provenance/server.d.mts",
+        "import": "./dist/provenance/server.mjs",
+        "default": "./dist/provenance/server.mjs"
+      }
+    },
+    "imports": {}
+  },
+  "imports": {
+    "#*.js": "./src/*.ts",
+    "#*": "./src/*"
+  },
+  "dependencies": {
+    "@taucad/filesystem": "workspace:*",
+    "@taucad/project-core": "workspace:*",
+    "buffer": "catalog:",
+    "isomorphic-git": "catalog:",
+    "nanoid": "catalog:"
+  },
+  "peerDependencies": {
+    "xstate": "^6.0.0-alpha.59",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@taucad/formal": "workspace:*",
+    "@taucad/utils": "workspace:*",
+    "@taucad/xstate-testing": "workspace:*",
+    "xstate": "catalog:",
+    "zod": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "xstate": {
+      "optional": true
+    }
+  }
+}

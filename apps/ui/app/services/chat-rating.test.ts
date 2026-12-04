@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { chatRatingPath } from '@taucad/chat-ui/db/chat-rating-store';
@@ -122,11 +123,16 @@ const hosts = (...answers: RatingAnswer[]) => {
   return { deliver, delivered };
 };
 
-/** Every delivery pass this page started has settled. */
-const settled = async (ratings: ChatRatings, check: () => void): Promise<void> => {
+/**
+ * The tested page's own delivery has settled: `deliver` was called as `check` expects, each answer it gave is in, and
+ * what the pass does after an answer (marking the record on this in-memory device, promise steps only) has run.
+ */
+const settled = async (deliver: Mock<RatingDelivery>, check: () => void): Promise<void> => {
   await vi.waitFor(check);
-  /* A further pass queues behind any in flight. */
-  await ratings.publishDelivery('other_project', async () => []).redeliver();
+  await Promise.allSettled(deliver.mock.results.map(async (result) => result.value as unknown));
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
 };
 
 describe('ChatRatings', () => {
@@ -175,13 +181,43 @@ describe('ChatRatings', () => {
     expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('negative');
   });
 
+  it('should keep showing what a later read found when an earlier read of the record answers after it', async () => {
+    const disk = device();
+    const page = disk.open();
+    const { readFile } = disk.client;
+    const late = Promise.withResolvers<void>();
+    const stale = vi.spyOn(disk.client, 'readFile').mockImplementationOnce(async (path: string) => {
+      /* What the file held when this read left: nothing yet. */
+      const before = readFile(path);
+      await Promise.allSettled([before, late.promise]);
+      return before;
+    });
+    page.subscribe('project_1', () => undefined);
+    expect(stale).toHaveBeenCalledOnce();
+    /* Another page rates the run; this page reads it when its host connector is published. */
+    await disk.open().rateRun('project_1', run, 'positive');
+    const { deliver } = hosts('pending');
+    await page.publishDelivery('project_1', deliver).redeliver();
+    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('positive');
+
+    late.resolve();
+    await vi.waitFor(async () => {
+      await expect(stale.mock.results[0]?.value).rejects.toThrow('ENOENT');
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('positive');
+  });
+
   it('should change nothing on a second rating of the same run', async () => {
     const disk = device();
     const { deliver } = hosts('held');
     const page = disk.open();
     page.publishDelivery('project_1', deliver);
     await page.rateRun('project_1', run, 'negative');
-    await settled(page, () => {
+    await settled(deliver, () => {
       expect(deliver).toHaveBeenCalledOnce();
     });
     const before = disk.stored();
@@ -203,7 +239,7 @@ describe('ChatRatings', () => {
     page.publishDelivery('project_1', deliver);
 
     await page.rateRun('project_1', run, 'positive');
-    await settled(page, () => {
+    await settled(deliver, () => {
       expect(deliver).toHaveBeenCalledOnce();
     });
 
@@ -230,7 +266,7 @@ describe('ChatRatings', () => {
     const pending = hosts('held', 'pending');
     const withdraw = page.publishDelivery('project_1', pending.deliver);
     await page.rateRun('project_1', run, 'negative');
-    await settled(page, () => {
+    await settled(pending.deliver, () => {
       expect(pending.deliver).toHaveBeenCalledOnce();
     });
     expect(disk.stored()).toEqual({ version: 1, chats: { [chatId]: { run1: { value: 'negative', at: 1000 } } } });
@@ -240,7 +276,7 @@ describe('ChatRatings', () => {
     const held = hosts('held', 'held');
     const next = disk.open();
     next.publishDelivery('project_1', held.deliver);
-    await settled(next, () => {
+    await settled(held.deliver, () => {
       expect(held.delivered).toEqual([{ ...run, value: 'negative', at: 1000 }]);
     });
 
@@ -250,10 +286,8 @@ describe('ChatRatings', () => {
     });
     /* Delivered: a later connection does not deliver it again. */
     const later = hosts('held');
-    disk.open().publishDelivery('project_1', later.deliver);
-    await settled(next, () => {
-      expect(later.deliver).not.toHaveBeenCalled();
-    });
+    await disk.open().publishDelivery('project_1', later.deliver).redeliver();
+    expect(later.deliver).not.toHaveBeenCalled();
   });
 
   it('should keep a rating an older desktop host answered nothing for undelivered, and still show it', async () => {
@@ -264,7 +298,7 @@ describe('ChatRatings', () => {
     page.publishDelivery('project_1', deliver);
 
     await page.rateRun('project_1', run, 'positive');
-    await settled(page, () => {
+    await settled(deliver, () => {
       expect(deliver).toHaveBeenCalledOnce();
     });
 
@@ -281,7 +315,7 @@ describe('ChatRatings', () => {
     const delivery = page.publishDelivery('project_1', deliver);
 
     await page.rateRun('project_1', run, 'positive');
-    await settled(page, () => {
+    await settled(deliver, () => {
       expect(deliver).toHaveBeenCalledOnce();
     });
     expect(disk.stored()).toEqual({ version: 1, chats: { [chatId]: { run1: { value: 'positive', at: 1000 } } } });

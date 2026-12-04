@@ -317,6 +317,19 @@ describe('createEvidenceReporter', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('should keep a run unsettled when a full queue refuses its evidence, and settle it once held', async () => {
+    const { reporter, store, sent } = setup([grant()]);
+    const size = vi.spyOn(store, 'size').mockResolvedValueOnce({ items: Number.MAX_SAFE_INTEGER, bytes: 0 });
+
+    await reporter.refresh();
+    await expect(reporter.report([run(0)], () => true)).resolves.toEqual([]);
+    expect(reporter.coverage().outbox).toMatchObject({ full: 1 });
+    size.mockRestore();
+    await expect(reporter.report([run(0)], () => true)).resolves.toEqual([run(0)]);
+
+    expect(sent).toHaveLength(1);
+  });
+
   it('should leave rows another device led to it', async () => {
     const { reporter, sent } = setup([grant()]);
 
@@ -379,6 +392,37 @@ describe('createEvidenceReporter', () => {
       expect(reporter.coverage().stop).toBe('empty');
     });
     expect(sent).toHaveLength(1);
+  });
+
+  it('should try a drain again later when it was cancelled for running too long', async () => {
+    const { reporter, submit, scheduled, sent } = setup([grant()]);
+    const started = Promise.withResolvers<void>();
+    submit.mockImplementationOnce(
+      async (evidence: Evidence, signal?: AbortSignal) =>
+        new Promise<SubmitOutcome>((resolve) => {
+          sent.push(evidence);
+          signal?.addEventListener('abort', () => {
+            resolve(accepted);
+          });
+          started.resolve();
+        }),
+    );
+
+    await reporter.refresh();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const report = reporter.report([run(0), run(1)], () => true);
+    await started.promise;
+    await vi.advanceTimersByTimeAsync(30_000);
+    vi.useRealTimers();
+    await report;
+
+    expect(reporter.coverage().stop).toBe('aborted');
+    expect(scheduled.map((entry) => entry.milliseconds)).toEqual([30_000]);
+    scheduled[0]!.callback();
+    await vi.waitFor(() => {
+      expect(reporter.coverage().stop).toBe('empty');
+    });
+    expect(sent).toHaveLength(2);
   });
 
   it('should refuse reports once closed', async () => {

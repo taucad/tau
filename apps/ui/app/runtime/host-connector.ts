@@ -27,9 +27,9 @@
  *
  * @module
  */
-import { createCallbackLogic } from 'xstate';
+import { createActor, createCallbackLogic, setup } from 'xstate';
 import { Topic } from '@taucad/events';
-import type { ActorRefFrom, CallbackActorLogic } from 'xstate';
+import type { ActorOptions, ActorRefFrom, AnyActorLogic, CallbackActorLogic } from 'xstate';
 import { createDaemonAgentHostTransport } from '@taucad/chat-ui/services/daemon-agent-host-client';
 import { isKernelId, isKernelPreference } from '@taucad/types/constants';
 import type { KernelId } from '@taucad/types/constants';
@@ -71,6 +71,8 @@ export type HostConnectorPorts = Readonly<{
   choices: () => ProjectChoices;
   /** Where a failure in a teardown goes, so the session is not faulted by a cleanup (D23). */
   reportFault: (error: unknown) => void;
+  /** The app runtime's clock, which bounds each host's rating answer (I15); the default clock outside one. */
+  clock?: ActorOptions<AnyActorLogic>['clock'];
 }>;
 
 /** One session's connector. */
@@ -88,6 +90,22 @@ export type HostConnectorLogic = CallbackActorLogic<HostConnectorEvent, HostConn
 
 /** The callback a `hostConnector` child runs, for a composition that loads this module lazily (D5). */
 export type HostConnectorCallback = (params: Readonly<{ input: HostConnectorInput }>) => () => void;
+
+/**
+ * How long a host may take to answer a rating before it counts as `pending` and is delivered again later. Well above
+ * the reporter's 30 s drain bound: a rating waits behind a running drain and then a grant read before it is held.
+ */
+const ratingAnswerTimeoutMilliseconds = 90_000;
+
+/** The rating answer bound as an `after` on the session's clock (charter I15), not a page timer: final once it passes. */
+const ratingAnswerBoundMachine = setup({}).createMachine({
+  id: 'ratingAnswerBound',
+  initial: 'waiting',
+  states: {
+    waiting: { after: { [ratingAnswerTimeoutMilliseconds]: { target: 'unanswered' } } },
+    unanswered: { type: 'final' },
+  },
+});
 
 /**
  * The concrete kernel a live session runs: a stored manual preference wins; a row without one keeps its concrete
@@ -272,11 +290,23 @@ export const hostConnectorCallback =
        * host that fails or does not answer is `pending`, so the rating is delivered again when the host next opens.
        */
       const rated: RatingDelivery = async (rating) => {
+        /* Bounded: a host that never answers would hold every later rating of the project; its late answer is ignored. */
         const answer = async (deliver: () => Promise<RatingAnswer>): Promise<RatingAnswer> => {
+          const bound = createActor(ratingAnswerBoundMachine, ports.clock === undefined ? {} : { clock: ports.clock });
+          const unanswered = new Promise<RatingAnswer>((resolve) => {
+            bound.subscribe({
+              complete: () => {
+                resolve('pending');
+              },
+            });
+          });
+          bound.start();
           try {
-            return await deliver();
+            return await Promise.race([deliver(), unanswered]);
           } catch {
             return 'pending';
+          } finally {
+            bound.stop();
           }
         };
         const desktop = desktopBridge();

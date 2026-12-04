@@ -26,8 +26,9 @@
 
 import { parseProjectManifestBytes } from '@taucad/project-core';
 import { mapConcurrent, ResourceQueue, timestampGranularityMilliseconds, workerTimings } from '@taucad/filesystem';
-import type { FileStatEntry, IndexChanges, WorkerTimingSpan } from '@taucad/filesystem';
+import type { FileMode, FileStatEntry, IndexChanges, WorkerTimingSpan } from '@taucad/filesystem';
 import { randomUuid } from '@taucad/utils/id';
+import { assertRootedPath } from '@taucad/utils/path';
 import {
   captureRevisionTree,
   createCaptureMemo,
@@ -220,6 +221,7 @@ import type {
   RevisionRecord,
   RevisionRef,
   RevisionTag,
+  RevisionTreeListing,
   UpdateRevisionRefInput,
   UpdateRevisionRefResult,
   WriteRevisionInput,
@@ -258,8 +260,28 @@ import {
 } from '#compare-record.js';
 import type { CompareObservation, CompareReading, CompareRecord } from '#compare-record.js';
 
+/**
+ * What a capture asks of the head it inherits modes from: each path's mode and whether the head tracks it.
+ * A tree answers it, and so does the head's listing, which reads no blob (X2 O1).
+ */
+type HeadModes = Readonly<{
+  mode: (path: string) => FileMode | undefined;
+  has: (path: string) => boolean;
+  entries: () => ReadonlyArray<Readonly<{ path: string }>>;
+}>;
+
+/* A head's modes from its listing, answering each path as its tree would. */
+const headModesOf = (listing: readonly RevisionTreeListing[]): HeadModes => {
+  const modes = new Map(listing.map(({ path, mode }) => [path, mode] as const));
+  return Object.freeze({
+    mode: (path: string) => modes.get(assertRootedPath(path)),
+    has: (path: string) => modes.has(assertRootedPath(path)),
+    entries: () => listing,
+  });
+};
+
 /** The head a listing was read under: the paths it tracks are never ignored. */
-type TrackedHead = Readonly<{ revisionId: string; tree: ImmutableRevisionTree }>;
+type TrackedHead = Readonly<{ revisionId: string; tree: HeadModes }>;
 
 /** One checkout's own Git ignore rules, as its port answers them. */
 type CaptureIgnores = Readonly<{
@@ -1134,7 +1156,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     readonly treeIds: TreeIdMemo;
     last: ImmutableRevisionTree | undefined;
     lastCapture: number;
-    basis: Readonly<{ revisionId: string; tree: ImmutableRevisionTree }> | undefined;
+    basis: Readonly<{ revisionId: string; tree: HeadModes }> | undefined;
     /**
      * The comparison still running, the write generation it covers, and how to
      * stop its walk. The walk is the checkout's, not its actor's: only a newer
@@ -2052,7 +2074,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
 
   const captureFileSystem = async (
     rooted: RevisionFileSystem,
-    basisOf: () => Promise<ImmutableRevisionTree | undefined>,
+    basisOf: () => Promise<HeadModes | undefined>,
     captureOptions: Readonly<{
       memos: CheckoutMemos;
       bypassMemo: boolean;
@@ -2386,8 +2408,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return tree;
   };
 
-  /* The head's tree for its modes, read once per head rather than once per capture. */
-  const headBasis = async (place: Checkout, memos: CheckoutMemos): Promise<ImmutableRevisionTree | undefined> => {
+  /* The head's modes, read once per head rather than once per capture. */
+  const headBasis = async (place: Checkout, memos: CheckoutMemos): Promise<HeadModes | undefined> => {
     const head = await headOf(place);
     if (head === undefined) {
       return undefined;
@@ -2395,11 +2417,25 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     if (memos.basis?.revisionId === head) {
       return memos.basis.tree;
     }
-    /* Modes only, so nothing is fetched: a placeholder's mode is its file's (load-path audit, open first). */
-    const tree = await port.readTree(revisionId(head), { largeObjects: 'local' });
-    const held = tree === undefined ? undefined : heldTree(tree);
+    const modes = await headModesFor(head);
+    /* A listing is small; a tree read whole is held only within the memo's bound. */
+    const held = modes instanceof ImmutableRevisionTree ? heldTree(modes) : modes;
     memos.basis = held === undefined ? undefined : { revisionId: head, tree: held };
-    return tree;
+    return modes;
+  };
+  /*
+   * Modes only (X2 O1): the head's listing names every file's mode from its tree objects, so no blob and no
+   * large object is read. It lists regular files alone; a head whose diff names a path the listing leaves
+   * out (a link, a submodule) is read whole, as before, so its modes stay the tree's.
+   */
+  const headModesFor = async (head: string): Promise<HeadModes | undefined> => {
+    const listing = await port.listTree?.(revisionId(head));
+    const paths = listing === undefined ? undefined : await port.diff({ from: undefined, to: revisionId(head) });
+    if (listing !== undefined && paths?.length === listing.length) {
+      return headModesOf(listing);
+    }
+    /* Nothing is fetched: a placeholder's mode is its file's (load-path audit, open first). */
+    return port.readTree(revisionId(head), { largeObjects: 'local' });
   };
 
   /* Checkouts whose placeholders this session has declared at least once (D9). */

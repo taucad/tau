@@ -25,33 +25,41 @@ dockerfile = 'Dockerfile'
 release_command = 'node /app/dist/billing-command.js migrate --environment staging'
 # Rolling, not bluegreen (charter W8): with `app` at two or more Machines a rolling
 # deploy replaces them one at a time and the group never reaches zero, and it replaces
-# a single-Machine group in place — so `revisions-maintenance` is never briefly two
-# Machines, which a bluegreen green set would be and D21 forbids.
+# a single-Machine group in place — so `workers` (and the maintenance worker in it) is
+# never briefly two Machines, which a bluegreen green set would be and D21 forbids.
 strategy = 'rolling'
 
 [processes]
 app = 'node /app/dist/main.js'
-# One Stripe/DB worker fulfils webhook-queued payment sources, charges consented automatic
-# reloads, cancels closed accounts' subscriptions and runs the scheduled sweeps. Run exactly one
-# Machine: `fly scale count billing-operations=1`. It opens at most one PostgreSQL
-# connection (billing-command postgres max: 1).
+# `workers`: the background workers share one Machine (Tau Brain
+# research/fly-bill-audit-and-cloudflare-consolidation.md, R10). `workers-command.js`
+# runs each named worker as a child process with FLY_PROCESS_GROUP set to its former
+# process-group name, so telemetry (`tau.process`), the maintenance singleton guard,
+# dashboards and alerts are unchanged. A worker that exits stops the other and the
+# Machine restarts; SIGTERM drains both. Run exactly one Machine: `fly scale count workers=1`.
+#
+# billing-operations:
+# one Stripe/DB worker fulfils webhook-queued payment sources, charges consented automatic
+# reloads, cancels closed accounts' subscriptions and runs the scheduled sweeps. It opens at
+# most one PostgreSQL connection (billing-command postgres max: 1).
 # LLM hold recovery has no process group: every `app` Machine runs it in-process
 # (`BillingRecoveryScheduler`, `BILLING_RECOVERY_INTERVAL_MS`) and emits its metrics.
 # The `billing-recovery` group was retired; `recover-llm-worker` remains as optional
 # scale-out if a backlog ever outruns the in-API clock.
-billing-operations = 'node /app/dist/billing-command.js billing-operations-worker --environment staging --limit 100 --poll-milliseconds 5000'
+#
+# revisions-maintenance:
 # Charter D21: exactly one maintenance Machine, never an app replica.
 # Recovery runs every 60 seconds with a 50-second storage budget; daily heavy
 # work runs independently and processes project cleanup before tenant cleanup.
 # Each pass records durable liveness; status requires recovery within 120 seconds.
-# One connection per lane (pool cap 2); the singleton remains at 512 MiB.
+# One connection per lane (pool cap 2).
 # Restore remains operator-invoked using TAU_S3_RESTORE_* secrets.
 # DC4: this group is moving to the private app in `apps/maintenance/fly.staging.toml`,
-# which holds in standby (TAU_MAINTENANCE_STANDBY) while this line exists. Do not
-# remove it here alone: the cutover scales this group to zero, deletes this line,
-# its `[[vm]]` and the standby flag there in one reviewed change, after the new
-# app is deployed and healthy (`app/maintenance-app.test.ts` enforces the pairing).
-revisions-maintenance = "node /app/dist/maintenance-command.js worker"
+# which holds in standby (TAU_MAINTENANCE_STANDBY) while the `workers` line runs it. Do not
+# remove it here alone: the cutover drops `revisions-maintenance` from the `workers`
+# line and the standby flag there in one reviewed change, after the new app is
+# deployed and healthy (`app/maintenance-app.test.ts` enforces the pairing).
+workers = 'node /app/dist/workers-command.js billing-operations revisions-maintenance --environment staging'
 
 [env]
 NODE_ENV = 'production'
@@ -141,10 +149,14 @@ internal_port = 3000
 force_https = true
 auto_stop_machines = 'stop'
 auto_start_machines = true
-# Charter S2: two or more API processes serve the same repository concurrently, with
-# no shared disk and no cross-process lock. Two is also the floor a rolling deploy
-# needs to keep one Machine serving; the count itself is `fly scale count app=2`.
-min_machines_running = 2
+# Charter S2: two API processes serve the same repository concurrently, with no shared
+# disk and no cross-process lock; the count is still `fly scale count app=2`. Staging
+# scales to zero (Tau Brain research/fly-bill-audit-and-cloudflare-consolidation.md,
+# operator ruling 2026-12-03): the proxy stops both when idle and starts one on the next
+# request, at the cost of a cold start. The schedulers that run inside `app`
+# (LLM hold recovery, storage accounting, derive) pause while it is stopped and run
+# again on the next start. Production keeps 2 (fly.prod.toml).
+min_machines_running = 0
 processes = ['app']
 
 # FR11 (DC1): a push is silent between its last body byte and tau-storage's
@@ -164,9 +176,9 @@ timeout = "2s"
 [[metrics]]
 port = 9464
 path = "/metrics"
-# `revisions-maintenance` is deliberately absent: its command opens no metrics
-# server, so scraping it would only produce a permanently failing target.
-processes = ['app', 'billing-operations']
+# `workers` serves the billing worker's exporter on 9464; the maintenance worker beside
+# it opens no metrics server.
+processes = ['app', 'workers']
 
 # The rootfs is now the capacity knob the retired volume used to be: a lease is a
 # temporary working copy under `os.tmpdir()`, and admission refuses one when its
@@ -184,23 +196,15 @@ cpu_kind = 'shared'
 cpus = 1
 processes = ['app']
 
-# F-10: 512 MB, not 256. The worker loads the API's dependency graph (Nest, the drizzle
-# schema, Stripe, react-email through EmailService, OTel auto-instrumentations) and
-# measured ~213 MiB peak RSS locally; staging OOM-killed it twice at 256 MB, once with
-# a one-shot `billing-command.js` run inside it and once on a failing pass alone. One-shot
+# F-10: the billing worker loads the API's dependency graph (Nest, the drizzle schema,
+# Stripe, react-email through EmailService, OTel auto-instrumentations) and measured
+# ~213 MiB peak RSS; staging OOM-killed it twice at 256 MB. The maintenance worker beside
+# it peaked at ~131 MiB on its own 512 MB Machine (Grafana, November 2026), and restore,
+# purge and collection stream, so 768 MB holds both with headroom. One-shot
 # `billing-command.js` runs (`recover-payments`, `lifecycle`, `pause-route`, `resume-route`
 # and the like) belong on an `app` Machine (`fly ssh console -g app`), never inside this worker.
 [[vm]]
-memory = '512mb'
+memory = '768mb'
 cpu_kind = 'shared'
 cpus = 1
-processes = ['billing-operations']
-
-# Restore copies packs from the source bucket to the primary as streams (DA4) and takes
-# no lease, so it needs no lease headroom; the purge and collector passes stream keys
-# and need almost none either.
-[[vm]]
-memory = '512mb'
-cpu_kind = 'shared'
-cpus = 1
-processes = ['revisions-maintenance']
+processes = ['workers']

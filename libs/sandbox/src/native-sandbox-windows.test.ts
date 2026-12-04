@@ -23,15 +23,18 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  autoInheritWindowsFolder,
   configureWindowsNativeSandbox,
   ensureWindowsNativeSandbox,
   isWindowsSandboxedChild,
   nativeSandboxRefusal,
   recoverWindowsNativeJournals,
+  readWindowsNativeSandboxState,
   spawnWindowsNative,
   windowsNativeLaunchVector,
+  windowsSandboxRecordPrefix,
 } from '#native-sandbox-windows.js';
-import type { WindowsNativeSandboxOptions } from '#native-sandbox-windows.js';
+import type { WindowsNativeSandboxOptions, WindowsSandboxState } from '#native-sandbox-windows.js';
 
 const fixture = fileURLToPath(new URL('native-sandbox-windows.fixture.ts', import.meta.url));
 const digest = 'ab'.repeat(32);
@@ -39,19 +42,51 @@ const digest = 'ab'.repeat(32);
 let root: string;
 let journalDirectory: string;
 let logPath: string;
+let controlPath: string;
+let records: Array<Record<string, unknown>>;
+
+/* What the stand-in helper answers from now on: its `status --quick` output, and a refusal for every launch. */
+const control = (value: Readonly<{ status?: unknown; refusal?: Record<string, unknown> }>): void => {
+  writeFileSync(controlPath, JSON.stringify(value));
+};
+
+/*
+ * The launcher's `status --quick` once a component serving it is installed (`windows-sandbox/README.md`): the install
+ * record, `installed`, `persons`, `profilePresent`, and the launcher's own `launcherProtocol`.
+ */
+const readyStatus = {
+  version: 1,
+  account: 'TauSandbox',
+  accountSid: 'S-1-5-21-1-2-3-1001',
+  forUser: 'S-1-5-21-1-2-3-1000',
+  componentVersion: 1,
+  protocol: 1,
+  oldestSupportedLauncher: 1,
+  installed: true,
+  persons: [{ sid: 'S-1-5-21-1-2-3-1000' }],
+  profilePresent: true,
+  launcherProtocol: 1,
+};
+
+/* The launcher's `status --quick` before setup: no record, only its own protocol. */
+const notInstalledStatus = { installed: false, launcherProtocol: 1 };
 
 const helper =
   (scenario: string) =>
   (arguments_: readonly string[]): ChildProcessWithoutNullStreams =>
     spawn(process.execPath, [fixture, ...arguments_], {
-      env: { ...process.env, TAU_FIXTURE_SCENARIO: scenario, TAU_FIXTURE_LOG: logPath },
+      env: {
+        ...process.env,
+        TAU_FIXTURE_SCENARIO: scenario,
+        TAU_FIXTURE_LOG: logPath,
+        TAU_FIXTURE_CONTROL: controlPath,
+      },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 
 const options = (scenario = 'echo', extra: Partial<WindowsNativeSandboxOptions> = {}): WindowsNativeSandboxOptions => ({
   helperPath: join(root, 'tau-windows-sandbox.exe'),
   journalDirectory,
-  installed: async () => true,
   spawnHelper: helper(scenario),
   ...extra,
 });
@@ -120,6 +155,18 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'tau-native-windows-'));
   journalDirectory = join(root, 'journals');
   logPath = join(root, 'helper.log');
+  controlPath = join(root, 'control.json');
+  records = [];
+  /* The adapter's diagnostics records, kept here; anything else written to standard error goes through. */
+  const write = process.stderr.write.bind(process.stderr) as (...arguments_: unknown[]) => boolean;
+  vi.spyOn(process.stderr, 'write').mockImplementation((...arguments_: unknown[]) => {
+    const text = String(arguments_[0]);
+    if (text.startsWith(windowsSandboxRecordPrefix)) {
+      records.push(JSON.parse(text.slice(windowsSandboxRecordPrefix.length)) as Record<string, unknown>);
+      return true;
+    }
+    return write(...arguments_);
+  });
   mkdirSync(join(root, 'closure', 'python'), { recursive: true });
   mkdirSync(join(root, 'mirror'));
   mkdirSync(join(root, 'artifacts'));
@@ -127,6 +174,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   configureWindowsNativeSandbox(undefined);
   rmSync(root, { recursive: true, force: true });
 });
@@ -226,66 +274,68 @@ describe('the Windows native sandbox adapter', () => {
 describe('ensureWindowsNativeSandbox', () => {
   it('should be unavailable until configured, and on a computer without the setup unless it may run it', async () => {
     await expect(ensureWindowsNativeSandbox()).rejects.toThrow('the Windows sandbox is not enabled in this Tau build');
-    configureWindowsNativeSandbox(options('echo', { installed: async () => false }));
+    control({ status: notInstalledStatus });
+    configureWindowsNativeSandbox(options());
     await expect(ensureWindowsNativeSandbox()).rejects.toThrow(
       'the Windows sandbox has not been set up on this computer',
     );
   });
 
-  it('should run the one-time setup once, and again after a declined prompt', async () => {
-    let installed = false;
+  it('should run the configured setup when the state asks for it, and again after a declined prompt', async () => {
+    control({ status: notInstalledStatus });
     const setup = vi
       .fn<() => Promise<void>>()
       .mockRejectedValueOnce(new Error('The person declined the setup prompt.'))
       .mockImplementation(async () => {
-        installed = true;
+        control({ status: readyStatus });
       });
-    configureWindowsNativeSandbox(options('echo', { installed: async () => installed, setup }));
+    configureWindowsNativeSandbox(options('echo', { setup }));
 
     await expect(ensureWindowsNativeSandbox()).rejects.toThrow('The person declined the setup prompt.');
     await ensureWindowsNativeSandbox();
     await ensureWindowsNativeSandbox();
 
     expect(setup).toHaveBeenCalledTimes(2);
+    expect(records.filter((record) => record['kind'] === 'refusal')).toEqual([
+      expect.objectContaining({
+        state: 'not-provisioned',
+        refusal: 'the Windows sandbox setup did not run: The person declined the setup prompt.',
+      }),
+    ]);
   });
 
-  it('should run the setup again at the next launch after the helper refused one that setup repairs', async () => {
+  it('should read the state from status --quick on every attempt', async () => {
+    control({ status: readyStatus });
+    configureWindowsNativeSandbox(options());
+
+    await ensureWindowsNativeSandbox();
+    await ensureWindowsNativeSandbox();
+    await ensureWindowsNativeSandbox();
+
+    expect(events().filter((event) => event['event'] === 'status')).toEqual(
+      Array.from({ length: 3 }, () => ({ event: 'status', flags: ['--quick'] })),
+    );
+    // One state record: the state did not change.
+    expect(records).toEqual([
+      {
+        kind: 'state',
+        state: 'ready',
+        reason: 'the sandbox is set up',
+        launcherProtocol: 1,
+        componentVersion: 1,
+        protocol: 1,
+        oldestSupportedLauncher: 1,
+        persons: 1,
+      },
+    ]);
+  });
+
+  it('should not run setup for a state setup cannot repair', async () => {
     const setup = vi.fn<() => Promise<void>>(async () => undefined);
-    /* `status` still reports the install record: an app update replaced the helper, not the setup. */
-    configureWindowsNativeSandbox(options('stale', { installed: async () => true, setup }));
-    const refused = await settled(
-      spawnWindowsNative(await windowsNativeLaunchVector(request), { cwd: request.workingDirectory, env: {} }),
-    );
-    expect(refused.error?.message).toBe(
-      'The Windows sandbox refused the native launch: the sandbox runner needs repair (run setup again)',
-    );
-    expect(setup).not.toHaveBeenCalled();
+    control({ status: { ...readyStatus, protocol: 4, oldestSupportedLauncher: 3 } });
+    configureWindowsNativeSandbox(options('echo', { setup }));
 
-    await ensureWindowsNativeSandbox();
-    expect(setup).toHaveBeenCalledOnce();
-    await ensureWindowsNativeSandbox();
-    expect(setup).toHaveBeenCalledOnce();
-  });
-
-  it('should ask for setup again by name when a refusal needs it and this process may not run it', async () => {
-    configureWindowsNativeSandbox(options('stale', { installed: async () => true }));
-    await settled(
-      spawnWindowsNative(await windowsNativeLaunchVector(request), { cwd: request.workingDirectory, env: {} }),
-    );
-
-    await expect(ensureWindowsNativeSandbox()).rejects.toThrow(
-      'the Windows sandbox needs to be set up again on this computer, for example after a Tau update',
-    );
-  });
-
-  it('should not ask for setup again after a refusal setup cannot repair', async () => {
-    const setup = vi.fn<() => Promise<void>>(async () => undefined);
-    configureWindowsNativeSandbox(options('refuse', { installed: async () => true, setup }));
-    await settled(
-      spawnWindowsNative(await windowsNativeLaunchVector(request), { cwd: request.workingDirectory, env: {} }),
-    );
-
-    await ensureWindowsNativeSandbox();
+    await expect(ensureWindowsNativeSandbox()).rejects.toThrow(/^this Tau is older .* update Tau \(app-outdated: /u);
     expect(setup).not.toHaveBeenCalled();
   });
 
@@ -294,6 +344,169 @@ describe('ensureWindowsNativeSandbox', () => {
     await expect(windowsNativeLaunchVector({ ...request, executableSha256: 'ABC' })).rejects.toThrow(
       'a native launch on Windows needs its executable’s verified sha256 digest',
     );
+  });
+});
+
+/* Charter row D01: each state of D9 is reachable, is written to diagnostics, and clears on the next attempt once its
+   cause is gone, without restarting the app (`configureWindowsNativeSandbox` is not called again). */
+describe('D01: the typed Windows sandbox states', () => {
+  const causes: ReadonlyArray<readonly [WindowsSandboxState, unknown, RegExp]> = [
+    ['not-provisioned', notInstalledStatus, /has not been set up/u],
+    ['not-provisioned', { installed: false }, /has not been set up/u],
+    ['not-provisioned', { ...readyStatus, persons: [] }, /lists no person/u],
+    [
+      'component-outdated',
+      { ...readyStatus, launcherProtocol: 2 },
+      /speaks protocol 2, newer than the installed component's 1/u,
+    ],
+    [
+      'component-outdated',
+      { ...readyStatus, componentVersion: undefined, protocol: undefined, oldestSupportedLauncher: undefined },
+      /predates the launcher protocol/u,
+    ],
+    [
+      'app-outdated',
+      { ...readyStatus, protocol: 4, oldestSupportedLauncher: 3 },
+      /older than the oldest the installed component serves \(3\)/u,
+    ],
+    ['volume-not-granted', { ...readyStatus, volumeRootsGranted: false }, /volume capability is not granted/u],
+    ['needs-repair', { ...readyStatus, profilePresent: false }, /no profile/u],
+    ['unsupported', 'fail', /status did not answer: exit 1; stderr: status: the install record is unreadable/u],
+  ];
+
+  it.each(causes)(
+    'should reach %s, log it, and clear on the next attempt once the cause is gone (%#)',
+    async (state, status, reason) => {
+      control({ status });
+      configureWindowsNativeSandbox(options());
+
+      const refused = ensureWindowsNativeSandbox();
+      await expect(refused).rejects.toThrow(`(${state}: `);
+      await expect(refused).rejects.toThrow(reason);
+      expect(await readWindowsNativeSandboxState(options())).toMatchObject({
+        state,
+        reason: expect.stringMatching(reason) as unknown,
+      });
+
+      control({ status: readyStatus });
+      await expect(ensureWindowsNativeSandbox()).resolves.toBeDefined();
+
+      expect(records.map((record) => [record['kind'], record['state'], record['previous']])).toEqual([
+        ['state', state, undefined],
+        ['refusal', state, undefined],
+        ['state', 'ready', state],
+      ]);
+    },
+  );
+
+  it('should reach a state a launch refusal names, and clear it on the next attempt', async () => {
+    control({
+      status: readyStatus,
+      refusal: {
+        status: 'sandbox-unavailable',
+        message: "the sandbox's volume capability is not granted on the volume roots (run setup again)",
+      },
+    });
+    configureWindowsNativeSandbox(options());
+    const refused = await settled(
+      spawnWindowsNative(await windowsNativeLaunchVector(request), { cwd: request.workingDirectory, env: {} }),
+    );
+    expect(refused.error?.message).toMatch(/volume capability is not granted/u);
+
+    control({ status: readyStatus });
+    const child = spawnWindowsNative(await windowsNativeLaunchVector(request), {
+      cwd: request.workingDirectory,
+      env: {},
+    });
+    child.stdin.end();
+    const relaunched = await settled(child);
+    expect(relaunched.code).toBe(0);
+
+    expect(records.map((record) => [record['kind'], record['state']])).toEqual([
+      ['state', 'ready'],
+      ['state', 'volume-not-granted'],
+      ['refusal', 'volume-not-granted'],
+      ['state', 'ready'],
+    ]);
+  });
+
+  /* The launcher's own refusals for a protocol mismatch name the state by `requirement`, and are logged with it. */
+  it.each([
+    ['component-outdated', "Tau's sandbox component is older than this app and needs to be set up again"],
+    ['app-outdated', "Tau's sandbox component no longer serves this version of the app; update Tau"],
+  ] as const)('should log a launch refused %s by the launcher under that state', async (requirement, message) => {
+    control({ status: readyStatus, refusal: { status: 'sandbox-unavailable', requirement, message } });
+    configureWindowsNativeSandbox(options());
+
+    const refused = await settled(
+      spawnWindowsNative(await windowsNativeLaunchVector(request), { cwd: request.workingDirectory, env: {} }),
+    );
+
+    expect(refused.error?.message).toBe(`The Windows sandbox refused the native launch: ${message}`);
+    expect(records.map((record) => [record['kind'], record['state']])).toEqual([
+      ['state', 'ready'],
+      ['state', requirement],
+      ['refusal', requirement],
+    ]);
+  });
+
+  /* D01a: a refused native launch reaches diagnostics, with the component version and protocol range it ran
+     against; the desktop's kernelUtilityDiagnostics reads this line out of the utility's standard error. */
+  it('D01a: should write a refused native launch to diagnostics with the component version and protocol range', async () => {
+    control({
+      status: readyStatus,
+      refusal: {
+        status: 'sandbox-unavailable',
+        message: 'the sandbox runner needs repair (run setup again)',
+        diagnostic: 'the installed runner differs from this helper',
+      },
+    });
+    // The services host still passes `installed`; nothing reads it.
+    configureWindowsNativeSandbox(options('echo', { installed: async () => true }));
+
+    const refused = await settled(
+      spawnWindowsNative(await windowsNativeLaunchVector(request), { cwd: request.workingDirectory, env: {} }),
+    );
+
+    expect(refused.error?.message).toBe(
+      'The Windows sandbox refused the native launch: the sandbox runner needs repair (run setup again) (the installed runner differs from this helper)',
+    );
+    expect(records).toContainEqual({
+      kind: 'refusal',
+      refusal:
+        'the helper refused the native launch: the sandbox runner needs repair (run setup again) (the installed runner differs from this helper)',
+      state: 'needs-repair',
+      reason: 'the sandbox runner needs repair (run setup again) (the installed runner differs from this helper)',
+      launcherProtocol: 1,
+      componentVersion: 1,
+      protocol: 1,
+      oldestSupportedLauncher: 1,
+      persons: 1,
+    });
+  });
+
+  /* D01b: a refusal is never remembered. A kernel utility (no setup) was refused; the cause is repaired outside the
+     app; the next attempt in the same process succeeds. Before W4, `repairRequired` stuck until the utility restarted. */
+  it('D01b: should launch on the next attempt once the cause is repaired outside the app', async () => {
+    control({
+      status: readyStatus,
+      refusal: { status: 'sandbox-unavailable', message: 'the sandbox runner needs repair (run setup again)' },
+    });
+    // The services host still passes `installed`; nothing reads it.
+    configureWindowsNativeSandbox(options('echo', { installed: async () => true }));
+    const refused = await settled(
+      spawnWindowsNative(await windowsNativeLaunchVector(request), { cwd: request.workingDirectory, env: {} }),
+    );
+    expect(refused.error?.message).toMatch(/needs repair/u);
+
+    control({ status: readyStatus });
+    const child = spawnWindowsNative(await windowsNativeLaunchVector(request), {
+      cwd: request.workingDirectory,
+      env: {},
+    });
+    child.stdin.end('after repair\n');
+
+    expect(await settled(child)).toEqual({ code: 0, stdout: 'after repair\n', stderr: 'stdin closed\n' });
   });
 });
 
@@ -332,5 +545,40 @@ describe('recoverWindowsNativeJournals', () => {
     expect(events()).toEqual([
       { event: 'restore', flag: '--journal', journal: expect.stringContaining(`${dead}.acl.json`) as unknown },
     ]);
+  });
+});
+
+describe('autoInheritWindowsFolder', () => {
+  /* A stand-in helper: Node printing what `auto-inherit` would, or failing as it would. */
+  const answering =
+    (script: string) =>
+    (arguments_: readonly string[]): ChildProcessWithoutNullStreams =>
+      spawn(process.execPath, ['-e', script, '--', ...arguments_], {
+        env: { ...process.env, FOLDER: String.raw`C:\store` },
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+
+  it('should run auto-inherit on the folder and answer the DACL it reads back', async () => {
+    const script =
+      'const a = process.argv.slice(1); if (JSON.stringify(a) !== JSON.stringify(["auto-inherit", "--path", process.env.FOLDER])) process.exit(3); console.log(JSON.stringify({ autoInherited: true, dacl: "D:AI(A;OICIID;FA;;;SY)" }));';
+
+    await expect(autoInheritWindowsFolder('helper.exe', String.raw`C:\store`, answering(script))).resolves.toBe(
+      'D:AI(A;OICIID;FA;;;SY)',
+    );
+  });
+
+  it("should reject with the helper's own reason when it refuses", async () => {
+    const script =
+      'console.error("tau-windows-sandbox auto-inherit: the folder is a link or junction"); process.exit(1);';
+
+    await expect(autoInheritWindowsFolder('helper.exe', String.raw`C:\store`, answering(script))).rejects.toThrow(
+      /could not make C:\\store auto-inherited: .*is a link or junction/u,
+    );
+  });
+
+  it("should reject an answer that is not the helper's", async () => {
+    await expect(
+      autoInheritWindowsFolder('helper.exe', String.raw`C:\store`, answering('console.log("not json")')),
+    ).rejects.toThrow(/could not make/u);
   });
 });

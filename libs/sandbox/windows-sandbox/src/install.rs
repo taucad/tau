@@ -1,22 +1,115 @@
-//! The install record (`%ProgramData%\Tau\Sandbox\install.json`) and the pure parts of `setup`.
+//! The install record (`%ProgramFiles%\Tau\Sandbox\state\install.json`), the protected layout it lives in, and the
+//! pure parts of `setup` and `plan`.
 
 use serde::{Deserialize, Serialize};
 
-pub const RECORD_VERSION: u32 = 1;
+/// Record v2 lives in the protected layout under `%ProgramFiles%` (charter D5). Record v1 lived under `%ProgramData%`,
+/// where nothing reads or writes any more; converting one is charter W6.
+pub const RECORD_VERSION: u32 = 2;
 pub const ACCOUNT: &str = "TauSandbox";
 pub const GROUP: &str = "TauSandboxUsers";
 /// The fixed loopback block a later per-launch proxy listens on; the only loopback TCP ports the account
 /// may reach.
 pub const PROXY_PORTS: [u16; 2] = [47311, 47312];
 
-/// Under `%ProgramData%`.
-pub const INSTALL_DIR: &str = "Tau\\Sandbox";
-pub const RECORD_FILE: &str = "install.json";
-pub const PASSWORD_FILE: &str = "password.bin";
-/// `setup` copies the helper here so `TauSandbox` can execute the runner without reading the person's
+// ---- The protected layout (charter D5, I4) ----
+//
+// Every file of the machine component lives under `%ProgramFiles%\Tau\Sandbox`, where a standard user can create,
+// replace or redirect nothing:
+//
+//   %ProgramFiles%\Tau\Sandbox\
+//     tau-sandbox-component.exe          the runner; one file, replaced by rename
+//     state\install.json                 the install record
+//     state\accounts\<person SID>.bin     that person's sandbox credential, machine DPAPI, readable by that person only
+//
+// `setup` opens every folder of it without following a reparse point and refuses one that is a reparse point or owned
+// by anyone but Administrators or SYSTEM, before it changes anything.
+
+/// `Tau` under `%ProgramFiles%`.
+pub const VENDOR_DIR: &str = "Tau";
+/// `Sandbox` under `Tau`: the install folder.
+pub const INSTALL_DIR: &str = "Sandbox";
+/// The runner: `setup` copies the component here so the sandbox account can execute it without reading the person's
 /// profile, where the desktop app installs.
-pub const RUNNER_DIR: &str = "bin";
-pub const RUNNER_FILE: &str = "tau-windows-sandbox.exe";
+pub const RUNNER_FILE: &str = "tau-sandbox-component.exe";
+pub const STATE_DIR: &str = "state";
+pub const RECORD_FILE: &str = "install.json";
+pub const ACCOUNTS_DIR: &str = "accounts";
+
+/// The owners a folder of the layout may have: Administrators and SYSTEM.
+pub const TRUSTED_OWNERS: [&str; 2] = ["S-1-5-32-544", "S-1-5-18"];
+
+pub fn is_trusted_owner(sid: &str) -> bool {
+    TRUSTED_OWNERS.iter().any(|trusted| trusted.eq_ignore_ascii_case(sid))
+}
+
+/// One folder of the layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Folder {
+    Vendor,
+    Install,
+    State,
+    Accounts,
+}
+
+/// `<program files>\Tau\Sandbox`.
+pub fn install_dir(program_files: &str) -> String {
+    format!("{}\\{VENDOR_DIR}\\{INSTALL_DIR}", program_files.trim_end_matches('\\'))
+}
+
+pub fn runner_path(program_files: &str) -> String {
+    format!("{}\\{RUNNER_FILE}", install_dir(program_files))
+}
+
+pub fn record_path(program_files: &str) -> String {
+    format!("{}\\{STATE_DIR}\\{RECORD_FILE}", install_dir(program_files))
+}
+
+/// `state\accounts\<person SID>.bin`. The SID becomes a file name, so it must be a plain string SID.
+pub fn credential_path(program_files: &str, person_sid: &str) -> Result<String, String> {
+    let plain = person_sid.len() <= 184
+        && person_sid.strip_prefix("S-1-").is_some_and(|rest| {
+            !rest.is_empty() && rest.split('-').all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+        });
+    if !plain {
+        return Err(format!("{person_sid:?} is not a string SID"));
+    }
+    Ok(format!("{}\\{STATE_DIR}\\{ACCOUNTS_DIR}\\{person_sid}.bin", install_dir(program_files)))
+}
+
+/// The layout's folders, outermost first.
+pub fn folders(program_files: &str) -> [(Folder, String); 4] {
+    let install = install_dir(program_files);
+    [
+        (Folder::Vendor, format!("{}\\{VENDOR_DIR}", program_files.trim_end_matches('\\'))),
+        (Folder::Install, install.clone()),
+        (Folder::State, format!("{install}\\{STATE_DIR}")),
+        (Folder::Accounts, format!("{install}\\{STATE_DIR}\\{ACCOUNTS_DIR}")),
+    ]
+}
+
+/// `FILE_GENERIC_READ | FILE_EXECUTE`: read and execute, as `%ProgramFiles%` grants Users.
+const READ_EXECUTE: &str = "0x1200a9";
+/// `FILE_TRAVERSE | SYNCHRONIZE`: pass through a folder without listing it.
+const TRAVERSE: &str = "0x100020";
+
+/// The security descriptor `setup` gives each folder: owned by Administrators, a protected DACL (nothing inherited from
+/// `%ProgramFiles%`) in which only SYSTEM and Administrators may change anything. Users may read and execute the
+/// component and read the record; the sandbox group (`group_sid`) may execute the runner; the credential folder can be
+/// passed through but not listed.
+pub fn folder_sddl(folder: Folder, group_sid: &str) -> String {
+    let admins = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
+    match folder {
+        Folder::Vendor | Folder::State => format!("{admins}(A;OICI;{READ_EXECUTE};;;BU)"),
+        Folder::Install => format!("{admins}(A;OICI;{READ_EXECUTE};;;BU)(A;OICI;{READ_EXECUTE};;;{group_sid})"),
+        Folder::Accounts => format!("{admins}(A;;{TRAVERSE};;;BU)"),
+    }
+}
+
+/// A person's credential file: SYSTEM and Administrators, and that person may read it.
+pub fn credential_sddl(person_sid: &str) -> String {
+    format!("O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;{person_sid})")
+}
 
 /// Firewall rule names, stable across installs so `setup` and `revoke` are idempotent.
 pub const RULE_BLOCK_OUTBOUND: &str = "tau_sandbox_block_outbound";
@@ -55,6 +148,22 @@ pub struct InstallRecord {
     /// The fixed volume roots `setup` granted the volume capability on, this folder only; `revoke` removes it.
     #[serde(default)]
     pub volume_roots: Vec<String>,
+    /// The installed component's version (`version.rs`). Absent in a record written by a helper from before the
+    /// launcher protocol, which every launcher then treats as `component-outdated`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub component_version: Option<u32>,
+    /// The launcher protocol the installed component speaks (`protocol::PROTOCOL`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<u32>,
+    /// The oldest launcher protocol the installed component serves (`protocol::OLDEST_SUPPORTED_LAUNCHER`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest_supported_launcher: Option<u32>,
+}
+
+/// One person the install serves, as `status` lists them in `persons`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Person {
+    pub sid: String,
 }
 
 impl InstallRecord {
@@ -67,6 +176,58 @@ impl InstallRecord {
             return Err("install record names an unexpected account or group".to_owned());
         }
         Ok(record)
+    }
+
+    /// The people the install serves. One today (`forUser`); one sandbox account per person comes later (charter W5).
+    pub fn persons(&self) -> Vec<Person> {
+        vec![Person { sid: self.for_user.clone() }]
+    }
+
+    /// The installed component's launcher protocol range, `(protocol, oldest supported launcher)`; `None` for a
+    /// component from before the protocol.
+    pub fn protocol_range(&self) -> Option<(u32, u32)> {
+        match (self.component_version, self.protocol, self.oldest_supported_launcher) {
+            (Some(_), Some(protocol), Some(oldest)) => Some((protocol, oldest)),
+            _ => None,
+        }
+    }
+}
+
+/// What `plan --for-user <SID>` answers: what a component payload would do to the installed sandbox for that person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Plan {
+    /// The install already serves this person with this component or a newer one; nothing to do.
+    Current,
+    /// No install, or none for this person: `setup` provisions it.
+    Provision,
+    /// An older component is installed: `setup` upgrades it.
+    Upgrade,
+    /// The install was written by a helper from before the launcher protocol: `setup` converts it (charter W6).
+    Migrate,
+}
+
+impl Plan {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Plan::Current => "current",
+            Plan::Provision => "provision",
+            Plan::Upgrade => "upgrade",
+            Plan::Migrate => "migrate",
+        }
+    }
+}
+
+/// The plan for `for_user` given the installed record and this payload's component version. A newer installed
+/// component is `current`: a component is never downgraded.
+pub fn plan_for(record: Option<&InstallRecord>, for_user: &str, component_version: u32) -> Plan {
+    let Some(record) = record else { return Plan::Provision };
+    let Some(installed) = record.component_version else { return Plan::Migrate };
+    if installed < component_version {
+        Plan::Upgrade
+    } else if !record.persons().iter().any(|person| person.sid.eq_ignore_ascii_case(for_user)) {
+        Plan::Provision
+    } else {
+        Plan::Current
     }
 }
 
@@ -310,7 +471,7 @@ mod tests {
     #[test]
     fn record_round_trips_and_checks_names() {
         let record = InstallRecord {
-            version: 1,
+            version: RECORD_VERSION,
             account: ACCOUNT.into(),
             account_sid: "S-1-5-21-9-9-9-1001".into(),
             group: GROUP.into(),
@@ -319,9 +480,12 @@ mod tests {
             firewall_rules: FIREWALL_RULES.iter().map(|s| s.to_string()).collect(),
             wfp_filters: wfp_filters(&PROXY_PORTS).unwrap().into_iter().map(|f| f.name).collect(),
             for_user: "S-1-5-21-9-9-9-500".into(),
-            runner: "C:\\ProgramData\\Tau\\Sandbox\\bin\\tau-windows-sandbox.exe".into(),
+            runner: runner_path("C:\\Program Files"),
             volume_capability_sid: Some("S-1-15-3-1024-1-2-3-4-5-6-7-8".into()),
             volume_roots: vec!["C:\\".into()],
+            component_version: Some(1),
+            protocol: Some(1),
+            oldest_supported_launcher: Some(1),
         };
         let bytes = serde_json::to_vec(&record).unwrap();
         assert!(String::from_utf8_lossy(&bytes).contains("\"accountSid\""));
@@ -333,6 +497,101 @@ mod tests {
         let mut other = record.clone();
         other.account = "Administrator".into();
         assert!(InstallRecord::parse(&serde_json::to_vec(&other).unwrap()).is_err());
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        assert!(text.contains("\"componentVersion\":1") && text.contains("\"oldestSupportedLauncher\":1"), "{text}");
+        assert_eq!(record.protocol_range(), Some((1, 1)));
+        assert_eq!(record.persons(), [Person { sid: "S-1-5-21-9-9-9-500".into() }]);
+    }
+
+    fn record_v1() -> InstallRecord {
+        // What the helper from before the launcher protocol wrote under `%ProgramData%`: no component fields.
+        serde_json::from_slice(
+            br#"{"version":1,"account":"TauSandbox","accountSid":"S-1-5-21-9-9-9-1001","group":"TauSandboxUsers",
+                "groupSid":"S-1-5-21-9-9-9-1002","proxyPorts":[47311,47312],"firewallRules":[],"wfpFilters":[],
+                "forUser":"S-1-5-21-9-9-9-500","runner":"C:\\ProgramData\\Tau\\Sandbox\\bin\\tau-windows-sandbox.exe",
+                "volumeCapabilitySid":"S-1-15-3-1024-1","volumeRoots":["C:\\"]}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_v1_record_is_not_read_as_v2() {
+        let v1 = serde_json::to_vec(&record_v1()).unwrap();
+        assert_eq!(InstallRecord::parse(&v1).unwrap_err(), "install record version 1 is not supported");
+    }
+
+    #[test]
+    fn the_layout_lives_under_program_files() {
+        let pf = "C:\\Program Files";
+        assert_eq!(install_dir(pf), "C:\\Program Files\\Tau\\Sandbox");
+        assert_eq!(install_dir("C:\\Program Files\\"), install_dir(pf));
+        assert_eq!(runner_path(pf), "C:\\Program Files\\Tau\\Sandbox\\tau-sandbox-component.exe");
+        assert_eq!(record_path(pf), "C:\\Program Files\\Tau\\Sandbox\\state\\install.json");
+        assert_eq!(
+            credential_path(pf, "S-1-5-21-9-9-9-500").unwrap(),
+            "C:\\Program Files\\Tau\\Sandbox\\state\\accounts\\S-1-5-21-9-9-9-500.bin"
+        );
+        for bad in ["", "S-1-", "S-1-5-..\\x", "S-1-5-21-1/2", "s-1-5-18", "S-1-5--1", "S-1-5-18\\..\\..\\x"] {
+            assert!(credential_path(pf, bad).is_err(), "{bad}");
+        }
+        let folders = folders(pf);
+        assert_eq!(
+            folders.clone().map(|(folder, _)| folder),
+            [Folder::Vendor, Folder::Install, Folder::State, Folder::Accounts]
+        );
+        assert_eq!(folders[0].1, "C:\\Program Files\\Tau");
+        assert_eq!(folders[3].1, "C:\\Program Files\\Tau\\Sandbox\\state\\accounts");
+        assert!(folders.iter().all(|(_, path)| !path.to_ascii_lowercase().contains("programdata")));
+    }
+
+    #[test]
+    fn only_administrators_and_system_may_own_or_change_the_layout() {
+        assert!(is_trusted_owner("S-1-5-32-544") && is_trusted_owner("S-1-5-18"));
+        assert!(!is_trusted_owner("S-1-5-21-9-9-9-1001") && !is_trusted_owner("S-1-5-32-545"));
+        let group = "S-1-5-21-9-9-9-1002";
+        for folder in [Folder::Vendor, Folder::Install, Folder::State, Folder::Accounts] {
+            let sddl = folder_sddl(folder, group);
+            assert!(sddl.starts_with("O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"), "{sddl}");
+            // Nobody else is granted more than read and execute, or traverse.
+            let rest = &sddl["O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)".len()..];
+            assert!(!rest.contains(";FA;") && !rest.contains(";FW;") && !rest.contains(";GA;"), "{sddl}");
+        }
+        assert!(folder_sddl(Folder::Install, group).ends_with(&format!("(A;OICI;0x1200a9;;;{group})")));
+        assert_eq!(folder_sddl(Folder::Accounts, group), "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)");
+        assert_eq!(
+            credential_sddl("S-1-5-21-9-9-9-500"),
+            "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;S-1-5-21-9-9-9-500)"
+        );
+    }
+
+    #[test]
+    fn a_record_from_before_the_protocol_has_no_range_and_serializes_without_one() {
+        let record = record_v1();
+        assert_eq!(record.protocol_range(), None);
+        let text = serde_json::to_string(&record).unwrap();
+        assert!(!text.contains("componentVersion") && !text.contains("\"protocol\""), "{text}");
+    }
+
+    #[test]
+    fn plans_provision_upgrade_migrate_and_current() {
+        let person = "S-1-5-21-9-9-9-500";
+        assert_eq!(plan_for(None, person, 1), Plan::Provision);
+        let v1 = record_v1();
+        assert_eq!(plan_for(Some(&v1), person, 1), Plan::Migrate);
+        let mut installed = v1.clone();
+        installed.component_version = Some(2);
+        installed.protocol = Some(2);
+        installed.oldest_supported_launcher = Some(1);
+        assert_eq!(plan_for(Some(&installed), person, 3), Plan::Upgrade);
+        assert_eq!(plan_for(Some(&installed), person, 2), Plan::Current);
+        assert_eq!(plan_for(Some(&installed), &person.to_lowercase(), 2), Plan::Current);
+        // Never downgraded: an older payload leaves a newer install current.
+        assert_eq!(plan_for(Some(&installed), person, 1), Plan::Current);
+        assert_eq!(plan_for(Some(&installed), "S-1-5-21-9-9-9-501", 2), Plan::Provision);
+        assert_eq!(
+            [Plan::Current, Plan::Provision, Plan::Upgrade, Plan::Migrate].map(Plan::as_str),
+            ["current", "provision", "upgrade", "migrate"]
+        );
     }
 
     #[test]

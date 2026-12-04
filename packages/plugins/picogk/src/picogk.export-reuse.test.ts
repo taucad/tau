@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { picogkKernel } from '#picogk.kernel.js';
 import type * as PicogkSessionModule from '#picogk-session.js';
+import { PicogkWorkerError } from '#picogk-worker-error.js';
 
 /* A closed tetrahedron at a given scale. Layout: 12 positions, 12 normals, 12 uint32 indices. The worker fake
  * answers an adaptive build with the half-size one, so an export that reused an adaptive mesh shows in its bytes. */
@@ -32,8 +33,18 @@ const meshes = { uniform: tetrahedron(10), adaptive: tetrahedron(5) };
 const worker = vi.hoisted(() => ({
   // Whether the worker meshes adaptively and echoes the meshing it applied (otherwise it predates adaptive meshing).
   capable: false,
+  // Whether the worker keeps each build's scene and meshes it again on `remesh` (PG-14).
+  keeps: false,
+  // Whether the next remesh finds its scene changed, as when a shown Voxels changed after it was shown.
+  sceneChanged: false,
+  // Whether the worker process fails the next remesh outright, as a crashed worker does.
+  remeshCrashes: false,
   builds: [] as Array<{ readonly meshing?: { readonly adaptivity: number; readonly relax: boolean } }>,
+  remeshes: [] as Array<{ readonly sceneToken: string; readonly meshing?: { readonly adaptivity: number } }>,
+  // Advances when the mirrored workspace changes, as the mirror's revision does.
+  revision: 0,
 }));
+const sceneToken = 'c'.repeat(32);
 
 const buildResult = (
   mesh: keyof typeof meshes,
@@ -93,6 +104,7 @@ vi.mock('@taucad/native-process-core', async (importOriginal) => ({
   createWorkspaceMirror: vi.fn(async () => ({
     artifactPath: '/private',
     sync: vi.fn(async () => ['main.cs']),
+    revision: vi.fn(() => worker.revision),
     cleanup: vi.fn(async () => undefined),
   })),
 }));
@@ -117,7 +129,10 @@ vi.mock('#picogk-session.js', async (importOriginal) => ({
       params,
     }: {
       readonly method: string;
-      readonly params?: { readonly meshing?: { readonly adaptivity: number; readonly relax: boolean } };
+      readonly params?: {
+        readonly meshing?: { readonly adaptivity: number; readonly relax: boolean };
+        readonly sceneToken?: string;
+      };
     }): Promise<unknown> {
       if (method === 'resolve') {
         return { sources: ['main.cs'] };
@@ -129,9 +144,26 @@ vi.mock('#picogk-session.js', async (importOriginal) => ({
           timings: { cacheHit: false, sourceRead: 0, parse: 0, analyze: 0, emit: 0 },
         };
       }
+      if (method === 'remesh') {
+        worker.remeshes.push({
+          sceneToken: params?.sceneToken ?? '',
+          ...(params?.meshing ? { meshing: params.meshing } : {}),
+        });
+        if (worker.remeshCrashes) {
+          throw new Error('PicoGK worker exited');
+        }
+        if (worker.sceneChanged) {
+          throw new PicogkWorkerError([
+            { message: 'A shown Voxels changed.', code: 'CS_TAU_SCENE_CHANGED', type: 'runtime', severity: 'error' },
+          ]);
+        }
+        return { ...(params?.meshing ? buildResult('adaptive', params.meshing) : buildResult('uniform')), sceneToken };
+      }
       worker.builds.push(params?.meshing ? { meshing: params.meshing } : {});
       // A worker that predates adaptive meshing ignores the request and builds the uniform mesh, echoing nothing.
-      return worker.capable && params?.meshing ? buildResult('adaptive', params.meshing) : buildResult('uniform');
+      const built =
+        worker.capable && params?.meshing ? buildResult('adaptive', params.meshing) : buildResult('uniform');
+      return worker.keeps ? { ...built, sceneToken } : built;
     }
 
     public async readArtifact({ artifactPath }: { readonly artifactPath: string }): Promise<Uint8Array<ArrayBuffer>> {
@@ -154,6 +186,8 @@ const kernelOptions = {
  */
 const previewThenExport = async (
   evaluateOptions?: Record<string, unknown>,
+  between?: () => void,
+  exportOptions?: Record<string, unknown>,
 ): Promise<{ view: Uint8Array<ArrayBuffer>; exported: Uint8Array<ArrayBuffer> }> => {
   const client = createTestRuntimeClient({
     runtime: defineRuntime({ kernels: [picogkKernel({ closure: kernelOptions })] }),
@@ -173,7 +207,8 @@ const previewThenExport = async (
     if (!view) {
       throw new Error('PicoGK render returned no GLB');
     }
-    const exported = await document.export('glb');
+    between?.();
+    const exported = await document.export('glb', exportOptions ? { options: exportOptions } : undefined);
     if (!exported.success) {
       throw new Error(`PicoGK export failed: ${JSON.stringify(exported.issues)}`);
     }
@@ -197,7 +232,11 @@ const freshUniformExport = async (): Promise<Uint8Array<ArrayBuffer>> => {
 describe('PicoGK export after a preview', () => {
   afterEach(() => {
     worker.capable = false;
+    worker.keeps = false;
+    worker.sceneChanged = false;
+    worker.remeshCrashes = false;
     worker.builds.length = 0;
+    worker.remeshes.length = 0;
   });
 
   it('reuses the uniform build of a worker without adaptive meshing for a default view: one build', async () => {
@@ -230,5 +269,62 @@ describe('PicoGK export after a preview', () => {
     await previewThenExport({ meshAdaptivity: 0 });
 
     expect(worker.builds).toEqual([{}]);
+  });
+
+  it('meshes the kept scene uniformly to export an adaptive view: one model run', async () => {
+    worker.capable = true;
+    worker.keeps = true;
+    const expected = await freshUniformExport();
+
+    const { exported } = await previewThenExport();
+
+    // PG-14: the export asks the worker to mesh the view's scene again; the model runs once.
+    expect(worker.builds).toEqual([{ meshing: { adaptivity: 0.25, relax: false } }]);
+    expect(worker.remeshes).toEqual([{ sceneToken }]);
+    expect(exported).toEqual(expected);
+  });
+
+  it('runs the model again when the workspace changed after the view', async () => {
+    worker.capable = true;
+    worker.keeps = true;
+
+    await previewThenExport(undefined, () => {
+      worker.revision += 1;
+    });
+
+    expect(worker.builds).toEqual([{ meshing: { adaptivity: 0.25, relax: false } }, {}]);
+    expect(worker.remeshes).toEqual([]);
+  });
+
+  it('runs the model again when the worker can no longer mesh the kept scene', async () => {
+    worker.capable = true;
+    worker.keeps = true;
+    worker.sceneChanged = true;
+    const expected = await freshUniformExport();
+
+    const { exported } = await previewThenExport();
+
+    expect(worker.remeshes).toEqual([{ sceneToken }]);
+    expect(worker.builds).toEqual([{ meshing: { adaptivity: 0.25, relax: false } }, {}]);
+    expect(exported).toEqual(expected);
+  });
+
+  it('meshes the kept scene at the adaptivity an export asks for', async () => {
+    worker.capable = true;
+    worker.keeps = true;
+
+    await previewThenExport(undefined, undefined, { meshAdaptivity: 0.5 });
+
+    expect(worker.builds).toEqual([{ meshing: { adaptivity: 0.25, relax: false } }]);
+    expect(worker.remeshes).toEqual([{ sceneToken, meshing: { adaptivity: 0.5, relax: false } }]);
+  });
+
+  it('fails the export rather than building when the worker itself fails the remesh', async () => {
+    worker.capable = true;
+    worker.keeps = true;
+    worker.remeshCrashes = true;
+
+    await expect(previewThenExport()).rejects.toThrow(/PicoGK export failed: .*PicoGK worker exited/u);
+    expect(worker.builds).toEqual([{ meshing: { adaptivity: 0.25, relax: false } }]);
   });
 });

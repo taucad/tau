@@ -56,6 +56,8 @@ import {
   statusWithoutSystemEnvironment,
 } from '#shell/windows-native-worker.fixture.js';
 import type { NativeWorkerContext, PersonSession } from '#shell/windows-native-worker.fixture.js';
+import { launcherProtocolRows } from '#shell/windows-launcher-protocol.conformance.fixture.js';
+import { provisioningRows } from '#shell/windows-provisioning.conformance.fixture.js';
 import { atomicWrite, pipeObserverScript } from '#shell/windows-conformance-scripts.fixture.js';
 import { tcpCanary, tcpControl, udpCanary, udpControl } from '#shell/windows-conformance-network.fixture.js';
 import { createWindowsShellProvider } from '#shell/windows-shell-provider.js';
@@ -587,7 +589,7 @@ describe.runIf(enabled)('Windows shell conformance', () => {
 
   conformance(
     'W09',
-    'status, quick and full, reads the install record with no SystemDrive, SystemRoot, windir, ProgramData or ALLUSERSPROFILE',
+    'status, quick and full, reads the install record under ProgramFiles with no SystemDrive, SystemRoot, windir, ProgramData, ALLUSERSPROFILE, ProgramFiles or ProgramW6432',
     async () => {
       statusWithoutSystemEnvironment(shell.path, helperPath, helperStatus['accountSid']);
     },
@@ -1597,6 +1599,14 @@ describe.runIf(enabled)('Windows shell conformance', () => {
     },
   );
 
+  /** A sandboxed PowerShell launch that must run to exit 0: the positive control of the protected-layout rows. */
+  const launchControl = async (): Promise<void> => {
+    const result = await run("[Console]::Write('provisioned')");
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(result.stdout).toBe('provisioned');
+  };
+
   const nativeWorkerContext = (): NativeWorkerContext => ({
     root,
     helperPath,
@@ -1612,6 +1622,16 @@ describe.runIf(enabled)('Windows shell conformance', () => {
   });
 
   for (const [id, title, body] of nativeWorkerRows(nativeWorkerContext)) {
+    conformanceWithin(180_000)(id, title, body);
+  }
+  for (const [id, title, body] of launcherProtocolRows(nativeWorkerContext)) {
+    conformanceWithin(180_000)(id, title, body);
+  }
+  for (const [id, title, body] of provisioningRows(() => ({
+    ...nativeWorkerContext(),
+    shellPath: shell.path,
+    launchControl,
+  }))) {
     conformanceWithin(180_000)(id, title, body);
   }
 

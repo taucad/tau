@@ -75,9 +75,11 @@ internal_port = 3100
 force_https = false
 auto_stop_machines = 'stop'
 auto_start_machines = true
-# DC1's topology: two workers. DC2 adds the pre-created stopped pool and
-# fly-autoscaler; DB2 fixes the concurrency limits below.
-min_machines_running = 2
+# DC1's topology: two workers (`fly scale count 2`). DC2 adds the pre-created stopped
+# pool and fly-autoscaler; DB2 fixes the concurrency limits below. Staging scales to
+# zero (fly bill audit R6, operator ruling 2026-12-03): Flycast starts a worker on the
+# next git request from tau-api-staging, which itself scales to zero.
+min_machines_running = 0
 
 [http_service.concurrency]
 type = 'requests'

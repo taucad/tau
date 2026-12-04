@@ -180,12 +180,13 @@ describe.each([
 
   /*
    * Charter D21 allows one worker. While the API's own config still runs the
-   * `revisions-maintenance` group, this app must hold in standby; the cutover
+   * `revisions-maintenance` worker (in its `workers` group), this app must hold in standby; the cutover
    * removes the group there and the flag here in the same reviewed change.
    */
   it('should hold in standby while the API still runs the revisions-maintenance group', () => {
     const api = read(`fly.${environment}.toml`);
-    const apiRunsWorker = /^revisions-maintenance\s*=/mu.test(api);
+    /* Its own group, or a name on the `workers` line (`workers-command.js`). */
+    const apiRunsWorker = /^(?:revisions-maintenance\s*=|workers\s*=.*\brevisions-maintenance\b)/mu.test(api);
 
     expect(config().includes("TAU_MAINTENANCE_STANDBY = 'true'")).toBe(apiRunsWorker);
   });

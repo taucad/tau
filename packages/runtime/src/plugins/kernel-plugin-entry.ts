@@ -42,6 +42,8 @@ export type {
 } from '#types/runtime-kernel-v2.types.js';
 export type {
   KernelExecuteOptions,
+  KernelInterrupt,
+  KernelInterruptWords,
   KernelFileSystem,
   RealmGroup,
   RealmHold,

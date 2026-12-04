@@ -24,9 +24,12 @@ import {
   trustAnswer,
   trustContextOf,
 } from '#backend/trust-rule.js';
-import type { RuleFile, TrustContext } from '#backend/trust-rule.js';
+import type { RuleFile, TrustAnswer, TrustContext } from '#backend/trust-rule.js';
 import { withWriteScope } from '#write-seam.js';
+import { ProjectIndex } from '#project-index/project-index.js';
+import { ProjectIndexes } from '#project-index/project-indexes.js';
 import { workerTimings } from '#worker-timings.js';
+import type { WorkspaceFileService } from '#workspace-file-service.js';
 import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
 import {
   bindRealm,
@@ -756,6 +759,484 @@ describe('the rooted view with trust on', () => {
       await world.storage.writeFile('proj/a.ts', 'aaaaaaaa');
 
       expect(await untrustedOf(view.trustedEntries!({ admits }))).toEqual([{ path: 'a.ts', reason: 'stat' }]);
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it('takes exactly one snapshot of the table per answer, though the stat compare finds racy paths (E1b-2P)', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    /* As OPFS declares: a root whose mtimes are trustworthy keeps facts, so a compare can find them racy. */
+    Object.defineProperty(world.storage, 'capabilities', {
+      value: { ...world.storage.capabilities, trustworthyMtime: true },
+    });
+    await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
+    const service = trustService(world);
+    try {
+      const view = service.createRootedFileSystem('/proj');
+      const admits = (path: string): boolean => !path.startsWith('.tau');
+      /* Measured within the racy window of its write: the compare finds it racy, and a vouch for it would read the
+       * rule a second time. */
+      await view.facts!(['a.ts'], { digests: ['blobOid'] });
+      const snapshot = vi.spyOn(world.table, 'snapshot');
+
+      const answer = await view.trustedEntries!({ admits });
+
+      expect(answer.trusted.map(({ path }) => path)).toEqual(['a.ts']);
+      expect(snapshot).toHaveBeenCalledTimes(1);
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it('never answers from a cold index’s open whose walk began before the rule read its marks (E1b-2P)', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
+    await withWriteScope(world.live, { paths: ['proj/src/b.ts'] }, async () =>
+      world.live.writeFile('proj/src/b.ts', 'bbbb'),
+    );
+    const service = trustService(world);
+    const steps: string[] = [];
+    /* The open's walk lists `proj` (a.ts as it is now), then waits in `proj/src` until the gate opens. */
+    const gate = Promise.withResolvers<void>();
+    const gated = Promise.withResolvers<void>();
+    const list = world.storage.readdirWithStats.bind(world.storage);
+    let held = false;
+    vi.spyOn(world.storage, 'readdirWithStats').mockImplementation(async (path) => {
+      const listed = await list(path);
+      if (path === 'proj/src' && !held) {
+        held = true;
+        steps.push('walk listed a.ts, waits');
+        gated.resolve();
+        await gate.promise;
+      }
+      return listed;
+    });
+    /* The second answer's read of the open marks: the point its stat pass must come after. */
+    const marks = world.table.marks.bind(world.table);
+    const secondMarks = Promise.withResolvers<void>();
+    let markReads = 0;
+    vi.spyOn(world.table, 'marks').mockImplementation(async (root) => {
+      const read = await marks(root);
+      markReads += 1;
+      if (markReads === 2) {
+        steps.push('second answer read its marks');
+        secondMarks.resolve();
+      }
+      return read;
+    });
+    try {
+      const view = service.createRootedFileSystem('/proj');
+      const admits = (path: string): boolean => !path.startsWith('.tau');
+      /* The first answer starts the index's open, whose walk the second joins. */
+      const first = view.trustedEntries!({ admits });
+      await gated.promise;
+      /* A rewrite the index never hears of, of another size, after the walk listed it and before the second answer
+       * read its marks: only a stat pass after those reads sees it. */
+      await world.storage.writeFile('proj/a.ts', 'aaaaaaaa');
+      steps.push('a.ts rewritten');
+      const second = view.trustedEntries!({ admits });
+      await secondMarks.promise;
+      gate.resolve();
+      steps.push('walk released');
+      const [, answer] = await Promise.all([first, second]);
+
+      expect(steps).toEqual([
+        'walk listed a.ts, waits',
+        'a.ts rewritten',
+        'second answer read its marks',
+        'walk released',
+      ]);
+      expect(answer.trusted.map(({ path }) => path)).toEqual(['src/b.ts']);
+      expect(answer.untrusted).toEqual([{ path: 'a.ts', reason: 'stat' }]);
+    } finally {
+      gate.resolve();
+      service.dispose();
+    }
+  });
+  /** The service's Project Indexes and the first index `ready` answered, captured as `ready` is called. */
+  const capturingIndexes = (): (() => Promise<Readonly<{ indexes: ProjectIndexes; index: ProjectIndex }>>) => {
+    const { ready } = ProjectIndexes.prototype;
+    let first: Readonly<{ indexes: ProjectIndexes; index: Promise<ProjectIndex> }> | undefined;
+    vi.spyOn(ProjectIndexes.prototype, 'ready').mockImplementation(async function (
+      this: ProjectIndexes,
+      ...arguments_
+    ) {
+      const index = ready.apply(this, arguments_);
+      first ??= { indexes: this, index };
+      return index;
+    });
+    return async () => ({ indexes: first!.indexes, index: await first!.index });
+  };
+
+  /**
+   * A warm root, `a.ts` and `src/b.ts` recorded, an older walk held in `proj/src` after it listed `a.ts`, and `a.ts`
+   * then rewritten at another size where no mark records it (rule 4 alone guards it). The older walk is released once
+   * the answer (the `marksRead`th read of the open marks) has read its marks.
+   */
+  const warmRace = async (
+    marksRead: number,
+    run: (
+      input: Readonly<{
+        view: ReturnType<WorkspaceFileService['createRootedFileSystem']>;
+        admits: (path: string) => boolean;
+      }>,
+    ) => Readonly<{ older: Promise<unknown>; answer: () => Promise<TrustAnswer> }>,
+  ): Promise<Readonly<{ steps: string[]; answer: TrustAnswer }>> => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
+    await withWriteScope(world.live, { paths: ['proj/src/b.ts'] }, async () =>
+      world.live.writeFile('proj/src/b.ts', 'bbbb'),
+    );
+    const service = trustService(world);
+    const steps: string[] = [];
+    const gate = Promise.withResolvers<void>();
+    try {
+      const view = service.createRootedFileSystem('/proj');
+      const admits = (path: string): boolean => !path.startsWith('.tau');
+      /* Warm: the index is open and complete. */
+      expect(await trustedOf(view.trustedEntries!({ admits }))).toHaveLength(2);
+      const gated = Promise.withResolvers<void>();
+      const list = world.storage.readdirWithStats.bind(world.storage);
+      let held = false;
+      vi.spyOn(world.storage, 'readdirWithStats').mockImplementation(async (path) => {
+        const listed = await list(path);
+        if (path === 'proj/src' && !held) {
+          held = true;
+          steps.push('older walk listed a.ts, waits');
+          gated.resolve();
+          await gate.promise;
+        }
+        return listed;
+      });
+      const marks = world.table.marks.bind(world.table);
+      let reads = 0;
+      vi.spyOn(world.table, 'marks').mockImplementation(async (root) => {
+        const read = await marks(root);
+        reads += 1;
+        if (reads === marksRead) {
+          steps.push('answer read its marks', 'older walk released');
+          gate.resolve();
+        }
+        return read;
+      });
+      const begin = ProjectIndex.prototype.beginObservation;
+      let begun = 0;
+      vi.spyOn(ProjectIndex.prototype, 'beginObservation').mockImplementation(function (this: ProjectIndex) {
+        begun += 1;
+        steps.push(begun === 1 ? 'older walk began' : 'fresh walk began');
+        return begin.apply(this);
+      });
+      const merge = ProjectIndex.prototype.completeObservation;
+      let merges = 0;
+      vi.spyOn(ProjectIndex.prototype, 'completeObservation').mockImplementation(function (
+        this: ProjectIndex,
+        ...arguments_
+      ) {
+        merges += 1;
+        steps.push(merges === 1 ? 'older walk merged' : 'fresh walk merged');
+        return merge.apply(this, arguments_);
+      });
+      const { statTree } = ProjectIndex.prototype;
+      vi.spyOn(ProjectIndex.prototype, 'statTree').mockImplementation(function (this: ProjectIndex, ...arguments_) {
+        steps.push('answer read the index');
+        return statTree.apply(this, arguments_);
+      });
+      const { older, answer: answering } = run({ view, admits });
+      await gated.promise;
+      await world.storage.writeFile('proj/a.ts', 'aaaaaaaa');
+      steps.push('a.ts rewritten');
+      const answer = await answering();
+      await older;
+      return { steps, answer };
+    } finally {
+      gate.resolve();
+      service.dispose();
+    }
+  };
+
+  /* The answer's own walk begins only once the older one has merged, so nothing listed before its marks merges last. */
+  const raced = [
+    'older walk began',
+    'older walk listed a.ts, waits',
+    'a.ts rewritten',
+    'answer read its marks',
+    'older walk released',
+    'older walk merged',
+    'fresh walk began',
+    'fresh walk merged',
+  ];
+
+  it('never answers from an older walk on a warm index: it waits for that walk, then lists (E1b-2P)', async () => {
+    const { steps, answer } = await warmRace(1, ({ view, admits }) => ({
+      /* A cut's compare, begun before the answer read its marks. */
+      older: view.compareIndex!(),
+      answer: async () => view.trustedEntries!({ admits }),
+    }));
+
+    expect(steps).toEqual([...raced, 'answer read the index']);
+    expect(answer.trusted.map(({ path }) => path)).toEqual(['src/b.ts']);
+    expect(answer.untrusted).toEqual([{ path: 'a.ts', reason: 'stat' }]);
+  });
+
+  it('never answers from another answer’s older walk on a warm index: it waits for it, then lists (E1b-2P)', async () => {
+    const { steps, answer } = await warmRace(2, ({ view, admits }) => ({
+      /* Two answers at once: the first's fresh walk is the older one. */
+      older: view.trustedEntries!({ admits }),
+      answer: async () => view.trustedEntries!({ admits }),
+    }));
+
+    expect(steps.filter((step) => step !== 'answer read the index')).toEqual(raced);
+    expect(steps.at(-1)).toBe('answer read the index');
+    expect(answer.trusted.map(({ path }) => path)).toEqual(['src/b.ts']);
+    expect(answer.untrusted).toEqual([{ path: 'a.ts', reason: 'stat' }]);
+  });
+
+  it('never trusts an old row under a directory a later stat found while the answer’s walk was in flight (E1b-2P)', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await withWriteScope(world.live, { paths: ['proj/d/f.ts'] }, async () =>
+      world.live.writeFile('proj/d/f.ts', 'ffff'),
+    );
+    const service = trustService(world);
+    const walked = Promise.withResolvers<void>();
+    const walk = Promise.withResolvers<void>();
+    const refreshing = Promise.withResolvers<void>();
+    const refresh = Promise.withResolvers<void>();
+    const steps: string[] = [];
+    try {
+      const view = service.createRootedFileSystem('/proj');
+      const admits = (path: string): boolean => !path.startsWith('.tau');
+      const captured = capturingIndexes();
+      expect(await trustedOf(view.trustedEntries!({ admits }))).toHaveLength(1);
+      const { indexes, index } = await captured();
+      /* A rewrite of another size that no mark records: only a stat pass after the answer's marks sees it. */
+      await world.storage.writeFile('proj/d/f.ts', 'ffffffff');
+      let listings = 0;
+      const list = world.storage.readdirWithStats.bind(world.storage);
+      vi.spyOn(world.storage, 'readdirWithStats').mockImplementation(async (path) => {
+        const listed = await list(path);
+        if (path === 'proj/d') {
+          listings += 1;
+          if (listings === 1) {
+            steps.push('answer’s walk listed d/f.ts, waits');
+            walked.resolve();
+            await walk.promise;
+          } else {
+            steps.push('a later stat found d a directory');
+            refreshing.resolve();
+            await refresh.promise;
+          }
+        }
+        return listed;
+      });
+
+      const answering = view.trustedEntries!({ admits });
+      await walked.promise;
+      /* A notice for `d`: the next index read stats it (a later-begun observation), then lists it, held. */
+      index.invalidate('d');
+      const later = indexes.ready('/proj');
+      await refreshing.promise;
+      walk.resolve();
+      const answer = await answering;
+      refresh.resolve();
+      await later;
+
+      expect(steps).toEqual(['answer’s walk listed d/f.ts, waits', 'a later stat found d a directory']);
+      expect(answer.trusted).toEqual([]);
+      expect(answer.untrusted).toEqual([{ path: 'd/f.ts', reason: 'stat' }]);
+    } finally {
+      walk.resolve();
+      refresh.resolve();
+      service.dispose();
+    }
+  });
+
+  it('never trusts a row from a facts measure that read before the answer and recorded during its walk (E1b-2P)', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
+    await withWriteScope(world.live, { paths: ['proj/src/b.ts'] }, async () =>
+      world.live.writeFile('proj/src/b.ts', 'bbbb'),
+    );
+    const service = trustService(world);
+    const steps: string[] = [];
+    const reading = Promise.withResolvers<void>();
+    const read = Promise.withResolvers<void>();
+    const walking = Promise.withResolvers<void>();
+    const walk = Promise.withResolvers<void>();
+    try {
+      const view = service.createRootedFileSystem('/proj');
+      const admits = (path: string): boolean => !path.startsWith('.tau');
+      expect(await trustedOf(view.trustedEntries!({ admits }))).toHaveLength(2);
+      const readFile = MemoryProvider.prototype.readFile.bind(world.storage);
+      vi.spyOn(world.storage, 'readFile').mockImplementation((async (path: string, ...rest: ['utf8']) => {
+        const bytes = await readFile(path, ...rest);
+        if (path === 'proj/a.ts' && steps.length === 0) {
+          steps.push('measure read a.ts at 4 bytes, waits');
+          reading.resolve();
+          await read.promise;
+        }
+        return bytes;
+      }) as MemoryProvider['readFile']);
+      const list = world.storage.readdirWithStats.bind(world.storage);
+      let armed = false;
+      vi.spyOn(world.storage, 'readdirWithStats').mockImplementation(async (path) => {
+        const listed = await list(path);
+        if (path === 'proj' && armed) {
+          armed = false;
+          steps.push('answer’s walk listed a.ts at 8 bytes, waits');
+          walking.resolve();
+          await walk.promise;
+        }
+        return listed;
+      });
+
+      const measuring = view.facts!(['a.ts'], { digests: ['blobOid'] });
+      await reading.promise;
+      /* A rewrite of another size that no mark records, which a compare then merges. */
+      await world.storage.writeFile('proj/a.ts', 'aaaaaaaa');
+      await view.compareIndex!();
+      steps.push('a.ts rewritten and compared');
+      armed = true;
+      const answering = view.trustedEntries!({ admits });
+      await walking.promise;
+      read.resolve();
+      await measuring;
+      steps.push('measure ended');
+      walk.resolve();
+      const answer = await answering;
+
+      expect(steps).toEqual([
+        'measure read a.ts at 4 bytes, waits',
+        'a.ts rewritten and compared',
+        'answer’s walk listed a.ts at 8 bytes, waits',
+        'measure ended',
+      ]);
+      expect(answer.trusted.map(({ path }) => path)).toEqual(['src/b.ts']);
+      expect(answer.untrusted).toEqual([{ path: 'a.ts', reason: 'stat' }]);
+    } finally {
+      read.resolve();
+      walk.resolve();
+      service.dispose();
+    }
+  });
+
+  it('never trusts an old row for a file rewritten at its size when a read ends its pending mark during the walk (E1b-2P)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_000_000);
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
+    const service = trustService(world);
+    try {
+      const view = service.createRootedFileSystem('/proj');
+      const admits = (path: string): boolean => !path.startsWith('.tau');
+      const captured = capturingIndexes();
+      expect(await trustedOf(view.trustedEntries!({ admits }))).toHaveLength(1);
+      const { indexes, index } = await captured();
+      index.markPending('a.ts', { oid: 'f'.repeat(64), size: 1234 });
+      /* A rewrite at the same size and a later mtime that no mark records: rule 4 alone guards it. */
+      vi.setSystemTime(1_001_000);
+      await world.storage.writeFile('proj/a.ts', 'zzzz');
+      const steps: string[] = [];
+      const list = world.storage.readdirWithStats.bind(world.storage);
+      vi.spyOn(world.storage, 'readdirWithStats').mockImplementation(async (path) => {
+        const listed = await list(path);
+        if (path === 'proj') {
+          /* A read of a.ts finds no pointer: the pending mark ends while the answer's walk is in flight. */
+          indexes.endPending('/proj/a.ts');
+          steps.push('pending mark ended during the walk');
+        }
+        return listed;
+      });
+
+      const answer = await view.trustedEntries!({ admits });
+
+      expect(steps).toEqual(['pending mark ended during the walk']);
+      expect(answer.trusted).toEqual([]);
+      expect(answer.untrusted).toEqual([{ path: 'a.ts', reason: 'stat' }]);
+    } finally {
+      vi.useRealTimers();
+      service.dispose();
+    }
+  });
+
+  it('keeps a file in the answer, untrusted, when a notice lands during the walk and its re-stat fails other than absent (E1b-2P)', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
+    await withWriteScope(world.live, { paths: ['proj/b.ts'] }, async () => world.live.writeFile('proj/b.ts', 'bbbb'));
+    const service = trustService(world);
+    try {
+      const view = service.createRootedFileSystem('/proj');
+      const admits = (path: string): boolean => !path.startsWith('.tau');
+      const captured = capturingIndexes();
+      expect(await trustedOf(view.trustedEntries!({ admits }))).toHaveLength(2);
+      const { index } = await captured();
+      const list = world.storage.readdirWithStats.bind(world.storage);
+      vi.spyOn(world.storage, 'readdirWithStats').mockImplementation(async (path) => {
+        const listed = await list(path);
+        if (path === 'proj') {
+          index.invalidate('b.ts');
+        }
+        return listed;
+      });
+      const stat = world.storage.stat.bind(world.storage);
+      const failures: string[] = [];
+      vi.spyOn(world.storage, 'stat').mockImplementation(async (path) => {
+        if (path === 'proj/b.ts' && failures.length === 0) {
+          failures.push(path);
+          throw new DOMException('busy', 'NotReadableError');
+        }
+        return stat(path);
+      });
+
+      const answer = await view.trustedEntries!({ admits });
+
+      expect(failures).toEqual(['proj/b.ts']);
+      /* Kept, and not trusted: the notice says it may have changed after the walk listed it. */
+      expect(answer.trusted.map(({ path }) => path)).toEqual(['a.ts']);
+      expect(answer.untrusted).toEqual([{ path: 'b.ts', reason: 'stat' }]);
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it('answers for a file another tab created whose notice lands while the answer lists and re-reads it (E1b-2P)', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await withWriteScope(world.live, { paths: ['proj/a.ts'] }, async () => world.live.writeFile('proj/a.ts', 'aaaa'));
+    const service = trustService(world);
+    try {
+      const view = service.createRootedFileSystem('/proj');
+      const admits = (path: string): boolean => !path.startsWith('.tau');
+      const captured = capturingIndexes();
+      expect(await trustedOf(view.trustedEntries!({ admits }))).toHaveLength(1);
+      const { index } = await captured();
+      /* Another tab creates c.ts, marked and recorded. */
+      const other = bindRealm({ storage: world.storage, policy: tauPathPolicy }, 'realm-other', { table: world.table });
+      await withWriteScope(other, { paths: ['proj/c.ts'] }, async () => other.writeFile('proj/c.ts', 'cccc'));
+      /* Its notice lands while the answer's walk lists the root, and again while the answer re-reads c.ts. */
+      const notices: string[] = [];
+      const list = world.storage.readdirWithStats.bind(world.storage);
+      vi.spyOn(world.storage, 'readdirWithStats').mockImplementation(async (path) => {
+        const listed = await list(path);
+        if (path === 'proj') {
+          index.invalidate('c.ts');
+          notices.push('during the walk');
+        }
+        return listed;
+      });
+      const stat = world.storage.stat.bind(world.storage);
+      vi.spyOn(world.storage, 'stat').mockImplementation(async (path) => {
+        const read = await stat(path);
+        if (path === 'proj/c.ts' && notices.length === 1) {
+          index.invalidate('c.ts');
+          notices.push('during the re-read');
+        }
+        return read;
+      });
+
+      const answer = await view.trustedEntries!({ admits });
+
+      expect(notices).toEqual(['during the walk', 'during the re-read']);
+      expect([...answer.trusted, ...answer.untrusted].map(({ path }) => path).toSorted()).toEqual(['a.ts', 'c.ts']);
     } finally {
       service.dispose();
     }

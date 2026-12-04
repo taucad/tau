@@ -59,7 +59,7 @@ import {
 import type { StorageReceiptFacts } from '@taucad/api-git-core/forwarding/contract/receipt';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
 import { MetricsService } from '@taucad/api-observability/metrics';
-import type { GitAccess, ReceiptVerification } from '#api/git/git.service.js';
+import type { GitAccess, ReceivePackReply, ReceiptVerification } from '#api/git/git.service.js';
 import { commitLease } from '@taucad/api-git-core/store/commit';
 import { RepositoryStoreError } from '@taucad/api-git-core/store/errors';
 import { hydrateLease } from '@taucad/api-git-core/store/lease';
@@ -430,7 +430,7 @@ const fetchOnce = async (service: GitRepositoryService, who: GitAccess): Promise
 };
 
 /** The flush-only `git-receive-pack` RPC `git push` authenticates with: a lease, and no commit. */
-const pushProbe = async (service: GitRepositoryService, who: GitAccess): Promise<Uint8Array<ArrayBuffer>> =>
+const pushProbe = async (service: GitRepositoryService, who: GitAccess): Promise<ReceivePackReply> =>
   service.receivePack({
     access: who,
     committedBy: who.callerId,
@@ -1923,7 +1923,7 @@ describe('GitRepositoryService security floor (W9)', () => {
 
       const pushed = push(commitTree(tree, base));
       expect(pushed.ok, 'a mode change reached the ref').toBe(false);
-      expect(pushed.output).toContain('chat log only grows');
+      expect(pushed.output).toContain('rewrites a log that only grows');
     });
 
     it('lands an ordinary two-device append', () => {

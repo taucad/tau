@@ -6,13 +6,33 @@ import { useAuthLinks } from '#hooks/use-auth-links.js';
 import { Loader } from '@taucad/ui/components/loader';
 import { SettingsPageSkeleton } from '@taucad/settings-ui/components/settings/settings-item';
 import { authClient } from '#lib/auth-client.js';
+import { SettingsNeedConnection, SettingsNeedConnectionToOpen } from '#components/settings/settings-offline-notice.js';
 
 /**
- * Wraps settings content that requires authentication.
- * When the user is signed out, shows a prompt to sign in
- * instead of redirecting to the auth page.
+ * Wraps settings content that requires authentication, which reads and writes the server: offline, Tau's offline
+ * notice in its place; signed out, a prompt to sign in instead of redirecting to the auth page.
+ *
+ * With `hasOpenedOnline` (the section's flag for this Settings dialog session, from `useSectionsOpenedOnline`), the
+ * notice stands in only for a section not yet shown online in this dialog session; once shown online the section stays
+ * mounted offline and disables what would send a new request itself (Billing, whose Add credits dialog may be
+ * following a payment).
  */
-export function SettingsAuthGate({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+export function SettingsAuthGate({
+  children,
+  hasOpenedOnline,
+}: {
+  readonly children: React.ReactNode;
+  readonly hasOpenedOnline?: boolean;
+}): React.JSX.Element {
+  const gated = <SignedInGate>{children}</SignedInGate>;
+  return hasOpenedOnline === undefined ? (
+    <SettingsNeedConnection>{gated}</SettingsNeedConnection>
+  ) : (
+    <SettingsNeedConnectionToOpen hasOpenedOnline={hasOpenedOnline}>{gated}</SettingsNeedConnectionToOpen>
+  );
+}
+
+function SignedInGate({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
   const { data: session, isPending } = useSession(authClient);
   const { signIn } = useAuthLinks();
 

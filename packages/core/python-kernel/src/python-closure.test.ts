@@ -8,8 +8,9 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, win32 } from 'node:path';
 
 import type { NativeSandboxCommand, NativeSandboxCommandResult } from '@taucad/native-process-core';
 import type { ClosureReceipt, InstalledFile, SealClosureInput } from '@taucad/runtime/preparation/node';
@@ -17,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createPythonSeal,
+  describeWindowsPaths,
   pythonInterpreterPath,
   pythonLaunchSet,
   pythonOptionsFromClosure,
@@ -61,8 +63,11 @@ const receiptOf = (files: readonly InstalledFile[]): ClosureReceipt => ({
   tauVersion: '0.0.0',
 });
 
+/* The interpreter where this host's closures carry it: the mapping reads the host's own path. */
+const interpreter = pythonInterpreterPath();
+
 const closureFiles = [
-  row('python/bin/python3', 'a', 0o755),
+  row(interpreter, 'a', 0o755),
   row('tau-worker/example_worker.py', 'b'),
   row('tau-worker/helpers.py', 'c'),
   row('tau-worker/tau_kernel/analyzer.py', 'd'),
@@ -79,16 +84,16 @@ describe('pythonOptionsFromClosure', () => {
 
     expect(pythonKernelOptionsSchema({ supportModules: ['helpers.py'] }).parse({ closure: options })).toEqual({
       closure: {
-        pythonExecutable: `${root}/python/bin/python3`,
+        pythonExecutable: join(root, ...interpreter.split('/')),
         pythonSha256: hex('a'),
-        workerPath: `${root}/tau-worker/example_worker.py`,
+        workerPath: join(root, 'tau-worker', 'example_worker.py'),
         workerSha256: hex('b'),
         supportFiles: [
-          { path: `${root}/tau-worker/helpers.py`, sha256: hex('c') },
-          { path: `${root}/tau-worker/tau_kernel/analyzer.py`, sha256: hex('d') },
-          { path: `${root}/tau-worker/tau_kernel/glb.py`, sha256: hex('e') },
-          { path: `${root}/tau-worker/tau_kernel/model.py`, sha256: hex('f') },
-          { path: `${root}/tau-worker/tau_kernel/protocol.py`, sha256: hex('1') },
+          { path: join(root, 'tau-worker', 'helpers.py'), sha256: hex('c') },
+          { path: join(root, 'tau-worker', 'tau_kernel', 'analyzer.py'), sha256: hex('d') },
+          { path: join(root, 'tau-worker', 'tau_kernel', 'glb.py'), sha256: hex('e') },
+          { path: join(root, 'tau-worker', 'tau_kernel', 'model.py'), sha256: hex('f') },
+          { path: join(root, 'tau-worker', 'tau_kernel', 'protocol.py'), sha256: hex('1') },
         ],
         runtimePath: root,
       },
@@ -125,14 +130,15 @@ describe('createPythonSeal', () => {
   const shippedBytecode = 'python/lib/python3.13/encodings/__pycache__/aliases.cpython-313.pyc';
 
   const closure = (paths: readonly string[]): SealClosureInput => {
-    const directory = realpathSync(mkdtempSync(join(tmpdir(), 'tau-python-seal-test-')));
+    /* The long path, as the seal's own `realpath` reads it (a runner's temporary folder has an 8.3 name). */
+    const directory = realpathSync.native(mkdtempSync(join(tmpdir(), 'tau-python-seal-test-')));
     roots.push(directory);
     for (const path of paths) {
       const file = join(directory, ...path.split('/'));
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, 'x');
     }
-    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'tau-python-seal-scratch-')));
+    const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'tau-python-seal-scratch-')));
     roots.push(scratch);
     return {
       package: '@taucad/example',
@@ -316,6 +322,60 @@ describe('createPythonSeal', () => {
       ]);
     });
 
+    it('should name the last traced module and a missing module folder up to the closure root for a refused import', () => {
+      const site = `${root}\\python\\Lib\\site-packages`;
+      // Route qualification run 46861860425: the import self-test could not list fontTools and named the package missing.
+      const output = [
+        String.raw`Failed to find real location of ${root}\python\python.exe`,
+        'Traceback (most recent call last):',
+        '  File "<string>", line 1, in <module>',
+        `  File "${site}\\build123d\\__init__.py", line 3, in <module>`,
+        `  File "${site}\\build123d\\text.py", line 20, in <module>`,
+        "ModuleNotFoundError: No module named 'fontTools.ttLib'",
+      ].join('\r\n');
+
+      expect(windowsDenialPaths(root, output)).toEqual([
+        `${site}\\build123d\\text.py`,
+        `${site}\\build123d`,
+        site,
+        `${root}\\python\\Lib`,
+        `${root}\\python`,
+        `${site}\\fontTools\\ttLib\\__init__.py`,
+        `${site}\\fontTools\\ttLib`,
+        `${site}\\fontTools`,
+        `${root}\\python\\Lib\\encodings`,
+        root,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp\a1`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies\tmp`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config\dependencies`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging\config`,
+        String.raw`C:\Users\person\AppData\Roaming\Tau Staging`,
+      ]);
+    });
+
+    it('should append what the describer reports to a refused Windows import self-test', async () => {
+      const paths: Array<readonly string[]> = [];
+      const describeDenial = async (named: readonly string[]): Promise<string> => {
+        paths.push(named);
+        return '[{"path":"y","sddl":"D:(A;;FA;;;SY)"}]';
+      };
+      const input = closure(['python/python.exe']);
+      const { run } = runner([() => exited(0), () => exited(1, "ModuleNotFoundError: No module named 'example'")]);
+
+      await expect(
+        createPythonSeal({ worker, selfTestImports: ['example'], describeDenial }, run, 'win32')(input),
+      ).rejects.toMatchObject({
+        code: 'EXTRACTION_REFUSED',
+        message: expect.stringMatching(
+          /does not import on this host[\s\S]*\nWindows descriptors: \[\{"path":"y","sddl":"D:\(A;;FA;;;SY\)"\}\]$/u,
+        ) as string,
+      });
+      expect(paths).toHaveLength(1);
+      expect(paths[0]).toContain(
+        win32.join(realpathSync(input.root), 'python', 'Lib', 'site-packages', 'example', '__init__.py'),
+      );
+    });
+
     it('should append what the describer reports to a Windows refusal, before the staging is removed', async () => {
       const paths: Array<readonly string[]> = [];
       const describeDenial = async (named: readonly string[]): Promise<string> => {
@@ -350,6 +410,84 @@ describe('createPythonSeal', () => {
       ).rejects.toThrow(/exited 1: boom$/u);
       expect(describeDenial).not.toHaveBeenCalled();
     });
+  });
+
+  describe.runIf(process.platform === 'win32')('the Windows describer, on Windows', () => {
+    const local = process.env['LOCALAPPDATA'];
+
+    afterEach(() => {
+      process.env['LOCALAPPDATA'] = local;
+    });
+
+    // The system's PowerShell starts cold for each description.
+    it(
+      'should report whether each path exists with its descriptor, and every live launch in the ledger with its roots',
+      { timeout: 150_000 },
+      async () => {
+        const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'tau-describe-')));
+        try {
+          process.env['LOCALAPPDATA'] = join(base, 'local');
+          const ledger = join(base, 'local', 'Tau', 'windows-sandbox', 'live');
+          mkdirSync(ledger, { recursive: true });
+          const journal = join(base, 'shell.acl.json');
+          const userData = join(base, 'user-data');
+          const lines = [
+            { kind: 'header', version: 7, launcherPid: 4242, packageName: 'tau.sandbox.a' },
+            { kind: 'root', path: join(base, 'home'), sddl: 'D:', account: true, labeled: true },
+            { kind: 'child', path: join(base, 'home', 'file'), sddl: 'D:' },
+            { kind: 'root', path: userData, sddl: 'D:', group: true },
+            { kind: 'end', roots: 2, children: 1 },
+          ];
+          writeFileSync(journal, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`);
+          writeFileSync(join(ledger, 'tau.sandbox.a.journal'), journal);
+          const present = join(base, 'present.py');
+          writeFileSync(present, 'x = 1\n');
+
+          /* A closure with one folder left protected, as a failed seal on a hosted runner leaves them. */
+          const closureRoot = join(base, 'closure');
+          mkdirSync(join(closureRoot, 'python', 'Lib', 'OCP'), { recursive: true });
+          writeFileSync(join(closureRoot, 'python', 'Lib', 'OCP', '__init__.py'), '');
+          const protect = spawnSync('icacls', [join(closureRoot, 'python', 'Lib', 'OCP'), '/inheritance:d'], {
+            encoding: 'utf8',
+          });
+
+          expect(protect.status).toBe(0);
+          const raw = await describeWindowsPaths([present, join(base, 'missing')], closureRoot);
+
+          expect(raw).toMatch(/^\{/u);
+          const described = JSON.parse(raw) as {
+            paths: Array<Record<string, unknown>>;
+            live: Array<Record<string, unknown>>;
+            protected: Record<string, unknown>;
+          };
+
+          expect(described.paths).toEqual([
+            expect.objectContaining({ path: present, sddl: expect.stringMatching(/^O:/u) as string }),
+            expect.objectContaining({ path: join(base, 'missing'), exists: false }),
+          ]);
+          expect(described.live).toEqual([
+            {
+              launch: 'tau.sandbox.a',
+              launcherPid: 4242,
+              journal,
+              roots: [
+                { path: join(base, 'home'), group: false, account: true, labeled: true },
+                { path: userData, group: true, account: false, labeled: false },
+              ],
+            },
+          ]);
+          expect(described.protected).toEqual({
+            root: closureRoot,
+            scanned: 4,
+            protected: 1,
+            complete: true,
+            first: [join(closureRoot, 'python', 'Lib', 'OCP')],
+          });
+        } finally {
+          rmSync(base, { recursive: true, force: true });
+        }
+      },
+    );
   });
 
   describe('a file the Windows compile is denied', () => {

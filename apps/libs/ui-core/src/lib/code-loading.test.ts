@@ -3,6 +3,7 @@ import {
   CodeLoadDeadlineError,
   isCodeLoadFailure,
   loadCode,
+  readCodeLoadFailureOutcome,
   setCodeLoadFailureSink,
   workerCodeLoadFailureType,
 } from '#lib/code-loading.js';
@@ -173,5 +174,31 @@ describe('loadCode in a dedicated module worker (FP10)', () => {
     await expect(loadCode(rejecting(chromium()))).rejects.toThrow();
 
     expect(postMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('readCodeLoadFailureOutcome (offline PWA blueprint WP4, O4)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('should read a module that failed to load as offline when the caller reads the page offline', () => {
+    expect(readCodeLoadFailureOutcome(chromium(), false)).toBe('offline');
+  });
+
+  it('should read the same failure as failed, which a reload recovers, when the caller reads the page online', () => {
+    expect(readCodeLoadFailureOutcome(chromium(), true)).toBe('failed');
+  });
+
+  it('should read any failure offline as offline, so no surface says Reload while offline (operator ruling)', () => {
+    expect(readCodeLoadFailureOutcome(new Error('settings exploded'), false)).toBe('offline');
+    expect(readCodeLoadFailureOutcome(new Error('settings exploded'), true)).toBe('failed');
+  });
+
+  it('should decide from the network reading it is given, not from navigator at call time', () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(readCodeLoadFailureOutcome(chromium(), true)).toBe('failed');
+    vi.stubGlobal('navigator', { onLine: true });
+    expect(readCodeLoadFailureOutcome(chromium(), false)).toBe('offline');
   });
 });

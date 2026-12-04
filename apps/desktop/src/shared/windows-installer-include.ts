@@ -12,8 +12,11 @@
  * @module
  */
 
-/** Where the helper's `setup` writes its install record, under `%ProgramData%` (README, Subcommands). */
-const installRecord = String.raw`Tau\Sandbox\install.json`;
+/**
+ * Where the component's `setup` writes its install record, under the 64-bit `%ProgramFiles%` (`%ProgramW6432%` from the
+ * installer, whatever its own bitness; Windows sandbox target state, D5).
+ */
+const installRecord = String.raw`Tau\Sandbox\state\install.json`;
 
 /** The bundled helper, relative to the installation directory (`windowsShellSandboxEnvironment`). */
 const helper = String.raw`resources\windows-sandbox\win32-x64\tau-windows-sandbox.exe`;
@@ -43,7 +46,7 @@ export const windowsInstallerInclude = (input: Readonly<{ protocolKey: string; n
     // An update runs the old uninstaller with `--updated`; the sandbox stays for the new version.
     `  ${symbol('ifNot')} ${symbol('isUpdated')}`,
     '    Push $1',
-    '    ReadEnvStr $1 ProgramData',
+    '    ReadEnvStr $1 ProgramW6432',
     '    StrCmp $1 "" tau_sandbox_revoked',
     `    IfFileExists "$1\\${installRecord}" 0 tau_sandbox_revoked`,
     `    IfFileExists "$INSTDIR\\${helper}" 0 tau_sandbox_revoked`,

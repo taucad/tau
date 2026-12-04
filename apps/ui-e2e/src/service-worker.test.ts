@@ -7,7 +7,8 @@
  * preference set, and the installed app's start URL) and a project created on this device open from the worker, each
  * cross-origin isolated, from the precached shell with its headers replayed. API, auth, data requests and marketing
  * pages are never answered by it, and the precache holds exactly the list the build generated from the route-class
- * registry: no deferred-tier, wasm or worker asset.
+ * registry: no heavy family, wasm or worker asset. Settings, which the precache holds although no document loads it
+ * (`workerHeldRoots`), opens offline on a device that never opened it online.
  *
  * Offline PWA blueprint WP1 adds two rows. R4, a guard that is green today: in a persistent profile, a project whose
  * kernel ran online renders its model offline with no failed kernel request. The U24 probe, report only: whether a
@@ -39,6 +40,8 @@ import type {
   Route,
 } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+// oxlint-disable-next-line no-restricted-imports -- the app's own offline copy: the row reads the words the page shows.
+import { settingsNeedConnectionCopy } from '../../ui/app/lib/offline-copy.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
 
 type ServerBuild = Parameters<typeof createRequestHandler>[0]['build'];
 // oxlint-disable-next-line typescript/no-restricted-types -- Workbox's precache wire value for "no revision".
@@ -326,6 +329,56 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       await offline.close();
     } finally {
       await context?.setOffline(false);
+    }
+  }, 300_000);
+
+  it('should open Settings offline when it was never opened online: a local section saves, a server section says it is offline', async () => {
+    // A context of its own: Settings must never have been opened online here, so nothing but the precache holds it.
+    const fresh = await (browser ?? expect.fail('the browser did not start')).newContext();
+    try {
+      await fresh.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+      });
+      await fresh.addCookies([{ name: 'tau-entry', value: 'app', url: origin() }]);
+      const online = await fresh.newPage();
+      await online.goto(`${origin()}/`);
+      await waitForControllingWorker(online);
+      await online.close();
+
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      const home = await readOpen(page, await page.goto(`${origin()}/?settings=account`));
+      expect(home).toStrictEqual(isolatedFromCache);
+      // Settings settles once its code has loaded or failed to: then each expectation names the defect at once.
+      const account = page.getByRole('region', { name: 'Account settings' });
+      await account.waitFor({ timeout: 60_000 });
+      await account.getByRole('status', { name: 'Loading settings' }).waitFor({ state: 'detached', timeout: 60_000 });
+      expect(
+        await page.getByRole('alert', { name: 'Settings unavailable' }).count(),
+        'Settings did not load offline: its code is not in the precache (workerHeldRoots)',
+      ).toBe(0);
+      // A section that needs the server says so in place; the rest of Settings stays usable.
+      const offlineNotice = account.getByRole('status').filter({ hasText: settingsNeedConnectionCopy[1] });
+      expect(await offlineNotice.count(), 'Account shows no offline notice in place of its settings').toBe(1);
+      expect(await offlineNotice.textContent()).toContain(settingsNeedConnectionCopy[0]);
+
+      await page.getByRole('navigation', { name: 'Settings navigation' }).getByText('Compute', { exact: true }).click();
+      const compute = page.getByRole('region', { name: 'Compute settings' });
+      const reuse = compute.getByRole('combobox', { name: 'Reuse results' });
+      await reuse.click({ timeout: 60_000 });
+      await page.getByRole('option', { name: 'Off' }).click();
+      await expect.poll(async () => reuse.textContent()).toBe('Off');
+
+      // Saved on the device: a second offline open reads it back.
+      await page.goto(`${origin()}/?settings=compute`);
+      const reopened = page
+        .getByRole('region', { name: 'Compute settings' })
+        .getByRole('combobox', { name: 'Reuse results' });
+      await reopened.waitFor({ timeout: 60_000 });
+      expect(await reopened.textContent()).toBe('Off');
+      await page.close();
+    } finally {
+      await fresh.close();
     }
   }, 300_000);
 

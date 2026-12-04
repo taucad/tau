@@ -267,6 +267,14 @@ export type KernelRuntime = {
   readonly compute: KernelComputeCapability;
   /** Resources shared by every kernel in this JavaScript realm. */
   readonly realm: RealmResources;
+  /**
+   * Hand a build's interrupt words to the client, so that a superseding edit stops the native call running on this
+   * thread instead of waiting for it to return. Call it once per build, after opening the build's epoch and before its
+   * first interruptible call. It returns true when the stop is armed: the words are shared memory and this host
+   * cancels across threads. Otherwise it returns false, and the build stops between calls as the signal reaches it.
+   * Hosts that cannot hand words over, such as test doubles, omit it.
+   */
+  readonly armInterrupt?: (interrupt: KernelInterrupt) => boolean;
   /** Resolve a host-compiled WASM module by its absolute asset URL. */
   getCompiledWasmModule(url: string): WebAssembly.Module | undefined;
   /**
@@ -276,6 +284,25 @@ export type KernelRuntime = {
    * (a kernel whose cached instance holds state it can no longer use).
    */
   execute(code: string, options?: KernelExecuteOptions): Promise<ExecuteResult>;
+};
+
+/**
+ * A module's interrupt words: in an `Int32Array` over `buffer`, the call word at `index` and the cancel word at
+ * `index + 1`. A cancel raises the cancel word to the epoch it stops, so it never stops a later epoch.
+ * @public
+ */
+export type KernelInterruptWords = {
+  readonly buffer: ArrayBufferLike;
+  readonly index: number;
+};
+
+/**
+ * One build's interrupt: its module's words and the epoch its calls capture. See {@link KernelRuntime.armInterrupt}.
+ * @public
+ */
+export type KernelInterrupt = {
+  readonly words: KernelInterruptWords;
+  readonly epoch: number;
 };
 
 /**

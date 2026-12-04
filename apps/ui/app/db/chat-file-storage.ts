@@ -1,5 +1,6 @@
 import type { QueueLock } from '@taucad/chat-ui/db/chat-message-queue-store';
 import { chatMessageQueuePath, createChatMessageQueueStore } from '@taucad/chat-ui/db/chat-message-queue-store';
+import { chatRatingPath, createChatRatingStore } from '@taucad/chat-ui/db/chat-rating-store';
 import type { PartialDeep } from 'type-fest';
 import deepmerge from 'deepmerge';
 import { safeValidateUiMessages } from '@taucad/chat';
@@ -587,6 +588,16 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       chatMessageQueuePath(workingCopyId, chatId),
       options.queueLock,
     ).remove();
+    /* This device's ratings of the chat go with it (chat reconnect W8). One left behind is only delivered once more. */
+    try {
+      await createChatRatingStore(
+        options.client,
+        chatRatingPath(composerRecordPaths.project(workingCopyId)),
+        options.queueLock,
+      ).forgetChat(chatId);
+    } catch {
+      /* Not a reason to keep the chat: its ratings name no reader once it is gone. */
+    }
   };
 
   /**

@@ -17,6 +17,7 @@ import type {
   ReadRequest,
 } from '@taucad/agent-host/wire';
 import { randomUuid } from '@taucad/utils/id';
+import { Topic } from '@taucad/events';
 import { readBuildRelease } from '#lib/build-identity.js';
 import { reportForwardedClaimRefusal } from '#lib/chat-read-reporting.js';
 import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
@@ -556,6 +557,9 @@ export type BrowserRunRating = Readonly<{
   at: number;
 }>;
 
+/** A browser host's answer to a rating (chat reconnect D11). @public */
+export type BrowserRatingAnswer = 'held' | 'pending';
+
 /** The document's resident agent-host worker (RH-S8), as the page drives it. @internal */
 export type ResidentAgentWorker = Readonly<{
   /**
@@ -568,8 +572,13 @@ export type ResidentAgentWorker = Readonly<{
   stoppability: (projectId: string, chatId: string) => Promise<'stoppable' | 'other-build' | 'background-window'>;
   /** Tell an already-open project's host that the page showed a live run's model text at `at`; never boots a worker. */
   presented: (presentation: BrowserRunPresentation) => Promise<void>;
-  /** Tell an already-open project's host that the account rated a run; never boots a worker. */
-  rated: (rating: BrowserRunRating) => Promise<void>;
+  /**
+   * Tell an already-open project's host that the account rated a run; never boots a worker. Answers `held` once the
+   * host settled it, and `pending` when no host of the project is open or the host could not settle it (D11).
+   */
+  rated: (rating: BrowserRunRating) => Promise<BrowserRatingAnswer>;
+  /** Hear each time a project's host opens in this worker, so what waited for one is delivered (D11). */
+  onHostOpened: (listener: (opened: Pick<BrowserRunRating, 'projectId'>) => void) => () => void;
   /** Tell a running worker that a composer took focus, so its hosts refresh the deployment answer (C7); never boots one. */
   composerFocused: () => Promise<void>;
   /** Start the worker and wait for its `init`, with no project host (WP-12 step 3); a running one is left as it is. */
@@ -605,6 +614,8 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
   const recoveryWanted = new Set<string>();
   /* Consecutive retirements for missed keepalives; each one doubles the next worker's bound (D-UI-23). */
   let unresponsiveRetirements = 0;
+  /* Who hears a project's host open (D11). */
+  const hostOpened = new Topic<Pick<BrowserRunRating, 'projectId'>>({ name: 'agent-host-opened' });
 
   const retire = (live: Incarnation, reason: string): void => {
     if (live.dead) {
@@ -836,19 +847,18 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
    * The session's user for a provide in `live`: one read per worker, which every provide in it shares, read again once
    * the session changed (R21). A read the auth server did not answer is not kept, so the next provide reads again.
    */
-  const sessionPrincipalIn = async (live: Incarnation): Promise<string | undefined> => {
+  const sessionPrincipalIn = async (live: Incarnation): Promise<SessionRead> => {
     const cached = live.session;
     if (cached?.changes === sessionChanges) {
-      const { principal } = await cached.read;
-      return principal;
+      return cached.read;
     }
     const session = { changes: sessionChanges, read: readSession() };
     live.session = session;
-    const { principal, answered } = await session.read;
-    if (!answered && live.session === session) {
+    const read = await session.read;
+    if (!read.answered && live.session === session) {
       live.session = undefined;
     }
-    return principal;
+    return read;
   };
 
   /** Give the live worker a new host incarnation for the project, with fresh bridges (RH-R4). */
@@ -859,7 +869,10 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
     onPosted: (hostId: string) => void,
   ): Promise<string> => {
     const options = registrationOf(projectId);
-    const principal = await (options.principal === undefined ? sessionPrincipalIn(live) : options.principal());
+    const { principal, answered } =
+      options.principal === undefined
+        ? await sessionPrincipalIn(live)
+        : { principal: await options.principal(), answered: true };
     const {
       computeMode,
       fileSystemPort,
@@ -896,6 +909,8 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
           runtimeConfig: options.runtimeConfig,
           testingEnabled: options.testingEnabled,
           ...(principal === undefined ? {} : { principal }),
+          /* No principal from an unanswered read is not "signed out": the host leaves a rating pending (D11). */
+          ...(answered ? {} : ({ sessionUnread: true } as const)),
           release: readBuildRelease(),
           ...telemetryContextOf(pageTelemetry()?.workerContext()),
         },
@@ -940,6 +955,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
     void (async (): Promise<void> => {
       try {
         await opening;
+        hostOpened.emit({ projectId });
       } catch {
         posted.resolve(undefined);
         if (live.provided.get(projectId) === opening) {
@@ -1218,12 +1234,15 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
     },
     rated: async (rating) => {
       const live = current;
-      if (live === undefined || live.dead) {
-        return;
+      const opening = live?.provided.get(rating.projectId);
+      if (live === undefined || live.dead || opening === undefined) {
+        return 'pending';
       }
       await live.ready;
-      await live.channel.call('runRated', rating);
+      await opening;
+      return (await live.channel.call('runRated', rating)) === 'held' ? 'held' : 'pending';
     },
+    onHostOpened: (listener) => hostOpened.subscribe(listener),
     composerFocused: async () => {
       const live = current;
       if (live === undefined || live.dead) {
@@ -1303,13 +1322,25 @@ export const noteBrowserRunPresented = async (presentation: BrowserRunPresentati
   residentAgentWorker().presented(presentation);
 
 /**
- * Tell a browser project's host that the account rated a run (T12). The host reports it only when ratings are allowed,
- * and only the first rating of a run. Best effort, like a presentation.
+ * Tell a browser project's host that the account rated a run (T12). The host reports it at once under the feedback
+ * grant and answers `held` once settled; `pending` when no host of the project is open or it could not settle it, so
+ * the page delivers the rating again when the project's host next opens (chat reconnect D11).
  *
  * @public
  */
-export const noteBrowserRunRated = async (rating: BrowserRunRating): Promise<void> =>
+export const noteBrowserRunRated = async (rating: BrowserRunRating): Promise<BrowserRatingAnswer> =>
   residentAgentWorker().rated(rating);
+
+/**
+ * Hear each time a browser project's host opens in the document's resident worker; never boots a worker.
+ *
+ * @param listener - Called with the project whose host opened.
+ * @returns The unsubscribe.
+ * @public
+ */
+export const onBrowserAgentHostOpened = (
+  listener: (opened: Pick<BrowserRunRating, 'projectId'>) => void,
+): (() => void) => residentAgentWorker().onHostOpened(listener);
 
 /**
  * Tell the document's agent-host worker, when one is running, that a composer took focus: a send may follow, so each

@@ -28,8 +28,8 @@ describe.each([
     expect(config).not.toMatch(/^release_command/mu);
   });
 
-  it('should run on the 1 GB shared VM the W13 design sizes it for', () => {
-    expect(config).toMatch(/^\[\[vm\]\]\nmemory = '1gb'\ncpu_kind = 'shared'\ncpus = 1$/mu);
+  it('should run on a 512 MB shared VM, above its measured peak (fly bill audit R8)', () => {
+    expect(config).toMatch(/^\[\[vm\]\]\nmemory = '512mb'\ncpu_kind = 'shared'\ncpus = 1$/mu);
   });
 
   it('should be scraped on the exporter port it sets', () => {

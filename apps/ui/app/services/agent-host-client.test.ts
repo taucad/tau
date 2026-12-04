@@ -1427,6 +1427,23 @@ describe('the session read', () => {
     await second.close();
   });
 
+  /* D11, D21 round 1: a host told nobody is signed in holds a rating; one whose session was unread leaves it pending. */
+  it.each([
+    ['signed out', { data: null, error: null }, false],
+    ['unread', { data: null, error: { status: 503 } }, true],
+  ])('should tell the host whether the session was read when it is %s', async (_case, answer, unread) => {
+    auth.getSession.mockReset().mockResolvedValue(answer);
+    const worker = new FakeResidentWorker();
+    const client = createTestClient(workerOf(worker), { principal: undefined });
+
+    await startRun(client, 'chat-a', 'run-a', 'A.');
+
+    const [provide] = requestsNamed(worker, 'provide');
+    expect(provide?.args).not.toHaveProperty('principal');
+    expect(provide?.args['sessionUnread']).toBe(unread ? true : undefined);
+    await client.close();
+  });
+
   it('should read the session again once the auth client heard it change', async () => {
     auth.getSession.mockReset().mockResolvedValue(signedIn('user-one'));
     const worker = new FakeResidentWorker();

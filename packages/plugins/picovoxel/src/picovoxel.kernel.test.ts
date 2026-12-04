@@ -391,6 +391,35 @@ describe('picovoxel kernel', () => {
       expect(context.runtimes.size).toBe(0);
     }, 60_000);
 
+    it.each([
+      ['multi', 1],
+      ['serial', 0],
+    ] as const)(
+      'should hand the client the build interrupt only when the %s words are shared (BP-8)',
+      async (wasm, handed) => {
+        const runtime = createRuntime(sphere());
+        const armInterrupt = vi.fn(
+          (_interrupt: { words: { buffer: ArrayBufferLike; index: number }; epoch: number }) => true,
+        );
+        Object.assign(runtime, { armInterrupt });
+        const context = await initialize({ wasm }, runtime);
+        await definition.evaluate(
+          { entryPath: 'main.ts', parameters: {}, options: { ...uniformMesh, lane: 'fast' } },
+          runtime,
+          context,
+        );
+
+        expect(armInterrupt).toHaveBeenCalledTimes(handed);
+        if (handed > 0) {
+          const [interrupt] = armInterrupt.mock.calls[0]!;
+          expect(interrupt.words.buffer).toBeInstanceOf(SharedArrayBuffer);
+          expect(interrupt.epoch).toBeGreaterThan(0);
+        }
+        await definition.onDispose!(context);
+      },
+      60_000,
+    );
+
     it('should report zero pthreads on the serial artifact', async () => {
       const { runtime } = await evaluate({ module: sphere() });
 

@@ -13,6 +13,10 @@
  * Crash recovery: each launch journals its permission changes at `<journalDirectory>/<id>.acl.json` and records its
  * owner and helper processes at `<id>.native.json` before anything starts. {@link recoverWindowsNativeJournals} runs the
  * helper's `restore` for every journal whose owner and helper are gone, once, before this host's first launch.
+ *
+ * State: every attempt reads the sandbox's one typed state (charter D9, {@link WindowsSandboxState}) from the helper's
+ * `status --quick`, and nothing about an earlier refusal is remembered. Each state change and each refusal is one record
+ * line on standard error, which the desktop's kernel utility diagnostics turn into log records.
  */
 import { spawn } from 'node:child_process';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
@@ -30,6 +34,8 @@ import {
   decodeWindowsHelperFrame,
   encodeWindowsFrame,
   encodeWindowsHostFrame,
+  windowsAppOutdatedRequirement,
+  windowsComponentOutdatedRequirement,
   windowsSandboxProtocolVersion,
 } from '#shell/windows-sandbox-protocol.js';
 import type { WindowsHelperFrame, WindowsLaunchSpec } from '#shell/windows-sandbox-protocol.js';
@@ -48,12 +54,15 @@ export type WindowsNativeSandboxOptions = Readonly<{
   helperPath: string;
   /** A host-owned directory outside every grant for this host's launch journals and receipts. */
   journalDirectory: string;
-  /** Whether the helper's one-time elevated setup has run (its `status`). */
-  installed: () => Promise<boolean>;
   /**
-   * Run the one-time elevated setup (one UAC prompt) when {@link WindowsNativeSandboxOptions.installed} answers
-   * `false`; rejects when the person declines it or it fails. Absent, a launch on a host without the setup is
-   * unavailable.
+   * Not read. Every attempt reads the sandbox's state from the helper's own `status --quick`
+   * ({@link readWindowsNativeSandboxState}); the field stays only until its last caller stops passing it.
+   */
+  installed?: (() => Promise<boolean>) | undefined;
+  /**
+   * Run the one-time elevated setup (one UAC prompt) when the state is one setup repairs
+   * ({@link windowsSandboxStatesSetupRepairs}); rejects when the person declines it or it fails. Absent, a launch in
+   * any state but `ready` is unavailable.
    */
   setup?: (() => Promise<void>) | undefined;
   /** Starts the helper; defaults to spawning {@link WindowsNativeSandboxOptions.helperPath} without a window. */
@@ -110,18 +119,296 @@ const carriedLaunchSchema = z.strictObject({
 type CarriedLaunch = z.infer<typeof carriedLaunchSchema>;
 
 let configured: WindowsNativeSandboxOptions | undefined;
-let installation: Promise<void> | undefined;
 let recovery: Promise<void> | undefined;
-/*
- * The helper refused a launch with a fault its elevated `setup` repairs: after an app update the runner copy setup
- * installed differs from the new helper, or the sandbox account, profile, network rules or volume grant went missing.
- * `status` still reports an install record then, so the next launch runs `setup` again rather than trust it, as the
- * shell's probe answers such a refusal `provisioning-required`.
- */
-let repairRequired = false;
+let setupRun: Promise<void> | undefined;
+/* The state last written to diagnostics: only so a record is written when it changes. No launch decision reads it. */
+let lastState: WindowsSandboxState | undefined;
+/* The last `ready` reading, whose versions a launch refusal's record carries. */
+let lastReading: WindowsSandboxStateReading | undefined;
 
-/** The helper's own word that its elevated `setup` repairs a refusal (`windows-sandbox/src/win/launch.rs`). */
+/** The helper's own word that its elevated `setup` repairs a refusal (`windows-sandbox/src/launcher/win/launch.rs`). */
 const setupRepairs = '(run setup again)';
+
+/**
+ * The one typed state of the Windows sandbox for this person (charter D9), read afresh on every attempt.
+ *
+ * - `ready`: a launch may go ahead.
+ * - `not-provisioned`: no install record, or none for this person; setup has not run.
+ * - `component-outdated`: the app's launcher speaks a protocol newer than the installed component serves.
+ * - `app-outdated`: the app's launcher is older than the oldest launcher the installed component serves.
+ * - `volume-not-granted`: a volume root lacks the sandbox's volume capability grant.
+ * - `needs-repair`: an install record exists but something setup put in place is missing or damaged.
+ * - `unsupported`: the helper cannot run or answer on this computer.
+ *
+ * @public
+ */
+export type WindowsSandboxState =
+  | 'ready'
+  | 'not-provisioned'
+  | 'component-outdated'
+  | 'app-outdated'
+  | 'volume-not-granted'
+  | 'needs-repair'
+  | 'unsupported';
+
+/** The states the elevated `setup` repairs; every other state but `ready` needs an app update or nothing helps. @public */
+export const windowsSandboxStatesSetupRepairs: ReadonlySet<WindowsSandboxState> = new Set([
+  'not-provisioned',
+  'component-outdated',
+  'volume-not-granted',
+  'needs-repair',
+]);
+
+/**
+ * One reading of {@link WindowsSandboxState}, with why and the versions it was read against. The component's fields
+ * are those of `status --quick` (charter "Shared contracts"); a component from before the launcher protocol does not
+ * print them, and they are left out.
+ *
+ * @public
+ */
+export type WindowsSandboxStateReading = Readonly<{
+  state: WindowsSandboxState;
+  /** Operator text: why this state. */
+  reason: string;
+  /**
+   * The launcher protocol of the app's launcher: the `launcherProtocol` its `status --quick` prints, which is what the
+   * component compares; {@link windowsSandboxProtocolVersion} for a launcher that prints none.
+   */
+  launcherProtocol: number;
+  /** The installed component's version (`componentVersion`, an integer). */
+  componentVersion?: number | undefined;
+  /** The newest launcher protocol the installed component serves. */
+  protocol?: number | undefined;
+  /** The oldest launcher protocol the installed component serves. */
+  oldestSupportedLauncher?: number | undefined;
+  /** How many people the install record lists. */
+  persons?: number | undefined;
+}>;
+
+/**
+ * The line prefix of a sandbox diagnostics record on standard error. The desktop's `kernelUtilityDiagnostics`
+ * (`apps/desktop/src/main/diagnostics.ts`) reads the JSON after it into the log; both sides pin this literal.
+ *
+ * @public
+ */
+export const windowsSandboxRecordPrefix = 'tau-windows-sandbox-record ';
+
+/** How long `status --quick` may take; it reads the install record and a profile only. */
+const statusMilliseconds = 10_000;
+
+/*
+ * `status --quick` (`windows-sandbox/README.md`, "Commands"): `{"installed":false}` before setup, else the install
+ * record with `installed`, `persons`, `profilePresent` and the component's three protocol fields; the launcher adds its
+ * own `launcherProtocol` to either. `volumeRootsGranted` comes only without `--quick`.
+ */
+const protocolNumber = z.number().int().nonnegative();
+const statusSchema = z.looseObject({
+  installed: z.boolean().optional(),
+  launcherProtocol: protocolNumber.optional(),
+  profilePresent: z.boolean().optional(),
+  volumeRootsGranted: z.boolean().optional(),
+  componentVersion: protocolNumber.optional(),
+  protocol: protocolNumber.optional(),
+  oldestSupportedLauncher: protocolNumber.optional(),
+  persons: z.array(z.looseObject({ sid: z.string() })).optional(),
+});
+
+const runHelper = async (
+  options: WindowsNativeSandboxOptions,
+  arguments_: readonly string[],
+  milliseconds: number,
+): Promise<Readonly<{ code: number | undefined; output: string; diagnostic: string; failure?: string }>> => {
+  let helper: ChildProcessWithoutNullStreams;
+  try {
+    helper = helperSpawn(options)(arguments_);
+  } catch (error) {
+    return {
+      code: undefined,
+      output: '',
+      diagnostic: '',
+      failure: `the helper could not be started: ${String(error)}`,
+    };
+  }
+  helper.stdin.end();
+  let output = '';
+  let diagnostic = '';
+  helper.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    output = (output + chunk).slice(0, 64 * 1024);
+  });
+  helper.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    diagnostic = `${diagnostic}${chunk}`.slice(-2000);
+  });
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      helper.kill();
+      resolve({
+        code: undefined,
+        output,
+        diagnostic,
+        failure: `the helper did not answer within ${String(milliseconds / 1000)} s`,
+      });
+    }, milliseconds);
+    helper.once('error', (error) => {
+      clearTimeout(timer);
+      resolve({ code: undefined, output, diagnostic, failure: `the helper could not be started: ${error.message}` });
+    });
+    helper.once('close', (exitCode) => {
+      clearTimeout(timer);
+      resolve({ code: exitCode ?? undefined, output, diagnostic });
+    });
+  });
+};
+
+type SandboxStatus = z.infer<typeof statusSchema>;
+
+/* The state an answered `status --quick` describes, and why, for a launcher speaking `launcherProtocol`. */
+const stateOfStatus = (status: SandboxStatus, launcherProtocol: number): readonly [WindowsSandboxState, string] => {
+  if (status.installed !== true) {
+    return ['not-provisioned', 'the sandbox has not been set up on this computer'];
+  }
+  /*
+   * `persons` lists who the install serves, but not whether the person running this app is one of them (the host does
+   * not know its own SID here). A record listing anyone counts as provisioned; for anyone else the launcher's own
+   * refusal decides, and is logged with its state.
+   */
+  if (status.persons?.length === 0) {
+    return ['not-provisioned', 'the sandbox install lists no person'];
+  }
+  /* The launcher refuses a component from before the protocol `component-outdated`, as it does here. */
+  if (
+    status.componentVersion === undefined ||
+    status.protocol === undefined ||
+    status.oldestSupportedLauncher === undefined
+  ) {
+    return ['component-outdated', 'the installed component predates the launcher protocol'];
+  }
+  if (launcherProtocol > status.protocol) {
+    return [
+      'component-outdated',
+      `this app's launcher speaks protocol ${String(launcherProtocol)}, newer than the installed component's ${String(status.protocol)}`,
+    ];
+  }
+  if (launcherProtocol < status.oldestSupportedLauncher) {
+    return [
+      'app-outdated',
+      `this app's launcher speaks protocol ${String(launcherProtocol)}, older than the oldest the installed component serves (${String(status.oldestSupportedLauncher)})`,
+    ];
+  }
+  if (status.profilePresent === false) {
+    return ['needs-repair', 'the sandbox account has no profile'];
+  }
+  if (status.volumeRootsGranted === false) {
+    return ['volume-not-granted', "the sandbox's volume capability is not granted on the volume roots"];
+  }
+  return ['ready', 'the sandbox is set up'];
+};
+
+/**
+ * Read the sandbox's state from the helper's `status --quick`, which never elevates. Called on every attempt: no
+ * earlier answer or refusal is remembered, so a cause repaired outside the app clears on the next attempt.
+ *
+ * @public
+ * @param options - The configured sandbox.
+ * @returns The state, its reason and the versions it was read against.
+ */
+export const readWindowsNativeSandboxState = async (
+  options: WindowsNativeSandboxOptions,
+): Promise<WindowsSandboxStateReading> => {
+  const run = await runHelper(options, ['status', '--quick'], statusMilliseconds);
+  const stderr = run.diagnostic.trim() === '' ? '' : `; stderr: ${run.diagnostic.trim()}`;
+  if (run.failure !== undefined || run.code !== 0) {
+    return {
+      state: 'unsupported',
+      reason: `the sandbox helper's status did not answer: ${run.failure ?? `exit ${String(run.code)}`}${stderr}`,
+      launcherProtocol: windowsSandboxProtocolVersion,
+    };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(run.output);
+  } catch {
+    parsed = undefined;
+  }
+  const answer = statusSchema.safeParse(parsed);
+  if (!answer.success) {
+    return {
+      state: 'unsupported',
+      reason: `the sandbox helper's status is not a status: ${JSON.stringify(run.output.slice(0, 200))}${stderr}`,
+      launcherProtocol: windowsSandboxProtocolVersion,
+    };
+  }
+  const status = answer.data;
+  const launcherProtocol = status.launcherProtocol ?? windowsSandboxProtocolVersion;
+  const versions = {
+    launcherProtocol,
+    ...(status.componentVersion === undefined ? {} : { componentVersion: status.componentVersion }),
+    ...(status.protocol === undefined ? {} : { protocol: status.protocol }),
+    ...(status.oldestSupportedLauncher === undefined
+      ? {}
+      : { oldestSupportedLauncher: status.oldestSupportedLauncher }),
+    ...(status.persons === undefined ? {} : { persons: status.persons.length }),
+  };
+  const [state, reason] = stateOfStatus(status, launcherProtocol);
+  return { state, reason, ...versions };
+};
+
+/**
+ * The state a launch refusal names, when it names one. A refusal that names none (a digest mismatch, another launch
+ * holding the sandbox) leaves the state as the attempt read it.
+ *
+ * @param refusal - The helper's refusal.
+ * @returns The state, or `undefined`.
+ */
+const refusalState = (
+  refusal: Extract<WindowsHelperFrame, { type: 'refused' }>['refusal'],
+): WindowsSandboxState | undefined => {
+  if (refusal.status === 'unsupported') {
+    return 'unsupported';
+  }
+  if (refusal.requirement === windowsComponentOutdatedRequirement) {
+    return 'component-outdated';
+  }
+  if (refusal.requirement === windowsAppOutdatedRequirement) {
+    return 'app-outdated';
+  }
+  /* The launcher's refusal messages (`launcher/win/launch.rs`); the refusal names no requirement for these. */
+  if (refusal.message.includes('is not set up')) {
+    return 'not-provisioned';
+  }
+  if (refusal.message.includes('volume capability is not granted')) {
+    return 'volume-not-granted';
+  }
+  return refusal.message.includes(setupRepairs) ? 'needs-repair' : undefined;
+};
+
+type SandboxRecord = Readonly<
+  { kind: 'state'; previous?: WindowsSandboxState | undefined } | { kind: 'refusal'; refusal: string }
+> &
+  WindowsSandboxStateReading;
+
+/* One line, one write: the desktop reads it out of the kernel utility's standard error. */
+const writeRecord = (record: SandboxRecord): void => {
+  try {
+    process.stderr.write(`${windowsSandboxRecordPrefix}${JSON.stringify(record)}\n`);
+  } catch {
+    // Diagnostics never fail a launch.
+  }
+};
+
+/* Write the reading when its state differs from the last one written. */
+const noteState = (reading: WindowsSandboxStateReading): void => {
+  if (reading.state === lastState) {
+    return;
+  }
+  const previous = lastState;
+  lastState = reading.state;
+  writeRecord({ kind: 'state', ...(previous === undefined ? {} : { previous }), ...reading });
+};
+
+const refuse = (reading: WindowsSandboxStateReading, refusal: string): Error => {
+  writeRecord({ kind: 'refusal', refusal, ...reading });
+  return new Error(refusal);
+};
 
 /**
  * Configure, or with `undefined` clear, how native workers reach the Windows sandbox in this process.
@@ -131,9 +418,10 @@ const setupRepairs = '(run setup again)';
  */
 export const configureWindowsNativeSandbox = (options: WindowsNativeSandboxOptions | undefined): void => {
   configured = options;
-  installation = undefined;
   recovery = undefined;
-  repairRequired = false;
+  setupRun = undefined;
+  lastState = undefined;
+  lastReading = undefined;
 };
 
 /**
@@ -168,6 +456,61 @@ const helperSpawn = (options: WindowsNativeSandboxOptions): WindowsNativeHelperS
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
     }));
+
+/**
+ * Make a folder the person owns, and everything under it, auto-inherited (`SE_DACL_AUTO_INHERITED`) through the
+ * helper's `auto-inherit` (README "Subcommands"), so objects later created there are auto-inherited too. It adds and
+ * removes no ACE. Tau's dependency store needs it on an imaged profile whose folders are not auto-inherited, such as a
+ * hosted runner's: objects unpacked there start without the flag, and an object created while a shell launch's
+ * propagation walks its folder can come out protected, beyond every later grant (route qualification run
+ * 46861860425).
+ *
+ * @public
+ * @param helperPath - `tau-windows-sandbox.exe`.
+ * @param folder - An existing folder, by its real path.
+ * @param spawnHelper - Starts the helper; tests replace it.
+ * @returns The folder's DACL as SDDL, as the helper reads it back.
+ * @throws {Error} With the helper's reason when it refuses or fails.
+ */
+export const autoInheritWindowsFolder = async (
+  helperPath: string,
+  folder: string,
+  spawnHelper?: WindowsNativeHelperSpawn,
+): Promise<string> => {
+  const start: WindowsNativeHelperSpawn =
+    spawnHelper ??
+    ((arguments_) =>
+      spawn(helperPath, [...arguments_], { shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }));
+  const helper = start(['auto-inherit', '--path', folder]);
+  helper.stdin.end();
+  let output = '';
+  let diagnostic = '';
+  helper.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    output = (output + chunk).slice(0, 64 * 1024);
+  });
+  helper.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    diagnostic = `${diagnostic}${chunk}`.slice(-2000);
+  });
+  const code = await new Promise<number | undefined>((resolve, reject) => {
+    helper.once('error', reject);
+    helper.once('close', (exitCode) => {
+      resolve(exitCode ?? undefined);
+    });
+  });
+  let reported: unknown;
+  try {
+    reported = code === 0 ? JSON.parse(output.trim()) : undefined;
+  } catch {
+    reported = undefined;
+  }
+  const answer = z.object({ autoInherited: z.literal(true), dacl: z.string() }).safeParse(reported);
+  if (!answer.success) {
+    throw new Error(
+      `The Windows sandbox could not make ${folder} auto-inherited: ${diagnostic.trim() || `exit ${String(code)}`}`,
+    );
+  }
+  return answer.data.dacl;
+};
 
 const journalDirectoryOf = async (options: WindowsNativeSandboxOptions): Promise<string> => {
   await mkdir(options.journalDirectory, { recursive: true, mode: 0o700 });
@@ -268,47 +611,98 @@ export const recoverWindowsNativeJournals = async (options: WindowsNativeSandbox
 };
 
 /**
- * Whether this process can contain a native worker on Windows: the sandbox is configured, set up (running the
- * one-time setup once when it is configured to) and every journal an earlier crash left is restored.
+ * Write a launch refusal to diagnostics, with the state it names and the versions of the last `ready` reading. Logged,
+ * never remembered: the next attempt reads the state afresh, so a repair outside the app clears it.
+ *
+ * @param refusal - The helper's refusal.
+ * @param current - Whether the launch ran under the sandbox configured now, so its state is this process's.
+ * @returns The refusal as text.
+ */
+const noteRefusal = (
+  refusal: Extract<WindowsHelperFrame, { type: 'refused' }>['refusal'],
+  current: boolean,
+): string => {
+  const text = refusal.diagnostic ? `${refusal.message} (${refusal.diagnostic})` : refusal.message;
+  const reading: WindowsSandboxStateReading = {
+    launcherProtocol: windowsSandboxProtocolVersion,
+    ...lastReading,
+    state: refusalState(refusal) ?? lastReading?.state ?? 'ready',
+    reason: text,
+  };
+  if (current) {
+    noteState(reading);
+  }
+  writeRecord({ kind: 'refusal', refusal: `the helper refused the native launch: ${text}`, ...reading });
+  return text;
+};
+
+/* The sentence a launch refused in each state carries; the reading's reason follows it. */
+const stateSentences: Readonly<Record<Exclude<WindowsSandboxState, 'ready'>, string>> = {
+  'not-provisioned': 'the Windows sandbox has not been set up on this computer',
+  'component-outdated': 'the Windows sandbox on this computer is older than this Tau needs and must be set up again',
+  'app-outdated': 'this Tau is older than the Windows sandbox on this computer serves; update Tau',
+  'volume-not-granted': 'the Windows sandbox needs to be set up again for a volume on this computer',
+  'needs-repair': 'the Windows sandbox needs to be set up again on this computer',
+  unsupported: 'the Windows sandbox cannot run on this computer',
+};
+
+const stateRefusal = (reading: WindowsSandboxStateReading & { state: Exclude<WindowsSandboxState, 'ready'> }): string =>
+  `${stateSentences[reading.state]} (${reading.state}: ${reading.reason})`;
+
+/* One setup at a time in this process, so two launches cannot raise two prompts. */
+const runSetup = async (setup: () => Promise<void>): Promise<void> => {
+  setupRun ??= (async () => {
+    try {
+      await setup();
+    } finally {
+      setupRun = undefined;
+    }
+  })();
+  return setupRun;
+};
+
+/**
+ * Whether this process can contain a native worker on Windows, decided afresh on every attempt: the sandbox is
+ * configured, its state ({@link readWindowsNativeSandboxState}) is `ready` (running the configured setup first when
+ * the state is one setup repairs), and every journal an earlier crash left is restored. Each state change and each
+ * refusal is written to diagnostics ({@link windowsSandboxRecordPrefix}).
  *
  * @public
  * @returns The configured sandbox.
- * @throws {Error} With the reason when it cannot; the caller reports the native runtime unavailable.
+ * @throws {Error} With the state and its reason when it cannot; the caller reports the native runtime unavailable.
  */
 export const ensureWindowsNativeSandbox = async (): Promise<WindowsNativeSandboxOptions> => {
   const options = configured;
   if (options === undefined) {
     throw new Error('the Windows sandbox is not enabled in this Tau build');
   }
-  installation ??= (async () => {
-    const repairing = repairRequired;
-    if (!repairing && (await options.installed())) {
-      return;
+  let reading = await readWindowsNativeSandboxState(options);
+  noteState(reading);
+  if (options.setup !== undefined && windowsSandboxStatesSetupRepairs.has(reading.state)) {
+    try {
+      await runSetup(options.setup);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      writeRecord({ kind: 'refusal', refusal: `the Windows sandbox setup did not run: ${reason}`, ...reading });
+      throw error;
     }
-    if (options.setup === undefined) {
-      throw new Error(
-        repairing
-          ? 'the Windows sandbox needs to be set up again on this computer, for example after a Tau update'
-          : 'the Windows sandbox has not been set up on this computer',
-      );
+    reading = await readWindowsNativeSandboxState(options);
+    noteState(reading);
+    if (reading.state !== 'ready') {
+      throw refuse(reading, `the Windows sandbox setup did not complete (${reading.state}: ${reading.reason})`);
     }
-    await options.setup();
-    if (!(await options.installed())) {
-      throw new Error('the Windows sandbox setup did not complete');
-    }
-    repairRequired = false;
-  })();
-  recovery ??= (async () => {
-    await installation;
-    await recoverWindowsNativeJournals(options);
-  })();
+  }
+  if (reading.state !== 'ready') {
+    throw refuse(reading, stateRefusal({ ...reading, state: reading.state }));
+  }
+  lastReading = reading;
+  recovery ??= recoverWindowsNativeJournals(options);
   const attempt = recovery;
   try {
     await attempt;
   } catch (error) {
-    // A later launch retries: the person may accept the setup prompt they declined, or a restore may now succeed.
+    // A later launch retries: a restore may now succeed.
     if (recovery === attempt) {
-      installation = undefined;
       recovery = undefined;
     }
     throw error;
@@ -437,7 +831,7 @@ export const spawnWindowsNative = (
   const stderr = new PassThrough();
   let phase: 'awaiting-ready' | 'arming' | 'starting' | 'running' | 'ended' = 'awaiting-ready';
   let reported: Extract<WindowsHelperFrame, { type: 'exit' }>['exit'] | undefined;
-  let refusal: string | undefined;
+  let refusal: Extract<WindowsHelperFrame, { type: 'refused' }>['refusal'] | undefined;
   let cleanupFailure: string | undefined;
   let protocolFailure: Error | undefined;
   /* Read through a call, so a check after an await sees the phase as it is then. */
@@ -576,9 +970,7 @@ export const spawnWindowsNative = (
         return;
       }
       case 'refused': {
-        refusal = frame.refusal.diagnostic
-          ? `${frame.refusal.message} (${frame.refusal.diagnostic})`
-          : frame.refusal.message;
+        refusal = frame.refusal;
         return;
       }
       case 'cleanup-failed': {
@@ -610,13 +1002,8 @@ export const spawnWindowsNative = (
     stdout.end();
     stderr.end();
     if (refusal !== undefined && reported === undefined) {
-      if (refusal.includes(setupRepairs) && configured === sandbox) {
-        /* The next launch asks for the elevated setup, which repairs this; this one has already been refused. */
-        repairRequired = true;
-        installation = undefined;
-        recovery = undefined;
-      }
-      child.emit('error', new Error(`The Windows sandbox refused the native launch: ${refusal}`));
+      const text = noteRefusal(refusal, configured === sandbox);
+      child.emit('error', new Error(`The Windows sandbox refused the native launch: ${text}`));
       return;
     }
     if (restoreFailure !== undefined) {

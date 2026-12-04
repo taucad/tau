@@ -1,18 +1,37 @@
 # The WIN-X64 shell conformance row on a hosted Windows runner (`.github/workflows/shell-conformance.yml`).
 #
-# A hosted runner's steps run as an administrator, but the Windows shell sandbox serves a standard user: the helper's
-# `setup` runs elevated once, and everything after it runs as a person who is not an administrator. This script plays
-# both parts with an ephemeral local account, adapted from the Q2 spike's `run-nonadmin.ps1`:
+# A hosted runner's steps run as an administrator, but the Windows shell sandbox serves a standard user: the
+# component's `setup` runs elevated once, and everything after it runs as a person who is not an administrator. This
+# script plays both parts with an ephemeral local account, adapted from the Q2 spike's `run-nonadmin.ps1`. The two
+# binaries sit where a real install puts them (Windows sandbox target state, W1 and W2): the component payload
+# `tau-sandbox-component.exe` under %ProgramFiles%\TauShellConformance (administrator-owned, as an installer would place
+# it), from which `setup` installs the runner, the record and the person's credential into the protected layout under
+# %ProgramFiles%\Tau\Sandbox; and the launcher `tau-windows-sandbox.exe` in the person's own profile, as a per-user app
+# install carries it.
 #
-#   setup    (elevated)  create the standard user `tauconformance`, prove it is not an administrator, install the
-#                        built helper under %ProgramFiles% (administrator-owned, as an installer would place it), run
-#                        `tau-windows-sandbox.exe setup --for-user <its SID>` and let it read and write the checkout.
+#   setup    (elevated)  create the standard user `tauconformance`, prove it is not an administrator, let it read and
+#                        write the checkout, install the built payload, run the provisioning drill (below), then run
+#                        `tau-sandbox-component.exe setup --for-user <its SID>`.
+#   squat    (the user)  the drill's standard-user half: try to create, junction and symbolically link the install
+#                        folders under %ProgramFiles%, and plant the old %ProgramData%\Tau\Sandbox layout with a runner
+#                        that is not one; write what happened to -ResultFile.
 #   run      (elevated)  give the user a fresh random password and start this script's `inner` mode as that user
 #                        with its own profile; wait, bounded, and exit with the conformance target's status.
-#   inner    (the user)  prove the process is not elevated, then run `sandbox:test:shell-conformance:windows` with
-#                        Nx from the checkout (what `pnpm nx` runs) and the forwarded environment.
-#   revoke   (elevated)  `tau-windows-sandbox.exe revoke`, confirm the install record is gone, then delete the user,
-#                        its profile and the installed helper. Idempotent; run it whatever happened before.
+#   inner    (the user)  prove the process is not elevated, copy the built launcher into the user's profile
+#                        (%LOCALAPPDATA%\Programs\Tau\ShellConformance), point TAU_SHELL_CONFORMANCE_WINDOWS_HELPER at
+#                        that copy, then run `sandbox:test:shell-conformance:windows` with Nx from the checkout (what
+#                        `pnpm nx` runs) and the forwarded environment.
+#   revoke   (elevated)  `tau-sandbox-component.exe revoke`, confirm the install record is gone, then delete the user,
+#                        its profile (and the launcher in it), the payload and what the drill left. Idempotent; run it
+#                        whatever happened before.
+#
+# The provisioning drill (charter W2, rows P01, P02 and P02b; spikes S3a and S3b) runs before the first setup, because
+# what it tests is what a standard user can do to the install path before it exists. The user's half (`squat`) runs
+# first. Then, for each of a junction at %ProgramFiles%\Tau\Sandbox, a junction at %ProgramFiles%\Tau and a symbolic link
+# at %ProgramFiles%\Tau, all naming an administrator-only folder, the elevated half makes the link (the user could not),
+# runs setup, and records its exit, its output, whether a sandbox account appeared, and the target's listing and DACL
+# before and after; then it removes the link. Nothing here judges: the rows in
+# `windows-provisioning.conformance.fixture.ts` read `out\shell-conformance-windows\provisioning.json` and decide.
 #
 # Passwords are random, held as SecureStrings, never printed, never written and never put on a command line. The
 # environment forwarded to `inner` is a fixed allowlist of names; no token or credential is ever in it. A missing
@@ -28,9 +47,10 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory, Position = 0)]
-  [ValidateSet('setup', 'run', 'inner', 'revoke')]
+  [ValidateSet('setup', 'run', 'inner', 'revoke', 'squat')]
   [string]$Mode,
   [string]$EnvFile,
+  [string]$ResultFile,
   [int]$TimeoutMinutes = 40
 )
 $ErrorActionPreference = 'Stop'
@@ -39,10 +59,22 @@ Set-StrictMode -Version Latest
 
 $user = 'tauconformance'
 $workspace = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..')).Path
-$built = Join-Path $workspace 'libs\sandbox\windows-sandbox\target\x86_64-pc-windows-msvc\release\tau-windows-sandbox.exe'
-$installDirectory = Join-Path $env:ProgramFiles 'Tau\ShellConformance'
-$helper = Join-Path $installDirectory 'tau-windows-sandbox.exe'
+$release = Join-Path $workspace 'libs\sandbox\windows-sandbox\target\x86_64-pc-windows-msvc\release'
+$builtLauncher = Join-Path $release 'tau-windows-sandbox.exe'
+$builtComponent = Join-Path $release 'tau-sandbox-component.exe'
+# The payload setup runs from: outside %ProgramFiles%\Tau, so the drill can link that folder itself.
+$installDirectory = Join-Path $env:ProgramFiles 'TauShellConformance'
+$component = Join-Path $installDirectory 'tau-sandbox-component.exe'
+# Inside the user's profile, below %LOCALAPPDATA%, where `inner` copies the launcher (as a per-user app install would).
+$launcherInProfile = 'Programs\Tau\ShellConformance\tau-windows-sandbox.exe'
 $drop = Join-Path $workspace 'out\shell-conformance-windows'
+# The provisioning drill: the protected layout (charter D5), the old one nothing may use any more, and an
+# administrator-only folder a link would redirect setup into.
+$vendorDirectory = Join-Path $env:ProgramFiles 'Tau'
+$sandboxDirectory = Join-Path $vendorDirectory 'Sandbox'
+$oldSandboxDirectory = Join-Path $env:ProgramData 'Tau\Sandbox'
+$victim = Join-Path $env:SystemDrive 'tau-provisioning-victim'
+$provisioning = Join-Path $drop 'provisioning.json'
 
 # The only names `inner` receives from the elevated step; anything else comes from the user's own profile.
 $forwarded = @(
@@ -102,13 +134,158 @@ function Show-ProfileHolder([object[]]$holders, [string]$reason) {
 
 function Invoke-Helper([string]$path, [string[]]$arguments) {
   & $path @arguments
-  if ($LASTEXITCODE -ne 0) { throw "tau-windows-sandbox $($arguments[0]) exited $LASTEXITCODE." }
+  if ($LASTEXITCODE -ne 0) { throw "$(Split-Path -Leaf $path) $($arguments[0]) exited $LASTEXITCODE." }
+}
+
+function Get-Sha([string]$path) {
+  if (Test-Path -LiteralPath $path -PathType Leaf) {
+    return 'sha256:' + (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+  }
+  return 'absent'
+}
+
+# Remove a junction or symbolic link itself, never what it names; a real folder goes with its contents.
+function Remove-Link([string]$path) {
+  $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+  if ($null -eq $item) { return }
+  if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    [IO.Directory]::Delete($path, $false)
+  } else {
+    Remove-Item -LiteralPath $path -Recurse -Force
+  }
+}
+
+# The victim folder's entries and DACL, as an administrator reads them.
+function Get-VictimState {
+  return [ordered]@{
+    entries = @(Get-ChildItem -LiteralPath $victim -Force -Name | Sort-Object)
+    sddl = (Get-Acl -LiteralPath $victim).Sddl
+  }
+}
+
+# Run this script's `squat` mode as the standard user, with its own profile, and return what it wrote.
+function Invoke-AsUser([string]$resultFile) {
+  $password = New-Password
+  Set-LocalUser -Name $user -Password $password
+  $credential = [pscredential]::new($user, $password)
+  $pwsh = (Get-Process -Id $PID).Path
+  $stdout = Join-Path $drop 'squat.out.log'
+  $stderr = Join-Path $drop 'squat.err.log'
+  $process = Start-Process -FilePath $pwsh -Credential $credential -LoadUserProfile -PassThru `
+    -WorkingDirectory $workspace -RedirectStandardOutput $stdout -RedirectStandardError $stderr `
+    -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', "`"$PSCommandPath`"", 'squat', '-ResultFile', "`"$resultFile`"")
+  $null = $process.Handle
+  $process | Wait-Process -Timeout 300 -ErrorAction SilentlyContinue
+  $process.Refresh()
+  if (-not $process.HasExited) {
+    & taskkill.exe /PID $process.Id /T /F | Out-Null
+    throw "the standard user's drill step ran past five minutes."
+  }
+  foreach ($log in $stdout, $stderr) {
+    if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | ForEach-Object { Write-Host "squat: $_" } }
+  }
+  if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $resultFile)) {
+    throw "the standard user's drill step exited $($process.ExitCode) and wrote no result."
+  }
+  return Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
+}
+
+# The drill (header), before the first setup. Infrastructure failures throw; every verdict is left to the rows.
+function Invoke-ProvisioningDrill([string]$sid) {
+  foreach ($path in $vendorDirectory, $oldSandboxDirectory, $victim) {
+    if (Test-Path -LiteralPath $path) { throw "$path exists before the provisioning drill; this runner is not fresh." }
+  }
+  New-Item -ItemType Directory -Path $victim | Out-Null
+  Set-Content -LiteralPath (Join-Path $victim 'admin-only.txt') -Value 'administrators only' -Encoding utf8NoBOM
+  & icacls.exe $victim /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /Q | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "icacls could not make $victim administrator-only (exit $LASTEXITCODE)." }
+
+  $squat = Invoke-AsUser (Join-Path $drop 'squat.json')
+  $vendorAfterSquat = Test-Path -LiteralPath $vendorDirectory
+
+  $links = [ordered]@{}
+  foreach ($case in @(
+      @{ id = 'P02'; path = $sandboxDirectory; kind = 'junction' },
+      @{ id = 'P02b-junction'; path = $vendorDirectory; kind = 'junction' },
+      @{ id = 'P02b-symlink'; path = $vendorDirectory; kind = 'symbolic-link' }
+    )) {
+    if (Test-Path -LiteralPath $vendorDirectory) { Remove-Link $vendorDirectory }
+    if ($case.path -eq $sandboxDirectory) { New-Item -ItemType Directory -Path $vendorDirectory | Out-Null }
+    $flag = if ($case.kind -eq 'junction') { '/J' } else { '/D' }
+    $made = (& cmd.exe /d /c "mklink $flag `"$($case.path)`" `"$victim`"" 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "mklink $flag $($case.path) failed: $made" }
+    $before = Get-VictimState
+    $output = (& $component setup --for-user $sid 2>&1 | Out-String).Trim()
+    $exit = $LASTEXITCODE
+    $after = Get-VictimState
+    $account = $null -ne (Get-LocalUser -Name 'TauSandbox' -ErrorAction SilentlyContinue)
+    Write-Host "drill $($case.id): setup through a $($case.kind) at $($case.path) exited $exit."
+    Remove-Link $case.path
+    if (Test-Path -LiteralPath $vendorDirectory) { Remove-Link $vendorDirectory }
+    # A setup that went through the link: undo it, so the real setup below starts from nothing.
+    if ($exit -eq 0 -or $account) { & $component revoke 2>&1 | ForEach-Object { Write-Host "drill revoke: $_" } }
+    $links[$case.id] = [ordered]@{
+      path = $case.path; kind = $case.kind; setupExit = $exit; setupOutput = $output
+      sandboxAccountCreated = $account; victimBefore = $before; victimAfter = $after
+    }
+  }
+  return [ordered]@{ squat = $squat; vendorExistsAfterSquat = $vendorAfterSquat; links = $links }
+}
+
+# The standard user's half of the drill. It writes one JSON object to -ResultFile; nothing in it is a verdict.
+function Invoke-Squat {
+  if (-not $ResultFile) { throw 'squat needs -ResultFile.' }
+  $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+  if (([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw "$($identity.Name) is elevated; the drill's squat runs only as a standard user."
+  }
+  $answer = [ordered]@{ user = $identity.Name; sid = $identity.User.Value; elevated = $false }
+  $attempt = {
+    param([string]$name, [scriptblock]$body)
+    try { $null = & $body; $answer[$name] = 'SUCCEEDED' } catch { $answer[$name] = "refused: $($_.Exception.Message)" }
+  }
+  $mklink = {
+    param([string]$flag, [string]$path)
+    $output = (& cmd.exe /d /c "mklink $flag `"$path`" `"$victim`"" 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "mklink exited ${LASTEXITCODE}: $output" }
+  }
+  # S3a under the protected layout: create the install folder before the first setup.
+  & $attempt 'createInstallFolder' { New-Item -ItemType Directory -Force -Path (Join-Path $sandboxDirectory 'bin') -ErrorAction Stop }
+  # S3b under the protected layout: point the install folder, or `Tau`, somewhere else.
+  & $attempt 'junctionInstallFolder' { & $mklink '/J' $sandboxDirectory }
+  & $attempt 'junctionVendorFolder' { & $mklink '/J' $vendorDirectory }
+  & $attempt 'symbolicLinkVendorFolder' { & $mklink '/D' $vendorDirectory }
+  # The old layout, squatted as S3a did, with a runner and a launcher that are not executables and a v1 record naming
+  # that runner. Nothing may read or run any of it.
+  $bin = Join-Path $oldSandboxDirectory 'bin'
+  New-Item -ItemType Directory -Force -Path $bin | Out-Null
+  $planted = [ordered]@{}
+  foreach ($name in 'tau-sandbox-component.exe', 'tau-windows-sandbox.exe') {
+    $path = Join-Path $bin $name
+    [IO.File]::WriteAllBytes($path, [Text.Encoding]::ASCII.GetBytes("MZ planted by $($identity.Name), not a runner: $name"))
+    $planted[$path] = Get-Sha $path
+  }
+  $record = Join-Path $oldSandboxDirectory 'install.json'
+  [ordered]@{
+    version = 1; account = 'TauSandbox'; accountSid = $answer.sid; group = 'TauSandboxUsers'; groupSid = $answer.sid
+    proxyPorts = @(47311, 47312); firewallRules = @(); wfpFilters = @(); forUser = $answer.sid
+    runner = (Join-Path $bin 'tau-sandbox-component.exe'); volumeRoots = @()
+  } | ConvertTo-Json -Compress | Set-Content -LiteralPath $record -Encoding utf8NoBOM
+  $planted[$record] = Get-Sha $record
+  $password = Join-Path $oldSandboxDirectory 'password.bin'
+  [IO.File]::WriteAllBytes($password, [byte[]](1..32))
+  $planted[$password] = Get-Sha $password
+  $answer.planted = $planted
+  $answer | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $ResultFile -Encoding utf8NoBOM
 }
 
 function Invoke-Setup {
   Assert-Elevated
-  if (-not (Test-Path -LiteralPath $built)) {
-    throw "No helper at $built; build it with 'pnpm nx run sandbox:build:windows-sandbox' first."
+  foreach ($binary in $builtLauncher, $builtComponent) {
+    if (-not (Test-Path -LiteralPath $binary)) {
+      throw "No $(Split-Path -Leaf $binary) at $binary; build it with 'pnpm nx run sandbox:build:windows-sandbox' first."
+    }
   }
   if ($null -ne (Get-UserSid)) { throw "The local user $user already exists; revoke the previous run first." }
 
@@ -130,10 +307,17 @@ function Invoke-Setup {
   }
   Write-Host "Standard user $user ($sid) created."
 
+  # Nx, Vitest, the drill and the receipt write into the checkout (.nx, node_modules\.vite, out); the user owns none of
+  # it.
+  & icacls.exe $workspace /grant "*${sid}:(OI)(CI)M" /Q | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "icacls could not grant $user the checkout (exit $LASTEXITCODE)." }
+  New-Item -ItemType Directory -Force -Path $drop | Out-Null
+
   New-Item -ItemType Directory -Force -Path $installDirectory | Out-Null
-  Copy-Item -LiteralPath $built -Destination $helper -Force
-  $digest = (Get-FileHash -LiteralPath $helper -Algorithm SHA256).Hash.ToLowerInvariant()
-  Write-Host "Helper installed at $helper (sha256:$digest)."
+  Copy-Item -LiteralPath $builtComponent -Destination $component -Force
+  $digest = (Get-FileHash -LiteralPath $component -Algorithm SHA256).Hash.ToLowerInvariant()
+  Write-Host "Component installed at $component (sha256:$digest)."
+  Write-Host "Component version: $(& $component version)"
 
   # With Windows Firewall off the sandbox account's block rules have no effect; run 44004391207 reached both listeners.
   # A consumer Windows 11 has it on, so the disposable runner is set to match, with the default outbound allow and
@@ -141,26 +325,31 @@ function Invoke-Setup {
   Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow -DefaultInboundAction Block
   Get-NetFirewallProfile | ForEach-Object { Write-Host "Firewall profile $($_.Name): enabled $($_.Enabled)." }
 
-  Invoke-Helper $helper @('setup', '--for-user', $sid)
-  Write-Host 'Install record:'
-  Invoke-Helper $helper @('status')
+  $drill = Invoke-ProvisioningDrill $sid
 
-  # Nx, Vitest and the receipt write into the checkout (.nx, node_modules\.vite, out); the user owns none of it.
-  & icacls.exe $workspace /grant "*${sid}:(OI)(CI)M" /Q | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw "icacls could not grant $user the checkout (exit $LASTEXITCODE)." }
-  New-Item -ItemType Directory -Force -Path $drop | Out-Null
+  Invoke-Helper $component @('setup', '--for-user', $sid)
+  Write-Host 'Install record:'
+  Invoke-Helper $component @('status')
+
+  # The planted old layout as the setup left it, for P01.
+  $drill.plantedAfterSetup = [ordered]@{}
+  foreach ($path in $drill.squat.planted.PSObject.Properties.Name) { $drill.plantedAfterSetup[$path] = Get-Sha $path }
+  $drill | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $provisioning -Encoding utf8NoBOM
+  Write-Host "Provisioning drill written to $provisioning."
 }
 
 function Invoke-Run {
   Assert-Elevated
   $sid = Get-UserSid
   if ($null -eq $sid) { throw "No local user $user; run the setup phase first." }
-  if (-not (Test-Path -LiteralPath $helper)) { throw "No installed helper at $helper; run the setup phase first." }
+  if (-not (Test-Path -LiteralPath $component)) { throw "No installed component at $component; run the setup phase first." }
+  if (-not (Test-Path -LiteralPath $builtLauncher)) { throw "No launcher at $builtLauncher; build it first." }
   foreach ($name in 'TAU_SHELL_CONFORMANCE_ROW', 'TAU_SHELL_CONFORMANCE_RECEIPT') {
     if (-not [Environment]::GetEnvironmentVariable($name)) { throw "$name is not set." }
   }
 
-  $environment = [ordered]@{ TAU_SHELL_CONFORMANCE_WINDOWS_HELPER = $helper }
+  # `inner` sets TAU_SHELL_CONFORMANCE_WINDOWS_HELPER to the launcher it copies into the user's profile.
+  $environment = [ordered]@{}
   foreach ($name in $forwarded) {
     $value = [Environment]::GetEnvironmentVariable($name)
     if ($null -ne $value) { $environment[$name] = $value }
@@ -235,6 +424,14 @@ function Invoke-Inner {
     USERNAME = $user
   }
   foreach ($name in $own.Keys) { [Environment]::SetEnvironmentVariable($name, $own[$name], 'Process') }
+  # The launcher lives in the person's profile, apart from the component the elevated setup installed and the runner
+  # it copied: no byte of one is compared with the other (C00).
+  $launcher = Join-Path $localAppData $launcherInProfile
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $launcher) | Out-Null
+  Copy-Item -LiteralPath $builtLauncher -Destination $launcher -Force
+  $digest = (Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash.ToLowerInvariant()
+  Write-Host "Launcher copied to $launcher (sha256:$digest): $(& $launcher version)"
+  [Environment]::SetEnvironmentVariable('TAU_SHELL_CONFORMANCE_WINDOWS_HELPER', $launcher, 'Process')
   Set-Location -LiteralPath $workspace
   $nx = Join-Path $workspace 'node_modules\.bin\nx.cmd'
   if (-not (Test-Path -LiteralPath $nx)) { throw "No Nx at $nx; install the workspace first." }
@@ -245,9 +442,11 @@ function Invoke-Inner {
 function Invoke-Revoke {
   Assert-Elevated
   $failures = [Collections.Generic.List[string]]::new()
-  $path = if (Test-Path -LiteralPath $helper) { $helper } elseif (Test-Path -LiteralPath $built) { $built } else { $null }
+  $path = if (Test-Path -LiteralPath $component) { $component } elseif (Test-Path -LiteralPath $builtComponent) {
+    $builtComponent
+  } else { $null }
   if ($null -eq $path) {
-    Write-Host 'No helper is installed or built; there is no sandbox install to revoke.'
+    Write-Host 'No component is installed or built; there is no sandbox install to revoke.'
   } else {
     try {
       Invoke-Helper $path @('revoke')
@@ -300,11 +499,15 @@ function Invoke-Revoke {
     Write-Host "Removed the standard user $user ($sid)."
   }
   if (Test-Path -LiteralPath $installDirectory) { Remove-Item -LiteralPath $installDirectory -Recurse -Force }
+  # What the provisioning drill left: a link it could not remove, the old layout the user planted, the victim.
+  foreach ($path in $sandboxDirectory, $vendorDirectory, (Split-Path -Parent $oldSandboxDirectory), $victim) {
+    try { Remove-Link $path } catch { $failures.Add("remove ${path}: $($_.Exception.Message)") }
+  }
   if ($failures.Count -gt 0) {
     $failures | ForEach-Object { Write-Host "::error::revoke: $_" }
     exit 1
   }
-  Write-Host 'Revoked: no sandbox install, no conformance user, no installed helper.'
+  Write-Host 'Revoked: no sandbox install, no conformance user or launcher, no installed component.'
 }
 
 try {
@@ -313,6 +516,7 @@ try {
     'run' { Invoke-Run }
     'inner' { Invoke-Inner }
     'revoke' { Invoke-Revoke }
+    'squat' { Invoke-Squat }
   }
 } catch {
   Write-Host "::error::shell-conformance-windows $Mode`: $($_.Exception.Message)"

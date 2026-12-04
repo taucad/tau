@@ -22,10 +22,16 @@ const cancellationNotOpenedMessage = 'Couldn’t open the cancellation page. Try
 export function CancelPlanSettings({
   binding,
   paidThrough,
+  offlineDescribedBy,
 }: {
   readonly binding: PaymentActionBinding | undefined;
   /** The end of the paid period, so the row names the real date the plan runs to. */
   readonly paidThrough?: Date;
+  /**
+   * Set while the page is offline: the `aria-describedby` value naming the line that says why, which every action here
+   * that would send a request carries while it is disabled. What the card already shows stays on it.
+   */
+  readonly offlineDescribedBy?: string;
 }): React.JSX.Element {
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [error, setError] = useState<string>();
@@ -65,9 +71,9 @@ export function CancelPlanSettings({
         setError(cancellationNotOpenedMessage);
       }
     } finally {
-      if (currentOwnerRef.current === startedOwner) {
-        setIsRedirecting(false);
-      }
+      // One request at a time (the button is disabled while it runs), so its end frees the button even when the
+      // billing session changed under it.
+      setIsRedirecting(false);
     }
   };
 
@@ -84,7 +90,8 @@ export function CancelPlanSettings({
         control={
           <Button
             variant='destructive'
-            disabled={binding === undefined || isRedirecting}
+            disabled={binding === undefined || isRedirecting || offlineDescribedBy !== undefined}
+            aria-describedby={offlineDescribedBy}
             onClick={async () => {
               await cancelPlan();
             }}

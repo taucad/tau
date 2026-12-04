@@ -73,7 +73,7 @@ import {
   withCommitAuthor,
   withoutTauCloud,
 } from '@taucad/revisions';
-import type { SyncMachineEmitted } from '@taucad/revisions/sync-machine';
+import type { SyncAttemptOutcome, SyncMachineEmitted } from '@taucad/revisions/sync-machine';
 import type { ReportingConsent } from '#telemetry.js';
 import { requireParameterRecord, serializeParameterRecord } from '@taucad/parameters';
 import { isAmbientCut } from '@taucad/revisions/checkout-machine';
@@ -98,6 +98,7 @@ import type {
   RevisionTag,
   RevisionUserActor,
   RevisionVia,
+  SyncFailureReason,
   SyncPushOutcome,
 } from '@taucad/revisions';
 import {
@@ -109,6 +110,7 @@ import {
 import type {
   MissingGitTool,
   NativeGitCheckoutOptions,
+  NativeGitPushPhase,
   NativeGitRemoteCredential,
   TauApiCredential,
 } from '@taucad/revisions/node';
@@ -122,7 +124,7 @@ import type { TurnSettlement } from '@taucad/revisions/turn-machine';
 
 import { defaultConfigDirectory } from '#credential-store.js';
 import { actorFor, hostRevisionActor, revisionUserActorSchema } from '#revision-actor.js';
-import { observeRevisionEngineFailures } from '#revision-engine-failures.js';
+import { gateRevisionEngine, observeRevisionEngineFailures } from '#revision-engine-failures.js';
 import type { RevisionEngineFailure } from '#revision-engine-failures.js';
 import type { HostRevisionActorResolver } from '#revision-actor.js';
 
@@ -215,11 +217,27 @@ export type HostRevisionEvent =
     } & RevisionEngineFailure)
   | {
       /**
-       * This machine cannot record revisions at all: `git` or `git-lfs` is
-       * missing (OQ-B8). Emitted once when the project opens, so a person is
-       * told before the first turn instead of finding an empty history later.
+       * One phase of a backup push, for the host's local diagnostics (cloud backup admission WP10): `start`,
+       * `upload` (its large objects), `push` (`git push` itself), then `outcome` with the bounded attempt outcome and,
+       * for a push that threw, its failure class. Never a path, ref, remote or address.
+       */
+      readonly type: 'revision.sync-phase';
+      readonly phase: NativeGitPushPhase | 'outcome';
+      readonly outcome?: SyncAttemptOutcome;
+      readonly code?: SyncFailureReason;
+    }
+  | {
+      /**
+       * This machine cannot record revisions at all. `toolchain`: `git` or
+       * `git-lfs` is missing (OQ-B8), emitted once when the project opens, so a
+       * person is told before the first turn instead of finding an empty
+       * history later. `engine`: git is installed but has not started for about
+       * five minutes of wall time (I8), emitted once by the engine gate at the
+       * first call after that; the Sync region then reads `engineUnavailable`
+       * until a call reaches git again.
        */
       readonly type: 'revision.unavailable';
+      readonly cause: 'toolchain' | 'engine';
       readonly reason: string;
       readonly missing: readonly MissingGitTool[];
     };
@@ -555,6 +573,8 @@ export const createProjectRevisionPort = (
     tauCredential?: (() => TauApiCredential | undefined) | undefined;
     /** Exact third-party repository credential, held only for the next native Git spawn. */
     remoteCredential?: (() => NativeGitRemoteCredential | undefined) | undefined;
+    /** A push's phases, for the host's local phase lines (WP10). */
+    onPushPhase?: ((phase: NativeGitPushPhase) => void) | undefined;
     /** Whether the toolchain probe found git-lfs, so the port can write its filters without running it. */
     gitLfsInstalled?: (() => Promise<boolean>) | undefined;
   }>,
@@ -570,6 +590,7 @@ export const createProjectRevisionPort = (
     ...(options.gitExecutable === undefined ? {} : { gitExecutable: options.gitExecutable }),
     ...(options.tauCredential === undefined ? {} : { tauCredential: options.tauCredential }),
     ...(options.remoteCredential === undefined ? {} : { remoteCredential: options.remoteCredential }),
+    ...(options.onPushPhase === undefined ? {} : { onPushPhase: options.onPushPhase }),
     ...(options.gitLfsInstalled === undefined ? {} : { gitLfsInstalled: options.gitLfsInstalled }),
   });
 };
@@ -659,6 +680,13 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       ...(options.checkoutMutation === undefined ? {} : { checkoutMutation: options.checkoutMutation }),
       ...(options.tauCredential === undefined ? {} : { tauCredential: options.tauCredential }),
       remoteCredential: () => channelWriteCredential ?? channelRemoteCredential ?? options.remoteCredential?.(),
+      ...(options.events === undefined
+        ? {}
+        : {
+            onPushPhase: (phase: NativeGitPushPhase) => {
+              options.events?.({ type: 'revision.sync-phase', phase });
+            },
+          }),
       gitLfsInstalled: async () => (await toolchainProbe) === undefined,
     });
   /* Every verb's engine failure, for the host's reporter: the only place a failed `git worktree add` is seen with
@@ -670,7 +698,33 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       : observeRevisionEngineFailures(unobservedPort, (failure) => {
           events({ type: 'revision.engine-failed', ...failure });
         });
-  const port = options.safeMode === true ? withoutTauCloud(observedPort) : observedPort;
+  /* I8: an engine that cannot start is waited out (5 s doubling to 5 min) for every caller at once, outside the
+   * observer so only real attempts are reported, and 5 min of it becomes one state rather than a log loop. */
+  let engineUnavailable = false;
+  let republishStatus: () => void = () => undefined;
+  let recutFailedCheckouts: () => void = () => undefined;
+  const engineGate = gateRevisionEngine(observedPort, {
+    onUnavailable: () => {
+      engineUnavailable = true;
+      options.events?.({
+        type: 'revision.unavailable',
+        cause: 'engine',
+        reason: 'Native Git has not started for five minutes.',
+        missing: [],
+      });
+      republishStatus();
+    },
+    onAvailable: () => {
+      engineUnavailable = false;
+      republishStatus();
+    },
+    /* M4 review M2 (c): a save or turn cut refused while git could not start is recorded now, not at the next edit. */
+    onReopened: () => {
+      recutFailedCheckouts();
+    },
+  });
+  const gatedPort = engineGate.port;
+  const port = options.safeMode === true ? withoutTauCloud(gatedPort) : gatedPort;
   /* No Tau Cloud hook at all in safe mode: no long poll, storage read, registration or publication (W9 R5). */
   const cloudApiBaseUrl = options.safeMode === true ? undefined : apiBaseUrl;
   const channelListeners = new Set<(event: AgentChannelRevisionEvent) => void>();
@@ -689,6 +743,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       if (error !== undefined) {
         options.events?.({
           type: 'revision.unavailable',
+          cause: 'toolchain',
           reason: error.message,
           missing: error instanceof GitToolchainError ? error.missing : ['git', 'git-lfs'],
         });
@@ -837,6 +892,17 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   });
   const { actor, settled, recordEditorConflict } = tree;
 
+  /* WP10: every settled push closes its phase lines with its outcome, local only, whatever the telemetry consent. */
+  actor.getSnapshot().children.sync?.on('syncAttempt', (attempt: SyncMachineEmitted & { type: 'syncAttempt' }) => {
+    if (attempt.direction === 'push') {
+      options.events?.({
+        type: 'revision.sync-phase',
+        phase: 'outcome',
+        outcome: attempt.outcome,
+        ...(attempt.code === undefined ? {} : { code: attempt.code }),
+      });
+    }
+  });
   /* W36 D1: one bounded entry per settled push or pull, on the API's existing ingest. PR-7 (AR-W6-02): only under the
    * host's resolved consent, read per attempt; `unknown` and a host that names none send nothing. */
   const placement = options.syncTelemetryPlacement;
@@ -936,6 +1002,11 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       report(failure);
     }
   });
+  /* The gate's state is the host's, not the root's: merged here like a host-run fill, never into the actor. */
+  const engineStatus = (status: RevisionStatusProjection): RevisionStatusProjection =>
+    engineUnavailable
+      ? { ...status, sync: { ...status.sync, state: 'failed', reason: 'engineUnavailable', error: undefined } }
+      : status;
   const channelStatus = (snapshot: Parameters<typeof selectRevisionStatus>[0]): RevisionStatusProjection => {
     const status = selectRevisionStatus(snapshot);
     const route = (checkoutId: string | undefined): string | undefined => {
@@ -946,7 +1017,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       return checkout?.kind === 'live' ? `/projects/${projectId}` : checkout ? `/checkouts/${checkoutId}` : undefined;
     };
     return {
-      ...status,
+      ...engineStatus(status),
       checkoutRoot: route(status.checkoutId),
       branches: status.branches.map((branch) => ({ ...branch, checkoutRoot: route(branch.checkoutId) })),
     };
@@ -955,14 +1026,25 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
    * every transition, so identity never answers; without the comparator the
    * daemon sent a frame per transition and every client repainted for each. */
   let publishedStatus: RevisionStatusProjection | undefined;
-  actor.subscribe((snapshot) => {
+  const publishStatus = (snapshot: Parameters<typeof selectRevisionStatus>[0]): void => {
     const next = channelStatus(snapshot);
     if (publishedStatus !== undefined && sameRevisionStatus(publishedStatus, next)) {
       return;
     }
     publishedStatus = next;
     emitChannel({ kind: 'status', value: revisionJson(next) });
-  });
+  };
+  actor.subscribe(publishStatus);
+  republishStatus = () => {
+    publishStatus(actor.getSnapshot());
+  };
+  recutFailedCheckouts = () => {
+    for (const [checkoutId, entry] of Object.entries(actor.getSnapshot().context.checkoutStatus)) {
+      if (entry.status === 'failed') {
+        actor.send({ type: 'cut', requestId: randomUUID(), trigger: 'idle', checkoutId, leaseIds: [] });
+      }
+    }
+  };
   actor.start();
   const restoreChild = actor.getSnapshot().children.restore;
   restoreChild?.on('toast.restored', (toast) => {
@@ -1808,7 +1890,9 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       case 'authorizeRemote':
         actor.send({ type: 'remote', event: { type: 'authorized' } });
         break;
+      /* *Sync now* and *Try again* are a person's verbs: one real attempt even while git is waited out (M4 review M2 (b)). */
       case 'syncNow':
+        engineGate.attemptNow();
         actor.send({ type: 'syncNow' });
         break;
       /* Audit R6: the page's signed-in person changed; the remote is read afresh under the new session. */
@@ -1915,6 +1999,10 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         const checkoutId = selectRevisionStatus(actor.getSnapshot()).checkoutId;
         if (checkoutId !== undefined) {
           const trigger = request['trigger'];
+          /* An explicit *Save* is a person's verb; `hidden` and `close` are the page's own and stay gated. */
+          if (trigger !== 'hidden' && trigger !== 'close') {
+            engineGate.attemptNow();
+          }
           actor.send({
             type: 'cut',
             requestId: requestIdOf(request),
@@ -2017,7 +2105,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         throw openRefusal ?? new RevisionPortError('ENGINE_FAILED', 'This project has no live checkout.');
       }
     },
-    status: () => selectRevisionStatus(actor.getSnapshot()),
+    status: () => engineStatus(selectRevisionStatus(actor.getSnapshot())),
     chatDevice: async () => tree.chatDevice(),
     channel: {
       request: async (input) => ({

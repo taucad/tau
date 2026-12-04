@@ -7,6 +7,7 @@ import type { FinancialSessionRequest } from '#providers/financial-session-provi
 import { recordBillingRevisionMinimum } from '#db/billing-snapshot-store.js';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 import { isDesktopTarget } from '@taucad/ui-core/lib/build-target';
+import { pageReadsOffline } from '@taucad/ui-core/lib/page-offline';
 
 export type PaymentActionBinding = {
   readonly apiBaseUrl: string;
@@ -249,8 +250,15 @@ export const desktopBillingReturnPath = '/?settings=billing';
 export const billingReturnPath = (): string =>
   opensPaymentsInBrowser() ? desktopBillingReturnPath : `${globalThis.location.pathname}${globalThis.location.search}`;
 
+/**
+ * Opens the payment page an action is waiting on. Offline it declines: the page could not load, and leaving would end
+ * the Settings session on the browser's error page, so the caller keeps the redirect state on screen instead.
+ *
+ * @param action - The payment action an answer carried.
+ * @returns Whether a payment page was opened.
+ */
 export const followPaymentRedirect = (action: WirePaymentAction): boolean => {
-  if (action.state !== 'redirect_required' || action.redirectUrl === null) {
+  if (action.state !== 'redirect_required' || action.redirectUrl === null || pageReadsOffline()) {
     return false;
   }
   if (opensPaymentsInBrowser()) {

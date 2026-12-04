@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { ModelSettings as Settings } from '#components/settings/model-settings.js';
+import { settingsNeedConnectionCopy } from '#lib/offline-copy.js';
 
 /* The pin's tooltip needs the provider the app root supplies. */
 function ModelSettings(): React.JSX.Element {
@@ -108,5 +109,31 @@ describe('ModelSettings', () => {
     rerender(<ModelSettings />);
     fireEvent.click(screen.getByRole('button', { name: 'Reset to recommended' }));
     expect(mockState.models.resetAvailability).toHaveBeenCalledOnce();
+  });
+
+  describe('offline', () => {
+    beforeEach(() => {
+      vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('should keep the catalog the shell carries usable, since every choice saves on this device', () => {
+      mockState.models = { ...mockState.models, data: [model], recommendedModels: [model] };
+      render(<ModelSettings />);
+
+      expect(screen.queryByText(settingsNeedConnectionCopy[1])).toBeNull();
+      fireEvent.click(screen.getByRole('switch', { name: 'GPT' }));
+      expect(mockState.models.setAvailable).toHaveBeenCalledWith(model, expect.any(Boolean));
+    });
+
+    it('should say it is offline when there is no catalog to choose from', () => {
+      render(<ModelSettings />);
+
+      expect(screen.getByRole('status')).toHaveTextContent(settingsNeedConnectionCopy.join(''));
+      expect(screen.queryByLabelText('Search models')).toBeNull();
+    });
   });
 });

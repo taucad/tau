@@ -1,5 +1,6 @@
 import { Fragment, memo, useCallback, useMemo, useState } from 'react';
-import { ChevronRight, Cloud, Copy, Forward, EllipsisVertical, Pencil, SquarePen, Trash2, X } from 'lucide-react';
+import { ChevronRight, Cloud, Copy, Forward, Pencil, SquarePen, Trash2, X } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useLocation, useNavigate, useNavigation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
@@ -679,7 +680,7 @@ function ProjectsLabel(): React.JSX.Element {
                 className={sidebarRowButtonClass}
                 aria-label='More actions for recent projects'
               >
-                <EllipsisVertical aria-hidden className='size-3.5' />
+                <MoreIcon aria-hidden className='size-3.5' />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent drawerTitle='Recents' side='right' align='start' className='w-48'>

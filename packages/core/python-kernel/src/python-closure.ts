@@ -198,25 +198,38 @@ const wait = async (milliseconds: number, signal: AbortSignal): Promise<void> =>
 const descriptorAncestors = 5;
 
 /**
- * The paths whose descriptors explain a refused Windows compile: the file CPython names as denied and each folder above
- * it up to the closure root, the closure root's standard library (`encodings` is the first package the interpreter
+ * The paths whose descriptors explain a refused Windows compile or import self-test: the file CPython names as denied,
+ * the last module a traceback names and, for a module it did not find, that module's folders under the same
+ * `site-packages` (CPython reports a folder it may not list as a missing module), each with the folders above it up to
+ * the closure root; then the closure root's standard library (`encodings` is the first package the interpreter
  * imports), the closure root, and the folders above it up to Tau's user data.
  *
  * @param root - The closure's real root.
- * @param output - The refused compile's output.
+ * @param output - The refused launch's output.
  * @returns Absolute paths, each once, nearest the denial first.
  */
 export const windowsDenialPaths = (root: string, output: string): readonly string[] => {
   const paths: string[] = [];
-  const denied = /Permission denied: '((?:[^'\\]|\\.)+)'/u.exec(output)?.[1]?.replaceAll(/\\(.)/gu, '$1');
-  if (denied !== undefined && win32.isAbsolute(denied)) {
-    for (
-      let path = denied;
-      path.length > root.length && path.toLowerCase().startsWith(root.toLowerCase());
-      path = win32.dirname(path)
-    ) {
+  const within = `${win32.normalize(root).toLowerCase()}\\`;
+  const inRoot = (path: string): boolean => win32.isAbsolute(path) && path.toLowerCase().startsWith(within);
+  const upToRoot = (named: string | undefined): void => {
+    for (let path = named; path !== undefined && inRoot(path); path = win32.dirname(path)) {
       paths.push(path);
     }
+  };
+  upToRoot(/Permission denied: '((?:[^'\\]|\\.)+)'/u.exec(output)?.[1]?.replaceAll(/\\(.)/gu, '$1'));
+  const traced = [...output.matchAll(/File "(?<path>[^"]+)", line \d+/gu)]
+    .map((match) => match.groups!['path']!)
+    .filter((path) => inRoot(path));
+  upToRoot(traced.at(-1));
+  const missing = /ModuleNotFoundError: No module named '(?<module>[\w.]+)'/u.exec(output)?.groups?.['module'];
+  if (missing !== undefined) {
+    const sitePackages =
+      traced
+        .map((path) => /^(?<site>.*\\site-packages)\\/iu.exec(path)?.groups?.['site'])
+        .find((site) => site !== undefined) ?? win32.join(root, 'python', 'Lib', 'site-packages');
+    const module = win32.join(sitePackages, ...missing.split('.'));
+    upToRoot(win32.join(module, '__init__.py'));
   }
   paths.push(win32.join(root, 'python', 'Lib', 'encodings'), win32.join(root, 'python', 'Lib'));
   let ancestor = root;
@@ -227,41 +240,96 @@ export const windowsDenialPaths = (root: string, output: string): readonly strin
   return [...new Set(paths)];
 };
 
-/* Fixed: the paths arrive as JSON in TAU_DENIAL_PATHS, never on the command line. Owner and DACL as SDDL, the mandatory
- * label from icacls (reading it through Get-Acl would need the audit privilege), names only. */
+/* Fixed: the paths arrive as JSON in TAU_DENIAL_PATHS, never on the command line. Per path: whether it exists and its
+ * attributes, owner and DACL as SDDL, and the mandatory label from icacls (reading it through Get-Acl would need the
+ * audit privilege). Then the sandbox launches whose journals the helper's ledger
+ * (`%LOCALAPPDATA%\Tau\windows-sandbox\live`) holds at this moment: each journal's launcher and the paths it grants or
+ * denies, with which of them deny the sandbox group. Names and descriptors only. */
 const describeScript = [
   "$ErrorActionPreference = 'Stop'",
   String.raw`$icacls = Join-Path $env:SystemRoot "System32\icacls.exe"`,
-  '$described = foreach ($path in @($env:TAU_DENIAL_PATHS | ConvertFrom-Json)) {',
+  // Windows PowerShell 5.1's ConvertFrom-Json writes a JSON array as one object: `@(…)` around it would make every path
+  // one entry holding them all. A parenthesised pipeline is enumerated by `foreach` on 5.1 and 7 alike.
+  '$described = foreach ($path in ($env:TAU_DENIAL_PATHS | ConvertFrom-Json)) {',
   '  try {',
+  '    $item = Get-Item -LiteralPath $path -Force',
   '    $acl = Get-Acl -LiteralPath $path',
   String.raw`    $label = @(& $icacls $path | ForEach-Object { if ($_ -match '(Mandatory Label\\[^:]+:\S+)') { $Matches[1] } })`,
-  '    [ordered]@{ path = $path; owner = $acl.Owner; sddl = $acl.Sddl; label = $label }',
+  '    [ordered]@{ path = $path; attributes = [string]$item.Attributes; owner = $acl.Owner; sddl = $acl.Sddl; label = $label }',
   '  } catch {',
-  '    [ordered]@{ path = $path; unavailable = $_.Exception.Message }',
+  '    [ordered]@{ path = $path; exists = (Test-Path -LiteralPath $path); unavailable = $_.Exception.Message }',
   '  }',
   '}',
-  'ConvertTo-Json -Compress -Depth 3 -InputObject @($described)',
+  '$live = @()',
+  // A live launch deletes its journal and pointer when it ends: a reader that does not share delete fails that launch's
+  // teardown ("being used by another process", probe run 46914389228), and Get-Content and Select-String do not.
+  "$read = { param($file) $stream = [System.IO.File]::Open($file, 'Open', 'Read', [System.IO.FileShare]'ReadWrite, Delete'); try { [System.IO.StreamReader]::new($stream).ReadToEnd() } finally { $stream.Dispose() } }",
+  String.raw`$ledger = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Tau\windows-sandbox\live' }`,
+  'if ($ledger -and (Test-Path -LiteralPath $ledger)) {',
+  "  $live = foreach ($pointer in @(Get-ChildItem -LiteralPath $ledger -Filter '*.journal' -File)) {",
+  '    try {',
+  '      $journal = (& $read $pointer.FullName).Trim()',
+  '      $lines = @((& $read $journal) -split "`n")',
+  '      $header = $lines[0] | ConvertFrom-Json',
+  `      $roots = @($lines | Where-Object { $_.StartsWith('{"kind":"root"') } | ForEach-Object { $root = $_ | ConvertFrom-Json; [ordered]@{ path = $root.path; group = [bool]$root.group; account = [bool]$root.account; labeled = [bool]$root.labeled } })`,
+  '      [ordered]@{ launch = $pointer.BaseName; launcherPid = $header.launcherPid; journal = $journal; roots = $roots }',
+  '    } catch {',
+  '      [ordered]@{ launch = $pointer.BaseName; unavailable = $_.Exception.Message }',
+  '    }',
+  '  }',
+  '}',
+  // Every object under the closure root whose DACL is protected: no grant reaches one (route qualification run
+  // 46861860425 refused a seal on objects left `PAI`). Bounded to 15 s, which says whether it saw them all.
+  '$protected = $null',
+  'if ($env:TAU_DENIAL_ROOT) {',
+  '  $watch = [System.Diagnostics.Stopwatch]::StartNew(); $scanned = 0; $count = 0; $first = @(); $complete = $true',
+  '  try {',
+  '    foreach ($entry in [System.IO.Directory]::EnumerateFileSystemEntries($env:TAU_DENIAL_ROOT, "*", "AllDirectories")) {',
+  '      if ($watch.Elapsed.TotalSeconds -gt 15) { $complete = $false; break }',
+  '      $scanned++',
+  '      try {',
+  '        $security = if ([System.IO.Directory]::Exists($entry)) { New-Object System.Security.AccessControl.DirectorySecurity($entry, "Access") } else { New-Object System.Security.AccessControl.FileSecurity($entry, "Access") }',
+  '        if ($security.AreAccessRulesProtected) { $count++; if ($first.Count -lt 5) { $first += $entry } }',
+  '      } catch { }',
+  '    }',
+  '  } catch { $complete = $false }',
+  '  $protected = [ordered]@{ root = $env:TAU_DENIAL_ROOT; scanned = $scanned; protected = $count; complete = $complete; first = $first }',
+  '}',
+  'ConvertTo-Json -Compress -Depth 5 -InputObject ([ordered]@{ paths = @($described); live = @($live); protected = $protected })',
 ].join('\n');
 
 /**
  * Describe paths on Windows through the system's own PowerShell (`%SystemRoot%`, never `PATH`), unsandboxed as the
- * person, like the seal's other host-side reads: owner and DACL as SDDL and the mandatory label, as compact JSON.
+ * person, like the seal's other host-side reads: whether each exists, its owner and DACL as SDDL and its mandatory
+ * label, the sandbox launches live at that moment with the paths each grants or denies, and, with `root`, how many
+ * objects under it carry a protected DACL, as compact JSON.
  *
  * @param paths - Absolute paths.
+ * @param root - The closure root whose protected objects are counted.
  * @returns The JSON, or why it could not be read.
  */
-const describeWindowsPaths = async (paths: readonly string[]): Promise<string> => {
+export const describeWindowsPaths = async (paths: readonly string[], root?: string): Promise<string> => {
   const systemRoot = process.env['SystemRoot'] ?? String.raw`C:\Windows`;
   const powershell = win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  /* eslint-disable @typescript-eslint/naming-convention -- environment names */
+  const environment: NodeJS.ProcessEnv = {
+    SystemRoot: systemRoot,
+    // Without it PowerShell will not run icacls.exe ("Cannot run a document in the middle of a pipeline").
+    PATHEXT: '.COM;.EXE',
+    ...(process.env['LOCALAPPDATA'] === undefined ? {} : { LOCALAPPDATA: process.env['LOCALAPPDATA'] }),
+    TAU_DENIAL_PATHS: JSON.stringify(paths),
+    ...(root === undefined ? {} : { TAU_DENIAL_ROOT: root }),
+  };
+  /* eslint-enable @typescript-eslint/naming-convention -- the rest follows the convention */
   return new Promise((resolve) => {
     execFile(
       powershell,
       ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', describeScript],
       {
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- environment names
-        env: { SystemRoot: systemRoot, TAU_DENIAL_PATHS: JSON.stringify(paths) },
-        timeout: 20_000,
+        env: environment,
+        // A cold Windows PowerShell with this environment took 26.4 s to read one descriptor on a hosted windows-2025
+        // runner (probe run 46878824314); 20 s answered nothing but the timeout.
+        timeout: 60_000,
         windowsHide: true,
         maxBuffer: 1024 * 1024,
       },
@@ -338,7 +406,7 @@ export const createPythonSeal =
       readonly selfTestImports: readonly [string, ...string[]];
       readonly compileall?: boolean;
       readonly compileRetryPause?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
-      readonly describeDenial?: (paths: readonly string[]) => Promise<string>;
+      readonly describeDenial?: (paths: readonly string[], root?: string) => Promise<string>;
     },
     run: PythonSandboxRunner = runInNativeSandbox,
     platform: NodeJS.Platform = process.platform,
@@ -428,7 +496,7 @@ export const createPythonSeal =
         // A refusal on Windows records the descriptors of what was refused while the attempt's staging still exists.
         const descriptors =
           platform === 'win32'
-            ? `\nWindows descriptors: ${await (options.describeDenial ?? describeWindowsPaths)(windowsDenialPaths(root, compiled.stdout + compiled.stderr))}`
+            ? `\nWindows descriptors: ${await (options.describeDenial ?? describeWindowsPaths)(windowsDenialPaths(root, compiled.stdout + compiled.stderr), root)}`
             : '';
         throw new PreparationError(
           'EXTRACTION_REFUSED',
@@ -465,9 +533,14 @@ export const createPythonSeal =
         const { status: _status, attemptId: _attemptId, ...refusal } = blocked;
         return refusal;
       }
+      // A refusal on Windows records the descriptors of what the import could not reach, as a refused compile does.
+      const descriptors =
+        platform === 'win32'
+          ? `\nWindows descriptors: ${await (options.describeDenial ?? describeWindowsPaths)(windowsDenialPaths(root, imported.stderr), root)}`
+          : '';
       throw new PreparationError(
         'EXTRACTION_REFUSED',
-        `The ${input.package} closure does not import on this host (${statement} exited ${String(imported.exitCode ?? imported.signal)}): ${tailOf(imported.stderr)}`,
+        `The ${input.package} closure does not import on this host (${statement} exited ${String(imported.exitCode ?? imported.signal)}): ${tailOf(imported.stderr)}${descriptors}`,
       );
     } finally {
       await rm(selfTest, { recursive: true, force: true });

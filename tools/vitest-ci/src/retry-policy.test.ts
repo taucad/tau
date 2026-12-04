@@ -51,6 +51,7 @@ const pass = (file: string, name = 'suite > retried'): RetriedPass => ({
   file,
   name,
   retryCount: 1,
+  attempts: [],
 });
 
 describe('testRetry', () => {
@@ -237,12 +238,14 @@ const fakeCase = (options: {
   retryCount?: number;
   flaky?: boolean;
   noDiagnostic?: boolean;
+  attempts?: ReturnType<FakeCase['attempts']>;
 }): FakeCase => ({
   fullName: options.fullName,
   module: { moduleId: options.moduleId },
   result: () => ({ state: options.state ?? 'passed' }),
   diagnostic: () =>
     options.noDiagnostic ? undefined : { retryCount: options.retryCount ?? 0, flaky: options.flaky ?? false },
+  attempts: () => options.attempts ?? [],
 });
 
 describe('RetryPolicyReporter', () => {
@@ -441,7 +444,7 @@ describe('RetryPolicyReporter', () => {
     );
     reporter.onTestRunEnd();
     expect(lines).toEqual([
-      'Error: b.test.ts: thrice ran 3 attempts; CI allows 2',
+      'Error: b.test.ts: thrice used up to 3 attempts per repeat; CI allows 2 per repeat',
       'Error: 1 test was retried more than 1 time (RT-1): no suite sets a higher retry',
     ]);
     expect(changedFiles).not.toHaveBeenCalled();
@@ -459,7 +462,9 @@ describe('RetryPolicyReporter', () => {
       }),
     );
     github.reporter.onTestRunEnd();
-    expect(github.lines[0]).toBe('::error file=b.test.ts,title=Retry over policy::x ran 3 attempts; CI allows 2');
+    expect(github.lines[0]).toBe(
+      '::error file=b.test.ts,title=Retry over policy::x used up to 3 attempts per repeat; CI allows 2 per repeat',
+    );
 
     const local = reporterWith({}, { kind: 'none' });
     local.reporter.onTestCaseResult(
@@ -477,6 +482,76 @@ describe('RetryPolicyReporter', () => {
       failures: [],
     });
     expect(local.fail).not.toHaveBeenCalled();
+  });
+
+  it('reports each attempt of a retried pass from TestCase.attempts(), and counts retries from the attempts', () => {
+    const { reporter, lines, fail } = reporterWith(
+      { CI: 'true', GITHUB_ACTIONS: 'true', GITHUB_WORKSPACE: workspace },
+      { kind: 'none' },
+    );
+    reporter.onTestCaseResult(
+      fakeCase({
+        moduleId: join(workspace, 'src', 'a.test.ts'),
+        fullName: 'flaky',
+        flaky: true,
+        retryCount: 1,
+        attempts: [
+          {
+            state: 'failed',
+            errors: [{ name: 'AssertionError', message: `expected 1 to be 2\n${'x'.repeat(300)}` }],
+            duration: 12.4,
+            retryIndex: 0,
+          },
+          { state: 'passed', errors: undefined, duration: 3.6, retryIndex: 1 },
+        ],
+      }),
+    );
+    // Repeats restart the retry index: three attempts over two repeats are one retry, within the policy.
+    reporter.onTestCaseResult(
+      fakeCase({
+        moduleId: join(workspace, 'src', 'a.test.ts'),
+        fullName: 'repeated',
+        state: 'failed',
+        retryCount: 2,
+        attempts: [
+          { state: 'failed', errors: [{ message: 'long '.repeat(60) }], duration: 1, retryIndex: 0 },
+          { state: 'failed', errors: [], duration: 1, retryIndex: 1 },
+          { state: 'passed', errors: undefined, duration: 1, retryIndex: 0 },
+        ],
+      }),
+    );
+    reporter.onTestRunEnd();
+    expect(lines).toEqual([
+      '::warning file=src/a.test.ts,title=Retried pass (flake event)::flaky passed on its retry: a flake event, recorded (testing policy § 16.2); attempt 1 failed in 12 ms (AssertionError: expected 1 to be 2), attempt 2 passed in 4 ms',
+    ]);
+    expect(reporter.verdict?.passes[0]?.attempts).toEqual([
+      { attempt: 1, state: 'failed', durationMs: 12, error: 'AssertionError: expected 1 to be 2' },
+      { attempt: 2, state: 'passed', durationMs: 4, error: undefined },
+    ]);
+    expect(reporter.verdict?.overRetried).toEqual([]);
+    expect(fail).not.toHaveBeenCalled();
+
+    const thrice = reporterWith({ CI: 'true' }, { kind: 'none' });
+    thrice.reporter.onTestCaseResult(
+      fakeCase({
+        moduleId: join(workspace, 'b.test.ts'),
+        fullName: 'thrice',
+        state: 'failed',
+        attempts: [[{ message: 'long '.repeat(60) }], [{}], [{ name: 'AbortError' }]].map((errors, retryIndex) => ({
+          state: 'failed',
+          errors,
+          duration: 1,
+          retryIndex,
+        })),
+      }),
+    );
+    thrice.reporter.onTestRunEnd();
+    // The first error line of each attempt is cut to 200 characters; an error without a message shows its name.
+    const cut = `${'long '.repeat(40).slice(0, 199)}…`;
+    expect(thrice.lines[0]).toBe(
+      `Error: b.test.ts: thrice used up to 3 attempts per repeat; CI allows 2 per repeat (attempt 1 failed in 1 ms (${cut}), attempt 2 failed in 1 ms (Error), attempt 3 failed in 1 ms (AbortError))`,
+    );
+    expect(thrice.fail).toHaveBeenCalledOnce();
   });
 
   it('does nothing in watch mode', () => {
@@ -599,11 +674,16 @@ describe('the recorded retry in a real Vitest run (FQ-4 acceptance)', () => {
     expect(task.output).toContain(
       '::warning file=one-retried-pass.fixture.ts,title=Retried pass (flake event)::one retried pass > passes on the retry passed on its retry',
     );
+    // `TestCase.attempts()` in a real run: the first attempt failed with its own error, the retry passed.
+    expect(task.output).toMatch(
+      /passes on the retry passed on its retry: a flake event, recorded \(testing policy § 16\.2\); attempt 1 failed in \d+ ms \(AssertionError: expected 1 to be greater than 1\), attempt 2 passed in \d+ ms/,
+    );
     expect(task.summary).toContain(
       '| one-retried-pass.fixture.ts | one retried pass > passes on the retry | flake event, credited |',
     );
     const rows = readFileSync(join(directory, 'out', 'test-results', 'fixture', 'test.outcomes.jsonl'), 'utf8');
     expect(rows).toContain('"flaky":true');
+    expect(rows).toMatch(/"attempts":\[{"state":"failed","retryIndex":0,[^}]*},{"state":"passed","retryIndex":1,/);
   }, 60_000);
 
   it('the same retried pass in a file the change touches exits 1', () => {

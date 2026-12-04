@@ -51,7 +51,10 @@ function syncFailureIndicator(sync: SyncFacet | undefined, isCloudPending: boole
   return undefined;
 }
 
-/** Project sync activity and exceptions. Healthy sync intentionally has no mark. */
+/**
+ * Project sync activity the person waits on (opening, pulling, loading chats) and exceptions. Healthy sync and
+ * routine backup intentionally have no mark.
+ */
 export function projectSyncIndicator(sync: SyncFacet | undefined, isCloudPending: boolean): SyncIndicator | undefined {
   const failure = syncFailureIndicator(sync, isCloudPending);
   if (failure) {
@@ -73,16 +76,8 @@ export function projectSyncIndicator(sync: SyncFacet | undefined, isCloudPending
   if (isCloudPending) {
     return openIndicator;
   }
-  if (sync?.state === 'checking') {
-    return { label: 'Checking for changes…', detail: 'Checking for new changes.', kind: 'busy' };
-  }
-  if (sync?.state === 'pending') {
-    return {
-      label: 'Backing up changes…',
-      detail: 'Backing up your changes. You can keep working.',
-      kind: 'busy',
-    };
-  }
+  /* Sidebar v2 D4, D21: routine backup work (checking for changes, backing up) has no mark here. It runs on
+   * nearly every agent turn, so a spinner on the row was noise; the Revisions sync row owns backup progress. */
   return undefined;
 }
 

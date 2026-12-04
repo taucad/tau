@@ -3,9 +3,9 @@
 //!
 //! `CreateProcess` with `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES` resolves the package against its
 //! registration (the `Mappings` key in the caller's `HKCU` and the package folder) and fails with
-//! `ERROR_FILE_NOT_FOUND` for a package nobody registered (WIN-X64 run 44017795494). The runner is
-//! `TauSandbox` started with its profile loaded, so it registers the launch's package the documented way,
-//! in `TauSandbox`'s own `HKCU` and under its own `%LOCALAPPDATA%\Packages`. That location never touches the
+//! `ERROR_FILE_NOT_FOUND` for a package nobody registered (WIN-X64 run 44017795494). The runner is the
+//! person's sandbox account started with its profile loaded, so it registers the launch's package the documented
+//! way, in that account's own `HKCU` and under its own `%LOCALAPPDATA%\Packages`. That location never touches the
 //! person's profile, and the runner checks it before anything runs. The SID `CreateAppContainerProfile`
 //! returns is the one `DeriveAppContainerSidFromAppContainerName` gave the launcher for the same name; the
 //! runner refuses a mismatch.

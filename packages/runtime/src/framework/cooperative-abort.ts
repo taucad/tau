@@ -84,3 +84,15 @@ export function checkAbort(): void {
     }
   }
 }
+
+/**
+ * The running native operation's shared document state, while one is set.
+ *
+ * @internal
+ * @returns The document word's view and the state the operation began with, or undefined outside one.
+ */
+export function currentDocumentAbort(): { readonly view: BigInt64Array; readonly state: bigint } | undefined {
+  return documentSignalView && documentSignalState !== undefined
+    ? { view: documentSignalView, state: documentSignalState }
+    : undefined;
+}

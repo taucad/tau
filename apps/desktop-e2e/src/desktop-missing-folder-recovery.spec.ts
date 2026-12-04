@@ -13,8 +13,10 @@ import {
 import type { DesktopSession } from '#support/desktop-app.js';
 import { gatewayFixtureModelName, installGatewayFixture } from '#support/gateway-fixture.js';
 import { deleteTauTestUser, seedTauTestUser, tauTestAccount } from '#support/tau-account.js';
+import type { ComposerPickers } from '#support/scenario.js';
 import {
   connectFolderFromComposer,
+  detectComposerPickers,
   expectComposerLocation,
   expectSignedIn,
   expectVisible,
@@ -182,13 +184,18 @@ const expectChatHistoryKept = async (
  * rehearsal folder is named `tau-desktop-workspace`, as in the incident, so the menu's Location row cannot tell one
  * connect from the next; the grant file can. The connect is finished when it has handed focus back to the editor
  * (`connectFolderFromComposer`): a + opened before that hand-back was closed under the click, leaving no
- * "Connect a folder…" to press.
+ * "Connect a folder…" to press. T-REH.2's producer can be a build from before the + menu's views (#2902), so the
+ * producer's own picker generation is passed in.
  */
-const connectNextFolder = async (session: DesktopSession, directory: string): Promise<void> => {
+const connectNextFolder = async (
+  session: DesktopSession,
+  directory: string,
+  pickers: ComposerPickers = 'add-menu',
+): Promise<void> => {
   const { page } = session;
-  await connectFolderFromComposer(page);
+  await connectFolderFromComposer(page, pickers);
   await expect.poll(async () => isGranted(session.profileRoot, directory), { timeout: 60_000 }).toBe(true);
-  await expectComposerLocation(page, 'tau-desktop-workspace', 60_000);
+  await expectComposerLocation(page, 'tau-desktop-workspace', { settleTimeout: 60_000, pickers });
 };
 
 /** Create a project in Home through the new-project page while Home is the creation location. */
@@ -205,11 +212,15 @@ const createHomeProject = async (page: Page, name: string): Promise<void> => {
  *
  * @returns The project's directory on disk.
  */
-const createFolderProjectWithChat = async (session: DesktopSession, folder: string): Promise<string> => {
+const createFolderProjectWithChat = async (
+  session: DesktopSession,
+  folder: string,
+  pickers: ComposerPickers = 'add-menu',
+): Promise<string> => {
   const { page } = session;
   const fixture = await installGatewayFixture(page);
   try {
-    await selectKernel(page, 'OpenSCAD');
+    await selectKernel(page, 'OpenSCAD', pickers);
     await selectChatModel(page, gatewayFixtureModelName);
     const slug = await submitPrompt(page, folderPrompt);
     await waitForProjectOnDisk(folder, slug, { extension: '.scad', page });
@@ -321,21 +332,27 @@ const rehearse = async (label: string, producerDesktopRoot: string | undefined):
   const profile = producer.profileRoot;
   cleanups.push(async () => removeDesktopRoot(profile));
   await createHomeProject(producer.page, homeProjectName);
+  /* T-REH.2's producer is the newest published release, which can predate the + menu's Kernel and Location views
+   * (#2902); it is driven through the pickers it draws. The candidate's steps below always use the + menu. */
+  const producerPickers = await detectComposerPickers(producer.page);
+  if (producerDesktopRoot === undefined) {
+    expect(producerPickers, 'the candidate draws the + menu views').toBe('add-menu');
+  }
   /* The surviving folder is connected first and holds the folder project and its chat; the folders connected after
    * it are the ones deleted, and the last of them stays the composer's creation location, as in the incident. The
    * composer stores its location when a project is created there, not when a folder is connected, so the last folder
    * gets a project too. */
-  await connectNextFolder(producer, survivor);
-  const survivorProject = await createFolderProjectWithChat(producer, survivor);
+  await connectNextFolder(producer, survivor, producerPickers);
+  const survivorProject = await createFolderProjectWithChat(producer, survivor, producerPickers);
   for (const directory of doomed) {
     // oxlint-disable-next-line no-await-in-loop -- The dialog stub answers the folders in order.
-    await connectNextFolder(producer, directory);
+    await connectNextFolder(producer, directory, producerPickers);
   }
   const chosen = doomed.at(-1);
   if (chosen === undefined) {
     throw new Error('The rehearsal needs a folder to choose.');
   }
-  await createFolderProjectWithChat(producer, chosen);
+  await createFolderProjectWithChat(producer, chosen, producerPickers);
   expect(await readFolderGrants(profile)).toHaveLength(grantedFolders);
   await closeSession(producer);
 
@@ -352,7 +369,7 @@ const rehearse = async (label: string, producerDesktopRoot: string | undefined):
   const { page } = candidate;
   await expectHomeReady(candidate);
   await expectNoStartFailure(page);
-  await expectComposerLocation(page, 'Home', homeReadyTimeout);
+  await expectComposerLocation(page, 'Home', { settleTimeout: homeReadyTimeout });
   await expectVisible(unavailableNotice(page).first(), homeReadyTimeout);
   expect(await logSince(candidate.logPath, logOffset)).not.toContain('[FileManager] state → error');
   const grantsAfter = await readFile(grantsPath(profile));

@@ -1,9 +1,32 @@
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using PicoGK;
 namespace Tau.PicoGK.Worker;
+
+// The encoded records this worker process holds between builds: the records of the last preload it validated and the
+// results it wrote since. A preload that names this session may omit the file of a record held here, which is then taken
+// as validated without being read or hashed again. Each preload replaces the held set, so it never exceeds one preload
+// plus one build's results. It holds encoded bytes only, never a Library or native handle.
+internal sealed class ComputeWorkerResidency
+{
+    internal static readonly ComputeWorkerResidency Process=new();
+    private readonly object gate=new();
+    private Dictionary<string,TauComputeWarmRecord> records=new(StringComparer.Ordinal);
+    private string context="";
+    internal string Session{get;}=Guid.NewGuid().ToString("D");
+    internal int Count{get{lock(gate)return records.Count;}}
+    // A held record is reused only under the producer, environment and limits it was validated with.
+    internal TauComputeWarmRecord? Find(string validation,string actionDigest,string contentDigest,string canonical,string codec)
+    {
+        lock(gate)return validation==context&&records.TryGetValue(actionDigest,out var held)&&held.ContentDigest==contentDigest&&held.Action==canonical&&held.Codec==codec?held:null;
+    }
+    internal void Replace(string validation,IEnumerable<TauComputeWarmRecord> held){lock(gate){context=validation;records=held.ToDictionary(record=>record.ActionDigest,StringComparer.Ordinal);}}
+    internal void Add(string validation,TauComputeWarmRecord record){lock(gate){if(validation==context)records[record.ActionDigest]=record;}}
+    internal void Clear(){lock(gate){context="";records=new(StringComparer.Ordinal);}}
+}
 
 // Request-local transport authority. It owns encoded buffers, never a cross-Go Library/handle.
 internal sealed class ComputeWorkerSession
@@ -15,9 +38,13 @@ internal sealed class ComputeWorkerSession
     private readonly CancellationToken cancellation;
     private readonly TauComputeRunOptions options;
     private readonly IReadOnlyList<TauComputeWarmRecord> warm;
-    internal ComputeWorkerSession(JsonElement value,string artifactRoot,CancellationToken cancellation)
+    private readonly ComputeWorkerResidency residency;
+    private readonly string validation;
+    private readonly List<string> unresolved=new();
+    internal ComputeWorkerSession(JsonElement value,string artifactRoot,CancellationToken cancellation,ComputeWorkerResidency? process=null)
     {
-        this.cancellation=cancellation;request=value.Clone();
+        this.cancellation=cancellation;request=value.Clone();residency=process??new();
+        try{
         Fields(request,"generation","producer","environment","producerCanonical","environmentCanonical","preloadManifest","resultManifest","maxEncodedBytes","maxNativeBytes","maxEntries");
         var generation=UInt(request,"generation");var encoded=UInt(request,"maxEncodedBytes");var native=UInt(request,"maxNativeBytes");
         var count=request.GetProperty("maxEntries").GetInt32();if(generation==0||encoded==0||native==0||count<1||count>4096)throw new ArgumentException("Invalid compute request limits.");
@@ -28,9 +55,16 @@ internal sealed class ComputeWorkerSession
         var producer=request.GetProperty("producer");var environment=request.GetProperty("environment");
         var producerCanonical=request.GetProperty("producerCanonical").GetString()!;var environmentCanonical=request.GetProperty("environmentCanonical").GetString()!;
         options=new(generation,encoded,native,count,1,TauComputeActionKeys.FromFragments(producerCanonical,environmentCanonical,producer,environment),()=>!cancellation.IsCancellationRequested,TauComputeActionKeys.IdentityCharge(producerCanonical,environmentCanonical));
+        validation=producerCanonical+"\n"+environmentCanonical+"\n"+encoded+"\n"+native;
         cancellation.ThrowIfCancellationRequested();var manifestBytes=ReadOwned(preload,MaximumManifest);
         using var parsed=JsonDocument.Parse(manifestBytes,new(){MaxDepth=32});var manifest=parsed.RootElement;
-        Fields(manifest,"version","generation","producer","environment","producerCanonical","environmentCanonical","records");
+        // A preload names this process's session only after a result manifest reported it; it may then omit held records' files.
+        // Preload and result share one manifest shape, so a result's unresolved list is accepted here and describes nothing.
+        var referenced=manifest.TryGetProperty("session",out var named);var reported=manifest.TryGetProperty("unresolved",out var past);
+        Fields(manifest,["version","generation","producer","environment","producerCanonical","environmentCanonical","records",..(referenced?new[]{"session"}:[]),..(reported?new[]{"unresolved"}:[])]);
+        if(referenced&&(named.ValueKind!=JsonValueKind.String||!Regex.IsMatch(named.GetString()!,"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")))throw new ArgumentException("Compute preload session.");
+        if(reported&&(past.ValueKind!=JsonValueKind.Array||past.GetArrayLength()>count||past.EnumerateArray().Any(digest=>digest.ValueKind!=JsonValueKind.String||!Digest(digest.GetString()!))))throw new ArgumentException("Compute preload unresolved list.");
+        var continued=referenced&&named.GetString()==residency.Session;
         if(manifest.GetProperty("version").GetInt32()!=1||UInt(manifest,"generation")!=generation||!JsonElement.DeepEquals(manifest.GetProperty("producer"),producer)||!JsonElement.DeepEquals(manifest.GetProperty("environment"),environment)||manifest.GetProperty("producerCanonical").GetString()!=producerCanonical||manifest.GetProperty("environmentCanonical").GetString()!=environmentCanonical)
             throw new ArgumentException("Compute preload identity mismatch.");
         var records=manifest.GetProperty("records");if(records.GetArrayLength()>count)throw new ArgumentException("Compute preload count limit.");
@@ -47,17 +81,28 @@ internal sealed class ComputeWorkerSession
             var codecId=codec.GetProperty("id").GetString()!;var family=codecId switch{"picogk.vdb-stream"=>"vdb","picogk.indexed-mesh"=>"mesh","picogk.bool"=>"bool","picogk.layout"=>"layout",_=>throw new ArgumentException("Unknown compute codec.")};
             var inputs=action.GetProperty("inputs").EnumerateArray().Select(input=>{Fields(input,"kind","role","digest");return new TauComputeOperand(input.GetProperty("kind").GetString()!,input.GetProperty("role").GetString()!,input.GetProperty("digest").GetString()!);}).ToArray();
             var call=new TauComputeCall(action.GetProperty("operation").GetString()!,actionDocument.RootElement.GetProperty("arguments").GetRawText());if(options.CanonicalAction(call,inputs)!=canonical)throw new ArgumentException("Compute preload recipe mismatch.");
+            // nativeBytes is the record's resident native charge; its envelope allowance bounds the decode.
             var size=UInt(record,"size");var nativeBytes=UInt(record,"nativeBytes");totalEncoded=checked(totalEncoded+size);totalNative=checked(totalNative+nativeBytes);
             if(totalEncoded>encoded||totalNative>native||size>int.MaxValue)throw new ArgumentException("Compute preload byte limit.");
             var filename=record.GetProperty("filename").GetString()!;var expected=content[7..]+"."+family;
             var media=family=="mesh"?"application/vnd.picogk.indexed-mesh":"application/vnd.picogk."+family;
             var duration=record.GetProperty("computeDuration").GetDouble();
             if(filename!=expected||record.GetProperty("mediaType").GetString()!=media||record.GetProperty("determinism").GetString()!=(family=="vdb"?"equivalent":"byte-exact")||!double.IsFinite(duration)||duration<0)throw new ArgumentException("Compute preload codec identity.");
-            var bytes=ReadOwned(Path.Combine(directory,filename),(int)size);if((ulong)bytes.Length!=size||Hash(bytes)!=content)throw new ArgumentException("Compute preload content identity.");
-            var stored=TauComputeStoredCodec.Read(bytes,codecId,encoded,native);if(stored.Allowance!=nativeBytes)throw new ArgumentException("Compute preload allowance identity.");
-            checkedRecords.Add(new(canonical,digest,content,bytes,nativeBytes,codecId));
+            var path=Path.Combine(directory,filename);var file=new FileInfo(path);
+            if(referenced&&!file.Exists&&file.LinkTarget is null) {
+                // An omitted file is a reference to a record this process holds; one it cannot resolve is reported, not fatal.
+                if(!continued||residency.Find(validation,digest,content,canonical,codecId) is not {Verified:{} verified} held){unresolved.Add(digest);continue;}
+                if((ulong)held.Bytes.Length!=size)throw new ArgumentException("Compute preload content identity.");
+                if(nativeBytes>verified.Allowance)throw new ArgumentException("Compute preload charge exceeds its allowance.");
+                checkedRecords.Add(held with{NativeBytes=nativeBytes});continue;
+            }
+            var bytes=ReadOwned(path,(int)size);if((ulong)bytes.Length!=size||Hash(bytes)!=content)throw new ArgumentException("Compute preload content identity.");
+            var stored=TauComputeStoredCodec.Read(bytes,codecId,encoded,native);if(nativeBytes>stored.Allowance)throw new ArgumentException("Compute preload charge exceeds its allowance.");
+            checkedRecords.Add(new(canonical,digest,content,bytes,nativeBytes,codecId,new(stored.Body,stored.Allowance)));
         }
         warm=checkedRecords;cancellation.ThrowIfCancellationRequested();
+        }catch{residency.Clear();throw;}
+        residency.Replace(validation,warm);
     }
     internal TauComputeRun Attach(Library library) {
         cancellation.ThrowIfCancellationRequested();var run=new TauComputeRun(library,options);
@@ -71,12 +116,15 @@ internal sealed class ComputeWorkerSession
             var filename=record.ContentDigest[7..]+"."+family;var path=Path.Combine(directory,filename);
             if(File.Exists(path)){if(Hash(ReadOwned(path,record.Bytes.Length))!=record.ContentDigest)throw new ArgumentException("Compute file collision.");}
             else{using var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None);file.Write(record.Bytes);}
+            // The run packed these bytes and digested them itself, so the next preload may name the record by reference.
+            if(record.Bytes.Length>=TauComputeStoredCodec.HeaderBytes)residency.Add(validation,new(record.Action,record.ActionDigest,record.ContentDigest,record.Bytes,record.NativeBytes,record.Codec,
+                new(record.Bytes.AsMemory(TauComputeStoredCodec.HeaderBytes),BinaryPrimitives.ReadUInt64LittleEndian(record.Bytes.AsSpan(24)))));
             using var action=JsonDocument.Parse(record.Action);
             wire.Add(new{action=action.RootElement.Clone(),canonicalAction=record.Action,actionDigest=record.ActionDigest,contentDigest=record.ContentDigest,filename,size=record.Bytes.LongLength,nativeBytes=record.NativeBytes,computeDuration=record.ComputeDuration,
                 mediaType=family=="mesh"?"application/vnd.picogk.indexed-mesh":"application/vnd.picogk."+family,determinism=family=="vdb"?"equivalent":"byte-exact"});
             cancellation.ThrowIfCancellationRequested();
         }
-        var bytes=JsonSerializer.SerializeToUtf8Bytes(new{version=1,generation=options.Generation,producer=request.GetProperty("producer"),environment=request.GetProperty("environment"),producerCanonical=request.GetProperty("producerCanonical"),environmentCanonical=request.GetProperty("environmentCanonical"),records=wire},Json);
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(new{version=1,generation=options.Generation,producer=request.GetProperty("producer"),environment=request.GetProperty("environment"),producerCanonical=request.GetProperty("producerCanonical"),environmentCanonical=request.GetProperty("environmentCanonical"),session=residency.Session,unresolved,records=wire},Json);
         if(bytes.Length>MaximumManifest)throw new ArgumentException("Compute result manifest limit.");
         using(var file=new FileStream(resultPath,FileMode.CreateNew,FileAccess.Write,FileShare.None))file.Write(bytes);
         cancellation.ThrowIfCancellationRequested();return resultPath;

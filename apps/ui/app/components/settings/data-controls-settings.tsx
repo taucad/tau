@@ -11,6 +11,8 @@ import { useTelemetryPurposes } from '#hooks/use-telemetry-purposes.js';
 import type { TelemetryPurpose } from '#hooks/use-telemetry-purposes.js';
 import { telemetryCopy, useTelemetrySwitch } from '#hooks/use-telemetry-switch.js';
 import { authClient } from '#lib/auth-client.js';
+import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
+import { settingNeedsConnectionCopy } from '#lib/offline-copy.js';
 import { isDesktopTarget } from '#lib/build-target.js';
 import { legalUrl } from '#lib/legal-url.js';
 import { setAnonymousRevisions, useAnonymousRevisions } from '@taucad/revisions-ui/lib/revision-actor';
@@ -45,6 +47,8 @@ const improvementPurposes: readonly TelemetryPurpose[] = ['summary', 'content', 
 function ImproveServiceRow(): React.JSX.Element {
   const { data: session } = useSession(authClient);
   const isSignedIn = session !== null && session !== undefined;
+  // The choice is the server's: offline it can be neither read nor changed, and the row says so in place.
+  const isOnline = useNetworkConnectivity();
   const { preferences, isLoading, error, updatePreferences, isUpdating } = usePrivacyPreferences({
     enabled: isSignedIn,
   });
@@ -62,23 +66,27 @@ function ImproveServiceRow(): React.JSX.Element {
         </>
       }
       description={
-        isSignedIn ? (
-          error ? (
-            'Couldn’t load this setting. Check your connection and refresh.'
+        isOnline ? (
+          isSignedIn ? (
+            error ? (
+              'Couldn’t load this setting. Check your connection and refresh.'
+            ) : (
+              <>
+                Control whether your chats are used for improving the service. <LearnMore />
+              </>
+            )
           ) : (
-            <>
-              Control whether your chats are used for improving the service. <LearnMore />
-            </>
+            'Sign in to choose'
           )
         ) : (
-          'Sign in to choose'
+          settingNeedsConnectionCopy.join('. ')
         )
       }
       control={
         <Switch
           aria-label='Improve Tau for everyone'
           checked={preferences?.allowsAiTraining === true}
-          disabled={!isSignedIn || isLoading || Boolean(error) || isUpdating || purposes.isDeciding}
+          disabled={!isOnline || !isSignedIn || isLoading || Boolean(error) || isUpdating || purposes.isDeciding}
           onCheckedChange={async (checked) => {
             updatePreferences({ allowsAiTraining: checked });
             if (!purposes.canDecide) {

@@ -41,7 +41,7 @@
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { readJsonFile } from '@nx/devkit';
-import type { CreateNodesResult, CreateNodesV2, TargetConfiguration } from '@nx/devkit';
+import type { CreateNodes, CreateNodesResult, TargetConfiguration } from '@nx/devkit';
 
 /** The part of an `expected.json` this plugin reads: whether it describes Lean proofs. */
 type ExpectedFile = { lean?: unknown };
@@ -215,7 +215,7 @@ export const formalResults = (directories: readonly FormalDirectory[]): Array<[s
   });
 };
 
-export const createNodesV2: CreateNodesV2 = [
+export const createNodes: CreateNodes = [
   '**/specs/**/{expected.json,lean-toolchain,*.tla}',
   // oxlint-disable-next-line @typescript-eslint/explicit-module-boundary-types -- not necessary as already has an explicit return type
   (files, _options, context) => {

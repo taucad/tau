@@ -268,6 +268,21 @@ describe('createEvidenceReporter', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('should answer which runs a report settled: queued now or before, or not reportable under the grant read', async () => {
+    const unreadable = setup([new Error('offline')]);
+    await expect(unreadable.reporter.report([run(0)], () => true)).resolves.toEqual([]);
+
+    const ungranted = setup([undefined]);
+    await expect(ungranted.reporter.report([run(0)], () => true)).resolves.toEqual([run(0)]);
+
+    const { reporter } = setup([grant()]);
+    await reporter.refresh();
+    const open: ProjectedRun = { ...run(1), ending: undefined };
+    await expect(reporter.report([run(0), open], () => true)).resolves.toEqual([run(0)]);
+    await expect(reporter.report([run(0)], () => true)).resolves.toEqual([run(0)]);
+    await expect(reporter.report([run(2)], () => false)).resolves.toEqual([run(2)]);
+  });
+
   it('should report a resumed run again once its later attempt ends (LU14)', async () => {
     /* A failed attempt settles the run; resuming it keeps the run id, and only the later attempt's ending is new. */
     const { reporter, sent } = setup([grant()]);
@@ -298,6 +313,19 @@ describe('createEvidenceReporter', () => {
     await expect(reporter.report([run(0)], () => true)).rejects.toThrow('quota');
     hold.mockRestore();
     await reporter.report([run(0)], () => true);
+
+    expect(sent).toHaveLength(1);
+  });
+
+  it('should keep a run unsettled when a full queue refuses its evidence, and settle it once held', async () => {
+    const { reporter, store, sent } = setup([grant()]);
+    const size = vi.spyOn(store, 'size').mockResolvedValueOnce({ items: Number.MAX_SAFE_INTEGER, bytes: 0 });
+
+    await reporter.refresh();
+    await expect(reporter.report([run(0)], () => true)).resolves.toEqual([]);
+    expect(reporter.coverage().outbox).toMatchObject({ full: 1 });
+    size.mockRestore();
+    await expect(reporter.report([run(0)], () => true)).resolves.toEqual([run(0)]);
 
     expect(sent).toHaveLength(1);
   });
@@ -364,6 +392,37 @@ describe('createEvidenceReporter', () => {
       expect(reporter.coverage().stop).toBe('empty');
     });
     expect(sent).toHaveLength(1);
+  });
+
+  it('should try a drain again later when it was cancelled for running too long', async () => {
+    const { reporter, submit, scheduled, sent } = setup([grant()]);
+    const started = Promise.withResolvers<void>();
+    submit.mockImplementationOnce(
+      async (evidence: Evidence, signal?: AbortSignal) =>
+        new Promise<SubmitOutcome>((resolve) => {
+          sent.push(evidence);
+          signal?.addEventListener('abort', () => {
+            resolve(accepted);
+          });
+          started.resolve();
+        }),
+    );
+
+    await reporter.refresh();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const report = reporter.report([run(0), run(1)], () => true);
+    await started.promise;
+    await vi.advanceTimersByTimeAsync(30_000);
+    vi.useRealTimers();
+    await report;
+
+    expect(reporter.coverage().stop).toBe('aborted');
+    expect(scheduled.map((entry) => entry.milliseconds)).toEqual([30_000]);
+    scheduled[0]!.callback();
+    await vi.waitFor(() => {
+      expect(reporter.coverage().stop).toBe('empty');
+    });
+    expect(sent).toHaveLength(2);
   });
 
   it('should refuse reports once closed', async () => {

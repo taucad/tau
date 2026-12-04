@@ -27,9 +27,9 @@
  *
  * @module
  */
-import { createCallbackLogic } from 'xstate';
+import { createActor, createCallbackLogic, setup } from 'xstate';
 import { Topic } from '@taucad/events';
-import type { ActorRefFrom, CallbackActorLogic } from 'xstate';
+import type { ActorOptions, ActorRefFrom, AnyActorLogic, CallbackActorLogic } from 'xstate';
 import { createDaemonAgentHostTransport } from '@taucad/chat-ui/services/daemon-agent-host-client';
 import { isKernelId, isKernelPreference } from '@taucad/types/constants';
 import type { KernelId } from '@taucad/types/constants';
@@ -47,16 +47,22 @@ import {
   createBrowserAgentHostClient,
   noteBrowserRunPresented,
   noteBrowserRunRated,
+  onBrowserAgentHostOpened,
   readBrowserRunStoppability,
   retainBrowserAgentHostProject,
 } from '#services/agent-host-client.js';
 import type { ChatSessionStore, HostRoute } from '#services/chat-session-store.js';
+import type { ChatRatings, RatingAnswer, RatingDelivery } from '#services/chat-rating.js';
 import { resolveCatalogModel } from '#hooks/use-models.js';
 import type { fileManagerMachine } from '#machines/file-manager.machine.js';
 import type { ProjectChoices } from '#runtime/choices.js';
 
-/** The chat-store calls the connector makes. A2 makes the store a runtime child; tests pass a fake. */
-export type HostConnectorChatStore = Pick<ChatSessionStore, 'publishProjectHostConnector' | 'getChatHostSettings'>;
+/**
+ * The chat-store calls the connector makes. A2 makes the store a runtime child; tests pass a fake. A store without
+ * `ratings` has no rating to deliver.
+ */
+export type HostConnectorChatStore = Pick<ChatSessionStore, 'publishProjectHostConnector' | 'getChatHostSettings'> &
+  Readonly<{ ratings?: Pick<ChatRatings, 'publishDelivery'> }>;
 
 /** The ports the connector reads. A7b supplies the real ones. */
 export type HostConnectorPorts = Readonly<{
@@ -65,6 +71,8 @@ export type HostConnectorPorts = Readonly<{
   choices: () => ProjectChoices;
   /** Where a failure in a teardown goes, so the session is not faulted by a cleanup (D23). */
   reportFault: (error: unknown) => void;
+  /** The app runtime's clock, which bounds each host's rating answer (I15); the default clock outside one. */
+  clock?: ActorOptions<AnyActorLogic>['clock'];
 }>;
 
 /** One session's connector. */
@@ -82,6 +90,22 @@ export type HostConnectorLogic = CallbackActorLogic<HostConnectorEvent, HostConn
 
 /** The callback a `hostConnector` child runs, for a composition that loads this module lazily (D5). */
 export type HostConnectorCallback = (params: Readonly<{ input: HostConnectorInput }>) => () => void;
+
+/**
+ * How long a host may take to answer a rating before it counts as `pending` and is delivered again later. Well above
+ * the reporter's 30 s drain bound: a rating waits behind a running drain and then a grant read before it is held.
+ */
+const ratingAnswerTimeoutMilliseconds = 90_000;
+
+/** The rating answer bound as an `after` on the session's clock (charter I15), not a page timer: final once it passes. */
+const ratingAnswerBoundMachine = setup({}).createMachine({
+  id: 'ratingAnswerBound',
+  initial: 'waiting',
+  states: {
+    waiting: { after: { [ratingAnswerTimeoutMilliseconds]: { target: 'unanswered' } } },
+    unanswered: { type: 'final' },
+  },
+});
 
 /**
  * The concrete kernel a live session runs: a stored manual preference wins; a row without one keeps its concrete
@@ -258,27 +282,53 @@ export const hostConnectorCallback =
             /* A lost time is only a missing presentation fact. */
           }
         },
-        /*
-         * Every rating goes to the browser host and, in the desktop app, to the desktop host (LW8). Each reports one
-         * only for a run it observed in its own rows: the chat's current execution may have changed since the rated
-         * run ended, and a paired daemon's run is never reported.
-         */
-        rated: async (rating) => {
-          const note = async (deliver: () => Promise<void> | undefined): Promise<void> => {
-            try {
-              await deliver();
-            } catch {
-              /* A lost rating is only a missing feedback fact. */
-            }
-          };
-          await Promise.all([
-            note(async () => noteBrowserRunRated({ projectId, ...rating })),
-            note(async () => desktopBridge()?.agentHost.rated({ projectId, ...rating })),
-          ]);
-        },
       });
+      /*
+       * Every rating goes to the browser host and, in the desktop app, to the desktop host (LW8), each answering whether
+       * it settled it (chat reconnect D11). Each reports one only for a run it observed in its own rows: the chat's
+       * current execution may have changed since the rated run ended, and a paired daemon's run is never reported. A
+       * host that fails or does not answer is `pending`, so the rating is delivered again when the host next opens.
+       */
+      const rated: RatingDelivery = async (rating) => {
+        /* Bounded: a host that never answers would hold every later rating of the project; its late answer is ignored. */
+        const answer = async (deliver: () => Promise<RatingAnswer>): Promise<RatingAnswer> => {
+          const bound = createActor(ratingAnswerBoundMachine, ports.clock === undefined ? {} : { clock: ports.clock });
+          const unanswered = new Promise<RatingAnswer>((resolve) => {
+            bound.subscribe({
+              complete: () => {
+                resolve('pending');
+              },
+            });
+          });
+          bound.start();
+          try {
+            return await Promise.race([deliver(), unanswered]);
+          } catch {
+            return 'pending';
+          } finally {
+            bound.stop();
+          }
+        };
+        const desktop = desktopBridge();
+        return Promise.all([
+          answer(async () => noteBrowserRunRated({ projectId, ...rating })),
+          ...(desktop === undefined ? [] : [answer(async () => desktop.agentHost.rated({ projectId, ...rating }))]),
+        ]);
+      };
+      const ratings = chatSessions.ratings?.publishDelivery(projectId, rated);
+      /* A rating made while no host of the project was open is delivered when one opens. */
+      const stopHostOpened =
+        ratings === undefined
+          ? undefined
+          : onBrowserAgentHostOpened((opened) => {
+              if (opened.projectId === projectId) {
+                void ratings.redeliver();
+              }
+            });
       return () => {
         connectorActive = false;
+        stopHostOpened?.();
+        ratings?.withdraw();
         unpublish();
       };
     };

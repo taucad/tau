@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import type * as FsPromises from 'node:fs/promises';
 import { createServer, get } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename, dirname, join, relative, sep } from 'node:path';
@@ -42,6 +43,13 @@ import {
   utf8,
 } from '#preparation/preparation.fixture.js';
 import type { FakeRegistry } from '#preparation/preparation.fixture.js';
+
+// `rm` passes through; a staging-cleanup scenario makes it fail the way Windows does while another process holds a
+// handle in the folder.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>();
+  return { ...actual, rm: vi.fn(actual.rm) };
+});
 
 vi.mock('@taucad/filesystem', async (importOriginal) => {
   const actual = await importOriginal<typeof Filesystem>();
@@ -700,6 +708,46 @@ describe('createPreparationHost', () => {
 
       expect(error.message).toContain('tau prepare --gc');
       expect(registry.calls).toEqual([]);
+    });
+  });
+
+  describe('staging cleanup', () => {
+    // Windows refuses to delete a folder while another process (Defender, Search indexing, a backup agent) holds a
+    // handle in it. 2088 probe run 47018853890 job 1: one EBUSY on the attempt's staging failed the first render.
+    const holdStaging = (store: string, held: (path: string) => boolean): void => {
+      const passThrough = vi.mocked(rm).getMockImplementation()!;
+      vi.mocked(rm).mockImplementation(async (path, options) => {
+        if (dirname(String(path)) === join(store, 'tmp') && held(String(path))) {
+          throw Object.assign(new Error(`EBUSY: resource busy or locked, rmdir '${String(path)}'`), { code: 'EBUSY' });
+        }
+        return passThrough(path, options);
+      });
+      cleanups.push(() => {
+        vi.mocked(rm).mockImplementation(passThrough);
+      });
+    };
+
+    it('should stay ready when the sealed attempt staging cannot be removed', async () => {
+      const { store, registry, host, reopen } = await scenario();
+      holdStaging(store, () => true);
+
+      const receipt = readyReceipt(await prepare(host));
+
+      expect(await listFiles(receipt.root)).toContain('python/bin/python3');
+      expect(await entriesOf(join(store, 'tmp'))).toHaveLength(1);
+      const calls = registry.calls.length;
+      readyReceipt(await prepare(reopen()));
+      expect(registry.calls).toHaveLength(calls);
+    });
+
+    it('should prepare when abandoned staging cannot be swept', async () => {
+      const { store, host } = await scenario();
+      await mkdir(join(store, 'tmp', 'gc-held'), { recursive: true });
+      holdStaging(store, (path) => basename(path) === 'gc-held');
+
+      readyReceipt(await prepare(host));
+
+      expect(await entriesOf(join(store, 'tmp'))).toEqual(['gc-held']);
     });
   });
 

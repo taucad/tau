@@ -81,6 +81,7 @@ vi.mock('#hooks/use-cad.js', () => ({
 
 vi.mock('@taucad/files-ui/filesystem/desktop-bridge', () => ({
   desktopNativeKernels: () => mockNativeKernels.current,
+  desktopSandbox: () => undefined,
 }));
 
 vi.mock('#hooks/use-chats.js', () => ({

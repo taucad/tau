@@ -130,6 +130,11 @@ export type AgentHostProjectProvide = {
   /** The signed-in account the session cookie funds, which the host checks an attempt against (W11 GI-Q6). */
   readonly principal?: string | undefined;
   /**
+   * The page could not read the session, so no `principal` does not mean signed out: the host has no evidence to
+   * report a rating under yet and leaves it pending (chat reconnect D11).
+   */
+  readonly sessionUnread?: true | undefined;
+  /**
    * The page's release label (`readBuildRelease`), which the host's evidence reports as its build. A worker reads
    * neither the define nor `window.ENV`, so its own read is always the unknown label. Absent from an older page.
    */
@@ -264,7 +269,10 @@ export type AgentHostWorkerProtocol = {
       readonly result: undefined;
       readonly wireResult: unknown;
     };
-    /** The account rated a run (T12): the host reports it on the feedback plane when ratings are allowed. */
+    /**
+     * The account rated a run (T12): the host reports it on the feedback plane at once and answers `held` once its
+     * reporter settled it, else `pending`; no open host of the project answers `pending` (chat reconnect D11).
+     */
     readonly runRated: {
       readonly args: {
         readonly projectId: string;
@@ -273,7 +281,7 @@ export type AgentHostWorkerProtocol = {
         readonly value: 'positive' | 'negative';
         readonly at: number;
       };
-      readonly result: undefined;
+      readonly result: 'held' | 'pending';
       readonly wireResult: unknown;
     };
     /** The page's visibility: a hidden page never queues for a chat's lock (RH-R16). */
@@ -458,6 +466,7 @@ const provideSchema = z.strictObject({
   }),
   testingEnabled: z.boolean().optional(),
   principal: nonEmptyString.optional(),
+  sessionUnread: z.literal(true).optional(),
   release: nonEmptyString.optional(),
   telemetry: z
     .strictObject({

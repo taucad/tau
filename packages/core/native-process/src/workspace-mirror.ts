@@ -43,6 +43,12 @@ export type WorkspaceMirror = {
     contents?: ReadonlyMap<string, Uint8Array<ArrayBuffer> | string>,
     operationId?: number,
   ): Promise<readonly string[]>;
+  /**
+   * How many times a sync has changed the mirror: it advances whenever a sync writes or removes a file, and only then.
+   * Two equal readings bracket a span in which the mirrored bytes did not change, so a kernel can tell that a later
+   * build reads exactly what an earlier one read.
+   */
+  revision(): number;
   cleanup(): Promise<void>;
 };
 
@@ -68,6 +74,8 @@ export const createWorkspaceMirror = async (options: WorkspaceMirrorOptions): Pr
    * indistinguishable by stat alone, so it is re-read until its mtime falls behind a completed sync. */
   /** Milliseconds. When the previous completed sync began reading. */
   let previousSyncStarted = Number.NEGATIVE_INFINITY;
+  /** Writes and removals made by every sync so far; see {@link WorkspaceMirror.revision}. */
+  let revision = 0;
   const excludedDirectories = new Set([...defaultExcludedDirectories, ...(options.excludedDirectories ?? [])]);
   const excludedFileSuffixes = options.excludedFileSuffixes ?? [];
 
@@ -130,6 +138,7 @@ export const createWorkspaceMirror = async (options: WorkspaceMirrorOptions): Pr
         const temporary = `${destination}.tau-${randomUUID()}.tmp`;
         await writeFile(temporary, bytes, { mode: 0o600 });
         await rename(temporary, destination);
+        revision += 1;
       }
       mirrored.set(file.path, { size: file.size, mtimeMs: file.mtimeMs, hash });
     }
@@ -139,6 +148,7 @@ export const createWorkspaceMirror = async (options: WorkspaceMirrorOptions): Pr
       if (!current.has(path)) {
         await rm(join(workspacePath, path), { force: true });
         mirrored.delete(path);
+        revision += 1;
       }
     }
     previousSyncStarted = started;
@@ -162,6 +172,7 @@ export const createWorkspaceMirror = async (options: WorkspaceMirrorOptions): Pr
     workspacePath,
     artifactPath,
     sync,
+    revision: () => revision,
     cleanup: async () => {
       process.off('exit', cleanupRoot);
       process.off('SIGINT', exitAfterCleanup);

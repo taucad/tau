@@ -8,8 +8,9 @@ import {
   legacyQuestionsPath,
   legacyAnswersPath,
   serializeAnswersFile,
-  questionValueText,
   isQuestionAnswerValid,
+  lateAnswerMessage,
+  lateAnswers,
 } from '@taucad/chat';
 import type { AnswersFile, Ask, AskAnswers, QuestionReply } from '@taucad/chat';
 import { FileManagerContext } from '@taucad/ui-core/contexts/file-manager-context';
@@ -105,38 +106,12 @@ const editableAsk = (asks: readonly Ask[], askId: string): Ask => {
 };
 
 /**
- * The message a late answer travels as, once the agent already moved on.
- *
- * @param ask - The ask answered.
- * @param questionId - The question.
- * @param reply - The person's answer.
- * @returns Plain text the agent reads as the person's message.
- */
-const lateAnswerMessage = (ask: Ask, questionId: string, reply: QuestionReply): string => {
-  const question = ask.questions.find((candidate) => candidate.id === questionId);
-  const answer =
-    'choice' in reply
-      ? reply.choice
-      : 'text' in reply
-        ? reply.text
-        : 'value' in reply
-          ? questionValueText(reply.value)
-          : 'Skipped';
-  const assumed = question?.recommended === undefined ? undefined : question.options[question.recommended]?.label;
-  return [
-    `Answer to your earlier question "${question?.question ?? questionId}": ${answer}.`,
-    assumed === undefined || assumed === answer
-      ? ''
-      : ` You went ahead with "${assumed}"; adjust if this changes the work.`,
-  ].join('');
-};
-
-/**
  * Read the chat's question record and answer it.
  *
  * The host writes `questions.v2.yaml`; UI clients coordinate writes to
- * `answers.v2.yaml` (agent questions blueprint D3). An answer to an ask the agent
- * already moved past is also delivered as a message (D5).
+ * `answers.v2.yaml` (agent questions blueprint D3). Answers to an ask the agent
+ * already moved past are also delivered as one message once the ask is fully answered, leaving out any that match
+ * what the agent went ahead with (D5).
  *
  * @param chatId - The chat.
  * @param deliver - Sends a late answer to the agent.
@@ -231,6 +206,8 @@ export function useChatQuestions(chatId: string, deliver: (text: string) => Prom
       if (question === undefined || !isQuestionAnswerValid(question, { ...reply, at })) {
         throw new Error('The answer does not match the current question.');
       }
+      const previous = answers[askId];
+      const isLate = ['defaulted', 'cancelled'].includes(askStatus(ask, previous, Date.now()).kind);
       await mutate((file) => {
         const current = file.answers[askId] ?? { questions: {} };
         return {
@@ -246,9 +223,18 @@ export function useChatQuestions(chatId: string, deliver: (text: string) => Prom
           },
         };
       });
-      const status = askStatus(ask, answers[askId], Date.now());
-      if (status.kind === 'defaulted' || status.kind === 'cancelled') {
-        await deliver(lateAnswerMessage(ask, questionId, reply));
+      if (!isLate) {
+        return;
+      }
+      // One message once the last question is answered: the agent reads the person's late answers together.
+      const after: AskAnswers = {
+        ...previous,
+        heldAt: previous?.heldAt ?? at,
+        questions: { ...previous?.questions, [questionId]: { ...reply, at } },
+      };
+      const late = askStatus(ask, after, Date.now()).kind === 'answered' ? lateAnswers(ask, after) : [];
+      if (late.length > 0) {
+        await deliver(lateAnswerMessage(late));
       }
     },
     [answers, asks, deliver, mutate],

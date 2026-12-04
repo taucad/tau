@@ -4,6 +4,8 @@ import type {
   DesktopKernelProgress,
   DesktopNativeKernelBridge,
 } from '@taucad/types/desktop-native-kernels';
+import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
+import type { DesktopSandboxBridge, WindowsSandboxSetUpOutcome } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdateBridge, DesktopUpdateSnapshot } from '@taucad/types/desktop-updates';
 import { browserChannels } from '@taucad/types/browser';
@@ -200,9 +202,15 @@ const nativeKernels: DesktopNativeKernelBridge = {
   },
 };
 
+/* "Set up Tau's sandbox" (Windows sandbox target state, W3): the one route to an elevation prompt, on a click only. */
+const sandbox: DesktopSandboxBridge = {
+  setUp: async () => ipcRenderer.invoke(desktopSandboxChannels.setUp) as Promise<WindowsSandboxSetUpOutcome>,
+};
+
 contextBridge.exposeInMainWorld('tau', {
   updates,
   nativeKernels,
+  sandbox,
   /* The page matches relays on this tag rather than repeating the literal:
    * a duplicated string across a process boundary is how relays go quiet. */
   relayTag: servicesPortRelayTag,

@@ -25,6 +25,7 @@ import { useCadChatClient } from '#chat-clients/use-cad-chat-client.js';
 import { serializeMessage } from '#utils/chat.utils.js';
 import { parseInlineReferences } from '@taucad/chat-ui/utils/at-reference.utils';
 import type { ActivityFamily, ActivityGroup, AggregatedGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
+import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
 import {
   groupAssistantParts,
   findLastMeaningfulPartIndex,
@@ -49,7 +50,6 @@ import { ChatMessageRating } from '#routes/w.$workspace.$project/chat-message-ra
 import { ChatMessageToolUseSkill } from '#routes/w.$workspace.$project/chat-message-tool-use-skill.js';
 import { ChatMessageText } from '#routes/w.$workspace.$project/chat-message-text.js';
 import { ChatMessageMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
-import { Checkbox } from '@taucad/ui/components/checkbox';
 import { CopyButton } from '@taucad/ui/components/copy-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { formatAbsoluteTime, formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
@@ -58,6 +58,8 @@ import { When } from '@taucad/ui-kit/utils/when';
 import { ChatTextarea } from '#components/chat/chat-textarea.js';
 import { formatElapsed } from '#components/chat/chat-activity-status.js';
 import { chatInputTextClassName } from '@taucad/chat-ui/components/chat-input-styles';
+import { parseLateAnswerMessage } from '@taucad/chat';
+import { ChatLateAnswer } from '#components/chat/chat-late-answer.js';
 import { ChatMessageToolWebSearch } from '#routes/w.$workspace.$project/chat-message-tool-web-search.js';
 import { ChatMessageToolWebBrowser } from '#routes/w.$workspace.$project/chat-message-tool-web-browser.js';
 import { ChatMessageToolFileEdit } from '#routes/w.$workspace.$project/chat-message-tool-edit-file.js';
@@ -72,7 +74,7 @@ import { ChatMessageToolGetKernelResult } from '#routes/w.$workspace.$project/ch
 import { ChatMessageToolScreenshot } from '#routes/w.$workspace.$project/chat-message-tool-screenshot.js';
 import { ChatMessageToolRevisions } from '#routes/w.$workspace.$project/chat-message-tool-revisions.js';
 import { ChatMessageToolExportGeometry } from '#routes/w.$workspace.$project/chat-message-tool-export-geometry.js';
-import { ChatMessageToolUpdateTodos } from '#routes/w.$workspace.$project/chat-message-tool-update-todos.js';
+import { ChatTaskCard } from '#components/chat/chat-task-card.js';
 import { ChatMessageToolInstallPackages } from '#routes/w.$workspace.$project/chat-message-tool-install-packages.js';
 import { ChatMessageToolShell } from '#routes/w.$workspace.$project/chat-message-tool-shell.js';
 import {
@@ -85,7 +87,6 @@ import { ChatMessagePartUnknown } from '#routes/w.$workspace.$project/chat-messa
 import {
   ChatMessageToolExternal,
   sanitizeAgentPath,
-  sanitizeAgentText,
 } from '#routes/w.$workspace.$project/chat-message-tool-external.js';
 import { annotationsOf, emptyAnnotations } from '@taucad/chat/annotations';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
@@ -170,7 +171,8 @@ function ChatMessageAcpPlan({
   readonly data: Extract<MyMessagePart, { type: 'data-acp-session' }>['data'];
 }): React.JSX.Element | undefined {
   const { plan } = data;
-  if (!plan) {
+  /* A list of entries is the agent's task list, drawn as the task card; this section keeps a plan document. */
+  if (!plan || plan.type === 'items') {
     return undefined;
   }
   const filePath = plan.type === 'file' && isSafeRelativePath(plan.uri) ? plan.uri : undefined;
@@ -181,30 +183,7 @@ function ChatMessageAcpPlan({
       <Heading level={3} variant='label'>
         Plan
       </Heading>
-      {plan.type === 'items' ? (
-        <ul className='mt-2 flex flex-col gap-1.5'>
-          {plan.entries.map((entry, index) => (
-            <li
-              key={`${entry.content}-${String(index)}`}
-              className='flex items-start gap-2 text-xs text-muted-foreground'
-            >
-              <Checkbox
-                checked={entry.status === 'completed'}
-                aria-readonly
-                tabIndex={-1}
-                aria-label={`${sanitizeAgentText(entry.content, 500)} (${entry.status.replace('_', ' ')})`}
-                className='mt-0.5 size-3.5 shrink-0 rounded-sm'
-              />
-              <span className='min-w-0 flex-1 wrap-break-word' dir='auto'>
-                {sanitizeAgentText(entry.content, 500)}
-              </span>
-              <span className='shrink-0 text-[10px] uppercase' aria-hidden='true'>
-                {entry.status.replace('_', ' ')}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : plan.type === 'markdown' ? (
+      {plan.type === 'markdown' ? (
         <div className='mt-2 max-h-64 overflow-auto text-xs whitespace-pre-wrap text-muted-foreground' dir='auto'>
           {sanitizeAgentPath(plan.content).slice(0, 10_000)}
         </div>
@@ -236,6 +215,8 @@ type PartRenderContext = {
   readonly messageId: string;
   readonly isActiveGroup: boolean;
   readonly isMessageActive: boolean;
+  /** The chat's task list, given only to the group whose part carries it. */
+  readonly taskList?: TaskList | undefined;
 };
 
 /** Tau's own tools without a bespoke card: the generic card shows them under their own name. */
@@ -577,8 +558,9 @@ function renderAssistantPart(
       return <ChatMessageToolUseSkill key={part.toolCallId} part={part} />;
     }
 
+    /* The chat's latest task list is drawn as the task card by its group; no task-list update draws a row. */
     case 'tool-update_todos': {
-      return <ChatMessageToolUpdateTodos key={part.toolCallId} part={part} />;
+      return undefined;
     }
 
     case 'tool-ask_questions': {
@@ -649,6 +631,10 @@ function renderActivityGroup(
   context: PartRenderContext,
 ): React.JSX.Element | undefined {
   if (group.kind === 'singleton') {
+    /* The chat's latest task list, from any agent, is the task card wherever its part sits. */
+    if (context.taskList?.part === group.part) {
+      return <ChatTaskCard key={`${context.messageId}-task-card`} items={context.taskList.items} />;
+    }
     return renderAssistantPart(group.part, group.partIndex, context);
   }
 
@@ -760,17 +746,20 @@ const AssistantActivityGroup = memo(function AssistantActivityGroup({
   messageId,
   isActiveGroup,
   isMessageActive,
+  taskList,
 }: {
   readonly group: ActivityGroup;
   readonly groupIndex: number;
   readonly messageId: string;
   readonly isActiveGroup: boolean;
   readonly isMessageActive: boolean;
+  readonly taskList?: TaskList | undefined;
 }): React.JSX.Element | undefined {
   return renderActivityGroup(group, groupIndex, {
     messageId,
     isActiveGroup,
     isMessageActive,
+    taskList,
   });
 });
 
@@ -801,7 +790,12 @@ function AssistantParts({
   readonly createdAt: number | undefined;
   readonly endedAt: number | undefined;
 }): React.JSX.Element {
-  const groups = useMemo(() => groupAssistantParts(parts), [parts]);
+  /* The chat shows one task card: its latest task list's, from any agent, wherever in the transcript that list sits. */
+  const latestTaskList = useChatSelector((state) => state.latestTaskList);
+  const groups = useMemo(
+    () => groupAssistantParts(parts, { promotedPart: latestTaskList?.part }),
+    [parts, latestTaskList],
+  );
   const lastGroupIndex = groups.length - 1;
   const isMessageActive = useChatSelector(
     (state) => state.messageOrder.at(-1) === messageId && state.status === 'streaming',
@@ -874,6 +868,7 @@ function AssistantParts({
         messageId={messageId}
         isActiveGroup={groupIndex === lastGroupIndex && isMessageActive}
         isMessageActive={isMessageActive}
+        taskList={group.kind === 'singleton' && group.part === latestTaskList?.part ? latestTaskList : undefined}
       />
     );
   };
@@ -1044,8 +1039,18 @@ export const ChatMessage = memo(function ({
     return characterCount;
   }, [displayMessage, isCollapsedUserMessage]);
 
+  // A late answer to a question reads as a reply to it, never clipped.
+  const lateAnswerParts = useMemo(() => {
+    if (!isUser || !displayMessage) {
+      return undefined;
+    }
+    const texts = displayMessage.parts.flatMap((part) => (part.type === 'text' ? [part.text] : []));
+    return texts.length === 1 && texts[0] !== undefined ? parseLateAnswerMessage(texts[0]) : undefined;
+  }, [displayMessage, isUser]);
+
   const shouldCollapseUserMessage =
     isCollapsedUserMessage &&
+    lateAnswerParts === undefined &&
     (collapsedUserRows.length > userMessageCollapseRowThreshold ||
       collapsedUserCharacterCount > userMessageCollapseCharacterThreshold);
   const shouldRenderCollapsedUserRows = shouldCollapseUserMessage && !showsWholeRequest;
@@ -1182,15 +1187,19 @@ export const ChatMessage = memo(function ({
               ) : null}
               {/* A request reads pictures, words, then the comments on them, as the composer drafted it. */}
               {isUser ? (
-                collapsedUserRowsWithStableKeys.length > 0 ? (
-                  <div className={chatInputTextClassName}>
-                    {collapsedUserRowsWithStableKeys.map(({ keyPrefix, row }) => (
-                      <p key={`${keyPrefix}:${row.slice(0, 120)}`} className='min-h-5'>
-                        <TextWithAtReferences text={row} />
-                      </p>
-                    ))}
-                  </div>
-                ) : null
+                lateAnswerParts === undefined ? (
+                  collapsedUserRowsWithStableKeys.length > 0 ? (
+                    <div className={chatInputTextClassName}>
+                      {collapsedUserRowsWithStableKeys.map(({ keyPrefix, row }) => (
+                        <p key={`${keyPrefix}:${row.slice(0, 120)}`} className='min-h-5'>
+                          <TextWithAtReferences text={row} />
+                        </p>
+                      ))}
+                    </div>
+                  ) : null
+                ) : (
+                  <ChatLateAnswer answers={lateAnswerParts} />
+                )
               ) : (
                 <AssistantParts
                   parts={inlineParts}

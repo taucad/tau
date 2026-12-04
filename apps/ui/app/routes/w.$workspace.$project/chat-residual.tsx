@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import type React from 'react';
 import { useSelector } from '@xstate/react';
+import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
 import { CircleAlert, CloudOff, MonitorSmartphone, RefreshCcw } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { withoutHostId } from '@taucad/chat-ui/utils/chat-execution';
@@ -36,7 +37,8 @@ export type ChatResidualFact =
   | Readonly<{ kind: 'R4' }>
   | Readonly<{ kind: 'R6'; computer: React.ReactNode; readable: boolean; onPair: () => void }>
   | Readonly<{ kind: 'R8'; desktop: boolean; onNewChat: () => void; canOpenNewChat: boolean }>
-  | Readonly<{ kind: 'R9'; cause: 'load' }>
+  /** `offline`: the code failed to load while the page read offline (`readCodeLoadFailureOutcome`, WP4). */
+  | Readonly<{ kind: 'R9'; cause: 'load'; offline?: boolean }>
   | Readonly<{ kind: 'R9'; cause: 'placement'; onChooseThisComputer: () => void }>;
 
 const reload = (): void => {
@@ -47,6 +49,17 @@ const reloadButton = (
   <Button variant='outline' size='xs' onClick={reload}>
     <RefreshCcw className='size-3.5' />
     Reload
+  </Button>
+);
+
+/**
+ * Code that did not load offline: Try again is a new realm (FP9), which offline would load nothing new, so it waits for
+ * the network; the surface reads the outcome at render, so online it is Reload again (WP4, O4).
+ */
+const offlineRetryButton = (
+  <Button variant='outline' size='xs' disabled onClick={reload}>
+    <RefreshCcw className='size-3.5' />
+    {offlineRetryLabel}
   </Button>
 );
 
@@ -164,14 +177,25 @@ export function ChatResidualLine({
     }
     case 'R9': {
       return residual.cause === 'load' ? (
-        <ChatErrorCard
-          className={className}
-          tone='warning'
-          icon={CircleAlert}
-          title='Part of Tau did not finish loading'
-          description='Reload the page to continue.'
-          actions={reloadButton}
-        />
+        residual.offline === true ? (
+          <ChatErrorCard
+            className={className}
+            tone='warning'
+            icon={CloudOff}
+            title={codeNotOnDeviceCopy[0]}
+            description={codeNotOnDeviceCopy[1]}
+            actions={offlineRetryButton}
+          />
+        ) : (
+          <ChatErrorCard
+            className={className}
+            tone='warning'
+            icon={CircleAlert}
+            title='Part of Tau did not finish loading'
+            description='Reload the page to continue.'
+            actions={reloadButton}
+          />
+        )
       ) : (
         <ChatErrorCard
           className={className}

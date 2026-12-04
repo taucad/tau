@@ -21,6 +21,8 @@ import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { generatePrefixedId } from '@taucad/utils/id';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
+import { chatRatingPath, createChatRatingStore } from '@taucad/chat-ui/db/chat-rating-store';
+import { composerRecordPaths } from '@taucad/chat-ui/db/composer-record-store';
 
 /**
  * The chat store's behaviour, re-pointed from `indexeddb-storage.test.ts`.
@@ -395,6 +397,24 @@ describe('chat file store — chats scoped by working copy', () => {
       resourceId?: unknown;
     };
     expect(record.resourceId).toBe(projectId);
+  });
+
+  it('should keep an archived chat’s ratings through a restore and forget them only on a purge, whatever key its copy has (W8)', async () => {
+    const files = createStoreWithFiles();
+    const copy = mintedCopy(projectId);
+    const store = files.reopen(async () => [copy]);
+    const chat = await store.createChat(copy.workingCopyId, projectId, { name: 'Rated', messages: [] });
+    const ratings = createChatRatingStore(files.client, chatRatingPath(composerRecordPaths.project(projectId)));
+    await ratings.rate({ chatId: chat.id, runId: 'run-1' }, 'positive', 1);
+    const rated = await ratings.read();
+
+    await store.softDeleteChat(copy.workingCopyId, chat.id);
+    await store.patchChat(copy.workingCopyId, chat.id, 'deletedAt', undefined);
+    await expect(ratings.read()).resolves.toEqual(rated);
+
+    await store.softDeleteChat(copy.workingCopyId, chat.id);
+    await store.purgeChat(copy.workingCopyId, chat.id);
+    await expect(ratings.read()).resolves.toEqual({ version: 1, chats: {} });
   });
 
   it('should refuse to write a log-only chat of a copy this profile does not list, rather than name no project', async () => {
@@ -1258,6 +1278,30 @@ describe('chat file store — composer record deletion (D11)', () => {
     await files.store.deleteChat(copyOf(chat.resourceId), chat.id);
     await expect(files.exists(queuePath(chat.id))).resolves.toBe(false);
     await expect(files.exists(queuePath(sibling.id))).resolves.toBe(true);
+  });
+
+  /* Chat reconnect W8 (D21 round 1): this device's ratings of a deleted chat go with it, a sibling's stay. */
+  it('should remove a purged chat’s ratings and keep a sibling’s', async () => {
+    const files = createStoreWithFiles();
+    const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
+      name: 'Deleted',
+      messages: [],
+    });
+    const sibling = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
+      name: 'Kept',
+      messages: [],
+    });
+    const ratingsPath = `/.tau/composers/chats/${projectId}/ratings.json`;
+    const entry = { value: 'positive', at: 1 };
+    await files.write(
+      ratingsPath,
+      JSON.stringify({ version: 1, chats: { [chat.id]: { run: entry }, [sibling.id]: { run: entry } } }),
+    );
+
+    await files.store.softDeleteChat(copyOf(chat.resourceId), chat.id);
+    await files.store.purgeChat(copyOf(chat.resourceId), chat.id);
+
+    expect(JSON.parse(await files.read(ratingsPath))).toEqual({ version: 1, chats: { [sibling.id]: { run: entry } } });
   });
 
   it('removes the record on the hard delete path too', async () => {

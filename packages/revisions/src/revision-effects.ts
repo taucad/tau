@@ -243,7 +243,12 @@ import type {
 } from '#turn.machine.js';
 import type { TurnAttemptKey, TurnCutOf, TurnLease as TurnLeaseRecord } from '#turn.types.js';
 
-import type { RevisionActorsOptions, RevisionFileSystem, UseCheckoutFileSystem } from '#revision-effects.types.js';
+import type {
+  ApplyingTreeOutcome,
+  RevisionActorsOptions,
+  RevisionFileSystem,
+  UseCheckoutFileSystem,
+} from '#revision-effects.types.js';
 import { coveredByIgnoreListing } from '#git-ignore.js';
 import { adoptRevisionTree, revisionTreeFiles } from '#algorithms/revision-tree.js';
 import { parseTemporarySibling } from '#revision-temporary-sibling.js';
@@ -2738,7 +2743,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         cancelFillRetry(place.id);
         largeObjects.forget(place.id);
       }
-      return options.onApplyingTree?.(place, paths, bracket);
+      const release = options.onApplyingTree?.(place, paths, bracket);
+      return (outcome?: ApplyingTreeOutcome): void => {
+        if (typeof release === 'function') {
+          release(outcome);
+        }
+      };
     },
     policy,
     withCheckoutFence,

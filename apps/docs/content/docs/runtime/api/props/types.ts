@@ -21,6 +21,8 @@ export type {
   KernelDefinition,
   KernelServices,
   KernelExecuteOptions,
+  KernelInterrupt,
+  KernelInterruptWords,
   RealmResources,
   RealmGroup,
   RealmHoldInput,

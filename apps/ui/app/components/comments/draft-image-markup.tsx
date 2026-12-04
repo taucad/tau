@@ -1,39 +1,55 @@
 import { useMemo } from 'react';
 import type { AttachmentDirectories } from '@taucad/chat-ui/hooks/use-attachment-source';
 import { attachmentUrl } from '@taucad/chat-ui/utils/attachment.utils';
-import { ImageMarkupDialog } from '#components/comments/image-markup-dialog.js';
+import { ImageMarkup } from '#components/comments/image-markup-dialog.js';
 import type { MarkupRecord } from '#components/comments/image-markup-dialog.js';
+import { useChatComposer } from '#hooks/active-chat-provider.js';
 import { useDraftActions, useDraftSelector } from '#hooks/use-chat.js';
 
+/* Each draft's own number, for the mark up key: an actor ref names no unique session in its type. */
+const draftNumbers = new WeakMap<WeakKey, number>();
+let nextDraftNumber = 0;
+const draftNumberOf = (draft: WeakKey): number => {
+  let number = draftNumbers.get(draft);
+  if (number === undefined) {
+    number = nextDraftNumber;
+    nextDraftNumber += 1;
+    draftNumbers.set(draft, number);
+  }
+  return number;
+};
+
 /**
- * Mark up of a composer image: the dialog over the draft's record.
+ * Mark up of a composer image over the draft's record, shown in place by the image viewer it was opened from.
  *
- * @param props - Which draft, which of its attachments, and how to close.
- * @returns The dialog.
+ * @param props - Which draft, which of its attachments, and how it finishes.
+ * @returns The mark up surface, or nothing once the image has left the draft.
  */
 export function DraftImageMarkup({
   mode,
   attachmentIndex,
   directory,
   finishLabel,
-  onClose,
+  onDone,
 }: Readonly<{
   /** The new message's draft, or the open edit's. */
   mode: 'main' | 'edit';
-  /** The image's index among the draft's attachments, or `undefined` while closed. */
-  attachmentIndex: number | undefined;
+  /** The image's index among the draft's attachments. */
+  attachmentIndex: number;
   directory: AttachmentDirectories;
   /** The finishing button's words; "Done" unless the image was just copied in. */
   finishLabel?: string;
-  onClose: () => void;
-}>): React.JSX.Element {
+  /** The finishing button was pressed. */
+  onDone: () => void;
+}>): React.JSX.Element | undefined {
+  const { draftActorRef } = useChatComposer();
   const isEdit = mode === 'edit';
   const annotations = useDraftSelector((state) => (isEdit ? state.editDraftAnnotations : state.draftAnnotations));
   const attachments = useDraftSelector((state) => (isEdit ? state.editDraftAttachments : state.draftAttachments));
   const actions = useDraftActions();
   const setAnnotations = isEdit ? actions.setEditDraftAnnotations : actions.setDraftAnnotations;
   const removeAttachment = isEdit ? actions.removeEditDraftAttachment : actions.removeDraftAttachment;
-  const attachment = attachmentIndex === undefined ? undefined : attachments[attachmentIndex];
+  const attachment = attachments[attachmentIndex];
   const record = useMemo<MarkupRecord>(
     () => ({
       annotations,
@@ -51,13 +67,20 @@ export function DraftImageMarkup({
     }),
     [annotations, attachments, removeAttachment, setAnnotations],
   );
+  if (attachment === undefined) {
+    return undefined;
+  }
+  const url = attachmentUrl(attachment);
   return (
-    <ImageMarkupDialog
-      image={attachment === undefined ? undefined : { url: attachmentUrl(attachment), mediaType: attachment.mediaType }}
+    <ImageMarkup
+      // A new draft (the composer moved to another chat) starts a new session: undo never crosses drafts.
+      key={`${draftNumberOf(draftActorRef)}:${url}`}
+      url={url}
+      mediaType={attachment.mediaType}
       directory={directory}
       record={record}
       {...(finishLabel === undefined ? {} : { finishLabel })}
-      onClose={onClose}
+      onDone={onDone}
     />
   );
 }

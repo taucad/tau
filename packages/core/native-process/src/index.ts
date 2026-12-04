@@ -25,14 +25,23 @@ export type {
 export { runInNativeSandbox } from '#native-command.js';
 export type { NativeSandboxCommand, NativeSandboxCommandResult } from '#native-command.js';
 export {
+  autoInheritWindowsFolder,
   configureWindowsNativeSandbox,
   launchInNativeSandbox,
   nativeSandboxBwrapVariable,
   nativeSandboxPolicy,
   nativeSandboxRefusal,
   NativeRuntimeUnavailableError,
+  readWindowsNativeSandboxState,
   spawnInNativeSandbox,
+  windowsSandboxStatesSetupRepairs,
 } from '@taucad/sandbox';
-export type { NativeSandboxLaunch, NativeSandboxProfile, WindowsNativeSandboxOptions } from '@taucad/sandbox';
+export type {
+  NativeSandboxLaunch,
+  NativeSandboxProfile,
+  WindowsNativeSandboxOptions,
+  WindowsSandboxState,
+  WindowsSandboxStateReading,
+} from '@taucad/sandbox';
 export { createWorkspaceMirror } from '#workspace-mirror.js';
 export type { WorkspaceMirror, WorkspaceMirrorOptions } from '#workspace-mirror.js';

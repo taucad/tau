@@ -635,12 +635,12 @@ describe('use-sidebar-status — pin (a): every agent-state row renders from a d
       );
 
       const renderedRow = link.closest<HTMLElement>(`[data-slot=${target}-trigger]`);
-      /* D2: one mark per row; the chat's leading column renders even when plain. */
+      /* D2: one mark per row, and none on a plain row. */
       const marks = Array.from(
         renderedRow?.querySelectorAll<HTMLElement>('[data-glyph]') ?? [],
         (glyph) => glyph.dataset['glyph'],
       );
-      expect(marks).toEqual(target === 'chat' || mark !== 'none' ? [mark] : []);
+      expect(marks).toEqual(mark === 'none' ? [] : [mark]);
       /* D4: branch, dirty and backup left the sidebar. */
       expect(renderedRow?.querySelector('[data-slot=branch-chip], [data-slot=dirty-pip]')).toBeNull();
       /* D15: the name dissolves; it never clips at an ellipsis. */

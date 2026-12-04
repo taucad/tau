@@ -1,5 +1,5 @@
 /**
- * Purpose: Check that a built `tau-windows-sandbox.exe` is the executable the Windows desktop package may ship: a
+ * Purpose: Check that a built `tau-sandbox-launcher.exe` is the executable the Windows desktop package may ship: a
  *   64-bit x64 console program that imports no Visual C++ runtime DLL.
  * Why: The helper runs on every Windows machine Tau installs on, elevated once for setup and as the sandbox account for
  *   every launch. A machine without the Visual C++ Redistributable has no `vcruntime140.dll`, so a helper linked to the

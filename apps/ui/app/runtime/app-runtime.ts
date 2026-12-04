@@ -490,6 +490,7 @@ export const createAppRuntime = ({
         },
         telemetry: workspaceTelemetry,
       }),
+    ...(options.clock === undefined ? {} : { clock: options.clock }),
   };
   /* Adaptive app deployment mode D2: the display mode's owner, in an adaptive build only (I10). Its clock is the
    * runtime's, so a test's simulated time also ages the record (D5). */

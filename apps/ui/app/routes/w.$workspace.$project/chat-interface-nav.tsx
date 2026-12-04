@@ -12,7 +12,6 @@ import {
   Info,
   ListTree,
   MessageCircleIcon,
-  MoreHorizontal,
   Plus,
   Printer,
   Rotate3d,
@@ -22,6 +21,7 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useRef, useState } from 'react';
 import type { DockviewApi } from 'dockview-react';
 import { useDockviewPanels } from '#components/panes/dockview-tab-overflow-picker.js';
@@ -274,7 +274,7 @@ export function ChatInterfaceNav({
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant='outline' size='icon-touch' aria-label={`More actions for ${title}`}>
-                              <MoreHorizontal aria-hidden />
+                              <MoreIcon aria-hidden />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent

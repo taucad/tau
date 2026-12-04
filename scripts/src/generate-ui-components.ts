@@ -74,6 +74,7 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
       'button',
       'button-base',
       'menu-item-button',
+      'more-icon',
       'button-group',
       'copy-button',
       'toggle',

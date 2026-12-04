@@ -154,6 +154,15 @@ const hosts = createProjectHosts<BrowserProjectHost>(async (args) => {
   });
 });
 
+/** The project's host's answer to a rating; no open host of the project is `pending` (chat reconnect D11). */
+const rateOnHost = async ({
+  projectId,
+  ...rating
+}: Calls['runRated']['args']): Promise<Calls['runRated']['result']> => {
+  const host = hosts.hostOf(projectId);
+  return host === undefined ? 'pending' : host.rated(rating);
+};
+
 let connected = false;
 workerScope.addEventListener('message', (event) => {
   if (connected) {
@@ -213,9 +222,7 @@ workerScope.addEventListener('message', (event) => {
           return undefined;
         }
         case 'runRated': {
-          const { projectId, ...rating } = args as Calls['runRated']['args'];
-          hosts.hostOf(projectId)?.rated(rating);
-          return undefined;
+          return rateOnHost(args as Calls['runRated']['args']);
         }
         case 'visibility': {
           visible = (args as Calls['visibility']['args']).visible;

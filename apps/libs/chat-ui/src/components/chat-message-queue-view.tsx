@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { CornerDownRight, GripVertical, ListEnd, MoreVertical, Paperclip, Pencil, Trash2 } from 'lucide-react';
+import { CornerDownRight, GripVertical, ListEnd, Paperclip, Pencil, Trash2 } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
 import { Loader } from '@taucad/ui/components/loader';
 import { cn } from '@taucad/ui/utils/cn';
@@ -306,7 +307,7 @@ export function ChatMessageQueueView({
                         aria-label={`Options for queued message ${String(index + 1)}`}
                         disabled={locked}
                       >
-                        <MoreVertical className='size-3.5' />
+                        <MoreIcon className='size-3.5' />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align='end'>

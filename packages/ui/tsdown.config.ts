@@ -49,6 +49,7 @@ const baseConfig: UserConfig = {
     'src/components/menu-slider-item.tsx',
     'src/components/menu.variants.ts',
     'src/components/modified-indicator.tsx',
+    'src/components/more-icon.tsx',
     'src/components/navigation-menu.tsx',
     'src/components/nested-action.variants.ts',
     'src/components/pane-spacing.variants.ts',

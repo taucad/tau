@@ -37,7 +37,8 @@ import { toast } from '@taucad/ui/components/sonner';
 import { useProjectManager } from '#hooks/use-project-manager.js';
 import { useFocus, useSessions } from '#hooks/use-sessions.js';
 import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
-import { projectFilesCopy, projectSessionFailedCopy } from '#lib/project-open-copy.js';
+import { projectFilesCopy, projectSessionFailedCopy, projectSessionOfflineCopy } from '#lib/project-open-copy.js';
+import { useTauCloudIntent } from '#hooks/use-cloud-projects.js';
 import type { SessionsActorRef } from '#machines/sessions.machine.js';
 import { projectSessionIdleWindowMilliseconds } from '#machines/project-session.machine.js';
 import type { ProjectSessionActorRef, ProjectSessionCloseReason } from '#machines/project-session.machine.js';
@@ -137,14 +138,15 @@ const recoveryFailure: Record<
  *
  * @param state - What the route is showing.
  * @param idleWindowMilliseconds - The registry's idle window, for the closed-on-idle line.
- * @param isOffline - Whether the page reads offline, which names why an open failed.
+ * @param connection - What names why an open failed: whether the page reads offline, and whether the project's files
+ *   are still owed to this device (its cloud intent is `open`).
  * @returns The notice to render, or undefined for the editor, which is not a notice.
  * @public
  */
 export const describeProjectRouteNotice = (
   state: ProjectRouteState,
   idleWindowMilliseconds: number = projectSessionIdleWindowMilliseconds,
-  isOffline = false,
+  { isOffline = false, isCloudPending = false }: Readonly<{ isOffline?: boolean; isCloudPending?: boolean }> = {},
 ): ProjectRouteNoticeSpec | undefined => {
   switch (state.kind) {
     case 'editor': {
@@ -169,8 +171,11 @@ export const describeProjectRouteNotice = (
        * load stays failed for the page's life, so a reopen in place cannot finish the open (`code-loading.ts`).
        * Offline the reload shows this notice again from the offline shell; online it opens the project. Online, the
        * session's own failure is no download (its regions are local startup, `project-session.machine.ts`), so it
-       * never says the files' "download didn't finish". */
-      const [title, description] = isOffline ? projectFilesCopy('offline', undefined) : projectSessionFailedCopy;
+       * never says the files' "download didn't finish". Offline, only a project whose files are still owed is "not on
+       * this device yet"; one whose files are here failed for a cause that may be local, so it says the open failed and
+       * that the page is offline. */
+      const offlineCopy = isCloudPending ? projectFilesCopy('offline', undefined) : projectSessionOfflineCopy;
+      const [title, description] = isOffline ? offlineCopy : projectSessionFailedCopy;
       return {
         icon: isOffline ? WifiOff : TriangleAlert,
         tone: 'neutral',
@@ -387,9 +392,15 @@ const noticeHeading = (state: ProjectRouteState): string => {
 export const ProjectRouteNotice = ({ state }: { readonly state: ProjectRouteState }): React.JSX.Element | undefined => {
   const sessions = useSessions();
   const isMobile = useIsMobile();
-  const runAction = useProjectRouteNoticeActions('projectId' in state ? state.projectId : undefined);
+  const projectId = 'projectId' in state ? state.projectId : undefined;
+  const runAction = useProjectRouteNoticeActions(projectId);
   const isOnline = useNetworkConnectivity();
-  const spec = describeProjectRouteNotice(state, sessions.getSnapshot().context.idleWindowMilliseconds, !isOnline);
+  /* The files are still owed to this device: the same signal the status control reads (`project-navigation.tsx`). */
+  const isCloudPending = useTauCloudIntent(projectId ?? '') === 'open';
+  const spec = describeProjectRouteNotice(state, sessions.getSnapshot().context.idleWindowMilliseconds, {
+    isOffline: !isOnline,
+    isCloudPending,
+  });
 
   if (spec === undefined) {
     return undefined;

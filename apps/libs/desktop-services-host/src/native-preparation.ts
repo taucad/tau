@@ -54,9 +54,12 @@ export const createDesktopKernelPreparer = (input: {
   readonly log: (level: 'info' | 'warn' | 'error', event: string, detail: unknown) => void;
   readonly deployments?: readonly NativeKernelDeployment[];
   readonly fetch?: typeof fetch;
+  /** Settles once main's startup work has made the store ready (on Windows, auto-inherited); nothing is prepared before. */
+  readonly storeReady?: Promise<unknown>;
 }): DesktopKernelPreparer => {
   let opened: Promise<NativePreparation> | undefined;
   const open = async (): Promise<NativePreparation> => {
+    await input.storeReady;
     /* The native sandbox grants a closure by its real path, as `startNativeStore` composes it. */
     await mkdir(input.store, { recursive: true });
     return openNativePreparation({

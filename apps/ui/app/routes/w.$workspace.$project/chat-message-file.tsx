@@ -29,8 +29,19 @@ function isImagePart(part: FileUIPart): boolean {
 
 export function ChatMessageFileAttachments({ parts, directory }: ChatMessageFileAttachmentsProperties): ReactNode {
   const [previewOpen, setPreviewOpen] = useState(false);
-  const markUpCopy = useMarkUpCopy();
-  const { markUp } = markUpCopy;
+  const closePreview = useCallback((): void => {
+    setPreviewOpen(false);
+  }, []);
+  const { markUp, markup, endMarkUp } = useMarkUpCopy(closePreview);
+  const changePreviewOpen = useCallback(
+    (isOpen: boolean): void => {
+      setPreviewOpen(isOpen);
+      if (!isOpen) {
+        endMarkUp();
+      }
+    },
+    [endMarkUp],
+  );
   const [previewInitialIndex, setPreviewInitialIndex] = useState(0);
   const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -157,7 +168,8 @@ export function ChatMessageFileAttachments({ parts, directory }: ChatMessageFile
             markImageFailed(failedUrl);
           }
         }}
-        onOpenChange={setPreviewOpen}
+        onOpenChange={changePreviewOpen}
+        {...(markup ? { markup } : {})}
         {...(markUp
           ? {
               onMarkUp(image: { readonly src: string; readonly mediaType: string }) {
@@ -166,7 +178,6 @@ export function ChatMessageFileAttachments({ parts, directory }: ChatMessageFile
             }
           : {})}
       />
-      {markUpCopy.dialog}
     </>
   );
 }

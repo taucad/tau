@@ -278,3 +278,52 @@ it.each([legacyAnswersPath(chatId), answersPath(chatId)])(
     expect(manager.writeFile).not.toHaveBeenCalled();
   },
 );
+
+it('should deliver late answers as one message once the last question is answered, leaving out a match', async () => {
+  const resolvedAt = '2026-10-03T00:02:00.000Z';
+  files.set(
+    questionsPath(chatId),
+    JSON.stringify({
+      version: 2,
+      asks: [
+        {
+          id: 'ask_late',
+          askedAt: at,
+          deadline: resolvedAt,
+          resolution: { at: resolvedAt, outcome: 'defaulted' },
+          answerVersion: 2,
+          source: 'tau',
+          questions: [
+            {
+              id: 'form',
+              question: 'Form?',
+              options: [{ label: 'Ribbon' }, { label: 'Gem' }],
+              recommended: 0,
+              allowsText: true,
+            },
+            {
+              id: 'size',
+              question: 'Size?',
+              options: [{ label: '80 mm' }, { label: '120 mm' }],
+              recommended: 0,
+              allowsText: true,
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  const deliver = vi.fn(async () => undefined);
+  const { result, rerender } = renderHook(() => useChatQuestions(chatId, deliver));
+  await act(async () => {
+    await result.current.answer('ask_late', 'form', { choice: 'Gem' });
+  });
+  expect(deliver).not.toHaveBeenCalled();
+  rerender();
+  await act(async () => {
+    await result.current.answer('ask_late', 'size', { choice: '80 mm' });
+  });
+  expect(deliver).toHaveBeenCalledExactlyOnceWith(
+    'Answer to your earlier question "Form?": Gem. You went ahead with "Ribbon"; adjust if this changes the work.',
+  );
+});

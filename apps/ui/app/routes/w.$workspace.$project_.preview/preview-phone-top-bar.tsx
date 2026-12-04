@@ -8,7 +8,8 @@
  */
 import { Heading } from '@taucad/ui/components/heading';
 import { useCallback, useRef, useState } from 'react';
-import { Download, Ellipsis, PanelBottom, PanelLeft, Settings } from 'lucide-react';
+import { Download, PanelBottom, PanelLeft, Settings } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
 import { DrawerTrigger } from '@taucad/ui/components/drawer';
 import {
@@ -91,7 +92,7 @@ export function PreviewPhoneTopBar({
           <DropdownMenuTrigger asChild>
             <TooltipTrigger asChild>
               <Button ref={moreRef} type='button' variant='ghost' size='icon-lg' aria-label={previewMoreActionsLabel}>
-                <Ellipsis aria-hidden className='size-5' />
+                <MoreIcon aria-hidden className='size-5' />
               </Button>
             </TooltipTrigger>
           </DropdownMenuTrigger>

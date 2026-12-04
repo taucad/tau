@@ -261,11 +261,11 @@ export const routeClasses: readonly RouteClass[] = [
     ],
     /*
      * Every loader-less page that renders for no visitor at its own URL. The rest (parameterised pages, sign-in and
-     * connection hand-offs, not-found) are named with their reasons in `route-classes.test.ts`.
+     * connection hand-offs, not-found, and `/convert`, whose viewer is a heavy family the precache refuses) are named with
+     * their reasons in `route-classes.test.ts`.
      */
     offline: [
       '/community',
-      '/convert',
       '/files',
       '/invitations',
       '/machines',

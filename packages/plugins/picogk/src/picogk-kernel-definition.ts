@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { createComputeWorkerTransport } from '#compute-worker-transport.js';
+import type { ComputeTransportReceipt, createComputeWorkerTransport } from '#compute-worker-transport.js';
 import type { DotnetRequest } from '@taucad/dotnet-kernel-core';
 import type { PicogkSession } from '#picogk-session.js';
 import { transformGltfExportBytes } from '@taucad/geometry-core';
@@ -125,6 +125,20 @@ export type PicogkKernelContext = {
   readonly computeTransport?: ReturnType<typeof createComputeWorkerTransport>;
   readonly artifactPath: string;
 };
+
+/**
+ * What the compute budget charges the worker for its resident records, traced beside the working set it reported.
+ * @param receipt - The compute job's receipt; it carries a charge when the limits are sized from the host's memory.
+ * @returns Span attributes, or none when the limits are fixed.
+ */
+const computeChargeAttributes = ({ charge }: Pick<ComputeTransportReceipt, 'charge'>): Record<string, number> =>
+  charge
+    ? {
+        computeChargeFactor: charge.factor,
+        computeCarriedNativeBytes: charge.nativeBytes,
+        computeChargedBytes: charge.chargedBytes,
+      }
+    : {};
 
 /**
  * Bind the existing PicoGK behavior to environment-owned initialization.
@@ -372,18 +386,24 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
             transformSpan.end();
           }
           services.signal.throwIfAborted();
+          let charged = {};
           if (computeJob) {
-            const receipt = await computeJob.delivered(result.computeReuseManifest);
+            const receipt = await computeJob.delivered(
+              result.computeReuseManifest,
+              result.metrics.processWorkingSetBytes,
+            );
             if (receipt.omission) {
               services.logger.debug(`PicoGK compute result bypass: ${receipt.omission.reason}`);
             }
             computeJob = undefined;
+            charged = computeChargeAttributes(receipt);
           }
           const { processWorkingSetBytes, ...metrics } = result.metrics;
           span.end({
             ...result.timings,
             ...metrics,
             ...(processWorkingSetBytes === null ? {} : { processWorkingSetBytes }),
+            ...charged,
             ...(servedFrom ? { remeshed: true } : {}),
           });
           // A remesh runs no model, so it writes no files: the kept build's are the ones this build would write.

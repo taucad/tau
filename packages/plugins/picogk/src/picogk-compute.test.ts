@@ -1032,3 +1032,124 @@ describe('PicoGK resident set passed by reference and validated once', () => {
     transport.dispose();
   });
 });
+
+describe('PicoGK compute limits sized from host memory', () => {
+  const session = '0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e';
+  it('should evict the oldest resident records when the limits shrink, charging reported bytes or the decode allowance', async () => {
+    const adapter = createPicogkComputeReuse(options),
+      fixture = capabilityFixture();
+    // A store import reports no charge, so its 900-byte allowance counts; it is the oldest entry.
+    const imported = await makeVoxelRecord({ tag: 44, allowance: 900, nativeBytes: 900, computeDuration: 0 });
+    const warmed = await adapter.resident.importEntries({ entries: [imported], signal });
+    expect(warmed.imported).toEqual([imported.actionDigest]);
+    const delivered = await Promise.all(
+      [41, 42, 43].map(async (tag) => makeVoxelRecord({ tag, allowance: 900, nativeBytes: 300, computeDuration: 5 })),
+    );
+    const job = await adapter.openJob({ compute: fixture.compute, signal });
+    if (!job) {
+      throw new Error('Missing job');
+    }
+    expect(job.limits).toEqual({ maxEncodedBytes: 1_000_000, maxNativeBytes: 1_000_000 });
+    await job.acceptDelivered(delivered);
+    const receipt = job.finish('delivered');
+    fixture.settle();
+    await receipt.settled;
+    const all = [imported, ...delivered];
+    const resident = () => all.filter(({ actionDigest }) => adapter.resident.contains({ digest: actionDigest }));
+    // More memory evicts nothing.
+    adapter.resize({ maxEncodedBytes: 2_000_000, maxNativeBytes: 2_000_000 });
+    expect(resident()).toEqual(all);
+    // Less memory evicts the oldest until the native charge fits: 900 + 3 × 300 = 1,800 → 900.
+    adapter.resize({ maxEncodedBytes: 2_000_000, maxNativeBytes: 1200 });
+    expect(resident()).toEqual(delivered);
+    expect(adapter.resident.stats().evictions).toBe(1);
+    // And until the encoded bytes fit.
+    adapter.resize({ maxEncodedBytes: adapter.resident.stats().logicalBytes - 1, maxNativeBytes: 1200 });
+    expect(resident()).toEqual(delivered.slice(1));
+    expect(adapter.resident.stats().evictions).toBe(2);
+    // The next job opens under the smaller limits, and a delivery over them is refused.
+    const nextFixture = capabilityFixture(),
+      next = await adapter.openJob({ compute: nextFixture.compute, signal });
+    if (!next) {
+      throw new Error('Missing job');
+    }
+    expect(next.limits.maxNativeBytes).toBe(1200);
+    const over = await Promise.all(
+      [45, 46].map(async (tag) => makeVoxelRecord({ tag, allowance: 900, nativeBytes: 700, computeDuration: 5 })),
+    );
+    await expect(next.acceptDelivered(over)).rejects.toThrow('Delivered compute budget exceeded');
+    next.finish('failed');
+    nextFixture.settle();
+    // A record whose decode allowance the worker would now refuse goes, though its 300 actual bytes would fit.
+    adapter.resize({ maxEncodedBytes: 2_000_000, maxNativeBytes: 899 });
+    expect(resident()).toEqual([]);
+    expect(() => {
+      adapter.resize({ maxEncodedBytes: -1, maxNativeBytes: 1 });
+    }).toThrow(TypeError);
+    adapter.dispose();
+  });
+
+  it('should carry the sized limits to the worker, send held records again after they change and report what it carried', async () => {
+    const root = await temporary();
+    let sized = { maxEncodedBytes: 1_000_000, maxNativeBytes: 1_000_000 };
+    const charge = { factor: 4, nativeBytes: 300, chargedBytes: 1200 };
+    const memory = { limits: vi.fn(() => sized), observe: vi.fn(), charge: vi.fn(() => charge) };
+    const transport = createComputeWorkerTransport({ ...options, memory });
+    const first = await makeVoxelRecord({ tag: 51, allowance: 100, nativeBytes: 100, computeDuration: 5 });
+    const second = await makeVoxelRecord({ tag: 52, allowance: 200, nativeBytes: 200, computeDuration: 6 });
+    const build = async (
+      records: DeliveredRecord[] | undefined,
+      workingSetBytes?: Parameters<NonNullable<Awaited<ReturnType<typeof transport.open>>>['delivered']>[1],
+      unresolved: readonly string[] = [],
+    ) => {
+      const fixture = capabilityFixture();
+      const job = await transport.open({ compute: fixture.compute, sessionRoot: root, signal });
+      if (!job) {
+        throw new Error('Missing job');
+      }
+      const directory = join(job.request.preloadManifest, '..');
+      const preload = JSON.parse(await readFile(job.request.preloadManifest, 'utf8')) as {
+        session?: string;
+        records: Array<{ actionDigest: string }>;
+      };
+      const names = await readdir(directory);
+      const files = names.filter((name) => name !== 'preload.json');
+      if (records) {
+        const { path } = await writeManifest(directory, records);
+        const manifest = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+        await writeFile(path, JSON.stringify({ ...manifest, session, unresolved }));
+      }
+      const receipt = await job.delivered(records ? job.request.resultManifest : undefined, workingSetBytes);
+      expect(receipt.omission).toBeUndefined();
+      // Each receipt carries the budget's charge after the build.
+      expect(receipt.charge).toEqual(charge);
+      fixture.settle();
+      await receipt.settled;
+      return { request: job.request, preload, files };
+    };
+    const opening = await build([first], 3000);
+    expect(opening.request).toMatchObject({ maxEncodedBytes: 1_000_000, maxNativeBytes: 1_000_000 });
+    expect(memory.observe).toHaveBeenLastCalledWith({ session, nativeBytes: 100, workingSetBytes: 3000 });
+    // Same limits: the held record is named by reference, and the worker carried it beside its new result.
+    const warm = await build([second]);
+    expect(warm.preload.session).toBe(session);
+    expect(warm.files).toEqual([]);
+    expect(memory.observe).toHaveBeenLastCalledWith({ session, nativeBytes: 300, workingSetBytes: undefined });
+    // A record the worker no longer held was not carried.
+    await build([], 4000, [first.actionDigest]);
+    expect(memory.observe).toHaveBeenLastCalledWith({ session, nativeBytes: 200, workingSetBytes: 4000 });
+    await build([second], null);
+    // Memory got tight: the oldest record is evicted to fit 250 native bytes, and the one kept is sent as a file because
+    // the worker validated its held copy under the old limits.
+    sized = { maxEncodedBytes: 500_000, maxNativeBytes: 250 };
+    const tight = await build(undefined);
+    expect(tight.request).toMatchObject(sized);
+    expect(tight.preload.session).toBeUndefined();
+    expect(tight.preload.records.map(({ actionDigest }) => actionDigest)).toEqual([second.actionDigest]);
+    expect(tight.files).toEqual([`${second.contentDigest.slice(7)}.vdb`]);
+    expect(transport.resident.contains({ digest: first.actionDigest })).toBe(false);
+    // A build without a result measures nothing.
+    expect(memory.observe).toHaveBeenCalledTimes(4);
+    transport.dispose();
+  });
+});

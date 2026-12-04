@@ -238,12 +238,12 @@ export const secondAccountCannotReadFirstGrantConformance = async (context: Mult
       'the first person launch never read its granted root',
     );
     probe = await probeAsSecond(context, { read: [canary, control] });
+    writeFileSync(release, '');
   } catch (error) {
     abort.abort();
     await parked.catch(() => undefined);
     throw error;
   }
-  writeFileSync(release, '');
   const ended = await parked;
   const text = JSON.stringify({ probe, first, second });
 

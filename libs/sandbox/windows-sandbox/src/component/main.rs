@@ -51,10 +51,14 @@ fn dispatch(command: Command) -> i32 {
         Command::Status { quick } => win::record::status(quick, &serde_json::Map::new()),
         Command::Setup { for_user, proxy_ports } => {
             match win::setup::setup(&win::setup::SetupOptions { for_user, proxy_ports }) {
-                Ok(record) => {
+                Ok(win::setup::SetupOutcome { record, migrated }) => {
                     // `setup` does not turn Windows Firewall on (machine policy); it says when it is off,
                     // since `launch` refuses until it is on.
                     let mut value = serde_json::to_value(&record).unwrap_or_default();
+                    // A v1 install it converted (charter W6): what of it went, and a folder it had to leave.
+                    if let Some(migrated) = migrated {
+                        value["migrated"] = migrated;
+                    }
                     match win::record::fence(Some(&record)) {
                         Ok(fence) => {
                             value["firewallEnabled"] = fence.firewall_enabled().into();

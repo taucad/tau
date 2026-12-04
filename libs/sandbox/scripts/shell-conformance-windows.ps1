@@ -13,6 +13,8 @@
 #                        charter W5), prove neither is an administrator, let both read and write the checkout, install
 #                        the built payload, run the provisioning drill (below), then run
 #                        `tau-sandbox-component.exe setup --for-user <the first person's SID>`.
+#   person-status (the user)  what the person's own installer and app would read: the payload's `plan --for-user` for
+#                        their SID and the launcher's full `status`, written to -ResultFile; the migration drill's view.
 #   squat    (the user)  the drill's standard-user half: try to create, junction and symbolically link the install
 #                        folders under %ProgramFiles%, and plant the old %ProgramData%\Tau\Sandbox layout with a runner
 #                        that is not one; write what happened to -ResultFile.
@@ -41,6 +43,14 @@
 # `windows-provisioning.conformance.fixture.ts` read `%ProgramFiles%\TauShellConformance\out\provisioning.json` and
 # decide.
 #
+# The migration drill (charter W6, rows M01 and M02, `windows-migration.conformance.fixture.ts`) runs before the
+# provisioning drill, on a machine with nothing of the sandbox. Twice, it builds nothing new: it installs a v1 sandbox
+# for the first person with the helper built from c192af5388 (the last commit before the launcher protocol), records
+# the v1 state and what the person's plan and status say, runs this payload's `setup --for-user`, which converts it, and
+# records the state and the person's view again; then it revokes everything, so the provisioning drill starts fresh.
+# M02's pass first gives %ProgramData%\Tau\Sandbox to the standard user, as a squat would. Nothing here judges; the
+# rows read `%ProgramFiles%\TauShellConformance\out\migration.json` and decide.
+#
 # The multi-user rows (charter W5, `windows-multi-user.conformance.fixture.ts`) run as the first person but need an
 # administrator and a second Windows user. While `inner` runs, `run` answers their requests, JSON files in
 # `%ProgramFiles%\TauShellConformance\out\multi-user\requests` (answers in `...\answers`), from a fixed set:
@@ -61,7 +71,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory, Position = 0)]
-  [ValidateSet('setup', 'run', 'inner', 'revoke', 'squat', 'second')]
+  [ValidateSet('setup', 'run', 'inner', 'revoke', 'squat', 'second', 'person-status')]
   [string]$Mode,
   [string]$EnvFile,
   [string]$ResultFile,
@@ -103,6 +113,15 @@ $provisioning = Join-Path $elevatedDrop 'provisioning.json'
 $multiUser = Join-Path $elevatedDrop 'multi-user'
 $requests = Join-Path $multiUser 'requests'
 $answers = Join-Path $multiUser 'answers'
+# The migration drill (charter W6): a v1 install made by the helper of the last commit before the launcher protocol,
+# built (elevated, so from source the standard users cannot change) from that commit's source, and what its conversion
+# did.
+$v1Commit = 'c192af5388573645e178509c276936d40f6e464c'
+$v1Source = Join-Path $elevatedDrop 'v1-helper'
+$v1Built = Join-Path $v1Source 'libs\sandbox\windows-sandbox\target\x86_64-pc-windows-msvc\release\tau-windows-sandbox.exe'
+$v1Helper = Join-Path $installDirectory 'tau-windows-sandbox.exe'
+$legacyAccount = 'TauSandbox'
+$migration = Join-Path $elevatedDrop 'migration.json'
 
 # The only names `inner` receives from the elevated step; anything else comes from the user's own profile.
 $forwarded = @(
@@ -196,32 +215,173 @@ function Get-VictimState {
   }
 }
 
-# Run this script's `squat` mode as the standard user, with its own profile, and return what it wrote.
-function Invoke-AsUser([string]$resultFile) {
+# Run this script's $mode (`squat` or `person-status`) as the standard user, with its own profile, and return what it
+# wrote.
+function Invoke-AsUser([string]$resultFile, [string]$mode = 'squat') {
   $password = New-Password
   Set-LocalUser -Name $user -Password $password
   $credential = [pscredential]::new($user, $password)
   $pwsh = (Get-Process -Id $PID).Path
-  $stdout = Join-Path $elevatedDrop 'squat.out.log'
-  $stderr = Join-Path $elevatedDrop 'squat.err.log'
+  $stdout = Join-Path $elevatedDrop "$mode.out.log"
+  $stderr = Join-Path $elevatedDrop "$mode.err.log"
   $process = Start-Process -FilePath $pwsh -Credential $credential -LoadUserProfile -PassThru `
     -WorkingDirectory $workspace -RedirectStandardOutput $stdout -RedirectStandardError $stderr `
     -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-      '-File', "`"$PSCommandPath`"", 'squat', '-ResultFile', "`"$resultFile`"")
+      '-File', "`"$PSCommandPath`"", $mode, '-ResultFile', "`"$resultFile`"")
   $null = $process.Handle
   $process | Wait-Process -Timeout 300 -ErrorAction SilentlyContinue
   $process.Refresh()
   if (-not $process.HasExited) {
     & taskkill.exe /PID $process.Id /T /F | Out-Null
-    throw "the standard user's drill step ran past five minutes."
+    throw "the standard user's $mode step ran past five minutes."
   }
   foreach ($log in $stdout, $stderr) {
-    if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | ForEach-Object { Write-Host "squat: $_" } }
+    if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | ForEach-Object { Write-Host "${mode}: $_" } }
   }
   if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $resultFile)) {
-    throw "the standard user's drill step exited $($process.ExitCode) and wrote no result."
+    throw "the standard user's $mode step exited $($process.ExitCode) and wrote no result."
   }
   return Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
+}
+
+# The v1 helper (charter W6): the crate as it stood at $v1Commit, fetched by commit (the checkout is shallow) and built
+# with that commit's own lock file and toolchain file.
+function Build-V1Helper {
+  if (Test-Path -LiteralPath $v1Helper) { return }
+  & git -C $workspace fetch --no-tags --depth 1 origin $v1Commit
+  if ($LASTEXITCODE -ne 0) { throw "git could not fetch $v1Commit (exit $LASTEXITCODE)." }
+  New-Item -ItemType Directory -Force -Path $v1Source | Out-Null
+  $archive = Join-Path $elevatedDrop 'v1-helper.tar'
+  & git -C $workspace archive --format=tar -o $archive $v1Commit libs/sandbox/windows-sandbox
+  if ($LASTEXITCODE -ne 0) { throw "git could not archive the helper at $v1Commit (exit $LASTEXITCODE)." }
+  & tar.exe -xf $archive -C $v1Source
+  if ($LASTEXITCODE -ne 0) { throw "tar could not unpack the v1 helper's source (exit $LASTEXITCODE)." }
+  Remove-Item -LiteralPath $archive -Force
+  Push-Location (Join-Path $v1Source 'libs\sandbox\windows-sandbox')
+  try {
+    & cargo build --release --locked --target x86_64-pc-windows-msvc --bin tau-windows-sandbox
+    if ($LASTEXITCODE -ne 0) { throw "cargo could not build the v1 helper (exit $LASTEXITCODE)." }
+  } finally {
+    Pop-Location
+  }
+  if (-not (Test-Path -LiteralPath $v1Built)) { throw "the v1 build produced no $v1Built" }
+  Copy-Item -LiteralPath $v1Built -Destination $v1Helper -Force
+  Write-Host "v1 helper built from $v1Commit (sha256 $((Get-FileHash -LiteralPath $v1Helper -Algorithm SHA256).Hash))."
+}
+
+# What a v1 install leaves on the machine, as an administrator reads it: the shared account and its profile, the
+# v1 folder (owner and file digests), whom each firewall rule is scoped to, and how often the account's and the group's
+# SIDs appear in the WFP filter dump (the dump is checked to name the v1 account before conversion, so a count of zero
+# after it means something).
+# $priorAccount is the account's SID as an earlier reading found it, so a profile left behind by a removed account is
+# still found.
+function Get-LegacyState([string]$priorAccount) {
+  $account = Get-UserSid $legacyAccount
+  $group = Get-LocalGroup -Name 'TauSandboxUsers' -ErrorAction SilentlyContinue
+  $groupSid = if ($null -eq $group) { $null } else { $group.SID.Value }
+  $profileSid = if ($null -ne $account) { $account } else { $priorAccount }
+  $profilePresent = $false
+  if ($profileSid) {
+    $profilePresent = $null -ne (Get-CimInstance -ClassName Win32_UserProfile | Where-Object { $_.SID -eq $profileSid })
+  }
+  $folder = [ordered]@{ exists = (Test-Path -LiteralPath $oldSandboxDirectory); owner = $null; files = [ordered]@{} }
+  if ($folder.exists) {
+    $folder.owner = (Get-Acl -LiteralPath $oldSandboxDirectory).GetOwner([Security.Principal.SecurityIdentifier]).Value
+    foreach ($file in Get-ChildItem -LiteralPath $oldSandboxDirectory -Recurse -Force -File | Sort-Object FullName) {
+      $folder.files[$file.FullName.Substring($oldSandboxDirectory.Length)] = Get-Sha $file.FullName
+    }
+  }
+  $rules = [ordered]@{}
+  # The firewall COM API's rule name is the DisplayName here; the rule's -Name is an instance ID Windows generated
+  # (run 47279219397 found nothing by -Name).
+  foreach ($rule in @(Get-NetFirewallRule -DisplayName 'tau_sandbox_*' -ErrorAction SilentlyContinue)) {
+    $rules[$rule.DisplayName] = [string]($rule | Get-NetFirewallSecurityFilter).LocalUser
+  }
+  $dump = Join-Path $elevatedDrop 'wfp-filters.xml'
+  & netsh.exe wfp show filters file=$dump | Out-Null
+  $filters = if (Test-Path -LiteralPath $dump) { Get-Content -LiteralPath $dump -Raw } else { '' }
+  Remove-Item -LiteralPath $dump -Force -ErrorAction SilentlyContinue
+  $count = { param([string]$sid) if ($sid) { ([regex]::Matches($filters, [regex]::Escape($sid))).Count } else { 0 } }
+  $countedAccount = if ($null -ne $account) { $account } else { $priorAccount }
+  return [ordered]@{
+    account = $account; profilePresent = $profilePresent; groupSid = $groupSid; folder = $folder; rules = $rules
+    wfpDumped = $filters.Length -gt 0; wfpAccountSid = (& $count $countedAccount); wfpGroupSid = (& $count $groupSid)
+  }
+}
+
+# One pass of the migration drill (header): v1 install, conversion, and the state and the person's view around it.
+# With -ForeignOwned the v1 folder is first given to the standard user. Everything is undone before it returns.
+function Invoke-MigrationCase([string]$id, [string]$sid, [switch]$ForeignOwned) {
+  foreach ($path in $vendorDirectory, $oldSandboxDirectory) {
+    if (Test-Path -LiteralPath $path) { throw "$path exists before migration case $id; this runner is not fresh." }
+  }
+  if ($null -ne (Get-UserSid $legacyAccount)) { throw "$legacyAccount exists before migration case $id." }
+  $v1Output = (& $v1Helper setup --for-user $sid 2>&1 | Out-String).Trim()
+  $v1Exit = $LASTEXITCODE
+  Write-Host "migration ${id}: the v1 helper's setup exited $v1Exit."
+  if ($ForeignOwned -and (Test-Path -LiteralPath $oldSandboxDirectory)) {
+    & icacls.exe $oldSandboxDirectory /setowner $user /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls could not give $oldSandboxDirectory to $user (exit $LASTEXITCODE)." }
+  }
+  $before = Get-LegacyState
+  $personBefore = Invoke-AsUser (Join-Path $drop "migration-$id-before.json") 'person-status'
+  $setupOutput = (& $component setup --for-user $sid 2>&1 | Out-String).Trim()
+  $setupExit = $LASTEXITCODE
+  Write-Host "migration ${id}: setup exited $setupExit."
+  $after = Get-LegacyState $before.account
+  $personAfter = Invoke-AsUser (Join-Path $drop "migration-$id-after.json") 'person-status'
+
+  # migration.json stays on the runner, so the job log carries a summary of each side.
+  foreach ($side in @(@('before', $before, $personBefore), @('after', $after, $personAfter))) {
+    $state = $side[1]
+    $scoped = @($state.rules.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join '; '
+    Write-Host ("migration ${id} $($side[0]): account $($state.account); profile $($state.profilePresent); " +
+      "folder $($state.folder.exists) (owner $($state.folder.owner), $($state.folder.files.Count) files); " +
+      "rules $($state.rules.Count) [$scoped]; WFP dump $($state.wfpDumped) with the v1 account SID " +
+      "$($state.wfpAccountSid)x and the group SID $($state.wfpGroupSid)x; plan '$($side[2].plan)'; status $($side[2].status)")
+  }
+  Write-Host "migration ${id} setup output: $setupOutput"
+
+  # Back to nothing, for the next case and the provisioning drill.
+  & $component revoke 2>&1 | ForEach-Object { Write-Host "migration $id revoke: $_" }
+  if ($null -ne (Get-UserSid $legacyAccount)) { & $v1Helper revoke 2>&1 | ForEach-Object { Write-Host "migration $id v1 revoke: $_" } }
+  if (Test-Path -LiteralPath $oldSandboxDirectory) {
+    & takeown.exe /F $oldSandboxDirectory /R /A /D Y | Out-Null
+    Remove-Item -LiteralPath $oldSandboxDirectory -Recurse -Force
+  }
+  $oldVendor = Split-Path -Parent $oldSandboxDirectory
+  if ((Test-Path -LiteralPath $oldVendor) -and -not (Get-ChildItem -LiteralPath $oldVendor -Force)) {
+    Remove-Item -LiteralPath $oldVendor -Force
+  }
+  return [ordered]@{
+    person = $sid; foreignOwned = [bool]$ForeignOwned; v1Exit = $v1Exit; v1Output = $v1Output
+    before = $before; personBefore = $personBefore; setupExit = $setupExit; setupOutput = $setupOutput
+    after = $after; personAfter = $personAfter
+  }
+}
+
+# The person's own view (`person-status`, as the standard user): what their installer's `plan` and their app's full
+# `status` say. Raw text; the rows parse it.
+function Invoke-PersonStatus {
+  if (-not $ResultFile) { throw 'person-status needs -ResultFile.' }
+  $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  $plan = (& $component plan --for-user $sid 2>&1 | Out-String).Trim()
+  $planExit = $LASTEXITCODE
+  # Start-Process -Credential carries the elevated account's TEMP and TMP (run 47278142236 was refused writing there),
+  # so this person's own files, and their children's, go under their own profile, as `second` does.
+  $temporary = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'AppData\Local\Temp'
+  New-Item -ItemType Directory -Force -Path $temporary | Out-Null
+  $env:TEMP = $temporary
+  $env:TMP = $temporary
+  $errors = Join-Path $temporary "tau-person-status-$([guid]::NewGuid().ToString('N')).err"
+  $status = (& $builtLauncher status 2>$errors | Out-String).Trim()
+  $statusExit = $LASTEXITCODE
+  $statusError = if (Test-Path -LiteralPath $errors) { (Get-Content -LiteralPath $errors -Raw) } else { '' }
+  Remove-Item -LiteralPath $errors -Force -ErrorAction SilentlyContinue
+  [ordered]@{
+    sid = $sid; plan = $plan; planExit = $planExit; status = $status; statusExit = $statusExit
+    statusError = "$statusError".Trim()
+  } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ResultFile -Encoding utf8NoBOM
 }
 
 # The drill (header), before the first setup. Infrastructure failures throw; every verdict is left to the rows.
@@ -363,6 +523,14 @@ function Invoke-Setup {
   Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow -DefaultInboundAction Block
   Get-NetFirewallProfile | ForEach-Object { Write-Host "Firewall profile $($_.Name): enabled $($_.Enabled)." }
 
+  Build-V1Helper
+  $migrationDrill = [ordered]@{
+    M01 = Invoke-MigrationCase 'M01' $sid
+    M02 = Invoke-MigrationCase 'M02' $sid -ForeignOwned
+  }
+  $migrationDrill | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $migration -Encoding utf8NoBOM
+  Write-Host "Migration drill written to $migration."
+
   $drill = Invoke-ProvisioningDrill $sid
 
   Invoke-Helper $component @('setup', '--for-user', $sid)
@@ -404,10 +572,13 @@ function Wait-Inner([Diagnostics.Process]$process, [string]$person, [int]$minute
     Start-Sleep -Milliseconds 500
     $process.Refresh()
   }
-  $timedOut = -not $process.HasExited
-  if ($timedOut) {
+  # A pass that ended after the deadline (while a broker request or the sleep ran) ran past it all the same.
+  $timedOut = -not $process.HasExited -or $process.ExitTime.ToUniversalTime() -gt $deadline
+  if (-not $process.HasExited) {
     Write-Host "::error::the $person conformance pass ran past $minutes minutes; stopping its process tree."
     & taskkill.exe /PID $process.Id /T /F | Out-Null
+  } elseif ($timedOut) {
+    Write-Host "::error::the $person conformance pass ended after its $minutes-minute deadline."
   }
   foreach ($log in (Join-Path $elevatedDrop "inner-$person.out.log"), (Join-Path $elevatedDrop "inner-$person.err.log")) {
     if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | ForEach-Object { Write-Host $_ } }
@@ -529,9 +700,9 @@ function Invoke-Run {
     & icacls.exe $requests /grant "*$(Get-UserSid $name):(OI)(CI)M" /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "icacls could not let $name write $requests (exit $LASTEXITCODE)." }
   }
-  # A receipt counts only when this run wrote it.
+  # Each pass removes its own earlier receipt as its user before it runs (`inner`), so the checks below see only this
+  # run's.
   $secondReceipt = Join-Path (Split-Path -Parent $env:TAU_SHELL_CONFORMANCE_RECEIPT) 'receipt-second-person.json'
-  Remove-Item -LiteralPath $env:TAU_SHELL_CONFORMANCE_RECEIPT, $secondReceipt -Force -ErrorAction SilentlyContinue
 
   $code = Wait-Inner (Start-Inner $user 'first' $environment) 'first' $TimeoutMinutes
   if ($code -eq 0 -and -not (Test-Path -LiteralPath $env:TAU_SHELL_CONFORMANCE_RECEIPT)) {
@@ -569,6 +740,13 @@ function Invoke-Inner {
   $environment = Get-Content -LiteralPath $EnvFile -Raw | ConvertFrom-Json
   foreach ($entry in $environment.PSObject.Properties) {
     [Environment]::SetEnvironmentVariable($entry.Name, [string]$entry.Value, 'Process')
+  }
+  # A receipt counts only when this pass wrote it. Removed here, as the user, never by the elevated step: the checkout is
+  # the user's to write, and an elevated removal there could follow a link. One that cannot be removed fails the pass.
+  $receipt = $env:TAU_SHELL_CONFORMANCE_RECEIPT
+  if ($receipt -and (Test-Path -LiteralPath $receipt)) {
+    Remove-Item -LiteralPath $receipt -Force
+    if (Test-Path -LiteralPath $receipt) { throw "the earlier receipt at $receipt could not be removed." }
   }
   # Start-Process -Credential can carry the elevated account's expanded user-scope variables; the profile folders the
   # suite uses (os.homedir, os.tmpdir) come from this process's own token instead.
@@ -900,7 +1078,8 @@ function Invoke-Revoke {
     }
   }
 
-  foreach ($name in $user, $secondUser) {
+  # The migration drill's v1 account too, should a case have stopped before its conversion removed it.
+  foreach ($name in $user, $secondUser, $legacyAccount) {
     try { Remove-ConformanceUser $name $failures } catch { $failures.Add("remove ${name}: $($_.Exception.Message)") }
   }
   if (Test-Path -LiteralPath $installDirectory) { Remove-Item -LiteralPath $installDirectory -Recurse -Force }
@@ -922,6 +1101,7 @@ try {
     'inner' { Invoke-Inner }
     'revoke' { Invoke-Revoke }
     'squat' { Invoke-Squat }
+    'person-status' { Invoke-PersonStatus }
     'second' { Invoke-Second }
   }
 } catch {

@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 /// Record v2 lives in the protected layout under `%ProgramFiles%` (charter D5) and lists one sandbox account per
-/// person (charter D8). Record v1 lived under `%ProgramData%` and named one shared `TauSandbox` account; nothing reads
-/// or writes it any more, and converting one is charter W6.
+/// person (charter D8). Record v1 lived under `%ProgramData%` and named one shared `TauSandbox` account; only `setup`'s
+/// migration reads it, once, and removes it ([`LegacyRecord`], charter W6).
 pub const RECORD_VERSION: u32 = 2;
 /// Every person's sandbox account is this prefix and eight hex digits of the person's SID hash ([`account_name`]).
 pub const ACCOUNT_PREFIX: &str = "TauSandbox_";
@@ -39,6 +39,66 @@ pub const RUNNER_FILE: &str = "tau-sandbox-component.exe";
 pub const STATE_DIR: &str = "state";
 pub const RECORD_FILE: &str = "install.json";
 pub const ACCOUNTS_DIR: &str = "accounts";
+
+// ---- The install a helper from before the launcher protocol left (record v1; charter W6) ----
+//
+//   %ProgramData%\Tau\Sandbox\
+//     bin\tau-windows-sandbox.exe       its runner
+//     install.json                      record v1
+//     password.bin                      the shared account's credential
+//
+// with one shared local account, `TauSandbox`, its profile, and firewall rules and WFP filters scoped to that account.
+// The rules and filters carry the names and keys v2 uses, so `setup` re-scopes them to the group in place; the volume
+// capability is derived from a fixed name, so its grants carry over as they are.
+
+/// The one sandbox account of a v1 install. Not a v2 account: those all carry [`ACCOUNT_PREFIX`].
+pub const LEGACY_ACCOUNT: &str = "TauSandbox";
+/// `Tau` under `%ProgramData%`, and `Sandbox` under it: the v1 install folder.
+pub const LEGACY_VENDOR_DIR: &str = "Tau";
+pub const LEGACY_INSTALL_DIR: &str = "Sandbox";
+
+/// `<computer>\<name>`: a name `LookupAccountNameW` resolves only in this machine's own account database. An
+/// unqualified name falls back to the domain, where a `DOMAIN\TauSandbox` is someone else's account.
+pub fn machine_qualified(computer: &str, name: &str) -> String {
+    format!("{computer}\\{name}")
+}
+
+/// Whether the account domain `LookupAccountNameW` reported is this machine's (NetBIOS names, compared ignoring case).
+pub fn is_machine_domain(domain: &str, computer: &str) -> bool {
+    !computer.is_empty() && domain.eq_ignore_ascii_case(computer)
+}
+
+/// `<program data>\Tau` and `<program data>\Tau\Sandbox`.
+pub fn legacy_dirs(program_data: &str) -> (String, String) {
+    let vendor = format!("{}\\{LEGACY_VENDOR_DIR}", program_data.trim_end_matches('\\'));
+    let install = format!("{vendor}\\{LEGACY_INSTALL_DIR}");
+    (vendor, install)
+}
+
+/// What `setup` reads of a v1 record (`%ProgramData%\Tau\Sandbox\install.json`): the one person it served and the
+/// account it named. Read only from a folder that passed the same checks as the protected layout; nothing in it is
+/// trusted to name anything `setup` removes, which is always the fixed [`LEGACY_ACCOUNT`] and folder.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacyRecord {
+    pub version: u32,
+    pub account: String,
+    pub account_sid: String,
+    pub for_user: String,
+}
+
+impl LegacyRecord {
+    pub fn parse(bytes: &[u8]) -> Result<Self, String> {
+        let record: LegacyRecord = serde_json::from_slice(bytes).map_err(|err| err.to_string())?;
+        if record.version != 1 {
+            return Err(format!("the record under %ProgramData% is version {}, not 1", record.version));
+        }
+        if record.account != LEGACY_ACCOUNT {
+            return Err(format!("the v1 record names the account {:?}, not {LEGACY_ACCOUNT}", record.account));
+        }
+        Ok(record)
+    }
+}
 
 /// The owners a folder of the layout may have: Administrators and SYSTEM.
 pub const TRUSTED_OWNERS: [&str; 2] = ["S-1-5-32-544", "S-1-5-18"];
@@ -298,7 +358,8 @@ pub enum Plan {
     Provision,
     /// An older component is installed: `setup` upgrades it.
     Upgrade,
-    /// The install was written by a helper from before the launcher protocol: `setup` converts it (charter W6).
+    /// A helper from before the launcher protocol installed the sandbox (record v1, the shared `TauSandbox` account):
+    /// `setup` converts it (charter W6).
     Migrate,
 }
 
@@ -313,9 +374,14 @@ impl Plan {
     }
 }
 
-/// The plan for `for_user` given the installed record and this payload's component version. A newer installed
-/// component is `current`: a component is never downgraded.
-pub fn plan_for(record: Option<&InstallRecord>, for_user: &str, component_version: u32) -> Plan {
+/// The plan for `for_user` given the installed record, whether a v1 install's `TauSandbox` account is still there, and
+/// this payload's component version. A v1 install is converted by the next `setup` (`migrate`), whatever the v2 record
+/// says, since only that removes its account. A newer installed component is `current`: a component is never
+/// downgraded.
+pub fn plan_for(record: Option<&InstallRecord>, legacy: bool, for_user: &str, component_version: u32) -> Plan {
+    if legacy {
+        return Plan::Migrate;
+    }
     let Some(record) = record else { return Plan::Provision };
     let Some(installed) = record.component_version else { return Plan::Migrate };
     if installed < component_version {
@@ -687,6 +753,29 @@ mod tests {
             "forUser":"S-1-5-21-9-9-9-500","runner":"C:\\ProgramData\\Tau\\Sandbox\\bin\\tau-windows-sandbox.exe",
             "volumeCapabilitySid":"S-1-15-3-1024-1","volumeRoots":["C:\\"],"persons":[]}"#;
         assert_eq!(InstallRecord::parse(v1).unwrap_err(), "install record version 1 is not supported");
+        // Migration reads it as v1: the one person it served and its account.
+        let legacy = LegacyRecord::parse(v1).unwrap();
+        assert_eq!((legacy.for_user.as_str(), legacy.account.as_str()), ("S-1-5-21-9-9-9-500", LEGACY_ACCOUNT));
+        assert_eq!(legacy.account_sid, "S-1-5-21-9-9-9-1001");
+        assert!(LegacyRecord::parse(&serde_json::to_vec(&record()).unwrap()).is_err(), "a v2 record is not v1");
+        let other =
+            String::from_utf8(v1.to_vec()).unwrap().replace(r#""account":"TauSandbox""#, r#""account":"Guest""#);
+        assert!(LegacyRecord::parse(other.as_bytes()).unwrap_err().contains("Guest"));
+        assert!(!LEGACY_ACCOUNT.starts_with(ACCOUNT_PREFIX));
+        assert_eq!(
+            legacy_dirs("C:\\ProgramData\\"),
+            ("C:\\ProgramData\\Tau".to_owned(), "C:\\ProgramData\\Tau\\Sandbox".to_owned())
+        );
+    }
+
+    #[test]
+    fn only_the_machine_s_own_tau_sandbox_is_the_v1_account() {
+        assert_eq!(machine_qualified("WORKSTATION-7", LEGACY_ACCOUNT), "WORKSTATION-7\\TauSandbox");
+        assert!(is_machine_domain("WORKSTATION-7", "WORKSTATION-7"));
+        assert!(is_machine_domain("workstation-7", "WORKSTATION-7"));
+        // A domain account of the same name, which an unqualified lookup can fall back to, is not it.
+        assert!(!is_machine_domain("CONTOSO", "WORKSTATION-7"));
+        assert!(!is_machine_domain("", ""));
     }
 
     #[test]
@@ -744,21 +833,24 @@ mod tests {
     #[test]
     fn plans_provision_upgrade_migrate_and_current() {
         let a = PERSON_A;
-        assert_eq!(plan_for(None, a, 1), Plan::Provision);
+        assert_eq!(plan_for(None, false, a, 1), Plan::Provision);
         let before = record_before_protocol();
-        assert_eq!(plan_for(Some(&before), a, 1), Plan::Migrate);
+        assert_eq!(plan_for(Some(&before), false, a, 1), Plan::Migrate);
         let mut installed = before.clone();
         installed.component_version = Some(2);
         installed.protocol = Some(2);
         installed.oldest_supported_launcher = Some(1);
-        assert_eq!(plan_for(Some(&installed), a, 3), Plan::Upgrade);
-        assert_eq!(plan_for(Some(&installed), a, 2), Plan::Current);
-        assert_eq!(plan_for(Some(&installed), &a.to_lowercase(), 2), Plan::Current);
+        assert_eq!(plan_for(Some(&installed), false, a, 3), Plan::Upgrade);
+        assert_eq!(plan_for(Some(&installed), false, a, 2), Plan::Current);
+        assert_eq!(plan_for(Some(&installed), false, &a.to_lowercase(), 2), Plan::Current);
         // Never downgraded: an older payload leaves a newer install current.
-        assert_eq!(plan_for(Some(&installed), a, 1), Plan::Current);
-        assert_eq!(plan_for(Some(&installed), PERSON_B, 2), Plan::Provision);
+        assert_eq!(plan_for(Some(&installed), false, a, 1), Plan::Current);
+        assert_eq!(plan_for(Some(&installed), false, PERSON_B, 2), Plan::Provision);
         installed.put_person(person(PERSON_B, 1003));
-        assert_eq!(plan_for(Some(&installed), PERSON_B, 2), Plan::Current);
+        assert_eq!(plan_for(Some(&installed), false, PERSON_B, 2), Plan::Current);
+        // A v1 install's account still there: the next setup converts it, with or without a v2 record.
+        assert_eq!(plan_for(None, true, a, 2), Plan::Migrate);
+        assert_eq!(plan_for(Some(&installed), true, PERSON_B, 2), Plan::Migrate);
         assert_eq!(
             [Plan::Current, Plan::Provision, Plan::Upgrade, Plan::Migrate].map(Plan::as_str),
             ["current", "provision", "upgrade", "migrate"]

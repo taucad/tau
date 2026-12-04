@@ -13,6 +13,10 @@
       "componentVersion": 3,
       "sourceDigest": "sha256:21eaa0811af275d5f4fb53678d36546945a4ea2a2f2b4310f04c7dd83d0a14e6"
     },
-    { "componentVersion": 4, "sourceDigest": "sha256:fe86f2f73595d52acd6972ca7a63f0517c18f068356377c51d3f16bf8db5ee6b" }
+    {
+      "componentVersion": 4,
+      "sourceDigest": "sha256:fe86f2f73595d52acd6972ca7a63f0517c18f068356377c51d3f16bf8db5ee6b"
+    },
+    { "componentVersion": 5, "sourceDigest": "sha256:d31feebe480e482929dce404052c57bc92fa9b5dd19c79de0c427d3d86231495" }
   ]
 }

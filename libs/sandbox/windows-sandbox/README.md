@@ -372,11 +372,33 @@ to install a component older than the one recorded. `status --quick` from either
 `persons` (`[{ "sid", "account", "accountSid" }]`) and `currentPerson` (whether `persons` lists the Windows user
 asking; when it does, `account` and `accountSid` name their own sandbox account); the launcher's adds its own
 `launcherProtocol`. A host reads `currentPerson: false` as `not-provisioned`: another person's setup provisions nobody
-else, and a launch then refuses "not set up for this Windows user".
+else, and a launch then refuses "not set up for this Windows user". `setup` and `revoke` hold the machine's setup lock
+(`Global\tau.sandbox.setup`, a mutex owned by Administrators or SYSTEM; `src/component/win/lock.rs`) from the record
+read to the record write, so two people's setups never drop each other's entry.
+
+**Migrating a v1 install** (charter W6). A helper from before the launcher protocol left one shared `TauSandbox`
+account, its profile, firewall rules and WFP filters scoped to that account, the volume-root grants and
+`%ProgramData%\Tau\Sandbox` (its runner, record v1 and password file). While the `TauSandbox` account exists, `plan`
+answers `migrate` and `status` (quick or full, with or without a v2 record) carries `legacyInstall: true`, which a host
+reads as `needs-repair` with the reason `migrate: …`; the account is the one sign of a v1 install a standard user cannot
+fake. Only this machine's own `TauSandbox` counts: it is looked up as `<computer>\TauSandbox` and the domain the lookup
+reports is checked, so a domain account of that name, and its cached profile, are never taken for it. One `setup`
+converts it: it serves the person from the v2 layout as above (the rules and filters carry the names and keys v1 used,
+so they are re-scoped to the group in place, and the volume capability's grants carry over), writes record v2, and only
+then removes the `TauSandbox` profile, then the account, then `%ProgramData%\Tau\Sandbox`
+(`src/component/win/legacy.rs`). When the profile or the account cannot be removed, `setup` fails there and the account
+stays, so `plan` still answers `migrate` and the next `setup` retries; a sign-in list entry left after the account is
+gone is reported (`migrated.account.unhide`), not an error. The folder goes only when it and `Tau` above it are real folders owned by
+Administrators or SYSTEM, checked without following a reparse point and held open meanwhile; otherwise it is left as it
+is, and `setup` says so on stderr and in its answer. The answer then carries `migrated`:
+`{"account":{"name":"TauSandbox","state":"removed"},"folder":{"path":…,"state":"removed"|"left"|"absent","reason"?,"record"?}}`,
+where `record` is the v1 record's `forUser` and `accountSid`, read only from a folder that passed the check. Rows M01
+and M02 (`windows-migration.conformance.fixture.ts`) hold it to that, from a v1 install the helper built from
+c192af5388 made.
 
 **The protected layout** (charter D5, I4). Everything `setup` installs lives under the ProgramFiles known folder, where a
-standard user can create, replace or redirect nothing; nothing is read from or written to `%ProgramData%` any more (a
-v1 install there is left alone until the migration, charter W6):
+standard user can create, replace or redirect nothing; nothing is written to `%ProgramData%` any more, and only the
+migration of a v1 install reads its record there and removes it (above):
 
 ```
 %ProgramFiles%\Tau\                        O:BA, protected: SYSTEM and Administrators full control, Users read
@@ -411,14 +433,15 @@ person in the record.
   "firewallRules": ["…"],
   "wfpFilters": ["tau_sandbox_wfp_block_connect_v4", "…"],
   "runner": "C:\\Program Files\\Tau\\Sandbox\\tau-sandbox-component.exe",
-  "componentVersion": 3,
+  "componentVersion": 5,
   "protocol": 1,
   "oldestSupportedLauncher": 1
 }
 ```
 
 Record version 2 is the protected layout's record with one entry per person (charter D8); a version 1 record (one
-shared `TauSandbox` account and `forUser`, under `%ProgramData%`) is never read as one, and neither is the interim
+shared `TauSandbox` account and `forUser`, under `%ProgramData%`) is never read as one (only the migration reads it, as
+v1), and neither is the interim
 single-account shape component 2 wrote, which no promoted build served: it has no `persons` and fails to parse. Each
 entry's `account` must be the one its `sid` derives. The component's three fields stay optional, and a record without them would be from a component before the launcher protocol, which every
 launcher refuses `component-outdated` until `setup` runs again. `runner` says where `setup` put the runner; `launch`

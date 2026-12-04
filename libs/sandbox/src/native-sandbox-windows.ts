@@ -193,7 +193,8 @@ const fullStatusMilliseconds = 60_000;
  * `status --quick` (`windows-sandbox/README.md`, "Commands"): `{"installed":false}` before setup, else the install
  * record with `installed`, `persons`, `currentPerson` (whether the record lists the Windows user asking, each person
  * having their own sandbox account), `profilePresent` and the component's three protocol fields; the launcher adds its
- * own `launcherProtocol` to either. `accountPresent` (the asking person's account), `volumeRootsGranted`,
+ * own `launcherProtocol` to either, and `legacyInstall` to either when a v1 install is still there (charter W6).
+ * `accountPresent` (the asking person's account), `volumeRootsGranted`,
  * `firewallEnabled` and `rulesPresent` come only without `--quick`.
  */
 const protocolNumber = z.number().int().nonnegative();
@@ -210,6 +211,7 @@ const statusSchema = z.looseObject({
   oldestSupportedLauncher: protocolNumber.optional(),
   persons: z.array(z.looseObject({ sid: z.string() })).optional(),
   currentPerson: z.boolean().optional(),
+  legacyInstall: z.boolean().optional(),
 });
 
 const runHelper = async (
@@ -262,6 +264,13 @@ type SandboxStatus = z.infer<typeof statusSchema>;
 
 /* The state an answered `status --quick` describes, and why, for a launcher speaking `launcherProtocol`. */
 const stateOfStatus = (status: SandboxStatus, launcherProtocol: number): readonly [WindowsSandboxState, string] => {
+  /*
+   * A v1 install (charter W6): a helper from before the launcher protocol set the sandbox up with one shared account.
+   * Nothing runs on it; the Set up action's one prompt converts it, with or without a v2 record beside it.
+   */
+  if (status.legacyInstall === true) {
+    return ['needs-repair', 'migrate: the sandbox was set up by an earlier Tau and needs converting once'];
+  }
   if (status.installed !== true) {
     return ['not-provisioned', 'the sandbox has not been set up on this computer'];
   }

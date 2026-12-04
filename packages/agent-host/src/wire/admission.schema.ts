@@ -93,6 +93,18 @@ export const agentChannelRunKindSchema = z.strictObject({
 /** One external agent selector. @public */
 export type AgentChannelRunKind = z.infer<typeof agentChannelRunKindSchema>;
 
+/**
+ * How an agent writes the text the person reads in the chat: `standard` is the host's guidance as it always was,
+ * `human` the plain-language guidance for a person who makes parts and does not read code. It mirrors `proseStyles` in
+ * the private `libs/chat`, which this published package cannot import.
+ *
+ * @public
+ */
+export const agentChannelProseStyleSchema = z.enum(['standard', 'human']);
+
+/** One of the styles {@link agentChannelProseStyleSchema} names. @public */
+export type AgentChannelProseStyle = z.infer<typeof agentChannelProseStyleSchema>;
+
 /** Per-admission model, prompt, tool and client context, identical on both legs (drift items 2, 3). @public */
 export const agentChannelAdmissionConfigSchema = z.strictObject({
   agent: agentChannelRunKindSchema.optional(),
@@ -114,6 +126,13 @@ export const agentChannelAdmissionConfigSchema = z.strictObject({
   snapshot: jsonValueSchema.optional(),
   contextPayload: clientContextSchema.optional(),
   contextMessages: z.array(userProviderMessageSchema).optional(),
+  /**
+   * The prose style of an external agent's turn, sent only to override the host's default: a client sends `human`
+   * while the person's `human-prose` flag is on and nothing otherwise, because this object is strict and a host built
+   * before the field refuses a turn that carries it. Tau's own agent has its style in `systemPrompt` and never sends
+   * the field.
+   */
+  proseStyle: agentChannelProseStyleSchema.optional(),
 });
 
 /** Client-supplied admission overrides. @public */

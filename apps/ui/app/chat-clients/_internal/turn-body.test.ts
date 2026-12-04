@@ -17,7 +17,9 @@ import {
 import { unknownIconId } from '@taucad/ui-kit/icons/svg-icon';
 import type { ResolvedModel } from '#hooks/use-models.js';
 import { AgentHostPlacementError, daemonPlacementOf } from '#lib/agent-host-placement.js';
-import { createAgentHostClient } from '#services/agent-host-client.js';
+import { createAgentHostClient, externalAdmissionConfig } from '#services/agent-host-client.js';
+import { agentHostExternalContextSchema } from '#workers/agent-host.contract.js';
+import { agentChannelAdmissionConfigSchema } from '@taucad/agent-host/wire';
 import { createDaemonAgentHostTransport } from '@taucad/chat-ui/services/daemon-agent-host-client';
 
 const storage = vi.hoisted(() => ({
@@ -333,5 +335,70 @@ describe('the prose style in an admission', () => {
     expect(absent.systemPrompt).not.toContain('user_facing_prose');
     expect(absent.systemPrompt).toContain('reference specific file paths, line numbers, and values');
     expect(absent.systemPrompt).toContain('Architects, engineers, and product designers');
+  });
+
+  /*
+   * An external agent (agent user-facing prose blueprint, C9). Its admission is a strict object on the wire and a host
+   * built before `proseStyle` refuses a turn that carries it, so the field travels only as `human`, the one value that
+   * overrides the host's default.
+   */
+  describe("on an external agent's turn", () => {
+    const external = (proseStyle?: CadAgentConfigInput['proseStyle']) => {
+      const admission = hostAdmission({
+        agent: {
+          ...tau,
+          execution: { kind: 'acp', hostId: 'origin', agentId: 'codex' },
+          ...(proseStyle === undefined ? {} : { proseStyle }),
+        },
+        chatId: 'chat-prose',
+        resolveModel: () => resolvedModel,
+        trigger: { trigger: 'submit' },
+      })?.('run-1');
+      if (admission === undefined || !('context' in admission)) {
+        throw new Error('an external agent is admitted with a context');
+      }
+      return { context: admission.context, wire: externalAdmissionConfig(admission.agent, admission.context) };
+    };
+    /* The admission as a host built before the field parses it: the same strict object, without the field. */
+    const admissionBeforeTheField = agentChannelAdmissionConfigSchema.omit({ proseStyle: true });
+
+    it('should carry human in the context and on the wire for the human style', () => {
+      const { context, wire } = external('human');
+
+      expect(context.proseStyle).toBe('human');
+      expect(agentHostExternalContextSchema.safeParse(context).success).toBe(true);
+      expect(wire.proseStyle).toBe('human');
+      expect(agentChannelAdmissionConfigSchema.safeParse(wire).success).toBe(true);
+      /* Which is why it is sent only to a host that has the field: one built before it refuses the turn. */
+      expect(admissionBeforeTheField.safeParse(wire).success).toBe(false);
+    });
+
+    it.each([
+      { name: 'no style', proseStyle: undefined },
+      { name: 'the standard style', proseStyle: 'standard' },
+    ] as const)(
+      'should carry no field for $name, so a host built before the field admits the turn',
+      ({ proseStyle }) => {
+        const { context, wire } = external(proseStyle);
+
+        expect('proseStyle' in context).toBe(false);
+        expect('proseStyle' in wire).toBe(false);
+        expect(admissionBeforeTheField.safeParse(wire).success).toBe(true);
+        expect(wire).toEqual(external().wire);
+      },
+    );
+
+    it('should leave the composed system prompt as it was: the host tells an external agent in its own block', () => {
+      expect(external('human').context.systemPrompt).toBe(external().context.systemPrompt);
+      expect(external('human').context.systemPrompt).not.toContain('user_facing_prose');
+    });
+
+    it('should admit only a named style in the context the worker validates', () => {
+      const { context } = external();
+
+      expect(agentHostExternalContextSchema.safeParse(context).success).toBe(true);
+      expect(agentHostExternalContextSchema.safeParse({ ...context, proseStyle: 'standard' }).success).toBe(true);
+      expect(agentHostExternalContextSchema.safeParse({ ...context, proseStyle: 'plain' }).success).toBe(false);
+    });
   });
 });

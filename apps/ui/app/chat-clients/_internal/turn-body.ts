@@ -257,8 +257,11 @@ export const agentHostConfig = (input: {
 /**
  * The CAD context one external-agent turn carries (V12).
  *
+ * The prose style travels only as `human`: the host's default is `standard`, and a host built before the field
+ * refuses a turn that carries it, so a turn that keeps the default names none.
+ *
  * @param input - The composer's agent configuration and the chat it runs in.
- * @returns The system prompt, skills and snapshot the daemon embeds.
+ * @returns The system prompt, skills and snapshot the daemon embeds, and the prose style when it is `human`.
  */
 const externalAgentContext = (input: {
   readonly agent: CadAgentConfigInput;
@@ -273,6 +276,7 @@ const externalAgentContext = (input: {
     systemPrompt: [prompt.static, prompt.dynamic].join('\n\n'),
     ...(agent.snapshot === undefined ? {} : { snapshot: toStrictJson(agent.snapshot) }),
     ...(agent.contextPayload === undefined ? {} : { contextPayload: toStrictJson(agent.contextPayload) }),
+    ...(agent.proseStyle === 'human' ? { proseStyle: agent.proseStyle } : {}),
   };
 };
 

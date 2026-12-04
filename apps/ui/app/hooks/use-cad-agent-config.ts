@@ -376,18 +376,16 @@ const usePersonField = (executionKind: CadAgentConfigInput['execution']['kind'])
 };
 
 /**
- * How Tau's own agent writes the text the person reads this turn: `human` while the `human-prose` flag is on for the
- * person, otherwise absent (today's prompt). An external agent's turn never carries it.
+ * How the agent writes the text the person reads this turn: `human` while the `human-prose` flag is on for the
+ * person, otherwise absent (today's prompt). It applies to Tau's own agent and to an external one alike: the reader
+ * is the same person.
  *
- * @param executionKind - Who runs the turn.
  * @returns The field, or `undefined`.
  */
-const useProseStyleField = (
-  executionKind: CadAgentConfigInput['execution']['kind'],
-): CadAgentConfigInput['proseStyle'] => {
+const useProseStyleField = (): CadAgentConfigInput['proseStyle'] => {
   /* Only a known `on` changes the prompt: a turn sent before PostHog answers keeps today's. */
   const isHumanProse = useFeatureState('humanProse') === 'on';
-  return isHumanProse && executionKind === 'tau' ? 'human' : undefined;
+  return isHumanProse ? 'human' : undefined;
 };
 
 /**
@@ -421,7 +419,7 @@ export const useCadAgentConfig = (): CadAgentConfigInput => {
   const mode = useChatSelector((state) => state.draftMode as ChatMode);
   const toolChoice = useChatSelector((state) => state.draftToolChoice as ToolSelection);
   const [testingEnabled] = useCookie(cookieName.chatTestingEnabled, true);
-  const proseStyle = useProseStyleField(execution.kind);
+  const proseStyle = useProseStyleField();
   const snapshot = useChatSnapshot(preference, proseStyle);
   const contextPayload = useContextPayload();
   const person = usePersonField(execution.kind);

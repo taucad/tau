@@ -157,8 +157,9 @@ export const cadAgentConfigSchema = z
     /** Absent when the person has said nothing the agent can use, has turned the switch off, or the surface is off. */
     person: agentPersonSchema.optional(),
     /**
-     * How Tau's own agent writes the text the person reads. Absent is `standard`, today's prompt; `human` while the
-     * `human-prose` feature flag is on for the person. An external agent's turn never carries it.
+     * How the agent writes the text the person reads. Absent is `standard`, today's prompt; `human` while the
+     * `human-prose` feature flag is on for the person. Tau's own agent reads it in its system prompt, an external
+     * agent in the reply-style block the host sends once per vendor session.
      */
     proseStyle: z.enum(proseStyles).optional(),
   })

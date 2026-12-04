@@ -659,6 +659,30 @@ describe('the prose style field', () => {
     expect(useChatSnapshotMock).toHaveBeenLastCalledWith('replicad', 'human');
   });
 
+  it("should send human on an external agent's turn too: the reader is the same person", () => {
+    proseHarness.humanProse = 'on';
+    useChatComposerMock.mockReturnValue(
+      buildComposer({ execution: { kind: 'acp', hostId: 'origin', agentId: 'codex' } }),
+    );
+
+    const { result } = renderHook(() => useCadAgentConfig());
+
+    expect(result.current.execution.kind).toBe('acp');
+    expect(result.current.proseStyle).toBe('human');
+    expect(useChatSnapshotMock).toHaveBeenLastCalledWith('replicad', 'human');
+  });
+
+  it("should send no field on an external agent's turn while the flag is off", () => {
+    useChatComposerMock.mockReturnValue(
+      buildComposer({ execution: { kind: 'acp', hostId: 'origin', agentId: 'codex' } }),
+    );
+
+    const { result } = renderHook(() => useCadAgentConfig());
+
+    expect('proseStyle' in result.current).toBe(false);
+    expect(useChatSnapshotMock).toHaveBeenLastCalledWith('replicad', undefined);
+  });
+
   it.each(['off', 'unknown'] as const)(
     'should send no field and no style to the snapshot while the flag is %s',
     (state) => {

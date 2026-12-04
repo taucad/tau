@@ -4198,6 +4198,63 @@ describe('the attempt ledger and its refusal taxonomy', () => {
     expect(table.reopenable.running).toBe('ok');
   });
 
+  /* Agent user-facing prose blueprint, C9: the admission's prose style reaches the runner as the client sent it. */
+  it.each([{ proseStyle: 'human' }, { proseStyle: 'standard' }, { proseStyle: undefined }] as const)(
+    'hands an external runner the admission prose style $proseStyle, and none when the client sent none',
+    async ({ proseStyle }) => {
+      const file = createMemoryLogFile();
+      const seen: Array<ExternalAgentTurn['config']> = [];
+      const host = createTauAgentHost({
+        ...hostOptions({
+          openEventLog: file.open,
+          transport: {
+            funding: { type: 'unfunded' },
+            stream: () => {
+              throw new Error('An external turn must never reach the Tau model.');
+            },
+          },
+          toolRegistry: tools(async () => ({ content: null, isError: false })),
+          idPrefix: 'external-prose',
+        }),
+        externalRunners: {
+          acp: {
+            list: () => ['stub-agent'],
+            run: async (turn) => {
+              seen.push(turn.config);
+            },
+          },
+        },
+      });
+      try {
+        const answer = await host.command({
+          type: 'start',
+          commandId: 'start:run-external-prose',
+          payload: {
+            chatId: 'chat-external-prose',
+            runId: 'run-external-prose',
+            trigger: 'submit',
+            message: { id: 'turn-1', role: 'user', content: 'A bracket.' },
+            config: {
+              systemPrompt: 'unused by an external turn',
+              toolChoice: 'auto',
+              agent: { kind: 'acp', id: 'stub-agent' },
+              ...(proseStyle === undefined ? {} : { proseStyle }),
+            },
+          },
+        });
+
+        expect(answer).toMatchObject({ status: 'applied' });
+        await vi.waitFor(() => {
+          expect(seen).toHaveLength(1);
+        });
+        expect(seen[0]?.proseStyle).toBe(proseStyle);
+        expect('proseStyle' in (seen[0] ?? {})).toBe(proseStyle !== undefined);
+      } finally {
+        await host.close();
+      }
+    },
+  );
+
   it('refuses a lifecycle record an external runner writes for a settled run', async () => {
     const file = createMemoryLogFile();
     const refusals: unknown[] = [];

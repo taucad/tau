@@ -292,8 +292,10 @@ function Get-LegacyState([string]$priorAccount) {
     }
   }
   $rules = [ordered]@{}
-  foreach ($rule in @(Get-NetFirewallRule -Name 'tau_sandbox_*' -ErrorAction SilentlyContinue)) {
-    $rules[$rule.Name] = [string]($rule | Get-NetFirewallSecurityFilter).LocalUser
+  # The firewall COM API's rule name is the DisplayName here; the rule's -Name is an instance ID Windows generated
+  # (run 47279219397 found nothing by -Name).
+  foreach ($rule in @(Get-NetFirewallRule -DisplayName 'tau_sandbox_*' -ErrorAction SilentlyContinue)) {
+    $rules[$rule.DisplayName] = [string]($rule | Get-NetFirewallSecurityFilter).LocalUser
   }
   $dump = Join-Path $elevatedDrop 'wfp-filters.xml'
   & netsh.exe wfp show filters file=$dump | Out-Null
@@ -328,6 +330,17 @@ function Invoke-MigrationCase([string]$id, [string]$sid, [switch]$ForeignOwned) 
   Write-Host "migration ${id}: setup exited $setupExit."
   $after = Get-LegacyState $before.account
   $personAfter = Invoke-AsUser (Join-Path $drop "migration-$id-after.json") 'person-status'
+
+  # migration.json stays on the runner, so the job log carries a summary of each side.
+  foreach ($side in @(@('before', $before, $personBefore), @('after', $after, $personAfter))) {
+    $state = $side[1]
+    $scoped = @($state.rules.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join '; '
+    Write-Host ("migration ${id} $($side[0]): account $($state.account); profile $($state.profilePresent); " +
+      "folder $($state.folder.exists) (owner $($state.folder.owner), $($state.folder.files.Count) files); " +
+      "rules $($state.rules.Count) [$scoped]; WFP dump $($state.wfpDumped) with the v1 account SID " +
+      "$($state.wfpAccountSid)x and the group SID $($state.wfpGroupSid)x; plan '$($side[2].plan)'; status $($side[2].status)")
+  }
+  Write-Host "migration ${id} setup output: $setupOutput"
 
   # Back to nothing, for the next case and the provisioning drill.
   & $component revoke 2>&1 | ForEach-Object { Write-Host "migration $id revoke: $_" }

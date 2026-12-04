@@ -68,6 +68,14 @@ const drillPath =
   process.env['TAU_SHELL_CONFORMANCE_MIGRATION'] ??
   join(process.env['ProgramFiles'] ?? String.raw`C:\Program Files`, 'TauShellConformance', 'out', 'migration.json');
 
+/** The four firewall rules v1 and v2 both install, by name: a lookup that misses one fails the row. */
+const ruleNames = [
+  'tau_sandbox_block_inbound',
+  'tau_sandbox_block_loopback_tcp',
+  'tau_sandbox_block_loopback_udp',
+  'tau_sandbox_block_outbound',
+];
+
 const migrationCase = (id: 'M01' | 'M02'): MigrationCase => {
   assert.ok(existsSync(drillPath), `no migration drill at ${drillPath}; the elevated setup step writes it`);
   /* PowerShell writes an absent value as `null`; read it as absent. */
@@ -122,7 +130,7 @@ const assertV1Installed = async (drill: MigrationCase): Promise<void> => {
   assert.equal(before.folder.exists, true, context);
   assert.ok(String.raw`\install.json` in before.folder.files, context);
   /* The v1 fence names the v1 account; the dump is seen to name it, so its absence afterwards means something. */
-  assert.ok(Object.keys(before.rules).length >= 4, context);
+  assert.deepEqual(Object.keys(before.rules).toSorted(), ruleNames, context);
   for (const users of Object.values(before.rules)) {
     assert.ok(users.includes(before.account), context);
   }
@@ -155,7 +163,7 @@ const assertConverted = async (drill: MigrationCase): Promise<NonNullable<SetupA
   assert.equal(after.account, undefined, context);
   assert.equal(after.profilePresent, false, context);
   assert.ok(v1Account !== undefined && after.groupSid !== undefined, context);
-  assert.ok(Object.keys(after.rules).length >= 4, context);
+  assert.deepEqual(Object.keys(after.rules).toSorted(), ruleNames, context);
   for (const users of Object.values(after.rules)) {
     assert.ok(!users.includes(v1Account), context);
     assert.ok(users.includes(after.groupSid), context);

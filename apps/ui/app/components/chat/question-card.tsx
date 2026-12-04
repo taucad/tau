@@ -11,6 +11,7 @@ import {
   isQuestionAnswerValid,
 } from '@taucad/chat';
 import type { Ask, AskAnswers, AskedQuestion, AskStatus, QuestionReply } from '@taucad/chat';
+import { Badge } from '@taucad/ui/components/badge';
 import { Loader } from '@taucad/ui/components/loader';
 import { Button } from '@taucad/ui/components/button';
 import { Checkbox } from '@taucad/ui/components/checkbox';
@@ -178,9 +179,6 @@ function QuestionFooter({ timer, secondary, primary }: FooterProperties): React.
   );
 }
 
-/** The letter a row's badge shows: A for the first option, then B, C and on. */
-const optionLetter = (index: number): string => String.fromCodePoint(65 + (index % 26));
-
 const rowClassName = (isChecked: boolean, isOpen: boolean): string =>
   cn(
     // A Label: its own type (`text-sm leading-none font-medium`) gives way to the row's spans.
@@ -190,18 +188,6 @@ const rowClassName = (isChecked: boolean, isOpen: boolean): string =>
     isChecked && 'bg-foreground/6',
     !isOpen && !isChecked && 'opacity-60',
   );
-
-/** The square letter badge that leads each row. */
-function LetterBadge({ index }: { readonly index: number }): React.JSX.Element {
-  return (
-    <span
-      aria-hidden='true'
-      className='grid size-6 shrink-0 place-items-center rounded-md bg-foreground/7 text-xs font-medium text-muted-foreground'
-    >
-      {optionLetter(index)}
-    </span>
-  );
-}
 
 /**
  * What closes a row: a quiet tick once chosen when only one answer counts, or a checkbox that starts as an empty
@@ -251,7 +237,11 @@ function RowText({
     <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
       <span className='flex flex-wrap items-baseline gap-x-2'>
         <span className='text-sm/5 wrap-break-word text-foreground'>{label}</span>
-        {tag === undefined ? null : <span className='text-xs/5 text-muted-foreground'>{tag}</span>}
+        {tag === undefined ? null : (
+          <Badge variant='muted' className='self-center'>
+            {tag}
+          </Badge>
+        )}
       </span>
       {description === undefined ? null : (
         <span className='text-sm/5 wrap-break-word text-muted-foreground'>{description}</span>
@@ -337,8 +327,10 @@ type ChoiceBodyProperties = {
 
 /**
  * One question's rows: a radio per option for one answer, a checkbox per option for a list, and an
- * Other row that opens the own-words box. Choosing only selects; Next (or Submit on the last
- * question, or ⌘↵) records the reply. An empty Other never sends.
+ * Other row that opens the own-words box. Picking an option answers and moves on, except on the last
+ * open question, which waits for Submit so the person can review the others first. Arrow keys only
+ * move the choice; Enter, Next or ⌘↵ records it. A list and Other always wait for Next. An empty
+ * Other never sends.
  */
 function ChoiceBody({
   question,
@@ -364,6 +356,9 @@ function ChoiceBody({
   const [isOther, setIsOther] = useState(!hasOptions || recorded.text !== undefined);
   const [draft, setDraft] = useState(recorded.text ?? '');
   const [isSending, setIsSending] = useState(false);
+  /** A choice made with the arrow keys, which moves the selection without answering. */
+  const [isKeyedChoice, setIsKeyedChoice] = useState(false);
+  const isArrowing = useRef(false);
   const held = useRef(false);
   useEffect(() => {
     if (shouldTakeFocus) {
@@ -399,10 +394,22 @@ function ChoiceBody({
     setIndices((current) =>
       multiple ? (current.includes(index) ? current.filter((value) => value !== index) : [...current, index]) : [index],
     );
+    if (multiple) {
+      return;
+    }
+    const chosen = choiceReply(question, [index]);
+    if (isArrowing.current || isLast || !isOpen || chosen === undefined) {
+      setIsKeyedChoice(isArrowing.current);
+      return;
+    }
+    // One answer, picked: record it and move on. The last open question waits for Submit.
+    setIsSending(true);
+    onAnswer(chosen);
   };
   const chooseOther = (): void => {
     hold();
     setIsSending(false);
+    setIsKeyedChoice(false);
     if (multiple && isOther) {
       setIsOther(false);
       return;
@@ -428,7 +435,6 @@ function ChoiceBody({
                 choose(index);
               }}
             />
-            <LetterBadge index={index} />
             <RowText
               label={option.label}
               description={option.description}
@@ -450,13 +456,12 @@ function ChoiceBody({
                 label='Other: answer in your own words'
                 onToggle={chooseOther}
               />
-              <LetterBadge index={question.options.length} />
               <RowText label='Other' description={undefined} />
               <RowCheck isShown={isOther} isMultiple={multiple} />
             </Label>
           ) : null}
           {isOther ? (
-            <div className={cn('px-3 pb-2.5', hasOptions ? 'pl-12' : 'pt-0.5')}>
+            <div className={cn('px-3 pb-2.5', !hasOptions && 'pt-0.5')}>
               <QuestionTextAnswer
                 draft={draft}
                 onDraftChange={setDraft}
@@ -486,12 +491,19 @@ function ChoiceBody({
   return (
     <div
       className='flex min-w-0 flex-col'
+      onKeyDownCapture={(event) => {
+        isArrowing.current = event.key.startsWith('Arrow');
+      }}
+      onPointerDownCapture={() => {
+        isArrowing.current = false;
+      }}
       onKeyDown={(event) => {
-        if (
-          event.key === 'Enter' &&
-          (platform === 'mac' ? event.metaKey : event.ctrlKey) &&
-          !event.nativeEvent.isComposing
-        ) {
+        if (event.key !== 'Enter' || event.nativeEvent.isComposing) {
+          return;
+        }
+        const isModified = platform === 'mac' ? event.metaKey : event.ctrlKey;
+        // Enter on a row records it; in the own-words box Enter belongs to the box.
+        if (isModified || (event.target instanceof HTMLElement && event.target.closest('[role=radio]') !== null)) {
           event.preventDefault();
           send();
         }
@@ -522,18 +534,21 @@ function ChoiceBody({
         timer={timer}
         secondary={secondary}
         primary={
-          <Button
-            type='button'
-            size='sm'
-            disabled={!canSend}
-            aria-busy={isPending && isSending}
-            aria-keyshortcuts={ariaKeyShortcuts(sendKeyCombination, platform)}
-            onClick={send}
-          >
-            {isPending && isSending ? <Loader className='motion-reduce:animate-none' /> : null}
-            {isLast ? (isLate ? 'Send' : 'Submit') : 'Next'}
-            <SendKeys />
-          </Button>
+          // A picked option moves on by itself; the button is for a list, own words, arrow-key choices and the last question.
+          multiple || isOther || isLast || isKeyedChoice ? (
+            <Button
+              type='button'
+              size='sm'
+              disabled={!canSend}
+              aria-busy={isPending && isSending}
+              aria-keyshortcuts={ariaKeyShortcuts(sendKeyCombination, platform)}
+              onClick={send}
+            >
+              {isPending && isSending ? <Loader className='motion-reduce:animate-none' /> : null}
+              {isLast ? (isLate ? 'Send' : 'Submit') : 'Next'}
+              <SendKeys />
+            </Button>
+          ) : undefined
         }
       />
     </div>
@@ -702,13 +717,16 @@ function SettledCard({
                       key={`${String(row.index)}:${row.label}`}
                       className='flex items-center gap-3 rounded-lg bg-foreground/6 px-3 py-2.5'
                     >
-                      {row.index === undefined ? null : <LetterBadge index={row.index} />}
-                      <RowText label={row.label} description={row.description} />
+                      <RowText
+                        label={row.label}
+                        description={row.description}
+                        tag={row.index !== undefined && row.index === question.recommended ? 'Recommended' : undefined}
+                      />
                       {row.mark === 'check' ? (
                         <RowCheck isShown isMultiple={isMultiple(question)} />
                       ) : (
                         <>
-                          <span className='sr-only'>, recommended, no reply in time</span>
+                          <span className='sr-only'>, no reply in time</span>
                           <Clock
                             aria-hidden='true'
                             className='size-4 shrink-0 text-muted-foreground'
@@ -856,9 +874,9 @@ function QuestionHeader({
 }
 
 /** The line above a late card's rows: what the agent did instead, and where the answer goes. */
-const lateNote = (kind: AskStatus['kind'], usedIndex: number | undefined): string =>
-  kind === 'defaulted' && usedIndex !== undefined && usedIndex !== -1
-    ? `Went ahead with ${optionLetter(usedIndex)}. Your answer goes as a message.`
+const lateNote = (kind: AskStatus['kind'], used: string | undefined): string =>
+  kind === 'defaulted' && used !== undefined
+    ? `Went ahead with ${used}. Your answer goes as a message.`
     : 'Stopped before an answer. Your answer goes as a message.';
 
 /**
@@ -902,7 +920,6 @@ export function QuestionCard({
   const currentIndex = reviewIndex === -1 ? firstUnanswered : reviewIndex;
   const current = ask.questions[currentIndex];
   const position = current === undefined ? ask.questions.length : currentIndex + 1;
-  const frontier = firstUnanswered === -1 ? ask.questions.length - 1 : firstUnanswered;
   const isLast =
     current !== undefined &&
     ask.questions.every((question) => question.id === current.id || answerOf(question, answers) !== undefined);
@@ -956,7 +973,8 @@ export function QuestionCard({
     if (cardRef.current?.contains(document.activeElement)) {
       setFocusFrom(current.id);
     }
-    setReviewQuestion(undefined);
+    // Answering moves on to the next question, or back to the first one still open after the last.
+    setReviewQuestion(ask.questions[currentIndex + 1]?.id);
     onAnswer(current.id, reply);
   };
   const secondaryKind =
@@ -1005,18 +1023,18 @@ export function QuestionCard({
             position={position}
             total={ask.questions.length}
             isBackEnabled={currentIndex > 0 && !isPending}
-            isForwardEnabled={currentIndex < frontier && !isPending}
+            isForwardEnabled={currentIndex < ask.questions.length - 1 && !isPending}
             onBack={() => {
               setReviewQuestion(ask.questions[currentIndex - 1]?.id);
             }}
             onForward={() => {
               const next = currentIndex + 1;
-              setReviewQuestion(next >= frontier ? undefined : ask.questions[next]?.id);
+              setReviewQuestion(ask.questions[next]?.id);
             }}
           />
           {isLate ? (
             <div className='flex items-center gap-2 px-3 pb-2 text-xs text-muted-foreground'>
-              <span className='min-w-0 flex-1'>{lateNote(status.kind, usedIndex)}</span>
+              <span className='min-w-0 flex-1'>{lateNote(status.kind, used)}</span>
               <Button
                 type='button'
                 variant='ghost'

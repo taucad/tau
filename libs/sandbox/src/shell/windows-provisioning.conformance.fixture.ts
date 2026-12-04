@@ -179,7 +179,10 @@ const installed = (context: ProvisioningContext): ReturnType<typeof layout> => {
   const status = quickStatus(context.helperPath);
   assert.equal(status['installed'], true, JSON.stringify(status));
   assert.equal(status['version'], 2, JSON.stringify(status));
-  const person = status['forUser'];
+  /* The suite's person, listed with their own sandbox account (charter D8). */
+  assert.equal(status['currentPerson'], true, JSON.stringify(status));
+  const persons = (status['persons'] ?? []) as ReadonlyArray<Readonly<{ sid: string; account: string }>>;
+  const person = persons.find((entry) => entry.account === status['account'])?.sid;
   assert.ok(typeof person === 'string' && person.startsWith('S-1-'), JSON.stringify(status));
   const paths = layout(person);
   assert.equal(String(status['runner']).toLowerCase(), paths.runner.toLowerCase(), JSON.stringify(status));

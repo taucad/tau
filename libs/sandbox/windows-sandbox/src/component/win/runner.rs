@@ -1,5 +1,5 @@
-//! `runner`: started by `launch` as `TauSandbox` (`CreateProcessWithLogonW`, with its profile). It is not itself
-//! restricted. It mints the write-restricted token from its own logon, prepares the job and stdio, reports
+//! `runner`: started by `launch` as the person's own sandbox account, `TauSandbox_<8 hex>`
+//! (`CreateProcessWithLogonW`, with its profile). It is not itself restricted. It mints the write-restricted token from its own logon, prepares the job and stdio, reports
 //! `ready`, and on `start` spawns the shell suspended with `CreateProcessAsUserW` and the launch's package as
 //! `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`, so Windows derives the AppContainer token and its namespace
 //! (`lowbox.rs`). It then reads the shell's own token back, refuses anything but this launch's bare

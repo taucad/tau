@@ -52,18 +52,21 @@ const control = (value: Readonly<{ status?: unknown; refusal?: Record<string, un
 
 /*
  * The launcher's `status --quick` once a component serving it is installed (`windows-sandbox/README.md`): the install
- * record, `installed`, `persons`, `profilePresent`, and the launcher's own `launcherProtocol`.
+ * record, `installed`, `currentPerson` with the person's own `account` and `accountSid`, `profilePresent`, and the
+ * launcher's own `launcherProtocol`.
  */
 const readyStatus = {
-  version: 1,
-  account: 'TauSandbox',
-  accountSid: 'S-1-5-21-1-2-3-1001',
-  forUser: 'S-1-5-21-1-2-3-1000',
+  version: 2,
+  group: 'TauSandboxUsers',
+  groupSid: 'S-1-5-21-1-2-3-1002',
+  persons: [{ sid: 'S-1-5-21-1-2-3-1000', account: 'TauSandbox_0a1b2c3d', accountSid: 'S-1-5-21-1-2-3-1001' }],
   componentVersion: 1,
   protocol: 1,
   oldestSupportedLauncher: 1,
   installed: true,
-  persons: [{ sid: 'S-1-5-21-1-2-3-1000' }],
+  currentPerson: true,
+  account: 'TauSandbox_0a1b2c3d',
+  accountSid: 'S-1-5-21-1-2-3-1001',
   profilePresent: true,
   launcherProtocol: 1,
 };
@@ -354,6 +357,12 @@ describe('D01: the typed Windows sandbox states', () => {
     ['not-provisioned', notInstalledStatus, /has not been set up/u],
     ['not-provisioned', { installed: false }, /has not been set up/u],
     ['not-provisioned', { ...readyStatus, persons: [] }, /lists no person/u],
+    /* Another person set the sandbox up (charter W5): this Windows user has no sandbox account of their own. */
+    [
+      'not-provisioned',
+      { ...readyStatus, currentPerson: false, account: undefined, accountSid: undefined, profilePresent: false },
+      /set up on this computer, but not for this Windows user/u,
+    ],
     [
       'component-outdated',
       { ...readyStatus, launcherProtocol: 2 },

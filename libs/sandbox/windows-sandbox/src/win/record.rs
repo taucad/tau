@@ -11,7 +11,7 @@ use super::sid::{Sid, current_user};
 use super::util::{Error, Result, program_files};
 use super::volume;
 use super::wfp;
-use crate::install::{self, InstallRecord};
+use crate::install::{self, InstallRecord, Person};
 
 /// `%ProgramFiles%\Tau\Sandbox`, through the known-folder API (charter D5). Nothing of the sandbox is read from or
 /// written to `%ProgramData%` any more.
@@ -40,7 +40,14 @@ pub fn credential_path(person: &Sid) -> Result<PathBuf> {
     install::credential_path(&program_files()?, &person.to_sddl()).map(PathBuf::from).map_err(Error::msg)
 }
 
-/// The running person's sandbox account password, decrypted. The caller wipes it after use; it is never printed.
+/// The running person's entry in the record: their own sandbox account. `None` when the install does not serve them
+/// (another person set it up, and this person has not run setup).
+pub fn current_person(record: &InstallRecord) -> Result<Option<Person>> {
+    Ok(record.person(&current_user()?.to_sddl()).cloned())
+}
+
+/// The running person's sandbox account password, decrypted, from their own credential file, which no other person may
+/// read. The caller wipes it after use; it is never printed.
 pub fn load_password() -> Result<Vec<u8>> {
     let blob = fs::read(credential_path(&current_user()?)?)?;
     dpapi::unprotect(&blob)
@@ -66,7 +73,7 @@ impl Fence {
 }
 
 pub fn fence(record: Option<&InstallRecord>) -> Result<Fence> {
-    let state = firewall::state(record.map(|r| r.account_sid.as_str()))?;
+    let state = firewall::state(record.map(|r| r.group_sid.as_str()))?;
     let mut problems = state.rule_problems;
     if let Some(record) = record {
         problems
@@ -112,10 +119,12 @@ pub fn volume_roots_granted(record: &InstallRecord) -> bool {
         && record.volume_roots.iter().all(|root| volume::granted(root, &sid))
 }
 
-/// `status`: the install record with `installed`, `persons`, `profilePresent`, `volumeRootsGranted` and the network
-/// fence. The record's `componentVersion`, `protocol` and `oldestSupportedLauncher` describe the installed component
-/// (absent for a component from before the launcher protocol); `extra` adds what the calling binary knows of itself
-/// (the launcher's `launcherProtocol`). `quick` stops after the record and the profile: a host asking only whether
+/// `status`: the install record with `installed`, `currentPerson`, `profilePresent`, `volumeRootsGranted` and the
+/// network fence. `currentPerson` says whether the record lists the Windows user running `status`; when it does,
+/// `account` and `accountSid` name their own sandbox account and `profilePresent` is that account's. The record's
+/// `componentVersion`, `protocol` and `oldestSupportedLauncher` describe the installed component (absent for a
+/// component from before the launcher protocol); `extra` adds what the calling binary knows of itself (the launcher's
+/// `launcherProtocol`). `quick` stops after the record and the profile: a host asking only whether
 /// setup has run (the services probe, at app start) must not wait on the firewall's COM API and the WFP engine, which a
 /// launch checks for itself anyway.
 pub fn status(quick: bool, extra: &serde_json::Map<String, serde_json::Value>) -> i32 {
@@ -123,9 +132,19 @@ pub fn status(quick: bool, extra: &serde_json::Map<String, serde_json::Value>) -
         Ok(Some(record)) => {
             let mut value = serde_json::to_value(&record).unwrap_or_default();
             value["installed"] = true.into();
-            value["persons"] = serde_json::to_value(record.persons()).unwrap_or_default();
-            value["profilePresent"] =
-                Sid::parse(&record.account_sid).map(|sid| profile::present(&sid)).unwrap_or(false).into();
+            let person = current_person(&record).unwrap_or_else(|err| {
+                eprintln!("tau-windows-sandbox status: the current user cannot be resolved: {err}");
+                None
+            });
+            value["currentPerson"] = person.is_some().into();
+            if let Some(person) = &person {
+                value["account"] = person.account.clone().into();
+                value["accountSid"] = person.account_sid.clone().into();
+            }
+            value["profilePresent"] = person
+                .and_then(|person| Sid::parse(&person.account_sid).ok())
+                .is_some_and(|sid| profile::present(&sid))
+                .into();
             if quick {
                 value
             } else {

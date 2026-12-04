@@ -76,9 +76,14 @@ fn dispatch(command: Command) -> i32 {
                 }
             }
         }
-        Command::Revoke => match win::setup::revoke() {
-            Ok(()) => {
-                println!("{{\"installed\":false}}");
+        Command::Revoke { for_user } => match win::setup::revoke(for_user.as_deref()) {
+            Ok(remaining) => {
+                // What is left: `{"installed":false}` once the component is gone, else the persons it still serves.
+                let answer = match remaining {
+                    Some(record) => serde_json::json!({ "installed": true, "persons": record.persons }),
+                    None => serde_json::json!({ "installed": false }),
+                };
+                println!("{answer}");
                 0
             }
             Err(err) => {

@@ -66,14 +66,16 @@ const status = (): void => {
   process.stdout.write(
     scenario === 'installed'
       ? JSON.stringify({
-          version: 1,
-          account: 'TauSandbox',
-          accountSid: 'S-1-5-21-1-2-3-1001',
+          version: 2,
           group: 'TauSandboxUsers',
           groupSid: 'S-1-5-21-1-2-3-1002',
+          persons: [{ sid: 'S-1-5-21-1-2-3-500', account: 'TauSandbox_0a1b2c3d', accountSid: 'S-1-5-21-1-2-3-1001' }],
           proxyPorts: [47_311, 47_312],
           firewallRules: [],
-          forUser: 'S-1-5-21-1-2-3-500',
+          installed: true,
+          currentPerson: true,
+          account: 'TauSandbox_0a1b2c3d',
+          accountSid: 'S-1-5-21-1-2-3-1001',
         })
       : JSON.stringify({ installed: false }),
   );

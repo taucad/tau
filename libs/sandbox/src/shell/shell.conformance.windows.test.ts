@@ -58,6 +58,7 @@ import {
 import type { NativeWorkerContext, PersonSession } from '#shell/windows-native-worker.fixture.js';
 import { launcherProtocolRows } from '#shell/windows-launcher-protocol.conformance.fixture.js';
 import { provisioningRows } from '#shell/windows-provisioning.conformance.fixture.js';
+import { multiUserRows } from '#shell/windows-multi-user.conformance.fixture.js';
 import { atomicWrite, pipeObserverScript } from '#shell/windows-conformance-scripts.fixture.js';
 import { tcpCanary, tcpControl, udpCanary, udpControl } from '#shell/windows-conformance-network.fixture.js';
 import { createWindowsShellProvider } from '#shell/windows-shell-provider.js';
@@ -1607,6 +1608,12 @@ describe.runIf(enabled)('Windows shell conformance', () => {
     expect(result.stdout).toBe('provisioned');
   };
 
+  /** A sandboxed PowerShell launch with `readable` granted beside the defaults (MU02). */
+  const runReading = async (command: string, readable: readonly string[]): ReturnType<typeof run> => {
+    const filesystem = defaultFilesystem();
+    return run(command, { filesystem: { ...filesystem, readable: [...filesystem.readable, ...readable] } });
+  };
+
   const nativeWorkerContext = (): NativeWorkerContext => ({
     root,
     helperPath,
@@ -1633,6 +1640,16 @@ describe.runIf(enabled)('Windows shell conformance', () => {
     launchControl,
   }))) {
     conformanceWithin(180_000)(id, title, body);
+  }
+  /* MU01 asks the elevated step for the second person's setup (up to 300 s); MU02 and W04b ask for their probe. */
+  for (const [id, title, body] of multiUserRows(() => ({
+    ...nativeWorkerContext(),
+    launchControl,
+    runReading,
+    work,
+    quote,
+  }))) {
+    conformanceWithin(420_000)(id, title, body);
   }
 
   conformance('W07', 'after every launch, each path the suite touched has exactly its original ACL', async () => {

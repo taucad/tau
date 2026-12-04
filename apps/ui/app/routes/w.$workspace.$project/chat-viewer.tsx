@@ -17,7 +17,8 @@ import { asKnownArtifact } from '@taucad/runtime';
 import type { Evaluation, Rendering, RuntimeDocument, ViewSubscription } from '@taucad/runtime';
 import { canonicalJson } from '@taucad/utils/hash';
 import type { IDockviewPanelHeaderProps } from 'dockview-react';
-import { FileX, FolderOpen, PlayCircle } from 'lucide-react';
+import { Box, FileX, FolderOpen, PlayCircle } from 'lucide-react';
+import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { CadViewer } from '@taucad/viewer/cad/cad-viewer';
 import { useModelComponentMenuActions } from '#components/geometry/cad/model-component-action-menu.js';
 import { useOptionalPartThumbnailService } from '#providers/part-thumbnail-provider.js';
@@ -346,12 +347,11 @@ function MissingViewerFile({
   readonly onSelect: (path: string) => void;
 }): React.JSX.Element {
   return (
-    <div className='flex h-full flex-col items-center justify-center gap-4 text-muted-foreground'>
-      <FileX className='size-12 stroke-1' />
-      <div className='flex flex-col items-center gap-1'>
-        <p className='text-sm font-medium'>File not found</p>
-        <p className='max-w-60 truncate text-xs'>{entryPath}</p>
-      </div>
+    <PanelEmptyState
+      icon={FileX}
+      title='File not found'
+      description={<span className='block max-w-60 truncate'>{entryPath}</span>}
+    >
       <FileSelector
         selectedFile={undefined}
         placeholder='Select a file to render…'
@@ -362,7 +362,7 @@ function MissingViewerFile({
         emptyMessage='No files found.'
         onSelect={onSelect}
       />
-    </div>
+    </PanelEmptyState>
   );
 }
 
@@ -699,35 +699,41 @@ const ChatViewerContent = memo(function ({
   // If no file selected, render empty state with file selector
   if (absence === 'unbound') {
     return (
-      <div className='flex h-full flex-col items-center justify-center gap-4 text-muted-foreground'>
-        {/* An entry-less project (blueprint D3): the first model the agent writes becomes main. */}
-        <span className='text-sm'>{isEntryless ? 'No model yet' : 'No file selected'}</span>
-        {isEntryless ? (
-          <p className='max-w-64 text-center text-xs'>
-            The agent writes one from your first message, or start from a template.
-          </p>
-        ) : null}
-        <FileSelector
-          selectedFile={undefined}
-          placeholder='Select file to render…'
-          className='h-8 w-50'
-          title='Viewport File'
-          description='Choose which file to render in the viewport'
-          searchPlaceholder='Search files…'
-          emptyMessage='No files found.'
-          onSelect={handleFileSelect}
-        />
-        {isEntryless ? <StartFromTemplate /> : null}
-      </div>
+      <PanelEmptyState
+        icon={Box}
+        // An entry-less project (blueprint D3): the first model the agent writes becomes main.
+        title={isEntryless ? 'No model yet' : 'No file selected'}
+        description={
+          isEntryless
+            ? 'The agent writes one from your first message, or start from a template.'
+            : 'Choose a design file to render in the viewport.'
+        }
+      >
+        <div className='flex flex-col items-center gap-2'>
+          <FileSelector
+            selectedFile={undefined}
+            placeholder='Select file to render…'
+            className='h-8 w-50'
+            title='Viewport File'
+            description='Choose which file to render in the viewport'
+            searchPlaceholder='Search files…'
+            emptyMessage='No files found.'
+            onSelect={handleFileSelect}
+          />
+          {isEntryless ? <StartFromTemplate /> : null}
+        </div>
+      </PanelEmptyState>
     );
   }
 
   // If the entry path is a directory, show a friendly screen with a file selector
   if (absence === 'directory') {
     return (
-      <div className='flex h-full flex-col items-center justify-center gap-4 text-muted-foreground'>
-        <FolderOpen className='size-12 stroke-1' />
-        <p className='text-sm'>The viewer cannot display a directory.</p>
+      <PanelEmptyState
+        icon={FolderOpen}
+        title='This is a folder'
+        description='The viewer cannot display a directory. Choose a file inside it to render.'
+      >
         <FileSelector
           selectedFile={undefined}
           initialPath={entryPath}
@@ -739,7 +745,7 @@ const ChatViewerContent = memo(function ({
           emptyMessage='No files found.'
           onSelect={handleFileSelect}
         />
-      </div>
+      </PanelEmptyState>
     );
   }
 

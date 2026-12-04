@@ -487,10 +487,10 @@ const trustedRootSettleMilliseconds = 2000;
 const maxTrustedRootCanonicalisations = 2;
 
 export const createServicesHost = (options: ServicesHostOptions = {}): ServicesHost => {
-  /* Whether the renderer that last connected a project's agent host has Machines on (its Experimental setting, off by
-   * default), by canonical workspace root. The setting is the one gate: a window that has it off never dials machines
-   * itself, and this keeps the agent's machine tools to the same answer. */
-  const agentMachinesAdmitted = new Map<string, boolean>();
+  /* The renderer's Machines setting (Experimental, off by default), as each agent connection and each change of the
+   * setting (`machines-setting`) last told it. The setting is the one gate: a window that has it off never dials
+   * machines itself, and this keeps the agent's machine tools to the same answer. */
+  let agentMachinesAdmitted = false;
   const log =
     options.log ??
     ((event: string, detail?: unknown, level?: 'info' | 'warn'): void => {
@@ -1487,6 +1487,52 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
    * @param projectId - The renderer's project id.
    * @returns The running actor.
    */
+  /**
+   * The agent's machines facet for one project host: one stable object whose every call goes to a channel opened for
+   * the Machines setting as it is now. A change of setting closes the channel it had: off refuses every later call and
+   * stream with `MACHINES_DISABLED`, as a window with the setting off would, and on dials the machine host afresh.
+   * Nothing is dialled before the first call.
+   *
+   * @returns The facet, closed with the host that holds it.
+   */
+  const agentMachineFacet = (): ReturnType<typeof localMachineFacet> => {
+    let channel: { readonly facet: ReturnType<typeof localMachineFacet>; readonly admitted: boolean } | undefined;
+    const current = (): ReturnType<typeof localMachineFacet> => {
+      if (channel?.admitted !== agentMachinesAdmitted) {
+        channel?.facet.close();
+        const admitted = agentMachinesAdmitted;
+        channel = {
+          admitted,
+          facet: localMachineFacet(async (port) => {
+            if (!admitted) {
+              refuseMachines(port, Object.assign(new Error(machinesDisabledMessage), { code: 'MACHINES_DISABLED' }));
+              return;
+            }
+            await serveMachines(port, 'agent');
+          }),
+        };
+      }
+      return channel.facet;
+    };
+    const facet: Record<PropertyKey, unknown> = {};
+    return new Proxy(facet, {
+      get: (_target, key): unknown => {
+        if (key === 'available') {
+          return true;
+        }
+        if (key === 'close') {
+          return (): void => {
+            channel?.facet.close();
+            channel = undefined;
+          };
+        }
+        /* Read from the channel current at the time of the call: its methods are bound arrows, and `ready` its own. */
+        const value: unknown = Reflect.get(current(), key);
+        return value;
+      },
+    }) as unknown as ReturnType<typeof localMachineFacet>;
+  };
+
   const projectHostFor = (workspaceRoot: string, projectId: string): ProjectHostActor => {
     const existing = projectHosts.get(workspaceRoot);
     if (existing !== undefined) {
@@ -1496,21 +1542,14 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     /* The agent's own machines facet: served by this utility's machine host
      * over an in-process channel once it opens, on an agent session of its own
      * beside the window's. One per actor, so every host it opens offers the same one. */
-    const machines = localMachineFacet(async (port) => {
-      /* Turned off since this host opened: refuse rather than serve, as a window with the setting off would. */
-      if (agentMachinesAdmitted.get(workspaceRoot) !== true) {
-        refuseMachines(port, Object.assign(new Error(machinesDisabledMessage), { code: 'MACHINES_DISABLED' }));
-        return;
-      }
-      await serveMachines(port, 'agent');
-    });
+    const machines = agentMachineFacet();
     let servedHost: ProjectHost | undefined;
     const actor = createProjectHostActor({
       root: workspaceRoot,
       /* The agent's machine tools exist only in a host opened while Machines was on. */
       host: () => ({
         ...projectHostOptions(workspaceRoot, projectId, route),
-        ...(agentMachinesAdmitted.get(workspaceRoot) === true ? { machines } : {}),
+        ...(agentMachinesAdmitted ? { machines } : {}),
       }),
       serve: (connectionId, host) => {
         const port = takeConnection(connectionId);
@@ -1845,6 +1884,13 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         })();
         return;
       }
+      case 'machines-setting': {
+        /* The renderer's Machines setting changed: an agent dial from now on follows it, even on an open connection. */
+        if (typeof frame['enabled'] === 'boolean') {
+          agentMachinesAdmitted = frame['enabled'];
+        }
+        return;
+      }
       case 'agent-host-rated': {
         /* The account rated a run in the desktop app (LW8). Only the open host of that project holds the run's rows; it
          * reports the rating at once under the feedback grant (D11). Main relays no answer yet, so the page's entry
@@ -1963,7 +2009,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     const connectionId = `connection-${String(connectionCount)}`;
     connections.set(connectionId, port);
     const generation = Number(context?.['attachmentGeneration']);
-    agentMachinesAdmitted.set(workspaceRoot, context?.['machines'] === 'on');
+    agentMachinesAdmitted = context?.['machines'] === 'on';
     projectHostFor(workspaceRoot, projectId).send({
       type: 'connect',
       gen:

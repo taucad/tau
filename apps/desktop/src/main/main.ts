@@ -1656,6 +1656,20 @@ const bootstrapElectronApp = async (): Promise<void> => {
       log.log('warn', 'main.agent-host-rating', error);
     }
   });
+  /* The renderer's Machines setting: relayed to the utility, which serves the agent's machine dials only while it is on,
+   * so turning it off reaches an agent connection that is already open. */
+  ipcMain.handle(machinesChannels.setting, async (event, payload) => {
+    const { enabled } = (payload ?? {}) as Record<string, unknown>;
+    if (!trusted(event.senderFrame) || typeof enabled !== 'boolean') {
+      throw new Error('Desktop shell refused an invalid Machines setting.');
+    }
+    try {
+      services.send({ type: 'machines-setting', enabled });
+    } catch (error) {
+      /* A quiescing utility takes no request; the next agent connection carries the setting again. */
+      log.log('warn', 'main.machines-setting', error);
+    }
+  });
   /* The secret half of the binding ceremony (D10). The renderer never keeps
    * the access code: it rides this one invoke to the utility, which saves it
    * only once the printer accepts it. Without one the utility reuses the

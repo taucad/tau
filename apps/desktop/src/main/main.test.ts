@@ -1283,6 +1283,25 @@ describe('desktop main compute owner', () => {
   );
 
   it(
+    "should relay a trusted window's Machines setting to the services utility, and refuse anything else",
+    async () => {
+      await bootstrap();
+      const setting = state.handlers.get(machinesChannels.setting)!;
+      const trusted = { sender: { id: 7 }, senderFrame: { url: 'app://tau/' } };
+
+      await setting(trusted, { enabled: false });
+      expect(state.servicesSend).toHaveBeenCalledExactlyOnceWith({ type: 'machines-setting', enabled: false });
+
+      const { isTrustedSender } = await import('#main/navigation-policy.js');
+      vi.mocked(isTrustedSender).mockReturnValueOnce(false);
+      await expect(setting(trusted, { enabled: true })).rejects.toThrow();
+      await expect(setting(trusted, { enabled: 'yes' })).rejects.toThrow();
+      expect(state.servicesSend).toHaveBeenCalledOnce();
+    },
+    bootMilliseconds,
+  );
+
+  it(
     'invalidates a worker immediately on error and restarts through the owner resolver',
     async () => {
       const projectRoot = await bootstrap();

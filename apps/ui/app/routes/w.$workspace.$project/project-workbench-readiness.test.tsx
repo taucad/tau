@@ -57,7 +57,7 @@ describe('Workbench first-checkout readiness', () => {
         <PrintPanelBody />
       </MemoryRouter>,
     );
-    expect(screen.getByText('Machines are off. Turn them on in Settings → Experimental.')).toBeInTheDocument();
+    expect(screen.getByText('Machines are available in the Tau desktop app.')).toBeInTheDocument();
     expect(mocks.machines).not.toHaveBeenCalled();
     expect(mocks.approvalBridge).not.toHaveBeenCalled();
   });

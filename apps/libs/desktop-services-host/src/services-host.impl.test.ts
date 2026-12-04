@@ -1354,6 +1354,25 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
   );
 
   /* The agent's tools ride an agent session of their own (CA-2): a person's acts are not theirs to call. */
+  it('refuses an agent machine dial once the renderer turns Machines off, on a connection already open', async () => {
+    vi.stubEnv('TAU_SECRET_VAULT', 'file');
+    try {
+      const machinesDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-machines-off-'));
+      workspaces.push(machinesDirectory);
+      const { host, workspaceRoot } = await configuredHost({}, { machinesDirectory });
+      connect(host, workspaceRoot, 'proj_test', undefined, 'on');
+      const facet = toolRegistryCalls.at(-1)!.machines;
+      if (facet?.available !== true) {
+        throw new Error('The utility offered its agent tools no machines facet.');
+      }
+
+      host.handleMessage(frame({ type: 'machines-setting', enabled: false }));
+      await expect(facet.list({})).rejects.toThrow('Machines are off');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("should serve the agent tools' machines on an agent session that reads but refuses every person's act", async () => {
     /* The desktop picks the keychain on macOS; no test may touch a person's keychain. */
     vi.stubEnv('TAU_SECRET_VAULT', 'file');

@@ -27,6 +27,8 @@ import { ENV } from '#environment.config.js';
 import { isRemoteHostHarness } from '#utils/remote-host-harness.js';
 import { isSafeModeRequested } from '#lib/boot-signals.js';
 import { desktopSafeMode } from '#lib/desktop-safe-mode.js';
+import { isDesktopTarget } from '#lib/build-target.js';
+import { relayMachinesSetting } from '#flags/machines-setting-relay.js';
 
 /* D21: started before hydration and never stopped, so the frames that block the first paint are
  * recorded too (the observer is buffered, and the platform only reports frames over 50 ms). */
@@ -49,6 +51,11 @@ installStaleBuildRecovery();
 
 // FP10: a module worker whose code failed to load is replaced by a new worker, within a bound, then the recovery above.
 installWorkerRealmRecovery();
+
+// The Machines setting reaches the desktop services utility at once, so the agent's machine tools follow it.
+if (isDesktopTarget()) {
+  relayMachinesSetting();
+}
 
 // TAU-UI-S: notice a deploy before the next click; the root's client middleware then loads the next page as a document.
 installLiveBuildChecks();

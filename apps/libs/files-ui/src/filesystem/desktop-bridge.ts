@@ -92,6 +92,8 @@ type DesktopShell = {
   };
   readonly machines?: {
     completeBinding(input: DesktopMachineBindingCompletion): Promise<unknown>;
+    /** Absent on a shell that predates it, which learns the setting only from each agent connection. */
+    setting?(enabled: boolean): Promise<void>;
   };
   /** Answers are `{ ok, value }` or `{ ok: false, error: { code, message } }`; status answers plainly. */
   readonly slicers?: {
@@ -328,6 +330,11 @@ export type DesktopBridge = {
      * message and, when it has one, its typed `code` on the error.
      */
     completeBinding(input: DesktopMachineBindingCompletion): Promise<MachineBindingOutcome>;
+    /**
+     * Tell the services utility the person's Machines setting, so the agent's machine tools follow a change at once,
+     * an open agent connection included. A shell that predates it answers without doing anything.
+     */
+    setting(enabled: boolean): Promise<void>;
   };
   readonly compute: {
     inspect(projectRoot: string): ReturnType<ComputeStoreControl['inspect']>;
@@ -516,6 +523,9 @@ export const desktopBridge = (): DesktopBridge | undefined => {
           throw Object.assign(new Error(answer.message), answer.code === undefined ? {} : { code: answer.code });
         }
         return answer;
+      },
+      setting: async (enabled) => {
+        await shell.machines?.setting?.(enabled);
       },
     },
     compute: shell.compute ?? {

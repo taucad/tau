@@ -1,4 +1,4 @@
-import { machinesDisabledMessage } from '@taucad/types/constants';
+import { machinesOffMessage } from '#components/machines/machines-off-message.js';
 import { useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, CircleX, ShieldQuestion, TriangleAlert } from 'lucide-react';
 import { isRecord } from '@taucad/utils/schema';
@@ -284,7 +284,7 @@ function PermissionRequest({
       {!isSettled && (machineDisabled || content.consequence) ? (
         <p className='flex items-start gap-2 text-xs/5'>
           <TriangleAlert aria-hidden className='size-4 shrink-0 text-warning' />
-          {machineDisabled ? machinesDisabledMessage : content.consequence}
+          {machineDisabled ? machinesOffMessage() : content.consequence}
         </p>
       ) : null}
       {isDebug ? (

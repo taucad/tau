@@ -26,7 +26,7 @@ it.each(['/machines', '/machines/host/mill'])('blocks a saved route %s without o
   machines = { available: true, ...fixture.client };
   try {
     mount(route);
-    expect(screen.getByText('Machines are off. Turn them on in Settings → Experimental.')).toBeVisible();
+    expect(screen.getByText('Machines are available in the Tau desktop app.')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Open projects' })).toHaveAttribute('href', '/projects');
     expect(list).not.toHaveBeenCalled();
   } finally {

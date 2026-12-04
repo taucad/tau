@@ -37,7 +37,7 @@
     "MessageQueue.no-outcome-release-QuietLogFreesQueue.cfg": "a1026306ad9ae610418a57e3e2f8f278c3838925fc8174b0b43db8c33ec77a0a",
     "MessageQueue.refuse-accepted.cfg": "190084f770b23bc8d3783455239b0ad8c82589d8d8634fc6e947a5055ddde40e",
     "MessageQueue.release-stopped.cfg": "f465aabfb0f37ac7455fefaf5d89bf2125a3d5f792e2d8cb7709305e615a85f6",
-    "MessageQueue.replay-move-wide.cfg": "ddb4d2b7b9fafbfcbda5758bd75a73e2d48c0efdca844992140d59d585e339c1",
+    "MessageQueue.replay-move-wide.cfg": "0713fdf7e1ac93819b0913abbbe74a33ae73ba3c766c2f30216bdb5574e1c148",
     "MessageQueue.replay-move.cfg": "cd8d09a09d2bc8e956ac190e78614bebb0c9f7c83d5f93f6a48db4e3f6c18d91",
     "MessageQueue.resume.cfg": "5f374d955fa67eb451fd713eb1ecaf9c7517d433bb9a0005ec029fea085e2209",
     "MessageQueue.stale-attempt-QuietLogFreesQueue.cfg": "7aadfdb3056c0aa0d1e7c6da34ac475da8f7a3ecb1c52866b002f305a0806fed",
@@ -51,7 +51,7 @@
     "QueuePlacement.cross-host-replay.cfg": "507e578d96b08b85d0ee49b168dc7a8675482dba6106c6cda5453feb4ad0c2c0",
     "QueuePlacement.target.cfg": "b4aa19007cf832d8029dbcd5423c22fb7e571d3958c03d3a426781489ddf8877",
     "QueuePlacement.unscoped-rebase.cfg": "487bb85bad45f03a17631de6afcad8b44ac933198f40824630da3048dc5f22a8",
-    "expected.json": "8a1b62ba12808a8c94c797dc4114d11ffe9d71104b1c005ade94d982f8eeafb0"
+    "expected.json": "fc854f09a97ccec7a8885f32ee680c6acdce9b56ac7fc35f9b105b61c00aebe9"
   },
   "versions": {
     "chat-message-queue": "1",

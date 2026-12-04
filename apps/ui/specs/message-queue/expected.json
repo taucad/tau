@@ -120,7 +120,8 @@
     },
     "MessageQueue.replay-move-wide.cfg": {
       "tier": "nightly",
-      "expect": "pass"
+      "expect": "pass",
+      "ref": "replay-move's twelve invariants at two tabs and one message: ruled limit of 2026-12-04 (formal verification policy rule 6), since with the turn's variables two tabs and two messages pass the 900 s watchdog"
     },
     "MessageQueue.target-one-tab.cfg": {
       "tier": "pr",

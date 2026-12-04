@@ -94,6 +94,7 @@
     "./utils/chat-error-card": "./src/utils/chat-error-card.ts",
     "./utils/chat-execution": "./src/utils/chat-execution.ts",
     "./utils/chat-recency.utils": "./src/utils/chat-recency.utils.ts",
+    "./utils/chat-turn-ending": "./src/utils/chat-turn-ending.ts",
     "./utils/error.utils": "./src/utils/error.utils.ts",
     "./utils/external-agent": "./src/utils/external-agent.ts",
     "./utils/external-call-summary": "./src/utils/external-call-summary.ts",

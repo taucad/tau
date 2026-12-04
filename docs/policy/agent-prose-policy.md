@@ -204,14 +204,14 @@ Never ask the person to change a setting to get around a limit: say what cannot 
 
 ### 14. Host-Written Text Follows the Same Rules
 
-- A run that stops, fails or is cancelled ends with a host line saying that it stopped and what state the part is in. Text between tool calls is never left as the last word.
-- A raw error, a state name or an internal message never appears in the reply slot. Vendor notices passed through from an external agent (usage limits, sign-in) are host surfaces and get host copy.
+- A run that stops, fails or is cancelled ends with a host line saying that it stopped and what state the part is in. Text between tool calls is never left as the last word. The line sits beside the reply, never inside it, and stays under the turn after a later one starts. It claims only what the turn's calls prove (rule 5): "Your model was changed and may be unfinished" once a change came back, "Your model may have been changed" when a step that could have written ran, "Your model wasn't changed" otherwise. Why the turn stopped and what to do next stay with the chat's own card.
+- A raw error, a state name or an internal message never appears in the reply slot. A failure the host raises travels as the run's failure, which the chat's card words; the reply the run ends on stays empty. Vendor notices passed through from an external agent (usage limits, sign-in) are host surfaces and get host copy.
 - A message Tau writes in the person's voice asks for a plain answer and does not make the person appear to have asked about code.
 - A system reminder is invisible to the person. The host never shows one, and the instruction that introduces reminders tells the model never to answer one in visible text.
 
 The wording rules for host copy are owned by the UX Policy ("Write Copy From the User's Side", "Report a Problem as "Couldn't …" Then the Next Step"); follow them and do not restate them here.
 
-**Enforced by**: `tau-lint/no-engineering-vocabulary-in-copy` and `tau-lint/no-systemic-chat-copy` for the vocabulary and files they list; the rest is review.
+**Enforced by**: `tau-lint/no-engineering-vocabulary-in-copy` and `tau-lint/no-systemic-chat-copy` for the vocabulary and files they list; the closing line's wording and what each kind of call proves are pinned by `apps/libs/chat-ui/src/utils/chat-turn-ending.test.ts`, and the empty reply of a failed history tidy by the agent host's compaction tests; the rest is review.
 
 ### 15. External Agents Get the Same Rules Through Tau's Channels
 
@@ -295,8 +295,9 @@ A change to any text named in rule 16 carries evaluation evidence under the Cont
 
 ## Known Limitations
 
-- The rules are ahead of the code. The style switch, the prose section, the external agents' reply-style block, the host's closing line for a stopped run and the move of the detectors beside the live suite land with the work packages in `docs/research/agent-user-facing-prose-blueprint.md`. Until the detectors move, they are kept with that blueprint's evidence in Tau Brain.
+- The rules are ahead of the code. The style switch, the prose section, the external agents' reply-style block and the move of the detectors beside the live suite land with the work packages in `docs/research/agent-user-facing-prose-blueprint.md`. Until the detectors move, they are kept with that blueprint's evidence in Tau Brain.
 - The activity line and the group and fold lines are in plain words; the rows inside an opened group ("Rendered main.ts", "Read cad-replicad", "Tested 3 requirements") still name files, skills and tests, and an external agent's own call with a title Tau cannot place keeps that title.
+- The closing line reads the model's state from the turn's calls. It does not say whether the changed model still builds, and a change made by a step Tau cannot see into (a command, an external agent's own call) reads as "may have been changed".
 - A prompt cannot guarantee behaviour. A model may still write headings or LaTeX, or open with a tool call; the thresholds in rule 17 are rates, not absolutes, except for honesty.
 - An external agent's own system prompt competes with Tau's block, and how a closed-source vendor CLI treats MCP `instructions` cannot be verified from source.
 - Time to first words includes a model's reasoning before it writes; a model that meets the opening-line rate but misses the time bounds for that reason is recorded as a known gap, not fixed by wording.

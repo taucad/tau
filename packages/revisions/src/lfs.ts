@@ -23,9 +23,9 @@ import type { ImmutableRevisionTree } from '#algorithms/index.js';
 import { adoptRevisionTree, revisionTreeFiles } from '#algorithms/revision-tree.js';
 import type { RevisionTreeFile } from '#algorithms/revision-tree.js';
 
-import { digestHex } from '#object-hash.js';
+import { bytesToHex, digestHex } from '#object-hash.js';
 import type { ObjectFormat } from '#object-hash.js';
-import { blobOid } from '#tree-id-memo.js';
+import { blobOid, createBlobHashing, hasBlobOid } from '#tree-id-memo.js';
 import {
   generatedGitattributesContent,
   generatedGitattributesPath,
@@ -81,11 +81,14 @@ export const lfsPointerFor = (
   content: Uint8Array<ArrayBuffer>,
 ): Readonly<{ pointer: LfsPointer; bytes: Uint8Array<ArrayBuffer> }> => {
   const pointer: LfsPointer = Object.freeze({ oid: digestHex('sha256', content), size: content.byteLength });
-  return Object.freeze({
+  return pointerWith(pointer);
+};
+
+const pointerWith = (pointer: LfsPointer): Readonly<{ pointer: LfsPointer; bytes: Uint8Array<ArrayBuffer> }> =>
+  Object.freeze({
     pointer,
     bytes: textEncoder.encode(`version ${specVersion}\noid sha256:${pointer.oid}\nsize ${String(pointer.size)}\n`),
   });
-};
 
 /*
  * The pointer `readLfsPointer` accepts is fixed text around a 64-digit oid and
@@ -392,6 +395,72 @@ const pointerOf = (content: Uint8Array<ArrayBuffer>): Readonly<{ oid: string; by
 };
 
 const pointers = new WeakMap<Uint8Array<ArrayBuffer>, Readonly<{ oid: string; bytes: Uint8Array<ArrayBuffer> }>>();
+
+/* A file at most this large is left to the JS hasher, as `createBlobHashing` leaves it. */
+const inPlaceBytes = 64 * 1024;
+
+/**
+ * The digests a clean and a tree id will ask of a tree's large files, taken
+ * ahead of them through WebCrypto (X2 O7): the pointer of each file the
+ * attributes track, and the blob id of every other. They land in the memos
+ * {@link cleanLargeObjects} and the tree id read, so those find them; where
+ * WebCrypto is absent or refuses one, that digest is left to them, in JS.
+ * The digests are the same either way.
+ *
+ * @internal
+ * @param tree - The captured tree.
+ * @param options - The store's object format, whether it pointerises, case folding, and the digest to use.
+ * @returns Once every digest it could take is memoised.
+ */
+export const prepareLargeObjectHashes = async (
+  tree: ImmutableRevisionTree,
+  options: Readonly<{
+    format: ObjectFormat;
+    largeObjects: boolean;
+    ignoreCase?: boolean | undefined;
+    subtle?: Pick<SubtleCrypto, 'digest'> | false | undefined;
+  }>,
+): Promise<void> => {
+  const subtle = options.subtle ?? (globalThis as { crypto?: Crypto }).crypto?.subtle ?? false;
+  if (subtle === false) {
+    return;
+  }
+  const files = revisionTreeFiles(tree);
+  const tracks = options.largeObjects
+    ? repositoryLargeObjectMatcher(
+        new Map(
+          [...files].flatMap(([path, { content }]) =>
+            isAttributesPath(path) ? [[path, decoder.decode(content)] as const] : [],
+          ),
+        ),
+        { ignoreCase: options.ignoreCase === true },
+      )
+    : () => false;
+  const hashing = createBlobHashing(subtle);
+  for (const [path, { content }] of files) {
+    if (content.byteLength <= inPlaceBytes || isAttributesPath(path)) {
+      continue;
+    }
+    if (!tracks(path)) {
+      if (!hasBlobOid(content, options.format)) {
+        // oxlint-disable-next-line no-await-in-loop -- one digest at a time, paced by the hashing.
+        await hashing.blobOid(content, options.format);
+      }
+      continue;
+    }
+    if (pointers.has(content)) {
+      continue;
+    }
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- one digest at a time, off this thread.
+      const oid = bytesToHex(new Uint8Array(await subtle.digest('SHA-256', content)));
+      const { bytes } = pointerWith(Object.freeze({ oid, size: content.byteLength }));
+      pointers.set(content, Object.freeze({ oid, bytes }));
+    } catch {
+      /* A digest WebCrypto refuses is the clean's own, in JS. */
+    }
+  }
+};
 
 /*
  * The generated attributes block's last bytes, so an unchanged block keeps one

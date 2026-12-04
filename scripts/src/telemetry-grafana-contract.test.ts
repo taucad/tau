@@ -876,6 +876,7 @@ const ruleServices: Readonly<Record<string, string>> = {
 const selectorSourceProblems = (root: string): string[] => [
   ...lokiSources(root).flatMap(({ file, query, where }) => {
     const expected = lokiSelectors[where];
+    /* Every brace pair counts, as in Tau Cloud's plan check: a `line_format "{{.field}}"` template is refused there too. */
     return [...query.matchAll(/\{(?<body>[^{}]*)\}/gu)]
       .filter(({ groups }) => !expected.includes(groups?.['body']?.trim() ?? ''))
       .map(

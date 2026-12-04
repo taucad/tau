@@ -58,6 +58,8 @@ import { When } from '@taucad/ui-kit/utils/when';
 import { ChatTextarea } from '#components/chat/chat-textarea.js';
 import { formatElapsed } from '#components/chat/chat-activity-status.js';
 import { chatInputTextClassName } from '@taucad/chat-ui/components/chat-input-styles';
+import { parseLateAnswerMessage } from '@taucad/chat';
+import { ChatLateAnswer } from '#components/chat/chat-late-answer.js';
 import { ChatMessageToolWebSearch } from '#routes/w.$workspace.$project/chat-message-tool-web-search.js';
 import { ChatMessageToolWebBrowser } from '#routes/w.$workspace.$project/chat-message-tool-web-browser.js';
 import { ChatMessageToolFileEdit } from '#routes/w.$workspace.$project/chat-message-tool-edit-file.js';
@@ -1044,8 +1046,18 @@ export const ChatMessage = memo(function ({
     return characterCount;
   }, [displayMessage, isCollapsedUserMessage]);
 
+  // A late answer to a question reads as a reply to it, never clipped.
+  const lateAnswerParts = useMemo(() => {
+    if (!isUser || !displayMessage) {
+      return undefined;
+    }
+    const texts = displayMessage.parts.flatMap((part) => (part.type === 'text' ? [part.text] : []));
+    return texts.length === 1 && texts[0] !== undefined ? parseLateAnswerMessage(texts[0]) : undefined;
+  }, [displayMessage, isUser]);
+
   const shouldCollapseUserMessage =
     isCollapsedUserMessage &&
+    lateAnswerParts === undefined &&
     (collapsedUserRows.length > userMessageCollapseRowThreshold ||
       collapsedUserCharacterCount > userMessageCollapseCharacterThreshold);
   const shouldRenderCollapsedUserRows = shouldCollapseUserMessage && !showsWholeRequest;
@@ -1182,15 +1194,19 @@ export const ChatMessage = memo(function ({
               ) : null}
               {/* A request reads pictures, words, then the comments on them, as the composer drafted it. */}
               {isUser ? (
-                collapsedUserRowsWithStableKeys.length > 0 ? (
-                  <div className={chatInputTextClassName}>
-                    {collapsedUserRowsWithStableKeys.map(({ keyPrefix, row }) => (
-                      <p key={`${keyPrefix}:${row.slice(0, 120)}`} className='min-h-5'>
-                        <TextWithAtReferences text={row} />
-                      </p>
-                    ))}
-                  </div>
-                ) : null
+                lateAnswerParts === undefined ? (
+                  collapsedUserRowsWithStableKeys.length > 0 ? (
+                    <div className={chatInputTextClassName}>
+                      {collapsedUserRowsWithStableKeys.map(({ keyPrefix, row }) => (
+                        <p key={`${keyPrefix}:${row.slice(0, 120)}`} className='min-h-5'>
+                          <TextWithAtReferences text={row} />
+                        </p>
+                      ))}
+                    </div>
+                  ) : null
+                ) : (
+                  <ChatLateAnswer answers={lateAnswerParts} />
+                )
               ) : (
                 <AssistantParts
                   parts={inlineParts}

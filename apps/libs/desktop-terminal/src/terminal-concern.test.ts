@@ -512,162 +512,37 @@ describe('terminal concern', () => {
     ]);
   });
 
-  describe('one-time setup', () => {
+  /* Windows sandbox target state, D3: starting the Terminal never starts setup. The pane's Set up is main's action. */
+  describe('a shell waiting on its setup', () => {
     const notSetUp: ShellProbe = {
       status: 'unavailable',
       code: 'provisioning-required',
-      message: 'The Windows shell sandbox is not set up on this device.',
-      recovery: 'Choose Set up in the Terminal.',
+      message: "This needs Tau's sandbox, which an administrator must install on this PC.",
+      recovery: "The shell and the Terminal are off on this PC until Tau's sandbox is set up.",
     };
 
-    it('should run the setup on a plain open, the first Terminal use, then open the shell it provisioned', async () => {
-      const { shell, sessions } = createShell();
-      const provision = vi.fn(async (): Promise<ShellProbe> => ({ status: 'available', shell }));
-      const { connect } = setup({ shell: async () => notSetUp, provision });
-      const port = connect();
-      port.send({ type: 'open', size });
-      await flush();
-      expect(provision).toHaveBeenCalledOnce();
-      expect(port.of('opened')).toHaveLength(1);
-      expect(sessions).toHaveLength(1);
-    });
-
-    it('should ask once per open: a declined setup refuses that open and the next open asks again', async () => {
-      const declined: ShellProbe = {
-        status: 'unavailable',
-        code: 'sandbox-unavailable',
-        message: 'The Windows shell sandbox is not set up: the administrator prompt was declined or setup failed.',
-        recovery: 'Start the Terminal again.',
-      };
-      const provision = vi.fn(async (): Promise<ShellProbe> => declined);
-      const { connect } = setup({ shell: async () => notSetUp, provision });
-      const first = connect();
-      first.send({ type: 'open', size });
-      await flush();
-      expect(provision).toHaveBeenCalledOnce();
-      expect(first.of('refused')).toEqual([
-        {
-          type: 'refused',
-          code: 'sandbox-unavailable',
-          message: 'The Windows shell sandbox is not set up: the administrator prompt was declined or setup failed.',
-          recovery: 'Start the Terminal again.',
-        },
-      ]);
-      const second = connect();
-      second.send({ type: 'open', size });
-      await flush();
-      expect(provision).toHaveBeenCalledTimes(2);
-    });
-
-    it('should refuse with the probe answer when no setup is wired', async () => {
-      const { connect } = setup({ shell: async () => notSetUp });
-      const port = connect();
-      port.send({ type: 'open', size });
-      await flush();
-      expect(port.of('refused')).toEqual([
-        {
-          type: 'refused',
-          code: 'provisioning-required',
-          message: 'The Windows shell sandbox is not set up on this device.',
-          recovery: 'Choose Set up in the Terminal.',
-        },
-      ]);
-    });
-
-    it('should run the setup for an open that asks for it, then open the shell it provisioned', async () => {
-      const { shell, sessions } = createShell();
-      const provision = vi.fn(async (): Promise<ShellProbe> => ({ status: 'available', shell }));
-      const { connect } = setup({ shell: async () => notSetUp, provision });
-      const port = connect();
-      port.send({ type: 'open', size, setUp: true });
-      await flush();
-      expect(provision).toHaveBeenCalledOnce();
-      expect(port.of('opened')).toHaveLength(1);
-      expect(sessions).toHaveLength(1);
-    });
-
-    it('should refuse with the setup outcome when the setup did not complete', async () => {
-      const declined: ShellProbe = {
-        ...notSetUp,
-        message: 'The Windows shell sandbox was not set up.',
-      };
-      const { connect } = setup({
-        shell: async () => notSetUp,
-        provision: async () => declined,
-      });
-      const port = connect();
-      port.send({ type: 'open', size, setUp: true });
-      await flush();
-      expect(port.of('refused')).toEqual([
-        {
-          type: 'refused',
-          code: 'provisioning-required',
-          message: 'The Windows shell sandbox was not set up.',
-          recovery: 'Choose Set up in the Terminal.',
-        },
-      ]);
-    });
-
-    it('should not run the setup when the shell does not ask for it', async () => {
-      const provision = vi.fn(async (): Promise<ShellProbe> => notSetUp);
-      const { connect } = setup({ provision });
-      const port = connect();
-      port.send({ type: 'open', size, setUp: true });
-      await flush();
-      expect(provision).not.toHaveBeenCalled();
-      expect(port.of('opened')).toHaveLength(1);
-    });
-
-    it('should start nothing when the pane leaves during the setup', async () => {
-      const { shell, sessions } = createShell();
-      const answer = Promise.withResolvers<ShellProbe>();
-      const { connect } = setup({
-        shell: async () => notSetUp,
-        provision: async () => answer.promise,
-      });
-      const port = connect();
-      port.send({ type: 'open', size, setUp: true });
-      await flush();
-      port.disconnect();
-      await flush();
-      answer.resolve({ status: 'available', shell });
-      await flush();
+    it('should refuse every open with the probe answer and start nothing', async () => {
+      const shell = vi.fn(async (): Promise<ShellProbe> => notSetUp);
+      const { connect, sessions } = setup({ shell });
+      for (const port of [connect(), connect()]) {
+        port.send({ type: 'open', size });
+        // oxlint-disable-next-line no-await-in-loop -- one open at a time, as a person retries.
+        await flush();
+        expect(port.of('refused')).toEqual([
+          { type: 'refused', code: notSetUp.code, message: notSetUp.message, recovery: notSetUp.recovery },
+        ]);
+      }
+      expect(shell).toHaveBeenCalledTimes(2);
       expect(sessions).toHaveLength(0);
-      expect(port.of('opened')).toHaveLength(0);
     });
 
-    it('should give the shell service its full admission bound after a long setup', async () => {
-      const { shell } = createShell();
-      let attempts = 0;
-      const registering: HostShell = {
-        ...shell,
-        openTerminal: async (request) => {
-          attempts += 1;
-          return attempts === 1
-            ? {
-                status: 'refused',
-                code: 'project-not-admitted',
-                message: 'Not yet.',
-                recovery: 'Wait.',
-              }
-            : shell.openTerminal(request);
-        },
-      };
-      const harness = setup({
-        shell: async () => notSetUp,
-        provision: async () => {
-          /* The person took longer than the whole admission bound to approve the prompt. */
-          harness.advance(60_000);
-          return { status: 'available', shell: registering };
-        },
-      });
-      const port = harness.connect();
+    it('should refuse an open frame that asks for setup as an invalid frame', async () => {
+      const { connect, sessions } = setup({ shell: async () => notSetUp });
+      const port = connect();
       port.send({ type: 'open', size, setUp: true });
-      await vi.waitFor(() => {
-        expect(port.of('opened')).toHaveLength(1);
-      });
-      expect(attempts).toBe(2);
-      expect(port.of('refused')).toEqual([]);
+      await flush();
+      expect(port.of('refused')[0]?.code).toBe('invalid-frame');
+      expect(sessions).toHaveLength(0);
     });
   });
 

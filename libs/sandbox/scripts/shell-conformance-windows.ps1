@@ -6,7 +6,7 @@
 # binaries sit where a real install puts them (Windows sandbox target state, W1 and W2): the component payload
 # `tau-sandbox-component.exe` under %ProgramFiles%\TauShellConformance (administrator-owned, as an installer would place
 # it), from which `setup` installs the runner, the record and the person's credential into the protected layout under
-# %ProgramFiles%\Tau\Sandbox; and the launcher `tau-windows-sandbox.exe` in the person's own profile, as a per-user app
+# %ProgramFiles%\Tau\Sandbox; and the launcher `tau-sandbox-launcher.exe` in the person's own profile, as a per-user app
 # install carries it.
 #
 #   setup    (elevated)  create the standard users `tauconformance` (the first person) and `tauconformance2` (the second,
@@ -78,13 +78,13 @@ $user = 'tauconformance'
 $secondUser = 'tauconformance2'
 $workspace = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..')).Path
 $release = Join-Path $workspace 'libs\sandbox\windows-sandbox\target\x86_64-pc-windows-msvc\release'
-$builtLauncher = Join-Path $release 'tau-windows-sandbox.exe'
+$builtLauncher = Join-Path $release 'tau-sandbox-launcher.exe'
 $builtComponent = Join-Path $release 'tau-sandbox-component.exe'
 # The payload setup runs from: outside %ProgramFiles%\Tau, so the drill can link that folder itself.
 $installDirectory = Join-Path $env:ProgramFiles 'TauShellConformance'
 $component = Join-Path $installDirectory 'tau-sandbox-component.exe'
 # Inside the user's profile, below %LOCALAPPDATA%, where `inner` copies the launcher (as a per-user app install would).
-$launcherInProfile = 'Programs\Tau\ShellConformance\tau-windows-sandbox.exe'
+$launcherInProfile = 'Programs\Tau\ShellConformance\tau-sandbox-launcher.exe'
 $drop = Join-Path $workspace 'out\shell-conformance-windows'
 # The provisioning drill: the protected layout (charter D5), the old one nothing may use any more, and an
 # administrator-only folder a link would redirect setup into.

@@ -2,4 +2,4 @@
 //! the new version and its source digest to `component-versions.json`; `sandbox:test:scripts` fails otherwise (C02).
 //! The installer and the repair action never install an older component over a newer one.
 
-pub const COMPONENT_VERSION: u32 = 3;
+pub const COMPONENT_VERSION: u32 = 4;

@@ -119,8 +119,8 @@ pub fn volume_roots_granted(record: &InstallRecord) -> bool {
         && record.volume_roots.iter().all(|root| volume::granted(root, &sid))
 }
 
-/// `status`: the install record with `installed`, `currentPerson`, `profilePresent`, `volumeRootsGranted` and the
-/// network fence. `currentPerson` says whether the record lists the Windows user running `status`; when it does,
+/// `status`: the install record with `installed`, `currentPerson`, `profilePresent`, `accountPresent`,
+/// `volumeRootsGranted` and the network fence. `currentPerson` says whether the record lists the Windows user running `status`; when it does,
 /// `account` and `accountSid` name their own sandbox account and `profilePresent` is that account's. The record's
 /// `componentVersion`, `protocol` and `oldestSupportedLauncher` describe the installed component (absent for a
 /// component from before the launcher protocol); `extra` adds what the calling binary knows of itself (the launcher's
@@ -141,13 +141,21 @@ pub fn status(quick: bool, extra: &serde_json::Map<String, serde_json::Value>) -
                 value["account"] = person.account.clone().into();
                 value["accountSid"] = person.account_sid.clone().into();
             }
-            value["profilePresent"] = person
-                .and_then(|person| Sid::parse(&person.account_sid).ok())
-                .is_some_and(|sid| profile::present(&sid))
-                .into();
+            let account_sid = person.as_ref().and_then(|person| Sid::parse(&person.account_sid).ok());
+            value["profilePresent"] = account_sid.as_ref().is_some_and(profile::present).into();
             if quick {
                 value
             } else {
+                // The current person's account, which `launch` resolves by name, must still be the recorded one: an
+                // account removed or recreated under the same name leaves a profile behind, and `launch` refuses it
+                // (run setup again). Absent from the record, the person has no account to be present.
+                value["accountPresent"] = person
+                    .as_ref()
+                    .zip(account_sid.as_ref())
+                    .is_some_and(|(person, recorded)| {
+                        Sid::lookup(&person.account).ok().flatten().as_ref() == Some(recorded)
+                    })
+                    .into();
                 value["volumeRootsGranted"] = volume_roots_granted(&record).into();
                 with_fence(value, Some(&record))
             }

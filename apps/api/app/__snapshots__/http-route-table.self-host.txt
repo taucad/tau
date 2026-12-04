@@ -68,6 +68,7 @@ POST /agents/pairings/token | v1 | AuthGuard | public | HostsController.exchange
 POST /chat | v1 | AuthGuard | required | ChatController.createChat
 POST /git/:repo/git-receive-pack | v1 | AuthGuard | required | GitController.receivePack
 POST /git/:repo/git-upload-pack | v1 | AuthGuard | required | GitController.uploadPack
+POST /git/:repo/info/lfs/locks/verify | v1 | AuthGuard | required | GitController.lfsLocksVerify
 POST /git/:repo/info/lfs/objects/batch | v1 | AuthGuard | required | GitController.lfsBatch
 POST /git/:repo/info/lfs/objects/verify | v1 | AuthGuard | required | GitController.lfsVerify
 POST /git/lfs/:handle | v1 | AuthGuard | required | GitProxyController.relayPost

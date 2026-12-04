@@ -104,7 +104,7 @@ jobs:
         run: |
           pnpm nx run sandbox:build:windows-sandbox --skip-nx-cache
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $helper = (Resolve-Path 'libs/sandbox/windows-sandbox/target/x86_64-pc-windows-msvc/release/tau-windows-sandbox.exe').Path
+          $helper = (Resolve-Path 'libs/sandbox/windows-sandbox/target/x86_64-pc-windows-msvc/release/tau-sandbox-launcher.exe').Path
           $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
           & $helper setup --for-user $sid
           if ($LASTEXITCODE -ne 0) { throw "the sandbox setup exited $LASTEXITCODE" }

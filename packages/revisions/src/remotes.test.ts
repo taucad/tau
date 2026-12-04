@@ -495,6 +495,16 @@ describe('remoteTransportError', () => {
     expect(refusal.message).toContain(incompleteRepositoryMarker);
   });
 
+  /* I8, M4 review M2 (a): git that could not start is its own class, so the page never shows the host's sentence. */
+  it('files an engine that could not start as engineWaiting, never as unknown or offline', () => {
+    const refusal = new RevisionPortError(
+      'ENGINE_UNAVAILABLE',
+      'Native Git could not start; waiting before trying again.',
+    );
+
+    expect(syncFailureReason(refusal)).toBe('engineWaiting');
+  });
+
   /* A commit the hosted remote refuses names its fix, and the person sees that sentence, not a class of Tau's. */
   it('keeps the remote’s sentence for a refused commit, fix and address included, and marks it a commit refusal', () => {
     const sentence = `${commitRefusalMarker} 0123456789ab — Tau did not record it. Commit with your Tau identity to back it up.`;

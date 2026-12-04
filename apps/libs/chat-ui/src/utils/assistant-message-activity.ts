@@ -224,11 +224,7 @@ const externalCallFacts = (part: MyMessagePart): { title: string | undefined; lo
 /** The summary an external call renders under, when Tau can name it. */
 const externalSummary = (part: MyMessagePart) =>
   part.type === 'dynamic-tool'
-    ? summarizeExternalCall({
-        ...externalCallFacts(part),
-        kind: externalToolKind(part),
-        input: part.input,
-      })
+    ? summarizeExternalCall({ ...externalCallFacts(part), kind: externalToolKind(part), input: part.input })
     : undefined;
 
 const tauMcpToolName = (part: MyMessagePart): string | undefined => {
@@ -372,11 +368,7 @@ const lowerInitial = (value: string): string => `${value.charAt(0).toLowerCase()
  */
 export const describeActivity = (
   parts: readonly MyMessagePart[],
-  options: {
-    readonly failuresFirst?: boolean;
-    readonly omitShortfall?: boolean;
-    readonly settled?: boolean;
-  } = {},
+  options: { readonly failuresFirst?: boolean; readonly omitShortfall?: boolean; readonly settled?: boolean } = {},
 ): string => {
   const orderedFamilies: ActivityFamily[] = [];
   const byFamily = new Map<ActivityFamily, MyMessagePart[]>();
@@ -588,11 +580,7 @@ export const splitWorkingNarrative = (groups: readonly ActivityGroup[]): Working
     leading,
     kept,
     answer,
-    summary: describeActivity(toolParts, {
-      failuresFirst: true,
-      omitShortfall: true,
-      settled: true,
-    }),
+    summary: describeActivity(toolParts, { failuresFirst: true, omitShortfall: true, settled: true }),
     shortfall: [...count('error', 'failed'), ...count('denied', 'denied')].join(', '),
   };
 };

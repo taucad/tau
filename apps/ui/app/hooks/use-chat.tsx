@@ -235,11 +235,7 @@ type ChatSessionStore = ReturnType<typeof useChatSessionStore>;
  * this many accessors is built in dictionary mode on every call, which cost more than the selectors it served.
  */
 class ChatStateView implements CombinedChatState {
-  public readonly reads: SelectorReads = {
-    store: false,
-    draft: false,
-    persistence: false,
-  };
+  public readonly reads: SelectorReads = { store: false, draft: false, persistence: false };
   readonly #store: ChatSessionStore;
   readonly #chatId: string;
   readonly #session: ChatSession | undefined;
@@ -411,11 +407,7 @@ export function useChatSelector<T>(selector: (state: CombinedChatState) => T, ch
   const store = useChatSessionStore();
   const cacheRef = useRef<{ readonly value: T } | undefined>(undefined);
   /* Before the first evaluation every source counts as read. */
-  const readsRef = useRef<SelectorReads>({
-    store: true,
-    draft: true,
-    persistence: true,
-  });
+  const readsRef = useRef<SelectorReads>({ store: true, draft: true, persistence: true });
 
   const subscribe = useCallback(
     (listener: () => void) => {
@@ -446,12 +438,7 @@ export function useChatSelector<T>(selector: (state: CombinedChatState) => T, ch
     [activeChatId, draftActorRef, persistenceActorRef, store],
   );
   const getSnapshot = useCallback((): T => {
-    const state = new ChatStateView({
-      store,
-      chatId: activeChatId,
-      draftActorRef,
-      persistenceActorRef,
-    });
+    const state = new ChatStateView({ store, chatId: activeChatId, draftActorRef, persistenceActorRef });
     const next = selector(state);
     readsRef.current = state.reads;
     const cached = cacheRef.current;
@@ -516,11 +503,7 @@ export type DraftState = {
 /** The pending image lists per queue, so a keystroke, which keeps the queue, keeps the lists' identity. */
 const pendingByQueue = new WeakMap<
   DraftContext['attachmentQueue'],
-  {
-    activeEditMessageId: string | undefined;
-    main: readonly PendingDraftImage[];
-    edit: readonly PendingDraftImage[];
-  }
+  { activeEditMessageId: string | undefined; main: readonly PendingDraftImage[]; edit: readonly PendingDraftImage[] }
 >();
 /** One {@link DraftState} per draft context, shared by every selector reading the same snapshot. */
 const draftStateByContext = new WeakMap<DraftContext, DraftState>();
@@ -638,11 +621,7 @@ export function useDraftActions(): DraftActions {
         draftActorRef.send({ type: 'setDraftText', text });
       },
       addDraftAttachment(source: DraftAttachmentSource, options: DraftAttachmentOptions) {
-        draftActorRef.send({
-          type: 'addDraftAttachment',
-          ...sourceFields(source),
-          ...options,
-        });
+        draftActorRef.send({ type: 'addDraftAttachment', ...sourceFields(source), ...options });
       },
       removeDraftAttachment(index: number) {
         draftActorRef.send({ type: 'removeDraftAttachment', index });
@@ -655,20 +634,13 @@ export function useDraftActions(): DraftActions {
       },
       setDraftMode(mode: string) {
         // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- mode is one of the ChatMode literals at every call site
-        draftActorRef.send({
-          type: 'setDraftMode',
-          mode: mode as 'agent' | 'plan',
-        });
+        draftActorRef.send({ type: 'setDraftMode', mode: mode as 'agent' | 'plan' });
       },
       clearDraft() {
         draftActorRef.send({ type: 'clearDraft' });
       },
       startEditingMessage(messageId: string, originalMessage?: MyUIMessage) {
-        draftActorRef.send({
-          type: 'startEditingMessage',
-          messageId,
-          originalMessage,
-        });
+        draftActorRef.send({ type: 'startEditingMessage', messageId, originalMessage });
       },
       exitEditMode() {
         draftActorRef.send({ type: 'exitEditMode' });
@@ -677,11 +649,7 @@ export function useDraftActions(): DraftActions {
         draftActorRef.send({ type: 'setEditDraftText', text });
       },
       addEditDraftAttachment(source: DraftAttachmentSource, options: DraftAttachmentOptions) {
-        draftActorRef.send({
-          type: 'addEditDraftAttachment',
-          ...sourceFields(source),
-          ...options,
-        });
+        draftActorRef.send({ type: 'addEditDraftAttachment', ...sourceFields(source), ...options });
       },
       removeEditDraftAttachment(index: number) {
         draftActorRef.send({ type: 'removeEditDraftAttachment', index });
@@ -806,9 +774,7 @@ export function useChatActions(chatId?: string): ChatActions {
         };
         await (options?.signal === undefined
           ? store.requestTurn(resolvedChatId, gesture)
-          : store.requestTurn(resolvedChatId, gesture, {
-              signal: options.signal,
-            }));
+          : store.requestTurn(resolvedChatId, gesture, { signal: options.signal }));
       },
       regenerate() {
         if (!requireSession('regenerate')) {
@@ -836,11 +802,7 @@ export function useChatActions(chatId?: string): ChatActions {
           (session === undefined
             ? undefined
             : store.getCurrentTranscript(resolvedChatId).find((m) => m.id === messageId));
-        draftActorRef.send({
-          type: 'startEditingMessage',
-          messageId,
-          originalMessage: resolved,
-        });
+        draftActorRef.send({ type: 'startEditingMessage', messageId, originalMessage: resolved });
       },
 
       editMessage(messageId: string, content: string, options?) {

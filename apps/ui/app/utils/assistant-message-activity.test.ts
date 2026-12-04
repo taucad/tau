@@ -5,6 +5,7 @@ import { reduceChunks } from '@taucad/chat-ui/services/ui-message-reducer';
 import type { UIMessageChunk } from 'ai';
 import type { MyUIMessage } from '@taucad/chat';
 import type { ActivityGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
+import { findLatestTaskList, taskListItemsOf } from '@taucad/chat-ui/utils/task-list-source';
 import { initialChatProjection, reduceChatProjection, selectTranscript } from '#machines/chat-projection.logic.js';
 import { projectAgentHostEvent, projectAgentHostLiveEvent } from '@taucad/chat-ui/services/agent-host-event-projection';
 import {
@@ -15,7 +16,6 @@ import {
   groupAssistantParts,
   splitWorkingNarrative,
 } from '@taucad/chat-ui/utils/assistant-message-activity';
-import { findLatestTaskList, taskListItemsOf } from '@taucad/chat-ui/utils/task-list-source';
 import { finalizeInterruptedToolParts } from '#utils/chat.utils.js';
 import pingPongTurnLog from '#utils/__fixtures__/in-project-ping-pong-turn.jsonl?raw';
 
@@ -25,13 +25,7 @@ const text = (value: string): Part => ({ type: 'text', text: value });
 const reasoning = (value: string): Part => ({ type: 'reasoning', text: value });
 const stepStart = (): Part => ({ type: 'step-start' });
 const tool = (type: string, state = 'output-available'): Part =>
-  ({
-    type,
-    toolCallId: `${type}-${state}`,
-    state,
-    input: {},
-    output: {},
-  }) as unknown as Part;
+  ({ type, toolCallId: `${type}-${state}`, state, input: {}, output: {} }) as unknown as Part;
 const dynamic = (
   options: {
     readonly kind?: string;
@@ -121,10 +115,7 @@ describe('assistant message activity', () => {
     ]);
 
     expect(groups.map((group) => group.kind)).toEqual(['aggregated', 'singleton', 'aggregated']);
-    expect(groups[0]).toMatchObject({
-      summary: 'Read files, ran commands',
-      partIndices: [0, 2],
-    });
+    expect(groups[0]).toMatchObject({ summary: 'Read files, ran commands', partIndices: [0, 2] });
     expect(groups[2]).toMatchObject({ summary: 'Rendered models' });
   });
 
@@ -162,22 +153,12 @@ describe('assistant message activity', () => {
       },
     });
     expect(describeActivity([skillReads])).toBe('Loaded tools');
-    expect(
-      describeActivity([
-        dynamic({
-          kind: 'execute',
-          input: { command: 'rg -n foo src | head' },
-        }),
-      ]),
-    ).toBe('Searched files');
+    expect(describeActivity([dynamic({ kind: 'execute', input: { command: 'rg -n foo src | head' } })])).toBe(
+      'Searched files',
+    );
     expect(describeActivity([dynamic({ kind: 'execute', input: { command: 'git status' } })])).toBe('Ran commands');
     expect(
-      describeActivity([
-        dynamic({
-          kind: 'execute',
-          input: { command: "sed -n '1,9p' a.ts && git status" },
-        }),
-      ]),
+      describeActivity([dynamic({ kind: 'execute', input: { command: "sed -n '1,9p' a.ts && git status" } })]),
     ).toBe('Read files');
     expect(describeActivity([dynamic({ kind: 'execute', input: { command: 'git push' } })])).toBe('Ran commands');
     // A web call is not a file search, and an agent action reads as the card does.
@@ -189,13 +170,7 @@ describe('assistant message activity', () => {
       'Messaged subagent airframe',
     );
     expect(
-      describeActivity([
-        dynamic({
-          kind: 'other',
-          title: 'Start subagent gimbal',
-          state: 'input-available',
-        }),
-      ]),
+      describeActivity([dynamic({ kind: 'other', title: 'Start subagent gimbal', state: 'input-available' })]),
     ).toBe('Starting subagent gimbal');
   });
 
@@ -220,11 +195,7 @@ describe('assistant message activity', () => {
 
   it('retains unknown ACP titles and never falls back to Activity or Working', () => {
     const active = describeActivity([
-      dynamic({
-        kind: 'future-kind',
-        state: 'input-available',
-        title: 'Index dependency graph',
-      }),
+      dynamic({ kind: 'future-kind', state: 'input-available', title: 'Index dependency graph' }),
     ]);
     const completed = describeActivity([dynamic({ kind: 'future-kind', title: 'Index dependency graph' })]);
 
@@ -267,11 +238,7 @@ describe('assistant message activity', () => {
     const groups = groupAssistantParts(parts, { promotedPart: parts[1] });
 
     expect(groups.map((group) => group.kind)).toEqual(['aggregated', 'singleton', 'aggregated']);
-    expect(groups[1]).toMatchObject({
-      kind: 'singleton',
-      part: parts[1],
-      category: 'data',
-    });
+    expect(groups[1]).toMatchObject({ kind: 'singleton', part: parts[1], category: 'data' });
   });
 
   it("finds the chat's latest task list whose list is fully written and valid", () => {
@@ -334,15 +301,18 @@ describe('assistant message activity', () => {
       ],
     });
     const items = taskListItemsOf(acp);
+    if (typeof items !== 'object') {
+      throw new TypeError('An ACP list of entries reads as items.');
+    }
 
-    expect(items?.map(({ id, status }) => [id, status])).toEqual([
+    expect(items.map(({ id, status }) => [id, status])).toEqual([
       ['task-1', 'done'],
       ['task-2', 'in_progress'],
       ['task-3', 'pending'],
       ['task-4', 'pending'],
     ]);
-    expect(items?.[0]?.title).toBe('Inspect the model');
-    expect(items?.[3]?.title).toHaveLength(200);
+    expect(items[0]?.title).toBe('Inspect the model');
+    expect(items[3]?.title).toHaveLength(200);
 
     const native = {
       ...tool('tool-update_todos'),
@@ -422,10 +392,7 @@ describe('assistant message activity', () => {
     ]);
 
     expect(groups.map((group) => group.category)).toEqual(['research', 'write', 'write', 'research']);
-    expect(groups[3]).toMatchObject({
-      kind: 'aggregated',
-      partIndices: [3, 4],
-    });
+    expect(groups[3]).toMatchObject({ kind: 'aggregated', partIndices: [3, 4] });
   });
 });
 

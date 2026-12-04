@@ -121,10 +121,7 @@ beforeEach(() => {
 
 vi.mock('#hooks/use-file-manager.js', () => ({
   useFileManager: () => ({ ...fileManager, recordFiles: fileManager.client }),
-  useOptionalFileManager: () => ({
-    ...fileManager,
-    recordFiles: fileManager.client,
-  }),
+  useOptionalFileManager: () => ({ ...fileManager, recordFiles: fileManager.client }),
 }));
 
 vi.mock('#hooks/use-project-manager.js', () => ({
@@ -150,11 +147,7 @@ vi.mock('#hooks/use-models.js', () => ({
     setSelectedModelId: vi.fn(),
     defaultExecution: { kind: 'tau', model: 'cookie-model' },
     rememberExecution: vi.fn(),
-    selectedModel: {
-      id: 'cookie-model',
-      name: 'Cookie Model',
-      isResolved: true,
-    },
+    selectedModel: { id: 'cookie-model', name: 'Cookie Model', isResolved: true },
     resolveModel: (id: string) => ({ id, name: id, isResolved: false }),
     data: [],
     isLoading: false,
@@ -252,11 +245,7 @@ const testAdmission = async (gesture: ChatTurnGesture): Promise<ChatTurn> => ({
               chatId: defaultTestChatId,
               runId: gesture.requestId!,
               trigger: 'submit',
-              message: {
-                id: gesture.message.id,
-                role: 'user',
-                content: 'activity',
-              },
+              message: { id: gesture.message.id, role: 'user', content: 'activity' },
             },
           },
         }
@@ -276,9 +265,7 @@ const testAdmission = async (gesture: ChatTurnGesture): Promise<ChatTurn> => ({
  * admission published through the same seam production uses.
  */
 function startTurnOwner(store: ChatSessionStore, chatId: string, admit = testAdmission): () => void {
-  const session = createActor(projectSessionMachine, {
-    input: { projectId: testProjectId },
-  });
+  const session = createActor(projectSessionMachine, { input: { projectId: testProjectId } });
   session.start();
   const unpublish = publishChatTurnAdmission(chatId, admit);
   const disconnect = store.publishProjectHostConnector(testProjectId, async () =>
@@ -336,11 +323,7 @@ describe('chat session lifecycle wiring (via ChatSessionStore)', () => {
       await act(async () => {
         await result.current.actions.sendMessage(message, { queueIntent });
       });
-      expect(request).toHaveBeenCalledExactlyOnceWith(defaultTestChatId, {
-        kind: 'send',
-        message,
-        queueIntent,
-      });
+      expect(request).toHaveBeenCalledExactlyOnceWith(defaultTestChatId, { kind: 'send', message, queueIntent });
     },
   );
 
@@ -426,15 +409,9 @@ describe('hooks resolution rules', () => {
   });
 
   it('useDraftActions().setDraftText works under ChatComposerProvider (draft-only mode)', () => {
-    const { result } = renderHook(
-      () => ({
-        actions: useDraftActions(),
-        text: useDraftSelector((s) => s.draftText),
-      }),
-      {
-        wrapper: createComposerWrapper(),
-      },
-    );
+    const { result } = renderHook(() => ({ actions: useDraftActions(), text: useDraftSelector((s) => s.draftText) }), {
+      wrapper: createComposerWrapper(),
+    });
 
     expect(result.current.text).toBe('');
 
@@ -510,11 +487,9 @@ describe('hooks resolution rules', () => {
 
   it('useChatSelector throws when used outside an ActiveChatProvider (composer-only subtree)', () => {
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    expect(() =>
-      renderHook(() => useChatSelector((s) => s.messages), {
-        wrapper: createComposerWrapper(),
-      }),
-    ).toThrow(/activechatprovider/i);
+    expect(() => renderHook(() => useChatSelector((s) => s.messages), { wrapper: createComposerWrapper() })).toThrow(
+      /activechatprovider/i,
+    );
     consoleErrorSpy.mockRestore();
   });
 
@@ -523,10 +498,7 @@ describe('hooks resolution rules', () => {
     const { result } = renderHook(
       () => {
         renderCount++;
-        return {
-          status: useChatSelector((state) => state.status),
-          store: useChatSessionStore(),
-        };
+        return { status: useChatSelector((state) => state.status), store: useChatSessionStore() };
       },
       { wrapper: createWrapper('chat_selector_stability') },
     );
@@ -543,11 +515,7 @@ describe('hooks resolution rules', () => {
         [
           logRow(2, {
             type: 'message.appended',
-            message: {
-              id: 'assistant_1',
-              role: 'assistant',
-              content: [{ type: 'text', text: 'Streaming' }],
-            },
+            message: { id: 'assistant_1', role: 'assistant', content: [{ type: 'text', text: 'Streaming' }] },
           }),
         ],
         2,
@@ -604,10 +572,7 @@ describe('hooks resolution rules', () => {
 
   it('shows Stop status for a reattached host run', () => {
     const { result } = renderHook(
-      () => ({
-        status: useChatSelector((state) => state.status),
-        store: useChatSessionStore(),
-      }),
+      () => ({ status: useChatSelector((state) => state.status), store: useChatSessionStore() }),
       { wrapper: createWrapper('chat_reattached_stop') },
     );
     expect(result.current.status).toBe('ready');
@@ -652,20 +617,9 @@ describe('hooks resolution rules', () => {
         state: 'input-available',
         input,
       }) as unknown as MyUIMessage['parts'][number];
-    const list = {
-      chatId: 'chat_01',
-      items: [{ id: 'a', title: 'Model the pyramid', status: 'pending' }],
-    };
-    const older: MyUIMessage = {
-      id: 'older',
-      role: 'assistant',
-      parts: [update('todos-1', list)],
-    };
-    const newer: MyUIMessage = {
-      id: 'newer',
-      role: 'assistant',
-      parts: [update('todos-2', { chatId: 'chat_01' })],
-    };
+    const list = { chatId: 'chat_01', items: [{ id: 'a', title: 'Model the pyramid', status: 'pending' }] };
+    const older: MyUIMessage = { id: 'older', role: 'assistant', parts: [update('todos-1', list)] };
+    const newer: MyUIMessage = { id: 'newer', role: 'assistant', parts: [update('todos-2', { chatId: 'chat_01' })] };
 
     const first = presentMessages([older, newer]);
     // The newer update's input is malformed, so the card stays on the older one.
@@ -687,27 +641,16 @@ describe('hooks resolution rules', () => {
     await waitFor(() => {
       expect(result.current.store.get('chat_middle_replace')).toBeDefined();
     });
-    const assistant = (text: string) => ({
-      id: 'step-1',
-      role: 'assistant',
-      content: [{ type: 'text', text }],
-    });
+    const assistant = (text: string) => ({ id: 'step-1', role: 'assistant', content: [{ type: 'text', text }] });
     act(() => {
       publishLogRows(result.current.store, 'chat_middle_replace', [
         ...runningRows(),
-        logRow(2, {
-          type: 'message.appended',
-          message: { id: 'first', role: 'user', content: 'first' },
-        }),
+        logRow(2, { type: 'message.appended', message: { id: 'first', role: 'user', content: 'first' } }),
         logRow(3, { type: 'message.appended', message: assistant('old') }),
         lifecycleRow(4, 'completed'),
         lifecycleRow(5, 'admitted', 'run_2'),
         lifecycleRow(6, 'running', 'run_2'),
-        logRow(7, {
-          runId: 'run_2',
-          type: 'message.appended',
-          message: { id: 'last', role: 'user', content: 'last' },
-        }),
+        logRow(7, { runId: 'run_2', type: 'message.appended', message: { id: 'last', role: 'user', content: 'last' } }),
       ]);
     });
     await waitFor(() => {
@@ -719,13 +662,7 @@ describe('hooks resolution rules', () => {
       publishLogRows(
         result.current.store,
         'chat_middle_replace',
-        [
-          logRow(8, {
-            type: 'message.envelope-replaced',
-            messageId: 'step-1',
-            replacement: assistant('new'),
-          }),
-        ],
+        [logRow(8, { type: 'message.envelope-replaced', messageId: 'step-1', replacement: assistant('new') })],
         8,
       );
     });
@@ -763,10 +700,7 @@ describe('hooks resolution rules', () => {
     );
 
     await waitFor(() => {
-      expect(result.current.activeExecution).toEqual({
-        kind: 'tau',
-        model: 'gpt-5.4-medium',
-      });
+      expect(result.current.activeExecution).toEqual({ kind: 'tau', model: 'gpt-5.4-medium' });
       expect(result.current.activeKernel).toBe('manifold');
     });
   });

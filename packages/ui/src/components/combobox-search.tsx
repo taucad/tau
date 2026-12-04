@@ -83,7 +83,7 @@ export type ComboBoxSearchHeaderProperties = {
    * The id the sheet's `aria-labelledby` names. With it the title is the sheet's `DrawerTitle`; without it a view's
    * heading inside a sheet that has its own title.
    */
-  readonly titleId?: string;
+  readonly titleId?: React.ComponentProps<typeof DrawerTitle>['id'];
   /** The start control (Back), if any. */
   readonly start?: React.ReactNode;
   /** Whether the open level searches: the magnifier shows only then. */

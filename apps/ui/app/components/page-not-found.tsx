@@ -2,6 +2,7 @@ import { ArrowLeft, Home, Search, MapPin } from 'lucide-react';
 import { useNavigate, Link, useLocation } from 'react-router';
 import { Button, buttonVariants } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { InlineCode } from '@taucad/ui/components/inline-code';
 import { PageHeader } from '#components/layout/page-header.js';
 
@@ -54,17 +55,22 @@ export function PageNotFound(): React.JSX.Element {
         </div>
 
         {/* Action Buttons */}
-        <div className='flex flex-col gap-3 sm:flex-row'>
-          <Button variant='outline' className='flex-1' onClick={goBack}>
-            <ArrowLeft className='mr-2 size-4' />
-            Go Back
-          </Button>
+        {/* Stacked below `sm`, 12px apart, each reaching 44px across the gap; a row from `sm` up as before. */}
+        <ControlSurface surface='chrome'>
+          <div className='flex flex-col touch-gap-y-3 sm:flex-row sm:gap-3'>
+            <Button variant='outline' className='flex-1' onClick={goBack}>
+              <ArrowLeft className='mr-2 size-4' />
+              Go Back
+            </Button>
 
-          <Link to='/' className={cn(buttonVariants(), 'flex-1')}>
-            <Home className='mr-2 size-4' />
-            Go Home
-          </Link>
-        </div>
+            <Button asChild className='flex-1'>
+              <Link to='/'>
+                <Home className='mr-2 size-4' />
+                Go Home
+              </Link>
+            </Button>
+          </div>
+        </ControlSurface>
 
         {/* Additional Help */}
         <div className='mt-6 text-center'>

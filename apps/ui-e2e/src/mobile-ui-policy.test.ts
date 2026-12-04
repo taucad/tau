@@ -96,7 +96,11 @@ describe('the Mobile UI Policy probe (A8)', () => {
         const page = await context.newPage();
         await openState(page, server!.origin, { surface, state });
         const selectors = surface.expectations.map((expectation) => expectation.selector);
-        const report = await page.evaluate(probeControls, { scope: surface.scope, selectors });
+        const report = await page.evaluate(probeControls, {
+          scope: surface.scope,
+          selectors,
+          exclude: surface.probeExclude,
+        });
         const stem = `${surface.id}-${state.name}-${viewport.width}x${viewport.height}${viewport.touch ? '-touch' : ''}`;
         writeFileSync(join(outputRoot, `${stem}.json`), JSON.stringify(report, undefined, 2));
         writeFileSync(join(outputRoot, `${stem}.png`), await page.screenshot({ animations: 'disabled' }));
@@ -107,7 +111,8 @@ describe('the Mobile UI Policy probe (A8)', () => {
           expect(unmetExpectations(report, surface.expectations, tier)).toEqual([]);
         }
         if (surface.status === 'migrated' && viewport.touch) {
-          expect(ruleViolations(report)).toEqual([]);
+          const sizes = surface.phoneOnlySizes !== true || viewport.width < 768;
+          expect(ruleViolations(report, { sizes })).toEqual([]);
         }
       } finally {
         await context.close();

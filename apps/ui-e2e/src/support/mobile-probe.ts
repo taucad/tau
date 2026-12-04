@@ -68,6 +68,17 @@ export type MobileSurface = Readonly<{
   path?: string;
   /** The element whose controls are probed and swept. */
   scope: string;
+  /**
+   * Controls inside `scope` the probe leaves out because another package owns them and its own manifest probes them
+   * (a migrated page that holds a legacy card). The desktop sweep still covers them.
+   */
+  probeExclude?: string;
+  /**
+   * Rules 2 and 3 (the drawn size and the round shape) are checked under `md` only. Rule 10's device table keeps a
+   * touch tablet at desktop width (`md` up, coarse pointer) at desktop sizes and shapes, the composer's controls
+   * aside (OP23), so a surface whose controls follow that row sets it; Rule 1 still holds at every touch viewport.
+   */
+  phoneOnlySizes?: boolean;
   /** The viewport widths the surface is drawn at as described, where it is not every width (the desktop sidebar). */
   widths?: Readonly<{ min?: number; max?: number }>;
   states: readonly SurfaceState[];
@@ -136,6 +147,7 @@ export type ProbeReport = Readonly<{
 export const probeControls = (argument: {
   readonly scope: string;
   readonly selectors: readonly string[];
+  readonly exclude?: string;
 }): ProbeReport => {
   const actionSelector = [
     'button',
@@ -179,6 +191,9 @@ export const probeControls = (argument: {
   const disabledSelector = ':disabled, [aria-disabled="true"], [data-disabled="true"]';
   const controls = [...root.querySelectorAll(actionSelector)].filter((element) => {
     const box = element.getBoundingClientRect();
+    if (argument.exclude !== undefined && element.closest(argument.exclude) !== null) {
+      return false;
+    }
     return (
       box.width > 0 &&
       box.height > 0 &&
@@ -268,9 +283,12 @@ export const unmetExpectations = (
  * control draws a full radius with `corner-shape: round`. Rule 4 and Rule 8 read the fill, border and ring the report
  * records against the surface's tokens, which the surface's package names when it migrates.
  *
+ * @param report - The probe's report.
+ * @param options - `sizes: false` leaves out Rules 2 and 3, for a touch tablet a surface draws at desktop sizes.
+ * @param options.sizes - Whether Rules 2 and 3 apply at this viewport.
  * @returns One line per control that breaks a rule.
  */
-export const ruleViolations = (report: ProbeReport): string[] => {
+export const ruleViolations = (report: ProbeReport, { sizes = true }: { readonly sizes?: boolean } = {}): string[] => {
   const problems: string[] = [];
   for (const control of report.controls) {
     const { drawn, hit } = control;
@@ -285,12 +303,12 @@ export const ruleViolations = (report: ProbeReport): string[] => {
         problems.push(`Rule 1 "${control.name}": hit box ${hit.width}×${hit.height}`);
       }
     }
-    if (![44, 36, 24].some((size) => Math.abs(drawn.height - size) <= 0.5)) {
+    if (sizes && ![44, 36, 24].some((size) => Math.abs(drawn.height - size) <= 0.5)) {
       problems.push(`Rule 2 "${control.name}": drawn ${drawn.height}px high`);
     }
     /* Chromium serializes a computed `corner-shape: round` as `superellipse(1)`. */
     const isRound = control.cornerShape === 'round' || control.cornerShape === 'superellipse(1)';
-    if (Number.parseFloat(control.radius) >= drawn.height / 2 - 0.5 && !isRound) {
+    if (sizes && Number.parseFloat(control.radius) >= drawn.height / 2 - 0.5 && !isRound) {
       problems.push(`Rule 3 "${control.name}": full radius without corner-shape: round`);
     }
     if (!control.disabled && !control.edgesReach.every(Boolean)) {

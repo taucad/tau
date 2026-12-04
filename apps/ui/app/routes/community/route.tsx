@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RefCallback } from 'react';
 import type { MetaFunction } from 'react-router';
 import { PageContent } from '#components/layout/page-content.js';
-import { NavLink, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { SearchX, X } from 'lucide-react';
 import { z } from 'zod';
 import { getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
@@ -13,8 +13,8 @@ import { Button } from '@taucad/ui/components/button';
 import { ToggleGroup, ToggleGroupItem } from '@taucad/ui/components/toggle-group';
 import { SearchInput } from '@taucad/ui/components/search-input';
 import { PageHeader } from '#components/layout/page-header.js';
+import { NewProjectLink } from '#components/project-library/new-project-link.js';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
-import { Loader } from '@taucad/ui/components/loader';
 import { DataTablePagination } from '@taucad/ui-kit/components/data-table';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { CommunityProjectGrid } from '#components/project-grid.js';
@@ -31,6 +31,9 @@ import type { Handle } from '#types/matches.types.js';
 
 export const handle: Handle = {
   title: 'Community',
+  // Rule 7: New project is the phone's bottom primary capsule; from `md` up it stays beside the search field.
+  actions: () => <NewProjectLink />,
+  actionsScope: 'phone',
 };
 
 export const meta: MetaFunction = () => [
@@ -195,16 +198,7 @@ export default function CadCommunity(): React.JSX.Element {
                 setQuery('');
               }}
             />
-            <Button asChild>
-              <NavLink to='/'>
-                {({ isPending }) => (
-                  <>
-                    New project
-                    {isPending ? <Loader /> : null}
-                  </>
-                )}
-              </NavLink>
-            </Button>
+            <NewProjectLink isDeferredToPhoneBar />
           </div>
         }
       />

@@ -20,7 +20,7 @@ import { waitForStageReady } from '#support/viewer-stage.js';
  * The phone page sweep (canvas PG; charter D11, W9, I2, I3, I6; ledger § 3 item 10): each shell page and page state
  * the canvas draws, on a coarse-pointer touch phone at 320×640 and 390×844, on the production route. Every state
  * meets the page rules (WCAG 2.2 AA axe with no violation of any impact, no serious axe finding, no horizontal
- * overflow, the 48px bar with its title where the route has one) and shows the outcome the canvas states.
+ * overflow, the 52px bar with its title where the route has one) and shows the outcome the canvas states.
  *
  * The e2e build is the self-host variant with no API behind it, so every page here is signed out and every account
  * request fails: the sign-in, invitation and session states below are the ones a visitor whose session cannot be
@@ -43,16 +43,18 @@ const expectPageRules = (audit: PhonePageAudit, state: string): void => {
 };
 
 /**
- * The shell's 48px phone bar: the sidebar trigger, the route's title when it names one, and the back crumb when the
+ * The shell's 52px phone bar: the sidebar trigger, the route's title when it names one, and the Back circle when the
  * route is nested (`undefined` for a top-level route, which must show none).
  */
 const expectShellBar = async (title: string | undefined, width: number, crumb?: string): Promise<void> => {
   const bar = await readPhoneBar();
-  expect.soft(bar.height, 'a 48px top bar').toBe(48);
+  // Rule 6: a 52px band whose start slot is the sidebar toggle on a top-level page, or Back on a nested one.
+  expect.soft(bar.height, 'a 52px top bar').toBe(52);
   expect.soft(bar.overflow, 'the bar does not scroll sideways').toBe(0);
-  expect.soft(bar.trigger, 'a 40px sidebar trigger').toBeGreaterThanOrEqual(40);
+  const start = crumb === undefined ? bar.trigger : bar.crumb?.height;
+  expect.soft(start, 'a 44px start circle').toBeGreaterThanOrEqual(44);
   expect.soft(bar.title, 'the bar title').toBe(title);
-  expect.soft(bar.crumb?.label, 'the back crumb').toBe(crumb);
+  expect.soft(bar.crumb?.label, 'the Back circle').toBe(crumb);
   expect.soft(bar.crumb?.right ?? 0, 'the crumb fits the bar').toBeLessThanOrEqual(width);
 };
 

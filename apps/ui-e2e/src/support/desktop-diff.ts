@@ -182,16 +182,23 @@ export const openState = async (page: Page, origin: string, { surface, state }: 
  * @param surface - The surface whose sweep selector to mark.
  * @returns How many controls were marked.
  */
-export const markSweep = async (page: Page, surface: MobileSurface): Promise<number> =>
-  page
+export const markSweep = async (page: Page, surface: MobileSurface): Promise<number> => {
+  /* A control inside an exempt region (an intended change with no shift) is left out: its pixels are not compared, and
+     the change may replace its controls, as one Filter replaces Sort and View mode (D10). */
+  const exempt = surface.intendedDesktopChanges
+    .filter((change) => change.shift === undefined)
+    .map((change) => change.selector);
+  return page
     .locator(`${surface.scope} :is(${surface.sweep.selector})`)
     .locator('visible=true')
-    .evaluateAll((elements: HTMLElement[]) => {
-      for (const [index, element] of elements.entries()) {
+    .evaluateAll((elements: HTMLElement[], selectors: readonly string[]) => {
+      const swept = elements.filter((element) => !selectors.some((selector) => element.closest(selector) !== null));
+      for (const [index, element] of swept.entries()) {
         element.dataset['diffSweep'] = String(index);
       }
-      return elements.length;
-    });
+      return swept.length;
+    }, exempt);
+};
 
 /** The control {@link markSweep} marked at an index; it matches nothing once a virtualized list has dropped it. */
 export const sweptControl = (page: Page, index: number): Locator => page.locator(`[data-diff-sweep="${index}"]`);

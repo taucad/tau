@@ -6,17 +6,21 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   ArrowDown,
   ArrowUp,
-  ArrowUpDown,
+  Check,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   ChevronsUpDown,
   EyeOff,
+  Funnel,
   List,
 } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@taucad/ui/components/table';
 import { Button } from '@taucad/ui/components/button';
+import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
+import type { ControlSize } from '@taucad/ui/components/control-surface';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@taucad/ui/components/select';
 import {
   DropdownMenu,
@@ -257,6 +261,8 @@ type DataTableSearchProps<Data> = {
   readonly containerClassName?: string;
   /** Keep the field in place but inert, as when there is nothing to search yet. */
   readonly isDisabled?: boolean;
+  /** Its drawn height at phone width (Mobile UI Policy, Rule 2): `chrome` for a page's search field (OP33). */
+  readonly controlSize?: ControlSize;
 };
 
 export function DataTableSearch<Data>({
@@ -265,6 +271,7 @@ export function DataTableSearch<Data>({
   className,
   containerClassName,
   isDisabled = false,
+  controlSize,
 }: DataTableSearchProps<Data>): ReactNode {
   // TanStack keeps its state on a stable `table` object, so the React Compiler would cache these reads forever.
   'use no memo';
@@ -278,6 +285,7 @@ export function DataTableSearch<Data>({
       placeholder={placeholder}
       value={globalFilter}
       containerClassName={containerClassName}
+      controlSize={controlSize}
       disabled={isDisabled}
       onChange={(event) => {
         table.setGlobalFilter(event.target.value);
@@ -317,87 +325,90 @@ export function DataTablePagination<Data>({
   const lastVisible = Math.min((pageIndex + 1) * pageSize, totalCount);
 
   return (
-    <div className='flex flex-wrap items-center justify-between gap-x-6 gap-y-2'>
-      <div className='text-sm text-muted-foreground'>
-        {withSelectedCount
-          ? `${selectedCount} of ${totalCount} ${itemName}(s) selected.`
-          : `${firstVisible}–${lastVisible} of ${totalCount} ${itemName}${totalCount === 1 ? '' : 's'}`}
+    /* The pagination sits on the page's table or grid: its controls take the card surface (filled under touch). */
+    <ControlSurface surface='card'>
+      <div className='flex flex-wrap items-center justify-between gap-x-6 gap-y-2'>
+        <div className='text-sm text-muted-foreground'>
+          {withSelectedCount
+            ? `${selectedCount} of ${totalCount} ${itemName}(s) selected.`
+            : `${firstVisible}–${lastVisible} of ${totalCount} ${itemName}${totalCount === 1 ? '' : 's'}`}
+        </div>
+        <div className='flex flex-wrap items-center gap-x-6 gap-y-2 lg:gap-x-8'>
+          <div className='flex items-center gap-2'>
+            <p className='hidden text-sm font-medium whitespace-nowrap sm:block'>Items per page</p>
+            <Select
+              size='sm'
+              value={`${pageSize}`}
+              onValueChange={(value) => {
+                table.setPageSize(Number(value));
+              }}
+            >
+              <SelectTrigger aria-label='Items per page'>
+                <SelectValue placeholder={pageSize} />
+              </SelectTrigger>
+              <SelectContent position='popper' side='top'>
+                {pageSizeOptions.map((option) => (
+                  <SelectItem key={option} value={`${option}`}>
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className='text-sm font-medium whitespace-nowrap'>
+            Page {pageIndex + 1} of {table.getPageCount()}
+          </div>
+          <div className='flex items-center touch-gap-2'>
+            <Button
+              variant='outline'
+              size='icon-sm'
+              className='hidden lg:flex'
+              disabled={!table.getCanPreviousPage()}
+              onClick={() => {
+                table.setPageIndex(0);
+              }}
+            >
+              <span className='sr-only'>Go to first page</span>
+              <ChevronsLeft />
+            </Button>
+            <Button
+              variant='outline'
+              size='icon-sm'
+              disabled={!table.getCanPreviousPage()}
+              onClick={() => {
+                table.previousPage();
+              }}
+            >
+              <span className='sr-only'>Go to previous page</span>
+              <ChevronLeft />
+            </Button>
+            <Button
+              variant='outline'
+              size='icon-sm'
+              disabled={!table.getCanNextPage()}
+              onClick={() => {
+                table.nextPage();
+              }}
+            >
+              <span className='sr-only'>Go to next page</span>
+              <ChevronRight />
+            </Button>
+            <Button
+              variant='outline'
+              size='icon-sm'
+              className='hidden lg:flex'
+              disabled={!table.getCanNextPage()}
+              onClick={() => {
+                table.setPageIndex(table.getPageCount() - 1);
+              }}
+            >
+              <span className='sr-only'>Go to last page</span>
+              <ChevronsRight />
+            </Button>
+          </div>
+        </div>
       </div>
-      <div className='flex flex-wrap items-center gap-x-6 gap-y-2 lg:gap-x-8'>
-        <div className='flex items-center gap-2'>
-          <p className='hidden text-sm font-medium whitespace-nowrap sm:block'>Items per page</p>
-          <Select
-            size='sm'
-            value={`${pageSize}`}
-            onValueChange={(value) => {
-              table.setPageSize(Number(value));
-            }}
-          >
-            <SelectTrigger aria-label='Items per page'>
-              <SelectValue placeholder={pageSize} />
-            </SelectTrigger>
-            <SelectContent position='popper' side='top'>
-              {pageSizeOptions.map((option) => (
-                <SelectItem key={option} value={`${option}`}>
-                  {option}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className='text-sm font-medium whitespace-nowrap'>
-          Page {pageIndex + 1} of {table.getPageCount()}
-        </div>
-        <div className='flex items-center gap-2'>
-          <Button
-            variant='outline'
-            size='icon-sm'
-            className='hidden lg:flex'
-            disabled={!table.getCanPreviousPage()}
-            onClick={() => {
-              table.setPageIndex(0);
-            }}
-          >
-            <span className='sr-only'>Go to first page</span>
-            <ChevronsLeft />
-          </Button>
-          <Button
-            variant='outline'
-            size='icon-sm'
-            disabled={!table.getCanPreviousPage()}
-            onClick={() => {
-              table.previousPage();
-            }}
-          >
-            <span className='sr-only'>Go to previous page</span>
-            <ChevronLeft />
-          </Button>
-          <Button
-            variant='outline'
-            size='icon-sm'
-            disabled={!table.getCanNextPage()}
-            onClick={() => {
-              table.nextPage();
-            }}
-          >
-            <span className='sr-only'>Go to next page</span>
-            <ChevronRight />
-          </Button>
-          <Button
-            variant='outline'
-            size='icon-sm'
-            className='hidden lg:flex'
-            disabled={!table.getCanNextPage()}
-            onClick={() => {
-              table.setPageIndex(table.getPageCount() - 1);
-            }}
-          >
-            <span className='sr-only'>Go to last page</span>
-            <ChevronsRight />
-          </Button>
-        </div>
-      </div>
-    </div>
+    </ControlSurface>
   );
 }
 
@@ -483,29 +494,28 @@ type DataTableSortingDropdownProps<Data> = {
   readonly children?: ReactNode;
 };
 
+/** A sortable column, as the sort controls list it. */
+type SortField = { readonly id: string; readonly label: string };
+
+/** The table's sortable columns, in column order, named in title case. */
+function sortFieldsOf<Data>(table: TanstackTable<Data>): SortField[] {
+  return table
+    .getAllColumns()
+    .filter((column) => column.getCanSort())
+    .map((column) => ({ id: column.id, label: toTitleCase(column.id) }));
+}
+
+/** Sorts by a column: descending first, and a second pick of the sorted column reverses it. */
+function toggleSortField<Data>(table: TanstackTable<Data>, id: string): void {
+  const current = table.getState().sorting[0];
+  table.setSorting([{ id, desc: current?.id === id ? !current.desc : true }]);
+}
+
 export function DataTableSortingDropdown<Data>({ table, children }: DataTableSortingDropdownProps<Data>): ReactNode {
   // TanStack keeps its state on a stable `table` object, so the React Compiler would cache these reads forever.
   'use no memo';
   const sortingState = table.getState().sorting[0];
-
-  // Dynamically get sortable columns from the table
-  const sortFields = table
-    .getAllColumns()
-    .filter((column) => column.getCanSort())
-    .map((column) => ({
-      id: column.id,
-      label: toTitleCase(column.id),
-    }));
-
-  const toggleSorting = (id: string): void => {
-    if (sortingState?.id === id) {
-      // Toggle direction if already sorting by this column
-      table.setSorting([{ id, desc: !sortingState.desc }]);
-    } else {
-      // Set to descending order by default on first click
-      table.setSorting([{ id, desc: true }]);
-    }
-  };
+  const sortFields = sortFieldsOf(table);
 
   const renderSortIndicator = (fieldId: string): ReactNode => {
     if (sortingState?.id !== fieldId) {
@@ -519,7 +529,8 @@ export function DataTableSortingDropdown<Data>({ table, children }: DataTableSor
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant='outline' size='icon' aria-label='Sort'>
-          <ArrowUpDown className='size-4' />
+          {/* OP67: a control that sorts a listed collection draws the funnel. */}
+          <Funnel className='size-4' />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align='end'>
@@ -530,7 +541,7 @@ export function DataTableSortingDropdown<Data>({ table, children }: DataTableSor
             key={field.id}
             className='flex w-full items-center'
             onClick={() => {
-              toggleSorting(field.id);
+              toggleSortField(table, field.id);
             }}
             onSelect={(event) => {
               event.preventDefault();
@@ -590,5 +601,137 @@ export function DataTableColumnVisibilityDropdown<Data>({
           })}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+// =============================================================================
+// DataTableFilter
+// =============================================================================
+
+/**
+ * One row of a {@link DataTableFilter} group: a choice or a toggle the filter applies to the listed collection.
+ */
+export type DataTableFilterOption = {
+  /** Unique across the filter's groups. */
+  readonly value: string;
+  readonly label: string;
+  /** A leading glyph. */
+  readonly icon?: ReactNode;
+  /** The current choice of a one-choice group, or a toggle that is on: the row draws its check. */
+  readonly isChecked: boolean;
+  /** Drawn in place of the check on a checked row, such as a sort direction. */
+  readonly indicator?: ReactNode;
+  /** Keep the filter open after the pick, for a row a person picks again: a sort field, a column. */
+  readonly keepsOpen?: boolean;
+  readonly onSelect: () => void;
+};
+
+/** A group of a {@link DataTableFilter}, under its heading; an empty name draws no heading. */
+export type DataTableFilterGroup = {
+  readonly name: string;
+  readonly options: readonly DataTableFilterOption[];
+};
+
+type DataTableFilterProps<Data> = {
+  readonly table: TanstackTable<Data>;
+  /** The groups after Sort, such as View (OP7) and a filter toggle. */
+  readonly groups?: readonly DataTableFilterGroup[];
+  /** Add a Columns group of the columns a person can hide: a table view's one filter control holds them. */
+  readonly hasColumns?: boolean;
+  /** The trigger's drawn height at phone width; `chrome` (44px) beside a page's search field (OP33). */
+  readonly controlSize?: ControlSize;
+};
+
+const sortValue = (id: string): string => `sort:${id}`;
+const columnValue = (id: string): string => `column:${id}`;
+
+/** The row of a filter option: its glyph, its label and, when checked, its check or indicator at the end. */
+function FilterOptionLabel({ option }: { readonly option: DataTableFilterOption }): ReactNode {
+  return (
+    <>
+      {option.icon}
+      <span className='min-w-0 flex-1 truncate'>{option.label}</span>
+      {option.isChecked ? (option.indicator ?? <Check aria-label='Selected' className='ml-auto' />) : null}
+    </>
+  );
+}
+
+/**
+ * The one control that sorts a listed collection and changes how it is shown (Mobile UI Policy, Rule 12; OP7,
+ * OP41): a button named "Filter" with the funnel glyph (OP67) that opens one `ComboBoxResponsive`, a popover from
+ * `md` up and a drawer below it, holding a Sort group of the table's sortable columns, the caller's groups (View)
+ * and, for a table view, a Columns group. It is a chrome control at the search field's height on a phone (44px) and
+ * 32px from `md` up.
+ *
+ * @param props - The table, the groups after Sort, whether to list the columns, and the phone control size.
+ * @returns The filter control.
+ */
+export function DataTableFilter<Data>({
+  table,
+  groups = [],
+  hasColumns = false,
+  controlSize = 'chrome',
+}: DataTableFilterProps<Data>): ReactNode {
+  // TanStack keeps its state on a stable `table` object, so the React Compiler would cache these reads forever.
+  'use no memo';
+  const sortingState = table.getState().sorting[0];
+  const sortGroup: DataTableFilterGroup = {
+    name: 'Sort',
+    options: sortFieldsOf(table).map((field) => ({
+      value: sortValue(field.id),
+      label: field.label,
+      isChecked: sortingState?.id === field.id,
+      indicator: sortingState?.desc ? (
+        <ArrowDown aria-label='Descending' className='ml-auto' />
+      ) : (
+        <ArrowUp aria-label='Ascending' className='ml-auto' />
+      ),
+      keepsOpen: true,
+      onSelect: () => {
+        toggleSortField(table, field.id);
+      },
+    })),
+  };
+  const columnsGroup: DataTableFilterGroup = {
+    name: 'Columns',
+    options: table
+      .getAllColumns()
+      .filter((column) => column.getCanHide())
+      .map((column) => ({
+        value: columnValue(column.id),
+        label: toTitleCase(column.id),
+        isChecked: column.getIsVisible(),
+        keepsOpen: true,
+        onSelect: () => {
+          column.toggleVisibility(!column.getIsVisible());
+        },
+      })),
+  };
+  const allGroups = [sortGroup, ...groups, ...(hasColumns ? [columnsGroup] : [])];
+  const options = new Map(allGroups.flatMap((group) => group.options.map((option) => [option.value, option])));
+
+  return (
+    <ComboBoxResponsive<DataTableFilterOption>
+      /* Names the surface it opens, popover or drawer, for the harness's D10 region. */
+      data-slot='data-table-filter'
+      title='Filter'
+      description='Sort the list and choose how it is shown.'
+      className='w-56'
+      popoverProperties={{ align: 'end' }}
+      groupedItems={allGroups.map((group) => ({ name: group.name, items: [...group.options] }))}
+      getValue={(option) => option.value}
+      renderLabel={(option) => <FilterOptionLabel option={option} />}
+      /* The page's own search field searches the list; the filter's few rows need none (OP91). */
+      isSearchEnabled={false}
+      shouldCloseOnSelect={(value) => options.get(value)?.keepsOpen !== true}
+      onSelect={(value) => {
+        options.get(value)?.onSelect();
+      }}
+    >
+      <Button variant='outline' size='icon' surface='chrome' controlSize={controlSize} aria-label='Filter'>
+        {/* OP67: the filter glyph is the funnel; 20px beside a page's search field on a phone, as its glyph. */}
+        <Funnel aria-hidden className='size-4 max-md:size-5' />
+      </Button>
+    </ComboBoxResponsive>
   );
 }

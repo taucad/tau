@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Grid, ArrowRight, Table as TableIcon, Trash, AlertCircle, PackageX, FolderOpen, House } from 'lucide-react';
-import { NavLink, useNavigate, useNavigation } from 'react-router';
+import { useNavigate, useNavigation } from 'react-router';
 import {
   getCoreRowModel,
   getFilteredRowModel,
@@ -23,20 +23,7 @@ import { createColumns } from '#components/project-library/columns.js';
 import { Button, buttonVariants } from '@taucad/ui/components/button';
 import { Card, CardHeader, CardFooter } from '@taucad/ui/components/card';
 import { Skeleton } from '@taucad/ui/components/skeleton';
-import {
-  DataTable,
-  DataTableSearch,
-  DataTablePagination,
-  DataTableSortingDropdown,
-  DataTableColumnVisibilityDropdown,
-} from '@taucad/ui-kit/components/data-table';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuCheckboxItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-} from '@taucad/ui/components/dropdown-menu';
+import { DataTable, DataTableSearch, DataTablePagination, DataTableFilter } from '@taucad/ui-kit/components/data-table';
 import { cn } from '@taucad/ui/utils/cn';
 import { useProjectThumbnail } from '#hooks/use-project-thumbnail.js';
 import { useProjects } from '#hooks/use-projects.js';
@@ -82,6 +69,7 @@ import { ProjectCard, ProjectCardMedia } from '#components/project-card.js';
 import { projectGridClassName } from '#components/project-grid-layout.js';
 import { PageContent } from '#components/layout/page-content.js';
 import { PageHeader, SectionHeader, usePhoneTopBar } from '#components/layout/page-header.js';
+import { NewProjectLink } from '#components/project-library/new-project-link.js';
 import { projectSlugOf, projectUrlOr } from '@taucad/files-ui/utils/project-url.utils';
 import {
   projectLocationDescriptor,
@@ -300,29 +288,6 @@ function ManifestIssueLines({ issue }: { readonly issue: ProjectDiscoveryIssue }
  *
  * @returns The library.
  */
-/** The library's primary action: in its title row, and in the phone top bar on `/projects` at 40px. */
-export function NewProjectLink({
-  size,
-  isDeferredToPhoneBar = false,
-}: Pick<React.ComponentProps<typeof Button>, 'size'> & {
-  /** Hide below `md` while the phone top bar carries this action, so phones get one copy (I4). */
-  readonly isDeferredToPhoneBar?: boolean;
-}): React.JSX.Element {
-  const isInPhoneBar = usePhoneTopBar().hasAction && isDeferredToPhoneBar;
-  return (
-    <Button asChild size={size} className={cn(isInPhoneBar && 'max-md:hidden')} data-slot='new-project-link'>
-      <NavLink to='/'>
-        {({ isPending }) => (
-          <>
-            New project
-            {isPending ? <Loader /> : null}
-          </>
-        )}
-      </NavLink>
-    </Button>
-  );
-}
-
 export function ProjectLibrary({
   headingLevel = 1,
   emptyContent,
@@ -331,7 +296,7 @@ export function ProjectLibrary({
   /** Replaces the whole section while the library has nothing to show or say. */
   readonly emptyContent?: ReactNode;
 }): React.ReactNode {
-  const [viewMode, setViewMode] = useCookie<'grid' | 'table'>(cookieName.projectViewMode, 'grid');
+  const [viewMode, setViewMode] = useCookie<ViewMode>(cookieName.projectViewMode, 'grid');
   /*
    * D1: the Trash is a place, not a menu tick. `/projects?trash=1` is what the
    * trashed project's notice links to and what a person can bookmark or send,
@@ -783,34 +748,6 @@ export function ProjectLibrary({
     [handleDelete, handlePermanentlyDelete, handleDuplicate, handleRename, handleRestore],
   );
 
-  const viewControls = (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant='outline' size='icon' aria-label='View mode'>
-          {viewMode === 'grid' ? <Grid /> : <TableIcon />}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align='end'>
-        <DropdownMenuCheckboxItem
-          checked={viewMode === 'grid'}
-          onCheckedChange={() => {
-            setViewMode('grid');
-          }}
-        >
-          Grid
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem
-          checked={viewMode === 'table'}
-          onCheckedChange={() => {
-            setViewMode('table');
-          }}
-        >
-          Table
-        </DropdownMenuCheckboxItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-
   const isCatalogUnavailable = !showDeleted && auth === 'authed' && (cloudPending || isCloudFailed);
   /* A host with its own empty content (Home) shows it in place of an empty section. The section stays
      whenever it has something to say: the Trash, a failure, a repair, Tau Cloud still listing, or the
@@ -1130,11 +1067,11 @@ export function ProjectLibrary({
         <UnifiedProjectList
           rows={rows}
           isCatalogUnavailable={isCatalogUnavailable}
-          controls={viewControls}
           isShowingDeleted={showDeleted}
           onShowDeletedChange={handleToggleDeleted}
           isLoading={isLoading && projects.length === 0}
           viewMode={viewMode}
+          onViewModeChange={setViewMode}
           actions={actions}
           onOpenCloudProject={handleOpenCloudProject}
           emptyTitleLevel={headingLevel === 1 ? 2 : 3}
@@ -1250,15 +1187,23 @@ function CopyFolders({
   );
 }
 
+type ViewMode = 'grid' | 'table';
+
+/** The library's two views, as the Filter control's View group lists them. */
+const viewModes: ReadonlyArray<{ readonly mode: ViewMode; readonly label: string; readonly Icon: LucideIcon }> = [
+  { mode: 'grid', label: 'Grid', Icon: Grid },
+  { mode: 'table', label: 'Table', Icon: TableIcon },
+];
+
 type UnifiedProjectListProps = {
   readonly isCatalogUnavailable: boolean;
-  readonly controls: ReactNode;
-  /** Whether the list is the Trash; its toggle lives in the sort menu (R15). */
+  /** Whether the list is the Trash; its toggle lives in the Filter control (R15, OP7). */
   readonly isShowingDeleted: boolean;
   readonly onShowDeletedChange: (isShowing: boolean) => void;
   readonly isLoading: boolean;
   readonly rows: LibraryRow[];
-  readonly viewMode: 'grid' | 'table';
+  readonly viewMode: ViewMode;
+  readonly onViewModeChange: (viewMode: ViewMode) => void;
   readonly actions: ProjectActions;
   readonly onOpenCloudProject: (entry: CloudProject) => Promise<void>;
   /** The no-match state's heading level: one below the library's own heading. */
@@ -1521,10 +1466,10 @@ function LibraryStatusSlot({
 function UnifiedProjectList({
   rows,
   viewMode,
+  onViewModeChange,
   actions,
   onOpenCloudProject,
   isCatalogUnavailable,
-  controls,
   isShowingDeleted,
   onShowDeletedChange,
   isLoading,
@@ -1590,23 +1535,48 @@ function UnifiedProjectList({
 
   return (
     <div className='space-y-4'>
+      {/* OP33, OP7: the search field and the one Filter control, both 44px on a phone and 8px apart. */}
       <div role='group' aria-label='Project controls' className='flex flex-wrap items-center justify-between gap-2'>
         <DataTableSearch
           table={table}
           placeholder='Search projects…'
           containerClassName='min-w-40 grow basis-40'
+          controlSize='chrome'
           isDisabled={isEmpty}
         />
-        <div className='flex flex-wrap items-center gap-2'>
+        <div className='flex flex-wrap items-center touch-gap-2 touch-reach-y-1'>
           {selectedCount > 0 && <BulkActions table={table} deleteProject={actions.handleDelete} />}
-          <DataTableSortingDropdown table={table}>
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem checked={isShowingDeleted} onCheckedChange={onShowDeletedChange}>
-              Show trashed projects
-            </DropdownMenuCheckboxItem>
-          </DataTableSortingDropdown>
-          {controls}
-          {viewMode === 'table' ? <DataTableColumnVisibilityDropdown table={table} /> : null}
+          <DataTableFilter
+            table={table}
+            hasColumns={viewMode === 'table'}
+            groups={[
+              {
+                name: 'View',
+                options: viewModes.map(({ mode, label, Icon }) => ({
+                  value: `view:${mode}`,
+                  label,
+                  icon: <Icon aria-hidden />,
+                  isChecked: viewMode === mode,
+                  onSelect: () => {
+                    onViewModeChange(mode);
+                  },
+                })),
+              },
+              {
+                name: '',
+                options: [
+                  {
+                    value: 'show-trashed',
+                    label: 'Show trashed projects',
+                    isChecked: isShowingDeleted,
+                    onSelect: () => {
+                      onShowDeletedChange(!isShowingDeleted);
+                    },
+                  },
+                ],
+              },
+            ]}
+          />
         </div>
       </div>
 

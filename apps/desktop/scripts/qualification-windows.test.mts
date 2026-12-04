@@ -38,6 +38,7 @@ import type {
   WindowsSandboxLayout,
 } from './qualification-windows.mjs';
 import { createQualificationReinstallGuard, QualificationUnavailable } from './qualification-platform-types.mjs';
+import { qualificationDescendants } from './qualification-processes.mjs';
 import {
   assertWindowsConsumerHost,
   assertWindowsConsumerManual,
@@ -691,7 +692,36 @@ const updateDrillChain = async (): Promise<void> => {
   assert.equal(failed.calls.at(-1), 'collect');
   console.log("PASS the Windows update drill observes every update and keeps a failed repair's evidence (W7b)");
 };
+const ancestryAcrossPidReuse = (): void => {
+  /* Run 47391349259, stage C: smss.exe (5716) had exited and a sandboxed Python worker took its id. */
+  const records = [
+    { pid: 6904, parent: 2200, command: 'Tau.exe', created: 300 },
+    { pid: 8272, parent: 6904, command: 'Tau.exe --type=utility', created: 310 },
+    { pid: 4528, parent: 8272, command: 'tau-sandbox-launcher.exe', created: 320 },
+    { pid: 6140, parent: 4528, command: 'tau-sandbox-component.exe runner', created: 330 },
+    { pid: 5716, parent: 6140, command: 'python.exe', created: 340 },
+    { pid: 1404, parent: 5716, command: '', created: 10 },
+    { pid: 6456, parent: 5716, command: 'winlogon.exe', created: 11 },
+    { pid: 6568, parent: 6456, command: 'dwm.exe', created: 12 },
+  ];
+  const descendant = qualificationDescendants(records, 6904);
+  assert.deepEqual(
+    records.filter((record) => descendant(record.pid)).map((record) => record.pid),
+    [8272, 4528, 6140, 5716],
+  );
+  /* A process older than the main process is never its child, even when it names the main process's id. */
+  assert.equal(
+    qualificationDescendants([...records, { pid: 7000, parent: 6904, command: 'x', created: 1 }], 6904)(7000),
+    false,
+  );
+  /* Without creation times (`ps`), the walk follows parent ids as before. */
+  const untimed = records.map(({ pid, parent, command }) => ({ pid, parent, command }));
+  assert.equal(qualificationDescendants(untimed, 6904)(6568), true);
+  assert.equal(qualificationDescendants(untimed, 6904)(5716), true);
+};
+
 const main = async (): Promise<void> => {
+  ancestryAcrossPidReuse();
   await updateDrill();
   await updateDrillChain();
   {

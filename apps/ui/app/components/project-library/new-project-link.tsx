@@ -23,11 +23,13 @@ export function NewProjectLink({
   return (
     <Button asChild size={size} className={cn(isInPhoneBar && 'max-md:hidden')} data-slot='new-project-link'>
       <NavLink to='/'>
+        {/* While the navigation to Home is pending the link's content says so, as Build from code's does; the
+            accessible name stays "New project". `contents` leaves the button's own layout untouched. */}
         {({ isPending }) => (
-          <>
+          <span aria-busy={isPending || undefined} className='contents'>
             New project
             {isPending ? <Loader /> : null}
-          </>
+          </span>
         )}
       </NavLink>
     </Button>

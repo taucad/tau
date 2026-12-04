@@ -69,8 +69,9 @@ export type MobileSurface = Readonly<{
   /** The element whose controls are probed and swept. */
   scope: string;
   /**
-   * Controls inside `scope` the probe leaves out because another package owns them and its own manifest probes them
-   * (a migrated page that holds a legacy card). The desktop sweep still covers them.
+   * Controls inside `scope` whose rule checks the probe skips because another package owns them and its own manifest
+   * probes them (a migrated page that holds a legacy card). They still count for expectations, and the desktop sweep
+   * still covers them.
    */
   probeExclude?: string;
   /**
@@ -129,6 +130,11 @@ export type ProbedControl = Readonly<{
   ring: string;
   /** Disabled: it takes no tap, so Rule 1's checks of where a tap lands skip it. */
   disabled: boolean;
+  /**
+   * Inside the surface's `probeExclude`: another package's manifest holds it to the rules, so this surface's rule
+   * checks skip it, while its expectations still count it.
+   */
+  excluded: boolean;
 }>;
 
 export type ProbeReport = Readonly<{
@@ -142,6 +148,7 @@ export type ProbeReport = Readonly<{
  * @param argument - The scope selector and the expectation selectors to tag matches with.
  * @param argument.scope - The element whose controls are probed.
  * @param argument.selectors - The expectation selectors each control is checked against.
+ * @param argument.exclude - Controls the rule checks skip (`MobileSurface.probeExclude`); they are still reported.
  * @returns The report.
  */
 export const probeControls = (argument: {
@@ -191,9 +198,6 @@ export const probeControls = (argument: {
   const disabledSelector = ':disabled, [aria-disabled="true"], [data-disabled="true"]';
   const controls = [...root.querySelectorAll(actionSelector)].filter((element) => {
     const box = element.getBoundingClientRect();
-    if (argument.exclude !== undefined && element.closest(argument.exclude) !== null) {
-      return false;
-    }
     return (
       box.width > 0 &&
       box.height > 0 &&
@@ -223,6 +227,7 @@ export const probeControls = (argument: {
       return {
         name: control.getAttribute('aria-label') ?? (text === '' ? control.tagName.toLowerCase() : text),
         matches: argument.selectors.filter((selector) => control.matches(selector)),
+        excluded: argument.exclude !== undefined && control.closest(argument.exclude) !== null,
         drawn: { left: box.left, top: box.top, width: box.width, height: box.height },
         hit: {
           left: box.left - left,
@@ -291,6 +296,9 @@ export const unmetExpectations = (
 export const ruleViolations = (report: ProbeReport, { sizes = true }: { readonly sizes?: boolean } = {}): string[] => {
   const problems: string[] = [];
   for (const control of report.controls) {
+    if (control.excluded) {
+      continue;
+    }
     const { drawn, hit } = control;
     if (hit.width < 44 - 0.5 || hit.height < 44 - 0.5) {
       const tiled = report.controls.some(

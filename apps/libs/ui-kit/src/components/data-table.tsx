@@ -740,7 +740,7 @@ export function DataTableFilter<Data>({
     },
   };
   /* Until the picker loads, the trigger opens it itself and announces the dialog it will open. */
-  const standIn = isPickerLoaded
+  const standIn: Pick<ComponentProps<typeof Button>, 'aria-haspopup' | 'aria-expanded' | 'onClick'> = isPickerLoaded
     ? {}
     : {
         'aria-haspopup': 'dialog',

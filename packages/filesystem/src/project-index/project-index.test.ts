@@ -2141,4 +2141,35 @@ describe('ProjectIndexes compare over an evicted index', () => {
     indexes.dispose();
     writer.dispose();
   });
+
+  it('should answer a cold compare whose open was evicted with the racy files of the index that replaced it', async () => {
+    const { provider } = await durableRoot();
+    vi.useFakeTimers({ now: 1_000_000, toFake: ['Date'] });
+    await provider.writeFile('project/racy.txt', 'racy');
+    const writer = indexesOver(provider);
+    await writer.facts('/project', ['racy.txt'], { digests: ['sha256'] });
+    expect(await writer.persist('/project')).toBe('written');
+    const indexes = indexesOver(provider);
+    const listing = Promise.withResolvers<void>();
+    const listed = Promise.withResolvers<void>();
+    const readdirWithStats = provider.readdirWithStats.bind(provider);
+    let listings = 0;
+    vi.spyOn(provider, 'readdirWithStats').mockImplementation(async (path) => {
+      const rows = await readdirWithStats(path);
+      if (path === 'project' && ++listings === 1) {
+        listed.resolve();
+        await listing.promise;
+      }
+      return rows;
+    });
+
+    const compared = indexes.compare('/project');
+    await listed.promise;
+    indexes.evict('/project');
+    listing.resolve();
+
+    await expect(compared).resolves.toMatchObject({ racy: ['racy.txt'] });
+    indexes.dispose();
+    writer.dispose();
+  });
 });

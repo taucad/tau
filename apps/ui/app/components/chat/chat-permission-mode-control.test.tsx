@@ -147,6 +147,33 @@ describe('useTauPermissionMode (D19, RQ2, A19, OP5)', () => {
     expect(setChatMode).toHaveBeenCalledWith(expect.anything(), 'ask', false);
   });
 
+  it('keeps Ask chosen while a Bypass still saves, and saves the two in order so Ask stands', async () => {
+    let release: () => void = () => undefined;
+    setChatMode.mockImplementationOnce(async (_chat, mode) => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      stored = mode;
+      return mode;
+    });
+    const user = userEvent.setup();
+    renderControl();
+    await screen.findByRole('group', { name: 'Permission: Ask' });
+    await user.click(screen.getByRole('button', { name: 'Bypass' }));
+    await user.click(await screen.findByRole('button', { name: bypassConfirmation.confirm }));
+    await waitFor(() => {
+      expect(setChatMode).toHaveBeenCalledTimes(1);
+    });
+    /* The query still reads Ask; the pending Bypass is what Ask is compared with. */
+    await user.click(screen.getByRole('button', { name: 'Ask' }));
+    expect(setChatMode).toHaveBeenCalledTimes(1);
+    release();
+    await waitFor(() => {
+      expect(setChatMode.mock.calls.map(([, mode]) => mode)).toEqual(['bypass', 'ask']);
+    });
+    expect(stored).toBe('ask');
+  });
+
   it('has no mode for an external agent, a cloud run, before the chat exists, or off desktop', async () => {
     const cases: Array<() => void> = [
       () => {

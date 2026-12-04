@@ -466,6 +466,23 @@ describe('ChatAgentSheet', () => {
     expect(screen.queryByRole('option')).toBeNull();
   });
 
+  it('keeps Back on a refused agent’s view in a drawer, which has no models header', async () => {
+    viewport.isMobile = true;
+    state.placements = [codex('EXTERNAL_AGENT_AUTH_REQUIRED')];
+    try {
+      renderSheet();
+      await userEvent.click(screen.getByRole('button', { name: /^Agent and model/u }));
+      fireEvent.click(screen.getByRole('button', { name: 'Agent: Tau. Change' }));
+      fireEvent.click(screen.getByRole('option', { name: 'Codex, unavailable' }));
+      expect(screen.getByText("Codex can't start on this computer")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /^Back to agents/u }));
+      expect(screen.getByRole('option', { name: 'Codex, unavailable' })).toBeInTheDocument();
+    } finally {
+      viewport.isMobile = false;
+    }
+  });
+
   it('asks for a fresh listing each time it opens, so a fixed agent can clear', async () => {
     /* Its own copy says "then reopen this menu": reopening is the trigger. */
     state.placements = [codex('EXTERNAL_AGENT_UNAVAILABLE')];

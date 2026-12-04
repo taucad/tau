@@ -96,6 +96,16 @@ export type ComboBoxSearchHeaderProperties = {
   readonly placeholder: string;
 };
 
+/*
+ * The header sits inside the list's `Command`, whose Enter chooses the highlighted row; a header button keeps its own
+ * Enter, so Enter on Search, Cancel or Back presses the button.
+ */
+const keepEnter = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
+  if (event.key === 'Enter') {
+    event.stopPropagation();
+  }
+};
+
 /**
  * A sheet's header with search per level (OP91): the title between Back and a 44 px magnifier circle in the end slot.
  * Render it inside the list's `Command`: its field is the list's own, so arrows and Enter reach the rows.
@@ -175,6 +185,7 @@ export function ComboBoxSearchHeader({
           variant='ghost'
           controlSize='chrome'
           className='shrink-0 px-2'
+          onKeyDown={keepEnter}
           onClick={() => {
             onSearchChange('');
             onSearchOpenChange(false);
@@ -198,6 +209,7 @@ export function ComboBoxSearchHeader({
             type='button'
             aria-label='Search'
             data-slot='combobox-search-trigger'
+            onKeyDown={keepEnter}
             onClick={() => {
               onSearchOpenChange(true);
             }}
@@ -238,7 +250,7 @@ export function ComboBoxBackAction({
   readonly onBack: () => void;
 }): React.JSX.Element {
   return (
-    <DrawerAction type='button' aria-label={label} onClick={onBack}>
+    <DrawerAction type='button' aria-label={label} onKeyDown={keepEnter} onClick={onBack}>
       <ChevronLeft className='size-6 -translate-x-[0.5px]' strokeWidth={1.25} />
     </DrawerAction>
   );

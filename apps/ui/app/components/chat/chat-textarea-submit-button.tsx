@@ -8,7 +8,7 @@ import { ariaKeyShortcuts, formatKeyCombination } from '@taucad/ui/utils/keys';
 import type { KeyCombination } from '@taucad/ui/utils/keys';
 import { Loader } from '@taucad/ui/components/loader';
 import { cn } from '@taucad/ui/utils/cn';
-import { chatComposerSendProps } from '@taucad/chat-ui/components/chat-input-styles';
+import { chatComposerResumeProps, chatComposerSendProps } from '@taucad/chat-ui/components/chat-input-styles';
 
 /**
  * The key combination that cancels the stream. Kept here rather than with the composer logic so the served Send button
@@ -124,12 +124,11 @@ export const ChatTextareaSubmitButton = memo(function ({
       <TooltipTrigger asChild>
         <Button
           type='button'
-          {...chatComposerSendProps}
-          size={canResume ? 'dense' : chatComposerSendProps.size}
+          {...(canResume ? chatComposerResumeProps : chatComposerSendProps)}
           aria-label={label}
           aria-keyshortcuts='Enter'
           aria-disabled={refusal !== undefined}
-          className={cn(chatComposerSendProps.className, sendStateClassName)}
+          className={cn((canResume ? chatComposerResumeProps : chatComposerSendProps).className, sendStateClassName)}
           // Only when set: an explicit `undefined` would replace the tooltip's own description.
           {...(describedBy === undefined ? {} : { 'aria-describedby': describedBy })}
           onClick={() => {

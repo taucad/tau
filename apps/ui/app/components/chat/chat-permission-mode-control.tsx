@@ -81,14 +81,32 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
   const [isConfirming, setIsConfirming] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const cancelRef = useRef<HTMLButtonElement>(null);
+  /* The mode last asked for while a change is saving, and the chain that saves changes in the order they were made. */
+  const pendingRef = useRef<PermissionMode | undefined>(undefined);
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
 
   const apply = async (next: PermissionMode, confirmed: boolean): Promise<void> => {
-    try {
-      const applied = await setMode(next, confirmed);
-      setAnnouncement(permissionModeAnnouncement(applied, 'chat'));
-    } catch {
-      toast.error('Tau could not change this chat’s permissions.');
-    }
+    pendingRef.current = next;
+    const run = async (): Promise<void> => {
+      try {
+        const applied = await setMode(next, confirmed);
+        setAnnouncement(permissionModeAnnouncement(applied, 'chat'));
+      } catch {
+        toast.error('Tau could not change this chat’s permissions.');
+      } finally {
+        if (pendingRef.current === next) {
+          pendingRef.current = undefined;
+        }
+      }
+    };
+    /* Serialized, so the last choice is the one that stands. */
+    const previous = queueRef.current;
+    const queued = (async (): Promise<void> => {
+      await previous;
+      await run();
+    })();
+    queueRef.current = queued;
+    return queued;
   };
 
   const current = tauOptions.find((option) => option.value === mode);
@@ -99,7 +117,8 @@ function useDesktopTauPermissionMode(focusEditor: () => void): ComposerPermissio
           current,
           options: tauOptions,
           select: (value) => {
-            if (value === mode) {
+            /* Compared with a change still saving, so Ask chosen while Bypass saves is not dropped. */
+            if (value === (pendingRef.current ?? mode)) {
               return 'applied';
             }
             if (value === 'bypass') {

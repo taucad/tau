@@ -52,8 +52,13 @@ const touchTargetMisses = async (): Promise<readonly string[]> =>
       for (const button of buttons) {
         const box = button.getBoundingClientRect();
         const ring = getComputedStyle(button, '::after');
-        const block = Math.abs(Number.parseFloat(ring.top));
-        const inline = Math.abs(Number.parseFloat(ring.left));
+        /* A ring with no inset (`auto`, or no ::after at all) reaches nowhere, so it counts as 0, never as NaN. */
+        const reach = (offset: string): number => {
+          const value = Math.abs(Number.parseFloat(offset));
+          return Number.isFinite(value) ? value : 0;
+        };
+        const block = reach(ring.top);
+        const inline = reach(ring.left);
         if (box.height + 2 * block < 44 || box.width + 2 * inline < Math.min(44, box.width + 8)) {
           misses.push(`${button.ariaLabel}: ${box.width}×${box.height} with a ${inline}×${block} ring`);
         }

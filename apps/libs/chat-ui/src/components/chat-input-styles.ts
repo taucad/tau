@@ -113,6 +113,13 @@ export const chatComposerSendProps: ChatComposerControlProps = {
   className: `shrink-0 ${tabletCircleClassName}`,
 };
 
+/** Resume: Send's fill as a labelled capsule, as tall as Send on a touch tablet but as wide as its label. */
+export const chatComposerResumeProps: ChatComposerControlProps = {
+  ...chatComposerSendProps,
+  size: 'dense',
+  className: `shrink-0 ${tabletCapsuleClassName}`,
+};
+
 /** Dictation's expanded microphone: outlined, borderless under a coarse pointer outside the themes that need an edge (T30). */
 export const chatComposerDictationStopProps: ChatComposerControlProps = {
   variant: 'outline',

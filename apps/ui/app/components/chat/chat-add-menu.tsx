@@ -76,6 +76,33 @@ const rowValue = (row: AddMenuRow): string => {
   }
 };
 
+/** The words a search matches a row by: the names its label shows, which its value does not always hold. */
+const rowKeywords = (row: AddMenuRow): readonly string[] => {
+  switch (row.kind) {
+    case 'camera': {
+      return ['Camera'];
+    }
+    case 'attach': {
+      return ['Attach image or PDF'];
+    }
+    case 'context': {
+      return ['Add context'];
+    }
+    case 'kernel': {
+      return [row.row.name];
+    }
+    case 'location': {
+      return [row.option.label];
+    }
+    case 'location-action': {
+      return [row.label];
+    }
+    case 'mode': {
+      return [row.option.name];
+    }
+  }
+};
+
 /** A view's row in the + menu: what it sets, and what it is set to now. */
 function SettingRowLabel({
   icon,
@@ -311,6 +338,7 @@ export function ChatAddMenu({
         groupedItems={[{ name: '', items: topLevel }]}
         subViews={subViews}
         getValue={rowValue}
+        getKeywords={rowKeywords}
         isDisabled={(row) => row.kind === 'attach' && !isAttachmentSupported}
         shouldCloseOnSelect={(value) => {
           const row = rowFor(value);

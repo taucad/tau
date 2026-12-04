@@ -70,7 +70,15 @@ describe('resolveSearchEnabled', () => {
 });
 
 /** Six top-level kernels, five under More kernels, and a level with its own search off. */
-function Picker({ setting = 'auto' }: { readonly setting?: ComboBoxSearchSetting }): React.JSX.Element {
+function Picker({
+  setting = 'auto',
+  onSelect = () => undefined,
+  isDisabled,
+}: {
+  readonly setting?: ComboBoxSearchSetting;
+  readonly onSelect?: (value: string) => void;
+  readonly isDisabled?: (item: string) => boolean;
+}): React.JSX.Element {
   const [search, setSearch] = useState('');
   return (
     <ComboBoxResponsive
@@ -92,18 +100,23 @@ function Picker({ setting = 'auto' }: { readonly setting?: ComboBoxSearchSetting
       searchPlaceHolder='Search kernels'
       isSearchEnabled={setting}
       onSearchChange={setSearch}
-      onSelect={() => undefined}
+      onSelect={onSelect}
+      isDisabled={isDisabled}
     >
       <button type='button'>Open</button>
     </ComboBoxResponsive>
   );
 }
 
-const open = async (isMobile: boolean, setting?: ComboBoxSearchSetting): Promise<void> => {
+const open = async (
+  isMobile: boolean,
+  setting?: ComboBoxSearchSetting,
+  props: Omit<React.ComponentProps<typeof Picker>, 'setting'> = {},
+): Promise<void> => {
   const user = userEvent.setup();
   render(
     <ResponsiveSurfaceProvider isMobile={isMobile} container={undefined}>
-      <Picker setting={setting} />
+      <Picker setting={setting} {...props} />
     </ResponsiveSurfaceProvider>,
   );
   await user.click(screen.getByRole('button', { name: 'Open' }));
@@ -126,6 +139,28 @@ describe('ComboBoxResponsive search per level', () => {
       expect(screen.getByRole('option', { name: 'Web 1' })).toBeInTheDocument();
     });
     expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('highlights the first match that can be chosen, so Enter skips a disabled one', async () => {
+    const onSelect = vi.fn();
+    await open(false, undefined, { onSelect, isDisabled: (item) => item === 'Web 1' });
+    const field = screen.getByRole('combobox');
+    await userEvent.type(field, 'Web');
+    await userEvent.keyboard('{Enter}');
+    expect(onSelect).toHaveBeenCalledWith('Web 2');
+  });
+
+  it('starts unfiltered when it opens again, a controlled search included', async () => {
+    const user = userEvent.setup();
+    await open(false);
+    await user.type(screen.getByRole('combobox'), 'Web 2');
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    expect(await screen.findByRole('combobox')).toHaveValue('');
+    expect(screen.getByRole('option', { name: 'Featured 1' })).toBeInTheDocument();
   });
 
   it('shows no field when forced off, though the level holds more than eight', async () => {
@@ -153,6 +188,15 @@ describe('ComboBoxResponsive search per level', () => {
       expect(screen.getByRole('button', { name: 'Search' })).toHaveFocus();
       expect(screen.getByRole('option', { name: 'Featured 1' })).toBeInTheDocument();
       expect(screen.queryByRole('option', { name: 'Web 3' })).toBeNull();
+    });
+
+    it('lets Enter press a header button instead of choosing the highlighted row', async () => {
+      const onSelect = vi.fn();
+      await open(true, undefined, { onSelect });
+      const magnifier = screen.getByRole('button', { name: 'Search' });
+      fireEvent.keyDown(magnifier, { key: 'Enter' });
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 
     it('closes the search on the first Escape and the sheet only on the second', async () => {

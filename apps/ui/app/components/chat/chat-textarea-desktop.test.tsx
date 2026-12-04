@@ -1673,7 +1673,8 @@ describe('ChatTextareaDesktop draft rehydration', () => {
     /** The bar's controls a collapsed row keeps: those outside the collapsible groups, in order. */
     const restingControls = (): string[] =>
       [...document.querySelectorAll<HTMLButtonElement>('[data-slot=composer-bar] button')]
-        .filter((button) => !button.closest('[data-slot=composer-collapsible]'))
+        /* The mock + menu draws its Permission rows inline; the real ones live in the menu's popup, not the bar. */
+        .filter((button) => !button.closest('[data-slot=composer-collapsible], [data-slot=permission-rows]'))
         .map((button) => button.ariaLabel ?? '');
 
     it('should rest as + / microphone / Send, with the model selector folded away (D14, D18)', async () => {
@@ -1696,11 +1697,14 @@ describe('ChatTextareaDesktop draft rehydration', () => {
 
       expect(composerBox()).not.toHaveAttribute('data-collapsed');
       const labels = (cluster: string): Array<string | undefined> =>
-        [...view.container.querySelectorAll<HTMLButtonElement>(`[data-slot=${cluster}] button`)].map((button) =>
-          button.dataset['slot'] === 'agent-trigger'
-            ? 'agent-trigger'
-            : (button.getAttribute('aria-label') ?? undefined),
-        );
+        [...view.container.querySelectorAll<HTMLButtonElement>(`[data-slot=${cluster}] button`)]
+          /* The mock + menu's inline Permission rows are the menu's popup, not the bar. */
+          .filter((button) => !button.closest('[data-slot=permission-rows]'))
+          .map((button) =>
+            button.dataset['slot'] === 'agent-trigger'
+              ? 'agent-trigger'
+              : (button.getAttribute('aria-label') ?? undefined),
+          );
       expect(labels('composer-left')).toEqual(['Add context', 'agent-trigger']);
       expect(labels('composer-right')).toEqual(['Dictate', 'Send']);
     });

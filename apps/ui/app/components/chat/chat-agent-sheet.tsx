@@ -1446,8 +1446,8 @@ function Sheet({
           className={cn('flex max-h-[min(25rem,70vh)] flex-col', viewStackEnterClass('forward'))}
         >
           {/* A full-width back row as tall as the list rows below it; in a sheet the models views carry Back in their
-              header, beside the search magnifier (OP91). */}
-          {isInsideDrawer && isModelView ? null : (
+              header, beside the search magnifier (OP91). A refused agent's view has no such header, so it keeps the row. */}
+          {isInsideDrawer && isModelView && !(browsed.kind === 'acp' && browsed.refusal !== undefined) ? null : (
             <div className={cn('flex', menuViewHeaderClass)}>
               <ViewStackBack
                 parentLabel={view === 'models' && isFromAgents ? 'agents' : backLabels[view]}

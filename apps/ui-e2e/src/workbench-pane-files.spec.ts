@@ -33,14 +33,24 @@ const readCommandInputVisualState = async (input: Locator) =>
 
 /** A drawer is a touch surface: its filter field takes the 40px touch row height (`--spacing-touch-row`). */
 const touchRowHeight = 40;
-/** A popover's filter field sits 4px in; a drawer moves it to the drawer's 16px edge (`drawer-command-rows`, #1223). */
-const fieldInset = { menu: 4, drawer: 16 } as const;
+/** A sheet header's search field is the chrome search, 44px (`--chrome-size`, OP33). */
+const chromeSearchHeight = 44;
+/**
+ * A popover's filter field sits 4px in; a drawer moves it to the drawer's 16px edge (`drawer-command-rows`, #1223); a
+ * sheet header's field fills its slot (OP91).
+ */
+const fieldInset = { menu: 4, drawer: 16, header: 0 } as const;
 
-const expectModernCommandInput = async (input: Locator, surface: 'menu' | 'drawer' = 'menu'): Promise<void> => {
+const expectModernCommandInput = async (
+  input: Locator,
+  surface: 'menu' | 'drawer' | 'header' = 'menu',
+): Promise<void> => {
   await target.expectVisible(input);
   const state = await readCommandInputVisualState(input);
   if (surface === 'drawer') {
     expect(state.height).toBe(touchRowHeight);
+  } else if (surface === 'header') {
+    expect(state.height).toBe(chromeSearchHeight);
   } else {
     expect(state.height).toBeGreaterThanOrEqual(28);
     expect(state.height).toBeLessThan(32);
@@ -262,17 +272,28 @@ test('should share modern command search chrome across command, model, and mobil
   await target.keyboardPress('Escape');
   await target.expectCount(modelChange, 0);
 
-  // The kernel is a view of the composer's + menu (#2902), which lists every kernel and has no search field of its own.
-  const kernelView = async (add: Locator, back: Locator): Promise<void> => {
+  // The kernel is a view of the composer's + menu (#2902). Its level and More kernels hold more than 8 kernels, so it
+  // searches under 'auto' (OP91, OP102): an inline field in a popover, a header magnifier and no field in a drawer.
+  // The sheet header's magnifier; the page's own Search button (the command palette) shares its name.
+  const magnifier = selectors.getByCss('[data-slot="combobox-search-trigger"]');
+  const kernelView = async (add: Locator, back: Locator, surface: 'popover' | 'drawer'): Promise<void> => {
     await target.click(add);
     await target.click(selectors.getByRole('option', { name: /^Kernel/u }));
     await target.expectVisible(back);
     await target.expectVisible(selectors.getByRole('option', { name: /^Replicad/u }).first());
-    await target.expectCount(selectors.getByPlaceholder('Search kernels…'), 0);
+    const field = selectors.getByPlaceholder('Search', { exact: true });
+    if (surface === 'popover') {
+      await target.expectVisible(field);
+      await target.expectCount(magnifier, 0);
+    } else {
+      await target.expectCount(field, 0);
+      await target.expectVisible(magnifier);
+    }
   };
   await kernelView(
     chatComposer.getByRole('button', { name: 'Add context', exact: true }),
     selectors.getByRole('option', { name: /^Back/u }).first(),
+    'popover',
   );
   await target.screenshot(selectors.getByCss('body'), 'workbench-command-search-light.png');
   // Escape steps back out of the view, then closes the menu.
@@ -297,10 +318,16 @@ test('should share modern command search chrome across command, model, and mobil
   // The phone composer is the same bar: its agent sheet opens as a drawer.
   await target.click(agentTrigger);
   await target.click(modelChange);
+  // In a sheet the models view searches from its header (OP91): the magnifier opens the field, and Escape closes the
+  // search before it steps back, then closes the sheet.
   const mobileModelFilter = selectors.getByPlaceholder('Search models…');
-  await expectModernCommandInput(mobileModelFilter, 'drawer');
+  await target.expectCount(mobileModelFilter, 0);
+  await target.click(magnifier);
+  await expectModernCommandInput(mobileModelFilter, 'header');
   await target.press(mobileModelFilter, 'Escape');
   await target.expectCount(mobileModelFilter, 0);
+  await target.expectVisible(magnifier);
+  await target.keyboardPress('Escape');
   await target.expectVisible(modelChange);
   await target.keyboardPress('Escape');
   await target.expectCount(modelChange, 0);
@@ -309,7 +336,8 @@ test('should share modern command search chrome across command, model, and mobil
   // is itself a drawer, so the menu stacks on it and its view's Back sits in the drawer's header (#2902).
   await kernelView(
     selectors.getByRole('button', { name: 'Add context', exact: true }).first(),
-    selectors.getByRole('button', { name: 'Back to Add', exact: true }),
+    selectors.getByRole('button', { name: 'Back to Add context', exact: true }),
+    'drawer',
   );
   await target.emulateColorScheme('dark');
   await target.screenshot(selectors.getByCss('body'), 'workbench-command-search-mobile-dark.png');

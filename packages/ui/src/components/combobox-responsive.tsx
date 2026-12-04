@@ -255,10 +255,22 @@ export function ComboBoxResponsive<T>({
   React.useEffect(() => {
     if (!open) {
       reset();
-      setOwnSearch('');
       setIsSearchOpen(false);
     }
   }, [open, reset]);
+
+  /*
+   * A closed list, or a level whose search is off, keeps no query: the next open starts unfiltered, and no level lists
+   * matches for a query it has no field to clear. A controlled search is cleared through its setter.
+   */
+  const wasOpen = React.useRef(open);
+  React.useEffect(() => {
+    const isClosing = wasOpen.current && !open;
+    wasOpen.current = open;
+    if ((isClosing || !isLevelSearchEnabled) && currentSearch !== '') {
+      setCurrentSearch('');
+    }
+  }, [open, isLevelSearchEnabled, currentSearch, setCurrentSearch]);
 
   /* Opening a level whose search is off closes the field. */
   React.useEffect(() => {
@@ -706,6 +718,7 @@ function ItemList<T>({
       parentTitle={parentTitle}
       isBackInHeader={isBackInHeader}
       getKeywords={getKeywords}
+      isDisabled={isDisabled}
       renderItem={(group, item) => {
         const value = getValue(item);
         return (
@@ -791,12 +804,14 @@ function NestedItemList<T>({
   renderItem,
   getValue,
   getKeywords,
+  isDisabled,
   parentTitle,
   isBackInHeader,
 }: {
   readonly parentTitle: string;
   readonly isBackInHeader: boolean;
   readonly getKeywords: ((item: T) => readonly string[]) | undefined;
+  readonly isDisabled: ((item: T) => boolean) | undefined;
   readonly groupedItems: ReadonlyArray<GroupedItems<T>>;
   readonly subViews: ReadonlyArray<ComboBoxSubView<T>>;
   readonly stack: ViewStack<string>;
@@ -821,8 +836,10 @@ function NestedItemList<T>({
   const groups = isSearching
     ? searchGroups({ groups: levelGroups, subViews: levelSubViews }, search, { getValue, getKeywords })
     : levelGroups.filter((group) => group.items.length > 0);
-  /* A search highlights its best match, so Enter picks it from any field, the sheet header's included. */
-  const firstMatch = isSearching ? groups[0]?.items[0] : undefined;
+  /* A search highlights its best match that can be chosen, so Enter picks it from any field, the sheet header's included. */
+  const firstMatch = isSearching
+    ? groups.flatMap((group) => group.items).find((item) => !(isDisabled?.(item) ?? false))
+    : undefined;
   const firstMatchValue = firstMatch === undefined ? undefined : getValue(firstMatch);
   React.useEffect(() => {
     if (firstMatchValue !== undefined) {

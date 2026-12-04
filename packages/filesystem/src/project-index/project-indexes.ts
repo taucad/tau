@@ -467,9 +467,12 @@ export class ProjectIndexes {
     const key = normalizePath(root);
     const state = this._states.get(key);
     if (state?.index.isComplete !== true) {
-      /* Opening a root is its compare, and a reader waits on it. */
-      await this.ready(key);
-      return this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] };
+      /* Opening a root is its compare, and a reader waits on it; an open evicted meanwhile answers for no index. */
+      const index = await this.ready(key);
+      const opened = this._states.get(key);
+      return opened?.index === index && opened.lastCompare !== undefined
+        ? opened.lastCompare
+        : this.compare(key, options);
     }
     return this._observe(key, state.index, '', options?.lane);
   }

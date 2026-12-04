@@ -21,6 +21,7 @@ import { decodeStoredEnvelope, encodeStoredEnvelope } from '#compute-stored-enve
 import { createComputeWorkerTransport } from '#compute-worker-transport.js';
 import { createPicogkComputeReuse } from '#picogk-compute-reuse.js';
 import {
+  checkComputeRecord,
   computeNamespace,
   createCanonicalFragments,
   floatBits,
@@ -32,6 +33,12 @@ import {
   validateLayoutBytes,
   validateMeshBytes,
 } from '#picogk-compute-contract.js';
+
+// A pass-through, so a test can make the shared per-record check refuse one preload entry.
+vi.mock(import('#picogk-compute-contract.js'), async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, checkComputeRecord: vi.fn(actual.checkComputeRecord) };
+});
 
 const asset = contentDigest({ value: `sha256:${'a'.repeat(64)}` });
 const producer = { id: 'picogk-test', version: '1', implementationAssets: [asset] };
@@ -318,6 +325,15 @@ describe('PicoGK persisted framing and operation contracts', () => {
       JSON.stringify({ ...fixture.manifest, records: [...fixture.manifest.records, ...fixture.manifest.records] }),
     );
     await expect(readComputeManifest(fixture)).rejects.toThrow(TypeError);
+    // A record file named for another codec family is refused.
+    await writeFile(
+      fixture.path,
+      JSON.stringify({
+        ...fixture.manifest,
+        records: fixture.manifest.records.map((wire) => ({ ...wire, filename: `${wire.contentDigest.slice(7)}.vdb` })),
+      }),
+    );
+    await expect(parseComputeManifest(fixture)).rejects.toThrow('Compute action/codec identity mismatch.');
     await writeFile(fixture.path, JSON.stringify(fixture.manifest));
     const filename = fixture.manifest.records[0]?.filename;
     if (!filename) {
@@ -908,7 +924,7 @@ describe('PicoGK resident set passed by reference and validated once', () => {
       imported: [record.actionDigest],
       omitted: [],
     });
-    // Other metadata is not identical, so the entry is validated; validation covers the action and bytes, not these labels.
+    // Other metadata is not identical, so the entry is validated, and validation refuses labels its codec does not carry.
     const relabelled: ComputeStoreEntry[] = [
       { ...record, mediaType: 'application/vnd.picogk.bool' },
       { ...record, determinism: 'byte-exact' },
@@ -916,7 +932,7 @@ describe('PicoGK resident set passed by reference and validated once', () => {
     for (const entry of relabelled) {
       // oxlint-disable-next-line no-await-in-loop -- Each import is observed alone.
       const result = await adapter.resident.importEntries({ entries: [entry], signal });
-      expect(result.imported).toEqual([record.actionDigest]);
+      expect(result.omitted).toEqual([record.actionDigest]);
     }
     // Same digests with other bytes or another action are validated and refused.
     const altered = new Uint8Array(record.bytes);
@@ -943,5 +959,76 @@ describe('PicoGK resident set passed by reference and validated once', () => {
     fixture.settle();
     await receipt.settled;
     adapter.dispose();
+  });
+  it('should refuse a relabelled store entry, so a fresh session preloads the others instead of bypassing', async () => {
+    const root = await temporary(),
+      transport = createComputeWorkerTransport(options),
+      record = await makeVoxelRecord({ tag: 26, allowance: 900, nativeBytes: 100, computeDuration: 5 }),
+      other = await makeVoxelRecord({ tag: 27, allowance: 900, nativeBytes: 100, computeDuration: 5 });
+    // An entry another writer relabelled is never admitted, whichever label it carries.
+    expect(
+      await transport.resident.importEntries({
+        entries: [
+          { ...record, mediaType: 'application/vnd.picogk.bool' },
+          { ...other, determinism: 'byte-exact' },
+          record,
+        ],
+        signal,
+      }),
+    ).toEqual({ imported: [record.actionDigest], omitted: [record.actionDigest, other.actionDigest] });
+    const opened = await openJob(transport, root);
+    expect(opened.preload.records.map(({ actionDigest }) => actionDigest)).toEqual([record.actionDigest]);
+    expect(opened.files).toEqual([fileOf(record)]);
+    await close(opened);
+    transport.dispose();
+  });
+  it('should evict a resident entry the preload self-check would refuse and preload the others', async () => {
+    const root = await temporary(),
+      transport = createComputeWorkerTransport(options),
+      first = await makeVoxelRecord({ tag: 28, allowance: 900, nativeBytes: 100, computeDuration: 5 }),
+      second = await makeVoxelRecord({ tag: 29, allowance: 900, nativeBytes: 100, computeDuration: 5 });
+    await transport.resident.importEntries({ entries: [first, second], signal });
+    // The shared check refuses the first entry when the preload is written, as it would an entry admitted under an
+    // older or divergent check.
+    vi.mocked(checkComputeRecord).mockImplementationOnce(() => {
+      throw new TypeError('Compute action/codec identity mismatch.');
+    });
+    const opened = await openJob(transport, root);
+    expect(opened.preload.records.map(({ actionDigest }) => actionDigest)).toEqual([second.actionDigest]);
+    expect(transport.resident.contains({ digest: first.actionDigest })).toBe(false);
+    expect(transport.resident.stats().evictions).toBe(1);
+    await close(opened);
+    // The entry stays evicted, and the next preload carries the rest.
+    const next = await openJob(transport, root);
+    expect(next.preload.records.map(({ actionDigest }) => actionDigest)).toEqual([second.actionDigest]);
+    await close(next);
+    transport.dispose();
+  });
+  it('should forget the held set when a build runs without compute reuse', async () => {
+    const root = await temporary(),
+      transport = createComputeWorkerTransport(options),
+      record = await makeVoxelRecord({ tag: 30, allowance: 900, nativeBytes: 100, computeDuration: 5 });
+    const opened = await openJob(transport, root);
+    await close(opened, [record], { session, unresolved: [] });
+    const named = await openJob(transport, root);
+    expect(named.preload.session).toBe(session);
+    await close(named, [], { session, unresolved: [] });
+    // Compute switched off: the worker gets no compute request and drops its records, so the next preload sends files.
+    expect(await transport.open({ compute: { status: 'off' }, sessionRoot: root, signal })).toBeUndefined();
+    const afterOff = await openJob(transport, root);
+    expect(afterOff.preload.session).toBeUndefined();
+    expect(afterOff.files).toEqual([fileOf(record)]);
+    await close(afterOff, [], { session, unresolved: [] });
+    // A preload that could not be written: that build runs without compute reuse too.
+    const fixture = capabilityFixture();
+    await expect(
+      transport.open({ compute: fixture.compute, sessionRoot: join(root, 'missing'), signal }),
+    ).rejects.toThrow();
+    fixture.settle();
+    const afterFailure = await openJob(transport, root);
+    expect(afterFailure.preload.session).toBeUndefined();
+    expect(afterFailure.files).toEqual([fileOf(record)]);
+    await close(afterFailure);
+    transport.dispose();
   });
 });

@@ -5,8 +5,8 @@ import { canonicalizeComputeAction } from '@taucad/cache-core';
 import type { ActionDigest, ContentDigest } from '@taucad/cache-core';
 import type { KernelComputeCapability, ComputeScopeReceipt, ResidentCacheBinding } from '@taucad/runtime/kernel';
 import {
+  checkComputeRecord,
   createCanonicalFragments,
-  operationCodecs,
   parseComputeManifest,
   readComputeResult,
 } from '#picogk-compute-contract.js';
@@ -107,6 +107,8 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
     }): Promise<ComputeWorkerJob | undefined> => {
       const job = await adapter.openJob(input);
       if (!job) {
+        // A build without compute reuse makes the worker drop the records it held.
+        held = undefined;
         return undefined;
       }
       let directory: string | undefined;
@@ -125,7 +127,14 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
         let preloadNative = 0;
         for (const entry of job.preload()) {
           job.signal.throwIfAborted();
-          const family = operationCodecs[entry.action.operation as keyof typeof operationCodecs];
+          let family;
+          try {
+            family = checkComputeRecord(entry, options);
+          } catch {
+            // A resident entry the self-check below would refuse is evicted, so it cannot bypass every later preload.
+            job.evict(entry.actionDigest);
+            continue;
+          }
           // The resident budget is charged actual native bytes where the worker reported them; a store import
           // carries only its decode allowance. The worker still checks each decode against the allowance.
           const nativeAllowance = headerAllowance(entry.bytes);
@@ -259,6 +268,8 @@ export const createComputeWorkerTransport = (options: ComputeAdapterOptions): Co
           },
         };
       } catch (error) {
+        // The build then runs without compute reuse, and the worker drops the records it held.
+        held = undefined;
         job.finish(job.signal.aborted ? 'cancelled' : 'failed');
         if (directory) {
           await rm(directory, { recursive: true, force: true }).catch(() => undefined);

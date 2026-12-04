@@ -115,7 +115,7 @@ export const runWindowsSandboxSetup = async (
     const identity = await run(win32.join(system32, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], {
       timeoutMilliseconds: 10_000,
     });
-    const match = /"(S-1-5-21(?:-\d+)+)"\s*$/u.exec(identity.trim());
+    const match = /"(S-1-\d+(?:-\d+)+)"\s*$/u.exec(identity.trim());
     if (match?.[1] === undefined) {
       return { status: 'failed', message: 'Tau could not read your Windows account.' };
     }
@@ -151,10 +151,12 @@ export type WindowsSandboxSetUpAction = Readonly<{
 }>;
 
 /**
- * Compose "Set up Tau's sandbox", the only in-app route to elevation. Each click first reads the sandbox's state; only
- * a state setup repairs (`not-provisioned`, `component-outdated`, `volume-not-granted`, `needs-repair`) raises the
- * prompt, and the state is read again after it, so `set-up` means the sandbox reads `ready`. A click while a setup runs
- * joins it. Nothing is remembered between clicks: a cancelled prompt is raised again only by the next click.
+ * Compose "Set up Tau's sandbox", the only in-app route to elevation. Each click first reads the sandbox's state, in
+ * full when the quick read says `ready` (the volume roots and the network fence a launch checks); a sandbox that reads
+ * `ready` answers `set-up` with no prompt. Only a state setup repairs (`not-provisioned`, `component-outdated`,
+ * `volume-not-granted`, `needs-repair`) raises the prompt, and the full state is read again after it, so `set-up` means
+ * the sandbox reads `ready`. A click while a setup runs joins it. Nothing is remembered between clicks: a cancelled
+ * prompt is raised again only by the next click.
  *
  * @public
  * @param sandbox - The launcher main resolved; the component is the one beside it.
@@ -166,15 +168,18 @@ export const createWindowsSandboxSetUpAction = (
   options: Readonly<{
     environment?: HostEnvironment | undefined;
     log?: ((event: string, detail: unknown, level?: 'info' | 'warn') => void) | undefined;
-    readState?: (() => Promise<WindowsSandboxStateReading>) | undefined;
+    readState?: ((full: boolean) => Promise<WindowsSandboxStateReading>) | undefined;
     runSetup?: ((componentPath: string) => Promise<WindowsSandboxSetupRun>) | undefined;
   }> = {},
 ): WindowsSandboxSetUpAction => {
   const environment = options.environment ?? process.env;
   const readState =
     options.readState ??
-    (async () =>
-      readWindowsNativeSandboxState({ helperPath: sandbox.helperPath, journalDirectory: sandbox.journalDirectory }));
+    (async (full: boolean) =>
+      readWindowsNativeSandboxState(
+        { helperPath: sandbox.helperPath, journalDirectory: sandbox.journalDirectory },
+        { full },
+      ));
   const elevate =
     options.runSetup ?? (async (componentPath: string) => runWindowsSandboxSetup(componentPath, { environment }));
   const log = (detail: Readonly<Record<string, unknown>>, level?: 'info' | 'warn'): void => {
@@ -183,16 +188,21 @@ export const createWindowsSandboxSetUpAction = (
   let running: Promise<WindowsSandboxSetUpOutcome> | undefined;
 
   const once = async (): Promise<WindowsSandboxSetUpOutcome> => {
-    const before = await readState();
+    /* The quick read misses the volume roots and the network fence, which a launch refuses as "run setup again"; a
+       quick `ready` is read in full before the click is answered. */
+    const quick = await readState(false);
+    const before = quick.state === 'ready' ? await readState(true) : quick;
+    if (before.state === 'ready') {
+      /* Set up already, such as from another window: whatever waited on it goes ahead, with no prompt. */
+      log({ status: 'set-up', state: before.state, componentVersion: before.componentVersion });
+      return { status: 'set-up' };
+    }
     if (!windowsSandboxStatesSetupRepairs.has(before.state)) {
       log({ status: 'not-offered', state: before.state, reason: before.reason });
       return {
         status: 'not-set-up',
         reason: 'not-offered',
-        message:
-          before.state === 'ready'
-            ? "Tau's sandbox is already set up."
-            : `Setting up does not help in this state (${before.state}: ${before.reason}).`,
+        message: `Setting up does not help in this state (${before.state}: ${before.reason}).`,
       };
     }
     const componentPath = join(dirname(sandbox.helperPath), windowsSandboxComponentName);
@@ -206,7 +216,7 @@ export const createWindowsSandboxSetUpAction = (
       log({ status: outcome.status, state: before.state, message: outcome.message }, 'warn');
       return { status: 'not-set-up', reason: outcome.status, message: outcome.message };
     }
-    const after = await readState();
+    const after = await readState(true);
     if (after.state !== 'ready') {
       log({ status: 'failed', state: after.state, reason: after.reason }, 'warn');
       return {

@@ -186,10 +186,14 @@ export const windowsSandboxRecordPrefix = 'tau-windows-sandbox-record ';
 /** How long `status --quick` may take; it reads the install record and a profile only. */
 const statusMilliseconds = 10_000;
 
+/** How long the full `status` may take; it also reads the volume roots and queries the firewall. */
+const fullStatusMilliseconds = 60_000;
+
 /*
  * `status --quick` (`windows-sandbox/README.md`, "Commands"): `{"installed":false}` before setup, else the install
  * record with `installed`, `persons`, `profilePresent` and the component's three protocol fields; the launcher adds its
- * own `launcherProtocol` to either. `volumeRootsGranted` comes only without `--quick`.
+ * own `launcherProtocol` to either. `volumeRootsGranted`, `firewallEnabled` and `rulesPresent` come only without
+ * `--quick`.
  */
 const protocolNumber = z.number().int().nonnegative();
 const statusSchema = z.looseObject({
@@ -197,6 +201,8 @@ const statusSchema = z.looseObject({
   launcherProtocol: protocolNumber.optional(),
   profilePresent: z.boolean().optional(),
   volumeRootsGranted: z.boolean().optional(),
+  firewallEnabled: z.boolean().optional(),
+  rulesPresent: z.boolean().optional(),
   componentVersion: protocolNumber.optional(),
   protocol: protocolNumber.optional(),
   oldestSupportedLauncher: protocolNumber.optional(),
@@ -290,21 +296,35 @@ const stateOfStatus = (status: SandboxStatus, launcherProtocol: number): readonl
   if (status.volumeRootsGranted === false) {
     return ['volume-not-granted', "the sandbox's volume capability is not granted on the volume roots"];
   }
+  /* The network fence, which only the full `status` reads: setup restores its rules, but not a firewall turned off. */
+  if (status.rulesPresent === false) {
+    return ['needs-repair', "the sandbox's firewall rules or filters are missing"];
+  }
+  if (status.firewallEnabled === false) {
+    return ['unsupported', 'Windows Firewall is off for a network profile, so the sandbox cannot fence the network'];
+  }
   return ['ready', 'the sandbox is set up'];
 };
 
 /**
  * Read the sandbox's state from the helper's `status --quick`, which never elevates. Called on every attempt: no
- * earlier answer or refusal is remembered, so a cause repaired outside the app clears on the next attempt.
+ * earlier answer or refusal is remembered, so a cause repaired outside the app clears on the next attempt. With
+ * `full`, the full `status` also reads the volume roots and the network fence, which `launch` checks and `--quick`
+ * skips: what the Set up action reads before it offers a prompt for a sandbox the quick read calls `ready`.
  *
  * @public
  * @param options - The configured sandbox.
+ * @param reading - `full` for the full `status`.
  * @returns The state, its reason and the versions it was read against.
  */
 export const readWindowsNativeSandboxState = async (
   options: WindowsNativeSandboxOptions,
+  reading: Readonly<{ full?: boolean | undefined }> = {},
 ): Promise<WindowsSandboxStateReading> => {
-  const run = await runHelper(options, ['status', '--quick'], statusMilliseconds);
+  const run =
+    reading.full === true
+      ? await runHelper(options, ['status'], fullStatusMilliseconds)
+      : await runHelper(options, ['status', '--quick'], statusMilliseconds);
   const stderr = run.diagnostic.trim() === '' ? '' : `; stderr: ${run.diagnostic.trim()}`;
   if (run.failure !== undefined || run.code !== 0) {
     return {

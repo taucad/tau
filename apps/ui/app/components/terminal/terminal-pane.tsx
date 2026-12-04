@@ -702,11 +702,14 @@ export function TerminalPane({
                       /* Main's action, once per click: a set-up sandbox starts the Terminal; anything else leaves
                          this same message and raises nothing more until the next click. */
                       setIsSettingUp(true);
+                      /* A target change or unmount while setup runs tears this Terminal down: its setup starts
+                         nothing then. */
+                      const generation = generationRef.current;
                       // async-iife: bootstrap -- the outcome reports through state; nothing awaits the click.
                       void (async () => {
                         const outcome = await sandbox.setUp().catch(() => undefined);
                         setIsSettingUp(false);
-                        if (outcome?.status === 'set-up') {
+                        if (outcome?.status === 'set-up' && generation === generationRef.current) {
                           void start();
                         }
                       })();

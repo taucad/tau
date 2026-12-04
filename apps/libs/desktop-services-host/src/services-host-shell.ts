@@ -546,14 +546,28 @@ export const createDesktopShell = (options: DesktopShellOptions): DesktopShell =
       } else {
         hooks.set(projectRoot, projectHooks);
       }
-      /* async-iife: bootstrap -- a project that can answer for its runs lets startup recovery finish (I7). */
-      void (async (): Promise<void> => {
-        const outcome = await probe();
-        if (outcome.status === 'available') {
-          await outcome.shell.reconcile?.();
+      /* A project that can answer for its runs lets startup recovery finish (I7). One at a time per project. */
+      let starting: Promise<void> | undefined;
+      const start = async (): Promise<void> => {
+        try {
+          const outcome = await probe();
+          if (outcome.status === 'available') {
+            await outcome.shell.reconcile?.();
+          }
+        } finally {
+          starting = undefined;
         }
-      })();
-      return () => recording;
+      };
+      starting = start();
+      /* While there is no shell, each agent read probes again, so a sandbox set up while the project is open (main's
+         Set up action, or an administrator) serves the agent without a restart. A sandbox that is not ready is never
+         kept by the probe, so this reads its state again; anything else answers from the probe's memo. */
+      return () => {
+        if (recording === undefined) {
+          starting ??= start();
+        }
+        return recording;
+      };
     },
     release: (projectRoot) => {
       checkouts.projects.delete(projectRoot);

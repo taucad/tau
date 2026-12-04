@@ -53,24 +53,23 @@ const renderPane = (setUp: () => Promise<WindowsSandboxSetUpOutcome>) => {
     return session;
   });
   const sandbox: DesktopSandboxBridge = { setUp: vi.fn(setUp) };
-  render(
+  const pane = (projectRoot: string) => (
     <TerminalPane
-      availability={{
-        status: 'available',
-        projectRoot: '/home/me/Tau/project-1',
-        bridge: { open } as unknown as DesktopTerminalBridge,
-      }}
+      availability={{ status: 'available', projectRoot, bridge: { open } as unknown as DesktopTerminalBridge }}
       loadRenderer={loadRenderer}
       sandbox={sandbox}
-    />,
-    { wrapper: KeyboardProvider },
+    />
   );
+  const { rerender } = render(pane('/home/me/Tau/project-1'), { wrapper: KeyboardProvider });
+  const moveTo = (projectRoot: string): void => {
+    rerender(pane(projectRoot));
+  };
   const emit = (frame: TerminalHostFrame): void => {
     act(() => {
       listener?.(frame);
     });
   };
-  return { open, sandbox, emit };
+  return { open, sandbox, emit, moveTo };
 };
 
 const message = `${windowsSandboxAdministratorMessage} ${recovery}`;
@@ -128,5 +127,25 @@ describe('TerminalPane, Windows sandbox not set up (UX03)', () => {
       projectRoot: '/home/me/Tau/project-1',
       size: { columns: 80, rows: 24 },
     });
+  });
+
+  it('starts nothing for the old project when the pane moves to another one while setup runs', async () => {
+    const answer = Promise.withResolvers<WindowsSandboxSetUpOutcome>();
+    const { open, emit, moveTo } = renderPane(async () => answer.promise);
+    await act(async () => undefined);
+    emit(notProvisioned);
+
+    await userEvent.click(screen.getByRole('button', { name: "Set up Tau's sandbox" }));
+    moveTo('/home/me/Tau/project-2');
+    await act(async () => undefined);
+    await act(async () => {
+      answer.resolve({ status: 'set-up' });
+      await answer.promise;
+    });
+
+    expect(open.mock.calls.map(([request]) => (request as { projectRoot: string }).projectRoot)).toStrictEqual([
+      '/home/me/Tau/project-1',
+      '/home/me/Tau/project-2',
+    ]);
   });
 });

@@ -93,6 +93,18 @@ describe('runWindowsSandboxSetup', () => {
     ]);
   });
 
+  it('passes a Microsoft Entra account SID through as it does a local one', async () => {
+    const { calls, run } = recorder({
+      whoami: async () => String.raw`"AzureAD\person","S-1-12-1-111-222-333-444"`,
+      powershell: async () => '',
+    });
+
+    await expect(runWindowsSandboxSetup(component, { environment, run })).resolves.toStrictEqual({
+      status: 'completed',
+    });
+    expect(calls[1]?.arguments_.at(-1)).toContain("@('setup', '--for-user', 'S-1-12-1-111-222-333-444')");
+  });
+
   it('answers failed without elevating when the account cannot be read', async () => {
     const { calls, run } = recorder({ whoami: async () => 'unexpected', powershell: async () => '' });
 
@@ -150,7 +162,28 @@ describe("createWindowsSandboxSetUpAction (Set up Tau's sandbox)", () => {
     expect(runSetup.mock.calls).toStrictEqual([[join(root, 'tau-sandbox-component.exe')]]);
   });
 
-  it.each(['ready', 'app-outdated', 'unsupported'] as const)(
+  it('answers set up with no prompt when the full status reads ready, such as after another window set it up', async () => {
+    const runSetup = vi.fn<(componentPath: string) => Promise<WindowsSandboxSetupRun>>();
+    const readState = vi.fn(async () => reading('ready'));
+    const action = createWindowsSandboxSetUpAction(sandbox(), { readState, runSetup });
+
+    await expect(action.setUp()).resolves.toStrictEqual({ status: 'set-up' });
+    expect(readState.mock.calls).toStrictEqual([[false], [true]]);
+    expect(runSetup).not.toHaveBeenCalled();
+  });
+
+  it('raises the prompt when the quick status reads ready but the full one finds what a launch refuses', async () => {
+    const runSetup = vi.fn(async (): Promise<WindowsSandboxSetupRun> => ({ status: 'completed' }));
+    const states = [reading('ready'), reading('volume-not-granted'), reading('ready')];
+    const readState = vi.fn(async () => states.shift() ?? reading('ready'));
+    const action = createWindowsSandboxSetUpAction(sandbox(), { readState, runSetup });
+
+    await expect(action.setUp()).resolves.toStrictEqual({ status: 'set-up' });
+    expect(readState.mock.calls).toStrictEqual([[false], [true], [true]]);
+    expect(runSetup).toHaveBeenCalledOnce();
+  });
+
+  it.each(['app-outdated', 'unsupported'] as const)(
     'raises no prompt in %s, a state setup does not repair',
     async (state) => {
       const runSetup = vi.fn<(componentPath: string) => Promise<WindowsSandboxSetupRun>>();

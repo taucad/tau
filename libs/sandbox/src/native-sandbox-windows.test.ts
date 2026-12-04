@@ -322,6 +322,21 @@ describe('ensureWindowsNativeSandbox', () => {
   });
 });
 
+describe('the full status the Set up action reads', () => {
+  it.each([
+    ['needs-repair', { ...readyStatus, rulesPresent: false, firewallEnabled: true }, /firewall rules or filters/u],
+    ['unsupported', { ...readyStatus, rulesPresent: true, firewallEnabled: false }, /Windows Firewall is off/u],
+    ['ready', { ...readyStatus, rulesPresent: true, firewallEnabled: true }, /set up/u],
+  ] as const)('should read %s from the network fence (%#)', async (state, status, reason) => {
+    control({ status });
+
+    expect(await readWindowsNativeSandboxState(options(), { full: true })).toMatchObject({
+      state,
+      reason: expect.stringMatching(reason) as unknown,
+    });
+  });
+});
+
 /* Charter row D01: each state of D9 is reachable, is written to diagnostics, and clears on the next attempt once its
    cause is gone, without restarting the app (`configureWindowsNativeSandbox` is not called again). */
 describe('D01: the typed Windows sandbox states', () => {

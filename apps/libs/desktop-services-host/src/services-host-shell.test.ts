@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention -- environment variables keep their wire names. */
-import { chmod, mkdir, mkdtemp, realpath, rm, writeFile, readdir } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, realpath, rm, writeFile, readdir, readFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,7 @@ import { build } from 'vite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createFakeShellProvider } from '@taucad/native-process-core/shell';
 import { windowsSandboxAdministratorMessage } from '@taucad/types/desktop-sandbox';
@@ -401,6 +401,36 @@ describe('desktopShellProvider', () => {
 
         expect(current()).toBeUndefined();
         expect(Object.keys(shell)).toStrictEqual(['probe', 'forProject', 'release']);
+      },
+    );
+
+    it.skipIf(process.platform === 'win32')(
+      "reads the sandbox's state again when the agent asks for the shell of a project opened before setup",
+      async () => {
+        const helper = join(base, 'tau-windows-sandbox');
+        const record = join(base, 'install.json');
+        const reads = join(base, 'reads.log');
+        await writeFile(
+          helper,
+          `#!/bin/sh\necho read >> '${reads}'\nif [ -f '${record}' ]; then cat '${record}'; else printf '%s' '${absentRecord}'; fi\n`,
+        );
+        await chmod(helper, 0o755);
+        const environment = { TAU_WINDOWS_SHELL_SANDBOX: '1', TAU_WINDOWS_SANDBOX_HELPER: helper };
+        const shell = createDesktopShell({ appDataRoots: [appData], platform: 'win32', environment });
+        const current = shell.forProject(project, new Map([['run-1', { cwd: project }]]));
+        await shell.probe();
+        const readCount = async (): Promise<number> => {
+          const text = await readFile(reads, 'utf8');
+          return text.trim().split('\n').length;
+        };
+        const before = await readCount();
+
+        /* Set up while the project is open; the agent's next read probes again rather than answering the old memo. */
+        await writeFile(record, installedRecord);
+        expect(current()).toBeUndefined();
+        await vi.waitFor(async () => {
+          expect(await readCount()).toBe(before + 1);
+        });
       },
     );
   });

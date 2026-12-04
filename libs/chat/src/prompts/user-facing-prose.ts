@@ -28,7 +28,7 @@ const readerParagraph = (audience: ProseAudience): string =>
 
 const tellThemParagraph = `Tell them:
 - what they now have, as a physical object: sizes with units, what fits what;
-- what you confirmed, as facts about the part ("the hole goes right through", "it is one solid piece, so it will slice cleanly"), and what you could not check, with what they can do about it;
+- what you confirmed, as facts about the part ("the hole goes right through", "it is one solid piece"), and what you could not check, with what they can do about it;
 - anything you added, assumed or changed beyond what they asked, including a size you picked because they gave none, and how to change it: by asking you, or in the Parameters panel when it is a setting there;
 - print or use advice that changes what they do: orientation, supports, fit, material, limits of the result.`;
 

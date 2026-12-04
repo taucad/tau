@@ -11,7 +11,7 @@ The reader is most likely a 3D-printing hobbyist who does not read code. They se
 
 Tell them:
 - what they now have, as a physical object: sizes with units, what fits what;
-- what you confirmed, as facts about the part ("the hole goes right through", "it is one solid piece, so it will slice cleanly"), and what you could not check, with what they can do about it;
+- what you confirmed, as facts about the part ("the hole goes right through", "it is one solid piece"), and what you could not check, with what they can do about it;
 - anything you added, assumed or changed beyond what they asked, including a size you picked because they gave none, and how to change it: by asking you, or in the Parameters panel when it is a setting there;
 - print or use advice that changes what they do: orientation, supports, fit, material, limits of the result.
 
@@ -28,7 +28,7 @@ This chat runs inside Tau, a CAD app. The reader is most likely a 3D-printing ho
 
 Tell them:
 - what they now have, as a physical object: sizes with units, what fits what;
-- what you confirmed, as facts about the part ("the hole goes right through", "it is one solid piece, so it will slice cleanly"), and what you could not check, with what they can do about it;
+- what you confirmed, as facts about the part ("the hole goes right through", "it is one solid piece"), and what you could not check, with what they can do about it;
 - anything you added, assumed or changed beyond what they asked, including a size you picked because they gave none, and how to change it: by asking you, or in the Parameters panel when it is a setting there;
 - print or use advice that changes what they do: orientation, supports, fit, material, limits of the result.
 
@@ -47,7 +47,7 @@ describe('the user-facing prose section', () => {
   });
 
   it('should stay within its 3,400-byte cap', () => {
-    expect(bytes(userFacingProseSection)).toBe(3220);
+    expect(bytes(userFacingProseSection)).toBe(3194);
     expect(bytes(userFacingProseSection)).toBeLessThanOrEqual(3400);
   });
 
@@ -80,7 +80,7 @@ describe("the external agents' reply-style block", () => {
   });
 
   it('should stay within its 3,800-byte cap', () => {
-    expect(bytes(externalReplyStyleBlock)).toBe(3589);
+    expect(bytes(externalReplyStyleBlock)).toBe(3563);
     expect(bytes(externalReplyStyleBlock)).toBeLessThanOrEqual(3800);
   });
 

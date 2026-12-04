@@ -1120,6 +1120,26 @@ describe('ActiveChatProvider', () => {
     expect(result.current.composer.agentActivity).toBe('stopping');
   });
 
+  it('repaints the composer’s activity on a log read, through its added `subscribeProjection` (TD4’s wake table)', () => {
+    const { result } = renderHook(() => ({ composer: useChatComposer(), store: useChatSessionStore() }), {
+      wrapper: createSessionWrapper('chat_activity_wake'),
+    });
+    act(() => {
+      publishLogRows(result.current.store, 'chat_activity_wake', runningRows());
+    });
+    expect(result.current.composer.agentActivity).toBe('working');
+
+    act(() => {
+      publishLogRows(
+        result.current.store,
+        'chat_activity_wake',
+        [logRow(2, { type: 'interrupt.recorded', interruptId: 'i1', phase: 'requested', reason: 'approval' })],
+        2,
+      );
+    });
+    expect(result.current.composer.agentActivity).toBe('approval-required');
+  });
+
   it('marks a projected run stopping locally when stop() is called', () => {
     const { result } = renderHook(() => ({ composer: useChatComposer(), store: useChatSessionStore() }), {
       wrapper: createSessionWrapper('chat_stop'),

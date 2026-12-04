@@ -441,6 +441,61 @@ describe('useAgentProjections', () => {
     expect(result.current.agents.find((agent) => agent.chatId === 'chat-focused')?.state).toBe('running');
   });
 
+  it.each([
+    ['the log alone (`subscribeProjection`)', 'projection'],
+    ['the page’s facts alone (`subscribeChat`)', 'chat'],
+  ] as const)('repaints on %s: its cache key reads the selected status (TD4’s wake table)', (_case, wake) => {
+    const source = chat('chat-focused', 100, [message('tail', 120)]);
+    const session = buildSession({ chatEntity: source });
+    logs.set(source.id, { lifecycle: 'running' });
+    let stopped = false;
+    const heard = { projection: new Set<() => void>(), chat: new Set<() => void>() };
+    const subscribeTo = (topic: keyof typeof heard) => (_chatId: string, listener: () => void) => {
+      const subscription = (): void => {
+        listener();
+      };
+      heard[topic].add(subscription);
+      return () => heard[topic].delete(subscription);
+    };
+    const store = {
+      get: () => session,
+      getChatPageFacts: () => ({
+        projection: projectionOf(source.id),
+        stopped,
+        queued: false,
+        awaiting: false,
+        error: undefined,
+      }),
+      subscribeChat: subscribeTo('chat'),
+      subscribeProjection: subscribeTo('projection'),
+      subscribeMembership: () => () => undefined,
+      isUnread: () => false,
+      isReconnecting: () => false,
+      subscribeUnread: () => () => undefined,
+    } as unknown as ChatSessionStore;
+    vi.mocked(useChatRecords).mockReturnValue({
+      chats: [source],
+      isLoading: false,
+      error: undefined,
+      retry: vi.fn(),
+    } as unknown as ReturnType<typeof useChatRecords>);
+    vi.mocked(useChatSessionStore).mockReturnValue(store);
+    const { result } = renderHook(() => useAgentProjections());
+    expect(result.current.agents[0]?.state).toBe('running');
+
+    act(() => {
+      if (wake === 'projection') {
+        logs.set(source.id, { lifecycle: 'running', approvals: 1 });
+      } else {
+        stopped = true;
+      }
+      for (const listener of heard[wake]) {
+        listener();
+      }
+    });
+    expect(result.current.agents[0]?.state).toBe(wake === 'projection' ? 'waiting' : 'idle');
+  });
+
   it('should refresh a running agent for new tail usage without rebuilding for text-only updates', () => {
     const source = chat('chat-focused', 100, [message('tail', 120)]);
     const session = buildSession({ chatEntity: source });

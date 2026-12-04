@@ -18,7 +18,6 @@ export const clientEnvironmentNames = [
   'TAU_WEBSOCKET_URL',
   'TAU_FRONTEND_URL',
   'TAU_DEBUG',
-  'TAU_MACHINES_ENABLED',
   /* The managed acquisition profile: `locked` keeps the editor's type acquisition static. */
   'TAU_ACQUISITION',
   /* Test-only: the run liveness factor (agent-host `log/run-timing.ts`); a locked packaged build strips it. */
@@ -85,7 +84,6 @@ export const packagedLockedEnvironmentNames = [
   'ELECTRON_RENDERER_URL',
   'TAU_DESKTOP_CLIENT_ROOT',
   'TAU_BAMBU_STUDIO_PATH',
-  'TAU_MACHINES_ENABLED',
   'POSTHOG_API_HOST',
   'POSTHOG_CLIENT_KEY',
 ] as const;

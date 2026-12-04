@@ -175,7 +175,6 @@ describe('mcpCommand', () => {
 
   it('T19: should hand the machine store a refusal reporter that records one admit entry per refusal', async () => {
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    vi.stubEnv('TAU_MACHINES_ENABLED', '1');
     const composed = recording();
     telemetry.composed = composed;
     const server = await serve(['--project', '/fixture/project', '--machines']);
@@ -193,7 +192,6 @@ describe('mcpCommand', () => {
 
   it('T19: should hand the machine store no refusal reporter with no telemetry composed', async () => {
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    vi.stubEnv('TAU_MACHINES_ENABLED', '1');
     const server = await serve(['--project', '/fixture/project', '--machines']);
 
     expect(openLocalMachines.mock.calls.at(-1)?.[0]).not.toHaveProperty('onAdmissionRefusal');

@@ -178,7 +178,7 @@
         "violated": "NoEarlyDelivery"
       },
       "kind": "limit",
-      "ref": "Stated limit of programme control's 2026-12-04 ruling: no target combines continues (ResumeRuns) with NoEarlyDelivery. A run a tab continues is live again, and a terminal permission captured over it reaches a first delivery the host refuses as live ; no tab continues between its Prepare and first Deliver (as built). TLC's trace at one tab, depth 10: Stop, Observe(t1), ResumeRun(t1), Crash(t1), Reopen(t1), Submit(t1,m1), Persist, Prepare(t1), Deliver(t1) (the reopened tab's observation still holds the run stopped); at two tabs, depth 9: Stop, Observe(t1), Submit(t1,m1), Persist, Prepare(t1), Observe(t2), ResumeRun(t2), Deliver(t1); one tab, one message"
+      "ref": "Stated limit of programme control's 2026-12-04 ruling: no target combines continues (ResumeRuns) with NoEarlyDelivery. A run a tab continues is live again, and a terminal permission captured over it reaches a first delivery the host refuses as live; no tab continues between its Prepare and first Deliver (as built). TLC's trace at two tabs and one message, depth 9: Stop, Observe(t1), Submit(t1,m1), Persist, Prepare(t1), Observe(t2), ResumeRun(t2), Deliver(t1). A one-tab trace through Crash and Reopen came from the model's reopen keeping the tab's last read, which the log-not-caught-up hold rules out as built; the real one-tab form (a continue in flight across a crash, accepted after the reopened page's caught-up read) is the same race as the two-tab form and is not represented by the atomic ResumeRun"
     },
     "MessageQueue.liveness-hold.cfg": {
       "tier": "nightly",

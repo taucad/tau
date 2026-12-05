@@ -445,15 +445,105 @@ describe('routeClassOfRouteId (RR7)', () => {
   });
 });
 
+/** The page path a flat route entry serves: dots are segments, `_index` is the parent, a trailing `_` only un-nests. */
+const pathOfEntry = (entry: string): string =>
+  `/${entry
+    .split('.')
+    .filter((segment) => segment !== '_index')
+    .map((segment) => segment.replace(/_$/u, ''))
+    .join('/')}`;
+
+/** Whether a route module exports a server loader. */
+const hasLoader = (entry: string): boolean =>
+  ['tsx', 'ts'].some((extension) => {
+    const file = join(routesRoot, entry, `route.${extension}`);
+    return existsSync(file) && /^export (?:async )?(?:function|const) loader\b/mu.test(readFileSync(file, 'utf8'));
+  });
+
+/**
+ * Loader-less app pages with no offline document, and why. Each needs a ruling of its own before it gets one: a
+ * parameterised page needs a shell (as `/w/…` has), not a prerender at its own URL; a sign-in or connection page needs
+ * the server, which Q4 A gives Tau's static notice; the not-found page answers every unmatched URL; a page whose route
+ * module statically imports a heavy family cannot be precached (shell invariant 8).
+ */
+const withoutOfflineDocument: Readonly<Record<string, string>> = {
+  $: 'answers every unmatched URL, so one prerender at its own URL cannot hydrate for them',
+  'auth.cli': 'a sign-in hand-off that needs the server',
+  'auth.desktop': 'a sign-in hand-off that needs the server',
+  'connect.github-gist': 'a GitHub connection that needs the server',
+  convert:
+    'its route module imports the CAD viewer, so three.js, statically; the precache holds no heavy family (`check-critical-budget.mts`)',
+  'github.complete': 'a GitHub connection that needs the server',
+  'import.$': 'parameterised (a splat) and imports from the network; its loader is a client one',
+  'machines.$hostId.$machineId': 'parameterised: needs a shell, not a prerender at its own URL',
+  'w.$workspace.$project_.preview': 'parameterised: needs a shell, not a prerender at its own URL',
+};
+
+describe('offline documents for loader-less app pages (offline-first course review Q4 A)', () => {
+  const appPage = routeClasses.find((routeClass) => routeClass.id === 'app-page');
+  const offline = workerRouteClasses().filter(({ delivery }) => delivery === 'offline-only');
+  const loaderless = (appPage?.routes ?? []).filter((entry) => !hasLoader(entry));
+
+  it('should give every loader-less app page an offline document, or a stated reason it has none', () => {
+    expect(loaderless.length).toBeGreaterThan(10);
+    const answered = loaderless
+      .filter((entry) => !(entry in withoutOfflineDocument))
+      .map((entry) => pathOfEntry(entry));
+    expect(answered).toStrictEqual([
+      '/community',
+      '/files',
+      '/invitations',
+      '/machines',
+      '/parts',
+      '/plugins',
+      '/projects',
+      '/projects/new',
+      '/usage',
+      '/welcome',
+      '/workflows',
+    ]);
+    for (const path of answered) {
+      const owners = offline.filter((workerClass) => workerClass.matches(path));
+      expect(
+        owners.map(({ document }) => document),
+        path,
+      ).toStrictEqual([`/${shellSentinel}/offline${path}/index.html`]);
+    }
+    expect(offline).toHaveLength(answered.length);
+    for (const entry of Object.keys(withoutOfflineDocument)) {
+      expect(loaderless, entry).toContain(entry);
+    }
+  });
+
+  it('should match its own page with or without a trailing slash, and nothing under it or beside it', () => {
+    const usage = offline.find((workerClass) => workerClass.matches('/usage'));
+    expect(usage?.matches('/usage/')).toBe(true);
+    for (const path of ['/usage.data', '/usage/_.data', '/usage/x', '/usages', '/']) {
+      expect(usage?.matches(path), path).toBe(false);
+    }
+    const projects = offline.find((workerClass) => workerClass.matches('/projects'));
+    expect(projects?.matches('/projects/new')).toBe(false);
+  });
+
+  it('should prerender each page for its offline document and advertise none in the sitemap', () => {
+    for (const { document } of offline) {
+      const path = document.slice(`/${shellSentinel}/offline`.length, -'/index.html'.length);
+      expect(listStaticPrerenderPaths()).toContain(path);
+      expect(listSitemapPaths()).not.toContain(path);
+    }
+  });
+});
+
 describe('the service worker’s classes (PL7)', () => {
-  it('should answer the two static shells cache-first, from their built files, and leave /usage to the function', () => {
+  it('should answer the two static shells cache-first, from their built files', () => {
     expect(
-      workerRouteClasses().map(({ routeClass, delivery, document }) => [routeClass.id, delivery, document]),
+      workerRouteClasses()
+        .filter(({ delivery }) => delivery !== 'offline-only')
+        .map(({ routeClass, delivery, document }) => [routeClass.id, delivery, document]),
     ).toStrictEqual([
       ['project', 'cache-first', '/w/__shell/__shell/index.html'],
       ['home', 'cache-first', homeShellDocument],
     ]);
-    expect(listStaticPrerenderPaths()).not.toContain('/usage');
   });
 
   it('should match exactly the URLs Netlify serves each shell for', () => {

@@ -4,6 +4,7 @@ import { staticShellClasses } from '#lib/route-classes.js';
 import type { StaticShellClass } from '#lib/route-classes.js';
 import { clientFactsScript } from '#lib/client-facts.js';
 import {
+  checkOfflineDocument,
   checkShell,
   findSentinelLeaks,
   findStrayPrerenderOutputs,
@@ -121,6 +122,49 @@ describe('findStrayPrerenderOutputs', () => {
 
   it('should leave a rewrite shell, which is served from its prerendered file, alone', () => {
     expect(findStrayPrerenderOutputs(projectClass, () => true)).toStrictEqual([]);
+  });
+});
+
+/* Offline-first course review Q4 A: a loader-less page's prerender is moved off its URL and answered only offline. */
+describe('checkOfflineDocument', () => {
+  const held = (): Parameters<typeof checkOfflineDocument>[0] => ({
+    path: '/usage',
+    exists: (file) => file === '__shell/offline/usage/index.html',
+    functionHeaders: functionHeaders(),
+    staticHeaders: matchingStaticHeaders(),
+  });
+
+  it('should pass a document moved into place with nothing left behind and the function’s headers', () => {
+    expect(checkOfflineDocument(held())).toStrictEqual([]);
+  });
+
+  it('should fail a page the build wrote no offline document for', () => {
+    expect(checkOfflineDocument({ ...held(), exists: () => false })).toStrictEqual([
+      '/usage: __shell/offline/usage/index.html was not prerendered',
+    ]);
+  });
+
+  it("should fail a prerendered document or data file left at the page's own static path, which would answer online", () => {
+    const present = new Set(['__shell/offline/usage/index.html', 'usage/index.html', 'usage.data']);
+    expect(checkOfflineDocument({ ...held(), exists: (file) => present.has(file) })).toStrictEqual([
+      '/usage: usage/index.html is still in the client output, where it would answer requests the function serves',
+      '/usage: usage.data is still in the client output, where it would answer requests the function serves',
+    ]);
+  });
+
+  it('should fail a page whose emptied folder is left in the client output, which a static server redirects to', () => {
+    const present = new Set(['__shell/offline/usage/index.html', 'usage']);
+    expect(checkOfflineDocument({ ...held(), exists: (file) => present.has(file) })).toStrictEqual([
+      '/usage: usage is still in the client output, where a static server would redirect /usage to /usage/',
+    ]);
+  });
+
+  it('should fail a document whose static headers differ from the function document, so isolation would break offline', () => {
+    const staticHeaders = matchingStaticHeaders();
+    staticHeaders.delete('cross-origin-embedder-policy');
+    expect(checkOfflineDocument({ ...held(), staticHeaders })).toStrictEqual([
+      '/usage: cross-origin-embedder-policy: the function sends "require-corp", the offline document gets undefined',
+    ]);
   });
 });
 

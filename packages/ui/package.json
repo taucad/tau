@@ -113,6 +113,7 @@
     "./components/string-color-picker": "./src/components/string-color-picker.tsx",
     "./components/switch": "./src/components/switch.tsx",
     "./components/table": "./src/components/table.tsx",
+    "./components/tab-bar.variants": "./src/components/tab-bar.variants.ts",
     "./components/tabs": "./src/components/tabs.tsx",
     "./components/textarea": "./src/components/textarea.tsx",
     "./components/toggle": "./src/components/toggle.tsx",
@@ -514,6 +515,11 @@
         "types": "./dist/components/table.d.mts",
         "import": "./dist/components/table.mjs",
         "default": "./dist/components/table.mjs"
+      },
+      "./components/tab-bar.variants": {
+        "types": "./dist/components/tab-bar.variants.d.mts",
+        "import": "./dist/components/tab-bar.variants.mjs",
+        "default": "./dist/components/tab-bar.variants.mjs"
       },
       "./components/tabs": {
         "types": "./dist/components/tabs.d.mts",

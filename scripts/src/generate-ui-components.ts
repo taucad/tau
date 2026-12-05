@@ -122,6 +122,7 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
       'accordion',
       'collapsible',
       'tabs',
+      'tab-bar.variants',
       'responsive-tabs',
       'sidebar',
       'resizable',

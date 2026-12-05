@@ -4,7 +4,7 @@
 
 Look a control or repeated piece up here before building it. Use the shared component; if none fits, extend the shared library with a variant instead of styling a raw element ([UI Policy §5](../policy/ui-policy.md#one-component-per-repeated-piece)). The lint rule `tau-lint/no-raw-ui-element` links here; `tau-lint/no-raw-text-field` covers raw typed fields.
 
-This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 80 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
+This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 81 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
 
 ## Text fields and forms
 
@@ -103,7 +103,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Variants (`toggleVariants`): variant `default`, `outline` (default `default`); size `default`, `xs`, `sm`, `lg` (default `default`)
 - `@taucad/ui/components/toggle-group`: Render the APG toolbar-style group of single- or multiple-selection toggle buttons.
   - Exports: `ToggleGroup`, `ToggleGroupItem`
-- `@taucad/ui/components/segmented.variants`: Classes for a segmented group's track at phone width.
+- `@taucad/ui/components/segmented.variants`: Classes for a segmented group's track at phone width: 36px high whatever the container's control size, and a 7px block reach for its segments, so a 30px segment in a bordered track reaches 44 (a 32px one is capped there).
   - Exports: `segmentedTrackClass`, `segmentedItemClass`, `segmentedSelectedClass`, `segmentedPressedClass`
 - `@taucad/ui/components/actions`: A revision surface's one actions button: extra small, outline unless it is the place's primary, and its verb led by a 14 px glyph.
   - Exports: `disclosureMotion`, `ActionButton`, `DetailsToggle`, `ActionsRow`
@@ -182,6 +182,8 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/tabs`: Provide the ARIA tabs pattern.
   - Exports: `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`, `TabsContents`
   - Types: `TabsProps`, `TabsListProps`, `TabsTriggerProps`, `TabsContentProps`, `TabsContentsProps`
+- `@taucad/ui/components/tab-bar.variants`: Classes for the bar: a grid of equal columns, 8px apart (`touch-gap-2`, so each item reaches 4px along the bar), that gives each item 4px of block reach and puts the home-indicator inset below the row.
+  - Exports: `tabBarClass`, `tabBarItemClass`, `tabBarHeight`, `tabBarHiddenHeight`
 - `@taucad/ui-kit/components/responsive-tabs`: Responsive tabs component that switches between:
   - Exports: `ResponsiveTabs`
   - Types: `ResponsiveTabItem`

@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.17.0 (2026-12-05)
+
+### Features
+
+- feat(ui): Offer Machines as one Experimental setting, off by default (#3339) (b4b4c9947)
+- feat(api-llm-gateway): Move GPT-6 Astra and Sol to GPT-6.2 (#3344) (5183c2f02)
+- feat(chat): Add a human-prose flag that selects plain-language reply guidance (#3312) (501f4146a)
+- feat(chat-ui): Add the agent prose policy and its plain-words host text (#3321) (ee28f56c5)
+- feat(desktop): Provision the Windows sandbox at install and set it up only on a click (#3320) (021b32a63)
+- feat(ui): Draw agent question cards like Claude's decision card and tidy late answers (#3314) (de5e1ddc2)
+- feat(runtime): Hand shared interrupt words to the client so a superseded build stops its running native call (#3302) (2e9a40121)
+
+### Fixes
+
+- fix(chat-ui): Address CodeRabbit findings from the chat reconnect W8 follow-up (#3295) (f4138ace3)
+- fix(backup): Admit every first backup and ship backup admission observability (#3310) (4c6fa3ef3)
+
+### Performance
+
+- perf(revisions): Read cold chat records from the catalogue first (E4e) (#3296) (baddb4451)
+
+### Other changes
+
+- refactor(revisions)!: Delete the row comparison (STO-25 close-out D1) (#3300) (3458f82c5)
+
 ## 0.16.0 (2026-12-03)
 
 ### Features

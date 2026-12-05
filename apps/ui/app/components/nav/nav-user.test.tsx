@@ -206,6 +206,27 @@ describe('NavUser', () => {
     expect(help?.querySelector('[data-drawer-title]')).toHaveAttribute('data-drawer-title', 'Help');
   });
 
+  /* Rule 7 (OP39): the phone sidebar's bottom bar holds the account circle, and Help joins its menu. */
+  it('should render the account as the chrome circle with Help in its menu on a phone', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    render(<NavUser />, { wrapper: MemoryRouter });
+
+    const account = screen.getByTestId('user-button');
+    expect(account).toHaveAttribute('data-size', 'chrome');
+    expect(screen.queryByRole('button', { name: 'Help' })).not.toBeInTheDocument();
+    expect(within(account).getByText('Help')).toBeInTheDocument();
+    expect(within(account).getByRole('link', { name: 'Documentation' })).toHaveAttribute(
+      'href',
+      'https://docs.tau.new',
+    );
+    expect(within(account).getByText(`Tau v${metaConfig.version}`)).toBeInTheDocument();
+  });
+
   it('should link the legal pages to the web deployment the desktop shell is bound to', () => {
     vi.stubEnv('TAU_TARGET', 'desktop');
     globalThis.window.ENV = {

@@ -17,6 +17,7 @@ const triggerRenders = vi.hoisted(() => ({ count: 0 }));
 
 vi.mock('#components/ui/sidebar.js', () => ({
   useSidebar: () => ({ isMobile: false }),
+  SidebarMenuItem: ({ children }: { readonly children?: React.ReactNode }) => <li>{children}</li>,
   SidebarMenuButton: ({
     children,
     onClick,

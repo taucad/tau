@@ -46,7 +46,7 @@ import {
 import { projectSurface } from './support/mobile-surfaces/project.ts';
 import { projectsSurface } from './support/mobile-surfaces/projects.ts';
 import { settingsSurface } from './support/mobile-surfaces/settings.ts';
-import { sidebarSurface } from './support/mobile-surfaces/sidebar.ts';
+import { sidebarSurface, withSidebarDesktopChanges } from './support/mobile-surfaces/sidebar.ts';
 // oxlint-enable no-restricted-imports
 
 const surfaces: readonly MobileSurface[] = [
@@ -62,7 +62,7 @@ const surfaces: readonly MobileSurface[] = [
   openTriggersPanesSurface,
   openTriggersSettingsSurface,
   dialogSurface,
-];
+].map((surface) => withSidebarDesktopChanges(surface));
 const viewports = [
   { width: 1440, height: 900 },
   { width: 1024, height: 768 },

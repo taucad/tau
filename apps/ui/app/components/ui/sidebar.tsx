@@ -12,6 +12,7 @@ import { useClientFact, writeClientFacts } from '#lib/client-facts.js';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { formatKeyCombination } from '@taucad/ui/utils/keys';
 import type { KeyCombination } from '@taucad/ui/utils/keys';
+import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
 
 const {
   Sidebar,
@@ -105,6 +106,25 @@ const SidebarProvider = ({
   );
 };
 
+/**
+ * The Open sidebar glyph, chosen by viewport (OP13): on a phone the two-stroke glyph with the shorter lower stroke, from
+ * `md` up today's panel icon. Both are drawn and one is hidden by width, so the server's render is already right.
+ *
+ * @param props - The glyph's classes.
+ * @returns The two glyphs.
+ */
+const SidebarTriggerIcon = ({ className }: { readonly className?: string }): React.JSX.Element => (
+  <>
+    <SvgIcon
+      aria-hidden
+      id='sidebar-open'
+      data-slot='sidebar-phone-icon'
+      className={cn('size-5 md:hidden', className)}
+    />
+    <PanelLeft aria-hidden data-slot='sidebar-panel-icon' className={cn('size-3.5 max-md:hidden', className)} />
+  </>
+);
+
 const SidebarTrigger = ({
   className,
   onClick,
@@ -121,53 +141,60 @@ const SidebarTrigger = ({
   /* On phones the sidebar is a sheet: the control opens it from a page, and inside the sheet it closes it. */
   const label = isMobile ? (isOpen ? 'Close sidebar' : 'Open sidebar') : 'Toggle Sidebar';
 
+  const button = (
+    <Button
+      data-sidebar='trigger'
+      data-slot='sidebar-trigger'
+      data-open={isOpen}
+      type='button'
+      variant='ghost'
+      size='icon-sm'
+      className={cn(
+        'shrink-0 rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground',
+        className,
+      )}
+      aria-controls={isMobile ? undefined : 'app-sidebar'}
+      aria-expanded={isOpen}
+      aria-keyshortcuts={onSidebarResize ? 'ArrowLeft ArrowRight' : undefined}
+      onClick={(event) => {
+        onClick?.(event);
+        toggleSidebar();
+      }}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (event.defaultPrevented || !isOpen || !onSidebarResize) {
+          return;
+        }
+
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          onSidebarResize('narrower');
+          return;
+        }
+
+        if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          onSidebarResize('wider');
+        }
+      }}
+      {...properties}
+    >
+      {children ?? <SidebarTriggerIcon />}
+      {/* The trigger owns its name. Hidden text rather than aria-label keeps a visible project name in it. */}
+      <span className='sr-only'>{label}</span>
+    </Button>
+  );
+
+  /* A phone has no hover, and focus comes back here when the sidebar closes: no tooltip to raise. */
+  if (isMobile) {
+    return button;
+  }
+
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          data-sidebar='trigger'
-          data-slot='sidebar-trigger'
-          data-open={isOpen}
-          type='button'
-          variant='ghost'
-          size='icon-sm'
-          className={cn(
-            'size-7 shrink-0 rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground',
-            className,
-          )}
-          aria-controls={isMobile ? undefined : 'app-sidebar'}
-          aria-expanded={isOpen}
-          aria-keyshortcuts={onSidebarResize ? 'ArrowLeft ArrowRight' : undefined}
-          onClick={(event) => {
-            onClick?.(event);
-            toggleSidebar();
-          }}
-          onKeyDown={(event) => {
-            onKeyDown?.(event);
-            if (event.defaultPrevented || !isOpen || !onSidebarResize) {
-              return;
-            }
-
-            if (event.key === 'ArrowLeft') {
-              event.preventDefault();
-              onSidebarResize('narrower');
-              return;
-            }
-
-            if (event.key === 'ArrowRight') {
-              event.preventDefault();
-              onSidebarResize('wider');
-            }
-          }}
-          {...properties}
-        >
-          {children ?? <PanelLeft aria-hidden data-slot='sidebar-panel-icon' className='size-3.5' />}
-          {/* The trigger owns its name. Hidden text rather than aria-label keeps a visible project name in it. */}
-          <span className='sr-only'>{label}</span>
-        </Button>
-      </TooltipTrigger>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
       <TooltipContent>
-        {isMobile ? label : 'Sidebar'}{' '}
+        Sidebar{' '}
         <KeyShortcut className='ml-1' variant='tooltip'>
           {formatKeyCombination(sidebarToggleKeyCombo, platform)}
         </KeyShortcut>
@@ -200,5 +227,6 @@ export {
   SidebarRail,
   SidebarSeparator,
   SidebarTrigger,
+  SidebarTriggerIcon,
   useSidebar,
 };

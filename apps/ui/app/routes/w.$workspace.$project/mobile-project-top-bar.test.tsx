@@ -321,7 +321,9 @@ describe('MobileProjectTopBar', () => {
     expect(controls).toHaveLength(3);
     const [sidebar, title, share] = controls;
     expect(sidebar).toHaveAccessibleName('Open sidebar');
-    expect(sidebar).toHaveClass('size-10');
+    // OP13: the sidebar's 44px chrome circle with the two-stroke glyph.
+    expect(sidebar).toHaveClass('max-md:size-(--chrome-size)');
+    expect(sidebar?.querySelector('[data-slot=sidebar-phone-icon]')).not.toBeNull();
     expect(title).toBe(titleButton());
     expect(title).toHaveClass('h-10');
     expect(title).toHaveAttribute('aria-haspopup', 'dialog');
@@ -546,20 +548,12 @@ describe('MobileProjectTopBar', () => {
     expect(tooltips.map((tip) => tip.textContent)).toContain('Close project sheet');
   });
 
-  it('marks keyboard chips to hide under a coarse pointer (I7)', async () => {
+  it('raises no tooltip on the phone sidebar control, which has no hover (I7)', async () => {
     const user = userEvent.setup();
     render(<MobileProjectTopBar />, { wrapper });
 
     await user.hover(within(topBar()).getByRole('button', { name: 'Open sidebar' }));
-    const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip).toHaveTextContent('Open sidebar');
-    const chips = [...document.querySelectorAll<HTMLElement>('[data-slot=tooltip-content] span')].filter((span) =>
-      span.className.includes('rounded-xs'),
-    );
-    expect(chips.length).toBeGreaterThan(0);
-    for (const chip of chips) {
-      expect(chip).toHaveClass('pointer-coarse:hidden');
-    }
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
   it('draws a 20px sidebar glyph, the same size as Share’s', () => {
     render(<MobileProjectTopBar />, { wrapper });

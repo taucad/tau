@@ -8,7 +8,7 @@
  */
 import { Heading } from '@taucad/ui/components/heading';
 import { useCallback, useRef, useState } from 'react';
-import { Download, PanelBottom, PanelLeft, Settings } from 'lucide-react';
+import { Download, PanelBottom, Settings } from 'lucide-react';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
 import { DrawerTrigger } from '@taucad/ui/components/drawer';
@@ -67,10 +67,8 @@ export function PreviewPhoneTopBar({
   const moreTooltip = useBarTooltip();
   return (
     <header data-slot='preview-top-bar' className='flex h-12 shrink-0 items-center gap-0.5 border-b bg-background px-1'>
-      {/* I3: every control in the bar is a 40px target, as in the shell's phone bar. */}
-      <SidebarTrigger className='size-10 md:hidden'>
-        <PanelLeft aria-hidden data-slot='sidebar-panel-icon' className='size-5' />
-      </SidebarTrigger>
+      {/* OP13: the sidebar's chrome circle with the two-stroke glyph, as in the shell's phone bar. */}
+      <SidebarTrigger surface='chrome' controlSize='chrome' className='md:hidden' />
       {/* The shell's back-to-parent crumb; here it shrinks first, so the title stays. */}
       <PageParentCrumb to={editorUrl} label={parent} className='shrink' />
       <Heading level={1} variant='label' className='min-w-fit flex-1 truncate px-1'>

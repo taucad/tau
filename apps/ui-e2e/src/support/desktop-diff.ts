@@ -225,7 +225,30 @@ export const regionsOf = async (page: Page, changes: readonly IntendedDesktopCha
     const outset = change.outset ?? 0;
     for (const { left, top, width, height } of boxes) {
       const box = { left: left - outset, top: top - outset, width: width + 2 * outset, height: height + 2 * outset };
-      regions.push(change.shift === undefined ? box : { ...box, shift: change.shift });
+      if (change.shift === undefined) {
+        regions.push(box);
+        continue;
+      }
+      regions.push({ ...box, shift: change.shift });
+      /* The place the content moved from: its old pixels are compared after the shift, so the band it vacates, as
+         wide as the move, is the base's content in the branch's empty space (a hover on its last row, say). */
+      const { dx, dy } = change.shift;
+      if (dy !== 0) {
+        regions.push({
+          left: box.left,
+          top: dy < 0 ? box.top + box.height : box.top - dy,
+          width: box.width,
+          height: Math.abs(dy),
+        });
+      }
+      if (dx !== 0) {
+        regions.push({
+          left: dx < 0 ? box.left + box.width : box.left - dx,
+          top: box.top,
+          width: Math.abs(dx),
+          height: box.height,
+        });
+      }
     }
   }
   return regions;

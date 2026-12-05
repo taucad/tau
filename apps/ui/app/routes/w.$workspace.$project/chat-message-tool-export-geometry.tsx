@@ -73,11 +73,7 @@ function exportedFormatFor(to: string, primaryName: string | undefined): FileExt
 function ExportTargetLink({ targetFile }: { readonly targetFile: string }): React.JSX.Element {
   const basename = getBasename(targetFile);
 
-  return (
-    <ViewerLink path={targetFile} className='hover:text-foreground/80'>
-      {basename}
-    </ViewerLink>
-  );
+  return <ViewerLink path={targetFile}>{basename}</ViewerLink>;
 }
 
 function ExportGeometryDownloadSplitButton({

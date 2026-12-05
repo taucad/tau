@@ -40,6 +40,7 @@ import {
 } from '#routes/w.$workspace.$project/chat-print-prepare.js';
 import type { PrepareActionFacts } from '#routes/w.$workspace.$project/chat-print-prepare.js';
 import { ProgramStage } from '#routes/w.$workspace.$project/chat-print-program.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 /** The one primary step the pane offers. @public */
 export type NextAction = Readonly<{
   label: string;
@@ -210,7 +211,7 @@ function ConnectedPrintPanel({
             {linkedMachine && directory.snapshot ? (
               <PrintNotice tone='warning'>
                 This linked machine is unavailable on this host.{' '}
-                <Link to='/machines' className='underline'>
+                <Link to='/machines' className={textLinkVariants({ underline: 'always' })}>
                   View machines
                 </Link>
                 <Button

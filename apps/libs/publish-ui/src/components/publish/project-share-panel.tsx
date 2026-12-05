@@ -1482,7 +1482,7 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
                     <Button
                       variant='link'
                       size='inline'
-                      className='text-muted-foreground'
+                      tone='muted'
                       onClick={() => {
                         plan.requestUpgrade();
                       }}

@@ -229,7 +229,8 @@ export function ChatMessageToolGetKernelResult({
                           path={location.fileName}
                           lineNumber={location.startLineNumber}
                           column={location.startColumn}
-                          className='min-w-0 truncate font-mono text-xs text-muted-foreground/70 hover:text-foreground'
+                          tone='muted'
+                          className='min-w-0 truncate font-mono text-xs'
                         >
                           <span>
                             {location.fileName}:{location.startLineNumber}:{location.startColumn}

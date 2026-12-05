@@ -70,14 +70,11 @@ export function PageNotFound(): React.JSX.Element {
         <div className='mt-6 text-center'>
           <p className='text-sm text-muted-foreground'>
             Still need help?{' '}
-            <Link
-              to='https://docs.tau.new'
-              className={cn(buttonVariants({ variant: 'link' }), 'h-auto p-0 text-sm underline')}
-            >
+            <Link to='https://docs.tau.new' className={buttonVariants({ variant: 'link', size: 'inline' })}>
               Check our docs
             </Link>{' '}
             or{' '}
-            <Link to='/' className={cn(buttonVariants({ variant: 'link' }), 'h-auto p-0 text-sm underline')}>
+            <Link to='/' className={buttonVariants({ variant: 'link', size: 'inline' })}>
               start over
             </Link>
             .

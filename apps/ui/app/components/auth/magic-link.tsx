@@ -21,6 +21,7 @@ import { Label } from '@taucad/ui/components/label';
 import { ProviderButtons } from '#components/auth/provider-buttons.js';
 import type { SocialLayout } from '#components/auth/provider-buttons.js';
 import { useAuthEmailDraft } from '#components/auth/auth-email-draft.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 export type MagicLinkProps = {
   className?: string;
@@ -182,7 +183,10 @@ export function MagicLink({ className, socialLayout, socialPosition = 'bottom' }
           <div className='mt-4 flex w-full flex-col items-center gap-3'>
             <FieldDescription className='text-center'>
               {localization.auth.needToCreateAnAccount}{' '}
-              <Link href={`${basePaths.auth}/${viewPaths.auth.signUp}`} className='underline underline-offset-4'>
+              <Link
+                href={`${basePaths.auth}/${viewPaths.auth.signUp}`}
+                className={textLinkVariants({ underline: 'always' })}
+              >
                 {localization.auth.signUp}
               </Link>
             </FieldDescription>

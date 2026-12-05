@@ -81,6 +81,7 @@ const baseConfig: UserConfig = {
     'src/components/switch.tsx',
     'src/components/table.tsx',
     'src/components/tabs.tsx',
+    'src/components/text-link.variants.ts',
     'src/components/textarea.tsx',
     'src/components/toggle-group.tsx',
     'src/components/toggle.tsx',

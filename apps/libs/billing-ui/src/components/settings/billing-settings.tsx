@@ -37,6 +37,7 @@ import { AutoReloadSettings } from '#components/billing/auto-reload-settings.js'
 import { CancelPlanSettings } from '#components/billing/cancel-plan-settings.js';
 import { useBillingBinding } from '#components/billing/use-billing-binding.js';
 import { Button } from '@taucad/ui/components/button';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 const proPlan = tauPlanCatalog.find((entry) => entry.id === 'pro');
 const proMonthlyPriceLabel = formatMonthlyPrice(proPlan?.priceLabel ?? '');
@@ -254,7 +255,10 @@ export function BillingSettings({
             {entitlements.tier === 'enterprise' ? (
               <span className='text-muted-foreground'>
                 To change your plan, email{' '}
-                <a href={`mailto:${enterpriseEmail}`} className='text-foreground underline'>
+                <a
+                  href={`mailto:${enterpriseEmail}`}
+                  className={textLinkVariants({ tone: 'foreground', underline: 'always' })}
+                >
                   {enterpriseEmail}
                 </a>
                 .

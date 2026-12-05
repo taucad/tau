@@ -3,8 +3,10 @@ import { Box } from 'lucide-react';
 import { Slot as SlotPrimitive } from 'radix-ui';
 import { ProjectContext } from '@taucad/ui-core/contexts/project-context';
 import { cn } from '@taucad/ui/utils/cn';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import type { TextLinkVariantProps } from '@taucad/ui/components/text-link.variants';
 
-type ViewerLinkProps = {
+type ViewerLinkProps = Pick<TextLinkVariantProps, 'tone' | 'underline'> & {
   readonly path: string;
   readonly className?: string;
   readonly children: React.ReactNode;
@@ -72,7 +74,14 @@ type ViewerLinkProps = {
  * </ViewerLink>
  * ```
  */
-export function ViewerLink({ path, className, children, asChild = false }: ViewerLinkProps): React.JSX.Element {
+export function ViewerLink({
+  path,
+  className,
+  children,
+  asChild = false,
+  tone,
+  underline,
+}: ViewerLinkProps): React.JSX.Element {
   const project = useContext(ProjectContext);
 
   const activate = useCallback(() => {
@@ -118,7 +127,7 @@ export function ViewerLink({ path, className, children, asChild = false }: Viewe
         // dependent on Tailwind's CSS source order. See {@link FileLink} for
         // the full rationale.
         !asChild && 'inline',
-        'cursor-action decoration-current underline-offset-2 hover:text-foreground hover:underline',
+        textLinkVariants({ tone: tone ?? 'brighten', underline }),
         className,
       )}
       onClick={handleClick}

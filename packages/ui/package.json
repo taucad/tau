@@ -115,6 +115,7 @@
     "./components/switch": "./src/components/switch.tsx",
     "./components/table": "./src/components/table.tsx",
     "./components/tabs": "./src/components/tabs.tsx",
+    "./components/text-link.variants": "./src/components/text-link.variants.ts",
     "./components/textarea": "./src/components/textarea.tsx",
     "./components/toggle": "./src/components/toggle.tsx",
     "./components/toggle-group": "./src/components/toggle-group.tsx",
@@ -525,6 +526,11 @@
         "types": "./dist/components/tabs.d.mts",
         "import": "./dist/components/tabs.mjs",
         "default": "./dist/components/tabs.mjs"
+      },
+      "./components/text-link.variants": {
+        "types": "./dist/components/text-link.variants.d.mts",
+        "import": "./dist/components/text-link.variants.mjs",
+        "default": "./dist/components/text-link.variants.mjs"
       },
       "./components/textarea": {
         "types": "./dist/components/textarea.d.mts",

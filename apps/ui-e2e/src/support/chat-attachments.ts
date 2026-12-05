@@ -335,7 +335,7 @@ export const composerRail = (): Locator => selectors.getByCss(`[aria-label="Atta
  * @returns Nothing.
  */
 export const chooseAttachment = async (file: FixtureFile): Promise<void> => {
-  await target.click(selectors.getByRole('button', { name: 'Add', exact: true }).first());
+  await target.click(selectors.getByRole('button', { name: 'Add context', exact: true }).first());
   await target.chooseFile(selectors.getByRole('option', { name: /^Attach image or PDF/u }), file);
 };
 

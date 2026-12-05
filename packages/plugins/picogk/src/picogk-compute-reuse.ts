@@ -75,6 +75,8 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
   const entries = new Map<ActionDigest, ComputeStoreEntry>();
   // Actual native bytes the worker reported for a delivered record; store imports carry only their allowance.
   const charges = new Map<ActionDigest, number>();
+  // Native time each delivered record replaces, in milliseconds; a store import carries none.
+  const durations = new Map<ActionDigest, number>();
   let encodedBytes = 0,
     metadataBytes = 0,
     evictions = 0,
@@ -87,6 +89,7 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
     if (disposed && jobs.size === 0 && pendingSettlements === 0) {
       entries.clear();
       charges.clear();
+      durations.clear();
       encodedBytes = 0;
       metadataBytes = 0;
     }
@@ -156,8 +159,9 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
     metadataBytes -= metadataCharge(entry);
     entries.delete(digest);
     charges.delete(digest);
+    durations.delete(digest);
   };
-  const store = (entry: ComputeStoreEntry, charge?: number): boolean => {
+  const store = (entry: ComputeStoreEntry, charge?: number, duration?: number): boolean => {
     const old = entries.get(entry.actionDigest);
     if (old) {
       if (old.contentDigest !== entry.contentDigest) {
@@ -166,6 +170,9 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
       }
       if (charge !== undefined) {
         charges.set(entry.actionDigest, charge);
+      }
+      if (duration !== undefined) {
+        durations.set(entry.actionDigest, duration);
       }
       return true;
     }
@@ -195,6 +202,9 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
     metadataBytes += metadata;
     if (charge !== undefined) {
       charges.set(entry.actionDigest, charge);
+    }
+    if (duration !== undefined) {
+      durations.set(entry.actionDigest, duration);
     }
     return true;
   };
@@ -263,6 +273,7 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
       }
       entries.clear();
       charges.clear();
+      durations.clear();
       encodedBytes = 0;
       metadataBytes = 0;
     },
@@ -419,7 +430,10 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
             });
             // A delivered record stays resident whatever the store's publication outcome: the next Go reuses it
             // through the preload even when the runtime's pending budget declined to publish it.
-            if (record.computeDuration >= minimumResidentDuration && store(record, record.nativeBytes)) {
+            if (
+              record.computeDuration >= minimumResidentDuration &&
+              store(record, record.nativeBytes, record.computeDuration)
+            ) {
               if (!existed) {
                 added.add(record.actionDigest);
               }
@@ -441,8 +455,10 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
   };
   /**
    * Sets the limits the next job opens under. A smaller limit evicts every entry the worker would now refuse to decode
-   * (its envelope or decode allowance above the limit), then the oldest entries until the encoded bytes and the native
-   * charge (actual bytes where the worker reported them, else the decode allowance) fit; a larger one evicts nothing.
+   * (its envelope or decode allowance above the limit), then the entries that save the least native time per resident
+   * byte until the encoded bytes and the native charge (actual bytes where the worker reported them, else the decode
+   * allowance) fit; a larger one evicts nothing. A store import carries no native time, so it goes first; equal values go
+   * oldest first.
    * @param next - The new limits.
    */
   const resize = (next: ComputeLimits): void => {
@@ -454,15 +470,25 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
           evictions++;
         }
       }
+      const native = (digest: ActionDigest, entry: ComputeStoreEntry): number =>
+        charges.get(digest) ?? storedNativeAllowance(entry.bytes);
       let nativeBytes = 0;
-      for (const [digest, entry] of entries) {
-        nativeBytes += charges.get(digest) ?? storedNativeAllowance(entry.bytes);
-      }
-      for (const [digest, entry] of entries) {
+      const ranked = [...entries].map(([digest, entry]) => {
+        const bytes = native(digest, entry);
+        nativeBytes += bytes;
+        return {
+          digest,
+          bytes,
+          value: (durations.get(digest) ?? 0) / (bytes + entry.bytes.byteLength + metadataCharge(entry)),
+        };
+      });
+      // Least native time saved per byte first; Array.sort is stable, so equal values keep their age order.
+      ranked.sort((left, right) => left.value - right.value);
+      for (const { digest, bytes } of ranked) {
         if (encodedBytes + metadataBytes <= next.maxEncodedBytes && nativeBytes <= next.maxNativeBytes) {
           break;
         }
-        nativeBytes -= charges.get(digest) ?? storedNativeAllowance(entry.bytes);
+        nativeBytes -= bytes;
         remove(digest);
         evictions++;
       }

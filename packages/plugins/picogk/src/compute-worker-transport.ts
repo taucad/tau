@@ -12,19 +12,19 @@ import {
   parseComputeManifest,
   readComputeResult,
 } from '#picogk-compute-contract.js';
-import type { ComputeLimits, ComputeMemoryBudget } from '#picogk-compute-budget.js';
+import type { ComputeLimits, ComputeMemoryBudget, ComputeMemoryState } from '#picogk-compute-budget.js';
 import { createPicogkComputeReuse } from '#picogk-compute-reuse.js';
 import type { picogkWorkerMetricsSchema } from '#picogk.protocol.js';
 import type { ComputeAdapterOptions } from '#picogk-compute-reuse.js';
 
 /**
- * What a compute job reports when it closes: the store scope's receipt, any omission, and the budget's charge.
+ * What a compute job reports when it closes: the store scope's receipt, any omission, and the budget's sizing.
  * @internal
  */
 export type ComputeTransportReceipt = ComputeScopeReceipt & {
   readonly omission: { readonly boundary: string; readonly reason: string } | undefined;
-  /** The memory budget's charge after the build, when the limits are sized from the host's memory. */
-  readonly charge: ReturnType<ComputeMemoryBudget['charge']> | undefined;
+  /** The memory budget's sizing after the build, when the limits are sized from the host's memory. */
+  readonly memory: ComputeMemoryState | undefined;
 };
 /** The worker's working set after a build, as its metrics report it: none from a browser worker. */
 type WorkingSet = z.output<typeof picogkWorkerMetricsSchema>['processWorkingSetBytes'];
@@ -142,7 +142,7 @@ export const createComputeWorkerTransport = (
       readonly signal: AbortSignal;
     }): Promise<ComputeWorkerJob | undefined> => {
       if (memory) {
-        // Under memory pressure this evicts the oldest resident records before the preload is chosen.
+        // A smaller limit evicts the resident records that save the least native time per byte before the preload is chosen.
         adapter.resize(memory.limits());
       }
       const job = await adapter.openJob(input);
@@ -247,7 +247,7 @@ export const createComputeWorkerTransport = (
         const sent = { session: reference?.session, records };
         const ownedDirectory = directory;
         const finish = async (outcome: Parameters<typeof job.finish>[0]): Promise<ComputeTransportReceipt> => {
-          const receipt = { ...job.finish(outcome), charge: memory?.charge() };
+          const receipt = { ...job.finish(outcome), memory: memory?.state() };
           try {
             await rm(ownedDirectory, { recursive: true, force: true });
             return { ...receipt, omission: undefined };

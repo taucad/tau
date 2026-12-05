@@ -1,4 +1,6 @@
 import type { MobileSurface } from '#support/mobile-probe.js';
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
+import { composerBarChanges } from './composer.ts';
 
 /**
  * The project list's one Filter control (Sort, View and, in the table, Columns) in place of the Sort and View mode
@@ -44,5 +46,6 @@ export const homeSurface: MobileSurface = {
   ],
   sweep: { selector: 'button, a[href], [role="combobox"]', minSweep: 5 },
   masks: ['canvas'],
-  intendedDesktopChanges: [projectControlsChange],
+  /* The composer's bar (WP3) and the project list's Filter control (D10). */
+  intendedDesktopChanges: [...composerBarChanges, projectControlsChange],
 };

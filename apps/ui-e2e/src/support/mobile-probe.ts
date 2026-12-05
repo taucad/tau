@@ -46,6 +46,11 @@ export type IntendedDesktopChange = Readonly<{
   selector: string;
   /** Where its content moves, in the branch relative to the base: compared after the shift, never exempted. */
   shift?: Readonly<{ dx: number; dy: number }>;
+  /**
+   * How far, in CSS pixels, the region reaches past the element's box on every side, for a shadow drawn outside it: a
+   * popover's `0 16px 32px -12px` (offset 16, blur 32, spread -12) reaches 20px to its sides and 36px below it.
+   */
+  outset?: number;
 }>;
 
 /** One state of a surface: how to reach it, from a fresh page at `path`. */

@@ -63,7 +63,7 @@ export const drawerPickerSurface: MobileSurface = {
   path: '/',
   scope: drawer,
   widths: { max: 767 },
-  states: [opened('composer-add', '[data-slot="sidebar-inset"] [aria-label="Add"]')],
+  states: [opened('composer-add', '[data-slot="sidebar-inset"] :is([aria-label="Add"], [aria-label="Add context"])')],
   expectations: [
     ...headerExpectations,
     {

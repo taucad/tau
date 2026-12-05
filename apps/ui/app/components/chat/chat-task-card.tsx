@@ -26,20 +26,34 @@ const statusStyles: Record<
   pending: { Icon: CircleDashed, icon: 'text-muted-foreground', text: 'text-foreground' },
 };
 
-/** The most items a closed card shows. */
+/** The fewest items a closed card shows, when the list is longer than this. */
 export const collapsedItemLimit = 5;
 
 /**
- * The items a closed card shows: {@link collapsedItemLimit} of them from the first unfinished item, moved back so the
- * window stays full, which shows the last ones once every item is done.
+ * The items a closed card shows: every item in progress, bordered by the done item before the first of them and the
+ * item after the last of them, then widened to {@link collapsedItemLimit}, forward first and back once the list ends.
+ * With nothing in progress the first unfinished item stands in for them, and once every item is done the last ones
+ * show. So the window holds the active items plus two at least, and never hides one in progress.
  *
  * @param items - The whole list.
  * @returns The window, in order.
  */
 const collapsedWindow = (items: readonly TodoItem[]): readonly TodoItem[] => {
-  const firstUnfinished = items.findIndex((item) => item.status !== 'done');
-  const from = Math.min(firstUnfinished === -1 ? items.length : firstUnfinished, items.length - collapsedItemLimit);
-  return items.slice(from, from + collapsedItemLimit);
+  const count = items.length;
+  let first = items.findIndex((item) => item.status === 'in_progress');
+  let last = items.findLastIndex((item) => item.status === 'in_progress');
+  if (first === -1) {
+    first = items.findIndex((item) => item.status !== 'done');
+    last = first;
+  }
+  if (first === -1) {
+    return items.slice(Math.max(count - collapsedItemLimit, 0));
+  }
+  const size = Math.min(Math.max(last - first + 3, collapsedItemLimit), count);
+  let from = Math.max(first - 1, 0);
+  const to = Math.min(Math.max(last + 2, from + size), count);
+  from = Math.max(Math.min(from, to - size), 0);
+  return items.slice(from, to);
 };
 
 /**
@@ -47,8 +61,9 @@ const collapsedWindow = (items: readonly TodoItem[]): readonly TodoItem[] => {
  *
  * Only the chat's latest list draws this card. Each item shows a dashed ring for pending, a half-speed spinner for in
  * progress, and a muted filled tick with muted, struck-through text for done, which reads plainly while pointed at.
- * Only done items are muted. A list longer than {@link collapsedItemLimit} shows that many, from its first unfinished
- * item (the last ones when every item is done), with "Show n more" below to open the rest and "Show less" to close it.
+ * Only done items are muted. A list longer than {@link collapsedItemLimit} closes to {@link collapsedWindow}: every item
+ * in progress with its neighbours, at least that many, with "Show n more" below to open the rest and "Show less" to
+ * close it.
  *
  * @param props - The list as written.
  * @param props.items - The items in order.
@@ -58,8 +73,9 @@ export function ChatTaskCard({ items }: { readonly items: readonly TodoItem[] })
   const [isExpanded, setIsExpanded] = useState(false);
   const listId = useId();
   const done = items.filter((item) => item.status === 'done').length;
-  const hidden = Math.max(items.length - collapsedItemLimit, 0);
-  const shown = isExpanded || hidden === 0 ? items : collapsedWindow(items);
+  const closed = items.length > collapsedItemLimit ? collapsedWindow(items) : items;
+  const hidden = items.length - closed.length;
+  const shown = isExpanded ? items : closed;
   return (
     <section
       aria-label={`Tasks, ${String(done)} of ${String(items.length)} done`}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { Editor } from '@tiptap/core';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { captureDictation } from '#components/dictation/dictation-capture.js';
 import type { transcribeDictation } from '#components/dictation/dictation-client.js';
@@ -88,12 +88,39 @@ vi.mock('#components/chat/chat-agent-sheet.js', async (importOriginal) => ({
   ),
 }));
 
-/* The + menu has its own tests (`chat-add-menu.test.tsx`); here it is the bar's first control. */
+/* The + menu has its own tests (`chat-add-menu.test.tsx`); here it is the bar's first control, and it hands the
+   chat's permission mode to the menu's Permission row (OP5), drawn here as one button per mode. */
 vi.mock('#components/chat/chat-add-menu.js', () => ({
-  ChatAddMenu: () => (
-    <button type='button' aria-label='Add'>
-      +
-    </button>
+  ChatAddMenu: ({
+    permission,
+  }: {
+    readonly permission?: {
+      readonly current: { readonly name: string };
+      readonly options: ReadonlyArray<{ readonly value: string; readonly name: string }>;
+      readonly select: (value: string) => void;
+    };
+  }) => (
+    <>
+      <button type='button' aria-label='Add context'>
+        +
+      </button>
+      {permission ? (
+        <ul aria-label={`Permission: ${permission.current.name}`} data-slot='permission-rows'>
+          {permission.options.map((option) => (
+            <li key={option.value}>
+              <button
+                type='button'
+                onClick={() => {
+                  permission.select(option.value);
+                }}
+              >
+                {option.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
   ),
 }));
 
@@ -186,14 +213,16 @@ describe('ChatTextareaBar', () => {
     placements.current = [];
   });
 
-  it('lays out +, the agent trigger and Send — no branch, balance, kernel or Tau mode (D6, Q11, Q16)', () => {
+  it('lays out [+][model pill] … [Send], with no mode control in the bar (D6, OP5, OP24, Q11, Q16)', () => {
     const { container } = renderBar();
 
     const left = container.querySelector('[data-slot=composer-left]')!;
     const right = container.querySelector('[data-slot=composer-right]')!;
-    expect([...left.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))).toEqual(['Add']);
+    expect(
+      [...left.querySelectorAll('button')].map((button) => button.getAttribute('aria-label') ?? button.textContent),
+    ).toEqual(['Add context', 'Agent and model']);
+    expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
     expect([...right.querySelectorAll('button')].map((button) => button.textContent || button.ariaLabel)).toEqual([
-      'Agent and model',
       'Send',
     ]);
     expect(screen.queryByRole('button', { name: /branch/iu })).toBeNull();
@@ -207,11 +236,12 @@ describe('ChatTextareaBar', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('shows an external agent’s permission mode, named, and steps it with ⌘. (C5)', () => {
+  it('shows an external agent’s permission mode as the + menu’s Permission row, and steps it with ⌘. (C5, OP5)', () => {
     execution.current = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
     renderBar({ acpSessionData: codexSession });
 
-    expect(screen.getByRole('button', { name: 'Mode: Ask for approval' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Mode/u })).toBeNull();
+    expect(screen.getByRole('list', { name: 'Permission: Ask for approval' })).toBeInTheDocument();
     act(() => {
       const binding = keybindings.get('.');
       if (binding?.enabled()) {
@@ -260,8 +290,8 @@ describe('ChatTextareaBar', () => {
       },
     ];
     renderBar();
-    await userEvent.click(screen.getByRole('button', { name: 'Mode: Ask' }));
-    await userEvent.click(screen.getByRole('option', { name: 'Always approve' }));
+    const rows = await screen.findByRole('list', { name: 'Permission: Ask' });
+    await userEvent.click(within(rows).getByRole('button', { name: 'Always approve' }));
     expect(setActiveExecution).toHaveBeenLastCalledWith({
       kind: 'acp',
       hostId: 'desktop',
@@ -1622,7 +1652,7 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       expect(composerBox()).toHaveAttribute('data-collapsed');
       // Only the controls a collapsed row keeps stay outside the collapsible groups.
       for (const group of document.querySelectorAll('[data-slot=composer-collapsible]')) {
-        expect(group).not.toContainElement(screen.getByRole('button', { name: 'Add' }));
+        expect(group).not.toContainElement(screen.getByRole('button', { name: 'Add context' }));
       }
     });
 
@@ -1643,7 +1673,8 @@ describe('ChatTextareaDesktop draft rehydration', () => {
     /** The bar's controls a collapsed row keeps: those outside the collapsible groups, in order. */
     const restingControls = (): string[] =>
       [...document.querySelectorAll<HTMLButtonElement>('[data-slot=composer-bar] button')]
-        .filter((button) => !button.closest('[data-slot=composer-collapsible]'))
+        /* The mock + menu draws its Permission rows inline; the real ones live in the menu's popup, not the bar. */
+        .filter((button) => !button.closest('[data-slot=composer-collapsible], [data-slot=permission-rows]'))
         .map((button) => button.ariaLabel ?? '');
 
     it('should rest as + / microphone / Send, with the model selector folded away (D14, D18)', async () => {
@@ -1652,24 +1683,30 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       await screen.findByRole('button', { name: 'Dictate' });
 
       expect(composerBox()).toHaveAttribute('data-collapsed');
-      expect(restingControls()).toEqual(['Add', 'Dictate', 'Send']);
+      expect(restingControls()).toEqual(['Add context', 'Dictate', 'Send']);
       const agent = document.querySelector('[data-slot=agent-trigger]')!;
       expect(agent.closest('[data-slot=composer-collapsible]')).toHaveClass(
         '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:invisible',
       );
     });
 
-    it('should unfold to the model selector → microphone → Send once focused (D18)', async () => {
+    it('should unfold to [+][model pill] … [microphone][Send] once focused (D18, OP24)', async () => {
       dictationDependencies.available = true;
       const view = renderComposer('', codexSession, { enableMobileCollapse: true, isFocused: true });
       await screen.findByRole('button', { name: 'Dictate' });
 
       expect(composerBox()).not.toHaveAttribute('data-collapsed');
-      expect(
-        [...view.container.querySelectorAll<HTMLButtonElement>('[data-slot=composer-right] button')].map(
-          (button) => button.getAttribute('aria-label') ?? button.dataset['slot'],
-        ),
-      ).toEqual(['agent-trigger', 'Dictate', 'Send']);
+      const labels = (cluster: string): Array<string | undefined> =>
+        [...view.container.querySelectorAll<HTMLButtonElement>(`[data-slot=${cluster}] button`)]
+          /* The mock + menu's inline Permission rows are the menu's popup, not the bar. */
+          .filter((button) => !button.closest('[data-slot=permission-rows]'))
+          .map((button) =>
+            button.dataset['slot'] === 'agent-trigger'
+              ? 'agent-trigger'
+              : (button.getAttribute('aria-label') ?? undefined),
+          );
+      expect(labels('composer-left')).toEqual(['Add context', 'agent-trigger']);
+      expect(labels('composer-right')).toEqual(['Dictate', 'Send']);
     });
 
     it('should keep the resting row while a turn streams, with Stop in Send’s place ending it', async () => {
@@ -1685,7 +1722,7 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       await screen.findByRole('button', { name: 'Dictate' });
 
       expect(composerBox()).toHaveAttribute('data-collapsed');
-      expect(restingControls()).toEqual(['Add', 'Dictate', 'Stop']);
+      expect(restingControls()).toEqual(['Add context', 'Dictate', 'Stop']);
       expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
       await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
       expect(cancel).toHaveBeenCalledOnce();
@@ -1720,26 +1757,22 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       },
     );
 
-    it('should give the bar 40px touch targets that never overlap, and leave fine pointers untouched (I3)', () => {
+    it('should space every cluster 8 px apart with its reach, and hold no hit-area inset of its own (OP23, F11)', () => {
       renderComposer('', codexSession, { enableMobileCollapse: true });
       const bar = document.querySelector('[data-slot=composer-bar]')!;
 
-      // A filled 36px control plus 2px each side is 40px; 8px apart, neighbouring hit areas never meet.
-      expect(bar).toHaveClass(
-        'pointer-coarse:[&_button]:relative',
-        'pointer-coarse:[&_button]:after:absolute',
-        'pointer-coarse:[&_button]:after:-inset-0.5',
-        'pointer-coarse:gap-2',
-      );
-      for (const cluster of bar.querySelectorAll('[data-slot=composer-left], [data-slot=composer-right]')) {
-        expect(cluster).toHaveClass('pointer-coarse:gap-2');
+      // One gap everywhere, its reach from the same number (A1); the geometry is the browser test's.
+      for (const cluster of bar.querySelectorAll(
+        '[data-slot=composer-left], [data-slot=composer-right], [data-slot=composer-collapsible]',
+      )) {
+        expect(cluster).toHaveClass('touch-gap-2', 'touch-reach-y-2');
       }
-      expect(screen.getByRole('button', { name: 'Send' })).toHaveClass('pointer-coarse:h-9', 'pointer-coarse:min-w-9');
-      // Every touch rule is coarse-only, so a desktop pointer keeps the bar it had.
-      const touchOnly = [bar, ...bar.querySelectorAll('[data-slot^=composer-]')].flatMap((element) =>
-        [...element.classList].filter((name) => name.endsWith(':gap-2') || name.includes('after:')),
-      );
-      expect(touchOnly.every((name) => name.startsWith('pointer-coarse:'))).toBe(true);
+      const classes = [bar, ...bar.querySelectorAll('[data-slot^=composer-]')].flatMap((element) => [
+        ...element.classList,
+      ]);
+      expect(classes.filter((name) => name.includes('after:') || /(^|:)gap-\d/u.test(name))).toEqual([]);
+      // Every control is a Button host on the composer's card surface (Rule 1): Send is solid at every width.
+      expect(screen.getByRole('button', { name: 'Send' })).toHaveClass('touch-target', 'bg-foreground');
     });
   });
 
@@ -2120,7 +2153,7 @@ describe('composer bar measurement lifecycle', () => {
   it('should fit labels in order and restore them when widened', () => {
     const { container } = renderBar();
     const bar = container.querySelector<HTMLElement>('[data-slot=composer-bar]')!;
-    expect(reads.slice(0, 3)).toEqual(['', 'mode', 'mode,level']);
+    expect(reads.slice(0, 2)).toEqual(['', 'level']);
     act(() => {
       notify(bar);
     });
@@ -2128,7 +2161,6 @@ describe('composer bar measurement lifecycle', () => {
     act(() => {
       notify(bar);
     });
-    expect(Object.hasOwn(bar.dataset, 'hideMode')).toBe(false);
     expect(Object.hasOwn(bar.dataset, 'hideLevel')).toBe(false);
   });
 
@@ -2136,8 +2168,7 @@ describe('composer bar measurement lifecycle', () => {
     triggerName.slot = 'trigger-model-placeholder';
     const { container } = renderBar();
     const bar = container.querySelector<HTMLElement>('[data-slot=composer-bar]')!;
-    expect(reads.slice(0, 3)).toEqual(['', 'mode', 'mode,level']);
-    expect(Object.hasOwn(bar.dataset, 'hideMode')).toBe(true);
+    expect(reads.slice(0, 2)).toEqual(['', 'level']);
     expect(Object.hasOwn(bar.dataset, 'hideLevel')).toBe(true);
   });
 
@@ -2159,11 +2190,12 @@ describe('composer bar measurement lifecycle', () => {
       fonts.resolve(document.fonts);
       await fonts.promise;
     });
-    expect(reads).toEqual(['', 'mode', 'mode,level']);
+    expect(reads).toEqual(['', 'level']);
     expect(Object.hasOwn(bar.dataset, 'hideLevel')).toBe(true);
   });
 
-  it.each(['model', 'mode'])('should refit a changed %s label without a resize', async (label) => {
+  /* The mode left the bar for the + menu (OP5): the model's name is the one label that decides the fit. */
+  it.each(['model'])('should refit a changed %s label without a resize', async (label) => {
     execution.current = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
     const { container } = renderBar({ acpSessionData: codexSession });
     const bar = container.querySelector<HTMLElement>('[data-slot=composer-bar]')!;
@@ -2172,10 +2204,7 @@ describe('composer bar measurement lifecycle', () => {
     });
     reads = [];
     requiredWidth = 290;
-    const target =
-      label === 'model'
-        ? bar.querySelector('[data-slot=trigger-model]')
-        : screen.getByRole('button', { name: 'Mode: Ask for approval' });
+    const target = bar.querySelector(`[data-slot=trigger-${label}]`);
     if (!target) {
       throw new Error('The actual composer label is missing.');
     }

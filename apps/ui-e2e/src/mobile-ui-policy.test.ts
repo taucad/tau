@@ -25,6 +25,7 @@ import type { BuildServer } from './support/desktop-diff.ts';
 import { probeControls, probeViewports, ruleViolations, unmetExpectations } from './support/mobile-probe.ts';
 import type { MobileSurface, ProbeViewport } from './support/mobile-probe.ts';
 import { commandPaletteSurface } from './support/mobile-surfaces/command-palette.ts';
+import { composerSurface } from './support/mobile-surfaces/composer.ts';
 import { dialogSurface } from './support/mobile-surfaces/dialog.ts';
 import { drawerMenuSurface, drawerPickerSurface } from './support/mobile-surfaces/drawer.ts';
 import { homeSurface } from './support/mobile-surfaces/home.ts';
@@ -42,6 +43,7 @@ const surfaces: readonly MobileSurface[] = [
   projectsFilterSurface,
   settingsSurface,
   commandPaletteSurface,
+  composerSurface,
   projectSurface,
   drawerMenuSurface,
   drawerPickerSurface,

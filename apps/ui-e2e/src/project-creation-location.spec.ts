@@ -46,7 +46,7 @@ const settingRow = (name: 'Kernel' | 'Location', value?: string) =>
 
 /* Home's kernel and location live in the composer's + menu, each a view of its own. */
 const openAddMenu = async (): Promise<void> => {
-  const add = selectors.getByRole('button', { name: 'Add', exact: true }).first();
+  const add = selectors.getByRole('button', { name: 'Add context', exact: true }).first();
   if (!(await target.isVisible(add))) {
     /* A resting phone composer can fold its bar away (D18); focusing the editor unfolds it. */
     await target.click(editorFor());

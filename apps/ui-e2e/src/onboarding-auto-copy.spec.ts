@@ -17,7 +17,7 @@ import { useFlagState } from '#support/flag-state-test.js';
  */
 
 const composer = '[aria-label="Ask Tau to build anything..."]';
-const addButton = () => selectors.getByRole('button', { name: 'Add', exact: true }).first();
+const addButton = () => selectors.getByRole('button', { name: 'Add context', exact: true }).first();
 const kernelRow = () => selectors.getByRole('option', { name: /^Kernel/u });
 const kernelChip = (name: string) => selectors.getByRole('button', { name, exact: true });
 const stepHeading = (name: string) => selectors.getByRole('heading', { level: 1, name });

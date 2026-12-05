@@ -39,7 +39,10 @@ export default defineConfig({
   test: {
     reporters: testReporters('default'),
     retry: testRetry(),
-    include: ['app/components/chat/chat-textarea.browser.test.tsx'],
+    include: [
+      'app/components/chat/chat-textarea.browser.test.tsx',
+      'app/components/chat/chat-composer-safe-area.browser.test.tsx',
+    ],
     fileParallelism: false,
     browser: {
       locators: { exact: false },
@@ -56,6 +59,15 @@ export default defineConfig({
             emulationSessions.set(page, session);
           }
           await session.send('Emulation.setTouchEmulationEnabled', { enabled: coarse, maxTouchPoints: 1 });
+        },
+        /** A phone's bottom safe area, as `env(safe-area-inset-bottom)` reads it (R3-1). */
+        async composerSafeArea({ page, context }, bottom: number) {
+          let session = emulationSessions.get(page);
+          if (!session) {
+            session = await context.newCDPSession(page);
+            emulationSessions.set(page, session);
+          }
+          await session.send('Emulation.setSafeAreaInsetsOverride', { insets: bottom > 0 ? { bottom } : {} });
         },
         /** `prefers-reduced-motion: reduce`, so motion-reduce styles apply. */
         async composerReducedMotion({ page }, reduce: boolean) {

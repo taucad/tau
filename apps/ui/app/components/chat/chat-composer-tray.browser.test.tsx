@@ -63,7 +63,9 @@ const items = ['one', 'two'].map<ChatMessageQueueProps['items'][number]>((id) =>
   message: { id, role: 'user', parts: [{ type: 'text', text: `Update the engine task ${id}` }] },
 }));
 
-beforeEach(() => {
+beforeEach(async () => {
+  /* The tray's tasks are drawn from md up (OP36); each case sets the tray's own width. */
+  await page.viewport(1024, 800);
   hasTasks = true;
   asks = [ask];
   recordFailure = undefined;
@@ -137,7 +139,6 @@ it.each([
   { width: 280, theme: 'dark' },
   { width: 400, theme: 'dark' },
 ])('should align adornment glyphs at $width px in theme $theme', async ({ width, theme }) => {
-  await page.viewport(640, 800);
   document.documentElement.className = theme;
   render(<Tray width={width} />);
   const tasks = screen.getByRole('button', { name: /Tasks:/u });
@@ -181,6 +182,14 @@ it.each([
     element: tray.parentElement!,
     path: `../../../../../out/test-results/message-queue/tray-expanded-${theme || 'light'}-${String(width)}.png`,
   });
+});
+
+it('should leave the tasks out of the tray below md, where the chat title shows them (OP36)', async () => {
+  await page.viewport(390, 844);
+  render(<Tray width={358} />);
+  await screen.findByRole('button', { name: /question waiting/u });
+  expect(screen.queryByRole('button', { name: /Tasks:/u })).toBeNull();
+  expectDividers(screen.getByLabelText('Composer adornments'));
 });
 
 it('should separate queue and question errors without a divider above an empty queue', async () => {

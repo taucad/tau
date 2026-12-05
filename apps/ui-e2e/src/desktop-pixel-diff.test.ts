@@ -31,9 +31,10 @@ import {
   markSweep,
   sweptControl,
 } from './support/desktop-diff.ts';
-import type { BuildServer, DiffRegion, ShotDiff } from './support/desktop-diff.ts';
-import type { MobileSurface, SurfaceState } from './support/mobile-probe.ts';
+import type { BuildServer, DiffRegion, ShotDiff, ShotPair } from './support/desktop-diff.ts';
+import type { IntendedDesktopChange, MobileSurface, SurfaceState } from './support/mobile-probe.ts';
 import { commandPaletteSurface } from './support/mobile-surfaces/command-palette.ts';
+import { composerSurface } from './support/mobile-surfaces/composer.ts';
 import { dialogSurface } from './support/mobile-surfaces/dialog.ts';
 import { homeSurface } from './support/mobile-surfaces/home.ts';
 import {
@@ -54,6 +55,7 @@ const surfaces: readonly MobileSurface[] = [
   projectsSurface,
   settingsSurface,
   commandPaletteSurface,
+  composerSurface,
   projectSurface,
   openTriggersHomeSurface,
   openTriggersProjectSurface,
@@ -72,7 +74,21 @@ const outputRoot = resolve(import.meta.dirname, '../../../out/test-results/mobil
 
 type Viewport = (typeof viewports)[number];
 type Pair = Readonly<{ base: Page; branch: Page; close: () => Promise<void> }>;
-type Row = Readonly<{ surface: string; state: string; viewport: string; shot: string; retried: number } & ShotDiff>;
+type Row = Readonly<
+  {
+    surface: string;
+    state: string;
+    viewport: string;
+    shot: string;
+    retried: number;
+    /** Per intended change, the pixels that differ only because its regions are exempt. */
+    byChange?: Readonly<Record<string, number>>;
+  } & ShotDiff
+>;
+/** An exempt region and the intended change it belongs to. */
+type ChangeRegion = DiffRegion & Readonly<{ id: string }>;
+/** A region the diff exempts or shifts, with its change when it has one. */
+type TaggedRegion = DiffRegion & Readonly<{ id?: string }>;
 
 describe('the desktop pixel diff against the merge base (Rule 10)', () => {
   let browser: Browser | undefined;
@@ -148,13 +164,67 @@ describe('the desktop pixel diff against the merge base (Rule 10)', () => {
   };
 
   /**
+   * An intended change is exempt wherever it is drawn in either build: a control or popover the branch moves or
+   * resizes leaves its old place in the base as part of the same change. A shifted region is the branch's alone, as it
+   * is compared after its shift.
+   */
+  const exemptRegions = async (pair: Pair, changes: readonly IntendedDesktopChange[]): Promise<ChangeRegion[]> => {
+    const regions: ChangeRegion[] = [];
+    for (const change of changes) {
+      // oxlint-disable-next-line no-await-in-loop -- one change at a time, in both builds.
+      const [inBranch, inBase] = await Promise.all([
+        regionsOf(pair.branch, [change]),
+        change.shift === undefined ? regionsOf(pair.base, [change]) : [],
+      ]);
+      regions.push(...[...inBranch, ...inBase].map((region) => ({ ...region, id: change.id })));
+    }
+    return regions;
+  };
+
+  /**
+   * How many pixels each intended change exempts in one pair of shots: the shot compared without that change's
+   * regions, less the shot compared with all of them. Skipped when the shots differ nowhere, exempt or not.
+   */
+  const attribute = async (
+    shots: ShotPair,
+    regions: readonly TaggedRegion[],
+    differing: number,
+  ): Promise<Record<string, number> | undefined> => {
+    const ids = [
+      ...new Set(
+        regions.flatMap((region) => (region.shift === undefined && region.id !== undefined ? [region.id] : [])),
+      ),
+    ];
+    if (ids.length === 0) {
+      return undefined;
+    }
+    const unexempt = await compareShots(decoder!, shots, []);
+    if (unexempt.differing === differing) {
+      return undefined;
+    }
+    const byChange: Record<string, number> = {};
+    for (const id of ids) {
+      // oxlint-disable-next-line no-await-in-loop -- one change at a time.
+      const without = await compareShots(
+        decoder!,
+        shots,
+        regions.filter((region) => region.id !== id),
+      );
+      if (without.differing > differing) {
+        byChange[id] = without.differing - differing;
+      }
+    }
+    return byChange;
+  };
+
+  /**
    * Shoots both pages, compares them and records the row; the shots are kept when they differ. A state that differs is
    * shot again, up to twice, after two more frames (the pointer and focus stay where they are), and the row records
    * how many re-shots it took, so a repaint that had not landed is told from a real change.
    */
   const compare = async (
     pair: Pair,
-    regions: readonly DiffRegion[],
+    regions: readonly TaggedRegion[],
     key: Omit<Row, keyof ShotDiff | 'retried'>,
   ): Promise<ShotDiff> => {
     let retried = 0;
@@ -170,7 +240,9 @@ describe('the desktop pixel diff against the merge base (Rule 10)', () => {
       // oxlint-disable-next-line no-await-in-loop -- one pair of shots at a time.
       const diff = await compareShots(decoder!, { before: before!, after: after! }, regions);
       if (diff.differing === 0 || retried === 2) {
-        rows.push({ ...key, ...diff, retried });
+        // oxlint-disable-next-line no-await-in-loop -- once, as the loop returns.
+        const byChange = await attribute({ before: before!, after: after! }, regions, diff.differing);
+        rows.push({ ...key, ...diff, retried, ...(byChange === undefined ? {} : { byChange }) });
         if (diff.differing > 0) {
           const stem = `${key.surface}-${key.state}-${key.viewport}-${key.shot}`.replaceAll(/[^\w.-]+/gu, '-');
           writeFileSync(join(outputRoot, `${stem}.base.png`), before!);
@@ -199,7 +271,7 @@ describe('the desktop pixel diff against the merge base (Rule 10)', () => {
         try {
           const label = `${viewport.width}x${viewport.height}`;
           const key = { surface: surface.id, state: state.name, viewport: label };
-          const regions = await regionsOf(pair.branch, surface.intendedDesktopChanges);
+          const regions = await exemptRegions(pair, surface.intendedDesktopChanges);
 
           const rest = await compare(pair, regions, { ...key, shot: 'rest' });
           expect(rest.compared, 'the rest shot compared no pixels').toBeGreaterThan(0);
@@ -238,7 +310,7 @@ describe('the desktop pixel diff against the merge base (Rule 10)', () => {
               /* Resolved again as shot: a trigger that opens its surface on hover (the Workbench lane's tab list)
                  is an open trigger now, and its intended change is exempt like any other. */
               // oxlint-disable-next-line no-await-in-loop -- one control and one state at a time, in both builds.
-              const shotRegions = await regionsOf(pair.branch, surface.intendedDesktopChanges);
+              const shotRegions = await exemptRegions(pair, surface.intendedDesktopChanges);
               // oxlint-disable-next-line no-await-in-loop -- one control and one state at a time, in both builds.
               const diff = await compare(pair, shotRegions, { ...key, shot: `${shot}-${index}` });
               if (diff.differing > 0) {

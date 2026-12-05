@@ -60,7 +60,7 @@ export function GithubRepositoryWriteSettings({
         <p role='alert' className='text-xs'>
           {githubErrorMessage(access.error)}{' '}
           <Button
-            size='sm'
+            size='inline'
             variant='link'
             onClick={() => {
               void access.refetch();

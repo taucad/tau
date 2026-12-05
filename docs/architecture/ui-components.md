@@ -4,7 +4,7 @@
 
 Look a control or repeated piece up here before building it. Use the shared component; if none fits, extend the shared library with a variant instead of styling a raw element ([UI Policy §5](../policy/ui-policy.md#one-component-per-repeated-piece)). The lint rule `tau-lint/no-raw-ui-element` links here; `tau-lint/no-raw-text-field` covers raw typed fields.
 
-This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 81 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
+This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 83 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
 
 ## Text fields and forms
 
@@ -41,6 +41,9 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/combobox-responsive`: A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile.
   - Exports: `ComboBoxResponsive`
   - Types: `ComboBoxSubView`
+- `@taucad/ui/components/combobox-search`: A sheet's header with search per level (OP91): the title between Back and a 44 px magnifier circle in the end slot.
+  - Exports: `comboBoxSearchThreshold`, `countSearchableItems`, `resolveSearchEnabled`, `ComboBoxSearchHeader`, `ComboBoxBackAction`
+  - Types: `ComboBoxSearchSetting`, `ComboBoxSearchLevel`, `ComboBoxSearchHeaderProperties`
 - `@taucad/ui/components/checkbox`: Render an accessible checkbox with Tau sizing and state styles.
   - Exports: `Checkbox`
   - Types: `CheckboxProps`
@@ -80,7 +83,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 
 - `@taucad/ui/components/button`: Render a native button or slot.
   - Exports: `Button`, `buttonVariants`
-  - Variants (`buttonClassVariants`): variant `default`, `destructive`, `outline`, `overlay`, `secondary`, `neutral`, `ghost`, `link`, `nested`, `muted`, `inverse` (default `default`); size `default`, `xs`, `sm`, `lg`, `dense`, `icon`, `icon-2xs`, `icon-xs`, `icon-sm`, `icon-lg`, `icon-touch`, `touch`, `inline` (default `default`); shape `default`, `round`; surface `none`, `chrome`, `floating`, `card`, `toolbar`, `content`; phoneSize `chrome`, `control`, `chip`
+  - Variants (`buttonClassVariants`): variant `default`, `destructive`, `outline`, `overlay`, `secondary`, `neutral`, `ghost`, `link`, `nested`, `muted`, `inverse` (default `default`); size `default`, `xs`, `sm`, `lg`, `dense`, `icon`, `icon-2xs`, `icon-xs`, `icon-sm`, `icon-lg`, `icon-touch`, `touch`, `inline`, `text` (default `default`); tone `inherit`, `foreground`, `muted`, `brighten`, `primary`; shape `default`, `round`; surface `none`, `chrome`, `floating`, `card`, `toolbar`, `content`; phoneSize `chrome`, `control`, `chip`
 - `@taucad/ui/components/control-surface`: Names the surface, and optionally the control size, once for every `Button`, field and segmented group inside a container: a card, a pane body, a form or a header slot.
   - Exports: `ControlSurface`, `useControlSize`, `useControlSurface`
   - Types: `ControlSize`, `Surface`
@@ -110,6 +113,10 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Types: `ActionButtonProps`
 - `@taucad/ui/components/nested-action.variants`: Shared interaction styling for actions nested inside a hovered or selected surface.
   - Exports: `nestedActionVariants`
+- `@taucad/ui/components/text-link.variants`: The look of a text link on any element: its tone, a 2 px underline offset in the text's own colour, and the underline on hover (a standalone link) or always (a link inside a sentence, which must not rely on colour alone).
+  - Exports: `textLinkVariants`, `textLinkToneVariants`
+  - Types: `TextLinkVariantProps`
+  - Variants (`textLinkVariants`): underline `hover`, `always` (default `hover`)
 
 ## Menus and commands
 

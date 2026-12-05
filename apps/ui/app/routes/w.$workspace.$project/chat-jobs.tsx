@@ -443,7 +443,8 @@ const ArtifactManifestEntry = ({
             type='button'
             variant='link'
             size='inline'
-            className='min-w-0 flex-1 justify-start font-mono text-primary'
+            tone='primary'
+            className='min-w-0 flex-1 justify-start font-mono'
             aria-label={`Open artifact ${artifact.logicalPath}`}
             onClick={() => {
               editorRef.send({ type: 'openFile', path: projectPath, source: 'user' });

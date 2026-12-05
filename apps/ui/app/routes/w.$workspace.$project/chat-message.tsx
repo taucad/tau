@@ -96,6 +96,7 @@ import { FileLink } from '@taucad/files-ui/components/files/file-link';
 import { isSafeRelativePath } from '@taucad/utils/path';
 import { isRecord } from '@taucad/utils/schema';
 import { CadReferenceChip } from '@taucad/chat-ui/components/cad-reference-chip';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /* Loaded when a sent message first shows comments: most messages carry none. */
 const MessageCommentList = lazyCode(async () => {
@@ -194,7 +195,7 @@ function ChatMessageAcpPlan({
           </span>
         ) : (
           <a
-            className='mt-2 block truncate text-xs text-primary underline underline-offset-2'
+            className={cn('mt-2 block truncate text-xs', textLinkVariants({ tone: 'primary', underline: 'always' }))}
             href={externalPlanUrl}
             target='_blank'
             rel='noreferrer'
@@ -203,7 +204,7 @@ function ChatMessageAcpPlan({
           </a>
         )
       ) : (
-        <FileLink path={filePath} className='mt-2 block truncate text-xs text-primary underline underline-offset-2'>
+        <FileLink path={filePath} tone='primary' underline='always' className='mt-2 block truncate text-xs'>
           {sanitizeAgentPath(filePath).slice(0, 500)}
         </FileLink>
       )}
@@ -465,7 +466,7 @@ function renderAssistantPart(
           href={part.url}
           target='_blank'
           rel='noreferrer'
-          className='block max-w-full truncate text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground'
+          className={cn('block max-w-full truncate text-xs', textLinkVariants({ tone: 'muted', underline: 'always' }))}
         >
           {part.title ?? part.url}
         </a>

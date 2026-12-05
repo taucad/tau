@@ -1,5 +1,5 @@
 import { frameHintKey } from '#lib/frame-hint.js';
-import { chatComposerTrayClassName } from '@taucad/chat-ui/components/chat-input-styles';
+import { chatComposerDockClassName, chatComposerTrayClassName } from '@taucad/chat-ui/components/chat-input-styles';
 import { ChatMessageQueue } from '#components/chat/chat-message-queue.js';
 import { forwardRef, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Virtuoso } from 'react-virtuoso';
@@ -570,7 +570,10 @@ const ExpandedChatHistory = memo(function ({
                     ref={composerAnchor}
                     role='region'
                     aria-label='Chat composer'
-                    className='relative mx-auto mb-2 w-[calc(100%_-_1rem)] max-w-xl shrink-0'
+                    className={cn(
+                      'relative w-full shrink-0 md:mx-auto md:mb-2 md:w-[calc(100%_-_1rem)] md:max-w-xl',
+                      chatComposerDockClassName,
+                    )}
                   >
                     <ScrollDownButton
                       hasContent={messageIds.length > 0}

@@ -23,7 +23,7 @@ import type {
 import { positionToDirection } from 'dockview-react';
 import { withViewField } from '@taucad/workbench';
 import type { ViewFieldPath, WorkbenchView } from '@taucad/workbench';
-import { Box } from 'lucide-react';
+import { AlertTriangle, Box, WifiOff } from 'lucide-react';
 import type { CapabilitiesManifest } from '@taucad/runtime';
 import { sourcePathMatchesExtensions } from '@taucad/utils/file';
 import type { FileEntry } from '@taucad/types';
@@ -313,17 +313,13 @@ function ViewerChunkFailed(): React.JSX.Element {
   // The admission fold reports that the chunk failed, not its rejection, so the owner is asked without one.
   const isOffline = readCodeLoadFailureOutcome(undefined, isOnline) === 'offline';
   return (
-    <div
+    <PanelEmptyState
       role='alert'
       data-slot='viewer-chunk-failed'
-      className='flex size-full flex-col items-center justify-center gap-4 p-6 text-center'
+      icon={isOffline ? WifiOff : AlertTriangle}
+      title={isOffline ? codeNotOnDeviceCopy[0] : "Couldn't load the viewer"}
+      description={isOffline ? codeNotOnDeviceCopy[1] : 'Reload the page to try again.'}
     >
-      <div className='space-y-1'>
-        <p className='text-sm font-medium'>{isOffline ? codeNotOnDeviceCopy[0] : "Couldn't load the viewer"}</p>
-        <p className='text-xs text-muted-foreground'>
-          {isOffline ? codeNotOnDeviceCopy[1] : 'Reload the page to try again.'}
-        </p>
-      </div>
       <Button
         variant='outline'
         size='sm'
@@ -334,7 +330,7 @@ function ViewerChunkFailed(): React.JSX.Element {
       >
         {isOffline ? offlineRetryLabel : 'Reload'}
       </Button>
-    </div>
+    </PanelEmptyState>
   );
 }
 

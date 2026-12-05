@@ -9,6 +9,7 @@ import { Button } from '@taucad/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@taucad/ui/components/card';
 import { cn } from '@taucad/ui/utils/cn';
 import { authErrorMessage } from '@taucad/ui-core/utils/auth-error.utils';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /** Seconds before another verification email may be requested from this view. */
 export const resendCooldownSeconds = 60;
@@ -90,7 +91,10 @@ export function CheckEmail({ className, email, reason, onUseDifferentEmail }: Ch
         {reason === 'sign-up' && (
           <p className='text-center text-sm text-muted-foreground'>
             Already verified?{' '}
-            <Link href={`${basePaths.auth}/${viewPaths.auth.signIn}`} className='underline underline-offset-4'>
+            <Link
+              href={`${basePaths.auth}/${viewPaths.auth.signIn}`}
+              className={textLinkVariants({ underline: 'always' })}
+            >
               Sign in
             </Link>
           </p>

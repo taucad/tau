@@ -17,6 +17,7 @@ import { isDesktopTarget } from '#lib/build-target.js';
 import { legalUrl } from '#lib/legal-url.js';
 import { setAnonymousRevisions, useAnonymousRevisions } from '@taucad/revisions-ui/lib/revision-actor';
 import { Button } from '@taucad/ui/components/button';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 function LearnMore(): React.JSX.Element {
   return (
@@ -24,7 +25,7 @@ function LearnMore(): React.JSX.Element {
       href={legalUrl('privacy#2-improving-tau-with-your-chats')}
       target='_blank'
       rel='noopener noreferrer'
-      className='underline hover:text-foreground'
+      className={textLinkVariants({ tone: 'brighten', underline: 'always' })}
     >
       Learn more
     </a>
@@ -127,7 +128,7 @@ function DesktopAnalyticsRow(): React.JSX.Element | undefined {
             href={legalUrl('cookies')}
             target='_blank'
             rel='noopener noreferrer'
-            className='underline hover:text-foreground'
+            className={textLinkVariants({ tone: 'brighten', underline: 'always' })}
           >
             {desktopAnalyticsCopy.learnMore}
           </a>

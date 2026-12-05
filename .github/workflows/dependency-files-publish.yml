@@ -10,6 +10,17 @@
 # the version from the tag and refuses unless the release's bytes still have the tag's key. The two
 # sources are exclusive: a dispatch with `cadmpeg-version` never touches the `dotnet` files.
 #
+# A third source copies one Tau PicoGK worker layer to the production host (operator approval 2026-12-05). A
+# staging desktop release (`desktop-staging@*`) publishes the layer as the immutable GitHub Release
+# `picogk-layer-<16 hex>` and writes it to the staging bucket only, while the pin `compose-tau-plugin.mts` writes names
+# `https://dependencies.tau.new/blobs/sha256/<hex>` first, so `check-dependency-urls.yml` refuses that pin until
+# production serves the bytes. Dispatched on `main` with `picogk-layer` (the release tag), the `tag` job reads that
+# release instead of the manifest, pins its one `tau-picogk-layer-<os>-<arch>.tar.gz` asset by the sha256 and size
+# GitHub states (published, immutable, by tau-release-bot, digest beginning with the tag's 16 hex, bounded), and
+# names it `dependency@picogk-layer-<16 hex>-<key>`. A tag run recovers the release from the tag and refuses unless
+# the release's bytes still have the tag's key. It copies bytes only: it cuts, dispatches or approves no desktop
+# release. One layer per dispatch; the three sources are exclusive.
+#
 # On a `main` push that changes `packages/plugins/picogk/tau-plugin.json`, or dispatched on `main`, the `tag` job downloads every `dotnet` file `packages/plugins/picogk/tau-plugin.json`
 # pins, refuses unless each matches its pinned integrity and byte length, and names the bytes with a key: the
 # first 16 hex of the SHA-256 of their sorted SHA-256 hexes (`scripts/src/mirror-dependency-files.ts`). It
@@ -18,9 +29,9 @@
 # tag's push runs the publish jobs below. The key names bytes, not pins, so re-pinning the same archives by
 # sha256 keeps the tag and a later dispatch does nothing.
 #
-# On a `dependency@dotnet-runtime-*` or `dependency@cadmpeg-engines-*` tag (created only by the release bot
-# or release-managers: the release-tags ruleset) the pins are downloaded again (the tagged commit's manifest,
-# or the release the tag names), refused unless they match and the tag names their bytes, and each file is
+# On a `dependency@dotnet-runtime-*`, `dependency@cadmpeg-engines-*` or `dependency@picogk-layer-*` tag (created
+# only by the release bot or release-managers: the release-tags ruleset) the pins are downloaded again (the tagged
+# commit's manifest, or the release the tag names), refused unless they match and the tag names their bytes, and each file is
 # written once under `blobs/sha256/<hex>` with `If-None-Match: *` and immutable caching, first to staging
 # and then to production:
 #   - `publish-staging`, environment `dependencies-staging` (no reviewer): bucket
@@ -31,14 +42,14 @@
 # refused; it counts as present only when its bytes, read back through the bucket, hash to its key. Both
 # environments admit `dependency@*` tags and no branch or pull request.
 name: Dependency files publish
-run-name: ${{ inputs.cadmpeg-version && format('cadmpeg-engines {0}', inputs.cadmpeg-version) || github.ref_name }}
+run-name: ${{ inputs.cadmpeg-version && format('cadmpeg-engines {0}', inputs.cadmpeg-version) || inputs.picogk-layer || github.ref_name }}
 
 on:
   push:
     # A pin change on main runs the producer unattended (operator choice 2026-11-16T00:48Z, approvals audit R5);
     # path filters do not apply to the tag push.
     branches: [main]
-    tags: ['dependency@dotnet-runtime-*', 'dependency@cadmpeg-engines-*']
+    tags: ['dependency@dotnet-runtime-*', 'dependency@cadmpeg-engines-*', 'dependency@picogk-layer-*']
     paths:
       - packages/plugins/picogk/tau-plugin.json
   workflow_dispatch:
@@ -48,12 +59,17 @@ on:
         type: string
         required: false
         default: ''
+      picogk-layer:
+        description: 'Mirror this immutable Tau PicoGK layer release (such as picogk-layer-ed1647310be41500) instead of the dotnet runtime files'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: dependency-files-publish-${{ github.ref }}-${{ inputs.cadmpeg-version }}
+  group: dependency-files-publish-${{ github.ref }}-${{ inputs.cadmpeg-version }}-${{ inputs.picogk-layer }}
   cancel-in-progress: false
 
 env:
@@ -83,11 +99,19 @@ jobs:
         id: key
         env:
           CADMPEG_VERSION: ${{ inputs.cadmpeg-version }}
+          PICOGK_LAYER: ${{ inputs.picogk-layer }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [ -n "$CADMPEG_VERSION" ] && [ -n "$PICOGK_LAYER" ]; then
+            echo "::error::Dispatch cadmpeg-version or picogk-layer, not both; nothing is tagged."
+            exit 1
+          fi
           if [ -n "$CADMPEG_VERSION" ]; then
             node scripts/src/mirror-dependency-files.ts fetch --release "taucad/cadmpeg-ts@$CADMPEG_VERSION" \
+              --out "$RUNNER_TEMP/dependency-files" | tee -a "$GITHUB_OUTPUT"
+          elif [ -n "$PICOGK_LAYER" ]; then
+            node scripts/src/mirror-dependency-files.ts fetch --layer "taucad/tau@$PICOGK_LAYER" \
               --out "$RUNNER_TEMP/dependency-files" | tee -a "$GITHUB_OUTPUT"
           else
             node scripts/src/mirror-dependency-files.ts fetch --manifest "$MANIFEST" --name "$FILE_NAME" \
@@ -138,13 +162,14 @@ jobs:
           printf -- '- tagged `%s` at `%s`; its run publishes to staging and then, with no reviewer, to production.\n' \
             "$TAG" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
-  # ---- Publish, on a dependency@dotnet-runtime-* or dependency@cadmpeg-engines-* tag ---------------
+  # ---- Publish, on a dependency@dotnet-runtime-*, cadmpeg-engines-* or picogk-layer-* tag -----------
 
   # One step implementation, two environments, neither with a reviewer (tau-cloud `dependencies.tf`,
   # `reviewed = false`). Production waits for staging, so a file reaches production only once staging
-  # serves it. A cadmpeg-engines tag selects the release source; any other tag the manifest source.
+  # serves it. A cadmpeg-engines tag selects the release source, a picogk-layer tag the layer source;
+  # any other tag the manifest source.
   publish-staging:
-    if: startsWith(github.ref, 'refs/tags/dependency@dotnet-runtime-') || startsWith(github.ref, 'refs/tags/dependency@cadmpeg-engines-')
+    if: startsWith(github.ref, 'refs/tags/dependency@dotnet-runtime-') || startsWith(github.ref, 'refs/tags/dependency@cadmpeg-engines-') || startsWith(github.ref, 'refs/tags/dependency@picogk-layer-')
     name: Publish to staging
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -158,7 +183,7 @@ jobs:
       - uses: ./.github/actions/dependency-files-publish
         with:
           environment: staging
-          source: ${{ startsWith(github.ref, 'refs/tags/dependency@cadmpeg-engines-') && 'release' || 'manifest' }}
+          source: ${{ startsWith(github.ref, 'refs/tags/dependency@cadmpeg-engines-') && 'release' || startsWith(github.ref, 'refs/tags/dependency@picogk-layer-') && 'layer' || 'manifest' }}
           manifest: ${{ env.MANIFEST }}
           name: ${{ env.FILE_NAME }}
           tag-name: ${{ env.TAG_NAME }}
@@ -182,7 +207,7 @@ jobs:
       - uses: ./.github/actions/dependency-files-publish
         with:
           environment: production
-          source: ${{ startsWith(github.ref, 'refs/tags/dependency@cadmpeg-engines-') && 'release' || 'manifest' }}
+          source: ${{ startsWith(github.ref, 'refs/tags/dependency@cadmpeg-engines-') && 'release' || startsWith(github.ref, 'refs/tags/dependency@picogk-layer-') && 'layer' || 'manifest' }}
           manifest: ${{ env.MANIFEST }}
           name: ${{ env.FILE_NAME }}
           tag-name: ${{ env.TAG_NAME }}

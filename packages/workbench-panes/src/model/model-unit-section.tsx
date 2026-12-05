@@ -28,6 +28,7 @@ import {
   PaneviewHeaderControls,
   paneviewAttachedBodyClassName,
 } from '#paneview/paneview-header.jsx';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /* Rows this far beyond either edge of the pane mount and request their previews, so a row is usually ready
    before it scrolls into view: about six 80 px rows. */
@@ -346,7 +347,12 @@ function LiveComponentTree({
             <span className='truncate'>Weight · 0 of {leafPartIds.length} parts known</span>
             <span className='shrink-0 font-mono'>Unknown</span>
             {leafPartIds.length > 0 ? (
-              <CollapsibleTrigger className='shrink-0 rounded-sm underline-offset-2 hover:underline focus-visible:focus-outline pointer-coarse:min-h-6'>
+              <CollapsibleTrigger
+                className={cn(
+                  'shrink-0 rounded-sm focus-visible:focus-outline pointer-coarse:min-h-6',
+                  textLinkVariants(),
+                )}
+              >
                 Missing
               </CollapsibleTrigger>
             ) : undefined}

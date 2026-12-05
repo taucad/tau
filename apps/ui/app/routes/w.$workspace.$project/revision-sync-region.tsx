@@ -337,9 +337,9 @@ function PlanWaitNote({ wait, onRetry }: { readonly wait: PlanWait; readonly onR
       <Button type='button' variant='link' size='inline' onClick={onRetry}>
         Retry
       </Button>{' '}
-      <Link to='?settings=billing' className='underline-offset-2 hover:underline'>
-        Settings
-      </Link>
+      <Button asChild variant='link' size='inline'>
+        <Link to='?settings=billing'>Settings</Link>
+      </Button>
     </span>
   );
 }

@@ -4,6 +4,7 @@ import { cva } from 'class-variance-authority';
 import type { VariantProps } from 'class-variance-authority';
 import { cn } from '#utils/cn.js';
 import { nestedActionVariants } from '#components/nested-action.variants.js';
+import { textLinkToneVariants } from '#components/text-link.variants.js';
 import { useControlSize, useControlSurface } from '#components/control-surface.js';
 import type { ControlSize } from '#components/control-surface.js';
 
@@ -80,7 +81,9 @@ const buttonClassVariants = cva(
         neutral: 'bg-accent/70 text-foreground shadow-xs hover:bg-accent trigger-open:bg-accent',
         ghost:
           'hover:bg-accent/50 hover:text-accent-foreground trigger-open:bg-accent/50 trigger-open:text-accent-foreground dark:hover:bg-accent/80 dark:trigger-open:bg-accent/80',
-        link: 'underline-offset-4 hover:underline trigger-open:underline',
+        // A text link. Its size says where it sits: `text` on its own, underlined on hover; `inline` inside a sentence,
+        // always underlined. Its colour is its `tone`.
+        link: 'underline-offset-2 hover:underline trigger-open:underline',
         // A small action inside a surface that is already hovered or selected (a row, a header, a chip): muted until
         // the pointer or keyboard focus reaches it, then the nested-action hover fill.
         nested: [
@@ -114,6 +117,17 @@ const buttonClassVariants = cva(
         // free to wrap, and the 24 px touch floor under a coarse pointer.
         inline:
           'h-auto gap-1 rounded-sm p-0 has-[>svg]:px-0 text-left text-[length:inherit] font-[weight:inherit] leading-[inherit] whitespace-normal pointer-coarse:min-h-6',
+        // A text action on its own line or beside a heading ("View all", "Browse files"): no height or padding, the
+        // base's 14 px medium type, and the 24 px touch floor under a coarse pointer.
+        text: 'h-auto gap-1 rounded-sm p-0 has-[>svg]:px-0 pointer-coarse:min-h-6',
+      },
+      // A text link's colour (`textLinkToneVariants`): the surrounding text's by default.
+      tone: {
+        inherit: textLinkToneVariants({ tone: 'inherit' }),
+        foreground: textLinkToneVariants({ tone: 'foreground' }),
+        muted: textLinkToneVariants({ tone: 'muted' }),
+        brighten: textLinkToneVariants({ tone: 'brighten' }),
+        primary: textLinkToneVariants({ tone: 'primary' }),
       },
       // A circle on an icon size, a capsule otherwise, at every width.
       shape: {
@@ -226,8 +240,9 @@ function buttonVariants(properties?: ButtonVariantProps & { readonly className?:
  * consumers must preserve equivalent semantics when using `asChild`.
  *
  * Every button that holds a text label or a single icon is a `Button`. `variant='nested'` is a small action inside an
- * already hovered or selected surface; `size='icon-2xs'` is a 16 px tree toggle; `size='inline'` is a text action
- * inside a sentence, with `variant='link'` always underlined. A button that is itself a surface with its own content
+ * already hovered or selected surface; `size='icon-2xs'` is a 16 px tree toggle. A text link is `variant='link'` with
+ * `size='inline'` inside a sentence (always underlined) or `size='text'` on its own (underlined on hover), and its
+ * colour is its `tone`; never pad, size or colour a link through `className`. A button that is itself a surface with its own content
  * (a row, tile, tab or title bar) is a `ButtonBase`.
  *
  * @public
@@ -249,11 +264,20 @@ function buttonVariants(properties?: ButtonVariantProps & { readonly className?:
  *
  * export const example = createElement(Button, { variant: 'link', size: 'inline' }, 'Retry');
  * ```
+ *
+ * @example <caption>Offer a quiet text action under an empty state</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { Button } from '@taucad/ui/components/button';
+ *
+ * export const example = createElement(Button, { variant: 'link', size: 'text', tone: 'foreground' }, 'Browse files');
+ * ```
  */
 function Button({
   className,
   variant,
   size,
+  tone,
   shape,
   surface,
   controlSize,
@@ -273,7 +297,15 @@ function Button({
     <Comp
       data-slot='button'
       className={cn(
-        buttonVariants({ variant, size, shape, surface: resolvedSurface, controlSize: resolvedControlSize, className }),
+        buttonVariants({
+          variant,
+          size,
+          tone,
+          shape,
+          surface: resolvedSurface,
+          controlSize: resolvedControlSize,
+          className,
+        }),
       )}
       {...properties}
     />

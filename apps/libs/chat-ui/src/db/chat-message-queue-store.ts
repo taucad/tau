@@ -20,7 +20,11 @@ import { attachmentReferenceOf } from '#utils/attachment.utils.js';
  * - `steerRunId`: the live run the send interrupts (Queue follow-ups off, or the send-now chord): the entry is written
  *   with a steer that cancels exactly this run, as Send now writes one.
  */
-export type ChatMessageQueueIntent = Readonly<{ afterTerminalRunId?: string; steerRunId?: string }>;
+export type ChatMessageQueueIntent = Readonly<{
+  afterTerminalRunId?: string;
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- host run ids have no kind yet; it is copied into the steer's `cancel` payload, whose wire schema types `runId` as a string
+  steerRunId?: string;
+}>;
 
 export type QueuedStartCommand = Extract<HostCommand, { type: 'start' }>;
 export type QueuedCancelCommand = Extract<HostCommand, { type: 'cancel' }>;

@@ -23,13 +23,10 @@ const fixture = (overrides: Partial<ChatMessageQueueProps> = {}): ChatMessageQue
 const render = (ui: React.ReactElement): ReturnType<typeof renderBare> => renderBare(ui, { wrapper: TooltipProvider });
 
 describe('queued message adornment', () => {
-  it('should say on focus that Send now stops the current turn and keeps its work', async () => {
+  it('should say on hover that Send now stops the current turn and keeps its work', async () => {
     const user = userEvent.setup();
     render(<ChatMessageQueueView {...fixture()} />);
-    await user.tab();
-    while (document.activeElement !== screen.getByRole('button', { name: 'Send now' })) {
-      await user.tab();
-    }
+    await user.hover(screen.getByRole('button', { name: 'Send now' }));
     expect(await screen.findByRole('tooltip')).toHaveTextContent(sendNowTooltip);
     expect(sendNowTooltip).toBe('Stop the current turn and send this now. Work so far is kept.');
   });

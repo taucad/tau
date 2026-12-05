@@ -1,0 +1,212 @@
+import '#components/select.browser.css';
+import { cleanup, render, screen } from '@testing-library/react';
+import { blend, parse, wcagContrast } from 'culori';
+import type { Color } from 'culori';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { commands, page, userEvent } from 'vitest/browser';
+import { Box, MessageCircle } from 'lucide-react';
+import { Tabs, TabsList, TabsTrigger } from '#components/tabs.js';
+import { ToggleGroup, ToggleGroupItem } from '#components/toggle-group.js';
+import { tabBarClass, tabBarHeight, tabBarItemClass } from '#components/tab-bar.variants.js';
+
+declare module 'vitest/internal/browser' {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- Augments the installed browser command registry.
+  interface BrowserCommands {
+    emulateCoarsePointer(coarse: boolean): Promise<void>;
+  }
+}
+
+/*
+ * WP9's segmented groups and tab bar drawn with the shipped styles in Chromium. A phone is 390×844 with a coarse
+ * pointer; a desktop is 1440×900 with a fine pointer, where a segmented group keeps today's look.
+ */
+
+const themes = {
+  light: '',
+  dark: 'dark',
+  black: 'dark black',
+  'high contrast': 'dark high-contrast',
+} as const;
+
+type Theme = keyof typeof themes;
+const themeNames = Object.keys(themes) as Theme[];
+
+const colour = (value: string): Color => {
+  const parsed = parse(value);
+  if (parsed === undefined) {
+    throw new Error(`Unparsed colour ${value}`);
+  }
+  return parsed;
+};
+
+/** The hit area a host's `::after` draws, as offsets from its own box; `undefined` when it draws none. */
+const hitArea = (element: Element): { top: number; right: number; bottom: number; left: number } | undefined => {
+  const after = getComputedStyle(element, '::after');
+  if (after.content === 'none' || after.content === 'normal') {
+    return undefined;
+  }
+  /* `+ 0` folds the -0 that a zero reach computes to. */
+  return {
+    top: Number.parseFloat(after.top) + 0,
+    right: Number.parseFloat(after.right) + 0,
+    bottom: Number.parseFloat(after.bottom) + 0,
+    left: Number.parseFloat(after.left) + 0,
+  };
+};
+
+const phone = async (): Promise<void> => {
+  await page.viewport(390, 844);
+  await commands.emulateCoarsePointer(true);
+};
+
+beforeEach(async () => {
+  await phone();
+});
+
+afterEach(async () => {
+  cleanup();
+  document.documentElement.className = '';
+  await page.viewport(1440, 900);
+  await commands.emulateCoarsePointer(false);
+});
+
+const ViewModes = ({ surface }: { readonly surface?: 'chrome' | 'card' }) => (
+  <ToggleGroup type='single' defaultValue='solid' aria-label='View mode' surface={surface} controlSize='chrome'>
+    <ToggleGroupItem value='solid'>Solid</ToggleGroupItem>
+    <ToggleGroupItem value='wireframe'>Wireframe</ToggleGroupItem>
+  </ToggleGroup>
+);
+
+describe('segmented group', () => {
+  it('should draw a 36px capsule track whose joined segments grow on the block axis only in a touch-gap bar', () => {
+    render(
+      <div className='flex touch-gap-4'>
+        <ViewModes surface='chrome' />
+      </div>,
+    );
+
+    /* The track is 36px even inside a `chrome` container (OP1). */
+    const track = screen.getByLabelText('View mode');
+    expect(track.getBoundingClientRect().height).toBe(36);
+    expect(getComputedStyle(track).getPropertyValue('corner-shape')).toMatch(/round|superellipse\(1\)/);
+
+    for (const name of ['Solid', 'Wireframe']) {
+      const segment = screen.getByRole('radio', { name });
+      /* 2px inside the bordered track. */
+      expect(segment.getBoundingClientRect().height).toBe(30);
+      /* 30 + 7 + 7 = 44 across the bar; nothing along it, where the segments touch. */
+      expect(hitArea(segment)).toEqual({ top: -7, right: 0, bottom: -7, left: 0 });
+    }
+  });
+
+  it('should draw tabs as capsules in a 36px track', () => {
+    render(
+      <Tabs defaultValue='a'>
+        <TabsList surface='content' aria-label='Sections'>
+          <TabsTrigger value='a'>One</TabsTrigger>
+          <TabsTrigger value='b'>Two</TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    );
+
+    expect(screen.getByRole('tablist').getBoundingClientRect().height).toBe(36);
+    const selected = screen.getByRole('tab', { name: 'One' });
+    /* 2px inside the track's (transparent) border, its hit area 44px across the track. */
+    expect(selected.getBoundingClientRect().height).toBe(30);
+    expect(hitArea(selected)).toEqual({ top: -7, right: 0, bottom: -7, left: 0 });
+    const indicator = selected.querySelector('[data-slot="tabs-active-indicator"]')!;
+    expect(getComputedStyle(indicator).borderTopWidth).toBe('0px');
+  });
+
+  it.each(themeNames)('should keep a focused selected segment ring at 3:1 against its fill in %s', async (theme) => {
+    document.documentElement.className = themes[theme];
+    render(
+      <div className='bg-background p-4'>
+        <ViewModes surface='chrome' />
+      </div>,
+    );
+
+    await userEvent.tab();
+    const selected = screen.getByRole('radio', { name: 'Solid' });
+    expect(selected).toHaveFocus();
+    const style = getComputedStyle(selected);
+    const surface = colour(getComputedStyle(selected.parentElement!.parentElement!).backgroundColor);
+    const fill = blend([
+      surface,
+      colour(getComputedStyle(selected.parentElement!).backgroundColor),
+      colour(style.backgroundColor),
+    ]);
+    expect(style.outlineStyle).toBe('solid');
+    expect(wcagContrast(blend([fill, colour(style.outlineColor)]), fill)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('should keep the shipped classes on a desktop', async () => {
+    await page.viewport(1440, 900);
+    await commands.emulateCoarsePointer(false);
+    render(<ViewModes />);
+
+    const segment = screen.getByRole('radio', { name: 'Solid' });
+    expect(hitArea(segment)).toBeUndefined();
+    /* `h-9`, the toggle's default size, not the phone's 32px segment. */
+    expect(segment.getBoundingClientRect().height).toBe(36);
+    expect(getComputedStyle(segment).getPropertyValue('corner-shape')).not.toMatch(/round|superellipse\(1\)/);
+  });
+});
+
+const Bar = () => (
+  <div className={tabBarHeight}>
+    <nav aria-label='Workbench' className={tabBarClass}>
+      <button type='button' aria-current='page' className={tabBarItemClass}>
+        <MessageCircle aria-hidden />
+        <span>Chat</span>
+      </button>
+      <button type='button' className={tabBarItemClass}>
+        <Box aria-hidden />
+        <span>Model</span>
+      </button>
+    </nav>
+  </div>
+);
+
+describe('tab bar', () => {
+  it('should draw each item 36px with a 44px hit box in a 48px bar (OP14)', () => {
+    render(<Bar />);
+
+    const bar = screen.getByRole('navigation', { name: 'Workbench' });
+    expect(bar.getBoundingClientRect().height).toBe(48);
+    for (const name of ['Chat', 'Model']) {
+      const item = screen.getByRole('button', { name });
+      const box = item.getBoundingClientRect();
+      expect(box.height).toBe(36);
+      expect(hitArea(item)).toMatchObject({ top: -4, bottom: -4 });
+      /* The hit box stays inside the bar. */
+      expect(box.top - 4).toBeGreaterThanOrEqual(bar.getBoundingClientRect().top);
+      expect(Number.parseFloat(getComputedStyle(item).fontSize)).toBeGreaterThanOrEqual(12);
+    }
+  });
+
+  it.each(themeNames)('should fill the current item, bordered only where a fill needs an edge, in %s', (theme) => {
+    document.documentElement.className = themes[theme];
+    render(<Bar />);
+
+    const current = getComputedStyle(screen.getByRole('button', { name: 'Chat' }));
+    const rest = getComputedStyle(screen.getByRole('button', { name: 'Model' }));
+    expect(current.backgroundColor).not.toBe(rest.backgroundColor);
+    expect(current.borderTopWidth).toBe(theme === 'black' || theme === 'high contrast' ? '1px' : '0px');
+  });
+
+  it.each(themeNames)('should keep a focused current item ring at 3:1 against its fill in %s', async (theme) => {
+    document.documentElement.className = themes[theme];
+    render(<Bar />);
+
+    await userEvent.tab();
+    const current = screen.getByRole('button', { name: 'Chat' });
+    expect(current).toHaveFocus();
+    const style = getComputedStyle(current);
+    const fill = blend([
+      colour(getComputedStyle(screen.getByRole('navigation')).backgroundColor),
+      colour(style.backgroundColor),
+    ]);
+    expect(wcagContrast(blend([fill, colour(style.outlineColor)]), fill)).toBeGreaterThanOrEqual(3);
+  });
+});

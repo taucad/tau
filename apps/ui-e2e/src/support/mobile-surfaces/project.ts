@@ -11,8 +11,8 @@ import { composerBarChanges, tabListSearchChanges } from './composer.ts';
 export const projectPhoneFloors = {
   /** Each top-bar control's least height. */
   topBarControl: 40,
-  /** Each nav destination's least height. */
-  navDestination: 40,
+  /** Each nav destination's least height: the 36px item of the shared tab bar (WP9, OP14). */
+  navDestination: 36,
   /** The grabber's least target height. */
   grabber: 40,
   /** Each project sheet row's least height. */

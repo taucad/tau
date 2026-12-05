@@ -5,6 +5,7 @@ import { Loader } from '@taucad/ui/components/loader';
 import { Button } from '@taucad/ui/components/button';
 import { Tabs, TabsContent } from '@taucad/ui/components/tabs';
 import { Drawer, DrawerContent, DrawerTitle, DrawerDescription } from '@taucad/ui/components/drawer';
+import { tabBarHeight } from '@taucad/ui/components/tab-bar.variants';
 import { cn } from '@taucad/ui/utils/cn';
 import { useCadPreview } from '#hooks/use-cad-preview.js';
 import { CadPreviewViewer, CadPreviewStatus } from '#components/cad-preview.js';
@@ -46,7 +47,7 @@ export const PreviewMobile = memo(function (): React.JSX.Element {
     <Tabs
       value={activeTab}
       onValueChange={handleTabChange}
-      className={cn('absolute inset-0 block size-full', '[--nav-height:calc(var(--spacing)*10)]', 'md:hidden')}
+      className={cn('absolute inset-0 block size-full', tabBarHeight, 'md:hidden')}
     >
       {/* Main viewer - always visible */}
       <TabsContent
@@ -68,7 +69,7 @@ export const PreviewMobile = memo(function (): React.JSX.Element {
         {/* Floating Action Button */}
         <div
           className={cn(
-            'absolute bottom-[calc(var(--nav-height)+var(--spacing)*4)] left-4 z-10',
+            'absolute bottom-[calc(var(--nav-offset)+var(--spacing)*4)] left-4 z-10',
             !isModelTab && 'hidden',
           )}
         >
@@ -131,7 +132,7 @@ export const PreviewMobile = memo(function (): React.JSX.Element {
 
       {/* Navigation tabs */}
       <div className={cn('pointer-events-auto fixed right-0 bottom-0 left-0 z-50')}>
-        <PreviewNav className='h-(--nav-height)' />
+        <PreviewNav />
       </div>
     </Tabs>
   );

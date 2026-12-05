@@ -80,6 +80,7 @@ const baseConfig: UserConfig = {
     'src/components/string-color-picker.tsx',
     'src/components/switch.tsx',
     'src/components/table.tsx',
+    'src/components/tab-bar.variants.ts',
     'src/components/tabs.tsx',
     'src/components/text-link.variants.ts',
     'src/components/textarea.tsx',

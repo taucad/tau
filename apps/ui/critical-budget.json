@@ -12,13 +12,13 @@
     "adaptive": {
       "project": {
         "brotliBytes": 2035253,
-        "requests": 310,
+        "requests": 313,
         "largestChunkBrotliBytes": 167515,
         "knownHeavy": {}
       },
       "home": {
         "brotliBytes": 1332179,
-        "requests": 231,
+        "requests": 234,
         "largestChunkBrotliBytes": 131785,
         "knownHeavy": {}
       }

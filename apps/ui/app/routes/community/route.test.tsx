@@ -2,7 +2,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { Outlet, RouterProvider, createMemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type * as ProjectExamplesModule from '#constants/project-examples.js';
@@ -54,16 +54,31 @@ function LocationProbe(): React.JSX.Element {
   return <div data-testid='location'>{`${location.pathname}${location.search}`}</div>;
 }
 
+/** The community route under a data router, with the location probe beside it on every path. */
+const communityRouter = (entry: string): ReturnType<typeof createMemoryRouter> =>
+  createMemoryRouter(
+    [
+      {
+        element: (
+          <>
+            <Outlet />
+            <LocationProbe />
+          </>
+        ),
+        children: [
+          { path: '/community', element: <CadCommunity /> },
+          { path: '*', element: null },
+        ],
+      },
+    ],
+    { initialEntries: [entry] },
+  );
+
 function renderCommunity(entry = '/community'): void {
   render(
     <KeyboardProvider>
       <TooltipProvider>
-        <MemoryRouter initialEntries={[entry]}>
-          <Routes>
-            <Route path='/community' element={<CadCommunity />} />
-          </Routes>
-          <LocationProbe />
-        </MemoryRouter>
+        <RouterProvider router={communityRouter(entry)} />
       </TooltipProvider>
     </KeyboardProvider>,
   );
@@ -80,25 +95,23 @@ describe('Community route', () => {
   });
 
   it('should keep a pre-hydration search and synchronize its URL filter', async () => {
-    const content = (
+    /* The server and the client each render their own router, as a served page does. */
+    const content = (router: ReturnType<typeof createMemoryRouter>): React.JSX.Element => (
       <KeyboardProvider>
         <TooltipProvider>
-          <MemoryRouter initialEntries={['/community']}>
-            <CadCommunity />
-            <LocationProbe />
-          </MemoryRouter>
+          <RouterProvider router={router} />
         </TooltipProvider>
       </KeyboardProvider>
     );
     const container = document.createElement('div');
-    container.innerHTML = renderToString(content);
+    container.innerHTML = renderToString(content(communityRouter('/community')));
     document.body.append(container);
     const input = within(container).getByRole<HTMLInputElement>('searchbox', { name: 'Search examples' });
     input.value = 'zz-early-no-match';
     input.focus();
     input.setSelectionRange(3, 7);
     const onRecoverableError = vi.fn();
-    const root = hydrateRoot(container, content, { onRecoverableError });
+    const root = hydrateRoot(container, content(communityRouter('/community')), { onRecoverableError });
     try {
       await waitFor(() => {
         expect(within(container).getByTestId('location')).toHaveTextContent('q=zz-early-no-match');

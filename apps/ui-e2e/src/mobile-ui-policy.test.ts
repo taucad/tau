@@ -30,7 +30,8 @@ import { dialogSurface } from './support/mobile-surfaces/dialog.ts';
 import { drawerMenuSurface, drawerPickerSurface } from './support/mobile-surfaces/drawer.ts';
 import { homeSurface } from './support/mobile-surfaces/home.ts';
 import { projectSurface } from './support/mobile-surfaces/project.ts';
-import { projectsSurface } from './support/mobile-surfaces/projects.ts';
+import { communitySurface, newProjectSurface, notFoundSurface } from './support/mobile-surfaces/pages.ts';
+import { projectsFilterSurface, projectsSurface } from './support/mobile-surfaces/projects.ts';
 import { settingsSurface } from './support/mobile-surfaces/settings.ts';
 import { sidebarSurface } from './support/mobile-surfaces/sidebar.ts';
 // oxlint-enable no-restricted-imports
@@ -39,6 +40,7 @@ const surfaces: readonly MobileSurface[] = [
   homeSurface,
   sidebarSurface,
   projectsSurface,
+  projectsFilterSurface,
   settingsSurface,
   commandPaletteSurface,
   composerSurface,
@@ -46,6 +48,9 @@ const surfaces: readonly MobileSurface[] = [
   drawerMenuSurface,
   drawerPickerSurface,
   dialogSurface,
+  communitySurface,
+  newProjectSurface,
+  notFoundSurface,
 ];
 const buildRoot = resolve(import.meta.dirname, '../../ui/build');
 const outputRoot = resolve(import.meta.dirname, '../../../out/test-results/mobile-ui/probe');
@@ -98,7 +103,11 @@ describe('the Mobile UI Policy probe (A8)', () => {
         const page = await context.newPage();
         await openState(page, server!.origin, { surface, state });
         const selectors = surface.expectations.map((expectation) => expectation.selector);
-        const report = await page.evaluate(probeControls, { scope: surface.scope, selectors });
+        const report = await page.evaluate(probeControls, {
+          scope: surface.scope,
+          selectors,
+          exclude: surface.probeExclude,
+        });
         const stem = `${surface.id}-${state.name}-${viewport.width}x${viewport.height}${viewport.touch ? '-touch' : ''}`;
         writeFileSync(join(outputRoot, `${stem}.json`), JSON.stringify(report, undefined, 2));
         writeFileSync(join(outputRoot, `${stem}.png`), await page.screenshot({ animations: 'disabled' }));
@@ -109,7 +118,8 @@ describe('the Mobile UI Policy probe (A8)', () => {
           expect(unmetExpectations(report, surface.expectations, tier)).toEqual([]);
         }
         if (surface.status === 'migrated' && viewport.touch) {
-          expect(ruleViolations(report)).toEqual([]);
+          const sizes = surface.phoneOnlySizes !== true || viewport.width < 768;
+          expect(ruleViolations(report, { sizes })).toEqual([]);
         }
       } finally {
         await context.close();

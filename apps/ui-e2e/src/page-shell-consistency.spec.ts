@@ -39,13 +39,20 @@ describe('page shell and populated Projects', () => {
     }
     await target.setViewport({ width: 1280, height: 720 });
     await target.fill(selectors.getByRole('searchbox', { name: 'Search projects' }), 'Navigation A');
-    await target.click(selectors.getByRole('button', { name: 'View mode', exact: true }));
-    await target.click(selectors.getByRole('menuitemcheckbox', { name: 'Table' }));
-    await target.expectVisible(selectors.getByRole('button', { name: 'Toggle columns' }));
+    // One Filter control holds Sort, View and, in the table, Columns (OP7, D10).
+    const filter = selectors.getByRole('button', { name: 'Filter', exact: true });
+    const filterList = selectors.getByRole('listbox');
+    await target.click(filter);
+    await target.click(filterList.getByRole('group', { name: 'View' }).getByRole('option', { name: /^Table/u }));
+    await target.expectVisible(selectors.getByRole('table'));
     expect(new URL(await target.currentUrl()).searchParams.get('q')).toBe('Navigation A');
-    await target.click(selectors.getByRole('button', { name: 'View mode', exact: true }));
-    await target.click(selectors.getByRole('menuitemcheckbox', { name: 'Grid' }));
-    await target.expectHidden(selectors.getByRole('button', { name: 'Toggle columns' }));
+    await target.click(filter);
+    await target.expectVisible(filterList.getByRole('group', { name: 'Columns' }));
+    await target.click(filterList.getByRole('group', { name: 'View' }).getByRole('option', { name: /^Grid/u }));
+    await target.expectHidden(selectors.getByRole('table'));
+    await target.click(filter);
+    await target.expectCount(filterList.getByRole('group', { name: 'Columns' }), 0);
+    await target.keyboardPress('Escape');
     await target.setViewport({ width: 320, height: 720 });
     await expect.poll(measureHorizontalOverflow).toEqual({ document: 0, scroller: 0, offenders: [] });
     expect(await seriousAxeViolations()).toEqual([]);
@@ -77,7 +84,7 @@ describe.each([
   { width: 320, height: 720 },
   { width: 390, height: 844 },
 ])('mobile Preview at $width×$height (HDR-12)', (viewport) => {
-  test('should put a 48px bar with a crumb back to the project over the stage, with Export in the Workbench', async () => {
+  test('should put a 52px bar with Back to the project over the stage, with Export in the Workbench', async () => {
     await target.setViewport({ width: 1280, height: 720 });
     await target.navigate('/__e2e/project-navigation');
     await target.expectUrl(/\/w\/[^/]+\/[^/]+$/u, 60_000);
@@ -88,24 +95,23 @@ describe.each([
     await target.expectVisible(workbench, 60_000);
     await target.expectVisible(selectors.getByRole('application', { name: 'CAD canvas' }));
 
-    // D11: one 48px row at the top, every control a 40px target, nothing scrolling sideways (I3).
+    // Rule 6: one 52px band at the top, Back at the start and 44px chrome circles, nothing scrolling sideways (I3).
     const geometry = await readPreviewBar();
     expect(geometry.bar.top).toBeLessThanOrEqual(0.5);
-    expect(geometry.bar.height).toBeGreaterThanOrEqual(47.5);
-    expect(geometry.bar.height).toBeLessThanOrEqual(48.5);
+    expect(geometry.bar.height).toBeGreaterThanOrEqual(51.5);
+    expect(geometry.bar.height).toBeLessThanOrEqual(52.5);
     expect(geometry.bar.overflow).toBeLessThanOrEqual(0);
     expect(geometry.controls.map((control) => control.name)).toEqual([
-      'Open sidebar',
       'Back to Project Navigation A',
       'Workbench',
       'More preview actions',
     ]);
     for (const control of geometry.controls) {
-      expect(control.height).toBeGreaterThanOrEqual(40);
-      expect(control.width).toBeGreaterThanOrEqual(40);
+      expect(control.height).toBeGreaterThanOrEqual(43.5);
+      expect(control.width).toBeGreaterThanOrEqual(43.5);
     }
-    // The shell reserves no second strip above it: one sidebar control on the page.
-    await target.expectCount(selectors.getByRole('button', { name: 'Open sidebar', exact: true }), 1);
+    // The shell reserves no second strip above it: the start slot is Back, so no sidebar control on the page.
+    await target.expectCount(selectors.getByRole('button', { name: 'Open sidebar', exact: true }), 0);
     await target.expectText(selectors.getByRole('heading', { level: 1 }), 'Project Navigation A Preview');
     await expect.poll(measureHorizontalOverflow).toEqual({ document: 0, scroller: 0, offenders: [] });
     expect(await seriousAxeViolations()).toEqual([]);

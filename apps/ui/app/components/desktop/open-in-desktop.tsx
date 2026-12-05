@@ -19,6 +19,7 @@ import { useLocation } from 'react-router';
 import { CircleAlert, Download, ExternalLink } from 'lucide-react';
 
 import { Button } from '@taucad/ui/components/button';
+import { PageActions } from '#components/layout/page-content.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@taucad/ui/components/card';
 import { Checkbox } from '@taucad/ui/components/checkbox';
 import { Label } from '@taucad/ui/components/label';
@@ -146,16 +147,18 @@ export function OpenInDesktop({ continueLabel, path }: OpenInDesktopProps): Reac
             Your browser asks whether to open Tau. Choose <strong>Open</strong> to continue there.
           </CardDescription>
         </CardHeader>
-        <CardContent className='flex flex-col gap-2'>
-          <Button
-            variant='outline'
-            className='w-full'
-            onClick={() => {
-              setStage('not-opened');
-            }}
-          >
-            Tau Desktop didn’t open
-          </Button>
+        <CardContent>
+          <PageActions surface='card' className='flex-col'>
+            <Button
+              variant='outline'
+              className='w-full'
+              onClick={() => {
+                setStage('not-opened');
+              }}
+            >
+              Tau Desktop didn’t open
+            </Button>
+          </PageActions>
         </CardContent>
       </Card>
     );
@@ -173,19 +176,43 @@ export function OpenInDesktop({ continueLabel, path }: OpenInDesktopProps): Reac
             Tau Desktop may not be installed on this computer, or the browser did not offer to open it.
           </CardDescription>
         </CardHeader>
-        <CardContent className='flex flex-col gap-2'>
+        <CardContent>
+          <PageActions surface='card' className='flex-col'>
+            <Button className='w-full' onClick={handOff}>
+              <ExternalLink aria-hidden='true' />
+              Try again
+            </Button>
+            {isTauDesktopReleased() && (
+              <Button asChild variant='outline' className='w-full'>
+                <a href={tauDesktopDownloadUrl} target='_blank' rel='noreferrer'>
+                  <Download aria-hidden='true' />
+                  Get Tau Desktop
+                </a>
+              </Button>
+            )}
+            <Button
+              variant='outline'
+              className='w-full'
+              onClick={() => {
+                setStage('dismissed');
+              }}
+            >
+              {continueLabel}
+            </Button>
+          </PageActions>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className='w-full max-w-sm'>
+      <CardContent>
+        <PageActions surface='card' className='flex-col'>
           <Button className='w-full' onClick={handOff}>
             <ExternalLink aria-hidden='true' />
-            Try again
+            Open in Tau Desktop
           </Button>
-          {isTauDesktopReleased() && (
-            <Button asChild variant='outline' className='w-full'>
-              <a href={tauDesktopDownloadUrl} target='_blank' rel='noreferrer'>
-                <Download aria-hidden='true' />
-                Get Tau Desktop
-              </a>
-            </Button>
-          )}
           <Button
             variant='outline'
             className='w-full'
@@ -195,42 +222,22 @@ export function OpenInDesktop({ continueLabel, path }: OpenInDesktopProps): Reac
           >
             {continueLabel}
           </Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  return (
-    <Card className='w-full max-w-sm'>
-      <CardContent className='flex flex-col gap-2'>
-        <Button className='w-full' onClick={handOff}>
-          <ExternalLink aria-hidden='true' />
-          Open in Tau Desktop
-        </Button>
-        <Button
-          variant='outline'
-          className='w-full'
-          onClick={() => {
-            setStage('dismissed');
-          }}
-        >
-          {continueLabel}
-        </Button>
-        <div className='flex items-center gap-2'>
-          <Checkbox
-            id={checkboxId}
-            className='pointer-coarse:size-6'
-            checked={alwaysOpen}
-            onCheckedChange={(value) => {
-              const next = value === true;
-              setAlwaysOpen(next);
-              writeAlwaysOpen(next);
-            }}
-          />
-          <Label htmlFor={checkboxId} className='text-sm font-normal text-muted-foreground'>
-            Always open Tau links in the desktop app
-          </Label>
-        </div>
+          <div className='flex items-center gap-2'>
+            <Checkbox
+              id={checkboxId}
+              className='pointer-coarse:size-6'
+              checked={alwaysOpen}
+              onCheckedChange={(value) => {
+                const next = value === true;
+                setAlwaysOpen(next);
+                writeAlwaysOpen(next);
+              }}
+            />
+            <Label htmlFor={checkboxId} className='text-sm font-normal text-muted-foreground'>
+              Always open Tau links in the desktop app
+            </Label>
+          </div>
+        </PageActions>
       </CardContent>
     </Card>
   );

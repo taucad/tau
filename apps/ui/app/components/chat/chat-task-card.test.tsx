@@ -47,6 +47,13 @@ describe('ChatTaskCard', () => {
     expect(screen.getByRole('button', { name: 'Show 4 more' })).toBeInTheDocument();
   });
 
+  it('keeps the active items plus two when the active run starts the list', () => {
+    render(<ChatTaskCard items={list(10, 0, 6)} />);
+
+    expect(titles()).toEqual(['Task 1', 'Task 2', 'Task 3', 'Task 4', 'Task 5', 'Task 6', 'Task 7', 'Task 8']);
+    expect(screen.getByRole('button', { name: 'Show 2 more' })).toBeInTheDocument();
+  });
+
   it('borders the first unfinished item when nothing is in progress', () => {
     render(<ChatTaskCard items={list(9, 3, 0)} />);
 

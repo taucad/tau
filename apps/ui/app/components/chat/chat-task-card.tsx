@@ -49,10 +49,10 @@ const collapsedWindow = (items: readonly TodoItem[]): readonly TodoItem[] => {
   if (first === -1) {
     return items.slice(Math.max(count - collapsedItemLimit, 0));
   }
+  const size = Math.min(Math.max(last - first + 3, collapsedItemLimit), count);
   let from = Math.max(first - 1, 0);
-  let to = Math.min(last + 2, count);
-  to = Math.min(Math.max(to, from + collapsedItemLimit), count);
-  from = Math.max(Math.min(from, to - collapsedItemLimit), 0);
+  const to = Math.min(Math.max(last + 2, from + size), count);
+  from = Math.max(Math.min(from, to - size), 0);
   return items.slice(from, to);
 };
 

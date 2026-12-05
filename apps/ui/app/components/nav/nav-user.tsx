@@ -226,14 +226,16 @@ export function NavUser(): React.JSX.Element {
   }
 
   /* Server-rendered at its final 38px height: the account trigger draws avatar and name skeletons
-     until the session is known, so the footer never appears late. */
+     until the session is known, so the footer never appears late. From `md` up under a coarse pointer (Rule 1, Rule 2)
+     the account row and Help draw 36px round and reach 44px: the account row 4px above and below, Help 4px all round,
+     its target meeting the account row's across the 4px gap. A fine pointer keeps the 28px row. */
   return (
     <div className='flex w-full items-center gap-1'>
       <div className='relative min-w-0 flex-1'>
         <UserButton
           variant='ghost'
           size='sm'
-          className='h-7 w-full justify-start px-2.5 select-none'
+          className='h-7 w-full justify-start px-2.5 select-none md:pointer-coarse:h-9 md:pointer-coarse:shape-round md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1)]'
           align='start'
           side='top'
           sideOffset={8}
@@ -245,7 +247,12 @@ export function NavUser(): React.JSX.Element {
       </div>
       <DropdownMenu isResponsive>
         <DropdownMenuTrigger asChild>
-          <Button aria-label='Help' variant='ghost' size='icon-sm' className='size-7 text-muted-foreground'>
+          <Button
+            aria-label='Help'
+            variant='ghost'
+            size='icon-sm'
+            className='size-7 text-muted-foreground md:pointer-coarse:size-9 md:pointer-coarse:shape-round md:pointer-coarse:touch-reach-1'
+          >
             <CircleHelp />
           </Button>
         </DropdownMenuTrigger>

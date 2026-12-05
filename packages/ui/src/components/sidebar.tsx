@@ -681,8 +681,9 @@ function SidebarMenu({ className, ...properties }: React.ComponentProps<'ul'>): 
       data-sidebar='menu'
       className={cn(
         'flex w-full min-w-0 flex-col gap-0.5',
-        /* Rule 11 (OP25, OP40): a sidebar row is its fill plus 4, so rows sit 4 px apart at phone width and under touch. */
-        'in-data-[slot=sidebar]:max-md:gap-1 in-data-[slot=sidebar]:pointer-coarse:gap-1',
+        /* Rule 11 (OP25, OP40): rows sit on a 44 px pitch under touch: a phone row's 40 px fill 4 px apart, and from
+           `md` up under a coarse pointer a 36 px fill 8 px apart. */
+        'in-data-[slot=sidebar]:max-md:gap-1 in-data-[slot=sidebar]:md:pointer-coarse:gap-2',
         className,
       )}
       {...properties}
@@ -717,13 +718,14 @@ function SidebarMenuItem({ className, ...properties }: React.ComponentProps<'li'
 /*
  * Rule 11 (OP25, OP37, OP40): a sidebar row's metrics under touch and at phone width, inside a sidebar only. Phone: a
  * 40 px fill with a 12 px radius, its 18 px icon (stroke 1.75) 10 px in and its label after a 10 px gap in the `sheet`
- * tier's row text; wide under a coarse pointer: a 36 px fill, the 16 px icon 8 px in. Either way the row reaches 2 px past
- * its fill, so its target is the pitch (44, 40). The fine-pointer desktop row is unchanged.
+ * tier's row text; wide under a coarse pointer: a 36 px fill, the 16 px icon 8 px in. Either way the row reaches half the
+ * gap past its fill (2 px on a phone, 4 px wide), so its target is the 44 px pitch. The fine-pointer desktop row is
+ * unchanged.
  */
 const sidebarRowTouchClass = cn(
   'touch-target [--touch-reach-block:calc(var(--spacing)*0.5)] pointer-coarse:overflow-visible',
   'in-data-[slot=sidebar]:max-md:h-10 in-data-[slot=sidebar]:max-md:gap-2.5 in-data-[slot=sidebar]:max-md:rounded-[calc(var(--spacing)*3)] in-data-[slot=sidebar]:max-md:px-2.5 in-data-[slot=sidebar]:max-md:text-(length:--text-row) in-data-[slot=sidebar]:max-md:leading-(--text-row--line-height) in-data-[slot=sidebar]:max-md:font-normal in-data-[slot=sidebar]:max-md:[&>svg]:size-4.5 in-data-[slot=sidebar]:max-md:[&>svg]:stroke-[1.75]',
-  'in-data-[slot=sidebar]:md:pointer-coarse:h-9 in-data-[slot=sidebar]:md:pointer-coarse:rounded-[calc(var(--spacing)*3)] in-data-[slot=sidebar]:md:pointer-coarse:pl-2',
+  'in-data-[slot=sidebar]:md:pointer-coarse:h-9 in-data-[slot=sidebar]:md:pointer-coarse:rounded-[calc(var(--spacing)*3)] in-data-[slot=sidebar]:md:pointer-coarse:pl-2 in-data-[slot=sidebar]:md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1)]',
 );
 
 const sidebarMenuButtonVariants = cva(

@@ -9,3 +9,4 @@ The sidebar follows the Mobile UI Policy (Rules 7, 9 and 11).
 - `SidebarTrigger` uses the `icon-sm` size; it no longer forces `size-7`.
 - `KeyShortcut` takes `reveal: 'always' | 'row'`: `row` hides the hint until its `group/key-hint` row is hovered or holds keyboard focus. It forwards other attributes (such as `aria-hidden`) and renders `data-slot="key-shortcut"`.
 - `SidebarMenuButton`'s `outline` variant is deprecated.
+- `DrawerContent` takes `fit: 'snaps' | 'content'` (`snaps` by default, as before). With `content`, a bottom drawer owns no snaps: it is as tall as its content, never taller than the screen below its top safe area, and its list scrolls inside it, so every row is on screen at open. `DropdownMenuContent` forwards it to a responsive menu's drawer as `drawerFit`. The `DrawerFit` type is exported.

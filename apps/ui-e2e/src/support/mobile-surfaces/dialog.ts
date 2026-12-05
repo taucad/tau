@@ -1,4 +1,5 @@
 import type { MobileSurface } from '#support/mobile-probe.js';
+import { sidebarDesktopChangesUnderModal } from './sidebar.ts';
 
 /*
  * WP5's dialog chrome: a `Dialog` with a `DialogFooter`, the Cookie preferences dialog opened from Settings' Data
@@ -44,5 +45,5 @@ export const dialogSurface: MobileSurface = {
   sweep: { selector: 'button, [role="switch"]', minSweep: 2 },
   /* The Data controls switches behind the dialog take a state that differs from one build server to the next. */
   masks: ['[role="switch"]'],
-  intendedDesktopChanges: [],
+  intendedDesktopChanges: sidebarDesktopChangesUnderModal,
 };

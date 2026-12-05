@@ -9,21 +9,57 @@ import type { IntendedDesktopChange, MobileSurface } from '#support/mobile-probe
 const sidebar = '[data-slot="sidebar"]';
 /** The pinned group of plain rows: New, Search, Projects and More (Rule 11). */
 const navGroup = `${sidebar} [data-sidebar-nav="main"]`;
+/** The More row: the sidebar's one menu-button row that opens a menu. */
+const moreRow = `${sidebar} [data-sidebar="menu-button"][aria-haspopup="menu"]`;
+
+/** The More menu (D5): it opens level with its row, 9px up and 9px right of where it opened, its shadow included. */
+const moreMenuChange: IntendedDesktopChange = {
+  id: 'D5',
+  selector: '[data-slot="dropdown-menu-content"]:has(a[href="/community"])',
+  margin: 40,
+};
+
+/** The Recents list under the pinned group (D3): 16px higher, since the group is one 28px row with shorter gaps. */
+const recents = `${navGroup} + div > *`;
 
 /**
  * What WP4 changes on desktop, wherever the sidebar is drawn: the pinned group's order, its plain New row and its 12px
  * top (D3); the rows' shortcut hints, hidden at rest (D4); and the More menu, level with its row (D5). The Recents list
- * under the group is compared after the group's change in height.
+ * under the group is compared after the group's change in height. The More menu comes first, so its old place over
+ * the list is exempt.
  */
 export const sidebarDesktopChanges: readonly IntendedDesktopChange[] = [
+  moreMenuChange,
   { id: 'D3', selector: navGroup },
+  { id: 'D3', selector: recents, shift: { dx: 0, dy: -16 } },
   { id: 'D4', selector: `${sidebar} [data-slot="key-shortcut"]` },
-  { id: 'D5', selector: '[data-slot="dropdown-menu-content"]:has(a[href="/community"])' },
 ];
+
+/**
+ * The same changes under a modal dialog that overlaps the sidebar: the dialog's pixels over the moved Recents list do
+ * not move with it, so the list is exempt there instead of compared after the move.
+ */
+export const sidebarDesktopChangesUnderModal: readonly IntendedDesktopChange[] = [
+  moreMenuChange,
+  { id: 'D3', selector: navGroup },
+  { id: 'D3', selector: recents },
+  { id: 'D4', selector: `${sidebar} [data-slot="key-shortcut"]` },
+];
+
+/** A Recents row's context menu opens where the row was pressed, so it moves with the list (D3), its shadow included. */
+export const recentsContextMenuChange: IntendedDesktopChange = {
+  id: 'D3',
+  selector: '[data-slot="context-menu-content"]',
+  shift: { dx: 0, dy: -16 },
+  margin: 16,
+};
 
 const seed = '/__e2e/chat-attachments';
 
-/** The desktop sidebar on Home. */
+/**
+ * The desktop sidebar on Home. Its desktop changes are WP4's (D3–D5). At the touch tablets its rows, their actions and
+ * the footer draw 36px and reach the 44px pitch under a coarse pointer (Rules 1–3); a fine pointer keeps the 28px rows.
+ */
 export const sidebarSurface: MobileSurface = {
   id: 'sidebar',
   status: 'migrated',
@@ -35,21 +71,18 @@ export const sidebarSurface: MobileSurface = {
     { name: 'rest', steps: [], ready: `${sidebar} [data-sidebar="menu-button"]` },
     {
       name: 'more-open',
-      steps: [
-        { waitFor: `${navGroup} [aria-haspopup="menu"]` },
-        { click: `${navGroup} [aria-haspopup="menu"]` },
-        { hover: `${sidebar} [data-slot="sidebar-footer"]` },
-      ],
+      /* The More row, found as the merge base draws it too (its group carries no `data-sidebar-nav` there). */
+      steps: [{ waitFor: moreRow }, { click: moreRow }],
       ready: '[data-slot="dropdown-menu-content"]',
     },
   ],
   expectations: [
     {
       name: 'Sidebar nav, Recents and footer rows (T15, T16)',
-      selector: `${sidebar} [data-sidebar="menu-button"]`,
+      selector: `${sidebar} :not([aria-label^="Expand"])`,
       at: 'desktop',
       height: 28,
-      minCount: 5,
+      minCount: 7,
     },
     {
       name: 'Sidebar row disclosure (T17)',
@@ -82,7 +115,7 @@ export const sidebarPhoneSurface: MobileSurface = {
   expectations: [
     {
       name: 'Phone sidebar rows (Rule 11)',
-      selector: `${phoneSidebar} [data-sidebar="menu-button"]`,
+      selector: `${phoneSidebar} [data-sidebar-nav="main"] :is(a, button)`,
       at: 'phone',
       height: 40,
       minCount: 2,

@@ -1,4 +1,5 @@
 import type { MobileSurface } from '#support/mobile-probe.js';
+import { sidebarDesktopChanges } from './sidebar.ts';
 
 /** The Projects list: its toolbar (search, Sort, View mode) and its cards. Legacy until WP6 and WP10 migrate it. */
 export const projectsSurface: MobileSurface = {
@@ -10,5 +11,5 @@ export const projectsSurface: MobileSurface = {
   expectations: [],
   sweep: { selector: 'button, a[href], input, [role="combobox"]', minSweep: 3 },
   masks: ['canvas', 'img'],
-  intendedDesktopChanges: [],
+  intendedDesktopChanges: sidebarDesktopChanges,
 };

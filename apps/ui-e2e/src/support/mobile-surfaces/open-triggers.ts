@@ -1,4 +1,5 @@
 import type { IntendedDesktopChange, MobileSurface, SurfaceState } from '#support/mobile-probe.js';
+import { recentsContextMenuChange, sidebarDesktopChanges, sidebarDesktopChangesUnderModal } from './sidebar.ts';
 
 /*
  * Rule 8's desktop states (WP2): a trigger opened, with the pointer moved off it, on the pages the other manifests
@@ -67,7 +68,7 @@ export const openTriggersHomeSurface: MobileSurface = {
   expectations: [],
   sweep: noSweep,
   masks: ['canvas'],
-  intendedDesktopChanges: openTriggerChanges,
+  intendedDesktopChanges: [...openTriggerChanges, recentsContextMenuChange, ...sidebarDesktopChanges],
 };
 
 /** The chat's menu names how long ago the chat was active, which ticks between the two builds' shots. */
@@ -88,7 +89,7 @@ export const openTriggersProjectSurface: MobileSurface = {
   expectations: [],
   sweep: noSweep,
   masks: projectMasks,
-  intendedDesktopChanges: openTriggerChanges,
+  intendedDesktopChanges: [...openTriggerChanges, ...sidebarDesktopChanges],
 };
 
 /**
@@ -112,6 +113,7 @@ export const openTriggersPanesSurface: MobileSurface = {
   masks: projectMasks,
   /* D24: a switch row's description in a menu (Viewer settings) drops its 80% opacity (WP5, for WP12b). */
   intendedDesktopChanges: [
+    ...sidebarDesktopChanges,
     ...openTriggerChanges,
     { id: 'D24', selector: '[data-radix-popper-content-wrapper] span[id$="-description"]' },
   ],
@@ -134,5 +136,5 @@ export const openTriggersSettingsSurface: MobileSurface = {
   ],
   expectations: [],
   sweep: noSweep,
-  intendedDesktopChanges: openTriggerChanges,
+  intendedDesktopChanges: [...openTriggerChanges, ...sidebarDesktopChangesUnderModal],
 };

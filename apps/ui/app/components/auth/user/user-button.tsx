@@ -170,6 +170,8 @@ export function UserButton({
 
       <DropdownMenuContent
         drawerTitle={localization.auth.account}
+        /* Every account item is reachable at open, its last (Sign out) included: the drawer fits its items. */
+        drawerFit='content'
         className='w-[--radix-dropdown-menu-trigger-width] max-w-[48svw] min-w-40 md:min-w-56'
         sideOffset={sideOffset}
         side={side}

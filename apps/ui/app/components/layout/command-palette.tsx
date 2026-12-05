@@ -171,7 +171,10 @@ export function CommandPaletteThumbnail({
   readonly fallback?: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <span className='flex h-15 w-20 items-center justify-center overflow-hidden rounded-xs bg-muted ring-1 ring-border'>
+    <span
+      data-slot='command-palette-thumbnail'
+      className='flex h-15 w-20 items-center justify-center overflow-hidden rounded-xs bg-muted ring-1 ring-border'
+    >
       {src ? <img src={src} alt='' className='size-full object-contain' /> : fallback}
     </span>
   );
@@ -187,7 +190,15 @@ function CommandPaletteItemLabel({
 }): React.JSX.Element {
   return (
     <div className={cn(menuItemLayoutClass, 'min-w-0')}>
-      <span className='shrink-0'>{item.icon}</span>
+      {/* A title-only row keeps the drawer's 44px row: a project's thumbnail shrinks to 28px. */}
+      <span
+        className={cn(
+          'shrink-0',
+          isTitleOnly && '[&>[data-slot=command-palette-thumbnail]]:h-7 [&>[data-slot=command-palette-thumbnail]]:w-9',
+        )}
+      >
+        {item.icon}
+      </span>
       {item.detail && !isTitleOnly ? (
         <div className='flex min-w-0 flex-col'>
           <span className='truncate'>{item.label}</span>

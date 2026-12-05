@@ -20,6 +20,7 @@ import {
   drawerRowClass,
   useIsInsideDrawer,
 } from '#components/drawer.js';
+import type { DrawerFit } from '#components/drawer.js';
 import { useIsMobile } from '#hooks/use-mobile.js';
 import { Switch, SwitchIndicator } from '#components/switch.js';
 import { ToggleGroup, ToggleGroupItem } from '#components/toggle-group.js';
@@ -307,6 +308,7 @@ function DropdownMenuContent({
   alignOffset,
   onClick,
   drawerTitle = 'Options',
+  drawerFit = 'snaps',
   children,
   onEscapeKeyDown,
   ...properties
@@ -316,6 +318,12 @@ function DropdownMenuContent({
    * after what it holds (`Help`, the row's name); `Options` is only the fallback.
    */
   readonly drawerTitle?: string;
+  /**
+   * How a responsive menu's drawer takes its height on a phone (`DrawerContent`'s `fit`). `snaps`, the default, opens
+   * at 50% and reaches full when the items need it; `content` sizes the drawer to its items, capped at the screen, so a
+   * menu whose last item must be tappable at open shows every item without a drag.
+   */
+  readonly drawerFit?: DrawerFit;
 }): React.JSX.Element {
   const fullscreenElement = useFullscreenElement();
   const surfaceContainer = useResponsiveSurfaceContainer();
@@ -325,6 +333,7 @@ function DropdownMenuContent({
     return (
       <DropdownMenuDrawerContent
         title={drawerTitle}
+        fit={drawerFit}
         triggerRef={drawer.triggerRef}
         onCloseAutoFocus={properties.onCloseAutoFocus}
         onEscapeKeyDown={stepBackOnEscape(stack, onEscapeKeyDown)}
@@ -377,13 +386,15 @@ function DropdownMenuDrawerContent({
   children,
   onCloseAutoFocus,
   onEscapeKeyDown,
-}: Pick<React.ComponentProps<typeof DrawerContent>, 'children' | 'onCloseAutoFocus' | 'onEscapeKeyDown'> & {
+  fit,
+}: Pick<React.ComponentProps<typeof DrawerContent>, 'children' | 'fit' | 'onCloseAutoFocus' | 'onEscapeKeyDown'> & {
   readonly title: string;
   readonly triggerRef: React.RefObject<HTMLElement | undefined>;
 }): React.JSX.Element {
   return (
     <DrawerContent
       aria-describedby={undefined}
+      fit={fit}
       onCloseAutoFocus={(event) => {
         onCloseAutoFocus?.(event);
         if (!event.defaultPrevented) {

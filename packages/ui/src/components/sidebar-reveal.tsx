@@ -281,9 +281,10 @@ function SidebarRevealLayer({
   return createPortal(
     <div
       ref={setLayer}
-      role='dialog'
-      aria-modal='true'
-      aria-label='Sidebar'
+      /* A dialog only while open: closed, it is no region at all, so `[role=dialog]` finds only open surfaces. */
+      role={isOpen ? 'dialog' : undefined}
+      aria-modal={isOpen ? 'true' : undefined}
+      aria-label={isOpen ? 'Sidebar' : undefined}
       aria-hidden={isOpen ? undefined : true}
       inert={!isOpen}
       data-slot='sidebar'

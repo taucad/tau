@@ -96,6 +96,18 @@ describe('SidebarRowActions', () => {
     expect(slot).toHaveClass('fade-action', 'absolute', 'hidden', 'group-hover/row:flex', 'pointer-coarse:flex');
   });
 
+  /* Rule 1 under touch: always shown, the actions take their place in the row, so the name's link ends where
+     their target starts instead of running under them. */
+  it('takes its place in the row under a coarse pointer', () => {
+    render(
+      <SidebarRowActions>
+        <button type='button'>More actions for Bracket</button>
+      </SidebarRowActions>,
+    );
+    const slot = screen.getByRole('button', { name: 'More actions for Bracket' }).closest('[data-slot=row-actions]');
+    expect(slot).toHaveClass('pointer-coarse:relative', 'pointer-coarse:right-0', 'pointer-coarse:shrink-0');
+  });
+
   /* D13: a project's sync exception sits in the slot over the name, shown at rest; the actions join it on reach. */
   it('keeps a standing status shown at rest and reveals the actions beside it on reach', () => {
     render(

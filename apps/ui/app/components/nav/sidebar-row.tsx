@@ -70,12 +70,12 @@ export const sidebarRowEditorClass =
 
 /**
  * A 24 px icon control inside a row. At phone width it is a `control` box that draws nothing at rest, its glyph 16 px
- * (an 18 px ⋯ through {@link SidebarRowMenuButton}), with a 44 px target; from `md` up under a coarse pointer its target
- * is 32×40 (Rule 1, OP25, OP40). @public
+ * (an 18 px ⋯ through {@link SidebarRowMenuButton}), with a 44 px target; from `md` up under a coarse pointer it is a
+ * 36 px box the row's height, reaching 4 px all round to a 44 px target (Rule 1, OP25, OP40). @public
  */
 export const sidebarRowButtonClass = nestedActionVariants({
   className:
-    'size-6 shrink-0 text-muted-foreground max-md:size-(--control-size) max-md:[--touch-reach-block:calc(var(--spacing)*1)] max-md:[--touch-reach-inline:calc(var(--spacing)*1)] md:pointer-coarse:[--touch-reach-inline:calc(var(--spacing)*1)] md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*2)]',
+    'size-6 shrink-0 text-muted-foreground max-md:size-(--control-size) max-md:[--touch-reach-block:calc(var(--spacing)*1)] max-md:[--touch-reach-inline:calc(var(--spacing)*1)] md:pointer-coarse:size-9 md:pointer-coarse:rounded-[calc(var(--spacing)*3)] md:pointer-coarse:touch-reach-1',
 });
 
 /** The classes that show a row's actions only once the row is reached (I3). */
@@ -124,6 +124,9 @@ export function SidebarRowActions({
       data-slot='row-actions'
       className={cn(
         'fade-action absolute inset-y-0 right-0.5 items-center rounded-r-md bg-(--fade-scrim-into) max-md:right-1 max-md:rounded-r-[calc(var(--spacing)*3)]',
+        /* Under a coarse pointer the actions always show, so they take their place in the row: the name's link ends
+           4 px before them, where their target starts, and a tap on either reaches only it (Rule 1). */
+        'pointer-coarse:relative pointer-coarse:right-0 pointer-coarse:shrink-0 max-md:pointer-coarse:pl-[3px]',
         hasStatus ? 'flex' : revealOnReach,
       )}
       onClick={stop}
@@ -267,7 +270,8 @@ export function SidebarRowLink({
       aria-current={isActive ? 'page' : undefined}
       aria-busy={isPending}
       aria-describedby={sentence === undefined ? undefined : descriptionId}
-      className='flex h-full min-w-0 flex-1 items-center rounded-sm outline-hidden focus-visible:focus-outline'
+      /* Under touch the name's link reaches half the row gap above and below, to the 44 px pitch (Rule 1, Rule 11). */
+      className='touch-target flex h-full min-w-0 flex-1 items-center rounded-sm outline-hidden focus-visible:focus-outline max-md:[--touch-reach-block:calc(var(--spacing)*0.5)] md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1)]'
       /* Warm the project shell on navigation intent; source panes load their editor when mounted. */
       onPointerEnter={warmProjectWorkspace}
       onPointerDown={warmProjectWorkspace}

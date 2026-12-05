@@ -541,8 +541,9 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
             type='button'
             variant='ghost'
             size='icon'
-            /* The toggle's phone target stops 1 px past its box, short of the name's link (OP25). */
-            className={cn(sidebarRowButtonClass, 'max-md:[--touch-reach-inline:1px]')}
+            /* On a phone the toggle draws the row's 40 px height, so it shares the name's top, and its target stops 1 px
+               past its box, where the name's link starts (OP25, Rule 1). */
+            className={cn(sidebarRowButtonClass, 'max-md:h-10 max-md:[--touch-reach-inline:1px]')}
             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${project.name}`}
             aria-expanded={isExpanded}
             aria-controls={chatsId}
@@ -691,7 +692,7 @@ function ProjectsLabel({
   const live =
     projects > 0 ? <span className='ml-1.5 font-normal tabular-nums'>{`${String(projects)} live`}</span> : null;
   return (
-    <div className='group/label flex h-7 items-center gap-1 pr-0.5 max-md:h-8'>
+    <div className='group/label flex h-7 items-center gap-1 pr-0.5 max-md:h-9'>
       {isMobile ? (
         <SidebarGroupLabel asChild className='min-w-0 flex-1 gap-1 text-[15px] font-medium text-muted-foreground'>
           <ButtonBase
@@ -699,7 +700,7 @@ function ProjectsLabel({
             data-slot='sidebar-section-label'
             aria-expanded={isOpen}
             aria-controls={listId}
-            className='touch-target h-8 pl-2.5 [--touch-reach-block:calc(var(--spacing)*1.5)]'
+            className='touch-target h-9 pl-2.5 [--touch-reach-block:calc(var(--spacing)*1)]'
             onClick={() => {
               onOpenChange(!isOpen);
             }}

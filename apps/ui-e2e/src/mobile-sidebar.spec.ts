@@ -161,8 +161,9 @@ test.each([
     if (!strip) {
       throw new Error('The sidebar strip has no layout box.');
     }
+    // The strip moves with the page: what is left of it on screen is the 18% the page keeps.
     expect(strip.x).toBeCloseTo(viewport.width * revealShare, 0);
-    expect(strip.width).toBeCloseTo(viewport.width * (1 - revealShare), 0);
+    expect(strip.x + strip.width).toBeGreaterThanOrEqual(viewport.width - 0.5);
     expect(await target.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(
       0,
     );
@@ -195,8 +196,8 @@ test.each([
     );
     expect(rowHeight).toBeCloseTo(40, 0);
 
-    // A tap on the strip closes it, and the page slides home.
-    await target.mouseClick(strip.x + strip.width / 2, viewport.height / 2);
+    // A tap on the strip's visible part (it runs off the viewport's edge) closes it, and the page slides home.
+    await target.mouseClick((strip.x + viewport.width) / 2, viewport.height / 2);
     await target.expectHidden(sidebarSheet());
     await settleMotion();
     expect(await insetOffset()).toBe(0);
@@ -265,9 +266,13 @@ test('jumps without motion under reduced motion', async () => {
   await target.emulateReducedMotion('reduce');
   await target.click(selectors.getByRole('button', { name: 'Open sidebar', exact: true }), { touch: true });
   await target.expectVisible(sidebarSheet());
-  expect(
-    await target.evaluateLocator(sidebarInset(), (inset) => getComputedStyle(inset).transitionDuration.split(',')),
-  ).toEqual(expect.arrayContaining(['0s']));
+  // Tailwind's `motion-reduce:transition-none` leaves a duration of at most 10µs.
+  const durations = await target.evaluateLocator(sidebarInset(), (inset) =>
+    getComputedStyle(inset)
+      .transitionDuration.split(',')
+      .map((value) => Number.parseFloat(value)),
+  );
+  expect(Math.max(...durations)).toBeLessThan(0.01);
   await target.emulateReducedMotion('no-preference');
 });
 
@@ -374,6 +379,11 @@ test('opens every sidebar menu in a drawer above the sheet on a real tap, and ea
   await expect.poll(async () => target.isVisible(sheet.getByRole('button', { name: 'Help', exact: true }))).toBe(false);
   await expectMenuDrawer(sheet.getByRole('button', { name: 'Account', exact: true }), 'Account', {
     name: 'Documentation',
+    role: 'link',
+  });
+  // The account drawer fits its items (`drawerFit='content'`): its last item is on screen and takes a tap at open.
+  await expectMenuDrawer(sheet.getByRole('button', { name: 'Account', exact: true }), 'Account', {
+    name: 'Community Discord',
     role: 'link',
   });
 });

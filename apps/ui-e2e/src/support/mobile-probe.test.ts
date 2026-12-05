@@ -5,10 +5,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { ruleViolations } from './mobile-probe.ts';
-import type { ProbeBox, ProbedControl, ProbeReport } from './mobile-probe.ts';
+import { ruleViolations } from '#support/mobile-probe.js';
+import type { ProbeBox, ProbedControl, ProbeReport } from '#support/mobile-probe.js';
 
-const box = (top: number, height: number, width = 200, left = 0): ProbeBox => ({ left, top, width, height });
+const box = (top: number, height: number, width = 200): ProbeBox => ({ left: 0, top, width, height });
 
 const control = (overrides: Partial<ProbedControl> & Pick<ProbedControl, 'name' | 'drawn' | 'hit'>): ProbedControl => ({
   matches: [],

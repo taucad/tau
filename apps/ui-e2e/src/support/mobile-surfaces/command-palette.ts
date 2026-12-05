@@ -1,5 +1,4 @@
 import type { MobileSurface } from '#support/mobile-probe.js';
-import { sidebarDesktopChanges } from './sidebar.ts';
 
 /** The command palette over Home, opened from the keyboard. Legacy until WP5 migrates it. */
 export const commandPaletteSurface: MobileSurface = {
@@ -18,5 +17,5 @@ export const commandPaletteSurface: MobileSurface = {
   ],
   expectations: [],
   sweep: { selector: '[role="dialog"] :is(button, [role="option"], input)', minSweep: 3 },
-  intendedDesktopChanges: sidebarDesktopChanges,
+  intendedDesktopChanges: [],
 };

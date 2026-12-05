@@ -28,7 +28,7 @@ const recents = `${navGroup} + div > *`;
  * under the group is compared after the group's change in height. The More menu comes first, so its old place over
  * the list is exempt.
  */
-export const sidebarDesktopChanges: readonly IntendedDesktopChange[] = [
+const sidebarDesktopChanges: readonly IntendedDesktopChange[] = [
   moreMenuChange,
   { id: 'D3', selector: navGroup },
   { id: 'D3', selector: recents, shift: { dx: 0, dy: -16 } },
@@ -39,7 +39,7 @@ export const sidebarDesktopChanges: readonly IntendedDesktopChange[] = [
  * The same changes under a modal dialog that overlaps the sidebar: the dialog's pixels over the moved Recents list do
  * not move with it, so the list is exempt there instead of compared after the move.
  */
-export const sidebarDesktopChangesUnderModal: readonly IntendedDesktopChange[] = [
+const sidebarDesktopChangesUnderModal: readonly IntendedDesktopChange[] = [
   moreMenuChange,
   { id: 'D3', selector: navGroup },
   { id: 'D3', selector: recents },
@@ -47,11 +47,34 @@ export const sidebarDesktopChangesUnderModal: readonly IntendedDesktopChange[] =
 ];
 
 /** A Recents row's context menu opens where the row was pressed, so it moves with the list (D3), its shadow included. */
-export const recentsContextMenuChange: IntendedDesktopChange = {
+const recentsContextMenuChange: IntendedDesktopChange = {
   id: 'D3',
   selector: '[data-slot="context-menu-content"]',
   shift: { dx: 0, dy: -16 },
   margin: 16,
+};
+
+/** The surfaces whose sidebar sits under a modal dialog that overlaps it. */
+const underModal = new Set(['settings', 'dialog', 'open-triggers-settings']);
+
+/**
+ * A surface whose page draws the desktop sidebar, with WP4's sidebar changes (D3–D5) added to its own: under a modal
+ * dialog the moved Recents list is exempt, and Home's open triggers also move a Recents row's context menu with the
+ * list. The pixel diff applies it to every surface it shoots, so each manifest keeps only its own changes.
+ *
+ * @param surface - A surface the pixel diff shoots.
+ * @returns The surface, with the sidebar's changes after its own.
+ */
+export const withSidebarDesktopChanges = (surface: MobileSurface): MobileSurface => {
+  if (surface.id === 'sidebar') {
+    return surface;
+  }
+  const sidebarChanges = underModal.has(surface.id) ? sidebarDesktopChangesUnderModal : sidebarDesktopChanges;
+  const contextMenu = surface.id === 'open-triggers-home' ? [recentsContextMenuChange] : [];
+  return {
+    ...surface,
+    intendedDesktopChanges: [...surface.intendedDesktopChanges, ...contextMenu, ...sidebarChanges],
+  };
 };
 
 const seed = '/__e2e/chat-attachments';

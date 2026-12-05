@@ -109,8 +109,9 @@ function ShowInViewerRow({
       <Button
         variant='link'
         size='inline'
+        tone={isShown ? 'foreground' : 'muted'}
         aria-pressed={isShown}
-        className='group/show gap-2 text-muted-foreground hover:text-foreground aria-pressed:text-foreground'
+        className='group/show gap-2'
         onClick={(event) => {
           // The bubble under it opens the edit; this only shows the pins.
           event.stopPropagation();

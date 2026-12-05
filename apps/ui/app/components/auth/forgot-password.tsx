@@ -14,6 +14,7 @@ import { cn } from '@taucad/ui/utils/cn';
 import { getCaptchaComponentFromPlugins } from '@taucad/ui-core/utils/auth-plugin';
 import { Label } from '@taucad/ui/components/label';
 import { useAuthEmailDraft } from '#components/auth/auth-email-draft.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 export type ForgotPasswordProps = {
   className?: string;
@@ -135,7 +136,10 @@ export function ForgotPassword({ className }: ForgotPasswordProps): React.JSX.El
         <div className='mt-4 flex w-full flex-col items-center gap-3'>
           <FieldDescription className='text-center'>
             {localization.auth.rememberYourPassword}{' '}
-            <Link href={`${basePaths.auth}/${viewPaths.auth.signIn}`} className='underline underline-offset-4'>
+            <Link
+              href={`${basePaths.auth}/${viewPaths.auth.signIn}`}
+              className={textLinkVariants({ underline: 'always' })}
+            >
               {localization.auth.signIn}
             </Link>
           </FieldDescription>

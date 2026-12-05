@@ -11,6 +11,8 @@ import { externalAgentDisplayName } from '#lib/agent-host-placement.js';
 import { useOpenNewChat } from '#routes/w.$workspace.$project/use-open-new-chat.js';
 import { ChatErrorCard, turnSavedSentence } from '#routes/w.$workspace.$project/chat-error-card.js';
 import { ChatErrorDetails } from '#routes/w.$workspace.$project/chat-error-details.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import { cn } from '@taucad/ui/utils/cn';
 
 type StopNotice = {
   readonly icon: LucideIcon;
@@ -150,7 +152,7 @@ function ProviderSentence({ text }: { readonly text: string }): React.JSX.Elemen
             href={part}
             target='_blank'
             rel='noreferrer noopener'
-            className='[overflow-wrap:anywhere] text-foreground underline underline-offset-2'
+            className={cn('[overflow-wrap:anywhere]', textLinkVariants({ tone: 'foreground', underline: 'always' }))}
           >
             {part.replace(/^https?:\/\//u, '')}
           </a>

@@ -155,7 +155,7 @@ function ShellBody({
       )}
       {output !== undefined && 'log' in output && output.log !== undefined ? (
         output.log.status === 'saved' ? (
-          <FileLink path={output.log.path} className='block truncate text-primary underline underline-offset-2'>
+          <FileLink path={output.log.path} tone='primary' underline='always' className='block truncate'>
             Full output: {output.log.path}
           </FileLink>
         ) : (

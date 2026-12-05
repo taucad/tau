@@ -69,7 +69,7 @@ export function ModelSettings(): React.JSX.Element {
               Available models
             </Heading>
             {hasOverrides ? (
-              <Button variant='link' size='sm' className='h-auto px-0' onClick={resetAvailability}>
+              <Button variant='link' size='text' onClick={resetAvailability}>
                 Reset to recommended
               </Button>
             ) : null}
@@ -124,7 +124,8 @@ export function ModelSettings(): React.JSX.Element {
         {visibleModels.length > 0 ? (
           <Button
             variant='link'
-            className='self-start px-0'
+            size='text'
+            className='self-start'
             onClick={() => {
               setShowAll((previous) => !previous);
             }}

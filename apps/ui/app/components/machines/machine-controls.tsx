@@ -297,8 +297,7 @@ export function RemedyButton({
         <Button
           type='button'
           variant='link'
-          size='xs'
-          className='h-auto p-0'
+          size='inline'
           onClick={() => {
             /* An attribute selector, as a machine id may hold characters an `#id` selector reads as syntax. */
             document

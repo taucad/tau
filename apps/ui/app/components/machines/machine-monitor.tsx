@@ -209,7 +209,7 @@ export function MachineAlerts({ control }: { readonly control: MachineControl })
                 <p className='flex flex-wrap items-baseline gap-x-2 text-muted-foreground'>
                   <span className='font-mono'>{alert.code}</span>
                   {alert.reference?.startsWith('https://') ? (
-                    <ExternalLink href={alert.reference} className='text-foreground' arrowSize='xs'>
+                    <ExternalLink href={alert.reference} tone='foreground' arrowSize='xs'>
                       Look up<span className='sr-only'> {alert.code}</span>
                     </ExternalLink>
                   ) : null}

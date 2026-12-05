@@ -32,18 +32,18 @@
           },
           {
             "name": "worker",
-            "integrity": "sha256-93Z9I2dF/TFveekrjiOUl+qdRL+xzpV8jLPOBduc3IE=",
-            "byteLength": 24488520,
+            "integrity": "sha256-7RZHMQvkFQBWkUbaMa2iJMAWPwqT2YA+WzqsUPr2o20=",
+            "byteLength": 24510558,
             "format": "tar.gz",
             "origin": {
               "kind": "url",
               "urls": [
-                "https://dependencies.tau.new/blobs/sha256/f7767d236745fd316f79e92b8e239497ea9d44bfb1ce957c8cb3ce05db9cdc81",
-                "https://github.com/taucad/tau/releases/download/picogk-layer-f7767d236745fd31/tau-picogk-layer-darwin-arm64.tar.gz"
+                "https://dependencies.tau.new/blobs/sha256/ed1647310be41500569146da31ada224c0163f0a93d9803e5b3aac50faf6a36d",
+                "https://github.com/taucad/tau/releases/download/picogk-layer-ed1647310be41500/tau-picogk-layer-darwin-arm64.tar.gz"
               ]
             },
             "destination": "tau-worker",
-            "unpackedByteLength": 67040278
+            "unpackedByteLength": 67085846
           }
         ]
       },
@@ -71,18 +71,18 @@
           },
           {
             "name": "worker",
-            "integrity": "sha256-mKUHJ8IUNFbNlD+QeY7ucCr7IH58pQXeT6Y1NnlRm6o=",
-            "byteLength": 22739529,
+            "integrity": "sha256-hnsJbvt/xFk3kqEKYCni8xvHyW8kuelf50qwLNaGSBQ=",
+            "byteLength": 22764062,
             "format": "tar.gz",
             "origin": {
               "kind": "url",
               "urls": [
-                "https://dependencies.tau.new/blobs/sha256/98a50727c2143456cd943f90798eee702afb207e7ca505de4fa6353679519baa",
-                "https://github.com/taucad/tau/releases/download/picogk-layer-98a50727c2143456/tau-picogk-layer-linux-x64.tar.gz"
+                "https://dependencies.tau.new/blobs/sha256/867b096efb7fc4593792a10a6029e2f31bc7c96f24b9e95fe74ab02cd6864814",
+                "https://github.com/taucad/tau/releases/download/picogk-layer-867b096efb7fc459/tau-picogk-layer-linux-x64.tar.gz"
               ]
             },
             "destination": "tau-worker",
-            "unpackedByteLength": 56900096
+            "unpackedByteLength": 56941056
           }
         ]
       }

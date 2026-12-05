@@ -909,7 +909,8 @@ export function WorkbenchPlaceholderPanel(
               Select a file from the{' '}
               <Button
                 variant='link'
-                className='h-auto p-0 text-sm text-foreground'
+                size='inline'
+                tone='foreground'
                 onClick={() => {
                   properties.api.updateParameters({ filesOpen: true });
                 }}

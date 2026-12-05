@@ -9,7 +9,9 @@ export function WebSourceLink({ url, title }: { readonly url: string; readonly t
     <ExternalLink
       href={url}
       arrowSize='xs'
-      className='flex w-full min-w-0 items-center gap-2 py-0.5 text-xs text-muted-foreground no-underline hover:text-foreground hover:underline'
+      tone='muted'
+      underline='hover'
+      className='flex w-full min-w-0 items-center gap-2 py-0.5 text-xs'
     >
       <WebFavicon url={url} alt={domain} />
       {title === undefined ? (

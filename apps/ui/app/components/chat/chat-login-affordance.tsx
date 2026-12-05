@@ -5,6 +5,7 @@ import { externalAgentDisplayName } from '#lib/agent-host-placement.js';
 import type { AgentHostLogin } from '@taucad/chat-ui/services/agent-host-event-projection';
 import type { AgentSignInFailure } from '#components/terminal/agent-sign-ins.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /* The code block carries the syntax highlighter, so it stays off the Home page's critical path until a card shows. */
 const ChatLoginCommand = lazyCode(async () => {
@@ -56,7 +57,12 @@ export function ChatLoginAffordance({
       {login.url === undefined ? undefined : (
         <p className='min-w-0 break-words'>
           {'Open '}
-          <a className='underline underline-offset-2' href={login.url} rel='noreferrer noopener' target='_blank'>
+          <a
+            className={textLinkVariants({ underline: 'always' })}
+            href={login.url}
+            rel='noreferrer noopener'
+            target='_blank'
+          >
             {login.url}
           </a>
           {login.code === undefined ? ' to continue.' : ` and enter the code ${login.code}.`}

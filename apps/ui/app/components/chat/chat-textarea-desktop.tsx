@@ -1,4 +1,5 @@
 import {
+  chatComposerPillProps,
   chatComposerBarClassName,
   chatComposerBarLeftClassName,
   chatComposerBarRightClassName,
@@ -22,8 +23,9 @@ import type { AcpSessionData, CadAgentExecution } from '@taucad/chat';
 import type { ChatRecord } from '@taucad/chat/schemas';
 import type { FileEntry } from '@taucad/types';
 import type { FileTreeService } from '@taucad/fs-client/file-tree-service';
-import { ChatAgentSheet, ghostPillClass } from '#components/chat/chat-agent-sheet.js';
-import { ChatAgentModeControl } from '#components/chat/chat-mode-selector.js';
+import { ChatAgentSheet } from '#components/chat/chat-agent-sheet.js';
+import { useComposerPermission } from '#components/chat/chat-mode-selector.js';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { useAgentConfig } from '#components/chat/use-agent-config.js';
 import { ChatAddMenu } from '#components/chat/chat-add-menu.js';
 import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
@@ -1147,7 +1149,7 @@ const collapsibleClassNames = (
     : {};
 
 /** The labels that leave, in order, before the model's name is cut (D6). */
-const collapseSteps = ['data-hide-mode', 'data-hide-level'] as const;
+const collapseSteps = ['data-hide-level'] as const;
 
 /** The model's name, or its pending placeholder, which is cut like the name. */
 const barNameSelector = '[data-slot=trigger-model], [data-slot=trigger-model-placeholder]';
@@ -1170,8 +1172,7 @@ const touchesFit = (record: MutationRecord): boolean => {
 
 /**
  * The measured collapse. Before paint, and on every resize or label change,
- * labels leave in a fixed order — the mode's,
- * then the level — until the model's name is whole; only then is it cut.
+ * the level's label leaves (the mode moved to the + menu, OP5) until the model's name is whole; only then is it cut.
  *
  * Measuring forces a layout per step, so it runs only when something that decides it changes: the bar's size, the
  * name's box (a sibling such as the context meter grew), or the text of the name or a label. Other changes under
@@ -1247,9 +1248,10 @@ export function useBarCollapse(barRef: React.RefObject<HTMLDivElement | null>): 
 
 /**
  * The composer's one bar (D6): `justify-between`, so the two clusters can
- * never overlap (F4). Left: + (which also holds the kernel and, on Home, the
- * location) and the external agent's mode. Right: the context meter, the agent-and-model trigger,
- * Send. Every control is ghost; Send alone keeps its fill.
+ * never overlap (F4). Start: + (which also holds the kernel, on Home the
+ * location, and the permission mode, OP5) and the model pill right after it
+ * (OP24). End: the context meter, dictation and Send. Every control sits on the
+ * composer's `card` surface; Send alone keeps its fill.
  *
  * Memo'd to isolate Radix `TooltipTrigger asChild` composeRefs loops: every
  * callback prop must be stable.
@@ -1340,6 +1342,17 @@ export const ChatTextareaBar = memo(function ({
         : !document.activeElement?.closest('[data-chat-composer=edit]'),
     [composerMode, containerReference],
   );
+  const { permission, confirmation } = useComposerPermission({
+    agentConfig,
+    focusEditor,
+    enableShortcut: ownsShortcuts,
+  });
+  /* OP64: a phone's + takes a photo through a second input; photos take the attachment path. */
+  const isMobile = useIsMobile();
+  const cameraInputReference = useRef<HTMLInputElement>(null);
+  const handleCameraSelect = useCallback(() => {
+    cameraInputReference.current?.click();
+  }, []);
 
   return (
     <div ref={barRef} data-slot='composer-bar' className={chatComposerBarClassName}>
@@ -1351,13 +1364,18 @@ export const ChatTextareaBar = memo(function ({
           isAttachmentSupported={attachmentInputSupported}
           handleAtButtonClick={handleAtButtonClick}
           handleFileSelect={handleFileSelect}
+          {...(isMobile ? { handleCameraSelect } : {})}
+          {...(permission ? { permission } : {})}
           focusEditor={focusEditor}
         />
-        <div
-          data-slot='composer-collapsible'
-          className={cn(chatComposerCollapsibleControlsClassName, 'gap-0.5 pointer-coarse:gap-2')}
-        >
-          <ChatAgentModeControl agentConfig={agentConfig} focusEditor={focusEditor} enableShortcut={ownsShortcuts} />
+        <div data-slot='composer-collapsible' className={chatComposerCollapsibleControlsClassName}>
+          <ChatAgentSheet
+            agentConfig={agentConfig}
+            placements={placements}
+            focusEditor={focusEditor}
+            onOpen={refreshPlacements}
+            enableShortcut={ownsShortcuts}
+          />
         </div>
         <input
           ref={fileInputReference}
@@ -1367,21 +1385,23 @@ export const ChatTextareaBar = memo(function ({
           className='hidden'
           onChange={handleFileChange}
         />
+        {isMobile ? (
+          <input
+            ref={cameraInputReference}
+            data-slot='camera-input'
+            type='file'
+            accept='image/*'
+            capture='environment'
+            className='hidden'
+            onChange={handleFileChange}
+          />
+        ) : null}
+        {confirmation}
       </div>
       <div data-slot='composer-right' className={chatComposerBarRightClassName}>
-        <div
-          data-slot='composer-collapsible'
-          className={cn(chatComposerCollapsibleControlsClassName, 'gap-1 pointer-coarse:gap-2')}
-        >
+        <div data-slot='composer-collapsible' className={chatComposerCollapsibleControlsClassName}>
           {skillsRecovery}
           <ChatContextIndicator />
-          <ChatAgentSheet
-            agentConfig={agentConfig}
-            placements={placements}
-            focusEditor={focusEditor}
-            onOpen={refreshPlacements}
-            enableShortcut={ownsShortcuts}
-          />
         </div>
         {dictationControl}
         <ChatTextareaSubmitButton
@@ -1415,11 +1435,9 @@ function ChatSkillsRecovery({ onRetry }: { readonly onRetry: () => void }): Reac
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
-            variant='ghost'
-            size='sm'
+            {...chatComposerPillProps}
             data-slot='skills-recovery'
             aria-label='Retry skill updates'
-            className={cn(ghostPillClass, 'gap-1.5')}
             onClick={onRetry}
           >
             <TriangleAlert aria-hidden className='size-3.5 shrink-0 text-warning' />

@@ -18,7 +18,7 @@ const editComposer = '[data-chat-composer="edit"]';
 
 const surfaces = [
   { label: 'agent and model sheet', control: '[aria-label^="Agent and model"]' },
-  { label: 'add menu', control: '[aria-label="Add"]' },
+  { label: 'add menu', control: '[aria-label="Add context"]' },
 ] as const;
 
 const layouts = [

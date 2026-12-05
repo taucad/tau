@@ -55,6 +55,7 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
       'select',
       'combobox',
       'combobox-responsive',
+      'combobox-search',
       'checkbox',
       'radio-group',
       'switch',

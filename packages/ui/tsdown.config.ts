@@ -24,6 +24,7 @@ const baseConfig: UserConfig = {
     'src/components/coach-mark.tsx',
     'src/components/collapsible.tsx',
     'src/components/combobox-responsive.tsx',
+    'src/components/combobox-search.tsx',
     'src/components/command.tsx',
     'src/components/context-menu.tsx',
     'src/components/control-surface.tsx',

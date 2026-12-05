@@ -120,6 +120,10 @@ export function KernelRow({
 export type KernelChoices = {
   /** Auto and the D8 groups, then the rest, merged by heading. */
   readonly groups: readonly KernelPickerGroup[];
+  /** The host's featured kernels, Auto first (OP63). */
+  readonly top: readonly KernelPickerGroup[];
+  /** The rest, behind "More kernels" (OP63). */
+  readonly more: readonly KernelPickerGroup[];
   readonly rows: readonly KernelPickerRow[];
   /**
    * Chooses a kernel for this chat. A kernel this host cannot run keeps its row and its reason: choosing it explains
@@ -133,25 +137,25 @@ export type KernelChoices = {
 /**
  * The kernels this host offers, Auto first.
  *
- * @returns The grouped rows and the chooser.
+ * @returns The grouped rows, the featured and More levels, and the chooser.
  */
 export const useKernelChoices = (): KernelChoices => {
   const {
     kernel: { setActivePreference },
   } = useChatComposer();
   const isSupplierOpen = useFeature('zooCloudDispatch');
-  const groups = useMemo(() => {
-    const { top, more } = kernelPickerLayout({
+  const { top, more, groups } = useMemo(() => {
+    const layout = kernelPickerLayout({
       host: desktopBridge() === undefined ? 'web' : 'desktop',
       withAuto: true,
       available: new Set<KernelId>(availableKernelConfigurations().map(({ id }) => id)),
       isSupplierOpen,
     });
     const merged = new Map<string, KernelPickerRow[]>();
-    for (const group of [...top, ...more]) {
+    for (const group of [...layout.top, ...layout.more]) {
       merged.set(group.name, [...(merged.get(group.name) ?? []), ...group.items]);
     }
-    return [...merged].map(([name, items]) => ({ name, items }));
+    return { ...layout, groups: [...merged].map(([name, items]) => ({ name, items })) };
   }, [isSupplierOpen]);
   const rows = useMemo(() => groups.flatMap(({ items }) => items), [groups]);
   const choose = useCallback(
@@ -169,5 +173,5 @@ export const useKernelChoices = (): KernelChoices => {
     },
     [rows, setActivePreference],
   );
-  return { groups, rows, choose };
+  return { groups, top, more, rows, choose };
 };

@@ -4,18 +4,28 @@ import { useSearchParams } from 'react-router';
 import { searchParameterName } from '@taucad/ui-core/constants/search-parameter.constants';
 import { useProjectWorkspace } from '#routes/w.$workspace.$project/project-workspace-context.js';
 
-/** Open Print for a source-job link, retaining its qualified machine and job selection. */
-export function ProjectPrintRouteIntent(): undefined {
+/** The workbench panes a `?workbench=` link opens here; Share reads its own parameters in its route intent. */
+type RoutePane = 'print' | 'revisions';
+
+const routePanes: readonly RoutePane[] = ['print', 'revisions'];
+
+/**
+ * Open the pane a `?workbench=` link names: Print for a source-job link (retaining its qualified machine and job
+ * selection), History for the sidebar's and sync notice's *Open history*. The parameter is consumed once applied.
+ */
+export function ProjectPaneRouteIntent(): undefined {
   const [parameters, setParameters] = useSearchParams();
   const { openPanel } = useProjectWorkspace();
-  const enabled = useFeature('machines');
-  const requested = enabled && parameters.get(searchParameterName.workbench) === 'print';
+  const machinesEnabled = useFeature('machines');
+  const named = parameters.get(searchParameterName.workbench);
+  const pane = routePanes.find((candidate) => candidate === named);
+  const requested = pane === 'print' && !machinesEnabled ? undefined : pane;
   useEffect(() => {
-    if (!requested) {
+    if (requested === undefined) {
       return;
     }
     // A pane intent from the route: the layout keeps it across this replace and applies it once the workbench shows.
-    openPanel('print', 'route');
+    openPanel(requested, 'route');
     setParameters(
       (previous) => {
         const next = new URLSearchParams(previous);

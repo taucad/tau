@@ -29,41 +29,6 @@ describe('no-engineering-vocabulary-in-copy', () => {
         { name: 'bare toast with a dynamic message', code: 'toast(message);' },
         { name: 'dynamic description', code: "toast.error('Could not switch', { description: reason });" },
         {
-          name: 'an activity label that says what happens to the part',
-          filename: 'apps/libs/chat-ui/src/utils/assistant-message-activity.ts',
-          code: "const edit = { doing: 'Building your model', did: 'Changed your model', to: 'change your model' };",
-        },
-        {
-          name: 'an activity state built from a plain phrase',
-          filename: 'apps/libs/chat-ui/src/utils/assistant-message-activity.ts',
-          code: `const approval = \`Waiting for approval to \${to}\`;`,
-        },
-        {
-          name: 'a cue sentence in plain words',
-          filename: 'apps/libs/chat-ui/src/utils/chat-activity-cue.ts',
-          code: "const cue = { kind: 'working', sentence: 'Working out the next step…' };",
-        },
-        {
-          name: 'a tool part type is a key, not a label',
-          filename: 'apps/libs/chat-ui/src/utils/assistant-message-activity.ts',
-          code: "const families = new Map([['tool-read_file', 'read'], ['tool-test_model', 'test']]);",
-        },
-        {
-          name: 'a part type compared in code',
-          filename: 'apps/libs/chat-ui/src/utils/chat-activity-cue.ts',
-          code: "const isTool = part.type === 'dynamic tool';",
-        },
-        {
-          name: 'profile is not file',
-          filename: 'apps/libs/chat-ui/src/utils/assistant-message-activity.ts',
-          code: "const label = 'Reading the print profile';",
-        },
-        {
-          name: 'a tool-family label outside the activity label modules',
-          filename: 'apps/ui/app/routes/import.$/import-processing-view.tsx',
-          code: "const read = { active: 'Reading files…' };",
-        },
-        {
           name: 'suppressed line',
           code: [
             '// eslint-disable-next-line rule-to-test/no-engineering-vocabulary-in-copy -- developer-facing debug toast',
@@ -150,42 +115,6 @@ describe('no-engineering-vocabulary-in-copy', () => {
           code: `toast.warning(${JSON.stringify(copy)});`,
           errors: [{ messageId: 'violation', data: { word } }],
         })),
-        ...[
-          ['Loading tools', 'tools'],
-          ['Reading files', 'files'],
-          ['Editing files', 'files'],
-          ['Rendering models', 'Rendering'],
-          ['Running tests', 'tests'],
-          ['Capturing images', 'images'],
-          ['Running commands', 'commands'],
-          ['Tool call', 'Tool'],
-          ['Choosing a kernel', 'kernel'],
-          ['Loaded the skill', 'skill'],
-          ['Took a screenshot', 'screenshot'],
-        ].map(([copy, word]) => ({
-          name: `activity label "${copy}" names a tool family`,
-          filename: '/repo/apps/libs/chat-ui/src/utils/assistant-message-activity.ts',
-          code: `const label = ${JSON.stringify(copy)};`,
-          errors: [{ messageId: 'activityLabel', data: { word } }],
-        })),
-        {
-          name: 'a tool-family word in a cue sentence',
-          filename: 'apps/libs/chat-ui/src/utils/chat-activity-cue.ts',
-          code: "const cue = { kind: 'working', sentence: 'Running tests…' };",
-          errors: [{ messageId: 'activityLabel', data: { word: 'tests' } }],
-        },
-        {
-          name: 'a tool-family word in a template label',
-          filename: 'apps\\libs\\chat-ui\\src\\utils\\assistant-message-activity.ts',
-          code: `const label = \`\${count} files changed\`;`,
-          errors: [{ messageId: 'activityLabel', data: { word: 'files' } }],
-        },
-        {
-          name: 'a toast in a label module still follows the product vocabulary',
-          filename: 'apps/libs/chat-ui/src/utils/chat-activity-cue.ts',
-          code: "toast.error('Could not move the checkout');",
-          errors: [{ messageId: 'violation', data: { word: 'checkout' } }],
-        },
         {
           name: 'plural refs',
           code: "toast.info('Two refs are behind');",

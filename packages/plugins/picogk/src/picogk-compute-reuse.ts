@@ -9,7 +9,8 @@ import type {
   ResidentCacheBinding,
   ResidentExportEntry,
 } from '@taucad/runtime/kernel';
-import { decodeStoredEnvelope } from '#compute-stored-envelope.js';
+import { decodeStoredEnvelope, storedNativeAllowance } from '#compute-stored-envelope.js';
+import type { ComputeLimits } from '#picogk-compute-budget.js';
 import {
   checkComputeRecord,
   computeNamespace,
@@ -35,6 +36,8 @@ export type ComputeAdapterOptions = {
 };
 
 type ComputeJob = {
+  /** The limits this job was opened under; its request carries them to the worker. */
+  readonly limits: ComputeLimits;
   readonly scope: ComputeReuseScope;
   readonly generation: ComputeGeneration;
   readonly signal: AbortSignal;
@@ -49,7 +52,15 @@ type ComputeReuseAdapter = {
     readonly compute: KernelComputeCapability;
     readonly signal: AbortSignal;
   }) => Promise<ComputeJob | undefined>;
+  readonly resize: (limits: ComputeLimits) => void;
   readonly dispose: () => void;
+};
+const checkLimits = (values: readonly number[]): void => {
+  for (const limit of values) {
+    if (!Number.isSafeInteger(limit) || limit < 0) {
+      throw new TypeError('Invalid PicoGK compute limits.');
+    }
+  }
 };
 /**
  * Bounded encoded residency over the existing store scope; never stores native handles.
@@ -58,14 +69,14 @@ type ComputeReuseAdapter = {
  * @internal
  */
 export const createPicogkComputeReuse = (options: ComputeAdapterOptions): ComputeReuseAdapter => {
-  for (const limit of [options.maxEncodedBytes, options.maxNativeBytes, options.maxEntries]) {
-    if (!Number.isSafeInteger(limit) || limit < 0) {
-      throw new TypeError('Invalid PicoGK compute limits.');
-    }
-  }
+  checkLimits([options.maxEncodedBytes, options.maxNativeBytes, options.maxEntries]);
+  // The encoded and native limits change with the host's memory (resize); the entry limit does not.
+  let limits: ComputeLimits = { maxEncodedBytes: options.maxEncodedBytes, maxNativeBytes: options.maxNativeBytes };
   const entries = new Map<ActionDigest, ComputeStoreEntry>();
   // Actual native bytes the worker reported for a delivered record; store imports carry only their allowance.
   const charges = new Map<ActionDigest, number>();
+  // Native time each delivered record replaces, in milliseconds; a store import carries none.
+  const durations = new Map<ActionDigest, number>();
   let encodedBytes = 0,
     metadataBytes = 0,
     evictions = 0,
@@ -78,6 +89,7 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
     if (disposed && jobs.size === 0 && pendingSettlements === 0) {
       entries.clear();
       charges.clear();
+      durations.clear();
       encodedBytes = 0;
       metadataBytes = 0;
     }
@@ -107,13 +119,13 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
       decodeStoredEnvelope({
         bytes: entry.bytes,
         family: operationCodecs[entry.action.operation as keyof typeof operationCodecs],
-        maximumEncoded: options.maxEncodedBytes,
-        maximumNative: options.maxNativeBytes,
+        maximumEncoded: limits.maxEncodedBytes,
+        maximumNative: limits.maxNativeBytes,
       });
       if (
         entry.action.namespace !== computeNamespace ||
         identity(entry.action) !== expected ||
-        entry.bytes.byteLength > options.maxEncodedBytes
+        entry.bytes.byteLength > limits.maxEncodedBytes
       ) {
         return false;
       }
@@ -147,8 +159,9 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
     metadataBytes -= metadataCharge(entry);
     entries.delete(digest);
     charges.delete(digest);
+    durations.delete(digest);
   };
-  const store = (entry: ComputeStoreEntry, charge?: number): boolean => {
+  const store = (entry: ComputeStoreEntry, charge?: number, duration?: number): boolean => {
     const old = entries.get(entry.actionDigest);
     if (old) {
       if (old.contentDigest !== entry.contentDigest) {
@@ -158,16 +171,19 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
       if (charge !== undefined) {
         charges.set(entry.actionDigest, charge);
       }
+      if (duration !== undefined) {
+        durations.set(entry.actionDigest, duration);
+      }
       return true;
     }
     const metadata = metadataCharge(entry);
-    if (options.maxEntries === 0 || entry.bytes.byteLength + metadata > options.maxEncodedBytes) {
+    if (options.maxEntries === 0 || entry.bytes.byteLength + metadata > limits.maxEncodedBytes) {
       omissions++;
       return false;
     }
     while (
       entries.size >= options.maxEntries ||
-      encodedBytes + metadataBytes + entry.bytes.byteLength + metadata > options.maxEncodedBytes
+      encodedBytes + metadataBytes + entry.bytes.byteLength + metadata > limits.maxEncodedBytes
     ) {
       const first = entries.keys().next().value;
       if (first === undefined) {
@@ -186,6 +202,9 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
     metadataBytes += metadata;
     if (charge !== undefined) {
       charges.set(entry.actionDigest, charge);
+    }
+    if (duration !== undefined) {
+      durations.set(entry.actionDigest, duration);
     }
     return true;
   };
@@ -254,6 +273,7 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
       }
       entries.clear();
       charges.clear();
+      durations.clear();
       encodedBytes = 0;
       metadataBytes = 0;
     },
@@ -277,12 +297,13 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
     });
     const control = new AbortController();
     jobs.set(control, scope);
+    const jobLimits = limits;
     const signal = AbortSignal.any([input.signal, control.signal]);
     try {
       await scope.warm({
         digests: [],
         maxEntries: options.maxEntries,
-        maxBytes: options.maxEncodedBytes,
+        maxBytes: jobLimits.maxEncodedBytes,
         signal,
       });
       signal.throwIfAborted();
@@ -325,6 +346,7 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
         return { ...receipt, settled: settle() };
       };
       return {
+        limits: jobLimits,
         scope,
         generation,
         signal,
@@ -385,8 +407,8 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
             if (
               !Number.isSafeInteger(nativeBytes) ||
               !Number.isSafeInteger(publicationBytes) ||
-              nativeBytes > options.maxNativeBytes ||
-              publicationBytes > options.maxEncodedBytes
+              nativeBytes > jobLimits.maxNativeBytes ||
+              publicationBytes > jobLimits.maxEncodedBytes
             ) {
               throw new TypeError('Delivered compute budget exceeded.');
             }
@@ -408,7 +430,10 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
             });
             // A delivered record stays resident whatever the store's publication outcome: the next Go reuses it
             // through the preload even when the runtime's pending budget declined to publish it.
-            if (record.computeDuration >= minimumResidentDuration && store(record, record.nativeBytes)) {
+            if (
+              record.computeDuration >= minimumResidentDuration &&
+              store(record, record.nativeBytes, record.computeDuration)
+            ) {
               if (!existed) {
                 added.add(record.actionDigest);
               }
@@ -428,9 +453,52 @@ export const createPicogkComputeReuse = (options: ComputeAdapterOptions): Comput
       throw error;
     }
   };
+  /**
+   * Sets the limits the next job opens under. A smaller limit evicts every entry the worker would now refuse to decode
+   * (its envelope or decode allowance above the limit), then the entries that save the least native time per resident
+   * byte until the encoded bytes and the native charge (actual bytes where the worker reported them, else the decode
+   * allowance) fit; a larger one evicts nothing. A store import carries no native time, so it goes first; equal values go
+   * oldest first.
+   * @param next - The new limits.
+   */
+  const resize = (next: ComputeLimits): void => {
+    checkLimits([next.maxEncodedBytes, next.maxNativeBytes]);
+    if (next.maxEncodedBytes < limits.maxEncodedBytes || next.maxNativeBytes < limits.maxNativeBytes) {
+      for (const [digest, entry] of entries) {
+        if (entry.bytes.byteLength > next.maxEncodedBytes || storedNativeAllowance(entry.bytes) > next.maxNativeBytes) {
+          remove(digest);
+          evictions++;
+        }
+      }
+      const native = (digest: ActionDigest, entry: ComputeStoreEntry): number =>
+        charges.get(digest) ?? storedNativeAllowance(entry.bytes);
+      let nativeBytes = 0;
+      const ranked = [...entries].map(([digest, entry]) => {
+        const bytes = native(digest, entry);
+        nativeBytes += bytes;
+        return {
+          digest,
+          bytes,
+          value: (durations.get(digest) ?? 0) / (bytes + entry.bytes.byteLength + metadataCharge(entry)),
+        };
+      });
+      // Least native time saved per byte first; Array.sort is stable, so equal values keep their age order.
+      ranked.sort((left, right) => left.value - right.value);
+      for (const { digest, bytes } of ranked) {
+        if (encodedBytes + metadataBytes <= next.maxEncodedBytes && nativeBytes <= next.maxNativeBytes) {
+          break;
+        }
+        nativeBytes -= bytes;
+        remove(digest);
+        evictions++;
+      }
+    }
+    limits = next;
+  };
   return {
     resident,
     openJob,
+    resize,
     dispose: () => {
       disposed = true;
       for (const control of jobs.keys()) {

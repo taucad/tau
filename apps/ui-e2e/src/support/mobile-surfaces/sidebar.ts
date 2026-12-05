@@ -1,4 +1,6 @@
 import type { IntendedDesktopChange, MobileSurface } from '#support/mobile-probe.js';
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
+import { composerBarChanges } from './composer.ts';
 
 /*
  * The sidebar (WP4), migrated: the desktop column on Home at 768px and up, and below 768px the push-reveal the page's
@@ -16,7 +18,7 @@ const moreRow = `${sidebar} [data-sidebar="menu-button"][aria-haspopup="menu"]`;
 const moreMenuChange: IntendedDesktopChange = {
   id: 'D5',
   selector: '[data-slot="dropdown-menu-content"]:has(a[href="/community"])',
-  margin: 40,
+  outset: 40,
 };
 
 /** The Recents list under the pinned group (D3): 16px higher, since the group is one 28px row with shorter gaps. */
@@ -51,7 +53,7 @@ const recentsContextMenuChange: IntendedDesktopChange = {
   id: 'D3',
   selector: '[data-slot="context-menu-content"]',
   shift: { dx: 0, dy: -16 },
-  margin: 16,
+  outset: 16,
 };
 
 /** The surfaces whose sidebar sits under a modal dialog that overlaps it. */
@@ -117,7 +119,8 @@ export const sidebarSurface: MobileSurface = {
     },
   ],
   sweep: { selector: 'button, a[href]', minSweep: 5 },
-  intendedDesktopChanges: sidebarDesktopChanges,
+  /* Home's composer shows behind it: its bar's intended changes (WP3). */
+  intendedDesktopChanges: [...sidebarDesktopChanges, ...composerBarChanges],
 };
 
 const openSidebar = [

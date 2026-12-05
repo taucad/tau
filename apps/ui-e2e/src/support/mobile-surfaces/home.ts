@@ -1,4 +1,6 @@
 import type { MobileSurface } from '#support/mobile-probe.js';
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
+import { composerBarChanges } from './composer.ts';
 
 /**
  * Home: the page's own controls, the composer and the examples, with the sidebar beside it (`sidebar.ts`). Legacy
@@ -21,5 +23,6 @@ export const homeSurface: MobileSurface = {
   ],
   sweep: { selector: 'button, a[href], [role="combobox"]', minSweep: 5 },
   masks: ['canvas'],
-  intendedDesktopChanges: [],
+  /* The composer's bar (WP3). */
+  intendedDesktopChanges: composerBarChanges,
 };

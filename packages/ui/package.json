@@ -58,6 +58,7 @@
     "./components/coach-mark": "./src/components/coach-mark.tsx",
     "./components/collapsible": "./src/components/collapsible.tsx",
     "./components/combobox-responsive": "./src/components/combobox-responsive.tsx",
+    "./components/combobox-search": "./src/components/combobox-search.tsx",
     "./components/command": "./src/components/command.tsx",
     "./components/context-menu": "./src/components/context-menu.tsx",
     "./components/control-surface": "./src/components/control-surface.tsx",
@@ -239,6 +240,11 @@
         "types": "./dist/components/combobox-responsive.d.mts",
         "import": "./dist/components/combobox-responsive.mjs",
         "default": "./dist/components/combobox-responsive.mjs"
+      },
+      "./components/combobox-search": {
+        "types": "./dist/components/combobox-search.d.mts",
+        "import": "./dist/components/combobox-search.mjs",
+        "default": "./dist/components/combobox-search.mjs"
       },
       "./components/command": {
         "types": "./dist/components/command.d.mts",

@@ -6,8 +6,8 @@ import { agentTrigger, composerSelector, prepareComposerPage } from '#support/ch
 import { dismissIosKeyboard, installIosKeyboard, iosViewport, openIosKeyboard } from '#support/ios-keyboard.js';
 
 /**
- * The phone composer (D14, D18): at rest one row of +, microphone and Send; focused, the model
- * selector joins before the microphone and Send. Every control is a 40px touch target (I3) and its
+ * The phone composer (D14, D15, D18): at rest one row of + ("Add context"), microphone and Send; focused, the model
+ * pill joins right after the + (OP24). Every control is a 36px fill with a 44px touch target (I3) and its
  * attachments open from + with a tap, never a hover (I2).
  */
 
@@ -26,8 +26,8 @@ const reachableControls = async (): Promise<readonly string[]> =>
   );
 
 /**
- * Touch targets (I3, T5/T6): each visible control takes a tap 5px outside each edge (inside its 6px
- * ring) and no neighbour does, and controls in one row sit at least 12px apart, so rings never overlap.
+ * Touch targets (I3, OP23): each visible control takes a tap 3px outside each edge its ring grows (half the bar's
+ * 8px gap, up to 44px) and no neighbour does, and controls in one row sit 8px apart, so rings meet and never overlap.
  */
 const touchTargetMisses = async (): Promise<readonly string[]> =>
   target.evaluateLocator(
@@ -51,16 +51,27 @@ const touchTargetMisses = async (): Promise<readonly string[]> =>
       }
       for (const button of buttons) {
         const box = button.getBoundingClientRect();
-        if (box.width + 12 < 40 || box.height + 12 < 40) {
-          misses.push(`${button.ariaLabel}: ${box.width}×${box.height}`);
+        const ring = getComputedStyle(button, '::after');
+        /* A ring with no inset (`auto`, or no ::after at all) reaches nowhere, so it counts as 0, never as NaN. */
+        const reach = (offset: string): number => {
+          const value = Math.abs(Number.parseFloat(offset));
+          return Number.isFinite(value) ? value : 0;
+        };
+        const block = reach(ring.top);
+        const inline = reach(ring.left);
+        if (box.height + 2 * block < 44 || box.width + 2 * inline < Math.min(44, box.width + 8)) {
+          misses.push(`${button.ariaLabel}: ${box.width}×${box.height} with a ${inline}×${block} ring`);
         }
         const x = box.left + box.width / 2;
         const y = box.top + box.height / 2;
+        /* 3px out where the ring grows; 1px in where a wide pill needs none along the bar. */
+        const across = inline > 0 ? 3 : -1;
+        const along = block > 0 ? 3 : -1;
         for (const [px, py] of [
-          [box.left - 5, y],
-          [box.right + 5, y],
-          [x, box.top - 5],
-          [x, box.bottom + 5],
+          [box.left - across, y],
+          [box.right + across, y],
+          [x, box.top - along],
+          [x, box.bottom + along],
         ] as const) {
           if (document.elementFromPoint(px, py)?.closest('button') !== button) {
             misses.push(`${button.ariaLabel} at ${px},${py}`);
@@ -77,7 +88,7 @@ const touchTargetMisses = async (): Promise<readonly string[]> =>
         const boxes = row.toSorted((first, second) => first.left - second.left);
         for (const [index, box] of boxes.slice(1).entries()) {
           const gap = box.left - boxes[index]!.right;
-          if (gap < 11.5) {
+          if (gap < 7.5) {
             misses.push(`gap ${gap}px before the control at ${box.left}`);
           }
         }
@@ -122,25 +133,29 @@ beforeEach(async () => {
   expect(await target.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
 });
 
-test('rests as + / microphone / Send and unfolds to the model selector → microphone → Send', async () => {
+test('rests as + / microphone / Send and unfolds to + → model pill → microphone → Send', async () => {
   // Dictation is offered only where the deployment has it; the order holds either way.
   const idle = await reachableControls();
-  expect(idle).toEqual(idle.includes('Dictate') ? ['Add', 'Dictate', 'Send'] : ['Add', 'Send']);
+  expect(idle).toEqual(idle.includes('Dictate') ? ['Add context', 'Dictate', 'Send'] : ['Add context', 'Send']);
   expect(await touchTargetMisses()).toEqual([]);
 
   await target.click(selectors.getByCss(composerSelector).first(), { touch: true });
   await openIosKeyboard();
   await expect.poll(async () => target.isVisible(agentTrigger())).toBe(true);
   const expanded = await reachableControls();
-  const tail = expanded.slice(expanded.findIndex((name) => name.startsWith('Agent and model: ')));
-  expect(tail).toEqual(idle.includes('Dictate') ? [tail[0], 'Dictate', 'Send'] : [tail[0], 'Send']);
+  /* The model pill sits right after the + (OP24); no mode control in the bar (OP5). */
+  const model = expanded[1]!;
+  expect(model).toMatch(/^Agent and model: /u);
+  expect(expanded).toEqual(
+    idle.includes('Dictate') ? ['Add context', model, 'Dictate', 'Send'] : ['Add context', model, 'Send'],
+  );
   expect(await touchTargetMisses()).toEqual([]);
 
   await dismissIosKeyboard();
 });
 
 test('opens attachments from + with a tap', async () => {
-  await target.click(composer().getByRole('button', { name: 'Add', exact: true }), { touch: true });
+  await target.click(composer().getByRole('button', { name: 'Add context', exact: true }), { touch: true });
   await target.expectVisible(selectors.getByRole('option', { name: /^Attach image or PDF/u }));
 });
 
@@ -172,7 +187,7 @@ test('shows no keyboard hints on a touch screen (I7)', async () => {
   expect(tooltipHints.count).toBeGreaterThan(0);
   expect(tooltipHints.shown).toEqual([]);
 
-  await target.click(composer().getByRole('button', { name: 'Add', exact: true }), { touch: true });
+  await target.click(composer().getByRole('button', { name: 'Add context', exact: true }), { touch: true });
   await target.expectVisible(selectors.getByRole('option', { name: /^Add context/u }));
   // The + menu's "@" hint is a key shortcut chip, like the tooltip's.
   const menuHints = await hintsMatching('[role="listbox"] span[class*="tracking-"]');

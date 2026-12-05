@@ -101,7 +101,7 @@ describe('compact permission requests', () => {
         onReview={onReview}
       />,
     );
-    expect(screen.getByText('Machines are not available in this release.')).toBeInTheDocument();
+    expect(screen.getByText('Machines are available in the Tau desktop app.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Allow|Review/u })).toBeNull();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Deny' }));
     expect(onRespond).toHaveBeenCalledWith(false, undefined);

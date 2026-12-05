@@ -222,14 +222,9 @@ export const regionsOf = async (page: Page, changes: readonly IntendedDesktopCha
         return { left, top, width, height };
       }),
     );
-    const margin = change.margin ?? 0;
-    for (const element of boxes) {
-      const box = {
-        left: element.left - margin,
-        top: element.top - margin,
-        width: element.width + margin * 2,
-        height: element.height + margin * 2,
-      };
+    const outset = change.outset ?? 0;
+    for (const { left, top, width, height } of boxes) {
+      const box = { left: left - outset, top: top - outset, width: width + 2 * outset, height: height + 2 * outset };
       if (change.shift === undefined) {
         regions.push(box);
         continue;

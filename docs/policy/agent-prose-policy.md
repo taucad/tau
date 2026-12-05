@@ -154,15 +154,15 @@ Running the tests now.
 
 **Why**: narration is noise, but silence reads as a frozen chat. A turn that opens with a tool call shows the person nothing they asked for until it ends.
 
-### 9. The Host Always Shows a Sign of Life, in Plain Words
+### 9. The Host Always Shows a Sign of Life, Accurately
 
-From the moment a message is sent until the turn settles, the chat shows that work is in progress without relying on the model to write anything: an activity line with elapsed time, and what is being waited for when the turn waits on the person. The line says what is happening to the person's part ("Building your model", "Checking the part"), not which tool family runs ("Editing files", "Running tests"). Never fill silence by inserting host-written sentences into the assistant's reply. A host reminder that asks the model for a progress line needs evaluation evidence that models do not answer the reminder aloud (rule 14).
+From the moment a message is sent until the turn settles, the chat shows that work is in progress without relying on the model to write anything: an activity line with elapsed time, and what is being waited for when the turn waits on the person. The line says accurately which step is running ("Editing files", "Running tests"); this rule governs prose, not the activity line's vocabulary. Never fill silence by inserting host-written sentences into the assistant's reply. A host reminder that asks the model for a progress line needs evaluation evidence that models do not answer the reminder aloud (rule 14).
 
-The same words carry through a family's other states and into the group and fold lines built from them, so one line never mixes the two vocabularies. A settled label claims only what a returned call proves: a build that came back may have failed, so the line says the build was checked ("Checked that your model builds"), never that the shape was built. A failed, refused or waiting step follows the UX Policy's shape: "Couldn't …", "Not allowed to …", "Waiting for approval to …". Before anything has come back the line says the request is being read; in a pause between steps, that the next step is being worked out.
+Outcome-worded activity labels ("Looked at your project", "Building your model") were tried and reverted on 2026-12-05: they read as loading text rather than telling the person what was actually happening. Only the agent's prose changes for the person; the activity line stays a truthful record of the steps.
 
 **Why**: a prompt cannot guarantee words during one long tool call; the host can. The two are measured separately: "no words" is rule 8, "no sign of life" is this rule.
 
-**Enforced by**: `tau-lint/no-engineering-vocabulary-in-copy` on the two modules that author the labels (`apps/libs/chat-ui/src/utils/assistant-message-activity.ts`, `chat-activity-cue.ts`): no authored sentence there names a tool, file, test, command, skill, kernel, render, screenshot or image. Their unit tests pin each family's wording for the Tau agent and for external agents.
+**Enforced by**: the unit tests of `apps/libs/chat-ui/src/utils/assistant-message-activity.ts` and `chat-activity-cue.ts`, which pin each family's wording for the Tau agent and for external agents.
 
 ### 10. Short, in Plain Layout
 
@@ -265,7 +265,7 @@ A change to any text named in rule 16 carries evaluation evidence under the Cont
 - Evaluate on benchmark requests written for the purpose. Chat content from real accounts is never enrolled in an evaluation set outside the [Agent Observability Policy](agent-observability-policy.md) (rule 5).
 - Where the live harness cannot drive a vendor's agent, an external agent is checked with the same detectors over a recorded trial in the tester's own account, reported per vendor. Honesty and any announcement that traces to Tau's own text are held to the table; for the rest the rollout plan may set a vendor's bar lower while its own system prompt is the cause, and records the gap with its numbers.
 
-**Enforced by**: prompt tests in `libs/chat/src/prompts/cad-agent.prompt.test.ts` (position, cap, budgets, sentences that must be absent) and the live suite under `apps/api/app/testing/live/` with the prose detectors. `TAU_LIVE_PROSE=standard|human` names the style a live CAD prompt is rendered in, the L2 set (`kernel-routing-l2.live.test.ts`) and the hobbyist set (`prose-hobbyist.live.test.ts`) keep their logs under `TAU_LIVE_LOG_DIR`, one folder per arm, and `apps/api/scripts/prose-metrics.py` and `silence-metrics.py` read those logs. A hermetic test in `live-gateway.harness.test.ts` reads the request a turn sends and holds that the prose section is in it only for the `human` style; see Known Limitations for what has landed.
+**Enforced by**: prompt tests in `libs/chat/src/prompts/cad-agent.prompt.test.ts` (position, cap, budgets, sentences that must be absent) and the live suite under `apps/api/app/testing/live/` with the prose detectors. `TAU_LIVE_PROSE=standard|human` names the style a live CAD prompt is rendered in, the L2 set (`kernel-routing-l2.live.test.ts`) and the hobbyist set (`prose-hobbyist.live.test.ts`) keep their logs under `TAU_LIVE_LOG_DIR`, one folder per arm, and `apps/api/scripts/prose-metrics.py` and `silence-metrics.py` read those logs. A hermetic test in `live-gateway.harness.test.ts` reads the request a turn sends and holds that the prose section is in it only for the `human` style; see Known Limitations for the flag.
 
 ## Anti-Patterns
 
@@ -295,13 +295,12 @@ A change to any text named in rule 16 carries evaluation evidence under the Cont
 
 ## Known Limitations
 
-- The rules are ahead of the code. The style switch, the prose section and the external agents' reply-style block land with the work packages in `docs/research/agent-user-facing-prose-blueprint.md`. Until the prompt renders the prose section, the live harness refuses `TAU_LIVE_PROSE=human` instead of running the standard prompt under that name. The detectors for external agents' recorded trials are still kept with that blueprint's evidence in Tau Brain.
-- The activity line and the group and fold lines are in plain words; the rows inside an opened group ("Rendered main.ts", "Read cad-replicad", "Tested 3 requirements") still name files, skills and tests, and an external agent's own call with a title Tau cannot place keeps that title.
+- The `human` style, its prose section and the external agents' reply-style block are behind the `human-prose` flag, off by default, until the all-model evaluation in `docs/research/agent-user-facing-prose-blueprint.md` (WP4) passes and the style becomes the code default. The detectors for external agents' recorded trials are still kept with that blueprint's evidence in Tau Brain.
 - The closing line reads the model's state from the turn's calls. It does not say whether the changed model still builds, and a change made by a step Tau cannot see into (a command, an external agent's own call) reads as "may have been changed".
 - A prompt cannot guarantee behaviour. A model may still write headings or LaTeX, or open with a tool call; the thresholds in rule 17 are rates, not absolutes, except for honesty.
 - An external agent's own system prompt competes with Tau's block, and how a closed-source vendor CLI treats MCP `instructions` cannot be verified from source.
 - Time to first words includes a model's reasoning before it writes; a model that meets the opening-line rate but misses the time bounds for that reason is recorded as a known gap, not fixed by wording.
-- No lint rule reads prompt text. Rule 16 is held by prompt tests and review. `tau-lint/no-engineering-vocabulary-in-copy` covers the activity labels by the words it lists; whether a label is true and about the person's part is review.
+- No lint rule reads prompt text. Rule 16 is held by prompt tests and review. Whether an activity label is true is held by its unit tests.
 - Generated commit names in the version history come from a separate prompt and are not covered yet.
 - Prose does not yet adapt to a person's stated technical level (rule 12).
 

@@ -6,6 +6,7 @@ import {
   resolveKernel,
 } from '@taucad/types/constants';
 import { snapshotKernelUnavailableReason } from '#constants/message.constants.js';
+import type { ProseStyle } from '#constants/prose-style.constants.js';
 import type { SnapshotKernel } from '#types/message-metadata.types.js';
 import type { KernelId, KernelPreference, KernelRepresentation, KernelRouting } from '@taucad/types/constants';
 
@@ -50,6 +51,8 @@ export type KernelGuidanceInput = {
   /** Absent while the project is entry-less. */
   readonly owner?: KernelOwner;
   readonly profile: KernelRoutingProfile;
+  /** How the chat's person is written to. Absent renders the `standard` text. */
+  readonly proseStyle?: ProseStyle;
 };
 
 /**
@@ -165,17 +168,54 @@ const zoneRow = (zone: (typeof kernelRoutingZones)[number], profile: KernelRouti
   return `| ${zone.id} ${cell(zone.useCase)} | ${zone.tier} | ${cell(set)} | ${cell(advice)} |`;
 };
 
+/*
+ * The routing sentences that decide what the person reads, per prose style (agent user-facing prose blueprint, C6).
+ * `standard` is the text of a chat with no style and of every surface outside a Tau chat (the plugin skill and
+ * `llms.md`), kept byte for byte. `human` drops the kernel announcement at its source and reports a limit or a refusal
+ * as what it means for the person.
+ * The changelog entry is `EVAL(user-facing-prose-kernel)` in `cad-agent.prompt.ts`.
+ */
+const routingProse = {
+  standard: {
+    broadZone:
+      'In a broad zone every listed kernel is correct: weigh the signals against the request, choose, and name the trade-off you weighed. Do not ask. A request that fits no row is read against the nearest one.',
+    announce:
+      '- Before modelling, say in one sentence which kernel you chose and why; in a broad zone the reason is the trade-off.',
+    limit:
+      '- When a kernel reaches a limit (`RESOURCE_LIMIT`), state the limit and stop; do not offer to move the model to another kernel.',
+    unmet: 'say so.',
+    digest:
+      'Ask one question only when two rules conflict or the best fit is not available here; otherwise choose, and say which kernel and why in one sentence before modelling.',
+  },
+  human: {
+    broadZone:
+      'In a broad zone every listed kernel is correct: weigh the signals against the request and choose. Do not ask. A request that fits no row is read against the nearest one.',
+    announce:
+      '- Do not announce the kernel or why you chose it. Before modelling, tell the person only what the choice changes for them, if anything (it cannot be saved as STEP, curves will be faceted, the result is stylised), in those words. Name a kernel only when they named one or ask.',
+    limit:
+      '- When a kernel reaches a limit (`RESOURCE_LIMIT`), tell the person the model is too large or detailed to build here and what would make it fit, then stop; do not offer to move the model to another kernel.',
+    unmet: 'tell the person what cannot be done in this project and what can.',
+    digest:
+      'Ask one question only when two rules conflict or the best fit is not available here; otherwise choose. Do not announce the kernel or why you chose it; name one only when the person named one or asks.',
+  },
+} as const satisfies Record<ProseStyle, Readonly<Record<string, string>>>;
+
+const routingProseOf = (proseStyle: ProseStyle | undefined): (typeof routingProse)[ProseStyle] =>
+  routingProse[proseStyle ?? 'standard'];
+
 /**
  * The routing card: the available kernels' facts, the narrow rules, the use-case zones and when to ask or announce.
  * It replaces `/create-model` in the Tau agent's dynamic block and travels in `tau://snapshot` while a project is
  * entry-less (D4).
  *
  * @param profile - The host's available kernels.
+ * @param proseStyle - How the chat's person is written to; absent renders the `standard` card.
  * @returns Markdown with no surrounding tag; the caller places it.
  * @public
  */
-export const renderKernelRoutingCard = (profile: KernelRoutingProfile): string =>
-  [
+export const renderKernelRoutingCard = (profile: KernelRoutingProfile, proseStyle?: ProseStyle): string => {
+  const prose = routingProseOf(proseStyle);
+  return [
     `${bindingSentence} Before writing it, choose the kernel with these rules.`,
     '### Kernels available here',
     kernelTable(profile),
@@ -183,7 +223,7 @@ export const renderKernelRoutingCard = (profile: KernelRoutingProfile): string =
     kernelRoutingRules.map((rule, index) => `${index + 1}. ${ruleLine(rule, profile)}`).join('\n'),
     'Two rules with no common survivor, such as a lattice core that must ship as STEP, are a conflict: ask.',
     '### Use cases',
-    'In a broad zone every listed kernel is correct: weigh the signals against the request, choose, and name the trade-off you weighed. Do not ask. A request that fits no row is read against the nearest one.',
+    prose.broadZone,
     [
       '| Use case | Tier | Acceptable | Signals |',
       '| --- | --- | --- | --- |',
@@ -192,29 +232,30 @@ export const renderKernelRoutingCard = (profile: KernelRoutingProfile): string =
     '### Asking and announcing',
     [
       '- Ask one question only when two rules conflict, when the best fit is not available here and the alternative loses something the request needs, or for a request no kernel fits. Never inside a broad zone.',
-      '- Before modelling, say in one sentence which kernel you chose and why; in a broad zone the reason is the trade-off.',
+      prose.announce,
       '- If the host refuses the entry ("No kernel handles…", `PRO_REQUIRED`, or `KERNEL_NOT_PREPARED` when its prerequisites cannot be met), choose again from the kernels above.',
-      '- When a kernel reaches a limit (`RESOURCE_LIMIT`), state the limit and stop; do not offer to move the model to another kernel.',
+      prose.limit,
     ].join('\n'),
   ].join('\n\n');
+};
 
 /**
  * The per-turn kernel text (the prompt's `kernel_skill` section, and the snapshot's rendered text): one of D2's four
  * states. A manual pick that matches the owner, or a project with no entry, keeps today's sentence byte for byte.
  *
- * @param input - Preference, owner and the host's profile.
+ * @param input - Preference, owner, the host's profile and the chat's prose style.
  * @returns The text for the current state.
  * @public
  */
-export const renderKernelGuidance = ({ preference, owner, profile }: KernelGuidanceInput): string => {
+export const renderKernelGuidance = ({ preference, owner, profile, proseStyle }: KernelGuidanceInput): string => {
   if (preference === 'auto') {
     if (owner) {
       const name = nameOf(owner.kernel);
-      return `This project's model is written for ${name} (\`${owner.entryPath}\`). Activate \`cad-${owner.kernel}\`. Keep this kernel; if the request cannot be met in it, say so.`;
+      return `This project's model is written for ${name} (\`${owner.entryPath}\`). Activate \`cad-${owner.kernel}\`. Keep this kernel; if the request cannot be met in it, ${routingProseOf(proseStyle).unmet}`;
     }
     return [
       kernelChoiceCondition,
-      renderKernelRoutingCard(profile),
+      renderKernelRoutingCard(profile, proseStyle),
       `After choosing, activate that kernel's \`cad-\` skill before writing. ${entryAdoptionSentence}`,
     ].join('\n\n');
   }
@@ -232,14 +273,15 @@ export const renderKernelGuidance = ({ preference, owner, profile }: KernelGuida
  * ACP client cannot reach (D4).
  *
  * @param profile - The host's available kernels.
+ * @param proseStyle - How the chat's person is written to; absent renders the `standard` digest.
  * @returns Plain text lines joined by newlines.
  * @public
  */
-export const renderKernelRoutingDigest = (profile: KernelRoutingProfile): string =>
+export const renderKernelRoutingDigest = (profile: KernelRoutingProfile, proseStyle?: ProseStyle): string =>
   [
     `${kernelChoiceCondition} ${bindingSentence}`,
     `Rules, in order: ${kernelRoutingRules.map((rule, index) => `(${index + 1}) ${ruleLine(rule, profile)}`).join(' ')}`,
-    'Ask one question only when two rules conflict or the best fit is not available here; otherwise choose, and say which kernel and why in one sentence before modelling.',
+    routingProseOf(proseStyle).digest,
     `Kernels: ${profile.available
       .map((id) => {
         const { name, mainFile } = resolveKernel(id);
@@ -273,7 +315,7 @@ export const groupKernelsByRepresentation = (kernels: readonly KernelId[]): Kern
  * The snapshot's `kernel` object (D4, AKS-7) for one state: the same preference, owner and profile the per-turn text
  * renders from, every other catalog kernel with the neutral reason, and that text. It names no plan.
  *
- * @param input - Preference, owner and the host's profile.
+ * @param input - Preference, owner, the host's profile and the chat's prose style, which only the text follows.
  * @returns The object `tau://snapshot` carries.
  * @public
  */

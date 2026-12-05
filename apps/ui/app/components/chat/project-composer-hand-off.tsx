@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import { useParams } from 'react-router';
 import { Plus } from 'lucide-react';
-import { Button } from '@taucad/ui/components/button';
+import { Button, buttonVariants } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
 import {
-  chatComposerAddTriggerClassName,
+  chatComposerAddMenuTitle,
+  chatComposerAddTriggerProps,
   chatComposerBarClassName,
   chatComposerBarLeftClassName,
   chatComposerBarRightClassName,
@@ -12,7 +13,7 @@ import {
   chatComposerEditorAreaClassName,
   chatComposerEditorTextClassName,
   chatComposerMainEditorAreaClassName,
-  chatComposerModelTriggerClassName,
+  chatComposerModelPillProps,
   chatComposerPlaceholder,
 } from '@taucad/chat-ui/components/chat-input-styles';
 import { ServedSendButton } from '#components/chat/chat-textarea-submit-button.js';
@@ -101,10 +102,10 @@ export function ProjectComposerHandOff({ target }: { readonly target: HandOffTar
 
 /**
  * The served composer's bar (programme control's ruling, 2026-11-16T13:30Z; F7b): each control the rich bar draws at
- * rest has its final box here, so adoption moves nothing. The add trigger and Send are drawn as themselves. The
- * mode and model controls follow the chat's agent and model, which the frame cannot read before the route chunk, so
- * their boxes are reserved empty: the mode at its icon face, the model at its pending face. Their labels arrive into
- * the reserved boxes at adoption (label parity is A10's). Every control but Send is inert; Send queues the input's
+ * rest has its final box here, so adoption moves nothing. The add trigger and Send are drawn as themselves. The model
+ * pill follows the chat's agent and model, which the frame cannot read before the route chunk, so its box is reserved
+ * empty at its pending face, right after the + (OP24); the permission mode lives in the + menu (OP5). Its label arrives
+ * into the reserved box at adoption (label parity is A10's). Every control but Send is inert; Send queues the input's
  * text for the live composer, as Enter does (operator decision 2026-12-02: on a phone, where return is a line break,
  * it is the only way to send early).
  *
@@ -114,36 +115,20 @@ function ServedComposerBar(): React.JSX.Element {
   return (
     <div data-slot='composer-bar' className={cn(chatComposerBarClassName, 'mt-auto mb-2 shrink-0')}>
       <div inert data-slot='composer-left' className={chatComposerBarLeftClassName}>
-        <Button variant='ghost' size='sm' aria-label='Add' className={chatComposerAddTriggerClassName}>
+        <Button {...chatComposerAddTriggerProps} aria-label={chatComposerAddMenuTitle}>
           <Plus className='size-4' aria-hidden='true' />
         </Button>
-        <div
-          data-slot='composer-collapsible'
-          className={cn(chatComposerCollapsibleControlsClassName, 'gap-0.5 pointer-coarse:gap-2')}
-        >
-          <span
-            data-slot='mode-placeholder'
-            aria-hidden='true'
-            className={cn(chatComposerAddTriggerClassName, 'flex items-center justify-center')}
-          >
-            <span className='size-4' />
-          </span>
-        </div>
-      </div>
-      <div data-slot='composer-right' className={chatComposerBarRightClassName}>
-        <div
-          inert
-          data-slot='composer-collapsible'
-          className={cn(chatComposerCollapsibleControlsClassName, 'gap-1 pointer-coarse:gap-2')}
-        >
+        <div data-slot='composer-collapsible' className={chatComposerCollapsibleControlsClassName}>
           <span
             data-slot='agent-trigger-placeholder'
             aria-hidden='true'
-            className={cn(chatComposerModelTriggerClassName, 'flex items-center')}
+            className={cn(buttonVariants(chatComposerModelPillProps), 'flex items-center')}
           >
             <span className='h-3 w-20 shrink-0' />
           </span>
         </div>
+      </div>
+      <div data-slot='composer-right' className={chatComposerBarRightClassName}>
         <ServedSendButton isEmpty {...{ [handOffSendAttribute]: '' }} />
       </div>
     </div>

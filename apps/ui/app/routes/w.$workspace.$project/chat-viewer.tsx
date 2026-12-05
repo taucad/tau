@@ -19,7 +19,6 @@ import { canonicalJson } from '@taucad/utils/hash';
 import type { IDockviewPanelHeaderProps } from 'dockview-react';
 import { Box, FileX, FolderOpen, PlayCircle } from 'lucide-react';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
-import { Loader } from '@taucad/ui/components/loader';
 import { CadViewer } from '@taucad/viewer/cad/cad-viewer';
 import { useModelComponentMenuActions } from '#components/geometry/cad/model-component-action-menu.js';
 import { useOptionalPartThumbnailService } from '#providers/part-thumbnail-provider.js';
@@ -709,7 +708,11 @@ const ChatViewerContent = memo(function ({
 
   // If no graphics actor yet, and no wait to say on the stage, render a placeholder
   if (isGraphicsStarting) {
-    return <PanelEmptyState icon={Loader} title='Initializing viewer…' />;
+    return (
+      <div className='flex h-full items-center justify-center text-muted-foreground'>
+        <span className='text-sm'>Initializing viewer…</span>
+      </div>
+    );
   }
 
   // If no file selected, render empty state with file selector

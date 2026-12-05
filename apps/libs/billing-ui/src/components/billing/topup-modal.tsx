@@ -41,6 +41,7 @@ import {
 } from '#components/billing/billing-primitives.js';
 import { pageReadsOffline } from '@taucad/ui-core/lib/page-offline';
 import { useBillingLegalLinks } from '#providers/billing-legal-links-provider.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 const presetsCents = [1000, 2500, 5000, 10_000] as const;
 const minCents = topupPrincipalBoundsMinor.minimum;
@@ -175,11 +176,21 @@ function LegalLine(): React.JSX.Element {
   return (
     <p data-slot='legal-line' className='text-xs text-muted-foreground'>
       By continuing, you agree to Tau’s{' '}
-      <a href={legalUrl('terms')} target='_blank' rel='noopener noreferrer' className='underline'>
+      <a
+        href={legalUrl('terms')}
+        target='_blank'
+        rel='noopener noreferrer'
+        className={textLinkVariants({ underline: 'always' })}
+      >
         Terms
       </a>{' '}
       and{' '}
-      <a href={legalUrl(refundPolicyPage)} target='_blank' rel='noopener noreferrer' className='underline'>
+      <a
+        href={legalUrl(refundPolicyPage)}
+        target='_blank'
+        rel='noopener noreferrer'
+        className={textLinkVariants({ underline: 'always' })}
+      >
         Refund policy
       </a>
       .

@@ -61,6 +61,7 @@ import {
 } from '#runtime/app-runtime.js';
 import { useAppRuntime, useOptionalAppRuntime } from '#runtime/app-runtime-provider.js';
 import { publishRoute } from '#lib/sentry-context.lib.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /**
  * The root loader's data. It carries nothing about the visitor: per-visitor view facts reach the page through the
@@ -349,7 +350,7 @@ export function RootErrorBoundary(): React.JSX.Element {
       {offersSafeMode ? (
         <p className='px-4 pb-8 text-center text-sm text-muted-foreground'>
           Still not working?{' '}
-          <a href={safeModeHref} className='text-foreground underline underline-offset-2'>
+          <a href={safeModeHref} className={textLinkVariants({ tone: 'foreground', underline: 'always' })}>
             Open in safe mode
           </a>
         </p>

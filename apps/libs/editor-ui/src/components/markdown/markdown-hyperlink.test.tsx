@@ -198,7 +198,7 @@ describe('MarkdownHyperlink', () => {
       expect(link).toHaveClass('underline');
     });
 
-    it('applies underline-offset-3 class', () => {
+    it('applies the shared text link underline offset', () => {
       render(
         <MemoryRouter>
           <MarkdownHyperlink href='/test'>Link</MarkdownHyperlink>
@@ -206,18 +206,7 @@ describe('MarkdownHyperlink', () => {
       );
 
       const link = screen.getByRole('link', { name: 'Link' });
-      expect(link).toHaveClass('underline-offset-3');
-    });
-
-    it('applies transition classes', () => {
-      render(
-        <MemoryRouter>
-          <MarkdownHyperlink href='/test'>Link</MarkdownHyperlink>
-        </MemoryRouter>,
-      );
-
-      const link = screen.getByRole('link', { name: 'Link' });
-      expect(link).toHaveClass('transition-all', 'duration-200');
+      expect(link).toHaveClass('underline-offset-2');
     });
 
     it('applies additional className from props', () => {

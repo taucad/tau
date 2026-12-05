@@ -105,7 +105,8 @@ function ProjectLink({
         withArrow
         isArrowOnHoverOnly
         href={useProjectUrl(projectId)}
-        className='text-xs text-muted-foreground max-md:hidden'
+        tone='muted'
+        className='text-xs max-md:hidden'
         arrowSize='xs'
       >
         {projectName}

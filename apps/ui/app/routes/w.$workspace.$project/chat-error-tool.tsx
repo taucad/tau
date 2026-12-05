@@ -41,7 +41,7 @@ export const ChatErrorTool = memo(function ({
             {description ?? 'There was an error processing your message. Please try again.'}
           </MarkdownViewer>
           {helpUrl ? (
-            <ExternalLink href={helpUrl} className='text-xs text-foreground decoration-muted-foreground' arrowSize='xs'>
+            <ExternalLink href={helpUrl} tone='foreground' className='text-xs' arrowSize='xs'>
               Learn more
             </ExternalLink>
           ) : null}

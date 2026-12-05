@@ -16,6 +16,7 @@ import { useFileManager } from '#hooks/use-file-manager.js';
 import { ENV } from '#environment.config.js';
 import { ChatMessageToolInstallPackages } from '#routes/w.$workspace.$project/chat-message-tool-install-packages.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 type InstallPackagesInvocation = ToolInvocation<typeof toolName.installPackages>;
 type Json = Readonly<Record<string, unknown>>;
@@ -204,7 +205,7 @@ export function PackagesPanel(): React.JSX.Element {
           href={runOutsideTauUrl}
           target='_blank'
           rel='noopener noreferrer'
-          className='inline-flex items-center text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline pointer-coarse:min-h-6'
+          className={cn('inline-flex items-center text-xs pointer-coarse:min-h-6', textLinkVariants({ tone: 'muted' }))}
         >
           Run a model outside Tau
         </a>

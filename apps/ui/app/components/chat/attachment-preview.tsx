@@ -11,6 +11,7 @@ import {
 } from '@taucad/chat-ui/hooks/use-attachment-source';
 import type { AttachmentDirectories } from '@taucad/chat-ui/hooks/use-attachment-source';
 import { formatBytes } from '@taucad/ui-core/lib/format-bytes';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /** The directories one project chat's attachment references resolve against. */
 export type ChatAttachmentDirectories = {
@@ -73,7 +74,7 @@ export function AttachmentFileChip({
           <a
             href={source.src}
             download={name}
-            className={cn('truncate text-sm font-medium hover:underline', isError && 'text-feature')}
+            className={cn('truncate text-sm font-medium', textLinkVariants(), isError && 'text-feature')}
             target='_blank'
             rel='noopener noreferrer'
           >

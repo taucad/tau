@@ -572,6 +572,21 @@ const neverSettles = new Promise<MessagePort>(() => {
 });
 
 describe('launcher 2', () => {
+  it("should tell launcher 2 the person's Machines setting", async () => {
+    const channel = new MessageChannel();
+    const connect = vi.fn(async () => channel.port1);
+    const client = await openAgentHostChannel('desktop', {
+      projectId: 'proj_widget',
+      workspaceRoot: '/Users/x/Projects/lamp',
+      bridge: () => ({ agentHost: { connect } }),
+      machinesSetting: async () => true,
+    });
+
+    expect(connect).toHaveBeenCalledWith(expect.objectContaining({ machines: 'on' }));
+    client.close();
+    channel.port2.close();
+  });
+
   it('should wrap the brokered desktop port without negotiating an engine choice', async () => {
     const channel = new MessageChannel();
     const connect = vi.fn(async () => channel.port1);
@@ -585,12 +600,14 @@ describe('launcher 2', () => {
         projectId: 'proj_widget',
         workspaceRoot: '/Users/x/Library/Application Support/Tau/home/lamp',
         bridge: () => ({ agentHost: { connect } }),
+        machinesSetting: async () => false,
       });
 
       expect(connect).toHaveBeenCalledWith({
         workspaceRoot: '/Users/x/Library/Application Support/Tau/home/lamp',
         projectId: 'proj_widget',
         computeMode: 'memory',
+        machines: 'off',
       });
       expect(typeof client.execute).toBe('function');
       client.close();

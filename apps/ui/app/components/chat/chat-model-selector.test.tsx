@@ -94,7 +94,7 @@ const modelCatalogue: Model[] = [
     details: { cost: stubCost, family: 'grok' },
   } as unknown as Model,
   {
-    id: 'openai-gpt-6-astra',
+    id: 'openai-gpt-6.2-astra',
     name: 'Astra',
     description: '',
     providerKind: 'tau-hosted',
@@ -309,11 +309,11 @@ describe('ChatModelSelector — groups', () => {
     const groupOf = (modelId: string): string | undefined =>
       capturedComboBox.groupedItems?.find((group) => group.items.some((item) => item.id === modelId))?.name;
     expect(groupOf('anthropic-claude-sonnet-5')).toBe('Pinned');
-    expect(groupOf('openai-gpt-6-astra')).toBe('OpenAI');
+    expect(groupOf('openai-gpt-6.2-astra')).toBe('OpenAI');
   });
 
   it('shows no credit estimate on any row (operator ruling, 2026-09-23)', () => {
-    renderLabelFor('openai-gpt-6-astra');
+    renderLabelFor('openai-gpt-6.2-astra');
 
     expect(screen.queryByText(/credits/i)).not.toBeInTheDocument();
   });

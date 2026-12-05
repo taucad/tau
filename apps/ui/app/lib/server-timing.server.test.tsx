@@ -1,22 +1,49 @@
 /* eslint-disable @typescript-eslint/naming-convention -- client environment keys are an external contract. */
 import { createStaticHandler, RouterContextProvider } from 'react-router';
 import type { EntryContext } from 'react-router';
-import { rootMiddleware } from '#lib/root-middleware.server.js';
 import { mock, mockDeep } from 'vitest-mock-extended';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as EnvironmentConfig from '#environment.config.js';
+import type * as EntryServer from '#entry.server.js';
+import type * as RootMiddleware from '#lib/root-middleware.server.js';
+import type * as Root from '#root.js';
 import type * as ModelCatalogServer from '#lib/model-catalog.server.js';
 import type { ModelCatalogCacheState } from '#lib/model-catalog.server.js';
 import { catalogFreshness } from '#lib/model-catalog.js';
 import type { Model } from '#lib/model-catalog.js';
 import { createInstanceMark, formatServerTiming, startDocumentTiming } from '#lib/server-timing.server.js';
-import handleRequest from '#entry.server.js';
-import { loader } from '#root.js';
+
+/** A fresh server process's document path: the root middleware, the root loader and the entry. */
+type DocumentServer = {
+  rootMiddleware: typeof RootMiddleware.rootMiddleware;
+  loader: typeof Root.loader;
+  handleRequest: typeof EntryServer.default;
+};
+
+/**
+ * Load the document path in a new module graph, so each test is its own server process whatever order the tests
+ * run in: its first document is cold and its catalog cache starts empty.
+ *
+ * @returns The freshly loaded document path.
+ */
+const startProcess = async (): Promise<DocumentServer> => {
+  vi.resetModules();
+  const [{ rootMiddleware }, { loader }, { default: handleRequest }] = await Promise.all([
+    import('#lib/root-middleware.server.js'),
+    import('#root.js'),
+    import('#entry.server.js'),
+  ]);
+  return { rootMiddleware, loader, handleRequest };
+};
+
+let server: DocumentServer;
 
 /** The fake API and clock behind the root loader's model catalog. */
 const catalogApi = vi.hoisted(() => ({
   time: 1_000_000,
   fetchCatalog: vi.fn<() => Promise<readonly Model[]>>(),
+  /** Empty the process's catalog cache; the module mock below sets it. */
+  reset: (): void => undefined,
 }));
 
 vi.mock('#environment.config.js', async (loadOriginal) => ({
@@ -28,7 +55,6 @@ vi.mock('#environment.config.js', async (loadOriginal) => ({
     POSTHOG_UI_HOST: 'https://analytics.test',
     TAU_API_URL: 'https://api.test',
     TAU_DEBUG: false,
-    TAU_MACHINES_ENABLED: false,
     TAU_FRONTEND_URL: 'https://tau.test',
     TAU_GIT_REMOTE_ALLOW_PRIVATE: false,
     TAU_WEBSOCKET_URL: 'wss://api.test',
@@ -38,10 +64,16 @@ vi.mock('#environment.config.js', async (loadOriginal) => ({
 /* The real per-process cache, fed by a fake API and clock instead of `fetch` and `Date.now`. */
 vi.mock('#lib/model-catalog.server.js', async (loadOriginal) => {
   const original = await loadOriginal<typeof ModelCatalogServer>();
-  const read = original.createModelCatalogCache({
-    fetchCatalog: catalogApi.fetchCatalog,
-    now: () => catalogApi.time,
-  });
+  // Each process gets an empty cache: `catalogApi.reset` replaces it, so test order cannot carry one over.
+  let cache: ReturnType<typeof original.createModelCatalogCache>;
+  catalogApi.reset = () => {
+    cache = original.createModelCatalogCache({
+      fetchCatalog: catalogApi.fetchCatalog,
+      now: () => catalogApi.time,
+    });
+  };
+  catalogApi.reset();
+  const read: ReturnType<typeof original.createModelCatalogCache> = async (reportState) => cache(reportState);
   return {
     ...original,
     getServerModelCatalog: read,
@@ -115,15 +147,24 @@ const serve = async (pathname: string, options: { method?: string; userAgent?: s
   const url = new URL(`https://taucad.dev${pathname}`);
   const request = new Request(url, {
     method: options.method ?? 'GET',
-    headers: { cookie: `better-auth.session_token=${sessionValue}`, 'user-agent': options.userAgent ?? userAgent },
+    headers: {
+      cookie: `better-auth.session_token=${sessionValue}`,
+      'user-agent': options.userAgent ?? userAgent,
+    },
   });
   const loadContext = new RouterContextProvider();
   // The root middleware wraps the loader and the render, and starts the request's record.
-  const response = (await rootMiddleware(
+  const response = (await server.rootMiddleware(
     { request, params: {}, context: loadContext, url, pattern: '/*' },
     async () => {
-      await loader({ request, params: {}, context: loadContext, url, pattern: '/*' });
-      return handleRequest(request, 200, new Headers(), await entryContextFor(request), loadContext);
+      await server.loader({
+        request,
+        params: {},
+        context: loadContext,
+        url,
+        pattern: '/*',
+      });
+      return server.handleRequest(request, 200, new Headers(), await entryContextFor(request), loadContext);
     },
   )) as Response;
   // Drain the stream, as a browser would.
@@ -131,11 +172,13 @@ const serve = async (pathname: string, options: { method?: string; userAgent?: s
   return response.headers.get('Server-Timing') ?? '';
 };
 
-/* This file is one server process: the first document served here is the process's first, so the lifecycle test
- * comes first and the catalog cache carries over between tests. */
+/* Each test is one server process: its first document is the process's first and its catalog cache starts empty. */
 describe('document Server-Timing (LB0a)', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    catalogApi.fetchCatalog.mockReset();
     catalogApi.fetchCatalog.mockResolvedValue(catalog);
+    server = await startProcess();
+    catalogApi.reset();
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
 
@@ -206,7 +249,11 @@ describe('server-timing helpers', () => {
   it('should mark only the first document of a process cold, with its age', () => {
     const mark = createInstanceMark(() => 900);
 
-    expect(mark()).toStrictEqual({ name: 'instance', state: 'cold', duration: 900 });
+    expect(mark()).toStrictEqual({
+      name: 'instance',
+      state: 'cold',
+      duration: 900,
+    });
     expect(mark()).toStrictEqual({ name: 'instance', state: 'warm' });
   });
 
@@ -253,7 +300,10 @@ describe('server-timing helpers', () => {
     let time = 0;
     const { createModelCatalogCache } =
       await vi.importActual<typeof ModelCatalogServer>('#lib/model-catalog.server.js');
-    const read = createModelCatalogCache({ fetchCatalog: async () => catalog, now: () => time });
+    const read = createModelCatalogCache({
+      fetchCatalog: async () => catalog,
+      now: () => time,
+    });
     await read();
     time = state === 'stale' ? catalogFreshness : catalogFreshness - 1;
     const reported: ModelCatalogCacheState[] = [];

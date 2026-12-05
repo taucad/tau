@@ -1,4 +1,4 @@
-import { isMachinesFeatureEnabled, machinesDisabledMessage } from '@taucad/types/constants';
+import { machinesDisabledMessage } from '@taucad/types/constants';
 import type { MachineQuitDecision, PermissionAnswerFrame, StreamingMachine } from '@taucad/types/desktop';
 /**
  * Services-utility behaviour (work item E7), separated from its entry so it is
@@ -487,7 +487,13 @@ const trustedRootSettleMilliseconds = 2000;
 const maxTrustedRootCanonicalisations = 2;
 
 export const createServicesHost = (options: ServicesHostOptions = {}): ServicesHost => {
-  const machinesEnabled = isMachinesFeatureEnabled(process.env['TAU_MACHINES_ENABLED']);
+  /* The renderer's Machines setting (Experimental, off by default), as each agent connection and each change of the
+   * setting (`machines-setting`) last told it. The setting is the one gate: a window that has it off never dials
+   * machines itself, and this keeps the agent's machine tools to the same answer. */
+  let agentMachinesAdmitted = false;
+  /* Counts the setting's answers. A connection reads it when it arrives and, after its awaited checks, takes its own
+   * answer only if no newer one came meanwhile: an older `on` never overrides a later `machines-setting` off. */
+  let machinesSettingRevision = 0;
   const log =
     options.log ??
     ((event: string, detail?: unknown, level?: 'info' | 'warn'): void => {
@@ -1045,9 +1051,6 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
 
   // oxlint-disable-next-line typescript/promise-function-async -- Promise identity is the once-per-utility contract.
   const ensureMachineHost = (): Promise<MachineHostServices> => {
-    if (!machinesEnabled) {
-      return Promise.reject(Object.assign(new Error(machinesDisabledMessage), { code: 'MACHINES_DISABLED' }));
-    }
     if (activeQuitRequest !== undefined && machineHost === undefined) {
       return Promise.reject(new Error('Tau is reviewing a quit request. Cancel quitting to connect a machine.'));
     }
@@ -1487,6 +1490,52 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
    * @param projectId - The renderer's project id.
    * @returns The running actor.
    */
+  /**
+   * The agent's machines facet for one project host: one stable object whose every call goes to a channel opened for
+   * the Machines setting as it is now. A change of setting closes the channel it had: off refuses every later call and
+   * stream with `MACHINES_DISABLED`, as a window with the setting off would, and on dials the machine host afresh.
+   * Nothing is dialled before the first call.
+   *
+   * @returns The facet, closed with the host that holds it.
+   */
+  const agentMachineFacet = (): ReturnType<typeof localMachineFacet> => {
+    let channel: { readonly facet: ReturnType<typeof localMachineFacet>; readonly admitted: boolean } | undefined;
+    const current = (): ReturnType<typeof localMachineFacet> => {
+      if (channel?.admitted !== agentMachinesAdmitted) {
+        channel?.facet.close();
+        const admitted = agentMachinesAdmitted;
+        channel = {
+          admitted,
+          facet: localMachineFacet(async (port) => {
+            if (!admitted) {
+              refuseMachines(port, Object.assign(new Error(machinesDisabledMessage), { code: 'MACHINES_DISABLED' }));
+              return;
+            }
+            await serveMachines(port, 'agent');
+          }),
+        };
+      }
+      return channel.facet;
+    };
+    const facet: Record<PropertyKey, unknown> = {};
+    return new Proxy(facet, {
+      get: (_target, key): unknown => {
+        if (key === 'available') {
+          return true;
+        }
+        if (key === 'close') {
+          return (): void => {
+            channel?.facet.close();
+            channel = undefined;
+          };
+        }
+        /* Read from the channel current at the time of the call: its methods are bound arrows, and `ready` its own. */
+        const value: unknown = Reflect.get(current(), key);
+        return value;
+      },
+    }) as unknown as ReturnType<typeof localMachineFacet>;
+  };
+
   const projectHostFor = (workspaceRoot: string, projectId: string): ProjectHostActor => {
     const existing = projectHosts.get(workspaceRoot);
     if (existing !== undefined) {
@@ -1496,11 +1545,15 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     /* The agent's own machines facet: served by this utility's machine host
      * over an in-process channel once it opens, on an agent session of its own
      * beside the window's. One per actor, so every host it opens offers the same one. */
-    const machines = machinesEnabled ? localMachineFacet(async (port) => serveMachines(port, 'agent')) : undefined;
+    const machines = agentMachineFacet();
     let servedHost: ProjectHost | undefined;
     const actor = createProjectHostActor({
       root: workspaceRoot,
-      host: () => ({ ...projectHostOptions(workspaceRoot, projectId, route), ...(machines ? { machines } : {}) }),
+      /* The agent's machine tools exist only in a host opened while Machines was on. */
+      host: () => ({
+        ...projectHostOptions(workspaceRoot, projectId, route),
+        ...(agentMachinesAdmitted ? { machines } : {}),
+      }),
       serve: (connectionId, host) => {
         const port = takeConnection(connectionId);
         if (port === undefined) {
@@ -1553,7 +1606,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       // async-iife: bootstrap -- completion has no caller; quiesce and dispose also await this actor.
       void settleRetired();
       mcpEndpoints.delete(route);
-      machines?.close();
+      machines.close();
       const checkoutsRoot = resolve(join(dirname(workspaceRoot), '.tau', 'checkouts', projectId));
       for (const root of runtimeClients.keys()) {
         if (root === workspaceRoot || root === checkoutsRoot || root.startsWith(`${checkoutsRoot}${sep}`)) {
@@ -1834,6 +1887,14 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         })();
         return;
       }
+      case 'machines-setting': {
+        /* The renderer's Machines setting changed: an agent dial from now on follows it, even on an open connection. */
+        if (typeof frame['enabled'] === 'boolean') {
+          machinesSettingRevision += 1;
+          agentMachinesAdmitted = frame['enabled'];
+        }
+        return;
+      }
       case 'agent-host-rated': {
         /* The account rated a run in the desktop app (LW8). Only the open host of that project holds the run's rows; it
          * reports the rating at once under the feedback grant (D11). Main relays no answer yet, so the page's entry
@@ -1899,6 +1960,8 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
    * @param context - The connection's context; `workspaceRoot` scopes the launcher.
    */
   const serveAgentHost = async (port: UtilityPort, context: Record<string, unknown> | undefined): Promise<void> => {
+    machinesSettingRevision += 1;
+    const machinesRevision = machinesSettingRevision;
     const requested = context?.['workspaceRoot'];
     /* Main already refused an ungranted root before minting the port; this is
      * the utility's own copy of the same check, because the utility is the
@@ -1952,6 +2015,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     const connectionId = `connection-${String(connectionCount)}`;
     connections.set(connectionId, port);
     const generation = Number(context?.['attachmentGeneration']);
+    if (machinesRevision === machinesSettingRevision) {
+      agentMachinesAdmitted = context?.['machines'] === 'on';
+    }
     projectHostFor(workspaceRoot, projectId).send({
       type: 'connect',
       gen:

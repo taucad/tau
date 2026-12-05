@@ -569,7 +569,7 @@ vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
   ProjectWorkspaceProvider: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
 }));
 vi.mock('#routes/w.$workspace.$project/project-share-action.js', () => ({ ProjectShareRouteIntent: () => null }));
-vi.mock('#routes/w.$workspace.$project/project-print-route-intent.js', () => ({ ProjectPrintRouteIntent: () => null }));
+vi.mock('#routes/w.$workspace.$project/project-pane-route-intent.js', () => ({ ProjectPaneRouteIntent: () => null }));
 vi.mock('#routes/w.$workspace.$project/project-sync-placeholder.js', () => ({ ProjectSyncAnnouncement: () => null }));
 vi.mock('#routes/w.$workspace.$project/unsaved-parameter-drafts-dialog.js', () => ({
   UnsavedParameterDraftsDialog: () => null,

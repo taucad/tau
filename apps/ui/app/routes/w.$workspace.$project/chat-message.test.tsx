@@ -532,7 +532,7 @@ describe('ChatMessage activity composition', () => {
     }
     expect(reasoningBlocks[0]).toHaveTextContent('Inspecting the model|Confirming dimensions');
     expect(reasoningBlocks[1]).toHaveTextContent('Preparing the answer');
-    expect(group).toHaveAttribute('data-summary', 'Looking at your project');
+    expect(group).toHaveAttribute('data-summary', 'Reading files');
   });
 
   it('marks the trailing group busy while its last thought still streams behind settled tools (resting block R3)', () => {
@@ -686,7 +686,7 @@ describe('ChatMessage activity composition', () => {
     expect(screen.getByTestId('chat-task-card')).toHaveTextContent('done: Model the pyramid');
     // The first turn's two updates draw nothing and split nothing; the second turn splits around the card.
     expect(screen.getAllByTestId('chat-activity-group')).toHaveLength(3);
-    expect(screen.getAllByTestId('chat-activity-group')[0]).toHaveAttribute('data-summary', 'Looked at your project');
+    expect(screen.getAllByTestId('chat-activity-group')[0]).toHaveAttribute('data-summary', 'Read files');
     expect(screen.getAllByTestId('chat-activity-row')).toHaveLength(4);
   });
 });
@@ -731,9 +731,7 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} isPastTurn />);
 
-    const line = screen.getByRole('button', {
-      name: /^Worked · 1 failed · couldn’t run a step, looked at your project$/u,
-    });
+    const line = screen.getByRole('button', { name: /^Worked · 1 failed · commands failed, read files$/u });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('The nut is 8 mm across flats.')).toBeVisible();
     expect(screen.queryByText('Reading the model first.')).not.toBeInTheDocument();
@@ -777,9 +775,7 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} />);
 
-    const line = screen.getByRole('button', {
-      name: /^Worked for 5m 32s · 1 failed · couldn’t run a step, looked at your project$/u,
-    });
+    const line = screen.getByRole('button', { name: /^Worked for 5m 32s · 1 failed · commands failed, read files$/u });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('The nut is 8 mm across flats.')).toBeVisible();
     expect(screen.queryByText('Reading the model first.')).not.toBeInTheDocument();
@@ -791,7 +787,7 @@ describe('ChatMessage older turn fold', () => {
     render(<ChatMessage messageId={narrated.id} isPastTurn />);
 
     expect(
-      screen.getByRole('button', { name: /^Worked for 7s · 1 failed · couldn’t run a step, looked at your project$/u }),
+      screen.getByRole('button', { name: /^Worked for 7s · 1 failed · commands failed, read files$/u }),
     ).toBeVisible();
   });
 
@@ -933,7 +929,7 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={ticked.id} />);
 
-    expect(screen.getByRole('button', { name: /^Worked for 12s · looked at your project$/u })).toBeVisible();
+    expect(screen.getByRole('button', { name: /^Worked for 12s · read files$/u })).toBeVisible();
     expect(screen.getByText('Done. The bracket is now 4 mm thick.')).toBeVisible();
     expect(screen.getByTestId('chat-task-card')).toHaveTextContent('done: Thicken the bracket');
     expect(screen.queryAllByTestId('chat-activity-group')).toHaveLength(0);
@@ -949,7 +945,7 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={message.id} />);
 
-    expect(screen.getByRole('button', { name: /^Worked for 12s · looked at your project$/u })).toBeVisible();
+    expect(screen.getByRole('button', { name: /^Worked for 12s · read files$/u })).toBeVisible();
     expect(screen.queryAllByTestId('chat-activity-group')).toHaveLength(0);
   });
 
@@ -958,9 +954,7 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} />);
 
-    expect(
-      screen.getByRole('button', { name: /^Worked · 1 failed · couldn’t run a step, looked at your project$/u }),
-    ).toBeVisible();
+    expect(screen.getByRole('button', { name: /^Worked · 1 failed · commands failed, read files$/u })).toBeVisible();
   });
 
   it('leaves a turn whose narrative is one line alone', () => {
@@ -1374,7 +1368,7 @@ describe('ChatMessage external Tau MCP porcelain', () => {
 
       render(<ChatMessage messageId={message.id} />);
 
-      expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-summary', 'Looked at your project');
+      expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-summary', 'Read files');
       expect(screen.getByText('Arranged')).toBeVisible();
       expect(screen.getByRole('status')).toHaveTextContent('Written');
       expect(screen.queryByRole('button', { name: 'Restore previous layout' })).toBeNull();
@@ -1526,7 +1520,7 @@ describe('ChatMessage external Tau MCP porcelain', () => {
 
     render(<ChatMessage messageId={message.id} />);
 
-    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-summary', 'Building the 3D shape');
+    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-summary', 'Rendering models');
     expect(screen.getByTestId('tool-get-kernel-result')).toHaveAttribute('data-state', 'input-available');
   });
 });
@@ -1552,7 +1546,7 @@ describe('ChatMessage preliminary native tool output', () => {
 
     render(<ChatMessage messageId={message.id} />);
 
-    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-summary', 'Checking the part');
+    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-summary', 'Running tests');
     expect(screen.getByTestId('tool-test-model')).toHaveAttribute('data-state', 'input-available');
   });
 });

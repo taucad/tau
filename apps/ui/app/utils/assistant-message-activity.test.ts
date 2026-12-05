@@ -97,7 +97,7 @@ describe('assistant message activity', () => {
       kind: 'aggregated',
       category: 'research',
       partIndices: [0, 1, 2, 3, 4],
-      summary: 'Looked at your project, worked on your project',
+      summary: 'Read files, ran commands',
       families: ['read', 'execute'],
     });
     expect(groups[0]?.kind === 'aggregated' && groups[0].parts.slice(0, 2)).toEqual([first, second]);
@@ -124,8 +124,8 @@ describe('assistant message activity', () => {
     ]);
 
     expect(groups.map((group) => group.kind)).toEqual(['aggregated', 'singleton', 'aggregated']);
-    expect(groups[0]).toMatchObject({ summary: 'Looked at your project, worked on your project', partIndices: [0, 2] });
-    expect(groups[2]).toMatchObject({ summary: 'Checked that your model builds' });
+    expect(groups[0]).toMatchObject({ summary: 'Read files, ran commands', partIndices: [0, 2] });
+    expect(groups[2]).toMatchObject({ summary: 'Rendered models' });
   });
 
   it('uses the same semantic families for Tau-native and qualified ACP tools', () => {
@@ -143,16 +143,14 @@ describe('assistant message activity', () => {
         dynamic({ nativeName: 'screenshot' }),
         dynamic({ nativeName: 'test_model' }),
       ]),
-    ).toBe('Checked that your model builds, looked at the part, checked the part');
+    ).toBe('Rendered models, captured images, ran tests');
   });
 
   it('describes active and preliminary calls from their live contents', () => {
     expect(describeActivity([tool('tool-read_file', 'input-available'), dynamic({ kind: 'execute' })])).toBe(
-      'Looking at your project, worked on your project',
+      'Reading files, ran commands',
     );
-    expect(describeActivity([dynamic({ nativeName: 'evaluate_model', preliminary: true })])).toBe(
-      'Building the 3D shape',
-    );
+    expect(describeActivity([dynamic({ nativeName: 'evaluate_model', preliminary: true })])).toBe('Rendering models');
   });
 
   it('counts a shell command that only explored under what it explored, not as a command', () => {
@@ -163,19 +161,15 @@ describe('assistant message activity', () => {
         command: `sed -n '1,240p' ${skills}/cad-openscad/SKILL.md && sed -n '1,280p' ${skills}/geospec-authoring/SKILL.md`,
       },
     });
-    expect(describeActivity([skillReads])).toBe('Got ready');
+    expect(describeActivity([skillReads])).toBe('Loaded tools');
     expect(describeActivity([dynamic({ kind: 'execute', input: { command: 'rg -n foo src | head' } })])).toBe(
-      'Searched your project',
+      'Searched files',
     );
-    expect(describeActivity([dynamic({ kind: 'execute', input: { command: 'git status' } })])).toBe(
-      'Worked on your project',
-    );
+    expect(describeActivity([dynamic({ kind: 'execute', input: { command: 'git status' } })])).toBe('Ran commands');
     expect(
       describeActivity([dynamic({ kind: 'execute', input: { command: "sed -n '1,9p' a.ts && git status" } })]),
-    ).toBe('Looked at your project');
-    expect(describeActivity([dynamic({ kind: 'execute', input: { command: 'git push' } })])).toBe(
-      'Worked on your project',
-    );
+    ).toBe('Read files');
+    expect(describeActivity([dynamic({ kind: 'execute', input: { command: 'git push' } })])).toBe('Ran commands');
     // A web call is not a file search, and an agent action reads as the card does.
     expect(describeActivity([dynamic({ kind: 'search', title: 'Open page: https://pdas.com/a' })])).toBe(
       'Read web pages',
@@ -190,11 +184,9 @@ describe('assistant message activity', () => {
   });
 
   it('keeps approvals, mixed failures, and denials truthful', () => {
-    expect(describeActivity([tool('tool-edit_file', 'approval-requested')])).toBe(
-      'Waiting for approval to change your model',
-    );
+    expect(describeActivity([tool('tool-edit_file', 'approval-requested')])).toBe('File edits awaiting approval');
     expect(describeActivity([tool('tool-read_file'), tool('tool-read_file', 'output-error')])).toBe(
-      'Looked at your project (1 of 2 failed)',
+      'Read files (1 of 2 failed)',
     );
     expect(
       describeActivity([
@@ -203,90 +195,11 @@ describe('assistant message activity', () => {
         tool('tool-read_file', 'input-available'),
         tool('tool-shell'),
       ]),
-    ).toBe('Looking at your project (2 of 3 failed), worked on your project');
+    ).toBe('Reading files (2 of 3 failed), ran commands');
     expect(describeActivity([tool('tool-shell'), tool('tool-shell', 'output-denied'), tool('tool-shell')])).toBe(
-      'Worked on your project (1 of 3 denied)',
+      'Ran commands (1 of 3 denied)',
     );
-    expect(describeActivity([tool('tool-test_model', 'output-denied')])).toBe('Not allowed to check the part');
-  });
-
-  /* Agent prose policy rule 9: every family says what is happening to the person's part, in every state. */
-  const toolFamilyWords =
-    /\b(?:tools?|files?|tests?|commands?|skills?|kernels?|screenshots?|images?|render(?:s|ed|ing)?)\b/iu;
-  const tauTools = [
-    ['tool-use_skill', 'Getting ready', 'Got ready'],
-    ['tool-read_file', 'Looking at your project', 'Looked at your project'],
-    ['tool-list_directory', 'Looking at your project', 'Looked at your project'],
-    ['tool-get_parameters', 'Looking at your project', 'Looked at your project'],
-    ['tool-grep', 'Searching your project', 'Searched your project'],
-    ['tool-glob_search', 'Searching your project', 'Searched your project'],
-    ['tool-web_search', 'Searching the web', 'Searched the web'],
-    ['tool-web_browser', 'Reading web pages', 'Read web pages'],
-    ['tool-shell', 'Working on your project', 'Worked on your project'],
-    ['tool-edit_file', 'Building your model', 'Changed your model'],
-    ['tool-create_file', 'Building your model', 'Changed your model'],
-    ['tool-delete_file', 'Building your model', 'Changed your model'],
-    ['tool-apply_parameter_operation', 'Building your model', 'Changed your model'],
-    ['tool-install_packages', 'Building your model', 'Changed your model'],
-    ['tool-evaluate_model', 'Building the 3D shape', 'Checked that your model builds'],
-    ['tool-screenshot', 'Looking at the part', 'Looked at the part'],
-    ['tool-test_model', 'Checking the part', 'Checked the part'],
-    ['tool-history', 'Looking back over this chat', 'Looked back over this chat'],
-    ['tool-update_todos', 'Updating the task list', 'Updated the task list'],
-  ] as const;
-
-  it.each(tauTools)('says what %s is doing to the part, never its tool family', (type, doing, did) => {
-    expect(describeActivity([tool(type, 'input-available')])).toBe(doing);
-    expect(describeActivity([tool(type)])).toBe(did);
-    for (const state of [
-      'input-available',
-      'approval-requested',
-      'output-available',
-      'output-denied',
-      'output-error',
-    ]) {
-      expect(describeActivity([tool(type, state)])).not.toMatch(toolFamilyWords);
-    }
-  });
-
-  it('words an external agent’s calls with the same plain phrases as Tau’s own', () => {
-    for (const [kind, doing] of [
-      ['read', 'Looking at your project'],
-      ['search', 'Searching your project'],
-      ['fetch', 'Reading web pages'],
-      ['execute', 'Working on your project'],
-      ['edit', 'Building your model'],
-      ['delete', 'Building your model'],
-      ['move', 'Building your model'],
-    ] as const) {
-      expect(describeActivity([dynamic({ kind, state: 'input-available' })])).toBe(doing);
-    }
-    expect(describeActivity([dynamic({ nativeName: 'test_model', state: 'input-available' })])).toBe(
-      'Checking the part',
-    );
-  });
-
-  it('words approval, refusal and failure from the person’s side', () => {
-    expect(describeActivity([tool('tool-shell', 'approval-requested')])).toBe('Waiting for approval to run a step');
-    expect(describeActivity([tool('tool-shell', 'output-denied')])).toBe('Not allowed to run a step');
-    expect(describeActivity([tool('tool-shell', 'output-error')])).toBe('Couldn’t run a step');
-    expect(describeActivity([tool('tool-read_file', 'output-error')])).toBe('Couldn’t read part of your project');
-    expect(describeActivity([tool('tool-edit_file', 'output-error')])).toBe('Couldn’t change your model');
-    expect(describeActivity([tool('tool-evaluate_model', 'output-error')])).toBe('Couldn’t build the 3D shape');
-    expect(describeActivity([tool('tool-test_model', 'output-error')])).toBe('Couldn’t check the part');
-  });
-
-  it('never claims a returned build succeeded: the settled line says the build was checked', () => {
-    /* `evaluate_model` answers `status: 'error'` as an ordinary result, so the line cannot say the shape was built. */
-    expect(describeActivity([tool('tool-evaluate_model')])).not.toMatch(/\bbuilt\b/iu);
-  });
-
-  it('gives a Tau step with no family plain words, never the tool’s name or "Tool call"', () => {
-    for (const type of ['tool-export_model', 'tool-request_job', 'tool-get_machine']) {
-      expect(describeActivity([tool(type, 'input-available')])).toBe('Working on your request');
-      expect(describeActivity([tool(type)])).toBe('Worked on your request');
-      expect(describeActivity([tool(type, 'output-error')])).toBe('Couldn’t finish a step');
-    }
+    expect(describeActivity([tool('tool-test_model', 'output-denied')])).toBe('Tests denied');
   });
 
   it('retains unknown ACP titles and never falls back to Activity or Working', () => {
@@ -323,10 +236,10 @@ describe('assistant message activity', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0]).toMatchObject({
       kind: 'aggregated',
-      summary: 'Looked at your project, worked on your project',
+      summary: 'Read files, ran commands',
     });
     expect(groups[0]?.kind === 'aggregated' && groups[0].parts).toHaveLength(2);
-    expect(describeActivity([tool('tool-update_todos', 'input-available')])).toBe('Updating the task list');
+    expect(describeActivity([tool('tool-update_todos', 'input-available')])).toBe('Updating tasks');
   });
 
   it('stands the promoted task-list update alone, splitting the activity around it', () => {
@@ -507,7 +420,7 @@ describe('a finished turn split at its last tool call', () => {
     ];
     const split = splitWorkingNarrative(groupAssistantParts(parts));
 
-    expect(split?.summary).toBe('Couldn’t run a step, looked at your project');
+    expect(split?.summary).toBe('Commands failed, read files');
     expect(split?.shortfall).toBe('1 failed');
     expect(partsOf(split!.narrative)).toEqual(parts.slice(0, 4));
     expect(split?.kept).toEqual([]);
@@ -545,7 +458,7 @@ describe('a finished turn split at its last tool call', () => {
 
     const split = splitWorkingNarrative(groupAssistantParts(parts));
 
-    expect(split?.summary).toBe('Couldn’t run a step, looked at your project, changed your model');
+    expect(split?.summary).toBe('Commands failed, read files, edited files');
     expect(split?.shortfall).toBe('1 failed');
   });
 
@@ -597,9 +510,7 @@ describe('a finished turn split at its last tool call', () => {
   it('reads a call the turn ended without settling as done, not still running', () => {
     const parts = [tool('tool-read_file'), tool('tool-shell', 'input-available'), text('Steered elsewhere.')];
 
-    expect(splitWorkingNarrative(groupAssistantParts(parts))?.summary).toBe(
-      'Looked at your project, worked on your project',
-    );
+    expect(splitWorkingNarrative(groupAssistantParts(parts))?.summary).toBe('Read files, ran commands');
   });
 
   it('keeps a decision that came before any of the work above the fold line', () => {
@@ -614,7 +525,7 @@ describe('a finished turn split at its last tool call', () => {
 
 /*
  * The durable log of the desktop in-project run whose transcript rendered a
- * bare "Couldn’t change your model" over four `create_file`/`evaluate_model` rounds
+ * bare "File edits failed" over four `create_file`/`evaluate_model` rounds
  * that every log row reports as `isError: false` (W11-diag, W11-fix section 7).
  * The chat is replayed through the same projection materializer the store
  * reads, then its interrupted tool parts are finalized.
@@ -673,8 +584,8 @@ describe('desktop in-project turn replay', () => {
       );
 
     expect(summaries).toEqual([
-      ['Changed your model', 'Checked that your model builds'],
-      ['Changed your model', 'Checked that your model builds', 'Changed your model', 'Changed your model'],
+      ['Edited files', 'Rendered models'],
+      ['Edited files', 'Rendered models', 'Edited files', 'Edited files'],
     ]);
   });
 
@@ -720,6 +631,6 @@ describe('desktop in-project turn replay', () => {
 
     expect(
       groupAssistantParts(message!.parts).flatMap((group) => (group.kind === 'aggregated' ? [group.summary] : [])),
-    ).toEqual(['Changed your model', 'Checked that your model builds', 'Changed your model', 'Changed your model']);
+    ).toEqual(['Edited files', 'Rendered models', 'Edited files', 'Edited files']);
   });
 });

@@ -192,7 +192,7 @@ describe('BillableModelInvocationService', () => {
         executionTimeout: 30_000,
       });
       const routes = [
-        ['openai-gpt-6-sol', 'openai-responses', 'max_output_tokens'],
+        ['openai-gpt-6.2-sol', 'openai-responses', 'max_output_tokens'],
         ['anthropic-claude-opus-5', 'anthropic', 'max_tokens'],
         ['google-gemini-4-hydrogen', 'openai-completions', 'max_completion_tokens'],
       ] as const;
@@ -232,8 +232,8 @@ describe('BillableModelInvocationService', () => {
         ['anthropic-claude-sonnet-4.6', 'claude-sonnet-4-6', 'anthropic', 'max_tokens'],
         ['anthropic-claude-haiku-5.5', 'claude-haiku-5-5', 'anthropic', 'max_tokens'],
         ['openai-gpt-6.1-terra', 'gpt-6.1-terra', 'openai-responses', 'max_output_tokens'],
-        ['openai-gpt-6-astra', 'gpt-6-astra', 'openai-responses', 'max_output_tokens'],
-        ['openai-gpt-6-sol', 'gpt-6-sol', 'openai-responses', 'max_output_tokens'],
+        ['openai-gpt-6.2-astra', 'gpt-6.2-astra', 'openai-responses', 'max_output_tokens'],
+        ['openai-gpt-6.2-sol', 'gpt-6.2-sol', 'openai-responses', 'max_output_tokens'],
         ['openai-gpt-6-luna', 'gpt-6-luna', 'openai-responses', 'max_output_tokens'],
         ['google-gemini-4-argon', 'gemini-4-argon', 'openai-completions', 'max_completion_tokens'],
         ['google-gemini-4-carbon', 'gemini-4-carbon', 'openai-completions', 'max_completion_tokens'],

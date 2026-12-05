@@ -509,8 +509,7 @@ test('retries a failed export preference write with the same pending choice in t
 });
 
 /*
- * The ui-e2e build uses production's flag defaults, and `machines` is off in production (`TAU_MACHINES_ENABLED`
- * unset, `flag.constants.ts`), so a `?settings=machines` link opens General with no Machines section. The browser
+ * The ui-e2e build uses production's flag defaults, and `machines` is off by default (`flag.constants.ts`), so a `?settings=machines` link opens General with no Machines section. The browser
  * runtime's own boundary with the flag on ("Machines are unavailable in this runtime (unsupported).") is asserted
  * where the flag is declared, in `apps/ui/app/components/settings/machines-settings.test.tsx` (#2292).
  */

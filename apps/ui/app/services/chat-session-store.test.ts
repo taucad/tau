@@ -5691,6 +5691,82 @@ describe('ChatSessionStore', () => {
       }
     });
 
+    it('should capture the live run a send interrupts, and only when it interrupts', async () => {
+      const chatId = 'queue_interrupt_intent';
+      const { store, unpublish } = await open(chatId, 'queue_project');
+      try {
+        publishLogRows(store, chatId, []);
+        expect(store.captureMessageQueueIntent(chatId, { interrupt: true })).toEqual({});
+        publishLogRows(store, chatId, runningRows('old'));
+        expect(store.captureMessageQueueIntent(chatId)).toEqual({});
+        expect(store.captureMessageQueueIntent(chatId, { interrupt: false })).toEqual({});
+        expect(store.captureMessageQueueIntent(chatId, { interrupt: true })).toEqual({ steerRunId: 'old' });
+        publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+        expect(store.captureMessageQueueIntent(chatId, { interrupt: true })).toEqual({});
+      } finally {
+        unpublish();
+        store.release(chatId);
+      }
+    });
+
+    it('should write an interrupting send with Send now’s steer and hand the turn straight to it', async () => {
+      const chatId = 'queue_interrupt';
+      const projectId = 'queue_interrupt_project';
+      const { store, deps, hostCommand, unpublish } = await open(chatId, projectId);
+      const unadmit = queueAdmission(chatId);
+      try {
+        publishLogRows(store, chatId, runningRows('old'));
+        await store.requestTurn(chatId, queuedGesture('later'));
+        const queueIntent = store.captureMessageQueueIntent(chatId, { interrupt: true });
+        await store.requestTurn(chatId, { ...queuedGesture('urgent'), queueIntent });
+        /* One write: the entry is steering from the moment it is in the outbox. */
+        expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({
+          items: [
+            { id: 'later' },
+            { id: 'urgent', steer: { type: 'cancel', payload: { chatId, runId: 'old', supersede: true } } },
+          ],
+        });
+        await vi.waitFor(() => {
+          expect(hostCommand).toHaveBeenCalledTimes(1);
+        });
+        expect(hostCommand.mock.calls[0]![0]).toMatchObject({
+          type: 'cancel',
+          payload: { runId: 'old', supersede: true },
+        });
+        publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'cancelled', 'old')]);
+        await vi.waitFor(() => {
+          expect(hostCommand).toHaveBeenCalledTimes(2);
+        });
+        expect(hostCommand.mock.calls[1]![0]).toMatchObject({ type: 'start', commandId: 'req_urgent' });
+      } finally {
+        unadmit();
+        unpublish();
+        store.release(chatId);
+      }
+    });
+
+    it('should queue an interrupting send without a steer while another entry is already steering', async () => {
+      const chatId = 'queue_interrupt_behind_steer';
+      const projectId = 'queue_interrupt_project';
+      const { store, deps, unpublish } = await open(chatId, projectId);
+      const unadmit = queueAdmission(chatId);
+      try {
+        publishLogRows(store, chatId, runningRows('old'));
+        await store.requestTurn(chatId, { ...queuedGesture('first'), queueIntent: { steerRunId: 'old' } });
+        await store.requestTurn(chatId, { ...queuedGesture('second'), queueIntent: { steerRunId: 'old' } });
+        const { items } = deps.client.json(chatMessageQueuePath(projectId, chatId)) as {
+          items: ReadonlyArray<Readonly<{ id: string; steer?: unknown }>>;
+        };
+        expect(items.map((item) => item.id)).toEqual(['first', 'second']);
+        expect(items[0]).toHaveProperty('steer');
+        expect(items[1]).not.toHaveProperty('steer');
+      } finally {
+        unadmit();
+        unpublish();
+        store.release(chatId);
+      }
+    });
+
     it('should send Send now again without `supersede` to a host that cannot read it', async () => {
       const chatId = 'queue_steer_older_host';
       const projectId = 'queue_steer_project';

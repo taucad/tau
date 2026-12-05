@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render as renderBare, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { ChatMessageQueueView } from '#components/chat-message-queue-view.js';
+import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { ChatMessageQueueView, sendNowTooltip } from '#components/chat-message-queue-view.js';
 import type { ChatMessageQueueProps } from '#components/chat-message-queue-view.js';
 
 const fixture = (overrides: Partial<ChatMessageQueueProps> = {}): ChatMessageQueueProps => ({
@@ -18,7 +19,21 @@ const fixture = (overrides: Partial<ChatMessageQueueProps> = {}): ChatMessageQue
   onRetry: vi.fn(),
   ...overrides,
 });
+/* Send now's explanation is a shared Tooltip, which needs the app's provider. */
+const render = (ui: React.ReactElement): ReturnType<typeof renderBare> => renderBare(ui, { wrapper: TooltipProvider });
+
 describe('queued message adornment', () => {
+  it('should say on focus that Send now stops the current turn and keeps its work', async () => {
+    const user = userEvent.setup();
+    render(<ChatMessageQueueView {...fixture()} />);
+    await user.tab();
+    while (document.activeElement !== screen.getByRole('button', { name: 'Send now' })) {
+      await user.tab();
+    }
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(sendNowTooltip);
+    expect(sendNowTooltip).toBe('Stop the current turn and send this now. Work so far is kept.');
+  });
+
   it('should ignore keyboard reordering when delivery locks a focused handle', async () => {
     const user = userEvent.setup();
     const props = fixture();

@@ -13,7 +13,14 @@ import type { ComposerRecordClient } from '#db/composer-record-store.js';
 import { isNotFound } from '#db/attachment-store.js';
 import { attachmentReferenceOf } from '#utils/attachment.utils.js';
 
-export type ChatMessageQueueIntent = Readonly<{ afterTerminalRunId?: string }>;
+/**
+ * What a send means, captured when the person sends it, before any asynchronous preparation.
+ *
+ * - `afterTerminalRunId`: the cancelled or failed run the send was made after, which it may follow.
+ * - `steerRunId`: the live run the send interrupts (Queue follow-ups off, or the send-now chord): the entry is written
+ *   with a steer that cancels exactly this run, as Send now writes one.
+ */
+export type ChatMessageQueueIntent = Readonly<{ afterTerminalRunId?: string; steerRunId?: string }>;
 
 export type QueuedStartCommand = Extract<HostCommand, { type: 'start' }>;
 export type QueuedCancelCommand = Extract<HostCommand, { type: 'cancel' }>;

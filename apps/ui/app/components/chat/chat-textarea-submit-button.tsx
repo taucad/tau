@@ -22,6 +22,16 @@ export const cancelChatStreamKeyCombination = {
 } satisfies KeyCombination;
 
 /**
+ * The key combination that sends the draft now while a turn runs: the turn stops and this message is sent, even while
+ * Queue follow-ups holds ordinary sends. Kept beside the cancel combination for the same bundle reason.
+ */
+export const sendNowKeyCombination = {
+  key: 'Enter',
+  modKey: true,
+  requireAllModifiers: true,
+} satisfies KeyCombination;
+
+/**
  * Monochrome action treatment for a raw solid action outside the composer (a comment's send). The composer itself
  * draws Send from `chatComposerSendProps` (`Button variant='inverse'`); the comment card moves to that with its own
  * surface's migration.

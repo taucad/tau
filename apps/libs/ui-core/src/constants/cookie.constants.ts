@@ -58,6 +58,11 @@ export const cookieName = {
   // oxlint-disable-next-line unicorn-js/prevent-abbreviations -- ctx is conventional for context
   chatCtxPerson: 'chat-ctx-person',
 
+  /* Chat Follow-ups */
+  // Whether a message sent while the agent works waits for the turn to end (Settings → Agents → "Queue follow-ups").
+  // Off by default: such a message stops the turn and is sent now.
+  chatQueueFollowUps: 'chat-queue-follow-ups',
+
   /* Chat Tools */
   // Whether GeoSpec testing tools are enabled.
   chatTestingEnabled: 'chat-testing-enabled',

@@ -880,6 +880,25 @@ const parkSend = (item: QueuedChatMessage): QueuedChatMessage => {
   return { ...rest, held: true };
 };
 
+/**
+ * Mark a send to hand the turn over from one live run: Send now, or a send that interrupts. The cancel names only that
+ * run, so a run that ends first lets the send go as an ordinary one and a successor is never stopped (D9).
+ *
+ * @param item - The outbox entry.
+ * @param chatId - Its chat.
+ * @param runId - The run the person saw running.
+ * @returns The entry, steering.
+ */
+const withSteer = (item: QueuedChatMessage, chatId: string, runId: string): QueuedChatMessage => ({
+  ...item,
+  steer: {
+    type: 'cancel',
+    commandId: generatePrefixedId(idPrefix.request),
+    /* The send takes the turn over: the host records a handoff, never the person's Stop. */
+    payload: { chatId, runId, supersede: true },
+  },
+});
+
 /** A send taken back before any host applied its command: the command is dropped, and a later send mints its own. */
 const unprepared = (item: QueuedChatMessage): QueuedChatMessage => {
   const { command: _refused, commandPlacement: _placement, ...rest } = item;
@@ -2256,14 +2275,30 @@ export class ChatSessionStore {
     return this.#addPerChatListener({ bucket: this.#projectionTopics, namePrefix: 'projection', chatId, listener });
   }
 
-  /** Capture the observed terminal run before asynchronous message preparation begins. */
-  public captureMessageQueueIntent(chatId: string): ChatMessageQueueIntent {
+  /**
+   * Capture the run a send was made against before asynchronous message preparation begins: the terminal run it may
+   * follow, or, for a send that interrupts, the live run it hands the turn over from.
+   *
+   * @param chatId - The chat.
+   * @param options - `interrupt`: the send stops the live run and is sent now rather than queued behind it.
+   * @returns The intent.
+   * @public
+   */
+  public captureMessageQueueIntent(
+    chatId: string,
+    options?: Readonly<{ interrupt?: boolean }>,
+  ): ChatMessageQueueIntent {
     const projection = this.#projectionContext(chatId);
     if (projection === undefined || projection.fault !== undefined || !selectCaughtUp(projection)) {
       return {};
     }
     const run = selectCurrentRun(projection);
-    return run?.lifecycle === 'cancelled' || run?.lifecycle === 'failed' ? { afterTerminalRunId: run.runId } : {};
+    if (run?.lifecycle === 'cancelled' || run?.lifecycle === 'failed') {
+      return { afterTerminalRunId: run.runId };
+    }
+    return options?.interrupt === true && run !== undefined && retainsLiveRun(selectRunPhase(projection))
+      ? { steerRunId: run.runId }
+      : {};
   }
 
   /**
@@ -2294,9 +2329,9 @@ export class ChatSessionStore {
       await this.#requestTurn(session, gesture);
       return;
     }
-    const { afterTerminalRunId } = gesture.queueIntent ?? this.captureMessageQueueIntent(chatId);
+    const { afterTerminalRunId, steerRunId } = gesture.queueIntent ?? this.captureMessageQueueIntent(chatId);
     const execution = gesture.execution ?? (await this.getChatExecution(chatId));
-    const item = {
+    const item: QueuedChatMessage = {
       id: gesture.message.id,
       requestId: gesture.requestId ?? generatePrefixedId(idPrefix.request),
       message: gesture.message,
@@ -2320,7 +2355,12 @@ export class ChatSessionStore {
         return current;
       }
       queuedHere.value = true;
-      return { ...current, items: [...current.items, item] };
+      /* A send that interrupts carries Send now's steer from its first write, so no delivery can take it unsteered.
+       * While another entry is already being prepared or steered, it waits its turn like any send. */
+      const isSteering =
+        steerRunId !== undefined &&
+        !current.items.some((entry) => entry.command !== undefined || entry.steer !== undefined);
+      return { ...current, items: [...current.items, isSteering ? withSteer(item, chatId, steerRunId) : item] };
     });
     if (isCancelled()) {
       if (!queuedHere.value) {
@@ -2613,21 +2653,7 @@ export class ChatSessionStore {
         return {
           ...record,
           items: record.items.map((entry) =>
-            entry.id === id
-              ? {
-                  ...entry,
-                  steer: {
-                    type: 'cancel',
-                    commandId: generatePrefixedId(idPrefix.request),
-                    /* Send now hands the turn to this message: the host records a handoff, never the person's Stop. */
-                    payload: {
-                      chatId,
-                      runId: run?.runId ?? entry.requestId,
-                      supersede: true,
-                    },
-                  },
-                }
-              : entry,
+            entry.id === id ? withSteer(entry, chatId, run?.runId ?? entry.requestId) : entry,
           ),
         };
       }),

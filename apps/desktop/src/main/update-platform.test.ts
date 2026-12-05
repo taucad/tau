@@ -287,6 +287,13 @@ describe('platform update transport and launch', () => {
       signal: expect.any(AbortSignal) as AbortSignal,
     });
   });
+  it('reports a 404 descriptor as no update published, not a refusal', async () => {
+    mocks.fetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    const result = fetchUpdateDescriptor('https://downloads.tau.new/latest/test.json');
+    await expect(result).rejects.toThrow(/No update published/u);
+    mocks.fetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    await expect(fetchUpdateDescriptor('https://downloads.tau.new/latest/test.json')).rejects.not.toThrow(/refused/u);
+  });
   it('rehashes actual downloaded bytes before installing even if length is unchanged', async () => {
     const directory = await files.mkdtemp(join(tmpdir(), 'tau-update-'));
     const path = join(directory, 'candidate.exe');

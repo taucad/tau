@@ -145,6 +145,10 @@ const relaunchInstalled = async (execPath: string, args: string[], appImage: boo
 /** Bound metadata and refuse redirects rather than giving the server another origin's authority. */
 export const fetchUpdateDescriptor = async (url: string): Promise<unknown> => {
   const response = await net.fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+  if (response.status === 404) {
+    // No descriptor is promoted for this route yet: say so rather than implying a TLS or policy refusal.
+    throw new Error('No update published: the update descriptor was not found (404)');
+  }
   if (!response.ok || (response.url && !allowedUpdateRequest(response.url, url))) {
     throw new Error('Update descriptor request or redirect was refused');
   }

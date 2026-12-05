@@ -51,6 +51,7 @@ import { requireAccessibleNameRule } from './rules/require-accessible-name.js';
 import { noLabelReplacingLoaderRule } from './rules/no-label-replacing-loader.js';
 import { noArbitraryPixelSizeRule } from './rules/no-arbitrary-pixel-size.js';
 import { noAccentHoverRule } from './rules/no-accent-hover.js';
+import { noRawTextLinkRule } from './rules/no-raw-text-link.js';
 import { noButtonSizeOverrideRule } from './rules/no-button-size-override.js';
 import { noRawTextFieldRule } from './rules/no-raw-text-field.js';
 import { noRawUiElementRule } from './rules/no-raw-ui-element.js';
@@ -71,7 +72,7 @@ import { idDeclarationRule } from './rules/id-declaration.js';
 const plugin = {
   meta: {
     name: 'tau-lint',
-    version: '1.41.0',
+    version: '1.42.0',
   },
   rules: {
     'no-abusive-eslint-disable': noAbusiveEslintDisableRule,
@@ -118,6 +119,7 @@ const plugin = {
     'no-label-replacing-loader': noLabelReplacingLoaderRule,
     'no-arbitrary-pixel-size': noArbitraryPixelSizeRule,
     'no-accent-hover': noAccentHoverRule,
+    'no-raw-text-link': noRawTextLinkRule,
     'no-button-size-override': noButtonSizeOverrideRule,
     'require-coarse-pointer-field-text': requireCoarsePointerFieldTextRule,
     'no-raw-text-field': noRawTextFieldRule,

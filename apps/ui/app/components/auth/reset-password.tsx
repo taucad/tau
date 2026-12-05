@@ -16,6 +16,7 @@ import { cn } from '@taucad/ui/utils/cn';
 import { Label } from '@taucad/ui/components/label';
 import { passwordResetSignInState } from '#components/auth/sign-in.js';
 import { isDesktopTarget } from '#lib/build-target.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 export type ResetPasswordProps = {
   className?: string;
@@ -214,7 +215,10 @@ export function ResetPassword({ className }: ResetPasswordProps): React.JSX.Elem
         <div className='mt-4 flex w-full flex-col items-center gap-3'>
           <FieldDescription className='text-center'>
             {localization.auth.rememberYourPassword}{' '}
-            <Link href={`${basePaths.auth}/${viewPaths.auth.signIn}`} className='underline underline-offset-4'>
+            <Link
+              href={`${basePaths.auth}/${viewPaths.auth.signIn}`}
+              className={textLinkVariants({ underline: 'always' })}
+            >
               {localization.auth.signIn}
             </Link>
           </FieldDescription>

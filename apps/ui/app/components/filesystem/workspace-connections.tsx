@@ -49,6 +49,7 @@ import {
   useRootStatuses,
   workspaceStorageRootKey,
 } from '@taucad/files-ui/components/filesystem/folder-status';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 type WorkspaceRow = {
   workspace: Workspace;
@@ -964,7 +965,7 @@ export function WorkspaceConnections({
       {recoveryRefusal ? (
         <p role='alert' className='text-sm'>
           Tau can’t change “{recoveryRefusal}” yet: an unfinished project operation still needs this folder.{' '}
-          <Link to={projectRecoveryHref} className='underline'>
+          <Link to={projectRecoveryHref} className={textLinkVariants({ underline: 'always' })}>
             Review the unfinished project operation
           </Link>
         </p>

@@ -16,13 +16,15 @@ import { isOpenJob, useMachinesJobs } from '#hooks/use-machines-jobs.js';
 import type { MachineApprovalBridge } from '#hooks/use-machines-approvals.js';
 import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
 import { isMachineRouteIdentity, machineDeepLink, machineUrl } from '#utils/machine-url.utils.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import { cn } from '@taucad/ui/utils/cn';
 
 export const meta = (): Array<{ title: string }> => [{ title: 'Machine · Tau' }];
 const projectGuidance = (
   <p className='text-xs text-muted-foreground'>
     Open a project’s Print pane to prepare a new job. Machine actions requested by an agent are reviewed in that
     project’s chat.{' '}
-    <Link to='/projects' className='underline'>
+    <Link to='/projects' className={textLinkVariants({ underline: 'always' })}>
       Open projects
     </Link>
   </p>
@@ -72,7 +74,7 @@ function ConnectedMachine({
     // and keeps a usable floor in a short window.
     <div className='container mx-auto flex min-h-full flex-col gap-3 px-4 pt-5 pb-4'>
       <div>
-        <Link className='text-xs underline' to='/machines'>
+        <Link className={cn('text-xs', textLinkVariants())} to='/machines'>
           All machines
         </Link>
       </div>
@@ -96,7 +98,10 @@ function ConnectedMachine({
           getText={() => machineDeepLink({ hostId, machineId }, scheme)}
           readyToCopyText='Copy machine link'
         />
-        <a className='text-xs break-all underline select-text' href={machineDeepLink({ hostId, machineId }, scheme)}>
+        <a
+          className={cn('text-xs break-all select-text', textLinkVariants())}
+          href={machineDeepLink({ hostId, machineId }, scheme)}
+        >
           {machineDeepLink({ hostId, machineId }, scheme)}
         </a>
       </div>

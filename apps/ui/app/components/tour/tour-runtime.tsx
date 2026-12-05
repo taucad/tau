@@ -406,7 +406,7 @@ function TipBody({
         {copy.link === undefined || onChangeControls === undefined ? null : (
           <>
             {' '}
-            <Button variant='link' size='xs' className='h-auto p-0 align-baseline' onClick={onChangeControls}>
+            <Button variant='link' size='inline' onClick={onChangeControls}>
               {copy.link}
             </Button>
           </>

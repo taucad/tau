@@ -1,7 +1,6 @@
 import { useCallback, useContext } from 'react';
 import type { ComponentProps, MouseEvent } from 'react';
 import { resolveRootedPath } from '@taucad/utils/path';
-import { cn } from '@taucad/ui/utils/cn';
 import { MarkdownHyperlink } from '@taucad/editor-ui/components/markdown/markdown-hyperlink';
 import { ProjectContext } from '@taucad/ui-core/contexts/project-context';
 import { FileManagerContext } from '@taucad/ui-core/contexts/file-manager-context';
@@ -136,7 +135,7 @@ export function ChatMarkdownHyperlink({ href, className, children, ...rest }: Co
   }
 
   return (
-    <Button variant='link' size='inline' className={cn(className, 'text-primary')} onClick={handleClick}>
+    <Button variant='link' size='inline' tone='primary' className={className} onClick={handleClick}>
       {children}
     </Button>
   );

@@ -83,6 +83,7 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
       'segmented.variants',
       'actions',
       'nested-action.variants',
+      'text-link.variants',
     ],
   },
   {

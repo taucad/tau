@@ -361,7 +361,7 @@ function ViewerFileLink({
       emptyMessage='No files found.'
       onSelect={onSelect}
     >
-      <Button variant='link' className='h-auto p-0 text-sm text-foreground'>
+      <Button variant='link' size='text' tone='foreground'>
         Browse files
       </Button>
     </FileSelector>

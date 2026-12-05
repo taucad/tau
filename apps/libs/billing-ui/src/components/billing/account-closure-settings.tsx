@@ -24,6 +24,7 @@ import {
 } from '#lib/billing-lifecycle-client.js';
 import { useFinancialSession } from '#providers/financial-session-provider.js';
 import { IconLine, supportEmail } from '#components/billing/billing-primitives.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /* oxlint-disable no-void, unicorn/no-negated-condition -- event handlers deliberately fire tracked UI operations */
 
@@ -103,7 +104,7 @@ const refusalNotice = (action: WirePaymentAction | undefined): Notice => {
 
 function SupportLink(): React.JSX.Element {
   return (
-    <a className='underline' href={`mailto:${supportEmail}`}>
+    <a className={textLinkVariants({ underline: 'always' })} href={`mailto:${supportEmail}`}>
       Email {supportEmail}
     </a>
   );

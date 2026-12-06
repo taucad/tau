@@ -1,4 +1,6 @@
 import type { MobileSurface } from '#support/mobile-probe.js';
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
+import { projectCardChanges } from './cards.ts';
 
 /*
  * WP12c's routes: Plugins, Parts, Files, Convert and Import. Each page names the chrome surface once, so its controls
@@ -62,6 +64,8 @@ export const partsSurface: MobileSurface = {
   id: 'parts',
   status: 'migrated',
   path: '/parts',
+  /* The page is behind the local `partsWarehouse` flag, off by default: the override turns it on. */
+  localStorage: { 'tau:flags': JSON.stringify({ partsWarehouse: true }) },
   scope: inset,
   probeExclude: 'main ul[role="list"]',
   phoneOnlySizes: true,
@@ -79,7 +83,8 @@ export const partsSurface: MobileSurface = {
   ],
   sweep: { selector: 'button, a[href], input', minSweep: 3 },
   masks: ['canvas', 'img'],
-  intendedDesktopChanges: [],
+  /* The part cards are project cards (D11). */
+  intendedDesktopChanges: projectCardChanges,
 };
 
 /** Files: each column is a card whose refresh and disconnect controls are 36px; a row's actions are 24px chips. */
@@ -88,6 +93,8 @@ export const filesSurface: MobileSurface = {
   status: 'migrated',
   path: '/files',
   scope: inset,
+  /* R-6: the dashed "Add Workspace" card is a card target, not a control (no slot of its own yet). */
+  probeExclude: 'main button.border-dashed',
   phoneOnlySizes: true,
   states: [rest],
   expectations: [
@@ -112,6 +119,8 @@ export const convertSurface: MobileSurface = {
   status: 'migrated',
   path: '/convert',
   scope: inset,
+  /* R-6: the drop area is a card target that keeps its own size, not a control (no slot of its own yet). */
+  probeExclude: '[data-drag-active]',
   phoneOnlySizes: true,
   states: [rest],
   expectations: [sidebarToggle],
@@ -125,8 +134,13 @@ export const importSurface: MobileSurface = {
   status: 'migrated',
   path: '/import',
   scope: inset,
+  /* With no API the GitHub picker flips between "Checking GitHub connection…" and its sign-in prompt in both builds,
+     so the page is opened signed out and is ready once the prompt shows. */
+  signedOut: true,
+  /* R-6: a public example row is a card target, not a control (no slot of its own yet). */
+  probeExclude: 'section ul.divide-y > li > button',
   phoneOnlySizes: true,
-  states: [rest],
+  states: [{ ...rest, ready: `${inset} a[href^="/auth/sign-in"]` }],
   expectations: [
     {
       name: 'Review repository (Rule 2)',

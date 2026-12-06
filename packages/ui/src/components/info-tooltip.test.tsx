@@ -21,6 +21,19 @@ describe('InfoTooltip', () => {
     expect(trigger).not.toHaveClass('max-md:hidden');
   });
 
+  it('should be a touch host whose reach its layout sets', () => {
+    render(
+      <TooltipProvider>
+        <InfoTooltip label='About autosave'>Saves every change as you type.</InfoTooltip>
+      </TooltipProvider>,
+    );
+
+    const trigger = screen.getByRole('button', { name: 'About autosave' });
+
+    expect(trigger).toHaveClass('size-6', 'touch-target');
+    expect(trigger.className).not.toMatch(/touch-reach/);
+  });
+
   it('should open its explanation when focused', async () => {
     render(
       <TooltipProvider>

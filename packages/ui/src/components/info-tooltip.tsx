@@ -81,7 +81,9 @@ export function InfoTooltip({
             data-slot='info-tooltip'
             aria-label={label}
             className={cn(
-              'inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground',
+              /* A touch host (Rule 1): its reach is the layout's to set (`touch-reach-*`, a bar's `touch-gap-*`), so
+                 neighbouring glyphs in a dense table never overlap. */
+              'inline-flex size-6 shrink-0 touch-target items-center justify-center rounded-sm text-muted-foreground hover:text-foreground',
               className,
             )}
           >

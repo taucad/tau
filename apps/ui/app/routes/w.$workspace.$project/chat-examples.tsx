@@ -102,7 +102,7 @@ export const ChatExamples = memo(function () {
         <Heading level={3} variant='label'>
           Get started with 3D model examples
         </Heading>
-        <Button variant='ghost' size='icon' className='size-7' aria-label='Show other examples' onClick={refresh}>
+        <Button variant='ghost' size='icon-sm' aria-label='Show other examples' onClick={refresh}>
           <RefreshCw className='size-4' />
         </Button>
       </div>

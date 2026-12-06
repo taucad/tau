@@ -98,6 +98,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
         placeholder={placeholder}
         value={value}
         className={cn(
+          // eslint-disable-next-line tau-lint/no-raw-text-size-in-density -- the owner: the desktop placeholder size, which the density classes above replace at phone width.
           'peer/search-input pr-2 pl-8 not-placeholder-shown:pr-8 placeholder:text-sm placeholder-shown:truncate focus:placeholder:opacity-0 [&::-webkit-search-cancel-button]:appearance-none',
           keyboardShortcut && 'placeholder-shown:pr-14',
           variant === 'transparent' && 'bg-transparent dark:bg-transparent',

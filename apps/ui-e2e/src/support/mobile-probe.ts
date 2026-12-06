@@ -69,6 +69,14 @@ export type MobileSurface = Readonly<{
   status: 'legacy' | 'migrated';
   /** A route to open first that seeds what the surface shows, such as a project for the Recents rows. */
   seed?: string;
+  /** Local storage entries the page starts with, such as a local feature flag override the surface needs. */
+  localStorage?: Readonly<Record<string, string>>;
+  /**
+   * Answers the auth session request as signed out, in both builds alike. The suites run with no API, so the request
+   * fails and is retried, and a control that waits for the session flips between its pending and signed-out states
+   * every few seconds (the Import page's GitHub picker); a screenshot would catch either.
+   */
+  signedOut?: boolean;
   /** The route the surface is on; left out, the surface is where its seed route lands (a seeded project). */
   path?: string;
   /** The element whose controls are probed and swept. */

@@ -251,7 +251,7 @@ export function NavUser(): React.JSX.Element {
             aria-label='Help'
             variant='ghost'
             size='icon-sm'
-            className='size-7 text-muted-foreground md:pointer-coarse:size-9 md:pointer-coarse:shape-round md:pointer-coarse:touch-reach-1'
+            className='text-muted-foreground md:pointer-coarse:size-9 md:pointer-coarse:shape-round md:pointer-coarse:touch-reach-1'
           >
             <CircleHelp />
           </Button>

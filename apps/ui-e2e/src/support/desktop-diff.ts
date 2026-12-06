@@ -114,7 +114,8 @@ export const settle = async (page: Page): Promise<void> => {
         /* Before the footer renders there is nothing busy to see, so a page with a sidebar waits for its footer too. */
         const footer = document.querySelector('[data-slot="sidebar-footer"]');
         if (footer === null) {
-          return document.querySelector('[data-slot="sidebar"]') === null;
+          /* The closed phone sidebar (inert) renders no footer until it opens, so it has none to wait for. */
+          return document.querySelector('[data-slot="sidebar"]:not([inert])') === null;
         }
         return footer.querySelector('[aria-busy="true"]') === null;
       },
@@ -151,9 +152,28 @@ export type SurfaceTarget = Readonly<{ surface: MobileSurface; state: SurfaceSta
  * @param target - The surface and the state to reach.
  */
 export const openState = async (page: Page, origin: string, { surface, state }: SurfaceTarget): Promise<void> => {
+  /* The first-visit analytics banner stays out, as in every spec (`browser-command.ts`): Do Not Track suppresses it
+     and changes nothing else. On a phone it covers the bottom nav and capsule, so a step's tap would land on it. */
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+  });
+  if (surface.localStorage !== undefined) {
+    await page.addInitScript((entries) => {
+      for (const [key, value] of Object.entries(entries)) {
+        globalThis.localStorage.setItem(key, value);
+      }
+    }, surface.localStorage);
+  }
+  if (surface.signedOut === true) {
+    await page.route('**/v1/auth/get-session*', async (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }),
+    );
+  }
   if (surface.seed !== undefined) {
     await page.goto(`${origin}${surface.seed}`);
-    await page.waitForURL((url) => url.pathname !== surface.seed, { timeout: 120_000 });
+    /* A seed route may carry a query (`?main=…`): it has landed once the path differs from the seed's own. */
+    const seedPath = new URL(surface.seed, origin).pathname;
+    await page.waitForURL((url) => url.pathname !== seedPath, { timeout: 120_000 });
     await settle(page);
   }
   if (surface.path !== undefined) {
@@ -180,24 +200,64 @@ export const openState = async (page: Page, origin: string, { surface, state }: 
  *
  * @param page - A page with the surface state open.
  * @param surface - The surface whose sweep selector to mark.
+ * @param exempt - The branch's exempt region boxes ({@link sweepExemptBoxes}); a control centred in one is left out.
  * @returns How many controls were marked.
  */
-export const markSweep = async (page: Page, surface: MobileSurface): Promise<number> => {
-  /* A control inside an exempt region (an intended change with no shift) is left out: its pixels are not compared, and
-     the change may replace its controls, as one Filter replaces Sort and View mode (D10). */
-  const exempt = surface.intendedDesktopChanges
-    .filter((change) => change.shift === undefined)
-    .map((change) => change.selector);
-  return page
+export const markSweep = async (
+  page: Page,
+  surface: MobileSurface,
+  exempt: readonly SweepBox[] = [],
+): Promise<number> =>
+  page
     .locator(`${surface.scope} :is(${surface.sweep.selector})`)
     .locator('visible=true')
-    .evaluateAll((elements: HTMLElement[], selectors: readonly string[]) => {
-      const swept = elements.filter((element) => !selectors.some((selector) => element.closest(selector) !== null));
+    .evaluateAll((elements: HTMLElement[], boxes: readonly SweepBox[]) => {
+      const inside = (element: HTMLElement): boolean => {
+        const rect = element.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        return boxes.some(
+          (box) => x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height,
+        );
+      };
+      const swept = elements.filter((element) => !inside(element));
       for (const [index, element] of swept.entries()) {
         element.dataset['diffSweep'] = String(index);
       }
       return swept.length;
     }, exempt);
+
+/** A box in CSS pixels of the page, as `getBoundingClientRect` gives it. */
+export type SweepBox = Readonly<{ left: number; top: number; width: number; height: number }>;
+
+/**
+ * The boxes of a surface's exempt regions (an intended change with no shift) in the branch's page. A control whose
+ * centre lies in one is left out of the sweep in both builds: its pixels are not compared, and the change may replace
+ * its controls, as one Filter replaces Sort and View mode (D10). The boxes are read once, in the branch, because a
+ * region's selector names the branch's markup (the base may not carry its slot), and the two builds lay out alike
+ * outside the regions. Locators resolve Playwright's own pseudo-classes (`:text-matches`), which `closest` cannot.
+ *
+ * @param page - The branch's page with the surface state open.
+ * @param surface - The surface whose regions to read.
+ * @returns The regions' boxes.
+ */
+export const sweepExemptBoxes = async (page: Page, surface: MobileSurface): Promise<SweepBox[]> => {
+  const boxes: SweepBox[] = [];
+  for (const change of surface.intendedDesktopChanges.filter((candidate) => candidate.shift === undefined)) {
+    // oxlint-disable-next-line no-await-in-loop -- one region's elements at a time.
+    const found = await page.locator(change.selector).evaluateAll((elements) =>
+      elements
+        /* A region behind a modal dialog (hidden from assistive technology, or inert) owns no control in front of it:
+           the dialog's controls over its box stay in the sweep. */
+        .filter((element) => element.closest('[aria-hidden="true"], [inert]') === null)
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+        }),
+    );
+    boxes.push(...found);
+  }
+  return boxes;
 };
 
 /** The control {@link markSweep} marked at an index; it matches nothing once a virtualized list has dropped it. */
@@ -224,40 +284,94 @@ export const regionsOf = async (page: Page, changes: readonly IntendedDesktopCha
   /* Vacated bands go after every region: the first region holding a pixel decides it, so a band reaching into the next
      moved row (rows closer than the shift) must not exempt that row's top strip from its shifted comparison. */
   const vacated: DiffRegion[] = [];
+  /* A region behind a modal dialog (hidden from assistive technology, or inert) is exempt only where it shows: the
+     dialog drawn over it is compared, so its pixels never fall in a background change's region. Only the four
+     corner squares as large as its radius are left out, as its rounded corners show the background: the box inset
+     by the radius across, full height, and inset by it down, full width. */
+  const foreground = await page.locator('[role="dialog"], [role="alertdialog"]').evaluateAll((elements) =>
+    elements
+      .filter((element) => element.closest('[aria-hidden="true"], [inert]') === null)
+      .flatMap((element) => {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        const radius = Math.max(
+          ...[
+            style.borderTopLeftRadius,
+            style.borderTopRightRadius,
+            style.borderBottomLeftRadius,
+            style.borderBottomRightRadius,
+          ].map((value) => Number.parseFloat(value) || 0),
+        );
+        return [
+          { left: left + radius, top, width: width - 2 * radius, height },
+          { left, top: top + radius, width, height: height - 2 * radius },
+        ];
+      }),
+  );
+  const outside = (box: DiffRegion): DiffRegion[] => {
+    let pieces: DiffRegion[] = [box];
+    for (const cover of foreground) {
+      pieces = pieces.flatMap((piece) => {
+        const right = piece.left + piece.width;
+        const bottom = piece.top + piece.height;
+        const coverRight = cover.left + cover.width;
+        const coverBottom = cover.top + cover.height;
+        if (cover.left >= right || coverRight <= piece.left || cover.top >= bottom || coverBottom <= piece.top) {
+          return [piece];
+        }
+        const bandTop = Math.max(piece.top, cover.top);
+        const bandBottom = Math.min(bottom, coverBottom);
+        const leftEnd = Math.max(cover.left, piece.left);
+        const rightStart = Math.min(right, coverRight);
+        return [
+          { ...piece, height: bandTop - piece.top },
+          { ...piece, top: bandBottom, height: bottom - bandBottom },
+          { ...piece, top: bandTop, height: bandBottom - bandTop, width: leftEnd - piece.left },
+          { ...piece, top: bandTop, height: bandBottom - bandTop, left: rightStart, width: right - rightStart },
+        ].filter((rest) => rest.width > 0 && rest.height > 0);
+      });
+    }
+    return pieces;
+  };
   for (const change of changes) {
     // oxlint-disable-next-line no-await-in-loop -- one selector at a time.
     const boxes = await page.locator(change.selector).evaluateAll((elements) =>
       elements.map((element) => {
         const { left, top, width, height } = element.getBoundingClientRect();
-        return { left, top, width, height };
+        return { left, top, width, height, background: element.closest('[aria-hidden="true"], [inert]') !== null };
       }),
     );
     const outset = change.outset ?? 0;
-    for (const { left, top, width, height } of boxes) {
+    for (const { left, top, width, height, background } of boxes) {
+      const clip = (region: DiffRegion): DiffRegion[] => (background ? outside(region) : [region]);
       const box = { left: left - outset, top: top - outset, width: width + 2 * outset, height: height + 2 * outset };
       if (change.shift === undefined) {
-        regions.push(box);
+        regions.push(...clip(box));
         continue;
       }
-      regions.push({ ...box, shift: change.shift });
+      regions.push(...clip({ ...box, shift: change.shift }));
       /* The place the content moved from: its old pixels are compared after the shift, so the band it vacates, as
          wide as the move, is the base's content in the branch's empty space (a hover on its last row, say). */
       const { dx, dy } = change.shift;
       if (dy !== 0) {
-        vacated.push({
-          left: box.left,
-          top: dy < 0 ? box.top + box.height : box.top - dy,
-          width: box.width,
-          height: Math.abs(dy),
-        });
+        vacated.push(
+          ...clip({
+            left: box.left,
+            top: dy < 0 ? box.top + box.height : box.top - dy,
+            width: box.width,
+            height: Math.abs(dy),
+          }),
+        );
       }
       if (dx !== 0) {
-        vacated.push({
-          left: dx < 0 ? box.left + box.width : box.left - dx,
-          top: box.top,
-          width: Math.abs(dx),
-          height: box.height,
-        });
+        vacated.push(
+          ...clip({
+            left: dx < 0 ? box.left + box.width : box.left - dx,
+            top: box.top,
+            width: Math.abs(dx),
+            height: box.height,
+          }),
+        );
       }
     }
   }
@@ -322,7 +436,12 @@ export const compareShots = async (
         }
         const at = (y * width + x) * 4;
         const from = (sourceY * width + sourceX) * 4;
-        return [0, 1, 2, 3].every((channel) => branch.data[at + channel] === base.data[from + channel]);
+        /* A moved translucent fill dithers by its place on the screen, one level per channel at most; a tint or an
+           opacity change on moved content differs by far more, so it still fails. Unmoved pixels match exactly. */
+        const tolerance = shift.dx === 0 && shift.dy === 0 ? 0 : 1;
+        return [0, 1, 2, 3].every(
+          (channel) => Math.abs(branch.data[at + channel]! - base.data[from + channel]!) <= tolerance,
+        );
       };
       let differing = 0;
       let compared = 0;

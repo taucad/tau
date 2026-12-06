@@ -152,6 +152,7 @@ export function InlineTextEditor({
           variant='ghost'
           /* Fills its slot and lets the text truncate, rather than sizing to the text
            * and spilling over its neighbours (D35). */
+          // eslint-disable-next-line tau-lint/no-button-size-override -- the read-only face of a text field: its text sits at the field's 8 px inset, so editing does not move it.
           className='h-full w-full min-w-0 cursor-text justify-start px-2 *:min-w-0'
           disabled={isDisabled}
           onClick={startEditing}

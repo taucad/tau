@@ -1,6 +1,18 @@
 import type { IntendedDesktopChange, MobileSurface } from '#support/mobile-probe.js';
 
 /**
+ * The project list's one Filter control (Sort, View and, in the table, Columns) in place of the Sort and View mode
+ * menus (D10): the controls group, which both builds draw, is the region. The group's width changes with it, so the
+ * search field beside it may shift; it holds the field too.
+ */
+export const projectControlsChange = {
+  id: 'D10',
+  selector: '[role="group"][aria-label="Project controls"]',
+  /* The Filter control's edge reaches 2px past the group's box. */
+  outset: 2,
+} as const;
+
+/**
  * A card that `ProjectCard` draws, matched in the merge base's build as in this branch's: the base's card carries no
  * `data-project-card`, and the pixel diff opens, exempts and sweeps both builds with the same selector.
  */
@@ -58,5 +70,6 @@ export const projectCardsSurface: MobileSurface = {
      nothing of this surface's to compare; the Projects page's own surface sweeps the controls around the list. */
   sweep: { selector: ':not(*)', minSweep: 0 },
   masks: ['img'],
-  intendedDesktopChanges: projectCardChanges,
+  /* The Projects page's controls group (D10) sits above the list. */
+  intendedDesktopChanges: [...projectCardChanges, projectControlsChange],
 };

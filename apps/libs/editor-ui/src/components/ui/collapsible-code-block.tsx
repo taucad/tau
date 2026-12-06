@@ -63,6 +63,7 @@ export function CollapsibleContainer({
           size='xs'
           aria-label={isExpanded ? 'Collapse code block' : 'Expand code block'}
           aria-expanded={isExpanded}
+          // eslint-disable-next-line tau-lint/no-button-size-override -- a 16 px full-width strip under the code, not a control on the size ladder.
           className='h-4 w-full shrink-0 rounded-none bg-transparent text-center text-foreground/50 hover:bg-neutral/10 hover:text-foreground/50 dark:hover:bg-neutral/10'
           onClick={() => {
             setIsExpanded((previous) => !previous);

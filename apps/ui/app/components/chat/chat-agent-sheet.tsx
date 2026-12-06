@@ -835,7 +835,8 @@ function Unavailable({ agent }: { readonly agent: AcpSheetAgent & { readonly ref
             <Button
               variant='outline'
               size='sm'
-              className='h-7 gap-1.5 text-xs'
+              // eslint-disable-next-line tau-lint/no-button-size-override -- the copy action inside the refusal note keeps `sm`'s padding at the note's 28 px line.
+              className='h-7'
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(refusal.command ?? '');

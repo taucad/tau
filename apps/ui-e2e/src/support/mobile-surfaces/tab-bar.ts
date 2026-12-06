@@ -1,4 +1,6 @@
 import type { MobileSurface } from '#support/mobile-probe.js';
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
+import { projectCardChanges } from './cards.ts';
 
 /*
  * WP9's bars and segmented groups. On a phone the project page's bottom tab bar (`MobileWorkbenchNavigation`, the shared
@@ -41,5 +43,6 @@ export const segmentedDesktopSurface: MobileSurface = {
   expectations: [],
   sweep: { selector: '[role="radio"]', minSweep: 2 },
   masks: ['canvas'],
-  intendedDesktopChanges: [],
+  /* Community's examples are project cards (D11). */
+  intendedDesktopChanges: projectCardChanges,
 };

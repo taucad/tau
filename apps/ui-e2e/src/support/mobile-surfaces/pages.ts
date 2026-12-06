@@ -85,5 +85,9 @@ export const notFoundSurface: MobileSurface = {
     },
   ],
   sweep: { selector: 'button, a[href]', minSweep: 2 },
-  intendedDesktopChanges: [],
+  /*
+   * A base change, not this program's: #3343 (f83472ea7c) gave the `link` button variant the shared text-link look, so
+   * the help line's two links draw their new underline against the merge base.
+   */
+  intendedDesktopChanges: [{ id: 'base #3343 text link', selector: 'main p:has(> a[href])' }],
 };

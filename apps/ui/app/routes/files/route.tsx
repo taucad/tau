@@ -166,9 +166,9 @@ function FileActions({
           {/* A row's nested action: a 24px chip at phone width (Mobile UI Policy, Rule 2). */}
           <Button
             variant='ghost'
-            size='icon'
+            size='icon-xs'
             surface='content'
-            className='size-6 shrink-0'
+            className='shrink-0'
             aria-label={`Actions for ${name}`}
             onClick={(event) => {
               event.stopPropagation();
@@ -221,9 +221,9 @@ function FolderActions({
           {/* A row's nested action: a 24px chip at phone width (Mobile UI Policy, Rule 2). */}
           <Button
             variant='ghost'
-            size='icon'
+            size='icon-xs'
             surface='content'
-            className='size-6 shrink-0'
+            className='shrink-0'
             aria-label={`Actions for ${name}`}
             onClick={(event) => {
               event.stopPropagation();
@@ -365,16 +365,16 @@ function ColumnShell({
               <span className='truncate text-xs text-muted-foreground'>{subtitle}</span>
             </div>
           </div>
-          {/* The column's header controls stand in its padding: 4px of block reach takes them to a 44px tap (Rule 1). */}
-          <div className='flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2'>
+          {/* The column's header controls stand in its padding: 4px of block reach takes them to a 44px tap at phone width
+              (Rule 1). At a touch tablet they draw 28px, so the bar widens to an 8px reach on both axes. */}
+          <div className='flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2 md:pointer-coarse:touch-gap-4 md:pointer-coarse:touch-reach-y-2'>
             {topRight}
             {onRefresh ? (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
                     variant='ghost'
-                    size='icon'
-                    className='size-7'
+                    size='icon-sm'
                     aria-label='Refresh'
                     disabled={isLoading || isDisabled}
                     onClick={onRefresh}
@@ -971,8 +971,7 @@ function ResolvedFilesRoute({ homeBackend }: { readonly homeBackend: HomeStorage
                           <TooltipTrigger asChild>
                             <Button
                               variant='ghost'
-                              size='icon'
-                              className='size-7'
+                              size='icon-sm'
                               disabled={busyWorkspaceId === column.workspace.workspaceId}
                               onClick={() => {
                                 void handleDisconnectWorkspace(column.workspace);

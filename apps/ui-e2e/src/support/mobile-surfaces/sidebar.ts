@@ -49,15 +49,15 @@ const sidebarDesktopChangesUnderModal: readonly IntendedDesktopChange[] = [
 ];
 
 /**
- * A Recents row's context menu opens where the row was pressed, so it moves with the list (D3), its shadow included:
- * a popover's shadow reaches 36px below its box, so the base's shadow under the moved menu is in the region too.
+ * A Recents row's context menu opens where the row was pressed, so it moves with the list (D3): its box is compared
+ * after the move. Its shadow (36px below a popover's box) falls on whatever lies under it, the composer's frame beside
+ * the sidebar included, which does not move, so the shadow's ring is exempt in both builds. The moved box comes first:
+ * the first region holding a pixel decides it.
  */
-const recentsContextMenuChange: IntendedDesktopChange = {
-  id: 'D3',
-  selector: '[data-slot="context-menu-content"]',
-  shift: { dx: 0, dy: -16 },
-  outset: 36,
-};
+const recentsContextMenuChanges: readonly IntendedDesktopChange[] = [
+  { id: 'D3', selector: '[data-slot="context-menu-content"]', shift: { dx: 0, dy: -16 } },
+  { id: 'D3', selector: '[data-slot="context-menu-content"]', outset: 36 },
+];
 
 /** The surfaces whose sidebar sits under a modal dialog that overlaps it. */
 const underModal = new Set(['settings', 'dialog', 'open-triggers-settings']);
@@ -75,7 +75,7 @@ export const withSidebarDesktopChanges = (surface: MobileSurface): MobileSurface
     return surface;
   }
   const sidebarChanges = underModal.has(surface.id) ? sidebarDesktopChangesUnderModal : sidebarDesktopChanges;
-  const contextMenu = surface.id === 'open-triggers-home' ? [recentsContextMenuChange] : [];
+  const contextMenu = surface.id === 'open-triggers-home' ? recentsContextMenuChanges : [];
   return {
     ...surface,
     intendedDesktopChanges: [...surface.intendedDesktopChanges, ...contextMenu, ...sidebarChanges],

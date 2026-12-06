@@ -44,6 +44,9 @@ export const dialogSurface: MobileSurface = {
   sweep: { selector: 'button, [role="switch"]', minSweep: 2 },
   /* The Data controls switches behind the dialog take a state that differs from one build server to the next. */
   masks: ['[role="switch"]'],
-  /* A base change, not this program's: #3343 (f83472ea7c) gave "Learn more" the shared text-link underline. */
-  intendedDesktopChanges: [{ id: 'base #3343 text link', selector: '[data-slot="dialog-description"] a[href]' }],
+  /* A base change, not this program's: #3343 (f83472ea7c) gave "Learn more" the shared text-link underline, which
+     starts a pixel before the link's box. */
+  intendedDesktopChanges: [
+    { id: 'base #3343 text link', selector: '[data-slot="dialog-description"] a[href]', outset: 2 },
+  ],
 };

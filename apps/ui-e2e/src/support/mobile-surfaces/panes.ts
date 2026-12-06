@@ -8,6 +8,8 @@ import type { IntendedDesktopChange, MobileSurface, SurfaceState } from '#suppor
  */
 
 const parametersBody = '[data-slot="parameters-panel-body"]';
+/** A project whose main file renders one number and one boolean parameter (`mobile-panes.spec.ts`). */
+const parametersSeed = '/__e2e/project-file-tree?main=touch-parameters';
 const modelBody = '[data-slot="model-panel-body"]';
 
 /** How far a popover's shadow (`0 16px 32px -12px`) reaches past its box. */
@@ -26,11 +28,11 @@ export const panePickerSearchChanges: readonly IntendedDesktopChange[] = [
 ];
 
 /** A state that taps a phone Workbench destination and waits for its pane body. */
-const destination = (name: 'Parameters' | 'Model', body: string): SurfaceState => ({
+const destination = (name: 'Parameters', body: string): SurfaceState => ({
   name: name.toLowerCase(),
   steps: [
-    { waitFor: `nav[aria-label="Workbench"] button:text-is("${name}")` },
-    { click: `nav[aria-label="Workbench"] button:text-is("${name}")` },
+    { waitFor: `nav[aria-label="Workbench"] button[data-destination="${name.toLowerCase()}"]` },
+    { click: `nav[aria-label="Workbench"] button[data-destination="${name.toLowerCase()}"]` },
   ],
   ready: body,
 });
@@ -39,31 +41,35 @@ const destination = (name: 'Parameters' | 'Model', body: string): SurfaceState =
 export const panesParametersSurface: MobileSurface = {
   id: 'panes-parameters',
   status: 'migrated',
-  seed: '/__e2e/chat-attachments',
+  seed: parametersSeed,
   scope: parametersBody,
   widths: { max: 767 },
-  states: [destination('Parameters', parametersBody)],
+  /* Since the pane hands its header to the drawer (#3379), the filter shows from the header's search toggle. */
+  states: [
+    {
+      ...destination('Parameters', parametersBody),
+      steps: [
+        ...destination('Parameters', parametersBody).steps,
+        { click: '[data-slot="floating-panel-search-toggle"]' },
+        { waitFor: `${parametersBody} [data-slot="parameters-filter"] input` },
+      ],
+    },
+  ],
+  /* A row and a group header are not controls, so the probe measures the controls in them; Rule 1 holds their 44 px
+     targets, and `mobile-panes.spec.ts` the 44 px rows. */
   expectations: [
     {
       name: 'Parameters filter (OP33, OP37: a pane search)',
-      selector: `${parametersBody} input[type="search"]`,
+      selector: `${parametersBody} [data-slot="parameters-filter"] input`,
       at: 'phone',
       height: 36,
       minCount: 1,
     },
     {
-      name: 'Parameter rows (OP15, T52)',
-      selector: `${parametersBody} [data-slot="parameter-field"]`,
+      name: 'Parameter controls (OP15, T52)',
+      selector: `${parametersBody} [data-slot="parameter-field"] :is(input, button, [role="switch"])`,
       at: 'phone',
-      minHeight: 44,
-      minCount: 1,
-    },
-    {
-      name: 'Parameter group labels (OP15, OP16)',
-      selector: `${parametersBody} [data-slot="parameter-group-header"] > button`,
-      at: 'phone',
-      minHeight: 44,
-      minCount: 1,
+      minCount: 2,
     },
   ],
   sweep: { selector: 'button, input, [role="combobox"], [role="switch"]', minSweep: 2 },
@@ -74,14 +80,27 @@ export const panesParametersSurface: MobileSurface = {
 export const panesModelSurface: MobileSurface = {
   id: 'panes-model',
   status: 'migrated',
-  seed: '/__e2e/chat-attachments',
+  seed: parametersSeed,
   scope: modelBody,
   widths: { max: 767 },
-  states: [destination('Model', modelBody)],
+  /* The Model destination shows the viewer; the Model tree pane opens from All (WP7b's surfaces grid). */
+  states: [
+    {
+      name: 'model',
+      steps: [
+        { waitFor: 'nav[aria-label="Workbench"] button[data-destination="all"]' },
+        { click: 'nav[aria-label="Workbench"] button[data-destination="all"]' },
+        { click: '[data-slot="all-surfaces-grid"] button:has-text("Model tree")' },
+        { click: '[data-slot="floating-panel-search-toggle"]' },
+        { waitFor: `${modelBody} input` },
+      ],
+      ready: modelBody,
+    },
+  ],
   expectations: [
     {
       name: 'Model filter (OP33, OP37: a pane search)',
-      selector: `${modelBody} input[type="search"]`,
+      selector: `${modelBody} input`,
       at: 'phone',
       height: 36,
       minCount: 1,
@@ -94,8 +113,8 @@ export const panesModelSurface: MobileSurface = {
 /**
  * D1 per migrated pane trigger (WP12a): each lost its local open tint or hand-sized class for the shared `Button` /
  * `PaneButton`, so while its menu or picker is open it keeps the hover fill and draws the Rule 8 ring. The generic
- * `openTriggerChanges` selector already covers them; naming each keeps the declaration reviewable per trigger. None
- * is open in the seeded 1440px layout today; the final verification pass adds their open states.
+ * `openTriggerChanges` selector already covers them; naming each keeps the declaration reviewable per trigger. The
+ * seeded 1440px layout shows none of their panes, so `open-triggers.ts` opens each pane before its trigger.
  */
 export const paneTriggerOpenChanges: readonly IntendedDesktopChange[] = [
   /* Console: "Filter by log level" and "Console settings" (OP56 Funnel; the `bg-muted-foreground/15` open tint went). */

@@ -29,6 +29,7 @@ import {
   regionsOf,
   startBuildServer,
   markSweep,
+  sweepExemptBoxes,
   sweptControl,
 } from './support/desktop-diff.ts';
 import type { BuildServer, DiffRegion, ShotDiff, ShotPair } from './support/desktop-diff.ts';
@@ -37,7 +38,7 @@ import { projectCardsSurface } from './support/mobile-surfaces/cards.ts';
 import { commandPaletteSurface } from './support/mobile-surfaces/command-palette.ts';
 import { composerSurface } from './support/mobile-surfaces/composer.ts';
 import { dialogSurface } from './support/mobile-surfaces/dialog.ts';
-import { homeSurface } from './support/mobile-surfaces/home.ts';
+import { homeSurface, withHomeDesktopChanges } from './support/mobile-surfaces/home.ts';
 import {
   openTriggersHomeSurface,
   openTriggersPanesSurface,
@@ -74,7 +75,7 @@ const surfaces: readonly MobileSurface[] = [
   segmentedDesktopSurface,
   viewerSurface,
   ...routeSurfaces,
-].map((surface) => withSidebarDesktopChanges(surface));
+].map((surface) => withHomeDesktopChanges(withSidebarDesktopChanges(surface)));
 const viewports = [
   { width: 1440, height: 900 },
   { width: 1024, height: 768 },
@@ -289,8 +290,9 @@ describe('the desktop pixel diff against the merge base (Rule 10)', () => {
           expect(rest.compared, 'the rest shot compared no pixels').toBeGreaterThan(0);
           expect(rest.differing, `rest: ${JSON.stringify(rest.bounds)}`).toBe(0);
 
-          const count = await markSweep(pair.branch, surface);
-          expect(await markSweep(pair.base, surface), 'both builds draw the same controls').toBe(count);
+          const exempt = await sweepExemptBoxes(pair.branch, surface);
+          const count = await markSweep(pair.branch, surface, exempt);
+          expect(await markSweep(pair.base, surface, exempt), 'both builds draw the same controls').toBe(count);
           expect(count, `${surface.id} swept controls`).toBeGreaterThanOrEqual(surface.sweep.minSweep);
 
           const differing: string[] = [];
@@ -338,6 +340,39 @@ describe('the desktop pixel diff against the merge base (Rule 10)', () => {
       600_000,
     );
   });
+
+  it('should compare a modal dialog over a background change, and exempt the background it leaves visible', async () => {
+    const context = await newContext(viewports[0]);
+    try {
+      const [basePage, branchPage] = await Promise.all([context.newPage(), context.newPage()]);
+      /* A background change behind a modal (aria-hidden), and a dialog whose top bar is drawn over it, its rounded
+         corners showing the background. */
+      const html = (background: string, bar: string): string => `<body style="margin:0">
+        <main aria-hidden="true"><div data-change style="position:absolute;left:0;top:0;width:600px;height:400px;background:${background}"></div></main>
+        <div role="dialog" style="position:absolute;left:100px;top:100px;width:300px;height:200px;border-radius:12px;overflow:hidden;background:#fff">
+          <div style="height:20px;background:${bar}"></div>
+        </div></body>`;
+      const change: IntendedDesktopChange = { id: 'D0', selector: '[data-change]' };
+      const shoot = async (page: Page): Promise<Uint8Array<ArrayBuffer>> =>
+        new Uint8Array(await page.screenshot({ animations: 'disabled', caret: 'hide' }));
+      const diffWith = async (branchBackground: string, branchBar: string): Promise<ShotDiff> => {
+        await basePage.setContent(html('#ddd', '#888'));
+        await branchPage.setContent(html(branchBackground, branchBar));
+        const regions = [...(await regionsOf(branchPage, [change])), ...(await regionsOf(basePage, [change]))];
+        const [before, after] = await Promise.all([shoot(basePage), shoot(branchPage)]);
+        return compareShots(decoder!, { before, after }, regions);
+      };
+
+      /* The background's change is exempt where it shows, its pixels in the dialog's corners included. */
+      const backgroundOnly = await diffWith('#c00', '#888');
+      expect(backgroundOnly.differing).toBe(0);
+      /* The dialog's bar over the change is compared to its edges: all but the two 12px corner squares. */
+      const barToo = await diffWith('#c00', '#00c');
+      expect(barToo.differing).toBe((300 - 2 * 12) * 12 + 300 * (20 - 12));
+    } finally {
+      await context.close();
+    }
+  }, 120_000);
 
   it('should fail a sabotaged Recents row: a tint or an opacity change on one row', async () => {
     const state = sidebarSurface.states[0]!;

@@ -1,3 +1,5 @@
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
+import { composerBarChanges } from './composer.ts';
 import type { IntendedDesktopChange, MobileSurface, SurfaceState } from '#support/mobile-probe.js';
 
 /*
@@ -46,6 +48,8 @@ export const viewerSurface: MobileSurface = {
   status: 'migrated',
   seed: '/__e2e/chat-attachments',
   scope: toolRow,
+  /* From md up the tools keep their desktop 28 px (Rule 10's touch tablet row): sizes and shapes under md only. */
+  phoneOnlySizes: true,
   states: [
     { name: 'rest', steps: [], ready: line },
     pressed('section-active', [sectionView], '[data-tool-bar="section"]'),
@@ -73,5 +77,6 @@ export const viewerSurface: MobileSurface = {
   sweep: { selector: 'button', minSweep: 4 },
   /* The scene, and the render loop's FPS readout, which says when the shot was taken. */
   masks: ['canvas', 'output[aria-label="Render-loop submission FPS"]'],
-  intendedDesktopChanges: [...viewerSettingsOpen, ...viewerSettingsChanges],
+  /* The page's composer bar is WP3's. */
+  intendedDesktopChanges: [...viewerSettingsOpen, ...viewerSettingsChanges, ...composerBarChanges],
 };

@@ -68,6 +68,29 @@ const { toLibraryRows } = await import('#routes/projects_/cloud-projects.js');
 const { tauCloudIntent } = await import('#lib/tau-cloud-intent.js');
 
 describe('toLibraryRows', () => {
+  it('should tie two copies of one project by naming each the other, and leave a single copy unmarked', () => {
+    const first = createProjectListItemFixture({
+      projectId: held.projectId,
+      name: 'Gearbox Alpha',
+      locator,
+      slugs: { workspaceSlug: 'home', projectSlug: 'gearbox-alpha' },
+    });
+    const second = createProjectListItemFixture({
+      projectId: held.projectId,
+      name: 'Gearbox Alpha',
+      locator: { ...locator, relativeDirectory: '/gearbox-alpha-2' },
+      slugs: { workspaceSlug: 'drive', projectSlug: 'gearbox-alpha' },
+    });
+
+    const rows = toLibraryRows({ projects: [first, second, heldLocal], held: [], cloud: [], includeCloudOnly: false });
+
+    expect(rows).toEqual([
+      expect.objectContaining({ id: first.id, otherCopies: [{ id: second.id, slugs: second.slugs }] }),
+      expect.objectContaining({ id: second.id, otherCopies: [{ id: first.id, slugs: first.slugs }] }),
+      expect.not.objectContaining({ otherCopies: expect.anything() }),
+    ]);
+  });
+
   it('should list local, both and Tau-Cloud-only projects in one list', () => {
     const rows = toLibraryRows({ projects: [held, heldLocal], held: [held, heldLocal], cloud, includeCloudOnly: true });
 

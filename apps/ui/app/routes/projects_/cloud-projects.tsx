@@ -27,6 +27,7 @@ import { CardFooter, CardHeader } from '@taucad/ui/components/card';
 import { isCloudProjectPending, getCloudDeletionState } from '#lib/tau-cloud-intent.js';
 import type { CloudProject } from '#hooks/use-cloud-projects.js';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
+import type { OtherCopy } from '#components/project-library/copies-mark.js';
 
 /** A project only Tau Cloud holds, as a library row (D20). @public */
 export type CloudOnlyRow = CloudProject & {
@@ -38,7 +39,12 @@ export type CloudOnlyRow = CloudProject & {
 
 /** One row of the one library: this device's project (and whether Tau Cloud has it too), or Tau Cloud's alone. @public */
 export type LibraryRow =
-  | (ProjectListItem & { readonly onCloud?: boolean; readonly cloud?: CloudProject })
+  | (ProjectListItem & {
+      readonly onCloud?: boolean;
+      readonly cloud?: CloudProject;
+      /** The project's other working copies on this device, each by the place its URL names (OQ2). */
+      readonly otherCopies?: readonly OtherCopy[];
+    })
   | CloudOnlyRow;
 
 /**
@@ -75,6 +81,20 @@ export const toLibraryRows = ({
    * is this copy's own intent, keyed by the row. */
   const onCloud = new Set<string>(cloud.map((entry) => entry.id));
   const held = new Set<string>([...heldProjects, ...projects].map((project) => project.projectId));
+  /* One row per working copy (OQ2): copies of one project are tied by the copies mark, which names the others. */
+  const copies = new Map<string, OtherCopy[]>();
+  for (const project of new Map([...heldProjects, ...projects].map((row) => [row.id, row] as const)).values()) {
+    if (project.slugs !== undefined) {
+      copies.set(project.projectId, [
+        ...(copies.get(project.projectId) ?? []),
+        { id: project.id, slugs: project.slugs },
+      ]);
+    }
+  }
+  const othersOf = (project: ProjectListItem): { readonly otherCopies?: readonly OtherCopy[] } => {
+    const others = (copies.get(project.projectId) ?? []).filter((copy) => copy.id !== project.id);
+    return others.length === 0 ? {} : { otherCopies: others };
+  };
   return [
     ...projects.map((project): LibraryRow => {
       if (includeCloudOnly && isCloudProjectPending(project.id)) {
@@ -87,8 +107,13 @@ export const toLibraryRows = ({
         };
       }
       return onCloud.has(project.projectId)
-        ? { ...project, onCloud: true, cloud: cloud.find((entry) => entry.id === project.projectId) }
-        : project;
+        ? {
+            ...project,
+            ...othersOf(project),
+            onCloud: true,
+            cloud: cloud.find((entry) => entry.id === project.projectId),
+          }
+        : { ...project, ...othersOf(project) };
     }),
     ...(includeCloudOnly
       ? cloud

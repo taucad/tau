@@ -23,13 +23,19 @@ import {
   isCloudOnly,
 } from '#routes/projects_/cloud-projects.js';
 import type { LibraryRow } from '#routes/projects_/cloud-projects.js';
+import { CopiesMark, copySlugPath } from '#components/project-library/copies-mark.js';
+import type { OtherCopy } from '#components/project-library/copies-mark.js';
 
 // Rename component for table cells
 function ProjectNameCell({
   project,
   actions,
 }: {
-  readonly project: ProjectListItem & { readonly onCloud?: boolean; readonly cloud?: CloudProject };
+  readonly project: ProjectListItem & {
+    readonly onCloud?: boolean;
+    readonly cloud?: CloudProject;
+    readonly otherCopies?: readonly OtherCopy[];
+  };
   readonly actions: ProjectActions;
 }) {
   const thumbnail = useProjectThumbnail(project.id);
@@ -69,9 +75,15 @@ function ProjectNameCell({
             onSave={async (value) => actions.handleRename(project.id, value)}
           />
           {/* Two projects may share a display name; the directory slug is what
-              tells them apart on disk and in the URL (blueprint F5). */}
+              tells them apart on disk and in the URL (blueprint F5). A project
+              with several copies here shows each copy's full slug path (OQ2). */}
           <div className='flex min-w-0 items-center gap-1.5 pl-2 text-xs text-muted-foreground'>
-            <span className='truncate font-mono'>{projectSlugOf(project.locator)}</span>
+            <span className='truncate font-mono'>
+              {project.otherCopies !== undefined && project.slugs !== undefined
+                ? copySlugPath(project.slugs)
+                : projectSlugOf(project.locator)}
+            </span>
+            <CopiesMark others={project.otherCopies ?? []} />
             {project.cloud?.cloudState === 'deleting' ? (
               <span role='status'>Deleting cloud copy…</span>
             ) : project.onCloud === true ? (

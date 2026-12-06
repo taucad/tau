@@ -81,6 +81,8 @@ import { assertCloudProjectActive, useCloudProjects } from '#hooks/use-cloud-pro
 import type { CloudListingState, CloudProject } from '#hooks/use-cloud-projects.js';
 import { useOpenCloudProject } from '#hooks/use-open-cloud-project.js';
 import { useAwayCopyPrompt } from '#components/project-library/away-copy-dialog.js';
+import { CopiesMark } from '#components/project-library/copies-mark.js';
+import type { OtherCopy } from '#components/project-library/copies-mark.js';
 import { CloudProjectCard, OnTauCloudMark, isCloudOnly, toLibraryRows } from '#routes/projects_/cloud-projects.js';
 import type { LibraryRow } from '#routes/projects_/cloud-projects.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
@@ -899,8 +901,8 @@ export function ProjectLibrary({
                     Adopt
                   </Button>
                 )}
-                {/* *Use this folder* is gone (W7): every copy of an id has its own row now, so there is no one route to
-                 * re-bind. W9 offers per-copy rows and *Make a separate project* here. */}
+                {/* Only a start with no library database lists a copy so (R7): every other start lists each copy as a
+                 * row of its own, tied by the copies mark (W8, OQ2). */}
                 {conflict.status === 'duplicate-id' && (
                   <Button
                     size='sm'
@@ -1631,7 +1633,11 @@ function UnifiedProjectList({
 }
 
 /** A listed project's card. */
-type ListedCardProject = ProjectListItem & { readonly onCloud?: boolean; readonly cloud?: CloudProject };
+type ListedCardProject = ProjectListItem & {
+  readonly onCloud?: boolean;
+  readonly cloud?: CloudProject;
+  readonly otherCopies?: readonly OtherCopy[];
+};
 
 type ProjectLibraryCardProps = {
   readonly project: ListedCardProject;
@@ -1729,6 +1735,7 @@ export function ProjectLibraryCard({ project, actions }: ProjectLibraryCardProps
             </TooltipTrigger>
             <TooltipContent side='right'>{locationLabel}</TooltipContent>
           </Tooltip>
+          <CopiesMark others={project.otherCopies ?? []} />
         </div>
       </CardHeader>
       {/* The decorative Open gives way to the ⋯ in a narrow card (two columns at phone width): its arrow drops below

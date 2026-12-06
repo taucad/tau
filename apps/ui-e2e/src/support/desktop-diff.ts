@@ -114,7 +114,8 @@ export const settle = async (page: Page): Promise<void> => {
         /* Before the footer renders there is nothing busy to see, so a page with a sidebar waits for its footer too. */
         const footer = document.querySelector('[data-slot="sidebar-footer"]');
         if (footer === null) {
-          return document.querySelector('[data-slot="sidebar"]') === null;
+          /* The closed phone sidebar (inert) renders no footer until it opens, so it has none to wait for. */
+          return document.querySelector('[data-slot="sidebar"]:not([inert])') === null;
         }
         return footer.querySelector('[aria-busy="true"]') === null;
       },

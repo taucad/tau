@@ -622,7 +622,9 @@ export const GithubRepositoryPicker = memo(function GithubRepositoryPicker({
     return (
       <div className='flex flex-col gap-3'>
         <p className='text-sm text-muted-foreground'>Sign in to connect GitHub and select a repository.</p>
-        <Button asChild className='self-start'>
+        {/* It stands alone above the form's gap: its tap reaches 4px past its 36px phone height and 6px past its 32px
+            touch-tablet height, 44px (Rule 1). */}
+        <Button asChild className='self-start touch-reach-y-1 md:pointer-coarse:touch-reach-y-1.5'>
           <Link to={`/auth/sign-in?redirectTo=${encodeURIComponent(returnTo)}`}>Sign in to connect GitHub</Link>
         </Button>
       </div>

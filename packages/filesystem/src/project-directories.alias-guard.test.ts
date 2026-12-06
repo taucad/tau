@@ -523,6 +523,9 @@ describe('a disk real path inside another (review round 2, B1-nested)', () => {
     ['/d/gearbox', '/d/gearbox', false],
     ['/d/gearbox copy', '/d/gearbox', false],
     ['/d', '/d/gearbox', false],
+    /* Review round 3: on a POSIX path a backslash is a character of a name, never a separator. */
+    [String.raw`/d/gear\x`, '/d/gear', false],
+    [String.raw`\\host\share\gear\x`, String.raw`\\host\share\gear`, true],
   ])('should place %s inside %s: %s', (path, ancestor, inside) => {
     expect(isInsideRealPath(path, ancestor)).toBe(inside);
   });

@@ -184,17 +184,20 @@ export const isSameRootFolder = async (left: RootFolder, right: RootFolder): Pro
 };
 
 /**
- * Whether a disk real path lies strictly inside another (review round 2, B1-nested): either host separator counts, and
- * an ancestor that already ends in one (a volume's root) is matched as it is.
+ * Whether a disk real path lies strictly inside another (review round 2, B1-nested): `/` always separates; a backslash
+ * separates only in a Windows path (a drive letter or a UNC share), since on POSIX it is a character of a name (review
+ * round 3). An ancestor that already ends in a separator (a volume's root) is matched as it is.
  *
  * @param path - The real path to place.
  * @param ancestor - The real path that may hold it.
  * @returns Whether `path` is a descendant of `ancestor`.
  */
-export const isInsideRealPath = (path: string, ancestor: string): boolean =>
-  /[/\\]$/u.test(ancestor)
+export const isInsideRealPath = (path: string, ancestor: string): boolean => {
+  const separators = /^(?:[a-z]:|\\\\)/iu.test(ancestor) ? ['/', '\\'] : ['/'];
+  return separators.includes(ancestor.at(-1) ?? '')
     ? path.length > ancestor.length && path.startsWith(ancestor)
-    : path.startsWith(`${ancestor}/`) || path.startsWith(`${ancestor}\\`);
+    : separators.some((separator) => path.startsWith(`${ancestor}${separator}`));
+};
 
 /**
  * The names from one picked web folder down to another (`FileSystemDirectoryHandle.resolve`): `[]` when they are one

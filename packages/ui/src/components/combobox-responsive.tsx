@@ -1007,8 +1007,8 @@ export function ComboBoxRowContent({
           aria-label={trailing.label}
           className={cn(
             'relative -my-1 flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:focus-outline',
-            /* A 44px hit area under a finger (Rule 2), without growing the row. */
-            'after:absolute after:-inset-2 pointer-coarse:after:-inset-2',
+            /* A 44px hit area under a finger (Rule 1), without growing the row. */
+            'touch-target touch-reach-2',
             !isChecked && 'ml-auto',
           )}
           onPointerDown={(event) => {

@@ -48,7 +48,7 @@ type DrawerSnapState = {
   readonly isBottom: boolean;
   /** Whether the site passed its own `snapPoints`, so the primitive leaves them alone. */
   readonly isSiteSnapped: boolean;
-  /** The primitive's reach while it owns the snaps; undefined while the site does or the content keeps `edge`. */
+  /** The primitive's reach while it owns the snaps; undefined while the site does. */
   readonly reach: DrawerReach | undefined;
   /** {@link DrawerContent} reports its fit once on open and again when its content or the viewport resizes. */
   readonly reportFit: (fit: DrawerContentFit) => void;
@@ -580,7 +580,7 @@ function DrawerOverlay({
  *
  * @public
  */
-type DrawerPlacement = 'edge' | 'docked' | 'floating';
+type DrawerPlacement = 'docked' | 'floating';
 
 /**
  * How a bottom drawer takes its height; see {@link DrawerContent}'s `fit`.
@@ -590,18 +590,14 @@ type DrawerPlacement = 'edge' | 'docked' | 'floating';
 type DrawerFit = 'snaps' | 'content';
 
 /*
- * A bottom drawer's geometry per placement, on a site's own snaps or none. `edge` is the shipped geometry, unchanged.
- * `docked` is that geometry with the concentric top corners. `floating` stands 8px (`--drawer-inset`) inside the sides
+ * A bottom drawer's geometry per placement, on a site's own snaps or none. `docked` is full width on the bottom safe
+ * area with the concentric top corners. `floating` stands 8px (`--drawer-inset`) inside the sides
  * and above the bottom safe area (`--drawer-dock`), with a border all round, top corners at `--drawer-top-radius` and
  * bottom corners at `--drawer-radius`; vaul's exit runs the extra distance and its `::after` (painted below a bottom
  * drawer in its own colour) is hidden, so the page shows in the gap. While the keyboard is open the bottom corners
  * square on its edge.
  */
 const bottomPlacementClasses: Record<DrawerPlacement, string> = {
-  edge: cn(
-    'data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[80vh] data-[vaul-drawer-direction=bottom]:rounded-t-(--drawer-radius) data-[vaul-drawer-direction=bottom]:border-x data-[vaul-drawer-direction=bottom]:border-t',
-    'data-[vaul-drawer-direction=bottom]:pb-[env(safe-area-inset-bottom)]',
-  ),
   docked: cn(
     'data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[80vh] data-[vaul-drawer-direction=bottom]:rounded-t-(--drawer-top-radius) data-[vaul-drawer-direction=bottom]:border-x data-[vaul-drawer-direction=bottom]:border-t',
     'data-[vaul-drawer-direction=bottom]:pb-[env(safe-area-inset-bottom)]',
@@ -631,7 +627,7 @@ const ownedReachClasses: Record<DrawerReach, string> = {
   full: 'top-[env(safe-area-inset-top)]',
   half: 'top-[calc(50%+env(safe-area-inset-top))]',
 };
-const ownedPlacementClasses: Record<Exclude<DrawerPlacement, 'edge'>, string> = {
+const ownedPlacementClasses: Record<DrawerPlacement, string> = {
   docked: cn('inset-x-0 bottom-0 rounded-t-(--drawer-top-radius) border-x border-t pb-[env(safe-area-inset-bottom)]'),
   floating: cn(
     '[--drawer-inset:calc(var(--spacing)*2)] [--drawer-float:1]',
@@ -909,8 +905,7 @@ function DrawerContent({
    * Where a bottom drawer sits at phone width (Mobile UI Policy, Rule 5). `floating`, the default: inset 8px from the
    * sides and the bottom with every corner rounded at 50%, full width at its top snap, for every sheet. `docked`: full
    * width on the bottom safe area with square bottom corners, for the workbench drawers. Both take top corners
-   * concentric with the header's chrome circles (`--drawer-top-radius`). `edge` keeps the earlier full-width geometry
-   * and the site's own sizing while its sites migrate.
+   * concentric with the header's chrome circles (`--drawer-top-radius`).
    */
   readonly placement?: DrawerPlacement;
   /**
@@ -937,9 +932,8 @@ function DrawerContent({
   const pushPages = usePushPageHostState();
   const isPushHost = placement === 'floating' && snaps?.isBottom !== false;
 
-  /* The primitive owns a bottom drawer's snaps unless its site passed them, keeps the `edge` geometry or fits it to
-     its content. */
-  const isOwnable = snaps?.isBottom === true && !snaps.isSiteSnapped && placement !== 'edge' && fit === 'snaps';
+  /* The primitive owns a bottom drawer's snaps unless its site passed them or fits it to its content. */
+  const isOwnable = snaps?.isBottom === true && !snaps.isSiteSnapped && fit === 'snaps';
   const isContentFit = fit === 'content' && snaps?.isBottom === true && !snaps.isSiteSnapped;
   const reach = isOwnable ? (snaps.reach ?? 'half') : undefined;
   const isFloating = reach !== undefined && placement === 'floating';
@@ -1021,7 +1015,7 @@ function DrawerContent({
       <DrawerPrimitive.Content
         ref={contentReferenceCallback}
         data-slot='drawer-content'
-        data-placement={placement === 'edge' ? undefined : placement}
+        data-placement={placement}
         data-reach={reach}
         data-fit={isContentFit ? 'content' : undefined}
         data-snap={reach === undefined ? undefined : isAtTop ? 'top' : 'below'}
@@ -1031,7 +1025,7 @@ function DrawerContent({
         className={cn(
           /* One ground for every drawer (OP12): cards inside sit on `--drawer-card`. */
           'group/drawer-content fixed z-50 flex h-auto flex-col bg-(--drawer-ground) [--drawer-handle-height:calc(var(--spacing)*2)]',
-          /* A touch past concentric with the header's close button (its 22px radius plus its 16px inset). The edge's
+          /* A touch past concentric with the header's close button (its 22px radius plus its 16px inset). The
              border runs down its sides too, so the hairline follows the rounded corners instead of tapering out. */
           '[--drawer-radius:calc(var(--spacing)*11)]',
           /* Every drawer's header row (`DrawerBar`) is 60px: a 44px action with 8px above and below. A grab strip is one. */
@@ -1062,7 +1056,7 @@ function DrawerContent({
               )
             : cn(
                 ownedReachClasses[reach],
-                ownedPlacementClasses[placement === 'edge' ? 'floating' : placement],
+                ownedPlacementClasses[placement],
                 /* Content is laid out at full height, never in a half-height scroller (OP79): the drawer scrolls
                    only at its top snap, its lists unclipped inside it, and its header stays on top. A drawer with a
                    pinned slot scrolls its own body instead (A12). */

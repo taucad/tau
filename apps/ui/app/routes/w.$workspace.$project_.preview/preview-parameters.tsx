@@ -53,8 +53,8 @@ export function PreviewParameters(): React.JSX.Element {
               <TooltipTrigger asChild>
                 <Button
                   variant='ghost'
-                  size='icon'
-                  className={cn('size-6 rounded-sm', isSearchVisible && 'text-primary')}
+                  size='icon-xs'
+                  className={cn('rounded-sm', isSearchVisible && 'text-primary')}
                   aria-label={isSearchVisible ? 'Hide search' : 'Show search'}
                   onClick={toggleSearch}
                 >
@@ -68,8 +68,8 @@ export function PreviewParameters(): React.JSX.Element {
                 <TooltipTrigger asChild>
                   <Button
                     variant='ghost'
-                    size='icon'
-                    className='size-6 rounded-sm'
+                    size='icon-xs'
+                    className='rounded-sm'
                     aria-label='Reset all parameters'
                     onClick={resetAllParameters}
                   >
@@ -84,8 +84,8 @@ export function PreviewParameters(): React.JSX.Element {
                 <TooltipTrigger asChild>
                   <Button
                     variant='ghost'
-                    size='icon'
-                    className='size-6 rounded-sm'
+                    size='icon-xs'
+                    className='rounded-sm'
                     aria-expanded={isAllExpanded}
                     aria-label={isAllExpanded ? 'Collapse all' : 'Expand all'}
                     onClick={toggleAllExpanded}

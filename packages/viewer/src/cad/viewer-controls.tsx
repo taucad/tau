@@ -208,6 +208,7 @@ export type ViewerControlsProps = Readonly<{
    * Does nothing: every tool takes the `toolbar` surface, 36 px at phone width with a 44 px hit area.
    * @deprecated Since WP8 the bar sizes itself from the viewport and pointer; leave it out.
    */
+  // eslint-disable-next-line tau-lint/no-local-hit-area -- an inert, deprecated prop kept so published hosts that pass it still compile; it is removed in the next breaking release.
   enableTouchTargets?: boolean;
   /** The pane's kernel settings, shown in Viewer settings. */
   kernelSettings?: React.ReactNode;

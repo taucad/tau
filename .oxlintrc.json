@@ -2630,7 +2630,7 @@
         "tau-lint/no-label-replacing-loader": "warn",
         "tau-lint/no-arbitrary-pixel-size": "error",
         "tau-lint/no-accent-hover": "warn",
-        "tau-lint/no-button-size-override": "warn",
+        "tau-lint/no-button-size-override": "error",
         // The jsx-a11y subset that fits Tau's patterns (Page Composition Policy Rules 7 and 13).
         // Left off: prefer-tag-over-role (codified role="status"), anchor-is-valid (Link `to`),
         // no-autofocus (UX Policy inline editors), control-has-associated-label and
@@ -2647,6 +2647,15 @@
         "jsx-a11y/anchor-has-content": "error",
         "jsx-a11y/iframe-has-title": "error",
         "jsx-a11y/no-access-key": "error"
+      }
+    },
+    {
+      // Mobile UI Policy gates (docs/policy/mobile-ui-policy.md, Enforcement): every component that renders a control.
+      "files": ["apps/ui/app/**/*.tsx", "apps/libs/*/src/**/*.tsx", "packages/*/src/**/*.tsx"],
+      "excludeFiles": ["**/*.{test,spec}.tsx", "**/*.stories.tsx", "apps/ui/app/routes/?__e2e?.*/**"],
+      "rules": {
+        "tau-lint/no-local-hit-area": "error",
+        "tau-lint/no-open-state-data-attribute": "error"
       }
     },
     {

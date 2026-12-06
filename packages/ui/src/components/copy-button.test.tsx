@@ -14,6 +14,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '#components/tooltip.js';
 import { CopyButton } from '#components/copy-button.js';
+import { ControlSurface } from '#components/control-surface.js';
 
 const clipboardDescriptor = Object.getOwnPropertyDescriptor(globalThis.navigator, 'clipboard');
 
@@ -56,6 +57,22 @@ describe('CopyButton', () => {
       expect(within(button).queryByText('Copy')).not.toBeInTheDocument();
     },
   );
+
+  it('should take the surface it sits on, as every button does (Mobile UI Policy, Rules 2-4)', () => {
+    render(
+      <TooltipProvider>
+        <ControlSurface surface='content'>
+          <CopyButton size='icon-xs' getText={() => 'value'} tooltip='Copy value' />
+        </ControlSurface>
+      </TooltipProvider>,
+    );
+
+    /* A 24px chip circle with a 44px target under a coarse pointer; from md up the class list adds nothing. */
+    const { className } = screen.getByRole('button', { name: 'Copy value' });
+    expect(className).toContain('touch-target');
+    expect(className).toContain('max-md:size-6');
+    expect(className).toContain('max-md:shape-round');
+  });
 
   it('should write the text and report the copy when the clipboard accepts it', async () => {
     stubClipboard(async () => undefined);

@@ -1,8 +1,10 @@
-import { machinesDisabledMessage } from '@taucad/types/constants';
+import { machinesOffMessage } from '@taucad/types/constants';
+import { isDesktopTarget } from '#lib/build-target.js';
 import { useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, CircleX, ShieldQuestion, TriangleAlert } from 'lucide-react';
 import { isRecord } from '@taucad/utils/schema';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Loader } from '@taucad/ui/components/loader';
 import { cn } from '@taucad/ui/utils/cn';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
@@ -261,149 +263,152 @@ function PermissionRequest({
       data-decision-state={isSettled ? 'settled' : 'open'}
       className='mb-2 flex min-w-0 flex-col gap-2 rounded-lg border bg-background p-2'
     >
-      <div className='flex min-w-0 items-center gap-2 text-xs/5 text-muted-foreground'>
-        <ShieldQuestion aria-hidden className='size-4 shrink-0' />
-        <span className='min-w-0 wrap-break-word'>{name} · Permission</span>
-      </div>
-      {isSettled ? (
-        <p className='flex items-center gap-2 text-xs/5'>
-          <StatusIcon aria-hidden className='size-4 shrink-0' />
-          {status}
-        </p>
-      ) : null}
-      {approval.shell === undefined ? (
-        <PermissionContent title={content.title} facts={content.facts} />
-      ) : (
-        <ChatShellApprovalContent request={approval.shell} />
-      )}
-      {!isSettled && approval.providerPermission?.unsupportedReason === 'unconfigured-mcp-server' ? (
-        <p className='text-xs/5 text-muted-foreground'>
-          This temporary connection supports approval for this request or session.
-        </p>
-      ) : null}
-      {!isSettled && (machineDisabled || content.consequence) ? (
-        <p className='flex items-start gap-2 text-xs/5'>
-          <TriangleAlert aria-hidden className='size-4 shrink-0 text-warning' />
-          {machineDisabled ? machinesDisabledMessage : content.consequence}
-        </p>
-      ) : null}
-      {isDebug ? (
-        <Collapsible>
-          <CollapsibleTrigger asChild>
-            <Button size='xs' variant='ghost' className='group/details'>
-              Request details
-              <ChevronDown aria-hidden className='size-3 group-data-[state=open]/details:rotate-180' />
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <pre className='max-h-60 overflow-auto text-xs/5 break-all whitespace-pre-wrap'>
-              {JSON.stringify(
-                {
-                  prompt: approval.prompt,
-                  request: approval.request,
-                  context: approval.context,
-                  options: approval.options,
-                },
-                null,
-                2,
-              )}
-            </pre>
-          </CollapsibleContent>
-        </Collapsible>
-      ) : null}
-      {failure && !isSettled ? (
-        <p role='alert' className='text-xs/5'>
-          Couldn&apos;t send your response. Try again.{isDebug ? ` ${failure}` : ''}
-        </p>
-      ) : null}
-      {isSending ? (
-        <p role='status' className='text-xs/5 text-muted-foreground'>
-          Sending response…
-        </p>
-      ) : null}
-      {!isSettled && onRespond ? (
-        <div className='flex flex-wrap gap-2'>
-          {machineDisabled ? (
-            <Button
-              size='xs'
-              variant='outline'
-              disabled={isSending}
-              aria-busy={isSending && pendingResponse === false}
-              onClick={() => {
-                void respond(false);
-              }}
-            >
-              Deny
-              {isSending && pendingResponse === false ? <Loader className='motion-reduce:animate-none' /> : null}
-            </Button>
-          ) : onReview ? (
-            <>
-              <Button size='xs' disabled={isSending} onClick={onReview}>
-                Review in the Print pane
-              </Button>
-              <Button
-                size='xs'
-                variant='outline'
-                disabled={isSending}
-                aria-busy={isSending && pendingResponse === false}
-                onClick={() => {
-                  void respond(false);
-                }}
-              >
-                Deny
-                {isSending && pendingResponse === false ? <Loader className='motion-reduce:animate-none' /> : null}
-              </Button>
-            </>
-          ) : approval.options.length > 0 ? (
-            approval.options.map((option) => (
-              <Button
-                key={option.optionId}
-                size='xs'
-                className='h-auto min-h-6 max-w-full text-left [overflow-wrap:anywhere] whitespace-normal'
-                variant={option.optionId === focused?.optionId ? 'default' : 'outline'}
-                autoFocus={option.optionId === focused?.optionId}
-                disabled={isSending}
-                aria-busy={isSending && pendingResponse === option.optionId}
-                onClick={() => {
-                  void respond(option.kind?.startsWith('allow') ?? true, option.optionId);
-                }}
-              >
-                {permissionLabel(approval, option)}
-                {isSending && pendingResponse === option.optionId ? (
-                  <Loader className='motion-reduce:animate-none' />
-                ) : null}
-              </Button>
-            ))
-          ) : (
-            <>
-              <Button
-                size='xs'
-                autoFocus
-                disabled={isSending}
-                aria-busy={isSending && pendingResponse === true}
-                onClick={() => {
-                  void respond(true);
-                }}
-              >
-                {approval.shell === undefined ? 'Approve' : 'Allow once'}
-                {isSending && pendingResponse === true ? <Loader className='motion-reduce:animate-none' /> : null}
-              </Button>
-              <Button
-                size='xs'
-                variant='outline'
-                disabled={isSending}
-                aria-busy={isSending && pendingResponse === false}
-                onClick={() => {
-                  void respond(false);
-                }}
-              >
-                Deny
-                {isSending && pendingResponse === false ? <Loader className='motion-reduce:animate-none' /> : null}
-              </Button>
-            </>
-          )}
+      {/* A permission card's actions are in-content: 24px filled capsules at phone width (F20). */}
+      <ControlSurface surface='content'>
+        <div className='flex min-w-0 items-center gap-2 text-xs/5 text-muted-foreground'>
+          <ShieldQuestion aria-hidden className='size-4 shrink-0' />
+          <span className='min-w-0 wrap-break-word'>{name} · Permission</span>
         </div>
-      ) : null}
+        {isSettled ? (
+          <p className='flex items-center gap-2 text-xs/5'>
+            <StatusIcon aria-hidden className='size-4 shrink-0' />
+            {status}
+          </p>
+        ) : null}
+        {approval.shell === undefined ? (
+          <PermissionContent title={content.title} facts={content.facts} />
+        ) : (
+          <ChatShellApprovalContent request={approval.shell} />
+        )}
+        {!isSettled && approval.providerPermission?.unsupportedReason === 'unconfigured-mcp-server' ? (
+          <p className='text-xs/5 text-muted-foreground'>
+            This temporary connection supports approval for this request or session.
+          </p>
+        ) : null}
+        {!isSettled && (machineDisabled || content.consequence) ? (
+          <p className='flex items-start gap-2 text-xs/5'>
+            <TriangleAlert aria-hidden className='size-4 shrink-0 text-warning' />
+            {machineDisabled ? machinesOffMessage(isDesktopTarget()) : content.consequence}
+          </p>
+        ) : null}
+        {isDebug ? (
+          <Collapsible>
+            <CollapsibleTrigger asChild>
+              <Button size='xs' variant='ghost' className='group/details'>
+                Request details
+                <ChevronDown aria-hidden className='size-3 group-data-[state=open]/details:rotate-180' />
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <pre className='max-h-60 overflow-auto text-xs/5 break-all whitespace-pre-wrap'>
+                {JSON.stringify(
+                  {
+                    prompt: approval.prompt,
+                    request: approval.request,
+                    context: approval.context,
+                    options: approval.options,
+                  },
+                  null,
+                  2,
+                )}
+              </pre>
+            </CollapsibleContent>
+          </Collapsible>
+        ) : null}
+        {failure && !isSettled ? (
+          <p role='alert' className='text-xs/5'>
+            Couldn&apos;t send your response. Try again.{isDebug ? ` ${failure}` : ''}
+          </p>
+        ) : null}
+        {isSending ? (
+          <p role='status' className='text-xs/5 text-muted-foreground'>
+            Sending response…
+          </p>
+        ) : null}
+        {!isSettled && onRespond ? (
+          <div className='flex flex-wrap touch-gap-2 touch-reach-y-1'>
+            {machineDisabled ? (
+              <Button
+                size='xs'
+                variant='outline'
+                disabled={isSending}
+                aria-busy={isSending && pendingResponse === false}
+                onClick={() => {
+                  void respond(false);
+                }}
+              >
+                Deny
+                {isSending && pendingResponse === false ? <Loader className='motion-reduce:animate-none' /> : null}
+              </Button>
+            ) : onReview ? (
+              <>
+                <Button size='xs' disabled={isSending} onClick={onReview}>
+                  Review in the Print pane
+                </Button>
+                <Button
+                  size='xs'
+                  variant='outline'
+                  disabled={isSending}
+                  aria-busy={isSending && pendingResponse === false}
+                  onClick={() => {
+                    void respond(false);
+                  }}
+                >
+                  Deny
+                  {isSending && pendingResponse === false ? <Loader className='motion-reduce:animate-none' /> : null}
+                </Button>
+              </>
+            ) : approval.options.length > 0 ? (
+              approval.options.map((option) => (
+                <Button
+                  key={option.optionId}
+                  size='xs'
+                  className='h-auto min-h-6 max-w-full text-left [overflow-wrap:anywhere] whitespace-normal max-md:h-auto'
+                  variant={option.optionId === focused?.optionId ? 'default' : 'outline'}
+                  autoFocus={option.optionId === focused?.optionId}
+                  disabled={isSending}
+                  aria-busy={isSending && pendingResponse === option.optionId}
+                  onClick={() => {
+                    void respond(option.kind?.startsWith('allow') ?? true, option.optionId);
+                  }}
+                >
+                  {permissionLabel(approval, option)}
+                  {isSending && pendingResponse === option.optionId ? (
+                    <Loader className='motion-reduce:animate-none' />
+                  ) : null}
+                </Button>
+              ))
+            ) : (
+              <>
+                <Button
+                  size='xs'
+                  autoFocus
+                  disabled={isSending}
+                  aria-busy={isSending && pendingResponse === true}
+                  onClick={() => {
+                    void respond(true);
+                  }}
+                >
+                  {approval.shell === undefined ? 'Approve' : 'Allow once'}
+                  {isSending && pendingResponse === true ? <Loader className='motion-reduce:animate-none' /> : null}
+                </Button>
+                <Button
+                  size='xs'
+                  variant='outline'
+                  disabled={isSending}
+                  aria-busy={isSending && pendingResponse === false}
+                  onClick={() => {
+                    void respond(false);
+                  }}
+                >
+                  Deny
+                  {isSending && pendingResponse === false ? <Loader className='motion-reduce:animate-none' /> : null}
+                </Button>
+              </>
+            )}
+          </div>
+        ) : null}
+      </ControlSurface>
     </section>
   );
 }

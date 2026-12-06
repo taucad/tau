@@ -2,7 +2,7 @@
 // @vitest-environment node
 /*
  * The Windows shell conformance suite (row WIN-X64, desktop Bash/Terminal blueprint Q15): the real Windows provider
- * (`createWindowsShellProvider` over `tau-windows-sandbox.exe`) and the machine's own PowerShell, never a fixture or a
+ * (`createWindowsShellProvider` over `tau-sandbox-launcher.exe`) and the machine's own PowerShell, never a fixture or a
  * mock. The Bash rows live in `shell.conformance.test.ts`; this file is the Windows half of the same contract.
  *
  * Every row starts with a positive control that must succeed inside the same sandbox, then the negatives, and every
@@ -56,6 +56,10 @@ import {
   statusWithoutSystemEnvironment,
 } from '#shell/windows-native-worker.fixture.js';
 import type { NativeWorkerContext, PersonSession } from '#shell/windows-native-worker.fixture.js';
+import { launcherProtocolRows } from '#shell/windows-launcher-protocol.conformance.fixture.js';
+import { provisioningRows } from '#shell/windows-provisioning.conformance.fixture.js';
+import { multiUserRows } from '#shell/windows-multi-user.conformance.fixture.js';
+import { migrationRows } from '#shell/windows-migration.conformance.fixture.js';
 import { atomicWrite, pipeObserverScript } from '#shell/windows-conformance-scripts.fixture.js';
 import { tcpCanary, tcpControl, udpCanary, udpControl } from '#shell/windows-conformance-network.fixture.js';
 import { createWindowsShellProvider } from '#shell/windows-shell-provider.js';
@@ -65,7 +69,7 @@ const row = process.env['TAU_SHELL_CONFORMANCE_ROW'] ?? 'unnamed';
 const helperPath =
   process.env['TAU_SHELL_CONFORMANCE_WINDOWS_HELPER'] ??
   fileURLToPath(
-    new URL('../../windows-sandbox/target/x86_64-pc-windows-msvc/release/tau-windows-sandbox.exe', import.meta.url),
+    new URL('../../windows-sandbox/target/x86_64-pc-windows-msvc/release/tau-sandbox-launcher.exe', import.meta.url),
   );
 /** NW01's stand-in native worker (`windows-sandbox/examples/tau_worker_probe.rs`), built beside the helper. */
 const workerProbe =
@@ -587,7 +591,7 @@ describe.runIf(enabled)('Windows shell conformance', () => {
 
   conformance(
     'W09',
-    'status, quick and full, reads the install record with no SystemDrive, SystemRoot, windir, ProgramData or ALLUSERSPROFILE',
+    'status, quick and full, reads the install record under ProgramFiles with no SystemDrive, SystemRoot, windir, ProgramData, ALLUSERSPROFILE, ProgramFiles or ProgramW6432',
     async () => {
       statusWithoutSystemEnvironment(shell.path, helperPath, helperStatus['accountSid']);
     },
@@ -1597,6 +1601,14 @@ describe.runIf(enabled)('Windows shell conformance', () => {
     },
   );
 
+  /** A sandboxed PowerShell launch that must run to exit 0: the positive control of the protected-layout rows. */
+  const launchControl = async (): Promise<void> => {
+    const result = await run("[Console]::Write('provisioned')");
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(result.stdout).toBe('provisioned');
+  };
+
   const nativeWorkerContext = (): NativeWorkerContext => ({
     root,
     helperPath,
@@ -1613,6 +1625,30 @@ describe.runIf(enabled)('Windows shell conformance', () => {
 
   for (const [id, title, body] of nativeWorkerRows(nativeWorkerContext)) {
     conformanceWithin(180_000)(id, title, body);
+  }
+  for (const [id, title, body] of launcherProtocolRows(nativeWorkerContext)) {
+    conformanceWithin(180_000)(id, title, body);
+  }
+  for (const [id, title, body] of provisioningRows(() => ({
+    ...nativeWorkerContext(),
+    shellPath: shell.path,
+    launchControl,
+  }))) {
+    conformanceWithin(180_000)(id, title, body);
+  }
+  for (const [id, title, body] of migrationRows()) {
+    conformanceWithin(60_000)(id, title, body);
+  }
+  /* MU01 asks the elevated step for the second person's setup (up to 300 s); MU02 and W04b ask for their probe. */
+  for (const [id, title, body] of multiUserRows(() => ({
+    ...nativeWorkerContext(),
+    launchControl,
+    run,
+    defaultFilesystem,
+    work,
+    quote,
+  }))) {
+    conformanceWithin(420_000)(id, title, body);
   }
 
   conformance('W07', 'after every launch, each path the suite touched has exactly its original ACL', async () => {

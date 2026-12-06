@@ -200,6 +200,42 @@ jobs:
             | jq -S '[.[] | {id, instance_id, image: .config.image}] | sort_by(.id)' > "$RUNNER_TEMP/api-machines-before.json"
           echo "API Machines before: $(jq length "$RUNNER_TEMP/api-machines-before.json")"
 
+      # Charter D21: never two maintenance workers. When a process group leaves the
+      # config (the `workers` group absorbed `billing-operations` and
+      # `revisions-maintenance`), `flyctl deploy` starts the new group's Machine and
+      # removes the old group's in one step, so the old worker could overlap the
+      # new one. Stop the leaving groups' Machines first and confirm they stopped;
+      # the deploy then destroys them. Ids and group names only.
+      - name: Stop the Machines of process groups leaving the config
+        if: inputs.app == 'api' && steps.superseded.outputs.superseded != 'true'
+        env:
+          FLY_API_TOKEN: ${{ secrets[steps.targets.outputs.token_secret] }}
+          FLY_APP: ${{ steps.targets.outputs.fly_app }}
+          CONFIG_FILE: ${{ steps.targets.outputs.config_file }}
+        run: |
+          set -euo pipefail
+          declared="$(sed -n '/^\[processes\]$/,/^\[/{s/^\([a-z][a-z-]*\) = .*/\1/p}' "$CONFIG_FILE" | sort -u)"
+          [ -n "$declared" ] || { echo "::error::${CONFIG_FILE} declares no process group"; exit 1; }
+          flyctl machines list --app "$FLY_APP" --json > "$RUNNER_TEMP/groups.json"
+          leaving="$(jq -r --arg declared "$declared" '($declared | split("\n")) as $d
+            | .[] | select(.state == "started") | select((.config.metadata.fly_process_group // "") as $g | $g != "" and ($d | index($g) | not)) | .id' "$RUNNER_TEMP/groups.json")"
+          if [ -z "$leaving" ]; then
+            echo "No started Machine in a process group leaving ${CONFIG_FILE}"
+            exit 0
+          fi
+          for id in $leaving; do
+            group="$(jq -r --arg id "$id" '.[] | select(.id == $id) | .config.metadata.fly_process_group' "$RUNNER_TEMP/groups.json")"
+            echo "Stopping ${id} (${group}, leaving the config)"
+            flyctl machines stop "$id" --app "$FLY_APP"
+            now=""
+            for _ in $(seq 1 30); do
+              now="$(flyctl machines list --app "$FLY_APP" --json | jq -r --arg id "$id" '.[] | select(.id == $id) | .state')"
+              [ "$now" = "stopped" ] && break
+              sleep 5
+            done
+            [ "$now" = "stopped" ] || { echo "::error::Machine ${id} is ${now}, not stopped; not deploying"; exit 1; }
+          done
+
       - name: Deploy prebuilt image to Fly.io
         if: steps.superseded.outputs.superseded != 'true'
         run: |
@@ -266,8 +302,11 @@ jobs:
       # A private app's Machine that crash-looped to Fly's restart limit stays
       # stopped, and `flyctl deploy` updates a stopped Machine without starting it.
       # Start it so the check below sees the new image run, not the old failure.
+      # The standby tau-maintenance Machine is kept stopped between deploys (see
+      # below), and staging tau-storage scales to zero, so both start here too:
+      # each deploy proves the new image boots.
       - name: Start a stopped ${{ inputs.app }} Machine
-        if: (inputs.app == 'mirror' || inputs.app == 'maintenance') && steps.superseded.outputs.superseded != 'true'
+        if: (inputs.app == 'mirror' || inputs.app == 'maintenance' || inputs.app == 'storage') && steps.superseded.outputs.superseded != 'true'
         env:
           FLY_API_TOKEN: ${{ secrets[steps.targets.outputs.token_secret] }}
           FLY_APP: ${{ steps.targets.outputs.fly_app }}
@@ -276,6 +315,14 @@ jobs:
           for id in $(flyctl machines list --app "$FLY_APP" --json | jq -r '.[] | select(.state == "stopped") | .id'); do
             echo "Starting stopped Machine ${id}"
             flyctl machines start "$id" --app "$FLY_APP"
+            # The start returns once accepted; the checks below need it started.
+            now=""
+            for _ in $(seq 1 30); do
+              now="$(flyctl machines list --app "$FLY_APP" --json | jq -r --arg id "$id" '.[] | select(.id == $id) | .state')"
+              [ "$now" = "started" ] && break
+              sleep 5
+            done
+            [ "$now" = "started" ] || { echo "::error::Machine ${id} is ${now}, not started"; exit 1; }
           done
 
       # DM1 and DC4: a private app has no service, so it must have no IP address of
@@ -316,6 +363,29 @@ jobs:
             fi
           done
           [ "$started" -ge 1 ] || { echo "::error::No ${FLY_APP} Machine is started."; exit 1; }
+
+      # Fly bill audit R5 (Tau Brain research/fly-bill-audit-and-cloudflare-consolidation.md):
+      # while the API's `workers` group runs the maintenance worker, tau-maintenance only
+      # holds in standby (DC4), and its standby has proved its login and storage token
+      # by the time the check above passes. Stop the Machine so it bills only its rootfs.
+      # It stays the one Machine charter D21 allows; the restore drill starts it when it
+      # needs it, and the DC4 cutover (standby flag removed) leaves it running.
+      - name: Stop the standby maintenance Machine
+        if: inputs.app == 'maintenance' && steps.superseded.outputs.superseded != 'true'
+        env:
+          FLY_API_TOKEN: ${{ secrets[steps.targets.outputs.token_secret] }}
+          FLY_APP: ${{ steps.targets.outputs.fly_app }}
+          CONFIG_FILE: ${{ steps.targets.outputs.config_file }}
+        run: |
+          set -euo pipefail
+          if ! grep -q "^TAU_MAINTENANCE_STANDBY = 'true'$" "$CONFIG_FILE"; then
+            echo "${FLY_APP} is not in standby; it keeps running."
+            exit 0
+          fi
+          for id in $(flyctl machines list --app "$FLY_APP" --json | jq -r '.[] | select(.state == "started") | .id'); do
+            echo "Stopping standby Machine ${id}"
+            flyctl machines stop "$id" --app "$FLY_APP"
+          done
 
       # DC1 (review FR3): tau-storage is reached only through its Flycast address,
       # so any public address is a failure; and its deploy must not have replaced,

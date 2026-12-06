@@ -87,12 +87,12 @@ describe('NavMain', () => {
     expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
   });
 
-  it('should mark More with vertical dots, as the rows’ ⋯ are', () => {
+  it('should mark More with horizontal dots, as the rows’ ⋯ are', () => {
     renderNav(false);
 
     const more = screen.getByRole('button', { name: 'More' });
-    expect(more.querySelector('svg.lucide-ellipsis-vertical')).not.toBeNull();
-    expect(more.querySelector('svg.lucide-ellipsis:not(.lucide-ellipsis-vertical)')).toBeNull();
+    expect(more.querySelector('svg.lucide-ellipsis')).not.toBeNull();
+    expect(more.querySelector('svg.lucide-ellipsis-vertical')).toBeNull();
   });
 
   describe('on a phone', () => {

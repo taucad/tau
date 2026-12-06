@@ -14,7 +14,8 @@ export type PhoneTopBar = {
    */
   readonly hasTitle: boolean;
   /**
-   * The bar shows the route's one action (`Handle.actions`). The page hides its own
+   * The shell carries the route's one action (`Handle.actions`) below `md`, as the primary
+   * capsule at the bottom trailing edge (Mobile UI Policy, Rule 7). The page hides its own
    * copy of that control below `md`, so a phone has one control per destination (I4).
    */
   readonly hasAction: boolean;

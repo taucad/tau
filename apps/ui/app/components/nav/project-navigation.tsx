@@ -1,5 +1,6 @@
-import { Fragment, memo, useCallback, useMemo, useState } from 'react';
-import { ChevronRight, Cloud, Copy, Forward, EllipsisVertical, Pencil, SquarePen, Trash2, X } from 'lucide-react';
+import { Fragment, memo, useCallback, useId, useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, Cloud, Copy, Forward, Pencil, SquarePen, Trash2, X } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useLocation, useNavigate, useNavigation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
@@ -14,8 +15,10 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from '#components/ui/sidebar.js';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { cn } from '@taucad/ui/utils/cn';
 import {
@@ -132,6 +135,9 @@ export function ProjectNavigation({ className }: { readonly className?: string }
   const location = useLocation();
   const [editingProjectId, setEditingProjectId] = useState<string | undefined>();
   const [visibleCount, setVisibleCount] = useState(projectsPerPage);
+  /* On a phone the Recents label collapses its list (Rule 11, OP25). */
+  const [isRecentsOpen, setIsRecentsOpen] = useState(true);
+  const recentsListId = useId();
   const liveProjectIds = useLiveProjectIds();
   /* Until the first listing answers, the list draws one page of skeleton rows. */
   const isAwaitingListing = isLoading && projects.length === 0;
@@ -264,12 +270,17 @@ export function ProjectNavigation({ className }: { readonly className?: string }
     /* Chat rows and New chat shortcuts share a delay as the pointer travels
      * down the list. Project status descriptions stay screen-reader-only. */
     <TooltipProvider delayDuration={500} skipDelayDuration={300}>
-      <SidebarGroup className={cn('px-2 group-data-[collapsible=icon]:hidden', className)}>
-        <ProjectsLabel />
+      <SidebarGroup className={cn('px-2 group-data-[collapsible=icon]:hidden max-md:px-3', className)}>
+        <ProjectsLabel isOpen={isRecentsOpen} onOpenChange={setIsRecentsOpen} listId={recentsListId} />
         {/* One row pitch throughout: projects, a project and its first chat, and
           chats between themselves all sit `gap-0.5` apart, so expanding or
           collapsing a project shifts nothing. */}
-        <SidebarMenu className='gap-0.5' aria-busy={isAwaitingListing ? true : undefined}>
+        <SidebarMenu
+          id={recentsListId}
+          className='gap-0.5 max-md:data-[collapsed=true]:hidden'
+          data-collapsed={!isRecentsOpen}
+          aria-busy={isAwaitingListing ? true : undefined}
+        >
           {isAwaitingListing
             ? Array.from({ length: skeletonRowCount }, (_, index) => (
                 <SidebarMenuItem key={index} aria-hidden data-testid='project-navigation-skeleton'>
@@ -530,7 +541,9 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
             type='button'
             variant='ghost'
             size='icon'
-            className={sidebarRowButtonClass}
+            /* On a phone the toggle draws the row's 40 px height, so it shares the name's top, and its target stops 1 px
+               past its box, where the name's link starts (OP25, Rule 1). */
+            className={cn(sidebarRowButtonClass, 'max-md:h-10 max-md:[--touch-reach-inline:1px]')}
             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${project.name}`}
             aria-expanded={isExpanded}
             aria-controls={chatsId}
@@ -554,7 +567,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
             <ChevronRight
               aria-hidden
               className={cn(
-                'size-3.5 transition-transform motion-reduce:transition-none',
+                'size-3.5 transition-transform motion-reduce:transition-none max-md:size-4',
                 isExpanded && 'rotate-90',
                 isPending ? 'hidden' : hasMark && 'hidden group-focus-within/row:block group-hover/row:block',
               )}
@@ -601,7 +614,8 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                       type='button'
                       variant='ghost'
                       size='icon'
-                      className={sidebarRowButtonClass}
+                      /* Under touch and on a phone a row keeps one ⋯, whose drawer starts with New chat (OP25). */
+                      className={cn(sidebarRowButtonClass, 'max-md:hidden pointer-coarse:hidden')}
                       aria-label={`New chat in ${project.name}`}
                       aria-disabled={!canCreateChat}
                       onClick={() => {
@@ -656,20 +670,58 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
  * the projects the registry says a policy may close — is the label's overflow
  * menu, reachable on hover, focus and coarse pointers.
  *
+ * On a phone the label is the section label of Rule 11 (OP25): 15 px medium and
+ * muted on a 32 px row, with a 14 px chevron 4 px after the text that collapses
+ * the list. A collapsible is not a menu trigger, so it never takes the open fill.
+ *
+ * @param props - Whether the list is shown, its setter and the list's id.
  * @returns The label.
  */
-function ProjectsLabel(): React.JSX.Element {
+function ProjectsLabel({
+  isOpen,
+  onOpenChange,
+  listId,
+}: {
+  readonly isOpen: boolean;
+  readonly onOpenChange: (isOpen: boolean) => void;
+  readonly listId: string;
+}): React.JSX.Element {
   const { projects, idleProjectIds } = useLiveNow();
   const { closeProject } = useSidebarCommands();
+  const { isMobile } = useSidebar();
+  const live =
+    projects > 0 ? <span className='ml-1.5 font-normal tabular-nums'>{`${String(projects)} live`}</span> : null;
   return (
-    <div className='group/label flex h-7 items-center gap-1 pr-0.5'>
-      {/* As quiet as the "Earlier" divider below it: the nav row above already says "Projects". */}
-      <SidebarGroupLabel className='min-w-0 flex-1 text-xs font-normal text-muted-foreground'>
-        Recents
-        {projects > 0 ? <span className='ml-1.5 tabular-nums'>{`${String(projects)} live`}</span> : null}
-      </SidebarGroupLabel>
+    <div className='group/label flex h-7 items-center gap-1 pr-0.5 max-md:h-9'>
+      {isMobile ? (
+        <SidebarGroupLabel asChild className='min-w-0 flex-1 gap-1 text-[15px] font-medium text-muted-foreground'>
+          <ButtonBase
+            type='button'
+            data-slot='sidebar-section-label'
+            aria-expanded={isOpen}
+            aria-controls={listId}
+            className='touch-target h-9 pl-2.5 [--touch-reach-block:calc(var(--spacing)*1)]'
+            onClick={() => {
+              onOpenChange(!isOpen);
+            }}
+          >
+            Recents
+            {live}
+            <ChevronDown
+              aria-hidden
+              className={cn('size-3.5! transition-transform motion-reduce:transition-none', !isOpen && '-rotate-90')}
+            />
+          </ButtonBase>
+        </SidebarGroupLabel>
+      ) : (
+        /* As quiet as the "Earlier" divider below it: the nav row above already says "Projects". */
+        <SidebarGroupLabel className='min-w-0 flex-1 text-xs font-normal text-muted-foreground'>
+          Recents
+          {live}
+        </SidebarGroupLabel>
+      )}
       {idleProjectIds.length > 0 ? (
-        <span className='hidden group-focus-within/label:flex group-hover/label:flex has-[:is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]]:flex pointer-coarse:flex'>
+        <span className='hidden group-focus-within/label:flex group-hover/label:flex pointer-coarse:flex has-trigger-open:flex'>
           <DropdownMenu isResponsive>
             <DropdownMenuTrigger asChild>
               <Button
@@ -679,7 +731,7 @@ function ProjectsLabel(): React.JSX.Element {
                 className={sidebarRowButtonClass}
                 aria-label='More actions for recent projects'
               >
-                <EllipsisVertical aria-hidden className='size-3.5' />
+                <MoreIcon aria-hidden className='size-3.5' />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent drawerTitle='Recents' side='right' align='start' className='w-48'>

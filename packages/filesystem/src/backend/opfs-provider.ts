@@ -5,7 +5,7 @@
  * provider only supplies initialization, identity, and initialization guards.
  */
 
-import type { PathPolicy, ProviderCapabilities } from '#types.js';
+import type { ExternalChangeFact, PathPolicy, ProviderCapabilities } from '#types.js';
 import { FileSystemAccessProvider } from '#backend/fs-access-provider.js';
 import { RootedFileSystemError } from '#workspace-errors.js';
 import { holdRealmOwner, liveRealmOwners, realmOwnerId } from '#backend/uncommitted-changesets.js';
@@ -70,6 +70,28 @@ class ShortWriteError extends Error {}
 const isNoSpace = (error: unknown): boolean =>
   hasDomName(error, 'QuotaExceededError') || error instanceof ShortWriteError;
 
+/**
+ * Read what a move's target holds, by size and time, as a row records a file.
+ *
+ * @param destination - The target's directory and name.
+ * @returns `size:mtime`, `absent` or `directory`; `undefined` when it could not be read, which never matches.
+ */
+const targetState = async (
+  destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+): Promise<string | undefined> => {
+  try {
+    const handle = await destination.directory.getFileHandle(destination.name);
+    const file = await handle.getFile();
+    return `${file.size}:${file.lastModified}`;
+  } catch (error) {
+    return hasDomName(error, 'NotFoundError')
+      ? 'absent'
+      : hasDomName(error, 'TypeMismatchError')
+        ? 'directory'
+        : undefined;
+  }
+};
+
 const writeAll = (handle: SyncAccessHandle, bytes: Uint8Array<ArrayBuffer>, offset: number): void => {
   let written = 0;
   while (written < bytes.byteLength) {
@@ -116,6 +138,22 @@ const stagingHandle = async (root: FileSystemDirectoryHandle, create: boolean): 
     handle = await handle.getDirectoryHandle(name, { create });
   }
   return handle;
+};
+
+/**
+ * Open an owner's staged file.
+ *
+ * @param root - The OPFS root.
+ * @param staged - The owner realm and the staged file's name.
+ * @returns Its handle; rejects `NotFoundError` when it or its directory is gone.
+ */
+const stagedFile = async (
+  root: FileSystemDirectoryHandle,
+  { owner, stagedName }: Readonly<{ owner: string; stagedName: string }>,
+): Promise<MovableFileHandle> => {
+  const staging = await stagingHandle(root, false);
+  const directory = await staging.getDirectoryHandle(owner);
+  return directory.getFileHandle(stagedName);
 };
 
 /** Batch writes at or above this size stage through a sync handle and move into place (I1). */
@@ -178,6 +216,8 @@ export class OPFSProvider extends FileSystemAccessProvider {
   private _stagesReplace = false;
   private readonly _storageRoot: string;
   private readonly _trustPolicy: PathPolicy | undefined;
+  /** Told of each replace recovery completes ({@link OPFSProvider.observeRecovery}). */
+  private readonly _recoveryListeners = new Set<(facts: readonly ExternalChangeFact[]) => void>();
 
   /**
    * Create an uninitialized provider. Call {@link initialize} before use.
@@ -308,9 +348,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
     }
     let staged: MovableFileHandle;
     try {
-      const staging = await stagingHandle(this._rootHandle, false);
-      const owner = await staging.getDirectoryHandle(replace.owner);
-      staged = await owner.getFileHandle(replace.stagedName);
+      staged = await stagedFile(this._rootHandle, replace);
     } catch (error) {
       if (hasDomName(error, 'NotFoundError')) {
         return 'absent';
@@ -331,13 +369,53 @@ export class OPFSProvider extends FileSystemAccessProvider {
     try {
       await staged.move(directory, name);
     } catch (error) {
-      if (hasDomName(error, 'NotFoundError')) {
-        return 'parent-gone';
+      if (!hasDomName(error, 'NotFoundError')) {
+        throw this._moveError(error, replace.path, replace.path);
       }
-      throw this._moveError(error, replace.path, replace.path);
+      return this._whichEndWent(error, replace, segments.join('/'));
     }
     this._forgetFileHandlesUnder(replace.path, 'file');
+    for (const listener of this._recoveryListeners) {
+      /* The move has landed: a listener that throws neither undoes it nor keeps the fact from the others. */
+      try {
+        listener([{ kind: 'modified', path: replace.path, entry: 'file' }]);
+      } catch (error) {
+        console.warn('[filesystem] A recovery listener threw; the replace stands.', error);
+      }
+    }
     return 'completed';
+  }
+
+  /**
+   * Report each replace this provider's recovery completes from a staged copy: a change no write call made.
+   *
+   * @param listener - Receives each completion as a `modified` fact.
+   * @returns A disposer.
+   */
+  public observeRecovery(listener: (facts: readonly ExternalChangeFact[]) => void): () => void {
+    this._recoveryListeners.add(listener);
+    return () => {
+      this._recoveryListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Remove staged files of this realm that its recovery settled: copies a failed move kept, once their mark no longer
+   * needs them. The caller is recovery of this realm's own debt, under the paths' tokens.
+   *
+   * @internal
+   * @param names - The staged files' names.
+   */
+  public async removeOwnStaged(names: readonly string[]): Promise<void> {
+    this._assertReady();
+    let directory: FileSystemDirectoryHandle;
+    try {
+      const staging = await stagingHandle(this._rootHandle, false);
+      directory = await staging.getDirectoryHandle(realmOwnerId);
+    } catch {
+      return;
+    }
+    await Promise.all(names.map(async (name) => directory.removeEntry(name).catch(() => undefined)));
   }
 
   /**
@@ -404,7 +482,9 @@ export class OPFSProvider extends FileSystemAccessProvider {
   /**
    * Stage a large batch write through a sync access handle and move it over the target natively, as an edit is
    * ({@link OPFSProvider._stageReplace}): the target holds its old bytes or its new ones, or on Firefox an empty or
-   * absent target whose staged sibling holds the new bytes (I1); a full disk refuses it `ENOSPC`, untouched. Smaller
+   * absent target whose staged sibling holds the new bytes (I1); a full disk refuses it `ENOSPC`, untouched. A replace
+   * of an existing file is noted on its mark, so recovery completes it from that sibling; a file this batch created is
+   * not, and a move that fails removes its staged copy, so the entry is `failed` and nothing lands later. Smaller
    * writes take the writable stream's swap, as today.
    *
    * ponytail: staging every batch file, which would need no engine check, cost about twice the writable stream on
@@ -413,18 +493,28 @@ export class OPFSProvider extends FileSystemAccessProvider {
    *
    * @param fileHandle - Handle for the target, created empty if it was absent.
    * @param data - The bytes, in hand or staged.
-   * @param destination - The target's directory and name, and its path where the batch knows it.
+   * @param destination - The target's directory and name, its path where the batch knows it, and whether this batch
+   *   created it.
    */
   protected override async _writeBatchData(
     fileHandle: FileSystemFileHandle,
     data: Uint8Array<ArrayBuffer> | Blob,
-    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path?: string }>,
+    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path?: string; created?: boolean }>,
   ): Promise<void> {
     const size = data instanceof Blob ? data.size : data.byteLength;
+    const { path, created } = destination;
     if (
       this._stagesReplace &&
       size >= opfsLargeWriteBytes &&
-      (await this._stageAndMove(data, destination, destination.path))
+      (await this._stageAndMove(
+        data,
+        destination,
+        path,
+        /* A replace of an existing file is noted as an edit's is, so a move that fails part way is completed from its
+         * kept copy rather than the emptied target recorded. A file this batch created has no old version to lose: it
+         * is not noted, and a failed move removes its staged copy and leaves the entry failed. */
+        path === undefined || created === true ? undefined : this._noteStaged(path, data),
+      ))
     ) {
       return;
     }
@@ -480,17 +570,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
       /* The mark names the sibling, its length and digest before the move, so a Firefox kill inside the move, which
        * can leave the sibling the only whole copy, is completed from it. A note the table refuses leaves the path
        * undecided for recovery, which then keeps the sibling. */
-      staged = await this._stageAndMove(bytes, { directory, name }, path, async (stagedName) => {
-        try {
-          await noteWrite(this, path, async () => ({
-            size: bytes.byteLength,
-            staged: stagedName,
-            sha256: await sha256Bytes(bytes),
-          }));
-        } catch (error) {
-          console.warn('[filesystem] A staged replace was not noted on its mark; recovery keeps its sibling.', error);
-        }
-      });
+      staged = await this._stageAndMove(bytes, { directory, name }, path, this._noteStaged(path, bytes));
     } catch (error) {
       if (
         (error as { code?: unknown }).code !== 'ENOSPC' ||
@@ -543,17 +623,20 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * the next {@link initialize} removes once its owner's lock is gone.
    *
    * @param source - The bytes, in order.
-   * @param destination - The target's directory and name.
+   * @param destination - The target's directory, name and path, and whether it did not exist before the write.
    * @returns Whether the bytes were moved into place; `false` without sync handles or `move`.
    */
   protected override async _stageStream(
     source: ReadableStream<Uint8Array<ArrayBuffer>>,
-    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path: string; created: boolean }>,
   ): Promise<boolean> {
     if (this.capabilities.durability !== 'exclusive-append') {
       return false;
     }
-    return this._stageAndMove(source, destination);
+    /* As a large batch write: a replace of an existing file is noted, so a move that fails part way is completed from
+     * its kept copy; a new file has no old version, and a failed move removes its staged copy. */
+    const { path, created } = destination;
+    return this._stageAndMove(source, destination, path, created ? undefined : this._noteStaged(path));
   }
 
   /**
@@ -998,15 +1081,17 @@ export class OPFSProvider extends FileSystemAccessProvider {
    * over the destination natively.
    *
    * @param data - The bytes, in hand or staged.
-   * @param destination - The target's directory and name.
+   * @param destination - The target's directory and name, and whether the caller created it empty: a created target
+   *   has no old version, so a failed move always removes the staged file.
    * @param path - The target's path, for an `ENOSPC` refusal; its name when unknown.
    * @param beforeMove - Told the staged file's name once it holds every byte, flushed, before it is moved.
-   * @returns Whether the bytes were moved into place; `false` when the engine lacks `move` or sync handles.
+   * @returns Whether the bytes were moved into place; `false` when the engine lacks `move` or sync handles. A move
+   *   that throws after changing the target rejects `EIO` and keeps the staged file, which may be the only whole copy.
    */
   // oxlint-disable-next-line max-params -- the replace's note rides beside the staged write's own arguments.
   private async _stageAndMove(
     data: Uint8Array<ArrayBuffer> | Blob | ReadableStream<Uint8Array<ArrayBuffer>>,
-    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; created?: boolean }>,
     path = destination.name,
     beforeMove?: (stagedName: string) => Promise<void>,
   ): Promise<boolean> {
@@ -1023,7 +1108,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
   // oxlint-disable-next-line max-params -- as `_stageAndMove`.
   private async _stageAndMoveUnmapped(
     data: Uint8Array<ArrayBuffer> | Blob | ReadableStream<Uint8Array<ArrayBuffer>>,
-    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; created?: boolean }>,
     path: string,
     beforeMove: ((stagedName: string) => Promise<void>) | undefined,
   ): Promise<boolean> {
@@ -1056,6 +1141,7 @@ export class OPFSProvider extends FileSystemAccessProvider {
       }
       return this._downgrade('its staged file’s sync handle did not open', error);
     }
+    let found: string | undefined;
     try {
       try {
         if (data instanceof ReadableStream) {
@@ -1088,17 +1174,104 @@ export class OPFSProvider extends FileSystemAccessProvider {
       } finally {
         handle.close();
       }
-      await beforeMove?.(stagedName);
-      try {
-        await staged.move(destination.directory, destination.name);
-      } catch (error) {
-        throw this._moveError(error, path, path);
-      }
-      return true;
+      /* Measured beside the note, so a move that throws can tell whether it left the target as it found it. */
+      [, found] = await Promise.all([beforeMove?.(stagedName), targetState(destination)]);
     } catch (error) {
       await staging.removeEntry(stagedName).catch(() => undefined);
       throw error;
     }
+    try {
+      await staged.move(destination.directory, destination.name);
+    } catch (error) {
+      /* A move that throws may have emptied or removed the target first (Firefox, E0 item 1n): the staged file is then
+       * the only whole copy, kept for recovery to complete the replace from, under its mark left open as debt. It goes
+       * only when the target is provably as the move found it. */
+      /* A target created for this write counts only while it was measured empty or absent: another writer may have
+       * made it whole since the caller looked, and the move may have emptied that version. */
+      if (
+        (destination.created === true && (found === 'absent' || found?.startsWith('0:') === true)) ||
+        (found !== undefined && found === (await targetState(destination)))
+      ) {
+        await staging.removeEntry(stagedName).catch(() => undefined);
+        const mapped = this._moveError(error, path, path);
+        /* A create whose move failed leaves nothing: an errno says so, whatever the engine threw (E1b). */
+        throw destination.created === true && typeof (mapped as { code?: unknown }).code !== 'string'
+          ? Object.assign(this._errno('EIO', 'move failed, nothing created', path), { cause: error })
+          : mapped;
+      }
+      throw Object.assign(this._errno('EIO', 'move failed part way, staged copy kept', path), {
+        cause: error,
+        stagedKept: true,
+      });
+    }
+    return true;
+  }
+
+  /**
+   * What a staged replace notes on its mark before its move: the staged file's name, the new length and SHA-256, so
+   * recovery completes the replace from it after a kill or a move that fails part way (QE0 amendment (b)). A note the
+   * table refuses leaves the path undecided for recovery, which then keeps the staged file.
+   *
+   * @param path - The target's path.
+   * @param data - The new contents; a stream's are read back from its staged file, only once a mark names the path.
+   * @returns The `beforeMove` of {@link OPFSProvider._stageAndMove}.
+   */
+  private _noteStaged(path: string, data?: Uint8Array<ArrayBuffer> | Blob): (stagedName: string) => Promise<void> {
+    return async (stagedName) => {
+      try {
+        await noteWrite(this, path, async () => {
+          let bytes = data;
+          if (bytes === undefined) {
+            const copy = await stagedFile(this._rootHandle, { owner: realmOwnerId, stagedName });
+            bytes = await copy.getFile();
+          }
+          return {
+            size: bytes instanceof Blob ? bytes.size : bytes.byteLength,
+            staged: stagedName,
+            // ponytail: hashes a large file in one buffer, as completing from its copy does.
+            sha256: await sha256Bytes(bytes instanceof Blob ? new Uint8Array(await bytes.arrayBuffer()) : bytes),
+          };
+        });
+      } catch (error) {
+        console.warn('[filesystem] A staged replace was not noted on its mark; recovery keeps its sibling.', error);
+      }
+    };
+  }
+
+  /**
+   * Say which end of a sibling's move was gone when it refused `NotFoundError`, each looked at itself: the sibling, or
+   * the target's directory, resolved again past any kept handle. Both still there (a parent removed and made again) is
+   * neither: the move's refusal is thrown, and the path stays undecided.
+   *
+   * @param error - The move's refusal.
+   * @param replace - The owner, staged name and target path.
+   * @param parent - The target's directory.
+   * @returns `absent` when the sibling is gone; `parent-gone` when the directory is.
+   */
+  private async _whichEndWent(
+    error: unknown,
+    replace: Readonly<{ owner: string; stagedName: string; path: string }>,
+    parent: string,
+  ): Promise<'absent' | 'parent-gone'> {
+    try {
+      await stagedFile(this._rootHandle, replace);
+    } catch (stagedError) {
+      if (hasDomName(stagedError, 'NotFoundError')) {
+        return 'absent';
+      }
+      throw stagedError;
+    }
+    try {
+      await this.refresh([parent]);
+      await this._resolveDirectoryHandle(parent);
+    } catch (resolveError) {
+      const { code } = resolveError as { code?: unknown };
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        return 'parent-gone';
+      }
+      throw resolveError;
+    }
+    throw this._moveError(error, replace.path, replace.path);
   }
 
   /**

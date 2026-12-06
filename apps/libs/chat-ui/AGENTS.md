@@ -50,6 +50,7 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 - Lib-internal imports use `#<path>.js`; `package.json` maps `#*` to `./src/*`, and TypeScript and Vite resolve `.js` to the `.ts` or `.tsx` source.
 - `apps/ui/vite.config.ts` applies the React Compiler to `src/**`, and `apps/ui/app/styles/global.css` scans it with `@source`, as when these files lived in `apps/ui/app`.
 - `apps/ui/specs/message-queue` reviews the chat-message-queue store, machine and view (`src/db`, `src/machines`, `src/components`); after editing one, read `MessageQueue.tla` against the change and add a new `apps/ui/specs/message-queue/MessageQueue/reviews/<yyyy-mm-dd>-<slug>.md` (formal verification policy rule 12). Its conformance test prints the file and its `sha256` block.
+- Activity labels, tool rows, fold lines and run-state copy follow the [agent prose policy](../../../docs/policy/agent-prose-policy.md), rules 9 and 14.
 - Moving `src/utils/new-chat-execution.ts` or its Lean model moves both: the differential test reads `specs/lean/corpus`.
 
 Record durable project-specific facts here after verifying them in current source. Keep task progress in its existing execution record. Route learning candidates through the learning-maintenance owner above, promoting broader rules to their narrowest canonical owner.

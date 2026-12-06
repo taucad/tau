@@ -733,6 +733,12 @@ export type RevisionPort = Readonly<{
    * remote, whether or not any revision names them: a placeholder an undo or
    * merge wrote is filled by its own oid (D10 `filled`). Answers every
    * object's bytes by oid; rejects as a fetching `readTree` does.
+   *
+   * Every object answered must be verified: its bytes hash (SHA-256) to the
+   * oid they are answered under, at the size the pointer names. A fill writes
+   * those bytes and records the pointer's oid as their `sha256` without
+   * hashing them again (STO-25 E1b-4), so an unverified object would leave a
+   * row naming bytes the disk does not hold.
    */
   fetchLargeObjects?(
     pointers: ReadonlyArray<Readonly<{ oid: string; size: number }>>,

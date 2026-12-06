@@ -59,6 +59,32 @@ describe('large native workspaces', () => {
     }
   });
 
+  it('should advance its revision only when a sync writes or removes a file', async () => {
+    const filesystem = createMockFileSystem({ readFileResult: 'unchanged' });
+    const listing = (mtimeMs: number) =>
+      [{ name: 'main.cs', path: 'main.cs', type: 'file', size: 9, mtimeMs, contentKind: 'text' }] as const;
+    filesystem.mocks.readdirStat.mockResolvedValue(listing(1));
+    const mirror = await createWorkspaceMirror({ temporaryPrefix: 'tau-revision-mirror-', displayName: 'Test' });
+    try {
+      expect(mirror.revision()).toBe(0);
+      await mirror.sync(filesystem);
+      expect(mirror.revision()).toBe(1);
+      // Same bytes under a new timestamp: read and hashed again, but nothing is written.
+      filesystem.mocks.readdirStat.mockResolvedValue(listing(2));
+      await mirror.sync(filesystem);
+      expect(mirror.revision()).toBe(1);
+      filesystem.mocks.readFile.mockResolvedValue(new TextEncoder().encode('changed!!'));
+      filesystem.mocks.readdirStat.mockResolvedValue(listing(3));
+      await mirror.sync(filesystem);
+      expect(mirror.revision()).toBe(2);
+      filesystem.mocks.readdirStat.mockResolvedValue([]);
+      await mirror.sync(filesystem);
+      expect(mirror.revision()).toBe(3);
+    } finally {
+      await mirror.cleanup();
+    }
+  });
+
   it('should mirror a file beyond 32 directory levels', async () => {
     const path = `${'nested/'.repeat(40)}main.cs`;
     const filesystem = createMockFileSystem({ readFileResult: 'source' });

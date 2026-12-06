@@ -168,6 +168,8 @@ export type {
   RealmHoldInput,
   RealmResources,
   KernelExecuteOptions,
+  KernelInterrupt,
+  KernelInterruptWords,
 } from '#types/runtime-kernel.types.js';
 export type {
   Artifact,

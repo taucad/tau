@@ -1,19 +1,33 @@
 import { ViewerViewFieldsProvider } from '#cad/viewer-view-fields.jsx';
 import type { ViewerViewFields } from '#cad/viewer-view-fields.jsx';
-import { viewerTouchContext, useViewerControlSize } from '#cad/viewer-control-size.js';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { FlipHorizontal, MessageSquarePlus, Ruler } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { CommentControl, CommentOptions } from '#cad/comment-control.jsx';
 import { useCommentPins } from '#cad/comment-pins.jsx';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { Separator } from '@taucad/ui/components/separator';
 import { Button } from '@taucad/ui/components/button';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@taucad/ui/components/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { cn } from '@taucad/ui/utils/cn';
 import { FitViewControl } from '#cad/fit-view-control.jsx';
 import { FullscreenViewControl } from '#cad/fullscreen-view-control.jsx';
 import { MeasureControl } from '#cad/measure-control.jsx';
 import { MeasurementList, MeasureOptions } from '#cad/measure-tool-row.jsx';
-import { SectionViewControl } from '#cad/section-view-control.jsx';
+import {
+  createViewerToolOverflow,
+  SectionViewControl,
+  useViewerToolOverflowRows,
+  ViewerToolSlot,
+} from '#cad/section-view-control.jsx';
+import type { ViewerToolOverflow } from '#cad/section-view-control.jsx';
 import { SectionEditor, SectionOptions, focusFirstControl, useFocusHandOff } from '#cad/section-tool-row.jsx';
 import { ViewerSettings } from '#cad/viewer-settings.jsx';
 import type { ViewerOperationTimeout } from '#cad/viewer-settings.jsx';
@@ -22,12 +36,15 @@ import { useViewerShortcuts } from '#hooks/use-viewer-shortcuts.js';
 
 type Tool = 'section' | 'measure' | 'comment';
 
-/** Never the first thing on its line, nor after an empty leading group. */
+/**
+ * Never the first or last thing on its line, nor after an empty leading group or another hairline (a section whose
+ * tools all moved into the ⋯ drawer, or a host control that renders nothing).
+ */
 const Hairline = ({ className = 'mx-0' }: { readonly className?: string }): React.JSX.Element => (
   <Separator
     orientation='vertical'
     className={cn(
-      'first:hidden data-[orientation=vertical]:h-4 [[data-slot=viewer-leading]:empty+&]:hidden',
+      'first:hidden last:hidden data-[orientation=vertical]:h-4 [[data-orientation=vertical]+&]:hidden [[data-slot=viewer-leading]:empty+&]:hidden',
       className,
     )}
   />
@@ -146,7 +163,6 @@ type ToolRowProps = Readonly<{
 
 /** A running tool's row inside the bar: its name, its options, then Done. */
 function ToolRow({ tool, name, icon, above, children, onDone }: ToolRowProps): React.JSX.Element {
-  const isTouch = useViewerControlSize() === 'icon-touch';
   const isMobile = useIsMobile();
   const rowRef = useRef<HTMLDivElement>(null);
   useFocusHandOff(rowRef, resolveToolToggle);
@@ -170,13 +186,7 @@ function ToolRow({ tool, name, icon, above, children, onDone }: ToolRowProps): R
         <div className='contents @max-[20rem]/viewer:block @max-[20rem]/viewer:min-w-0 @max-[20rem]/viewer:basis-full'>
           {children}
         </div>
-        <Button
-          variant='secondary'
-          size={isTouch ? 'touch' : 'xs'}
-          className={isTouch ? undefined : 'h-7'}
-          aria-label={`Done with ${tool}`}
-          onClick={onDone}
-        >
+        <Button variant='secondary' size='xs' className='h-7' aria-label={`Done with ${tool}`} onClick={onDone}>
           Done
         </Button>
       </div>
@@ -194,7 +204,10 @@ export type ViewerControlsProps = Readonly<{
   capture?: React.ReactNode;
   /** Capability-gated host action, such as AR: after Fit view on phones, after Fullscreen in the desktop layout. */
   mobileAction?: React.ReactNode;
-  /** Request touch targets in an embedded mobile surface; defaults to compact controls. */
+  /**
+   * Does nothing: every tool takes the `toolbar` surface, 36 px at phone width with a 44 px hit area.
+   * @deprecated Since WP8 the bar sizes itself from the viewport and pointer; leave it out.
+   */
   enableTouchTargets?: boolean;
   /** The pane's kernel settings, shown in Viewer settings. */
   kernelSettings?: React.ReactNode;
@@ -204,7 +217,10 @@ export type ViewerControlsProps = Readonly<{
   leading?: React.ReactNode;
   /** A row directly above the controls line, below any running tool's row: the open issues list. */
   aboveControls?: React.ReactNode;
-  /** The host's own actions, in their own section at the end of the controls line. */
+  /**
+   * The host's own actions, in their own section at the end of the controls line. On a phone they go into the ⋯ "More
+   * tools" drawer before any of the bar's tools: an action built on `ViewerToolButton` lists itself there as a row.
+   */
   actions?: React.ReactNode;
   /**
    * The host's view commands. With them, the settings menu, the G and P keys and the grid unit call the command and
@@ -234,23 +250,20 @@ export type ViewerControlsProps = Readonly<{
  */
 export function ViewerControls(props: ViewerControlsProps): React.JSX.Element {
   return (
-    <viewerTouchContext.Provider value={props.enableTouchTargets}>
-      <ViewerViewFieldsProvider value={props.viewFields}>
-        <ViewerControlsBody {...props} />
-      </ViewerViewFieldsProvider>
-    </viewerTouchContext.Provider>
+    <ViewerViewFieldsProvider value={props.viewFields}>
+      <ViewerControlsBody {...props} />
+    </ViewerViewFieldsProvider>
   );
 }
 
 /**
- * The bar's layout classes. On a phone the bar fits the space it is given, wraps its controls and scrolls its tool
- * rows; a desktop pane's bar never shrinks below its rows, so a narrow strip keeps them whole, but a pane under 20rem
- * wraps its controls line rather than cut off its last controls.
+ * The bar's layout classes. On a phone the bar fits the space it is given and scrolls its tool rows, and its controls
+ * line keeps one line by moving tools into the ⋯ drawer; a desktop pane's bar never shrinks below its rows, so a narrow
+ * strip keeps them whole, but a pane under 20rem wraps its controls line rather than cut off its last controls.
  * @param isMobile - Whether the viewport is a phone's.
- * @param isTouch - Whether the controls take touch targets.
  * @returns The classes of the bar, its tool rows and its controls line.
  */
-function barLayout(isMobile: boolean, isTouch: boolean): { bar: string; toolRows: string; controls: string } {
+function barLayout(isMobile: boolean): { bar: string; toolRows: string; controls: string } {
   return {
     bar: cn(
       'pointer-events-auto flex max-w-full flex-col gap-1 rounded-lg border bg-sidebar p-1 shadow-xs',
@@ -267,14 +280,141 @@ function barLayout(isMobile: boolean, isTouch: boolean): { bar: string; toolRows
       'flex flex-col gap-1 @max-[20rem]/viewer:min-h-0 @max-[20rem]/viewer:overflow-y-auto',
       isMobile && 'min-h-0 overflow-y-auto',
     ),
+    // The tools sit 4 px apart on desktop and 8 px on a phone; the gap gives each its hit area along the line, and
+    // `touch-reach-y-1` the 4 px above and below a phone's 36 px tool, inside the bar's padding (44 px, Rule 1).
     controls: cn(
-      'flex items-center',
+      'flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2',
       isMobile && 'max-w-full flex-wrap justify-center',
-      !isMobile && '@max-[20rem]/viewer:max-w-full @max-[20rem]/viewer:flex-wrap @max-[20rem]/viewer:justify-center',
-      isTouch ? 'gap-0' : 'gap-1',
-      !isMobile && !isTouch && 'h-7 @max-[20rem]/viewer:h-auto',
+      !isMobile &&
+        'h-7 @max-[20rem]/viewer:h-auto @max-[20rem]/viewer:max-w-full @max-[20rem]/viewer:flex-wrap @max-[20rem]/viewer:justify-center',
     ),
   };
+}
+
+/** The bar's tools, by the slot each takes in the controls line. */
+type ToolSlot = 'section' | 'measure' | 'comment' | 'fit' | 'ar' | 'capture' | 'settings' | 'actions';
+
+/**
+ * The phone line's priority (WP8; rulings sN4, aN11 and the P2 fold close-out): tools leave the line from the end of
+ * this order. Viewer settings is fourth, so the four tools a 320 px frame keeps always hold it.
+ */
+const phoneToolPriority: readonly ToolSlot[] = ['fit', 'section', 'measure', 'settings', 'comment', 'ar', 'capture'];
+
+/** The slots in line order, which the ⋯ drawer lists its rows in. */
+const lineOrder: readonly ToolSlot[] = ['section', 'measure', 'comment', 'fit', 'ar', 'capture', 'settings', 'actions'];
+
+/**
+ * How many of the bar's tools a phone frame keeps in its line (the phone canvas measured it with the separators): all
+ * seven from a 390 px frame, five from 360 px (375 too), four below. A frame a few pixels short of a breakpoint (a
+ * pane's border) keeps the breakpoint's count.
+ * @param frameWidth - The viewer frame's width in CSS pixels; `undefined` before it is measured.
+ * @returns The number of tools in the line.
+ * @public
+ */
+export function phoneLineToolCount(frameWidth: number | undefined): number {
+  if (frameWidth === undefined || frameWidth <= 0 || frameWidth >= 384) {
+    return phoneToolPriority.length;
+  }
+  return frameWidth >= 352 ? 5 : 4;
+}
+
+/**
+ * The width of the viewer frame the bar sits in, followed as it resizes; the strip the bar sits in outside a frame.
+ * @param barRef - The bar.
+ * @param isEnabled - Whether to follow it (a phone's bar).
+ * @returns The width, or `undefined` before it is measured.
+ */
+function useViewerFrameWidth(
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
+  barRef: React.RefObject<HTMLElement | null>,
+  isEnabled: boolean,
+): number | undefined {
+  const [width, setWidth] = useState<number>();
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const frame = bar?.closest<HTMLElement>('[data-viewer-frame]') ?? bar?.parentElement ?? undefined;
+    if (!isEnabled || !frame) {
+      setWidth(undefined);
+      return;
+    }
+    const measure = (): void => {
+      setWidth(frame.clientWidth);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    return () => {
+      observer.disconnect();
+    };
+  }, [barRef, isEnabled]);
+  return width;
+}
+
+/**
+ * The trailing ⋯ "More tools" capsule: a drawer listing the tools the phone line could not hold, filled while one of
+ * them is active.
+ */
+function MoreToolsControl({ overflow }: { readonly overflow: ViewerToolOverflow }): React.JSX.Element | undefined {
+  const rows = useViewerToolOverflowRows(overflow);
+  if (rows.length === 0) {
+    return undefined;
+  }
+  const isActive = rows.some(({ row }) => row.isActive === true);
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              ref={overflow.anchorRef}
+              variant='ghost'
+              size='icon-sm'
+              surface='toolbar'
+              aria-label='More tools'
+              data-active={isActive}
+              className='data-[active=true]:bg-accent data-[active=true]:[&_svg]:text-viewer-tool-active'
+            >
+              <MoreIcon className='size-4' />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>More tools</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent side='top' align='end' drawerTitle='More tools'>
+        {rows.map(({ tool, row }) =>
+          row.isActive === undefined ? (
+            <DropdownMenuItem
+              key={tool}
+              data-tool-row={tool}
+              disabled={row.isDisabled}
+              onSelect={() => {
+                row.onSelect();
+              }}
+            >
+              {row.icon}
+              {row.name}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuCheckboxItem
+              key={tool}
+              data-tool-row={tool}
+              checked={row.isActive}
+              disabled={row.isDisabled}
+              onCheckedChange={() => {
+                row.onSelect();
+              }}
+            >
+              {row.icon}
+              {row.name}
+            </DropdownMenuCheckboxItem>
+          ),
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 function ViewerControlsBody({
@@ -287,9 +427,8 @@ function ViewerControlsBody({
   actions,
   navigationKeys = false,
 }: ViewerControlsProps): React.JSX.Element {
-  const controlSize = useViewerControlSize();
   const isMobile = useIsMobile();
-  const layout = barLayout(isMobile, controlSize === 'icon-touch');
+  const layout = barLayout(isMobile);
   const graphicsRef = useGraphics();
   const barRef = useRef<HTMLDivElement>(null);
   const leadingRef = useRef<HTMLDivElement>(null);
@@ -312,6 +451,28 @@ function ViewerControlsBody({
   const hasCommentTool = useCommentPins() !== undefined;
   const isCommentActive = useGraphicsSelector((state) => hasCommentTool && state.context.isCommentActive);
   const [measurementsExpanded, setMeasurementsExpanded] = useState(false);
+  /* On a phone the line keeps as many tools as the frame's width allows, in priority order; the rest, and the host's
+   * actions, are rows of the ⋯ drawer. They stay mounted in their slots, so a capture or an AR launch carries on. */
+  const frameWidth = useViewerFrameWidth(barRef, isMobile);
+  const [overflow] = useState(() => createViewerToolOverflow(lineOrder));
+  const present: Readonly<Record<ToolSlot, boolean>> = {
+    section: !is2dGeometry,
+    measure: !is2dGeometry,
+    comment: !is2dGeometry && hasCommentTool,
+    fit: true,
+    ar: mobileAction !== undefined,
+    capture: capture !== undefined,
+    settings: true,
+    actions: actions !== undefined,
+  };
+  const inLine = new Set(phoneToolPriority.filter((slot) => present[slot]).slice(0, phoneLineToolCount(frameWidth)));
+  const slotProps = (
+    slot: ToolSlot,
+  ): Readonly<{ tool: ToolSlot; isOverflowed: boolean; overflow: ViewerToolOverflow }> => ({
+    tool: slot,
+    isOverflowed: isMobile && (slot === 'actions' || !inLine.has(slot)),
+    overflow,
+  });
   // Counted, so a phrase said twice in a row is a new node and is announced again.
   const [announcement, setAnnouncement] = useState({ phrase: '', count: 0 });
   const announce = useCallback((phrase: string) => {
@@ -404,7 +565,7 @@ function ViewerControlsBody({
               data-slot='viewer-leading'
               className={cn(
                 'flex min-w-0 items-center gap-1 empty:hidden',
-                controlSize === 'icon-touch' ? 'min-h-11' : 'h-7',
+                'h-7',
                 isLeadingStacked && 'h-8 basis-full justify-center border-b pb-1',
               )}
             >
@@ -416,16 +577,26 @@ function ViewerControlsBody({
         <div ref={controlsRef} className={layout.controls}>
           {is2dGeometry ? null : (
             <>
-              <SectionViewControl shortcut={keys.section} onStart={focusSectionRow} />
-              <MeasureControl shortcut={keys.measure} onStart={focusMeasureRow} />
-              {hasCommentTool ? <CommentControl shortcut={keys.comment} /> : null}
+              <ViewerToolSlot {...slotProps('section')}>
+                <SectionViewControl shortcut={keys.section} onStart={focusSectionRow} />
+              </ViewerToolSlot>
+              <ViewerToolSlot {...slotProps('measure')}>
+                <MeasureControl shortcut={keys.measure} onStart={focusMeasureRow} />
+              </ViewerToolSlot>
+              {hasCommentTool ? (
+                <ViewerToolSlot {...slotProps('comment')}>
+                  <CommentControl shortcut={keys.comment} />
+                </ViewerToolSlot>
+              ) : null}
               <Hairline />
             </>
           )}
-          <FitViewControl shortcut={keys.fitView} />
+          <ViewerToolSlot {...slotProps('fit')}>
+            <FitViewControl shortcut={keys.fitView} />
+          </ViewerToolSlot>
           {/* A capability-gated host action such as AR; tablets in the desktop layout show it after Fullscreen (D12). */}
           {isMobile ? (
-            mobileAction
+            <ViewerToolSlot {...slotProps('ar')}>{mobileAction}</ViewerToolSlot>
           ) : (
             <>
               <FullscreenViewControl />
@@ -435,23 +606,23 @@ function ViewerControlsBody({
           {capture === undefined ? null : (
             <>
               <Hairline />
-              {capture}
+              <ViewerToolSlot {...slotProps('capture')}>{capture}</ViewerToolSlot>
             </>
           )}
           <Hairline />
-          <ViewerSettings
-            side='top'
-            align='end'
-            kernelSettings={kernelSettings}
-            operationTimeout={operationTimeout}
-            className='border-0 bg-transparent shadow-none hover:bg-accent/50 dark:hover:bg-accent/80'
-          />
+          <ViewerSettings side='top' align='end' kernelSettings={kernelSettings} operationTimeout={operationTimeout} />
           {actions === undefined ? null : (
             <>
               <Hairline />
-              {actions}
+              <ViewerToolSlot {...slotProps('actions')}>{actions}</ViewerToolSlot>
             </>
           )}
+          {isMobile ? (
+            <>
+              <Hairline />
+              <MoreToolsControl overflow={overflow} />
+            </>
+          ) : null}
         </div>
       </div>
       <span role='status' className='sr-only'>

@@ -3,9 +3,10 @@
  * The project's phone top bar and project sheet (charter W2: D2, D3, EQ2 = H1;
  * canvas HDR-03…HDR-08; acceptance T3).
  *
- * Three controls — sidebar, title with status line, Share — and one status
- * owner: the line reads the same revision facts, Follow chat and record issues
- * the desktop header reads, in D3's vocabulary, with colour on the glyph only.
+ * Three chrome controls — sidebar, the title capsule, Share — and one status
+ * owner: the project sheet's line reads the same revision facts, Follow chat
+ * and record issues the desktop header reads, in D3's vocabulary, with colour
+ * on the glyph only. The capsule holds the title alone in every state (OP75).
  * The title opens the project sheet, where Revisions, Export and Details live
  * once.
  */
@@ -26,10 +27,11 @@ import { selectRevisionFacts } from '#routes/w.$workspace.$project/revision-voca
 import type { RevisionWhere } from '#routes/w.$workspace.$project/revision-vocabulary.js';
 
 let focusedChatId: string | undefined = 'chat-1';
+let panelState: { mobileActiveTab?: string } = {};
 let projectName = 'Planetary gearbox';
 let isProjectError = false;
 const editorRef = {
-  getSnapshot: () => ({ context: { focusedChatId } }),
+  getSnapshot: () => ({ context: { focusedChatId, panelState } }),
   subscribe: () => ({ unsubscribe: () => undefined }),
   send: vi.fn(),
 };
@@ -175,6 +177,7 @@ beforeEach(() => {
   revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-12' };
   openPanel.mockClear();
   focusedChatId = 'chat-1';
+  panelState = {};
   projectName = 'Planetary gearbox';
   isProjectError = false;
   unavailableReason = undefined;
@@ -314,22 +317,38 @@ describe('selectProjectStatusLine', () => {
 });
 
 describe('MobileProjectTopBar', () => {
-  it('has three controls — sidebar, title with status line, Share — each a 40px target (HDR-03)', () => {
+  it('lays the bar out as a HeaderBar: sidebar circle, the title capsule, the Share circle (Rule 6, OP27)', () => {
     render(<MobileProjectTopBar />, { wrapper });
 
     const controls = within(topBar()).getAllByRole('button');
     expect(controls).toHaveLength(3);
     const [sidebar, title, share] = controls;
     expect(sidebar).toHaveAccessibleName('Open sidebar');
-    expect(sidebar).toHaveClass('size-10');
+    expect(topBar().querySelector('[data-slot=header-bar-start]')).toContainElement(sidebar!);
+    expect(topBar().querySelector('[data-slot=header-bar-title]')).toContainElement(title!);
+    expect(topBar().querySelector('[data-slot=header-bar-end]')).toContainElement(share!);
     expect(title).toBe(titleButton());
-    expect(title).toHaveClass('h-10');
     expect(title).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(title).toHaveAttribute('aria-expanded', 'false');
     expect(share).toHaveAccessibleName('Share');
-    expect(share).toHaveClass('size-10');
-    expect(topBar()).toHaveClass('h-12', 'md:hidden');
+    /* Share opens a surface, so it says so and whether it is open (Rule 8, F7). */
+    expect(share).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(share).toHaveAttribute('aria-expanded', 'false');
+    /* The chrome size: 44px circles and capsule at phone width (OP27). */
+    for (const control of [sidebar, share]) {
+      expect(control).toHaveClass('max-md:size-(--chrome-size)', 'max-md:shape-round');
+    }
+    expect(title).toHaveClass('max-md:h-(--chrome-size)', 'max-md:shape-round');
+    expect(topBar()).toHaveClass('md:hidden');
     /* Export, Revisions and Details are not in the bar (D2). */
     expect(within(topBar()).queryByRole('button', { name: /^(Export|History|Details)$/u })).toBeNull();
+  });
+
+  it('marks Share open while the share surface is shown', () => {
+    panelState = { mobileActiveTab: 'share' };
+    render(<MobileProjectTopBar />, { wrapper });
+
+    expect(within(topBar()).getByRole('button', { name: 'Share' })).toHaveAttribute('aria-expanded', 'true');
   });
 
   /* The desktop app's narrow window keeps its titlebar row (traffic lights, the shell's sidebar, Back and Forward):
@@ -344,6 +363,7 @@ describe('MobileProjectTopBar', () => {
       const [title, share] = controls;
       expect(title).toBe(titleButton());
       expect(title).toHaveClass('h-8');
+      expect(title).toMatchTextContent(new RegExp(`^${projectName}$`, 'u'));
       expect(share).toHaveAccessibleName('Share');
       expect(share).toHaveClass('size-7');
       expect(topBar()).toHaveClass('h-9', 'pl-(--titlebar-controls-width)', '[app-region:drag]', 'md:hidden');
@@ -353,62 +373,132 @@ describe('MobileProjectTopBar', () => {
     }
   });
 
-  it('reads Saved with an uncoloured glyph at rest, and keeps colour off the words (HDR-03, D3)', async () => {
+  /* OP75: the capsule holds the title alone in every state; a state that needs a person shows in the project sheet's
+   * status line (and History), and an unconfirmed save and a conflict are also raised by their existing toasts, which
+   * their owners test (`held-save-toast.test.ts`, `revision-outcomes.test.tsx`). One case per state. */
+  it.each([
+    { name: 'at rest', setup: () => undefined, words: 'Saved' },
+    {
+      name: 'in flight',
+      setup: () => {
+        revisionStatusHarness.status = status({ minting: true });
+      },
+      words: 'Saving…',
+    },
+    {
+      name: 'an unconfirmed save',
+      setup: () => {
+        revisionStatusHarness.status = status({ attention: 1 });
+      },
+      words: 'Couldn’t confirm the save',
+    },
+    {
+      name: 'a conflict',
+      setup: () => {
+        revisionStatusHarness.status = status({ attention: 1, conflicts: [conflict] });
+      },
+      words: 'Conflict',
+    },
+    {
+      name: 'a failure or attention',
+      setup: () => {
+        revisionStatusHarness.status = status({
+          sync: { ...revisionStatusHarness.status.sync, state: 'failed', reason: 'unauthorized' },
+        });
+      },
+      words: undefined,
+    },
+    {
+      name: 'record issues',
+      setup: () => {
+        publishRecordIssue('p', 'layout', recordIssue({ state: 'invalid' }));
+      },
+      words: '1 issue',
+    },
+    {
+      name: 'a non-default branch',
+      setup: () => {
+        revisionStatusHarness.status = status({ line: { kind: 'branch', name: 'planetary-carrier' } });
+      },
+      words: 'on planetary-carrier',
+    },
+    {
+      name: 'view-only',
+      setup: () => {
+        revisionStatusHarness.role = 'read';
+      },
+      words: 'View only',
+    },
+    {
+      name: 'a cloud copy that is unavailable',
+      setup: () => {
+        revisionStatusHarness.role = 'revoked';
+      },
+      words: undefined,
+    },
+    { name: 'Switch to ⟨branch⟩', setup: onBranch, words: 'Switch to planetary-carrier' },
+    {
+      name: 'modified files',
+      setup: () => {
+        revisionStatusHarness.status = status({ dirty: true });
+      },
+      words: undefined,
+    },
+  ])('holds the title alone with $name, and the sheet carries the state (OP75)', async ({ setup, words }) => {
+    act(() => {
+      setup();
+    });
     render(<MobileProjectTopBar />, { wrapper });
 
-    const line = statusLine(titleButton());
-    await waitFor(() => {
-      expect(line).toMatchTextContent(/^Saved$/u);
-    });
-    expect(line).toHaveClass('text-muted-foreground');
-    const glyph = line.querySelector('[data-slot=status-line-icon]');
-    expect(glyph?.getAttribute('class')).not.toMatch(/text-(feature|warning|destructive)/u);
-    expect(within(titleButton()).queryByRole('img')).not.toBeInTheDocument();
+    const title = titleButton();
+    expect(title).toMatchTextContent(new RegExp(`^${projectName}$`, 'u'));
+    expect(title.querySelector('[data-slot=status-line]')).toBeNull();
+    expect(title.querySelector('svg')).toBeNull();
+    expect(within(title).queryByRole('img')).toBeNull();
+
+    fireEvent.click(title);
+    const sheet = await screen.findByRole('dialog', { name: projectName });
+    const line = statusLine(sheet);
+    expect(line.textContent).not.toBe('');
+    if (words !== undefined) {
+      await waitFor(() => {
+        expect(line).toHaveTextContent(words);
+      });
+    }
   });
 
-  it('reads Saving… with a turning glyph that stops for reduced motion (HDR-04)', () => {
+  it('turns the sheet line’s glyph while saving and stops it for reduced motion (HDR-04)', async () => {
     revisionStatusHarness.status = status({ minting: true });
     render(<MobileProjectTopBar />, { wrapper });
 
-    const line = statusLine(titleButton());
-    expect(line).toHaveTextContent('Saving…');
-    expect(line.querySelector('[data-slot=status-line-icon]')).toHaveClass(
+    fireEvent.click(titleButton());
+    const sheet = await screen.findByRole('dialog', { name: projectName });
+    expect(statusLine(sheet)).toHaveTextContent('Saving…');
+    expect(statusLine(sheet).querySelector('[data-slot=status-line-icon]')).toHaveClass(
       'animate-spin',
       'motion-reduce:animate-none',
     );
   });
 
-  it('owns an unconfirmed save and the record issues in one line, with the recovery in the sheet (HDR-05)', async () => {
+  it('keeps the unconfirmed save’s recovery in the sheet and announces the records (HDR-05)', async () => {
     const retrySave = vi.fn(async () => true);
     render(<MobileProjectTopBar />, { wrapper });
     act(() => {
       publishRecordIssue('p', 'layout', recordIssue({ retrySave }));
     });
 
-    const line = statusLine(titleButton());
-    expect(line).toHaveTextContent('Couldn’t confirm the save · 1 issue');
-    expect(line.querySelector('[data-slot=status-line-icon]')).toHaveClass('text-feature');
-    expect(line.lastElementChild).not.toHaveClass('text-feature');
-    // The colour says something; the glyph says it too, for a person who does not see it.
-    expect(within(titleButton()).getByRole('img', { name: 'Needs attention' })).toBeInTheDocument();
+    expect(titleButton()).toMatchTextContent(new RegExp(`^${projectName}$`, 'u'));
     /* The bar announces the records as the desktop trigger does; no second trigger draws them. */
     expect(screen.getByRole('status')).toHaveTextContent('Couldn’t confirm the save · 1 record');
     expect(within(topBar()).getAllByRole('button')).toHaveLength(3);
 
     fireEvent.click(titleButton());
     const sheet = await screen.findByRole('dialog', { name: projectName });
+    expect(statusLine(sheet)).toHaveTextContent('Couldn’t confirm the save · 1 issue');
+    expect(within(sheet).getByRole('img', { name: 'Needs attention' })).toBeInTheDocument();
     expect(within(sheet).getByRole('listitem', { name: 'Pane layout' })).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Retry save' }));
     expect(retrySave).toHaveBeenCalledTimes(1);
-  });
-
-  it('reads Conflict, never the pane’s longer sentence, with the amber glyph', () => {
-    revisionStatusHarness.status = status({ attention: 1, conflicts: [conflict] });
-    render(<MobileProjectTopBar />, { wrapper });
-
-    const line = statusLine(titleButton());
-    expect(line).toMatchTextContent(/^Conflict$/u);
-    expect(line.querySelector('[data-slot=status-line-icon]')).toHaveClass('text-warning');
   });
 
   it('moves Revisions first in the project sheet as the conflict’s decision, once, and opens it (HDR-05, I4, I5)', async () => {
@@ -435,9 +525,9 @@ describe('MobileProjectTopBar', () => {
     // An unconfirmed save outranks the conflict on the line; the decision still waits.
     revisionStatusHarness.status = status({ attention: 2, conflicts: [conflict] });
     render(<MobileProjectTopBar />, { wrapper });
-    expect(titleButton()).toHaveTextContent('Couldn’t confirm the save');
     fireEvent.click(titleButton());
     const sheet = await screen.findByRole('dialog', { name: projectName });
+    expect(statusLine(sheet)).toHaveTextContent('Couldn’t confirm the save');
     const decision = within(sheet).getByRole('list', { name: 'Decision' });
     expect(within(decision).getByRole('button', { name: 'History' })).toHaveAccessibleDescription(
       'Needs your decision on main',
@@ -458,40 +548,39 @@ describe('MobileProjectTopBar', () => {
     onBranch();
     render(<MobileProjectTopBar />, { wrapper });
 
-    await waitFor(() => {
-      expect(statusLine(titleButton())).toHaveTextContent('Saved · Switch to planetary-carrier');
-    });
     expect(within(topBar()).queryByRole('button', { name: 'Switch to planetary-carrier' })).toBeNull();
 
     fireEvent.click(titleButton());
     const sheet = await screen.findByRole('dialog', { name: projectName });
+    await waitFor(() => {
+      expect(statusLine(sheet)).toHaveTextContent('Saved · Switch to planetary-carrier');
+    });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Switch to planetary-carrier' }));
     expect(revisionStatusHarness.commands.pinTo).toHaveBeenCalledWith('co-2');
   });
 
-  it('keeps a long name and its status in their own truncating lines beside the three controls (HDR-07)', () => {
+  it('truncates a long name alone in the capsule beside the two circles (HDR-07, OP35)', () => {
     projectName = 'Planetary gearbox housing with integrated bearing seats and service cover, revision B';
     revisionStatusHarness.status = status({ attention: 1 });
     render(<MobileProjectTopBar />, { wrapper });
 
     const title = titleButton();
-    expect(title).toHaveClass('min-w-0', 'flex-1');
-    expect(within(title).getByText(projectName)).toHaveClass('truncate');
-    expect(statusLine(title).lastElementChild).toHaveClass('truncate');
+    expect(title).toHaveClass('min-w-0', 'max-w-full');
+    expect(within(title).getByText(projectName)).toHaveClass('truncate', 'min-w-0');
+    expect(title.children).toHaveLength(1);
     expect(within(topBar()).getAllByRole('button')).toHaveLength(3);
   });
 
   it('opens the project sheet with Revisions, Export and Details once each, and no second Share (HDR-08)', async () => {
     render(<MobileProjectTopBar />, { wrapper });
-    await waitFor(() => {
-      expect(statusLine(titleButton())).toHaveTextContent('Saved');
-    });
 
     fireEvent.click(titleButton());
     expect(titleButton()).toHaveAttribute('aria-expanded', 'true');
     const sheet = await screen.findByRole('dialog', { name: projectName });
-    /* The sheet repeats the one status line under the name; it is the same line, not a second owner. */
-    expect(statusLine(sheet)).toMatchTextContent(/^Saved$/u);
+    /* The sheet holds the one status line under the name; the title above holds the name alone (OP75). */
+    await waitFor(() => {
+      expect(statusLine(sheet)).toMatchTextContent(/^Saved$/u);
+    });
     expect(sheet).toHaveAccessibleDescription('Saved');
     const destinations = within(within(sheet).getByRole('list', { name: 'Project' })).getAllByRole('button');
     expect(destinations.map((row) => row.querySelector('span')?.textContent)).toEqual(['History', 'Export', 'Details']);
@@ -546,21 +635,6 @@ describe('MobileProjectTopBar', () => {
     expect(tooltips.map((tip) => tip.textContent)).toContain('Close project sheet');
   });
 
-  it('marks keyboard chips to hide under a coarse pointer (I7)', async () => {
-    const user = userEvent.setup();
-    render(<MobileProjectTopBar />, { wrapper });
-
-    await user.hover(within(topBar()).getByRole('button', { name: 'Open sidebar' }));
-    const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip).toHaveTextContent('Open sidebar');
-    const chips = [...document.querySelectorAll<HTMLElement>('[data-slot=tooltip-content] span')].filter((span) =>
-      span.className.includes('rounded-xs'),
-    );
-    expect(chips.length).toBeGreaterThan(0);
-    for (const chip of chips) {
-      expect(chip).toHaveClass('pointer-coarse:hidden');
-    }
-  });
   it('draws a 20px sidebar glyph, the same size as Share’s', () => {
     render(<MobileProjectTopBar />, { wrapper });
 

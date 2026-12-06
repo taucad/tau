@@ -38,6 +38,9 @@ import type { WatchEvent } from '@taucad/filesystem';
 import { createActor, createAsyncLogic, waitFor } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic } from 'xstate';
 import type { CadAgentExecution, Chat as ChatEntity, MyUIMessage, TauAgentHostId } from '@taucad/chat';
+import { admitMessage, createToolPartAdmissionCache } from '@taucad/chat/schemas/tool-part-admission';
+import type { ToolPartDemotion } from '@taucad/chat/schemas/tool-part-admission';
+import type { ToolPartUnreadableContext } from '#lib/chat-part-reporting.js';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
 import { chatRecordsPath } from '@taucad/revisions';
@@ -136,6 +139,8 @@ import { refusalOf } from '@taucad/agent-host/wire';
 import type { CommandAnswer, HostCommand } from '@taucad/agent-host/wire';
 import type { OwnSegmentSource, OwnSegmentVerdict } from '#services/chat-own-segment-source.js';
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
+import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
+import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
 import {
   composerTraysOf,
   readRememberedComposerTrays,
@@ -165,6 +170,8 @@ import type { ChatMessageQueueActor, QueueAdvanceResult } from '@taucad/chat-ui/
 import { commandInvocation } from '@taucad/chat-ui/utils/at-reference.utils';
 import { logFacts, presentationErrorFacts } from '#services/chat-presentation-diagnostics.js';
 import { selectVisibleChatStatus } from '#services/chat-visible-status.js';
+import { ChatRatings } from '#services/chat-rating.js';
+import { withChatRatingLock } from '@taucad/chat-ui/db/chat-rating-store';
 
 /** Retries of a transiently failed watch or transcript before it is latched as failed, per run. */
 
@@ -365,6 +372,8 @@ type MessagePresentation = {
   readonly order: readonly string[];
   readonly groups: ReturnType<typeof buildTurnGroups>;
   readonly agentInvocations: string;
+  /** The chat's latest task list from any agent: the one the transcript draws as its task card. */
+  readonly latestTaskList: TaskList | undefined;
 };
 
 export type CachedMessagePresentation = MessagePresentation & {
@@ -408,22 +417,87 @@ const noViews: ChatProjection['views'] = Object.freeze({});
 const noMessages: readonly MyUIMessage[] = Object.freeze([]);
 const invocationsByMessage = new WeakMap<MyUIMessage, ReadonlySet<string>>();
 
+/* Display admission (chat tool part isolation R3): each part and message object is admitted once (TPI-7). */
+const toolPartAdmission = { cache: createToolPartAdmissionCache() };
+/* Each demoted part, by the identity it was received with, is reported once. */
+const reportedDemotions = new WeakSet();
+
+/**
+ * Send one `chat.tool_part_unreadable` report. The reporter loads with the first demotion, off Home's critical path;
+ * a report that cannot be loaded or sent never disturbs the transcript.
+ */
+const sendDemotionReport = async (
+  received: ToolPartDemotion['received'],
+  context: Omit<ToolPartUnreadableContext, 'tool' | 'toolKind'>,
+): Promise<void> => {
+  try {
+    const { reportToolPartUnreadable, toolPartLabel } = await loadCode(
+      async () => import('#lib/chat-part-reporting.js'),
+      { optional: true },
+    );
+    await reportToolPartUnreadable({ ...toolPartLabel(received), ...context });
+  } catch {
+    // Reporting is best effort: the demoted part is already shown.
+  }
+};
+
+/**
+ * Report a demotion once per received part: its allowlisted tool, state, reason, ids and schema keys, never its
+ * content (TPI-5).
+ */
+const reportDemotion = (
+  chatId: string | undefined,
+  messageId: string,
+  demotion: ToolPartDemotion & Readonly<{ partIndex: number }>,
+): void => {
+  const identity: unknown = demotion.received;
+  if (typeof identity !== 'object' || identity === null || reportedDemotions.has(identity)) {
+    return;
+  }
+  reportedDemotions.add(identity);
+  void sendDemotionReport(demotion.received, {
+    partState: demotion.partState,
+    ...(chatId === undefined ? {} : { chatId }),
+    messageId,
+    ...(demotion.toolCallId === undefined ? {} : { toolCallId: demotion.toolCallId }),
+    partIndex: demotion.partIndex,
+    reason: demotion.reason,
+    issues: demotion.issues,
+  });
+};
+
+/**
+ * A message as the transcript shows it: each tool part invalid for its state demoted to the `output-error` form
+ * every card renders (TPI-2). Display only: the fold, the host log and the outgoing transcript keep the original.
+ */
+const admitForDisplay = (message: MyUIMessage, chatId: string | undefined): MyUIMessage => {
+  const admission = admitMessage(message, toolPartAdmission);
+  for (const demotion of admission.demotions) {
+    reportDemotion(chatId, message.id, demotion);
+  }
+  return admission.message;
+};
+
 /**
  * Index a displayed transcript for its renderers, keeping the previous index's order and invocations while they are
- * equal. Keyed on the transcript's identity: the fold returns a new transcript whenever a message changes.
+ * equal. Keyed on the transcript's identity: the fold returns a new transcript whenever a message changes. Every
+ * message passes the display admission gate here, the one place every displayed message passes.
  *
- * @param messages - The displayed transcript.
+ * @param received - The displayed transcript, as the fold holds it.
  * @param cached - The index of the previous transcript.
+ * @param chatId - The chat, for the reports of demoted parts.
  * @returns The index of this one.
  * @internal
  */
 export const presentMessages = (
-  messages: readonly MyUIMessage[],
+  received: readonly MyUIMessage[],
   cached?: CachedMessagePresentation,
+  chatId?: ChatEntity['id'],
 ): CachedMessagePresentation => {
-  if (cached?.messages === messages) {
+  if (cached?.messages === received) {
     return cached;
   }
+  const messages = received.map((message) => admitForDisplay(message, chatId));
   const order = messages.map((message) => message.id);
   const invocations = new Set<string>();
   for (const message of messages) {
@@ -438,7 +512,7 @@ export const presentMessages = (
   }
   const agentInvocations = [...invocations].join('\n');
   return {
-    messages,
+    messages: received,
     messagesById: new Map(messages.map((message) => [message.id, message])),
     order:
       cached !== undefined && cached.order.length === order.length && cached.order.every((id, at) => id === order[at])
@@ -446,6 +520,8 @@ export const presentMessages = (
         : order,
     groups: buildTurnGroups(messages),
     agentInvocations: cached?.agentInvocations === agentInvocations ? cached.agentInvocations : agentInvocations,
+    /* Once per transcript change, for the whole chat: every message's renderer reads this one answer. */
+    latestTaskList: findLatestTaskList(messages),
   };
 };
 
@@ -636,6 +712,7 @@ const emptyMessagePresentation: MessagePresentation = {
   order: Object.freeze([]),
   groups: buildTurnGroups([]),
   agentInvocations: '',
+  latestTaskList: undefined,
 };
 
 const invocationsOf = (messages: readonly MyUIMessage[]): Set<string> => {
@@ -870,6 +947,34 @@ const parkSend = (item: QueuedChatMessage): QueuedChatMessage => {
   const { steer: _spent, ...rest } = item;
   return { ...rest, held: true };
 };
+
+/**
+ * Mark a send to hand the turn over from one live run: Send now, or a send that interrupts. The cancel names only that
+ * run, so a run that ends first lets the send go as an ordinary one and a successor is never stopped (D9).
+ *
+ * @param item - The outbox entry.
+ * @param chatId - Its chat.
+ * @param runId - The run the person saw running.
+ * @returns The entry, steering.
+ */
+/**
+ * Whether a refused steer found its run already ended: `RUN_NOT_LIVE`, or `CHAT_RUN_LIVE` naming another run that has
+ * since started. Either way nothing was stopped, and the steer must not be retargeted.
+ */
+const steerTargetEnded = (answer: CommandAnswer, runId: string): boolean =>
+  answer.status === 'refused' &&
+  (answer.code === 'RUN_NOT_LIVE' ||
+    (answer.code === 'CHAT_RUN_LIVE' && answer.details?.['runId'] !== undefined && answer.details['runId'] !== runId));
+
+const withSteer = (item: QueuedChatMessage, chatId: string, runId: string): QueuedChatMessage => ({
+  ...item,
+  steer: {
+    type: 'cancel',
+    commandId: generatePrefixedId(idPrefix.request),
+    /* The send takes the turn over: the host records a handoff, never the person's Stop. */
+    payload: { chatId, runId, supersede: true },
+  },
+});
 
 /** A send taken back before any host applied its command: the command is dropped, and a later send mints its own. */
 const unprepared = (item: QueuedChatMessage): QueuedChatMessage => {
@@ -1188,12 +1293,7 @@ type ProjectHostConnector = Readonly<{
   stoppability?: (chatId: string) => Promise<'stoppable' | 'other-build' | 'background-window'>;
   /** The page showed a live run's model text at `at` (T10); best effort, and only the project's host reports it. */
   presented?: (chatId: string, runId: string, at: number) => Promise<void>;
-  /** The account rated an ended run at `at` (T12); best effort, and only the project's host reports it. */
-  rated?: (rating: RunRating) => Promise<void>;
 }>;
-
-/** The account's rating of one ended run, on the page's clock (T12). @public */
-export type RunRating = Readonly<{ chatId: string; runId: string; value: 'positive' | 'negative'; at: number }>;
 
 /** A client that may say when a file last changed on this device (the worker filesystem's metadata-only stat). */
 type SegmentStatClient = Readonly<{
@@ -1258,6 +1358,14 @@ const spendAutoResume = (plan: AutoResumePlan, now: number): boolean => {
 };
 
 export class ChatSessionStore {
+  /**
+   * This device's ratings (T12, chat reconnect D11): the record on the Home filesystem and its delivery to each
+   * project's hosts, owned by `chat-rating.ts`. The store keeps nothing of a rating; it only reaches the client.
+   */
+  public readonly ratings = new ChatRatings({
+    client: () => this.#deps.client,
+    lock: async (name, task) => (this.#deps.queueLock ?? withChatRatingLock)(name, task),
+  });
   /*
    * Keyed by chat id alone, device-wide: a chat is open or observed in one project route at a time, and that route names
    * the working copy its records are read from. Two copies of one project hold the same chat ids, so W5 must key these
@@ -1269,8 +1377,8 @@ export class ChatSessionStore {
   readonly #projectHostConnectors = new Map<string, ProjectHostConnector>();
   /** Attachment clients a command failed on; commands dial their own connection instead (WP-12 step 6). */
   readonly #retiredCommandClients = new WeakSet<ConnectedHostClient>();
-  /** The rating this page gave each run, by chat and run; a run is rated once, as its host reports it. */
-  readonly #ratings = new Map<string, RunRating['value']>();
+  /** Steer commands this page has started to send; a composer cancel never takes their entry back. */
+  readonly #handedSteers = new Set<string>();
   readonly #remoteReadVersions = new Map<string, number>();
   readonly #remoteReadCompletedVersions = new Map<string, number>();
   /** The scan version that last ended, read or failed: an empty transcript waits for it (I21). */
@@ -1591,7 +1699,7 @@ export class ChatSessionStore {
   public publishProjectHostConnector(
     projectId: string,
     connect: ProjectHostConnector['connect'],
-    extras: Pick<ProjectHostConnector, 'placement' | 'stoppability' | 'presented' | 'rated'> = {},
+    extras: Pick<ProjectHostConnector, 'placement' | 'stoppability' | 'presented'> = {},
   ): () => void {
     const connector = { connect, ...extras };
     this.#projectHostConnectors.set(projectId, connector);
@@ -1688,58 +1796,6 @@ export class ChatSessionStore {
       activeKernel: chat.activeKernel,
       kernelPreference: chat.kernelPreference,
     };
-  }
-
-  /**
-   * The ended run that answered a turn, which the account may rate (T12): the turn's last run that ended and whose
-   * current attempt appended its end. A live, unread or legacy run that names no turn is not ratable.
-   *
-   * @param chatId - The chat.
-   * @param turnId - The turn's user-message id.
-   * @returns The run id, or `undefined`.
-   * @public
-   */
-  public ratableRun(chatId: string, turnId: string): string | undefined {
-    const projection = this.#projectionContext(chatId);
-    if (projection === undefined || !selectCaughtUp(projection)) {
-      return undefined;
-    }
-    /* The turn's newest run, as a regenerated turn's earlier run stays in the ledger; an open one is not yet rated. */
-    const [runId, run] = Object.entries(projection.ledger.runs).findLast(([, entry]) => entry.turnId === turnId) ?? [
-      undefined,
-      undefined,
-    ];
-    /* A native pause also ends its attempt, but the run resumes: only an ended lifecycle closes the reply. */
-    const ended = run?.lifecycle === 'completed' || run?.lifecycle === 'failed' || run?.lifecycle === 'cancelled';
-    return ended && (run.appendState === 'terminal' || run.appendState === 'settled') ? runId : undefined;
-  }
-
-  /** The rating this page gave a run, if any. @public */
-  public ratingOf(chatId: string, runId: string): RunRating['value'] | undefined {
-    return this.#ratings.get(`${chatId}\u0000${runId}`);
-  }
-
-  /**
-   * Rate an ended run once (T12). The first rating stands, as the host reports only the first; whether it is recorded
-   * at all is the host's to decide from the account's feedback grant.
-   *
-   * @param chatId - The chat.
-   * @param runId - The run, from {@link ChatSessionStore.ratableRun}.
-   * @param value - The rating.
-   * @returns The rating that stands.
-   * @public
-   */
-  public rateRun(chatId: string, runId: string, value: RunRating['value']): RunRating['value'] {
-    const key = `${chatId}\u0000${runId}`;
-    const standing = this.#ratings.get(key);
-    if (standing !== undefined) {
-      return standing;
-    }
-    this.#ratings.set(key, value);
-    const projectId = this.#sessions.get(chatId)?.projectId ?? this.#observed.get(chatId)?.projectId;
-    const rated = projectId === undefined ? undefined : this.#projectHostConnectors.get(projectId)?.rated;
-    void rated?.({ chatId, runId, value, at: Date.now() });
-    return value;
   }
 
   /** Cancel the log's current run, including an unopened listed chat; no SDK session is acquired. @public */
@@ -2090,7 +2146,7 @@ export class ChatSessionStore {
       return emptyMessagePresentation;
     }
     const cached = this.#messagePresentations.get(chatId);
-    const next = presentMessages(messages, cached);
+    const next = presentMessages(messages, cached, chatId);
     this.#messagePresentations.set(chatId, next);
     return next;
   }
@@ -2298,14 +2354,30 @@ export class ChatSessionStore {
     return this.#addPerChatListener({ bucket: this.#projectionTopics, namePrefix: 'projection', chatId, listener });
   }
 
-  /** Capture the observed terminal run before asynchronous message preparation begins. */
-  public captureMessageQueueIntent(chatId: string): ChatMessageQueueIntent {
+  /**
+   * Capture the run a send was made against before asynchronous message preparation begins: the terminal run it may
+   * follow, or, for a send that interrupts, the live run it hands the turn over from.
+   *
+   * @param chatId - The chat.
+   * @param options - `interrupt`: the send stops the live run and is sent now rather than queued behind it.
+   * @returns The intent.
+   * @public
+   */
+  public captureMessageQueueIntent(
+    chatId: string,
+    options?: Readonly<{ interrupt?: boolean }>,
+  ): ChatMessageQueueIntent {
     const projection = this.#projectionContext(chatId);
     if (projection === undefined || projection.fault !== undefined || !selectCaughtUp(projection)) {
       return {};
     }
     const run = selectCurrentRun(projection);
-    return run?.lifecycle === 'cancelled' || run?.lifecycle === 'failed' ? { afterTerminalRunId: run.runId } : {};
+    if (run?.lifecycle === 'cancelled' || run?.lifecycle === 'failed') {
+      return { afterTerminalRunId: run.runId };
+    }
+    return options?.interrupt === true && run !== undefined && retainsLiveRun(selectRunPhase(projection))
+      ? { steerRunId: run.runId }
+      : {};
   }
 
   /**
@@ -2336,9 +2408,9 @@ export class ChatSessionStore {
       await this.#requestTurn(session, gesture);
       return;
     }
-    const { afterTerminalRunId } = gesture.queueIntent ?? this.captureMessageQueueIntent(chatId);
+    const { afterTerminalRunId, steerRunId } = gesture.queueIntent ?? this.captureMessageQueueIntent(chatId);
     const execution = gesture.execution ?? (await this.getChatExecution(chatId));
-    const item = {
+    const item: QueuedChatMessage = {
       id: gesture.message.id,
       requestId: gesture.requestId ?? generatePrefixedId(idPrefix.request),
       message: gesture.message,
@@ -2362,7 +2434,16 @@ export class ChatSessionStore {
         return current;
       }
       queuedHere.value = true;
-      return { ...current, items: [...current.items, item] };
+      /* A send that interrupts carries Send now's steer from its first write, so no delivery can take it unsteered.
+       * While another entry is already being prepared, admitted or steered, it waits its turn like any send. */
+      const { sendingId } = session.messageQueueRef.getSnapshot().context;
+      const isSteering =
+        steerRunId !== undefined &&
+        !this.#isAdmittingTurn(session) &&
+        !current.items.some(
+          (entry) => entry.id === sendingId || entry.command !== undefined || entry.steer !== undefined,
+        );
+      return { ...current, items: [...current.items, isSteering ? withSteer(item, chatId, steerRunId) : item] };
     });
     if (isCancelled()) {
       if (!queuedHere.value) {
@@ -2655,21 +2736,7 @@ export class ChatSessionStore {
         return {
           ...record,
           items: record.items.map((entry) =>
-            entry.id === id
-              ? {
-                  ...entry,
-                  steer: {
-                    type: 'cancel',
-                    commandId: generatePrefixedId(idPrefix.request),
-                    /* Send now hands the turn to this message: the host records a handoff, never the person's Stop. */
-                    payload: {
-                      chatId,
-                      runId: run?.runId ?? entry.requestId,
-                      supersede: true,
-                    },
-                  },
-                }
-              : entry,
+            entry.id === id ? withSteer(entry, chatId, run?.runId ?? entry.requestId) : entry,
           ),
         };
       }),
@@ -3499,6 +3566,8 @@ export class ChatSessionStore {
         signal.throwIfAborted();
         const { steer } = item;
         const connect = async (): Promise<ConnectedHostClient> => this.#connectForCommand(session.chatId, connector);
+        /* From here the steer may reach the host, so a composer cancel no longer takes the entry back. */
+        this.#handedSteers.add(steer.commandId);
         let answer = await this.#sendHostCommand(connect, steer, { signal });
         if (answer.status === 'refused' && answer.code === 'COMMAND_UNREADABLE' && 'supersede' in steer.payload) {
           /* A host older than `supersede` refuses the field and applies nothing: the same cancel without it still
@@ -3509,6 +3578,11 @@ export class ChatSessionStore {
             { ...steer, payload: { chatId: steer.payload.chatId, runId: steer.payload.runId } },
             { signal },
           );
+        }
+        if (answer.status === 'refused' && steerTargetEnded(answer, steer.payload.runId)) {
+          /* The run ended before the cancel arrived (another may have started since): nothing was stopped. The log's
+           * next change wakes the gate, which sends the entry as an ordinary send or holds it behind the new run. */
+          return this.#holdQueue(session, record.items, 'steer-target-ended');
         }
         if (answer.status === 'refused') {
           throw new Error(`Could not steer: ${answer.message}`);
@@ -4100,7 +4174,7 @@ export class ChatSessionStore {
       const after = await session.messageQueueStore.exclusive(async () =>
         session.messageQueueStore.update((current) => {
           const entry = current.items.find((candidate) => candidate.id === id);
-          if (entry === undefined || entry.command !== undefined || entry.steer !== undefined) {
+          if (entry === undefined || entry.command !== undefined || this.#steerHandedOver(session, entry)) {
             return current;
           }
           taken.removed = true;
@@ -4127,6 +4201,17 @@ export class ChatSessionStore {
    * delivers it only after its steer's run ended. So does a prepared send whose every answer was an owner wait, read
    * under the delivery lock, where no re-send of it is out, while the log holds no run of it (PERF-5).
    */
+  #steerHandedOver(session: InternalSession, entry: QueuedChatMessage): boolean {
+    if (entry.steer === undefined) {
+      return false;
+    }
+    const { commandId } = entry.steer;
+    return (
+      this.#handedSteers.has(commandId) ||
+      this.#projectionContext(session.chatId)?.ledger.applied[commandId] !== undefined
+    );
+  }
+
   #unsent(session: InternalSession, item: QueuedChatMessage, waited: HostWait | undefined): boolean {
     if (item.command === undefined) {
       return true;

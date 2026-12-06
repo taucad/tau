@@ -674,7 +674,7 @@
     "app/routes/w.$workspace.$project/project-export-action.test.tsx": 0.6,
     "app/routes/w.$workspace.$project/project-live-sessions.test.tsx": 15.7,
     "app/routes/w.$workspace.$project/project-open-order.test.tsx": 3.8,
-    "app/routes/w.$workspace.$project/project-print-route-intent.test.tsx": 0.4,
+    "app/routes/w.$workspace.$project/project-pane-route-intent.test.tsx": 0.4,
     "app/routes/w.$workspace.$project/project-route-intent.canonical.test.tsx": 2.2,
     "app/routes/w.$workspace.$project/project-route-intent.test.tsx": 2.7,
     "app/routes/w.$workspace.$project/project-route-notices.test.tsx": 2.3,

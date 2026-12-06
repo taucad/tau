@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import type * as ReactRouter from 'react-router';
 import userEvent from '@testing-library/user-event';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceSelector } from '#components/filesystem/workspace-selector.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
@@ -69,6 +69,13 @@ beforeAll(() => {
 });
 
 describe('WorkspaceSelector', () => {
+  /* The chip remembers what it showed (R8) in localStorage behind the preference store's in-memory cache. Clear
+   * both, the cache as another tab's `clear()` would, so no test reads another's location in any order. */
+  beforeEach(() => {
+    globalThis.localStorage.clear();
+    globalThis.dispatchEvent(new StorageEvent('storage', { key: null }));
+  });
+
   it('mounts no interactive location UI without capability', () => {
     const { container } = render(<WorkspaceSelector state={homeOnly} variant='toolbar' />);
     expect(container).toBeEmptyDOMElement();
@@ -256,9 +263,10 @@ describe('WorkspaceSelector', () => {
     expect(screen.getByRole('button', { name: 'Manage locations…' })).toBeVisible();
   });
 
+  /* OP91: the shared 'auto' threshold, search only above 8 searchable entries (it was its own `>= 5`). */
   it.each([
-    [4, false],
-    [5, true],
+    [8, false],
+    [9, true],
   ] as const)('handles %s locations with search enabled=%s', async (optionCount, enabled) => {
     const user = userEvent.setup();
     const base = readyState();

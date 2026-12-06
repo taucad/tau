@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -12,7 +13,10 @@ import {
   FloatingPanelContentTitle,
   FloatingPanelContent,
   SheetHeaderStatusContext,
+  FloatingPanelErrorContent,
 } from '#components/ui/floating-panel.js';
+import { codeNotOnDeviceCopy } from '#lib/offline-copy.js';
+import type { ErrorDetails } from '#lib/error-details.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 
 // ── Mocks ──────────────────────────────────────────────────────────────
@@ -39,7 +43,9 @@ vi.mock('@taucad/ui/components/drawer', () => ({
   ),
 }));
 
-const reportUiError = vi.hoisted(() => vi.fn(async () => undefined));
+const reportUiError = vi.hoisted(() =>
+  vi.fn<(error: unknown, details?: ErrorDetails) => Promise<string | undefined>>(async () => undefined),
+);
 vi.mock('#lib/error-reporting.js', () => ({ reportUiError }));
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -503,8 +509,177 @@ describe('FloatingPanelContent error boundary', () => {
     expect(reportUiError).toHaveBeenCalledExactlyOnceWith(failure, {
       contexts: { react: { componentStack: expect.stringContaining('Failing') as unknown } },
       tags: { boundary: 'floating-panel' },
+      dedupeKey: expect.stringMatching(/^floating-panel:.+:Error$/u) as unknown,
     });
     consoleError.mockRestore();
+  });
+
+  it('should offer Reload without Try Again once the content fails again after a retry, and report once (T-PANEL)', async () => {
+    reportUiError.mockClear();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let mounts = 0;
+    function FailsEveryMount(): React.JSX.Element {
+      mounts += 1;
+      throw new TypeError(`render ${String(mounts)} failed`);
+    }
+
+    try {
+      renderInPanel(
+        <TooltipProvider>
+          <FloatingPanelContent>
+            <FailsEveryMount />
+          </FloatingPanelContent>
+        </TooltipProvider>,
+      );
+      expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument();
+      const mountsBeforeRetry = mounts;
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+
+      // The retry rendered the content again (a new error object each time), and it failed again.
+      expect(mounts).toBeGreaterThan(mountsBeforeRetry);
+      expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reload Page' })).toBeInTheDocument();
+      // Each failure is a new error object; every one is handed over under the panel's one key, which
+      // `reportUiError` sends once (its dedupe tests), so the root hook's copies are dropped too.
+      expect(reportUiError.mock.calls.length).toBeGreaterThanOrEqual(2);
+      const keys = new Set(reportUiError.mock.calls.map(([, details]) => details?.dedupeKey));
+      expect(keys.size).toBe(1);
+      expect([...keys][0]).toMatch(/^floating-panel:.+:TypeError$/u);
+      expect(reportUiError).toHaveBeenCalledWith(expect.objectContaining({ name: 'TypeError' }), {
+        contexts: { react: { componentStack: expect.stringContaining('FailsEveryMount') as unknown } },
+        tags: { boundary: 'floating-panel' },
+        dedupeKey: [...keys][0],
+      });
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it('should mount the content from new on Try Again, so content that recovers shows again', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let isFailing = true;
+    let mounts = 0;
+    function Content(): React.JSX.Element {
+      const [mount] = useState(() => {
+        mounts += 1;
+        return mounts;
+      });
+      if (isFailing) {
+        throw new Error('panel content failed');
+      }
+      return <p>mount {mount}</p>;
+    }
+
+    try {
+      renderInPanel(
+        <FloatingPanelContent
+          errorFallback={({ onRetry }) => (
+            <button type='button' onClick={onRetry}>
+              Retry panel
+            </button>
+          )}
+        >
+          <Content />
+        </FloatingPanelContent>,
+      );
+      isFailing = false;
+      const mountsBeforeRetry = mounts;
+
+      await userEvent.click(screen.getByRole('button', { name: 'Retry panel' }));
+
+      expect(screen.getByText(`mount ${String(mountsBeforeRetry + 1)}`)).toBeInTheDocument();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+});
+
+describe('FloatingPanelErrorContent for code that did not load (WP4)', () => {
+  const failedLoad = (): TypeError =>
+    new TypeError('Failed to fetch dynamically imported module: https://tau.new/assets/a-1.js');
+
+  it('should offer only Reload Page online, never an in-place retry', async () => {
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+    const onReload = vi.fn();
+    try {
+      render(
+        <TooltipProvider>
+          <FloatingPanelErrorContent error={failedLoad()} onRetry={vi.fn()} onReload={onReload} />
+        </TooltipProvider>,
+      );
+
+      expect(screen.getByText('Part of Tau did not finish loading. Reload to continue.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Reload Page' }));
+      expect(onReload).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('should say the code is not on this device offline with a disabled Try again, then Reload Page online', async () => {
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    const onRetry = vi.fn();
+    const onReload = vi.fn();
+    try {
+      render(
+        <TooltipProvider>
+          <FloatingPanelErrorContent error={failedLoad()} onRetry={onRetry} onReload={onReload} />
+        </TooltipProvider>,
+      );
+
+      expect(screen.getByRole('heading', { name: codeNotOnDeviceCopy[0] })).toBeInTheDocument();
+      expect(screen.getByText(codeNotOnDeviceCopy[1])).toBeInTheDocument();
+      expect(screen.queryByText(/Reload to continue/u)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reload Page' })).not.toBeInTheDocument();
+      // Offline a new realm would load nothing new, so Try again waits for the network.
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(onReload).not.toHaveBeenCalled();
+
+      vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+      act(() => {
+        globalThis.dispatchEvent(new Event('online'));
+      });
+      expect(screen.getByText('Part of Tau did not finish loading. Reload to continue.')).toBeInTheDocument();
+      // Still a new realm (FP9): the page's own Reload, never rendering the panel again.
+      await userEvent.click(screen.getByRole('button', { name: 'Reload Page' }));
+      expect(onReload).toHaveBeenCalledOnce();
+      expect(onRetry).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("should say the code is not on this device offline in place of the caller's description, and the caller's online", () => {
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    const description = 'Something went wrong while loading the chat.';
+    try {
+      render(
+        <TooltipProvider>
+          <FloatingPanelErrorContent
+            error={failedLoad()}
+            description={description}
+            onRetry={vi.fn()}
+            onReload={vi.fn()}
+          />
+        </TooltipProvider>,
+      );
+
+      expect(screen.getByRole('heading', { name: codeNotOnDeviceCopy[0] })).toBeInTheDocument();
+      expect(screen.getByText(codeNotOnDeviceCopy[1])).toBeInTheDocument();
+      expect(screen.queryByText(description)).not.toBeInTheDocument();
+
+      vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+      act(() => {
+        globalThis.dispatchEvent(new Event('online'));
+      });
+      expect(screen.getByText(description)).toBeInTheDocument();
+      expect(screen.queryByText(codeNotOnDeviceCopy[1])).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

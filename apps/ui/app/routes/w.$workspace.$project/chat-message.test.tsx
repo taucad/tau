@@ -5,6 +5,7 @@ import type { MyUIMessage, SkillMetadata, ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessage } from '#routes/w.$workspace.$project/chat-message.js';
 import { AtReferenceProvider } from '@taucad/chat-ui/components/at-reference-context';
+import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
 
 const { mockMessagesById, mockMessageOrder, mockStatus, mockSkillsCatalog, mockStartEditingMessage, textRenderCounts } =
   vi.hoisted(() => ({
@@ -21,6 +22,7 @@ const getMockChatSelectorState = (): {
   messagesById: Map<string, MyUIMessage>;
   messageEdits: Record<string, MyUIMessage>;
   messageOrder: string[];
+  latestTaskList: ReturnType<typeof findLatestTaskList>;
   status: 'ready' | 'streaming' | 'submitted' | 'error';
 } => {
   const messages = mockMessageOrder.map((id) => {
@@ -36,6 +38,7 @@ const getMockChatSelectorState = (): {
     messagesById: mockMessagesById,
     messageEdits: {},
     messageOrder: mockMessageOrder,
+    latestTaskList: findLatestTaskList(messages),
     status: mockStatus.value,
   };
 };
@@ -143,11 +146,26 @@ vi.mock('#routes/w.$workspace.$project/chat-message-text.js', () => ({
   },
 }));
 
-vi.mock('#routes/w.$workspace.$project/chat-message-file.js', () => ({
-  ChatMessageFileAttachments() {
-    return <div data-testid='chat-message-file-attachments' />;
-  },
-}));
+vi.mock('#routes/w.$workspace.$project/chat-message-file.js', async () => {
+  const { createPortal } = await import('react-dom');
+  return {
+    // The real strip opens its images in a viewer portalled to the document body: outside the bubble in the page,
+    // inside it in React's tree, which is the path a press on the viewer's backdrop or picture bubbles along.
+    ChatMessageFileAttachments() {
+      return (
+        <div data-testid='chat-message-file-attachments'>
+          {createPortal(
+            <div data-testid='portalled-image-viewer'>
+              <div data-testid='portalled-image-viewer-backdrop' />
+              <img data-testid='portalled-image-viewer-picture' alt='Uploaded' />
+            </div>,
+            document.body,
+          )}
+        </div>
+      );
+    },
+  };
+});
 
 vi.mock('#routes/w.$workspace.$project/chat-message-tool-web-search.js', () => ({
   ChatMessageToolWebSearch: () => <div data-testid='tool-web-search' />,
@@ -447,6 +465,30 @@ describe('ChatMessage column wrapper layout', () => {
   });
 
   it.each([
+    ['backdrop', 'portalled-image-viewer-backdrop'],
+    ['picture', 'portalled-image-viewer-picture'],
+  ])("keeps a request as it is when a press lands on its image viewer's %s, outside the bubble", (_label, testId) => {
+    mockStartEditingMessage.mockClear();
+    setMessages([
+      {
+        id: 'msg-user-file',
+        role: 'user',
+        parts: [
+          { type: 'file', mediaType: 'image/png', url: 'data:image/png;base64,iVBORw0K' },
+          { type: 'text', text: 'Render this' },
+        ],
+      },
+    ]);
+    render(<ChatMessage messageId='msg-user-file' />);
+
+    fireEvent.click(screen.getByTestId(testId));
+
+    expect(mockStartEditingMessage).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('chat-textarea')).not.toBeInTheDocument();
+    expect(screen.getByTestId('chat-message-file-attachments')).toBeInTheDocument();
+  });
+
+  it.each([
     ['one long line', 'x'.repeat(100_000)],
     ['many lines', 'x\n'.repeat(50_000)],
   ])('bounds the collapsed preview for %s while retaining the full edit text', (_label, fullText) => {
@@ -619,7 +661,7 @@ describe('ChatMessage activity composition', () => {
     expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-settled', 'true');
   });
 
-  it('keeps one group across a task-list update and a session record that draws nothing', () => {
+  it("splits the activity around the chat's latest task-list update, which stands alone as the task card", () => {
     const message: MyUIMessage = {
       id: 'msg-one-group',
       role: 'assistant',
@@ -644,9 +686,47 @@ describe('ChatMessage activity composition', () => {
 
     render(<ChatMessage messageId={message.id} />);
 
-    expect(screen.getAllByTestId('chat-activity-group')).toHaveLength(1);
-    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-summary', 'Read files, updated tasks');
-    expect(screen.getAllByTestId('chat-activity-row')).toHaveLength(3);
+    expect(screen.getAllByTestId('chat-activity-group')).toHaveLength(2);
+    expect(screen.getByTestId('chat-task-card')).toHaveTextContent('done: Model the pyramid');
+  });
+
+  it('draws one task card for the whole chat, from its latest update, and draws nothing for earlier updates', () => {
+    const update = (toolCallId: string, status: 'pending' | 'in_progress' | 'done'): MyUIMessage['parts'][number] => ({
+      type: 'tool-update_todos',
+      toolCallId,
+      state: 'output-available',
+      input: { chatId: 'chat_01', items: [{ id: 'a', title: 'Model the pyramid', status }] },
+      output: {
+        path: '.tau/chats/chat_01/todo.yaml',
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
+        counts: { pending: 0, in_progress: 0, done: 0, [status]: 1 },
+      },
+    });
+    const first: MyUIMessage = {
+      id: 'msg-first',
+      role: 'assistant',
+      parts: [update('todos-1', 'pending'), readPart('read-1'), update('todos-2', 'in_progress'), readPart('read-2')],
+    };
+    const second: MyUIMessage = {
+      id: 'msg-second',
+      role: 'assistant',
+      parts: [readPart('read-3'), update('todos-3', 'done'), readPart('read-4')],
+    };
+    setMessages([first, second]);
+
+    render(
+      <>
+        <ChatMessage messageId={first.id} />
+        <ChatMessage messageId={second.id} />
+      </>,
+    );
+
+    expect(screen.getAllByTestId('chat-task-card')).toHaveLength(1);
+    expect(screen.getByTestId('chat-task-card')).toHaveTextContent('done: Model the pyramid');
+    // The first turn's two updates draw nothing and split nothing; the second turn splits around the card.
+    expect(screen.getAllByTestId('chat-activity-group')).toHaveLength(3);
+    expect(screen.getAllByTestId('chat-activity-group')[0]).toHaveAttribute('data-summary', 'Read files');
+    expect(screen.getAllByTestId('chat-activity-row')).toHaveLength(4);
   });
 });
 
@@ -863,7 +943,7 @@ describe('ChatMessage older turn fold', () => {
     expect(document.body).toHaveFocus();
   });
 
-  it('keeps the answer in view, and folds the tick after it, when the turn ends on ticking off its task list', () => {
+  it('keeps the answer and the task card in view when the turn ends on ticking off its task list', () => {
     const ticked: MyUIMessage = finished(
       {
         id: 'msg-ticked',
@@ -888,8 +968,9 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={ticked.id} />);
 
-    expect(screen.getByRole('button', { name: /^Worked for 12s · read files, updated tasks$/u })).toBeVisible();
+    expect(screen.getByRole('button', { name: /^Worked for 12s · read files$/u })).toBeVisible();
     expect(screen.getByText('Done. The bracket is now 4 mm thick.')).toBeVisible();
+    expect(screen.getByTestId('chat-task-card')).toHaveTextContent('done: Thicken the bracket');
     expect(screen.queryAllByTestId('chat-activity-group')).toHaveLength(0);
     expect(screen.queryByText('Reading the model first.')).not.toBeInTheDocument();
   });
@@ -1075,7 +1156,7 @@ describe('ChatMessage ACP session state', () => {
     expect(screen.getByText(/Model used: grok-4.7/u)).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Agent plan' })).not.toBeInTheDocument();
   });
-  it('renders the current ACP plan as one read-only plan surface', () => {
+  it("draws an ACP agent's plan entries as the task card, in Tau's task statuses", () => {
     const message: MyUIMessage = {
       id: 'msg-acp-plan',
       role: 'assistant',
@@ -1091,8 +1172,21 @@ describe('ChatMessage ACP session state', () => {
             plan: {
               type: 'items',
               entries: [
-                { content: 'Inspect the model', priority: 'high', status: 'completed' },
-                { content: 'Validate the kernel', priority: 'medium', status: 'in_progress' },
+                {
+                  content: 'Inspect the model',
+                  priority: 'high',
+                  status: 'completed',
+                },
+                {
+                  content: 'Validate the kernel',
+                  priority: 'medium',
+                  status: 'in_progress',
+                },
+                {
+                  content: 'Export the STEP file',
+                  priority: 'low',
+                  status: 'pending',
+                },
               ],
             },
           },
@@ -1103,11 +1197,111 @@ describe('ChatMessage ACP session state', () => {
 
     render(<ChatMessage messageId='msg-acp-plan' />);
 
-    expect(screen.getByRole('region', { name: 'Agent plan' })).toHaveTextContent('Inspect the model');
-    expect(screen.getByRole('region', { name: 'Agent plan' })).toHaveTextContent('Validate the kernel');
-    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
-    expect(screen.getAllByRole('checkbox')[0]).toBeChecked();
-    expect(screen.getByText('in progress')).toBeInTheDocument();
+    const card = screen.getByTestId('chat-task-card');
+    expect(card).toHaveAccessibleName('Tasks, 1 of 3 done');
+    expect(
+      within(card)
+        .getAllByRole('listitem')
+        .map((item) => item.dataset['status']),
+    ).toEqual(['done', 'in_progress', 'pending']);
+    expect(card).toHaveTextContent('Inspect the model');
+    expect(screen.queryByRole('region', { name: 'Agent plan' })).not.toBeInTheDocument();
+  });
+
+  it("draws one card across agents, from the newest list, and no row for an agent's own todo tool", () => {
+    const readPart = (toolCallId: string): MyUIMessage['parts'][number] => ({
+      type: 'tool-read_file',
+      toolCallId,
+      state: 'output-available',
+      input: { targetFile: 'main.scad' },
+      output: { content: '', size: 0, contentKind: 'text', totalLines: 0 },
+    });
+    const grokTodoWrite: MyUIMessage['parts'][number] = {
+      type: 'dynamic-tool',
+      toolName: 'Updating plan',
+      toolCallId: 'grok-todo-1',
+      state: 'output-available',
+      input: { todos: [] },
+      output: null,
+      toolMetadata: {
+        tau: {
+          origin: 'external',
+          agentId: 'grok',
+          kind: 'think',
+          title: 'Updating plan',
+          meta: {
+            'x.ai/tool': {
+              name: 'todo_write',
+              kind: 'plan',
+              namespace: 'grok_build',
+            },
+          },
+        },
+      },
+    };
+    const native: MyUIMessage = {
+      id: 'msg-native',
+      role: 'assistant',
+      parts: [
+        {
+          type: 'tool-update_todos',
+          toolCallId: 'todos-1',
+          state: 'output-available',
+          input: {
+            chatId: 'chat_01',
+            items: [{ id: 'a', title: 'Model the pyramid', status: 'in_progress' }],
+          },
+          output: {
+            path: '.tau/chats/chat_01/todo.yaml',
+            // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
+            counts: { pending: 0, in_progress: 1, done: 0 },
+          },
+        },
+      ],
+    };
+    const grok: MyUIMessage = {
+      id: 'msg-grok',
+      role: 'assistant',
+      parts: [
+        readPart('read-1'),
+        grokTodoWrite,
+        {
+          type: 'data-acp-session',
+          data: {
+            type: 'acp-session',
+            id: 'state-2',
+            agentId: 'grok',
+            commands: [],
+            configOptions: [],
+            plan: {
+              type: 'items',
+              entries: [
+                {
+                  content: 'Fillet the edges',
+                  priority: 'medium',
+                  status: 'pending',
+                },
+              ],
+            },
+          },
+        },
+        readPart('read-2'),
+      ],
+    };
+    setMessages([native, grok]);
+
+    render(
+      <>
+        <ChatMessage messageId={native.id} />
+        <ChatMessage messageId={grok.id} />
+      </>,
+    );
+
+    expect(screen.getAllByTestId('chat-task-card')).toHaveLength(1);
+    expect(screen.getByTestId('chat-task-card')).toHaveTextContent('Fillet the edges');
+    // Grok's own todo call is not a row; the reads split around the card.
+    expect(screen.getAllByTestId('chat-activity-group')).toHaveLength(2);
+    expect(screen.getAllByTestId('chat-activity-row')).toHaveLength(2);
   });
 
   it('keeps unsafe ACP plan links inert and strips display controls', () => {
@@ -1141,6 +1335,39 @@ describe('ChatMessage ACP session state', () => {
 });
 
 describe('ChatMessage external Tau MCP porcelain', () => {
+  it("draws an external agent's Tau MCP update_todos as the task card, not as a row", () => {
+    const message: MyUIMessage = {
+      id: 'msg-mcp-todos',
+      role: 'assistant',
+      parts: [
+        {
+          type: 'dynamic-tool',
+          toolName: 'update_todos',
+          toolCallId: 'mcp-todos-1',
+          state: 'output-available',
+          input: {
+            chatId: 'chat_01',
+            items: [{ id: 'mesh', title: 'Mesh the bracket', status: 'in_progress' }],
+          },
+          output: null,
+          toolMetadata: {
+            tau: {
+              origin: 'external',
+              nativeName: 'update_todos',
+              presentation: 'tau-mcp',
+            },
+          },
+        },
+      ],
+    };
+    setMessages([message]);
+
+    render(<ChatMessage messageId={message.id} />);
+
+    expect(screen.getByTestId('chat-task-card')).toHaveTextContent('in progress: Mesh the bracket');
+    expect(screen.queryByTestId('chat-activity-group')).toBeNull();
+  });
+
   it.each(['direct', 'qualified MCP'] as const)(
     'should keep the %s arrangement standalone and its routine details collapsed',
     (carrier) => {

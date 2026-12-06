@@ -7,6 +7,7 @@ const baseConfig: UserConfig = {
     'src/identity.ts',
     'src/project-id.ts',
     'src/revision-id.ts',
+    'src/checkout-id.ts',
     'src/share-artifact.ts',
     'src/share-direct.ts',
     'src/share-error.ts',

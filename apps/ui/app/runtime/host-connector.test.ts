@@ -26,6 +26,8 @@ const agentHost = vi.hoisted(() => ({
   released: [] as string[],
   presented: [] as string[],
   rated: [] as string[],
+  ratedAnswer: 'held' as 'held' | 'pending' | Error | Promise<'held' | 'pending'>,
+  hostOpened: new Set<(opened: { readonly projectId: string }) => void>(),
   dialed: [] as string[],
   dialFails: false,
 }));
@@ -44,6 +46,16 @@ vi.mock('#services/agent-host-client.js', () => ({
   },
   noteBrowserRunRated: async ({ runId }: { readonly runId: string }) => {
     agentHost.rated.push(runId);
+    if (agentHost.ratedAnswer instanceof Error) {
+      throw agentHost.ratedAnswer;
+    }
+    return agentHost.ratedAnswer;
+  },
+  onBrowserAgentHostOpened: (listener: (opened: { readonly projectId: string }) => void) => {
+    agentHost.hostOpened.add(listener);
+    return () => {
+      agentHost.hostOpened.delete(listener);
+    };
   },
   readBrowserRunStoppability: async () => 'stoppable',
   retainBrowserAgentHostProject: (options: { readonly authority: { readonly projectId: string } }) => {
@@ -148,7 +160,27 @@ type Connector = Parameters<HostConnectorChatStore['publishProjectHostConnector'
 const createChatStore = (settings: Map<string, Awaited<ReturnType<HostConnectorChatStore['getChatHostSettings']>>>) => {
   const published: Connector[] = [];
   const withdrawn: number[] = [];
+  const deliveries: Array<{
+    projectId: string;
+    deliver: Parameters<NonNullable<HostConnectorChatStore['ratings']>['publishDelivery']>[1];
+    redelivered: number;
+    withdrawn: boolean;
+  }> = [];
   const store: HostConnectorChatStore = {
+    ratings: {
+      publishDelivery: (projectId, deliver) => {
+        const delivery = { projectId, deliver, redelivered: 0, withdrawn: false };
+        deliveries.push(delivery);
+        return {
+          redeliver: async () => {
+            delivery.redelivered += 1;
+          },
+          withdraw: () => {
+            delivery.withdrawn = true;
+          },
+        };
+      },
+    },
     publishProjectHostConnector: (...args) => {
       published.push(args);
       const index = published.length - 1;
@@ -158,7 +190,7 @@ const createChatStore = (settings: Map<string, Awaited<ReturnType<HostConnectorC
     },
     getChatHostSettings: async (chatId) => settings.get(chatId),
   };
-  return { store, published, withdrawn };
+  return { store, published, withdrawn, deliveries };
 };
 
 const daemonExecution: CadAgentExecution = { kind: 'tau', model: 'm', hostId: 'hst_daemon' };
@@ -174,6 +206,7 @@ const createSession = (
     syncProjectRoots?: () => Promise<void>;
   }>,
   guard: ReturnType<typeof guardActors>,
+  clock = new StepClock(),
 ) => {
   const session = setup({
     schemas: { context: types<Record<string, never>>(), events: eventSchemas<{ type: 'noop' }>() },
@@ -184,6 +217,7 @@ const createSession = (
         reportFault: (error) => {
           throw error;
         },
+        clock,
       }),
     },
   }).createMachine({
@@ -204,7 +238,7 @@ const createSession = (
       },
     },
   });
-  return createActor(session, { clock: new StepClock(), inspect: guard.inspect });
+  return createActor(session, { clock, inspect: guard.inspect });
 };
 
 const readyContext = (overrides: Partial<FileManagerContext> = {}): FileManagerContext => ({
@@ -227,6 +261,8 @@ describe('host connector', () => {
     agentHost.released.length = 0;
     agentHost.presented.length = 0;
     agentHost.rated.length = 0;
+    agentHost.ratedAnswer = 'held';
+    agentHost.hostOpened.clear();
     agentHost.dialed.length = 0;
     agentHost.dialFails = false;
   });
@@ -543,8 +579,90 @@ describe('host connector', () => {
     await extras?.presented?.('daemon-chat', 'run-daemon', 2);
     expect(agentHost.presented).toEqual(['run-browser']);
 
-    await extras?.rated?.({ chatId: 'browser-chat', runId: 'run-rated', value: 'positive', at: 3 });
-    expect(agentHost.rated).toEqual(['run-rated']);
+    session.stop();
+    expect(guard.take()).toEqual([]);
+  });
+
+  /* D11: the connector publishes the project's rating delivery, which answers each host's answer. */
+  it('should deliver a rating to the browser host and answer what it answered, delivering again when it opens', async () => {
+    const guard = guardActors();
+    const chat = createChatStore(new Map());
+    const fileManager = createFileManager(readyContext());
+    const session = createSession(
+      { store: chat.store, choices: () => baseChoices, fileManagerRef: fileManager.ref },
+      guard,
+    );
+    session.start();
+    const [delivery] = chat.deliveries;
+    expect(delivery?.projectId).toBe(projectId);
+    const rating = { chatId: 'browser-chat', runId: 'run-rated', value: 'positive', at: 3 } as const;
+
+    agentHost.ratedAnswer = 'pending';
+    await expect(delivery!.deliver(rating)).resolves.toEqual(['pending']);
+    agentHost.ratedAnswer = new Error('worker gone');
+    await expect(delivery!.deliver(rating)).resolves.toEqual(['pending']);
+    agentHost.ratedAnswer = 'held';
+    await expect(delivery!.deliver(rating)).resolves.toEqual(['held']);
+    expect(agentHost.rated).toEqual(['run-rated', 'run-rated', 'run-rated']);
+
+    for (const listener of agentHost.hostOpened) {
+      listener({ projectId: 'project-other' });
+      listener({ projectId });
+    }
+    expect(delivery!.redelivered).toBe(1);
+
+    session.stop();
+    expect(delivery!.withdrawn).toBe(true);
+    expect(agentHost.hostOpened.size).toBe(0);
+    expect(guard.take()).toEqual([]);
+  });
+  it('should answer `pending` for a host that does not answer in time, and ignore its late answer', async () => {
+    const guard = guardActors();
+    const chat = createChatStore(new Map());
+    const fileManager = createFileManager(readyContext());
+    const clock = new StepClock();
+    const session = createSession(
+      { store: chat.store, choices: () => baseChoices, fileManagerRef: fileManager.ref },
+      guard,
+      clock,
+    );
+    session.start();
+    const [delivery] = chat.deliveries;
+    const late = Promise.withResolvers<'held' | 'pending'>();
+    agentHost.ratedAnswer = late.promise;
+
+    const answered = delivery!.deliver({ chatId: 'browser-chat', runId: 'run-unanswered', value: 'negative', at: 4 });
+    await clock.advanceAsync(90_000);
+    late.resolve('held');
+
+    await expect(answered).resolves.toEqual(['pending']);
+
+    session.stop();
+    expect(guard.take()).toEqual([]);
+  });
+
+  it('should wait out a reporter drain and its grant read for a host’s answer before calling it `pending`', async () => {
+    const guard = guardActors();
+    const chat = createChatStore(new Map());
+    const fileManager = createFileManager(readyContext());
+    const clock = new StepClock();
+    const session = createSession(
+      { store: chat.store, choices: () => baseChoices, fileManagerRef: fileManager.ref },
+      guard,
+      clock,
+    );
+    session.start();
+    const [delivery] = chat.deliveries;
+    const queued = Promise.withResolvers<'held' | 'pending'>();
+    agentHost.ratedAnswer = queued.promise;
+
+    const answered = delivery!.deliver({ chatId: 'browser-chat', runId: 'run-queued', value: 'positive', at: 5 });
+    /* The reporter's whole 30 s drain bound and a slow grant read after it, on the session's clock. */
+    await clock.advanceAsync(45_000);
+    queued.resolve('held');
+
+    await expect(answered).resolves.toEqual(['held']);
+
     session.stop();
     expect(guard.take()).toEqual([]);
   });

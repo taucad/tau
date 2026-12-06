@@ -49,6 +49,17 @@ const openFailedTitle = 'Couldn’t open this project';
  */
 export const projectSessionFailedCopy: readonly [string, string] = [openFailedTitle, 'Try again.'];
 
+/**
+ * What an open that failed while the page reads offline says when the project's files are on this device (its cloud
+ * intent owes no download): the open failed, and the page is offline. It never says the project needs a connection or
+ * will open once online, since the cause may be local. A project whose files are still owed says the files' offline
+ * words instead ({@link projectFilesCopy}).
+ */
+export const projectSessionOfflineCopy: readonly [string, string] = [
+  openFailedTitle,
+  'You’re offline. Go online, then try again.',
+];
+
 const messages = {
   connecting: running,
   downloading: running,

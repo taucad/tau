@@ -190,6 +190,46 @@ describe('release-desktop-staging.yml candidate gates', () => {
     );
   });
 
+  it('should re-cut a red candidate hourly through a dispatch of its own group, and never cut on the schedule itself (staging CD R6)', () => {
+    expect(staging.on['schedule']).toEqual([{ cron: '23 * * * *' }]);
+    // The hourly run has its own group, so it never replaces an automatic run waiting to cut.
+    expect(staging.concurrency?.group).toContain("github.event_name == 'schedule' && '-recut'");
+    const { recut, prerelease } = staging.jobs;
+    expect(recut?.if).toBe("github.event_name == 'schedule' && github.ref == 'refs/heads/main'");
+    expect(recut?.permissions).toEqual({ actions: 'write', contents: 'read' });
+    const steps = recut?.steps ?? [];
+    expect(steps.find((step) => step.id === 'decide')?.run).toBe(
+      'node scripts/src/desktop-staging-recut.ts --run-id "$RUN_ID" --output "$GITHUB_OUTPUT"',
+    );
+    const recutStep = steps.find((step) => step.name === 'Re-cut the red candidate');
+    expect(recutStep?.if).toBe("steps.decide.outputs.action == 'cut'");
+    // A re-cut is what an automatic candidate is: Apple silicon only, not notarized.
+    expect(recutStep?.run).toContain("-f 'inputs[intel]=false' -f 'inputs[notarize]=false'");
+    expect(steps.find((step) => step.name === 'Rerun the cut whose runners were lost')?.if).toBe(
+      "steps.decide.outputs.action == 'rerun'",
+    );
+    // The selection never runs on the schedule: its condition names only dispatches and completed runs.
+    expect(prerelease?.if).not.toContain('schedule');
+  });
+
+  it('should end a cut as soon as a gate beside the shell gate is red (staging CD R7)', () => {
+    for (const gate of ['benchmarks', 'intel-native', 'packaged', 'rehearsal']) {
+      const stop = staging.jobs[`stop-after-${gate}`];
+      // One job per gate: `needs` waits for every job it lists, so a shared job would wait for the slowest gate.
+      expect(stop?.needs).toEqual(['prerelease', gate]);
+      expect(stop?.if).toBe(
+        `always() && needs.prerelease.outputs.release == 'true' && needs.${gate}.result == 'failure'`,
+      );
+      expect(stop?.permissions).toEqual({ actions: 'write' });
+      expect(stop?.steps?.[0]?.run).toBe(
+        ['gh api -X POST "repos/$', '{GH_REPO}/actions/runs/$', '{RUN_ID}/cancel"'].join(''),
+      );
+      expect(stop?.steps?.[0]?.env?.['RUN_ID']).toBe(expression('github.run_id'));
+    }
+    // The tag still needs every gate green, so a cancelled run never tags.
+    expect(staging.jobs['tag']?.needs).not.toEqual(expect.arrayContaining(['stop-after-rehearsal']));
+  });
+
   it('should run the native benchmark gates on the candidate commit beside the shell gate (Q-2)', () => {
     const { benchmarks } = staging.jobs;
     expect(benchmarks?.uses).toBe('./.github/workflows/native-darwin.yml');
@@ -202,15 +242,20 @@ describe('release-desktop-staging.yml candidate gates', () => {
     });
   });
 
-  it('should have no schedule: Intel is built on dispatch and for the promotion gate only (D-DS3)', () => {
-    expect(Object.keys(staging.on).sort()).toEqual(['workflow_dispatch', 'workflow_run']);
+  it('should build Intel on dispatch and for the promotion gate only, never on a schedule (D-DS3)', () => {
+    // The one schedule is the hourly re-cut (staging CD R6): the selection never runs on it, and its re-cut dispatch
+    // asks for Apple silicon only (see the R6 case above).
+    expect(Object.keys(staging.on).sort()).toEqual(['schedule', 'workflow_dispatch', 'workflow_run']);
     expect(staging.jobs['prerelease']?.if).not.toContain('schedule');
+    expect(staging.jobs['recut']?.steps?.find((step) => step.name === 'Re-cut the red candidate')?.run).toContain(
+      "'inputs[intel]=false'",
+    );
     expect(staging.on['workflow_dispatch']?.inputs?.['sha']).toMatchObject({ type: 'string', required: false });
   });
 
-  it('should give a dispatch its own concurrency group so a later automatic run cannot cancel it', () => {
+  it('should give a dispatch, and the hourly re-cut, groups of their own so neither displaces an automatic run', () => {
     expect(staging.concurrency?.group).toBe(
-      `release-desktop-staging${expression("github.event_name == 'workflow_dispatch' && format('-dispatch-{0}', github.run_id) || ''")}`,
+      `release-desktop-staging${expression("github.event_name == 'workflow_dispatch' && format('-dispatch-{0}', github.run_id) || github.event_name == 'schedule' && '-recut' || ''")}`,
     );
     expect(staging.concurrency?.['cancel-in-progress']).toBe(false);
   });

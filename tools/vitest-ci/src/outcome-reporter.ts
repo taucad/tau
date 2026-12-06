@@ -51,14 +51,31 @@ export type OutcomeExecution = {
 };
 
 /**
+ * One attempt of a test (Vitest's `TestCase.attempts()`): its state after any expected-failure flip, its zero-based
+ * retry index within its repeat, its zero-based repeat index, its duration and the first line of each error it raised.
+ *
+ * @public
+ */
+export type OutcomeAttempt = {
+  state: 'passed' | 'failed' | 'skipped';
+  retryIndex: number;
+  repeatIndex: number;
+  durationMs: number;
+  errors: string[];
+};
+
+/**
  * One line of an outcome file: one test execution, or one failure outside a test.
  *
  * `id` is `<project> › <file relative to the project> > <suite> > <title>`, the identity a ledger joins history on.
  * `targetKey` is the target with a `:shard-<n>` suffix removed, so a re-deal keeps a history. `state` is the final
  * state after any in-process retry; `retryCount` and `flaky` say whether it took more than one attempt. `flaky` is
  * Vitest's own: any pass after a failed attempt, a flake event. That includes an expected failure (`it.fails`) whose
- * body passed once and then failed; one that failed as expected ends after its first attempt. `errors` holds the first line of each error the test raised, one per failed attempt. A field that is `undefined` here is
- * written as `null`, so every line carries every key.
+ * body passed once and then failed; one that failed as expected ends after its first attempt. `errors` holds the first
+ * line of each error the test raised, one per failed attempt. `attempts` lists the first ten attempts in run order,
+ * each with its own state, duration and errors, so a reader can tell which attempt failed without reconstructing it
+ * from `errors`; it is empty for a `module` or `unhandled` row. A field that is `undefined` here is written as `null`,
+ * so every line carries every key.
  *
  * @public
  */
@@ -77,6 +94,7 @@ export type OutcomeRow = {
   flaky: boolean;
   durationMs: number;
   errors: string[];
+  attempts: OutcomeAttempt[];
 } & OutcomeExecution;
 
 /**
@@ -100,6 +118,15 @@ export type OutcomeEnvironment = Readonly<Record<string, string | undefined>>;
 /** Structural view of the Vitest error the recorder reads. */
 type ErrorLike = { readonly message?: string; readonly name?: string };
 
+/** Structural view of a Vitest test attempt the recorder reads (`TestAttempt` in `vitest/node`). */
+type TestAttemptLike = {
+  readonly state: string;
+  readonly errors?: readonly ErrorLike[] | undefined;
+  readonly duration: number;
+  readonly retryIndex: number;
+  readonly repeatIndex: number;
+};
+
 /** Structural view of the Vitest test case the recorder reads (a subset of `TestCase` in `vitest/node`). */
 type TestCaseLike = {
   readonly fullName: string;
@@ -110,6 +137,7 @@ type TestCaseLike = {
   };
   result(): { readonly state: string; readonly errors?: readonly ErrorLike[] };
   diagnostic(): { readonly duration: number; readonly retryCount: number; readonly flaky: boolean } | undefined;
+  attempts(): readonly TestAttemptLike[];
 };
 
 /** Structural view of the Vitest test module the recorder reads. */
@@ -138,6 +166,7 @@ export type OutcomeReporterOptions = {
 
 const maximumErrorLength = 500;
 const maximumErrorsPerRow = 10;
+const maximumAttemptsPerRow = 10;
 
 const lineOne = (text: string): string => {
   const newline = text.indexOf('\n');
@@ -153,6 +182,18 @@ const firstLine = (error: ErrorLike): string => {
 
 const errorLines = (errors: readonly ErrorLike[] | undefined): string[] =>
   (errors ?? []).slice(0, maximumErrorsPerRow).map((error) => firstLine(error));
+
+const attemptState = (state: string): OutcomeAttempt['state'] =>
+  state === 'passed' || state === 'failed' ? state : 'skipped';
+
+const attemptRows = (attempts: readonly TestAttemptLike[]): OutcomeAttempt[] =>
+  attempts.slice(0, maximumAttemptsPerRow).map((attempt) => ({
+    state: attemptState(attempt.state),
+    retryIndex: attempt.retryIndex,
+    repeatIndex: attempt.repeatIndex,
+    durationMs: Math.round(attempt.duration),
+    errors: errorLines(attempt.errors),
+  }));
 
 const toPosix = (path: string): string => path.replaceAll('\\', '/');
 
@@ -331,6 +372,7 @@ export class OutcomeReporter implements Reporter {
         flaky: diagnostic?.flaky ?? false,
         durationMs: Math.round(diagnostic?.duration ?? 0),
         errors: errorLines(result.errors),
+        attempts: attemptRows(testCase.attempts()),
       }),
     );
   }
@@ -354,6 +396,7 @@ export class OutcomeReporter implements Reporter {
             flaky: false,
             durationMs: 0,
             errors: errorLines(errors),
+            attempts: [],
           }),
         );
       }
@@ -371,6 +414,7 @@ export class OutcomeReporter implements Reporter {
           flaky: false,
           durationMs: 0,
           errors: errorLines(unhandledErrors),
+          attempts: [],
         }),
       );
     }
@@ -393,6 +437,7 @@ export class OutcomeReporter implements Reporter {
     flaky: boolean;
     durationMs: number;
     errors: string[];
+    attempts: OutcomeAttempt[];
   }): OutcomeRow {
     const location = [fields.file, fields.name].filter((part) => part !== undefined && part !== '').join(' > ');
     return {
@@ -416,6 +461,7 @@ export class OutcomeReporter implements Reporter {
       flaky: fields.flaky,
       durationMs: fields.durationMs,
       errors: fields.errors,
+      attempts: fields.attempts,
       ...this.#execution,
     };
   }

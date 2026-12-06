@@ -1,7 +1,12 @@
 import { Heading } from '@taucad/ui/components/heading';
-import { createContext, useContext, useId } from 'react';
+import { createContext, useContext, useId, useState } from 'react';
+import { ChevronRight, Info } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Card } from '@taucad/ui/components/card';
+import { DrawerPushPage } from '@taucad/ui/components/drawer';
+import { usePushPageHost } from '@taucad/ui/components/view-stack';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { InfoTooltip } from '@taucad/ui/components/info-tooltip';
 import { Label } from '@taucad/ui/components/label';
 import { Skeleton } from '@taucad/ui/components/skeleton';
@@ -132,11 +137,62 @@ export function SettingsInfo({
       <InfoTooltip
         label={`About ${label.toLowerCase()}`}
         side='bottom'
+        // A 36 px circle at phone width (OP1, sN6); desktop keeps its 24 px glyph button.
+        className='max-md:size-9 max-md:shape-round'
         contentClassName='max-w-80 space-y-1.5 p-3 text-left'
       >
         {children}
       </InfoTooltip>
     </TooltipProvider>
+  );
+}
+
+/**
+ * A setting's About item on a phone (OP78): one compact line inside its row, under the description and aligned with the
+ * title, that pushes the detail as its own page in the Settings host (OP19). Its glyph is 14 px and its target 44 px
+ * tall, apart from the row's control.
+ *
+ * @param props - The setting's label, which names the page, and the detail.
+ * @returns The line and, while open, its page.
+ */
+export function SettingsAbout({
+  label,
+  children,
+}: {
+  readonly label: string;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  const [isOpen, setIsOpen] = useState(false);
+  const title = `About ${label.toLowerCase()}`;
+  return (
+    <>
+      <ButtonBase
+        data-slot='settings-about'
+        aria-label={title}
+        aria-haspopup='dialog'
+        aria-expanded={isOpen}
+        className='-my-2.5 flex min-h-11 items-center gap-1 self-start rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:focus-outline'
+        onClick={() => {
+          setIsOpen(true);
+        }}
+      >
+        <Info aria-hidden data-slot='settings-about-glyph' className='size-3.5 shrink-0' />
+        <span>About</span>
+        <ChevronRight aria-hidden className='size-3 shrink-0' />
+      </ButtonBase>
+      {isOpen ? (
+        <DrawerPushPage
+          title={title}
+          onBack={() => {
+            setIsOpen(false);
+          }}
+        >
+          <div data-slot='settings-about-page' className='flex flex-col gap-3 p-4 text-sm text-muted-foreground'>
+            {children}
+          </div>
+        </DrawerPushPage>
+      ) : null}
+    </>
   );
 }
 
@@ -180,6 +236,10 @@ export function SettingsRow({
   className,
 }: SettingsRowProps): React.JSX.Element | undefined {
   const id = useId();
+  // On a phone inside Settings the detail is an About line that pushes its page (OP78); elsewhere a glyph's tooltip.
+  const isMobile = useIsMobile();
+  const pageHost = usePushPageHost();
+  const isAboutLine = isMobile && pageHost !== undefined && info !== undefined && typeof title === 'string';
   // The row is a group named by its title and described by its description, so the control is announced in context.
   const row = (
     <div
@@ -202,7 +262,7 @@ export function SettingsRow({
                 </Label>
               )}
             </span>
-            {info === undefined || typeof title !== 'string' ? undefined : (
+            {isAboutLine || info === undefined || typeof title !== 'string' ? undefined : (
               <SettingsInfo label={title}>{info}</SettingsInfo>
             )}
           </div>
@@ -217,6 +277,7 @@ export function SettingsRow({
               )}
             </div>
           )}
+          {isAboutLine && typeof title === 'string' ? <SettingsAbout label={title}>{info}</SettingsAbout> : undefined}
         </div>
         {control === undefined ? undefined : (
           <div className='flex max-w-full min-w-0 items-center gap-2'>{control}</div>

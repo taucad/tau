@@ -12,7 +12,8 @@
  */
 
 import type { ComponentProps, ComponentType, ReactNode } from 'react';
-import { CircleAlert, EllipsisVertical } from 'lucide-react';
+import { CircleAlert } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Link } from 'react-router';
 import { Button } from '@taucad/ui/components/button';
 import { Skeleton } from '@taucad/ui/components/skeleton';
@@ -38,11 +39,19 @@ import { warmProjectWorkspace } from '#lib/project-workspace-warmup.js';
 /*
  * `--fade-scrim-into` follows the row's own background, so the actions' scrim
  * matches it at rest (coarse pointers) and on hover, focus and active. An open
- * menu keeps the row lit: the actions menu through its trigger, the context
- * menu through the row's own `data-state`.
+ * menu keeps the row lit (Rule 8): the actions menu through its trigger
+ * (`has-trigger-open:`), the context menu through the row itself
+ * (`trigger-open:`).
+ *
+ * Under touch and at phone width the row takes the sidebar's row metrics (Rule
+ * 11, OP25, OP40): a 40 px fill with a 12 px radius and the `sheet` row text on
+ * a phone, a 36 px fill under a coarse pointer from `md` up.
  */
-const rowClass =
-  'group/row fade-row flex h-7 w-full min-w-0 items-center gap-1 rounded-md pr-0.5 pl-0.5 text-sm text-sidebar-foreground [--fade-scrim-into:var(--sidebar-background)] focus-within:bg-sidebar-accent focus-within:[--fade-scrim-into:var(--sidebar-accent)] hover:bg-sidebar-accent hover:[--fade-scrim-into:var(--sidebar-accent)] data-[active=true]:bg-sidebar-accent data-[active=true]:[--fade-scrim-into:var(--sidebar-accent)] has-[:is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]]:bg-sidebar-accent has-[:is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]]:[--fade-scrim-into:var(--sidebar-accent)] data-[state=open]:bg-sidebar-accent data-[state=open]:[--fade-scrim-into:var(--sidebar-accent)] pointer-coarse:[--fade-label-size:var(--fade-label-size-actions)]';
+const rowClass = cn(
+  'group/row fade-row flex h-7 w-full min-w-0 items-center gap-1 rounded-md pr-0.5 pl-0.5 text-sm text-sidebar-foreground [--fade-scrim-into:var(--sidebar-background)] focus-within:bg-sidebar-accent focus-within:[--fade-scrim-into:var(--sidebar-accent)] hover:bg-sidebar-accent hover:[--fade-scrim-into:var(--sidebar-accent)] data-[active=true]:bg-sidebar-accent data-[active=true]:[--fade-scrim-into:var(--sidebar-accent)] has-trigger-open:bg-sidebar-accent has-trigger-open:[--fade-scrim-into:var(--sidebar-accent)] trigger-open:bg-sidebar-accent trigger-open:[--fade-scrim-into:var(--sidebar-accent)] pointer-coarse:[--fade-label-size:var(--fade-label-size-actions)]',
+  'max-md:h-10 max-md:gap-px max-md:rounded-[calc(var(--spacing)*3)] max-md:pl-px max-md:text-(length:--text-row) max-md:leading-(--text-row--line-height)',
+  'md:pointer-coarse:h-9 md:pointer-coarse:rounded-[calc(var(--spacing)*3)] md:pointer-coarse:pl-1',
+);
 
 /**
  * The row's class. Renaming moves the focus outline onto the row (D17): the
@@ -59,29 +68,48 @@ export const sidebarRowClass = (isEditing: boolean): string => cn(rowClass, isEd
 export const sidebarRowEditorClass =
   'h-7 min-w-0 flex-1 [&_[data-slot=input]]:h-7 [&_[data-slot=input]]:focus-visible:outline-none [&_[data-slot=save-button]]:hidden';
 
-/** A 24 px icon control inside a row. @public */
-export const sidebarRowButtonClass = nestedActionVariants({ className: 'size-6 shrink-0 text-muted-foreground' });
+/**
+ * A 24 px icon control inside a row. At phone width it is a `control` box that draws nothing at rest, its glyph 16 px
+ * (an 18 px ⋯ through {@link SidebarRowMenuButton}), with a 44 px target; from `md` up under a coarse pointer it is a
+ * 36 px box the row's height, reaching 4 px all round to a 44 px target (Rule 1, OP25, OP40). @public
+ */
+export const sidebarRowButtonClass = nestedActionVariants({
+  className:
+    'size-6 shrink-0 text-muted-foreground max-md:size-(--control-size) max-md:[--touch-reach-block:calc(var(--spacing)*1)] max-md:[--touch-reach-inline:calc(var(--spacing)*1)] md:pointer-coarse:size-9 md:pointer-coarse:rounded-[calc(var(--spacing)*3)] md:pointer-coarse:touch-reach-1',
+});
 
 /** The classes that show a row's actions only once the row is reached (I3). */
 const revealOnReach =
-  'hidden group-focus-within/row:flex group-hover/row:flex has-[:is([aria-haspopup=menu],[aria-haspopup=dialog])[data-state=open]]:flex pointer-coarse:flex';
+  'hidden group-focus-within/row:flex group-hover/row:flex has-trigger-open:flex pointer-coarse:flex';
+
+/**
+ * The classes that hide a row's resting status once the row is reached, so its actions take the same place.
+ * Coarse pointers show the actions at rest, so they keep the status beside them.
+ */
+const hideOnReach =
+  'flex pointer-fine:group-focus-within/row:hidden pointer-fine:group-hover/row:hidden pointer-fine:group-has-trigger-open/row:hidden';
 
 /**
  * The actions slot, over the dissolved tail of the name (D13, D15).
  *
  * A row's standing status (a project's sync exception) sits in the same slot and stays shown at rest; the actions
- * join it once the row is reached. Either way the slot is over the name, so nothing it shows moves the name.
+ * join it once the row is reached. With `shouldReplaceStatus`, a status (a chat's mark) instead gives its place to the
+ * actions once the row is reached, as a chat list's trailing dot gives way to its More button. Either way the slot
+ * is over the name, so nothing it shows moves the name.
  *
- * @param props - The row's controls, and its standing status, if any.
+ * @param props - The row's controls, its standing status, if any, and whether the actions replace it.
  * @returns The slot.
  * @public
  */
 export function SidebarRowActions({
   children,
   status,
+  shouldReplaceStatus = false,
 }: {
   readonly children: ReactNode;
   readonly status?: ReactNode;
+  /** The actions take the status's place once the row is reached, instead of joining it. */
+  readonly shouldReplaceStatus?: boolean;
 }): React.JSX.Element {
   /* An action is not the row: its clicks — and those of a menu it opens, which
    * bubble back through the portal — never select, open or rename the row. */
@@ -95,13 +123,17 @@ export function SidebarRowActions({
     <span
       data-slot='row-actions'
       className={cn(
-        'fade-action absolute inset-y-0 right-0.5 items-center rounded-r-md bg-(--fade-scrim-into)',
+        'fade-action absolute inset-y-0 right-0.5 items-center rounded-r-md bg-(--fade-scrim-into) max-md:right-1 max-md:rounded-r-[calc(var(--spacing)*3)]',
+        /* Under a coarse pointer the actions always show, so they take their place in the row: the name's link ends
+           4 px before them, where their target starts, and a tap on either reaches only it (Rule 1). */
+        'pointer-coarse:relative pointer-coarse:right-0 pointer-coarse:shrink-0 max-md:pointer-coarse:pl-[3px]',
         hasStatus ? 'flex' : revealOnReach,
       )}
       onClick={stop}
       onDoubleClick={stop}
     >
-      {hasStatus ? status : null}
+      {hasStatus && shouldReplaceStatus ? <span className={cn('items-center', hideOnReach)}>{status}</span> : null}
+      {hasStatus && !shouldReplaceStatus ? status : null}
       {/* One wrapper either way, so a status coming or going never remounts the actions. */}
       <span className={cn('items-center', hasStatus ? revealOnReach : 'flex')}>{children}</span>
     </span>
@@ -190,7 +222,7 @@ export function SidebarRowMenuButton({
           className={sidebarRowButtonClass}
           aria-label={`More actions for ${name}`}
         >
-          <EllipsisVertical aria-hidden className='size-3.5' />
+          <MoreIcon aria-hidden className='size-3.5 max-md:size-4.5' />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent drawerTitle={name} side={side} align={align} className={className}>
@@ -238,7 +270,8 @@ export function SidebarRowLink({
       aria-current={isActive ? 'page' : undefined}
       aria-busy={isPending}
       aria-describedby={sentence === undefined ? undefined : descriptionId}
-      className='flex h-full min-w-0 flex-1 items-center rounded-sm outline-hidden focus-visible:focus-outline'
+      /* Under touch the name's link reaches half the row gap above and below, to the 44 px pitch (Rule 1, Rule 11). */
+      className='touch-target flex h-full min-w-0 flex-1 items-center rounded-sm outline-hidden focus-visible:focus-outline max-md:[--touch-reach-block:calc(var(--spacing)*0.5)] md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1)]'
       /* Warm the project shell on navigation intent; source panes load their editor when mounted. */
       onPointerEnter={warmProjectWorkspace}
       onPointerDown={warmProjectWorkspace}
@@ -309,12 +342,13 @@ export function SidebarFailureRow({
 /**
  * One loading row: a bar that sits exactly where the real row's name starts.
  *
+ * @param props - The row's class, for a list whose names start elsewhere.
  * @returns The row's content.
  * @public
  */
-export function SidebarRowSkeleton(): React.JSX.Element {
+export function SidebarRowSkeleton({ className }: { readonly className?: string }): React.JSX.Element {
   return (
-    <div className='flex h-7 items-center pr-2 pl-7.5'>
+    <div className={cn('flex h-7 items-center pr-2 pl-7.5', className)}>
       <Skeleton className='h-3.5 flex-1' />
     </div>
   );

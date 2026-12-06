@@ -77,6 +77,8 @@ export function ResponsiveTabs({
     >
       <TabsList
         ref={tabsListRef}
+        // A segmented strip on the page at phone width: a 36px capsule track, each tab a capsule (Rules 2–4).
+        surface='content'
         className={cn(
           // Mobile: horizontal scrollable strip. The single Radix root is always
           // `orientation='vertical'`, which omits the row layout from the base
@@ -84,7 +86,7 @@ export function ResponsiveTabs({
           // `flex` -- block layout auto-fits parent content area minus margins
           // (`width: auto`), unlike `inline-flex + w-full` which over-constrains
           // when callers add horizontal margins.
-          'max-md:relative max-md:flex max-md:w-auto max-md:min-h-8 max-md:justify-start',
+          'max-md:relative max-md:flex max-md:w-auto max-md:justify-start max-md:data-[orientation=vertical]:h-(--control-size) max-md:data-[orientation=vertical]:touch-reach-y-1.75',
           'max-md:scroll-shadows-x max-md:scroll-smooth max-md:[scrollbar-width:none]',
           // Desktop: vertical tab strip nudged below the dialog header
           'md:mt-14 md:w-fit',

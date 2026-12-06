@@ -18,7 +18,8 @@ import {
   BreadcrumbSeparator,
 } from '@taucad/ui/components/breadcrumb';
 import { Button } from '@taucad/ui/components/button';
-import { Separator } from '@taucad/ui/components/separator';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
+import { HeaderBar } from '@taucad/ui/components/header-bar';
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '#components/ui/sidebar.js';
 import { useTypedMatches } from '#hooks/use-typed-matches.js';
 import type { TypedUiMatchWithHandle } from '#types/matches.types.js';
@@ -38,7 +39,8 @@ import { WorkspaceFrame } from '#routes/w.$workspace.$project/workspace-frame.js
 import { useWorkspaceFrameState } from '#components/layout/use-workspace-frame-state.js';
 import { documentScrollClass } from '#components/layout/document-scroll.js';
 
-export const headerHeight = 'calc(var(--spacing) * 12)';
+/** The phone page bar's band (Mobile UI Policy, Rule 6): 44px chrome circles under the safe-area edge, 8px below. */
+export const headerHeight = 'calc(var(--spacing) * 13)';
 export const desktopHeaderHeight = 'calc(var(--spacing) * 9)';
 
 // Closed headers reserve only their visible controls; open headers follow the resizable pane.
@@ -158,25 +160,22 @@ const resolvePageTitles = (matches: readonly TypedUiMatchWithHandle[], isDesktop
   return { title: page?.label, parent, path: page?.to };
 };
 
-/** Header classes that change when the phone bar carries a title; `md` and up keep today's header. */
-const phoneBarClasses = (
+/** Classes that change from `md` up when the route has a phone title: the trail then shows only from `md`. */
+const titledTrailClasses = (
   hasPhoneTitle: boolean,
-): { readonly header: string | undefined; readonly cluster: string | undefined; readonly breadcrumbItem: string } =>
+): { readonly cluster: string | undefined; readonly breadcrumbItem: string } =>
   hasPhoneTitle
-    ? {
-        header: 'max-md:border-b max-md:bg-sidebar',
-        cluster: 'min-w-0 max-md:ml-1 max-md:flex-1',
-        // Phones show the title instead of the trail's last item.
-        breadcrumbItem: 'md:last:block',
-      }
-    : { header: undefined, cluster: undefined, breadcrumbItem: 'last:block' };
+    ? // Phones show the title instead of the trail's last item.
+      { cluster: 'min-w-0', breadcrumbItem: 'md:last:block' }
+    : { cluster: undefined, breadcrumbItem: 'last:block' };
 
 /**
- * The phone top bar's back-to-parent crumb ("‹ Projects", named "Back to Projects"), one 40px target whose label
- * truncates. Every phone bar that returns to a parent draws this one, so the words and the target stay the same (I6).
+ * The phone page bar's Back to the parent page, named "Back to Projects": a chrome circle in a `HeaderBar`'s start
+ * slot (Mobile UI Policy, Rule 6), 44px at phone width from the slot's chrome surface and size. Every phone bar that
+ * returns to a parent draws this one, so the words and the target stay the same (I6).
  *
  * @param props - The parent's path and title, and the caller's placement classes.
- * @returns The crumb.
+ * @returns The Back circle.
  * @public
  */
 export function PageParentCrumb({
@@ -189,42 +188,64 @@ export function PageParentCrumb({
   readonly className?: string;
 }): React.JSX.Element {
   return (
-    <Button
-      asChild
-      variant='ghost'
-      size='lg'
-      className={cn('min-w-0 gap-0.5', className)}
-      data-slot='page-parent-crumb'
-    >
+    <Button asChild variant='ghost' size='icon' className={className} data-slot='page-parent-crumb'>
       <Link to={to} aria-label={`Back to ${label}`}>
-        <ChevronLeft aria-hidden />
-        <span className='max-w-28 min-w-0 truncate'>{label}</span>
+        <ChevronLeft aria-hidden className='size-5' />
       </Link>
     </Button>
   );
 }
 
 /**
- * The phone top bar's back-to-parent crumb ("‹ Projects", named "Back to Projects")
- * and page title. From `md` up the breadcrumb trail orients instead.
+ * The web build's phone page bar (Mobile UI Policy, Rule 6): a `HeaderBar` with one chrome circle at the start (Back
+ * to the parent page, else the sidebar toggle) and the page's title centred. The route's action is not here: it is
+ * the primary capsule of {@link PageActionBar}. From `md` up the breadcrumb trail orients instead.
  */
-function PhonePageTitle({
-  title,
-  parent,
-}: {
-  readonly title: string;
-  readonly parent: PageTitles['parent'];
-}): React.JSX.Element {
+function PhonePageBar({ titles }: { readonly titles: PageTitles }): React.JSX.Element {
   return (
-    <>
-      {parent ? <PageParentCrumb to={parent.to} label={parent.label} className='shrink-0 md:hidden' /> : null}
-      {/* Not a heading, and hidden from assistive tech: the page's `PageHeader` keeps the one `<h1>` that names the page. */}
-      <p aria-hidden data-slot='page-title' className='min-w-0 flex-1 truncate px-1 text-sm font-medium md:hidden'>
-        {title}
-      </p>
-    </>
+    <HeaderBar
+      data-slot='page-phone-bar'
+      className='pointer-events-auto size-full pb-2 md:hidden'
+      start={
+        titles.parent ? (
+          <PageParentCrumb to={titles.parent.to} label={titles.parent.label} />
+        ) : (
+          /* The slot's chrome surface and size make it the 44px circle; the trigger draws its own glyph (WP4). */
+          <SidebarTrigger />
+        )
+      }
+    >
+      {titles.title === undefined ? null : (
+        /* Not a heading, and hidden from assistive tech: the page's `PageHeader` keeps the one `<h1>` that names the page. */
+        <span aria-hidden data-slot='page-title'>
+          {titles.title}
+        </span>
+      )}
+    </HeaderBar>
   );
 }
+
+/**
+ * The route's one action at phone width (Mobile UI Policy, Rule 7): the primary capsule at the bottom trailing edge,
+ * 16px from the inline end and 16px above the bottom safe-area inset, over the page's content, which pads its end so
+ * its last row scrolls clear (`pageActionClearance`). Its slot gives the action the chrome surface and size (44px).
+ * From `md` up the action stays where the route puts it.
+ */
+function PageActionBar({ children }: { readonly children: ReactNode }): React.JSX.Element {
+  return (
+    <div
+      data-slot='page-action-bar'
+      className='pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-end px-4 pb-[calc(var(--spacing)*4+env(safe-area-inset-bottom))] *:pointer-events-auto md:hidden'
+    >
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        {children}
+      </ControlSurface>
+    </div>
+  );
+}
+
+/** The page scroller's end padding below `md` while the action bar draws: the capsule, its 16px gap and 16px more. */
+const pageActionClearance = 'max-md:pb-[calc(var(--chrome-size)+var(--spacing)*8+env(safe-area-inset-bottom))]';
 
 const selectPageAction = (
   actionItems: readonly TypedUiMatchWithHandle[],
@@ -300,7 +321,7 @@ const resolveHeaderLayout = ({
     return {
       reserveHeader,
       isPhoneOnly,
-      insetClass: '[--header-height:calc(var(--spacing)*12)] md:[--header-height:0px]',
+      insetClass: '[--header-height:calc(var(--spacing)*13)] md:[--header-height:0px]',
       sectionClass: cn(phoneHeaderOffsetClasses, desktopTitlebarInset),
       ...phone,
     };
@@ -310,16 +331,16 @@ const resolveHeaderLayout = ({
     isPhoneOnly,
     insetClass: isDesktopTarget
       ? '[--header-height:calc(var(--spacing)*9)]'
-      : '[--header-height:calc(var(--spacing)*12)] md:[--header-height:calc(var(--spacing)*9)]',
+      : '[--header-height:calc(var(--spacing)*13)] md:[--header-height:calc(var(--spacing)*9)]',
     sectionClass: headerOffsetClasses,
     ...phone,
   };
 };
 
 /**
- * The shell's route header. From `md` up it holds the breadcrumb trail and the route
- * action; on phones (D11) it is the 48px top bar: sidebar trigger, back-to-parent
- * crumb, page title and at most one action.
+ * The shell's route header. From `md` up it holds the breadcrumb trail and the route action; in the web build below
+ * `md` it is the phone page bar (Rule 6), and the route's action is the bottom capsule of {@link PageActionBar}. The
+ * desktop app keeps its titlebar row at every width (C8).
  */
 function PageShellHeader({
   isDesktopTarget,
@@ -339,33 +360,30 @@ function PageShellHeader({
   readonly actionMatch: TypedUiMatchWithHandle | undefined;
 }): React.JSX.Element {
   const hasBreadcrumbItems = breadcrumbItems.length > 0;
-  const phoneBar = phoneBarClasses(titles.title !== undefined);
+  const trail = titledTrailClasses(titles.title !== undefined);
   const isPhoneOnlyAction = actionMatch?.handle.actionsScope === 'phone';
+  /* Below `md` the web build draws the phone page bar in place of the trail and the action. */
+  const desktopOnly = isDesktopTarget ? undefined : 'max-md:hidden';
   return (
     <header
       className={cn(
         'pointer-events-none absolute top-0 z-20 flex h-(--header-height) w-full shrink-0 items-center justify-between gap-2',
         hasPageHeaderChrome && 'border-b bg-sidebar',
-        phoneBar.header,
+        // Rule 6: the phone bar is chrome circles on the page's own ground, with no hairline under it.
+        !isDesktopTarget && 'max-md:border-b-0 max-md:bg-transparent',
         isPhoneOnly && 'md:hidden',
       )}
     >
+      {isDesktopTarget ? null : <PhonePageBar titles={titles} />}
       <div
         className={cn(
           'pointer-events-auto ml-2 flex h-full items-center gap-1 md:sidebar-closed:ml-(--titlebar-controls-width)',
           !hasBreadcrumbItems && 'md:hidden',
-          phoneBar.cluster,
+          trail.cluster,
+          desktopOnly,
           isDesktopTarget && '[app-region:no-drag]',
         )}
       >
-        {/* I3: the phone bar's primary controls are 40px (`icon-lg`, `lg`). */}
-        {isDesktopTarget ? null : <SidebarTrigger className='size-10 md:hidden' />}
-        {titles.title === undefined ? null : <PhonePageTitle title={titles.title} parent={titles.parent} />}
-        {hasBreadcrumbItems && !isDesktopTarget && titles.title === undefined ? (
-          <span className='h-4 md:hidden'>
-            <Separator orientation='vertical' />
-          </span>
-        ) : null}
         <Breadcrumb className='hidden [&:has(>:not(:empty))]:block'>
           <BreadcrumbList
             className={cn(
@@ -386,7 +404,7 @@ function PageShellHeader({
                     // oxlint-disable-next-line react/no-array-index-key -- these are stable.
                     <Fragment key={`${match.id}-${index}`}>
                       <BreadcrumbSeparator className='hidden first:hidden lg:block' />
-                      <BreadcrumbItem className={cn('hidden hover:text-foreground lg:block', phoneBar.breadcrumbItem)}>
+                      <BreadcrumbItem className={cn('hidden hover:text-foreground lg:block', trail.breadcrumbItem)}>
                         <BreadcrumbLink asChild>{item}</BreadcrumbLink>
                       </BreadcrumbItem>
                     </Fragment>
@@ -399,10 +417,15 @@ function PageShellHeader({
       </div>
 
       <div
-        className={cn('pointer-events-auto flex items-center gap-2 px-2', isDesktopTarget && '[app-region:no-drag]')}
+        className={cn(
+          'pointer-events-auto flex items-center gap-2 px-2',
+          desktopOnly,
+          isDesktopTarget && '[app-region:no-drag]',
+        )}
       >
-        {actionMatch && !(isPhoneOnlyAction && isDesktopTarget) ? (
-          <div data-slot='page-header-action' className={cn('contents', isPhoneOnlyAction && 'md:hidden')}>
+        {/* A phone-only action never draws here: the web build's phone bar carries it as the bottom capsule. */}
+        {actionMatch && !isPhoneOnlyAction ? (
+          <div data-slot='page-header-action' className='contents'>
             {actionMatch.handle.actions?.(actionMatch)}
           </div>
         ) : null}
@@ -649,6 +672,8 @@ export function Page({ error }: { readonly error?: ReactNode }): React.JSX.Eleme
     hasTitle: pageTitles.title !== undefined,
     hasAction: actionMatch !== undefined,
   });
+  /* Rule 7: the web build's phone bar carries the route's action as the bottom capsule. */
+  const phoneAction = phoneTopBar.hasAction && actionMatch ? actionMatch.handle.actions?.(actionMatch) : undefined;
 
   // Resolve `enablePageWrapper` per match: a match disables the wrapper when its
   // value is `false`, or when its function form returns `false` for the current
@@ -727,7 +752,12 @@ export function Page({ error }: { readonly error?: ReactNode }): React.JSX.Eleme
             ) : null}
             <section
               ref={pageScrollRef}
-              className={cn('h-dvh', isDocumentScroll && 'overflow-x-auto overflow-y-auto', sectionClass)}
+              className={cn(
+                'h-dvh',
+                isDocumentScroll && 'overflow-x-auto overflow-y-auto',
+                sectionClass,
+                phoneAction !== undefined && pageActionClearance,
+              )}
               onScroll={isDocumentScroll ? handlePageScroll : undefined}
             >
               <PhoneTopBarContext.Provider value={phoneTopBar}>
@@ -749,6 +779,7 @@ export function Page({ error }: { readonly error?: ReactNode }): React.JSX.Eleme
                 </WorkspaceFrame>
               </PhoneTopBarContext.Provider>
             </section>
+            {phoneAction === undefined ? null : <PageActionBar>{phoneAction}</PageActionBar>}
           </SidebarInset>
         </ApplicationShell>
       </SidebarProvider>

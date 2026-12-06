@@ -17,8 +17,7 @@ describe('mobile preview navigation', () => {
     expect(classes.filter((name) => name.startsWith('rounded-t') || name.startsWith('rounded-b'))).toEqual([]);
   });
 
-  it('frames the selected tab with its own rounded border alone', () => {
-    // The shared indicator's tighter corners and drop shadow covered the border's corners, so it drew unevenly.
+  it('fills the selected tab with no border and draws 36px tabs with 12px labels', () => {
     render(
       <Tabs value='files'>
         <PreviewNav />
@@ -26,9 +25,18 @@ describe('mobile preview navigation', () => {
     );
 
     const selected = screen.getByRole('tab', { selected: true });
+    // Each tab draws its own fill, so the shared indicator is hidden.
     expect(selected.querySelector('[data-slot=tabs-active-indicator]')).toHaveClass('hidden');
-    expect(selected.className.split(/\s+/u)).toEqual(
-      expect.arrayContaining(['rounded-lg', 'data-[state=active]:border-border', 'data-[state=active]:bg-background']),
+    const classes = selected.className.split(/\s+/u);
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        '[&:is([aria-current=page],[data-state=active])]:bg-accent',
+        'h-(--control-size)',
+        'touch-target',
+        'text-xs',
+      ]),
     );
+    expect(classes).not.toContain('data-[state=active]:border-border');
+    expect(classes.some((name) => name.includes('text-[10px]'))).toBe(false);
   });
 });

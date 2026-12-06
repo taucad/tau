@@ -12,6 +12,13 @@ import {
   subMenuSideAlignOffset,
 } from '#components/menu.variants.js';
 
+/*
+ * Whether the context menu around a trigger is open. Radix renders neither `aria-haspopup` nor `aria-expanded` on a
+ * context-menu trigger, so the trigger carries `data-context-menu-open` while its menu is open: the third arm of the
+ * `trigger-open` variant (Rule 8).
+ */
+const ContextMenuOpenContext = React.createContext(false);
+
 /**
  * Owns the open state and focus lifecycle for a context menu.
  *
@@ -24,12 +31,29 @@ import {
  * createElement(ContextMenu);
  * ```
  */
-function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>): React.JSX.Element {
-  return <ContextMenuPrimitive.Root data-slot='context-menu' {...props} />;
+function ContextMenu({
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof ContextMenuPrimitive.Root>): React.JSX.Element {
+  const [isOpen, setIsOpen] = React.useState(false);
+  const handleOpenChange = React.useCallback(
+    (open: boolean) => {
+      setIsOpen(open);
+      onOpenChange?.(open);
+    },
+    [onOpenChange],
+  );
+
+  return (
+    <ContextMenuOpenContext.Provider value={isOpen}>
+      <ContextMenuPrimitive.Root data-slot='context-menu' onOpenChange={handleOpenChange} {...props} />
+    </ContextMenuOpenContext.Provider>
+  );
 }
 
 /**
- * Defines the region that opens a context menu on right-click or long press.
+ * Defines the region that opens a context menu on right-click or long press. While its menu is open it carries
+ * `data-context-menu-open`, so a control or row it wraps stays lit through `trigger-open:`.
  *
  * @public
  * @example <caption>Render a context-menu target.</caption>
@@ -43,7 +67,14 @@ function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimit
 function ContextMenuTrigger({
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Trigger>): React.JSX.Element {
-  return <ContextMenuPrimitive.Trigger data-slot='context-menu-trigger' {...props} />;
+  const isOpen = React.useContext(ContextMenuOpenContext);
+  return (
+    <ContextMenuPrimitive.Trigger
+      data-slot='context-menu-trigger'
+      data-context-menu-open={isOpen ? '' : undefined}
+      {...props}
+    />
+  );
 }
 
 /**

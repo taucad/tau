@@ -2,17 +2,11 @@ import * as React from 'react';
 import { Link } from 'react-router';
 import { ProjectNavigation } from '#components/nav/project-navigation.js';
 import { NavMain } from '#components/nav/nav-main.js';
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarHeader,
-  SidebarMenuButton,
-  SidebarTrigger,
-  useSidebar,
-} from '#components/ui/sidebar.js';
+import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, useSidebar } from '#components/ui/sidebar.js';
+import { HeaderBar } from '@taucad/ui/components/header-bar';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { TauTextWordmark } from '@taucad/ui-kit/icons/tau-text-wordmark';
-import { NavChat } from '#components/nav/nav-chat.js';
+import { NavChat, NewProjectCapsule } from '#components/nav/nav-chat.js';
 import { navRoutes } from '#constants/route.constants.js';
 import { useFeatureFlags } from '#flags/use-feature.js';
 import { Commands } from '#components/layout/command-palette.js';
@@ -25,35 +19,47 @@ import { isDesktopTarget } from '#lib/build-target.js';
 import { cn } from '@taucad/ui/utils/cn';
 import { useBillingNavRoutes } from '#cloud/nav-billing.js';
 
+/** The wordmark, a link to Home: the phone sidebar header's start. */
+function SidebarWordmark(): React.JSX.Element {
+  return (
+    <Link
+      to='/'
+      aria-label='Home'
+      className='touch-target flex h-(--chrome-size) min-w-0 items-center rounded-md px-1 outline-none focus-visible:focus-outline'
+    >
+      <TauTextWordmark aria-hidden className='h-6 w-auto text-primary' />
+    </Link>
+  );
+}
+
 /**
- * The phone sheet header reads [close][wordmark → Home] … [Search] (D10). Wide screens keep search as
- * the Search row under the header instead. In the browser each control is a 40px target; the desktop
- * app's narrow window keeps its compact titlebar row.
+ * The phone sidebar's header (Rule 11, OP70): a 52 px band under the status bar, the wordmark at the start and Search
+ * at the end as chrome circles, a hairline below and no Close: the page's strip closes the sidebar. The desktop app's
+ * narrow window keeps its compact titlebar row.
  */
-function PhoneSidebarHeaderControls({
+function PhoneSidebarHeader({
   isDesktopTarget: desktopTarget,
 }: {
   readonly isDesktopTarget: boolean;
 }): React.JSX.Element {
+  if (desktopTarget) {
+    return (
+      <SidebarHeader className='flex h-9 flex-row items-center gap-1 p-0 pr-1 pl-(--desktop-titlebar-inset) [&_:is(a,button)]:[app-region:no-drag]'>
+        <SidebarWordmark />
+        <span aria-hidden className='flex-1' />
+        <Commands />
+      </SidebarHeader>
+    );
+  }
   return (
-    <>
-      <SidebarTrigger className={cn(!desktopTarget && 'size-10')} />
-      <SidebarMenuButton
-        asChild
-        tooltip='Home'
-        className={cn(
-          'w-auto min-w-0 gap-0 p-1! group-data-[collapsible=icon]:p-0! [&>svg]:h-7 [&>svg]:w-auto',
-          !desktopTarget && 'h-10',
-        )}
-      >
-        <Link to='/'>
-          <TauTextWordmark className='py-1 text-primary' />
-          <span className='sr-only'>Home</span>
-        </Link>
-      </SidebarMenuButton>
-      <span aria-hidden className='flex-1' />
-      <Commands />
-    </>
+    <SidebarHeader className='box-content gap-0 border-b p-0 pt-[env(safe-area-inset-top)]'>
+      <HeaderBar
+        data-slot='sidebar-header-bar'
+        className='h-13 items-start'
+        start={<SidebarWordmark />}
+        end={<Commands />}
+      />
+    </SidebarHeader>
   );
 }
 
@@ -74,7 +80,7 @@ export function AppSidebar({ ...properties }: React.ComponentProps<typeof Sideba
 
   return (
     <>
-      {/* Outside the sidebar, so it still listens while the mobile sheet is closed. */}
+      {/* Outside the sidebar, so it still listens while the phone sidebar is closed. */}
       {desktopTarget ? null : <BrowserUpdateReveal />}
       <Sidebar
         {...properties}
@@ -86,41 +92,56 @@ export function AppSidebar({ ...properties }: React.ComponentProps<typeof Sideba
         variant='sidebar'
         collapsible={isMobile ? 'offcanvas' : 'none'}
         className={cn(
-          'w-full border-r border-sidebar-border',
+          'w-full',
+          !isMobile && 'border-r border-sidebar-border',
           isCompact && '[&_[data-slot=sidebar-group-label]]:text-muted-foreground',
           properties.className,
         )}
       >
-        <SidebarHeader
-          className={cn(
-            'flex flex-row items-center gap-1',
-            isMobile && 'p-1',
-            !isMobile && 'h-9 p-0',
-            isMobile && desktopTarget && 'h-9 pl-(--desktop-titlebar-inset) [&_:is(a,button)]:[app-region:no-drag]',
-          )}
-        >
-          {isMobile ? <PhoneSidebarHeaderControls isDesktopTarget={desktopTarget} /> : null}
-        </SidebarHeader>
+        {isMobile ? (
+          <PhoneSidebarHeader isDesktopTarget={desktopTarget} />
+        ) : (
+          <SidebarHeader className='flex h-9 flex-row items-center gap-1 p-0' />
+        )}
         <SidebarContent className='gap-0'>
-          <div className='sticky top-0 z-10 space-y-1 bg-sidebar px-2 pb-1'>
-            {/* Global search entries register when search opens. */}
-            {isMobile ? null : <Commands />}
-            <NavChat isCompact={isCompact} isTouchSized={isMobile && !desktopTarget} />
-          </div>
+          {/* Rule 11: one pinned group of plain rows (New, Search, Projects, More) 12 px under the top-bar controls; on
+              a phone Search is the header's circle and New the bottom bar's capsule. */}
+          <NavMain
+            items={navRoutes.navMain}
+            moreItems={navMoreItems}
+            leading={
+              isMobile ? undefined : (
+                <>
+                  <NavChat />
+                  {/* Global search entries register when search opens. */}
+                  <Commands />
+                </>
+              )
+            }
+            className={cn('shrink-0', isCompact && 'pb-1')}
+          />
           <div className='flex-1 overflow-y-auto'>
-            <div className='flex flex-col justify-between'>
-              <NavMain items={navRoutes.navMain} moreItems={navMoreItems} className={isCompact ? 'py-1' : undefined} />
-              <ProjectNavigation className={isCompact ? 'py-1' : undefined} />
-            </div>
+            <ProjectNavigation className={isCompact ? 'py-1' : undefined} />
           </div>
         </SidebarContent>
         <SidebarNotices>
           <DesktopAppNotice />
           {desktopTarget ? <DesktopUpdate /> : <BrowserUpdate />}
         </SidebarNotices>
-        <SidebarFooter className='border-t p-1'>
-          <NavUser />
-        </SidebarFooter>
+        {isMobile ? (
+          /* Rule 7, OP39, OP71: the account circle and the New project capsule at the ends of the bottom bar. */
+          <SidebarFooter data-slot='sidebar-bottom-bar'>
+            <ControlSurface surface='chrome' controlSize='chrome'>
+              <NavUser />
+              <span aria-hidden className='flex-1' />
+              <NewProjectCapsule />
+            </ControlSurface>
+          </SidebarFooter>
+        ) : (
+          <SidebarFooter className='border-t p-1'>
+            <NavUser />
+          </SidebarFooter>
+        )}
       </Sidebar>
     </>
   );

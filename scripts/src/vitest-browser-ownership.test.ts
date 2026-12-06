@@ -185,6 +185,11 @@ describe('Vitest Browser test-runner ownership', () => {
       // The same worker on the boot path: it also closes and reopens a persistent profile (a returning visitor) and
       // fails the worker's own requests on the server. Its harness (support/two-deploys.ts) takes the driver from it.
       'apps/ui-e2e/src/service-worker-boot.test.ts',
+      // The Mobile UI Policy probe and desktop pixel diff serve the merge base's and this branch's UI builds from Node
+      // and compare whole-page shots of both, which Browser Mode's iframe cannot host. Its harness types the driver.
+      'apps/ui-e2e/src/mobile-ui-policy.test.ts',
+      'apps/ui-e2e/src/desktop-pixel-diff.test.ts',
+      'apps/ui-e2e/src/support/desktop-diff.ts',
       // The hosted staging observability gate owns isolated browser contexts and cross-document failure
       // scenarios, which Browser Mode's iframe cannot host.
       'apps/ui-e2e/src/observability.staging.test.ts',
@@ -201,6 +206,8 @@ describe('Vitest Browser test-runner ownership', () => {
       // Composer and pane-resize acceptance emulate a coarse pointer through the browser session.
       'apps/ui/app/components/chat/chat-textarea.vitest.browser.config.ts',
       'apps/ui/app/components/panes/pane-resize.vitest.browser.config.ts',
+      // The shared primitives' browser suite emulates a coarse pointer, forced colours and more contrast.
+      'packages/ui/vitest.browser.config.ts',
       // Production SSR audits own isolated no-JavaScript contexts and graphics failure injection.
       // The story harness imports only the Page type; tooling owns the runtime driver import.
       'apps/www/scripts/check-story.ts',
@@ -247,7 +254,6 @@ describe('Vitest Browser test-runner ownership', () => {
     // The flake reproduction workflow installs the engines the target under stress selects (FQ-7).
     // The apt-install action installs the browsers' system dependencies those workflows used to fetch with
     // `--with-deps`, and its pinning test drives it (APT-1).
-    // The real-GPU viewer smoke's guest installs the Chromium its Browser Mode targets run in on the disposable GPU host.
     expect(installFiles.sort()).toEqual(
       [
         '.agents/skills/create-repo/templates/ci.yml',
@@ -270,7 +276,6 @@ describe('Vitest Browser test-runner ownership', () => {
         '.github/workflows/ui-asset-integrity.yml',
         '.github/workflows/viewer-parity.yml',
         'scripts/spikes/native-deps/linux/s31/run.ts',
-        'apps/desktop/scripts/hosted-linux-gpu-smoke-guest.sh',
         'apps/desktop/scripts/hosted-linux-qualification-guest.sh',
         'apps/docs/project.json',
         'apps/ui/scripts/check-asset-integrity.mts',
@@ -356,6 +361,7 @@ describe('Vitest Browser test-runner ownership', () => {
         'apps/ui/app/components/terminal/terminal-renderer.vitest.browser.config.ts',
         'apps/ui/app/hooks/attachment-image.vitest.browser.config.ts',
         'apps/ui/app/machines/project-open.vitest.browser.config.ts',
+        'apps/ui/app/offline/precache-cache-lock.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-history.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-print.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-viewer.vitest.browser.config.ts',

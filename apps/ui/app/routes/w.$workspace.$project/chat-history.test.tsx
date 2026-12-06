@@ -97,6 +97,8 @@ vi.mock('#hooks/use-chat.js', () => ({
     return selector({
       messages,
       messageOrder: messages.map((m) => m.id),
+      // Each message's boundary (ring 2) is keyed by its object.
+      messagesById: new Map(messages.map((m) => [m.id, m])),
       turnGroups: buildTurnGroups(messages),
       agentInvocations: '',
       transcript,
@@ -444,7 +446,12 @@ describe('ChatHistory — submit routes through useCadChatClient', () => {
     render(<ChatHistory />);
 
     expect(capturedTextarea.className).toBeUndefined();
-    expect(screen.getByTestId('chat-textarea').parentElement).toHaveClass('max-w-xl');
+    /* Capped from md up; below md the composer is docked full width with OP73's spacing and hairline. */
+    expect(screen.getByTestId('chat-textarea').parentElement).toHaveClass(
+      'md:max-w-xl',
+      'max-md:border-t',
+      'max-md:px-4',
+    );
     expect(screen.getByRole('button', { name: 'Scroll to bottom' }).parentElement).toBe(
       screen.getByTestId('chat-textarea').parentElement,
     );

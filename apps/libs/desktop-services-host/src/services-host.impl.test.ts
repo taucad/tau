@@ -56,7 +56,7 @@ const chatObservers = vi.hoisted(
     [] as Array<
       Readonly<{
         projectId: string;
-        onRated: ReturnType<typeof vi.fn>;
+        rate: ReturnType<typeof vi.fn>;
         close: ReturnType<typeof vi.fn>;
       }>
     >,
@@ -70,7 +70,7 @@ vi.mock('#services-host-evidence.js', () => ({
       projectId: options.projectId,
       onChatQuiescent: vi.fn(),
       onPresented: vi.fn(),
-      onRated: vi.fn(),
+      rate: vi.fn(async () => 'held'),
       close: vi.fn(),
     };
     chatObservers.push(observer);
@@ -1260,6 +1260,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     workspaceRoot: string,
     projectId = 'proj_test',
     geoSpecEngine?: 'legacy' | 'native',
+    machines?: 'on' | 'off',
   ): AgentChannelClient => {
     const channel = new MessageChannel();
     channels.push(channel);
@@ -1273,6 +1274,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
             nativeTrustFile: '/trust/widget',
             projectId,
             ...(geoSpecEngine === undefined ? {} : { geoSpecEngine }),
+            ...(machines === undefined ? {} : { machines }),
           },
         },
         [channel.port1 as unknown as UtilityPort],
@@ -1339,27 +1341,65 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
 
   const candidateCheckout = (cwd: string): TauHost.TurnCheckout => ({ cwd, mode: 'candidate', baseRevisionId: '' });
 
-  it('withholds the agent machine facet when the deployment is disabled', async () => {
-    vi.stubEnv('TAU_MACHINES_ENABLED', 'false');
-    try {
+  it.each([undefined, 'off'] as const)(
+    "withholds the agent machine facet when the renderer's Machines setting is %s",
+    async (machines) => {
       const { host, workspaceRoot } = await configuredHost();
-      connect(host, workspaceRoot);
+      connect(host, workspaceRoot, 'proj_test', undefined, machines);
+      await vi.waitFor(() => {
+        expect(toolRegistryCalls.length).toBeGreaterThan(0);
+      });
       expect(toolRegistryCalls.at(-1)!.machines).toBeUndefined();
+    },
+  );
+
+  /* The agent's tools ride an agent session of their own (CA-2): a person's acts are not theirs to call. */
+  it('refuses an agent machine dial once the renderer turns Machines off, on a connection already open', async () => {
+    vi.stubEnv('TAU_SECRET_VAULT', 'file');
+    try {
+      const machinesDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-machines-off-'));
+      workspaces.push(machinesDirectory);
+      const { host, workspaceRoot } = await configuredHost({}, { machinesDirectory });
+      connect(host, workspaceRoot, 'proj_test', undefined, 'on');
+      const facet = toolRegistryCalls.at(-1)!.machines;
+      if (facet?.available !== true) {
+        throw new Error('The utility offered its agent tools no machines facet.');
+      }
+
+      host.handleMessage(frame({ type: 'machines-setting', enabled: false }));
+      await expect(facet.list({})).rejects.toThrow('Machines are off');
     } finally {
       vi.unstubAllEnvs();
     }
   });
 
-  /* The agent's tools ride an agent session of their own (CA-2): a person's acts are not theirs to call. */
+  it('keeps Machines off when the renderer turns it off while an earlier connection waits for its host', async () => {
+    const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-'));
+    workspaces.push(workspaceRoot);
+    const authorityDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-authority-'));
+    workspaces.push(authorityDirectory);
+    const { host } = hostHarness({ authorityDirectory, serve: serveNodeFsProvider });
+    hosts.push(host);
+    host.handleMessage(frame({ type: 'allowRoots', roots: [workspaceRoot] }));
+    // The connection read the setting as on, then parks until main's `agentHost` frame lands.
+    connect(host, workspaceRoot, 'proj_test', undefined, 'on');
+    host.handleMessage(frame({ type: 'machines-setting', enabled: false }));
+    host.handleMessage(frame({ type: 'agentHost', config }));
+
+    await vi.waitFor(() => {
+      expect(toolRegistryCalls.length).toBeGreaterThan(0);
+    });
+    expect(toolRegistryCalls.at(-1)!.machines).toBeUndefined();
+  });
+
   it("should serve the agent tools' machines on an agent session that reads but refuses every person's act", async () => {
     /* The desktop picks the keychain on macOS; no test may touch a person's keychain. */
     vi.stubEnv('TAU_SECRET_VAULT', 'file');
-    vi.stubEnv('TAU_MACHINES_ENABLED', 'true');
     try {
       const machinesDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-machines-'));
       workspaces.push(machinesDirectory);
       const { host, workspaceRoot } = await configuredHost({}, { machinesDirectory });
-      connect(host, workspaceRoot);
+      connect(host, workspaceRoot, 'proj_test', undefined, 'on');
       const facet = toolRegistryCalls.at(-1)!.machines;
       if (facet?.available !== true) {
         throw new Error('The utility offered its agent tools no machines facet.');
@@ -1641,10 +1681,10 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_other', ...rating }));
     host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_rated', ...rating, value: 'great' }));
     host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_rated', ...rating, at: 'now' }));
-    expect(observer!.onRated).not.toHaveBeenCalled();
+    expect(observer!.rate).not.toHaveBeenCalled();
 
     host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_rated', ...rating }));
-    expect(observer!.onRated).toHaveBeenCalledExactlyOnceWith(rating);
+    expect(observer!.rate).toHaveBeenCalledExactlyOnceWith(rating);
   });
 
   it('should release the agent host when main names the project by its physical path', async () => {

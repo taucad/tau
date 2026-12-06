@@ -3,8 +3,10 @@ import { Slot as SlotPrimitive } from 'radix-ui';
 import type { FileProvenance } from '@taucad/types';
 import { ProjectContext } from '@taucad/ui-core/contexts/project-context';
 import { cn } from '@taucad/ui/utils/cn';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import type { TextLinkVariantProps } from '@taucad/ui/components/text-link.variants';
 
-type FileLinkProps = {
+type FileLinkProps = Pick<TextLinkVariantProps, 'tone' | 'underline'> & {
   readonly path: string;
   /**
    * What the composed view says about the linked bytes, when the caller knows.
@@ -76,6 +78,8 @@ export function FileLink({
   className,
   children,
   asChild = false,
+  tone,
+  underline,
 }: FileLinkProps): React.JSX.Element {
   const project = useContext(ProjectContext);
 
@@ -133,7 +137,7 @@ export function FileLink({
         // consumer's `inline-flex`/`flex` and make layout dependent on
         // Tailwind's CSS source order.
         !asChild && 'inline',
-        'cursor-action decoration-current underline-offset-2 hover:text-foreground hover:underline',
+        textLinkVariants({ tone: tone ?? 'brighten', underline }),
         className,
       )}
       onClick={handleClick}

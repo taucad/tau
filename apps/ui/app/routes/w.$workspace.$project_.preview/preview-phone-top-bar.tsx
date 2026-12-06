@@ -1,14 +1,15 @@
 /**
  * Preview's compact top bar (canvas HDR-12, charter D11, W9).
  *
- * One 48px row, as the shell pages' phone bar draws it: the sidebar, a back-to-parent crumb that returns to the
- * project ("‹ Bracket", named "Back to Bracket"), the page title, then Preview's own two controls: Workbench, which
- * opens the drawer with Parameters, Files, Export and Details, and one More menu for the rest. Each destination is
- * here once (I4): Export lives in the Workbench, and the crumb is the way to the editor, so More holds no Edit.
+ * A `HeaderBar` as the shell pages' phone bar draws it (Mobile UI Policy, Rule 6): Back to the project at the start
+ * (named "Back to Bracket"), the page title centred, then Preview's own two chrome circles at the end: Workbench,
+ * which opens the drawer with Parameters, Files, Export and Details, and one More menu for the rest. Each destination
+ * is here once (I4): Export lives in the Workbench, and Back is the way to the editor, so More holds no Edit.
  */
 import { Heading } from '@taucad/ui/components/heading';
 import { useCallback, useRef, useState } from 'react';
-import { Download, Ellipsis, PanelBottom, PanelLeft, Settings } from 'lucide-react';
+import { Download, PanelBottom, Settings } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
 import { DrawerTrigger } from '@taucad/ui/components/drawer';
 import {
@@ -19,7 +20,7 @@ import {
 } from '@taucad/ui/components/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { PageParentCrumb } from '#components/layout/page.js';
-import { SidebarTrigger } from '#components/ui/sidebar.js';
+import { HeaderBar } from '@taucad/ui/components/header-bar';
 import { ProjectSettingsDialog } from '#routes/w.$workspace.$project_.preview/project-settings-dialog.js';
 
 /** The menu that holds Preview's page actions on the compact bar. */
@@ -46,7 +47,7 @@ const useBarTooltip = (): { readonly open: boolean; readonly onOpenChange: (open
  * The compact Preview bar. It renders inside the workbench layout's `Drawer`, whose trigger it supplies.
  *
  * @param props - The project and its actions.
- * @returns The 48px bar.
+ * @returns The 52px bar.
  * @public
  */
 export function PreviewPhoneTopBar({
@@ -64,54 +65,41 @@ export function PreviewPhoneTopBar({
   const parent = projectName ?? 'Project';
   const workbenchTooltip = useBarTooltip();
   const moreTooltip = useBarTooltip();
+  const openSettings = useCallback(() => {
+    setSettingsOpen(true);
+  }, []);
   return (
-    <header data-slot='preview-top-bar' className='flex h-12 shrink-0 items-center gap-0.5 border-b bg-background px-1'>
-      {/* I3: every control in the bar is a 40px target, as in the shell's phone bar. */}
-      <SidebarTrigger className='size-10 md:hidden'>
-        <PanelLeft aria-hidden data-slot='sidebar-panel-icon' className='size-5' />
-      </SidebarTrigger>
-      {/* The shell's back-to-parent crumb; here it shrinks first, so the title stays. */}
-      <PageParentCrumb to={editorUrl} label={parent} className='shrink' />
-      <Heading level={1} variant='label' className='min-w-fit flex-1 truncate px-1'>
-        <span className='sr-only'>{parent} </span>
-        Preview
-      </Heading>
-      <Tooltip {...workbenchTooltip}>
-        <DrawerTrigger asChild>
-          <TooltipTrigger asChild>
-            <Button type='button' variant='ghost' size='icon-lg' aria-label='Workbench'>
-              <PanelBottom aria-hidden className='size-5' />
-            </Button>
-          </TooltipTrigger>
-        </DrawerTrigger>
-        <TooltipContent>Workbench</TooltipContent>
-      </Tooltip>
-      <DropdownMenu>
-        <Tooltip {...moreTooltip}>
-          <DropdownMenuTrigger asChild>
-            <TooltipTrigger asChild>
-              <Button ref={moreRef} type='button' variant='ghost' size='icon-lg' aria-label={previewMoreActionsLabel}>
-                <Ellipsis aria-hidden className='size-5' />
-              </Button>
-            </TooltipTrigger>
-          </DropdownMenuTrigger>
-          <TooltipContent>{previewMoreActionsLabel}</TooltipContent>
-        </Tooltip>
-        <DropdownMenuContent align='end'>
-          <DropdownMenuItem onSelect={onDownloadSource}>
-            <Download aria-hidden />
-            Download source
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => {
-              setSettingsOpen(true);
-            }}
-          >
-            <Settings aria-hidden />
-            Project settings
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+    <header data-slot='preview-top-bar' className='shrink-0 bg-background'>
+      <HeaderBar
+        className='h-13 pb-2'
+        /* Rule 6: one chrome circle at the start, Back to the project's editor (the crumb's way back, I6). */
+        start={<PageParentCrumb to={editorUrl} label={parent} />}
+        end={
+          <>
+            <Tooltip {...workbenchTooltip}>
+              <DrawerTrigger asChild>
+                <TooltipTrigger asChild>
+                  <Button type='button' variant='ghost' size='icon' aria-label='Workbench'>
+                    <PanelBottom aria-hidden className='size-5' />
+                  </Button>
+                </TooltipTrigger>
+              </DrawerTrigger>
+              <TooltipContent>Workbench</TooltipContent>
+            </Tooltip>
+            <PreviewMoreMenu
+              onDownloadSource={onDownloadSource}
+              moreRef={moreRef}
+              onOpenSettings={openSettings}
+              tooltip={moreTooltip}
+            />
+          </>
+        }
+      >
+        <Heading level={1} variant='label' className='truncate'>
+          <span className='sr-only'>{parent} </span>
+          Preview
+        </Heading>
+      </HeaderBar>
       <ProjectSettingsDialog
         controlled={{
           open: isSettingsOpen,
@@ -120,5 +108,43 @@ export function PreviewPhoneTopBar({
         }}
       />
     </header>
+  );
+}
+
+/** Preview's More menu: Download source and Project settings. */
+function PreviewMoreMenu({
+  onDownloadSource,
+  onOpenSettings,
+  moreRef,
+  tooltip,
+}: {
+  readonly onDownloadSource: () => void;
+  readonly onOpenSettings: () => void;
+  readonly moreRef: React.Ref<HTMLButtonElement>;
+  readonly tooltip: ReturnType<typeof useBarTooltip>;
+}): React.JSX.Element {
+  return (
+    <DropdownMenu>
+      <Tooltip {...tooltip}>
+        <DropdownMenuTrigger asChild>
+          <TooltipTrigger asChild>
+            <Button ref={moreRef} type='button' variant='ghost' size='icon' aria-label={previewMoreActionsLabel}>
+              <MoreIcon aria-hidden className='size-5' />
+            </Button>
+          </TooltipTrigger>
+        </DropdownMenuTrigger>
+        <TooltipContent>{previewMoreActionsLabel}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align='end'>
+        <DropdownMenuItem onSelect={onDownloadSource}>
+          <Download aria-hidden />
+          Download source
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onOpenSettings}>
+          <Settings aria-hidden />
+          Project settings
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

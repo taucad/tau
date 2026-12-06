@@ -9,18 +9,8 @@
  * with the chat marker so a person reaches the same verbs from either place.
  */
 import { useContext, useEffect, useId, useRef, useState } from 'react';
-import {
-  Bot,
-  ChevronDown,
-  EllipsisVertical,
-  GitBranch,
-  GitCompare,
-  GitMerge,
-  Pencil,
-  RotateCcw,
-  Tag,
-  TriangleAlert,
-} from 'lucide-react';
+import { Bot, ChevronDown, GitBranch, GitCompare, GitMerge, Pencil, RotateCcw, Tag, TriangleAlert } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
@@ -553,7 +543,7 @@ export function RevisionMenu({
         anchor={
           <DropdownMenuTrigger asChild>
             <Button ref={moreRef} size='icon-xs' variant='outline' aria-label='More'>
-              <EllipsisVertical aria-hidden />
+              <MoreIcon aria-hidden />
             </Button>
           </DropdownMenuTrigger>
         }

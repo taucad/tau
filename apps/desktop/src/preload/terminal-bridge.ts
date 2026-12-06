@@ -158,12 +158,8 @@ export const createTerminalBridge = (
             deliver(frame.data);
           });
           relayed.start();
-          /* Only `true` asks for setup: the page cannot smuggle any other value onto the wire. */
-          send({
-            type: 'open',
-            size: initialSize,
-            ...(request.setUp === true ? { setUp: true } : {}),
-          });
+          /* Only the size goes on the wire: the page cannot smuggle anything else onto the open frame. */
+          send({ type: 'open', size: initialSize });
         });
         ipc.send(desktopTerminalChannels.open, { requestId, projectRoot: projectRoot.data });
       }

@@ -37,6 +37,7 @@ import type {
   KernelExportGeometryInput,
   RuntimeImplementationAsset,
   KernelExecuteOptions,
+  KernelInterrupt,
 } from '#types/runtime-kernel.types.js';
 import type { RuntimeFileLocator } from '#types/runtime-file.types.js';
 import type { RuntimeDocumentProtocol } from '#types/runtime-document-protocol.types.js';
@@ -84,10 +85,13 @@ import type {
   TranscoderEdge,
   TranscoderRuntime,
 } from '#types/runtime-transcoder.types.js';
-import { setAbortContext, clearAbortContext } from '#framework/cooperative-abort.js';
+import { setAbortContext, clearAbortContext, currentDocumentAbort } from '#framework/cooperative-abort.js';
+import { publishInterruptEpoch, raiseCancelWord, interruptSlotByteLength } from '#framework/interrupt-handoff.js';
+import type { InterruptHandoff } from '#framework/interrupt-handoff.js';
 import {
   beginDocumentAbort,
   documentAbortGeneration,
+  documentAbortSequence,
   documentAbortView,
   endDocumentAbort,
   nextDocumentAbortSequence,
@@ -668,6 +672,8 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
   public onOperationSettled?: (settled: SettledOperation) => void;
   /** Posts one operation's facts after its terminal reply, while a client observes. */
   public onOperationFacts?: (notify: OperationFactsNotify) => void;
+  /** Hands a module's shared interrupt words and their slot to the client, once per words. */
+  public onInterruptWords?: (handoff: InterruptHandoff) => void;
 
   /** Raw Zod schemas for runtime validation, keyed by kernel ID → format. Populated from kernel definitions. */
   protected readonly kernelExportZodSchemasMap = new Map<string, Partial<Record<string, z.ZodType>>>();
@@ -964,6 +970,9 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
 
   /** SharedArrayBuffer signal channel for document cancellation. */
   private documentSignalView: BigInt64Array | undefined;
+
+  /** The interrupt words last handed to the client, with the slot armed builds publish their epoch in. */
+  private interruptHandoff: InterruptHandoff | undefined;
 
   /** Loaded transcoder instances keyed by plugin id. */
   private readonly loadedTranscoders = new Map<string, LoadedTranscoder>();
@@ -8444,7 +8453,41 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       compute: this.createComputeRuntime(signal),
       getCompiledWasmModule: (url) => this.getCompiledWasmModule(url),
       realm: realmResources,
+      armInterrupt: (interrupt) => this.armInterrupt(interrupt),
     };
+  }
+
+  /**
+   * Arm an in-call stop for the build running in the current native operation: hand its words to the client when they
+   * are new, publish the operation's sequence and the build's epoch, then cancel locally if the operation was aborted
+   * before the slot named it.
+   *
+   * @param interrupt - The build's words and epoch.
+   * @returns True when a client abort of this operation now raises the build's cancel word.
+   */
+  private armInterrupt(interrupt: KernelInterrupt): boolean {
+    const active = currentDocumentAbort();
+    const { buffer, index } = interrupt.words;
+    if (
+      active === undefined ||
+      this.onInterruptWords === undefined ||
+      typeof SharedArrayBuffer === 'undefined' ||
+      !(buffer instanceof SharedArrayBuffer)
+    ) {
+      return false;
+    }
+    let handoff = this.interruptHandoff;
+    if (handoff?.buffer !== buffer || handoff.index !== index) {
+      handoff = { buffer, index, slot: new SharedArrayBuffer(interruptSlotByteLength) };
+      this.interruptHandoff = handoff;
+      this.onInterruptWords(handoff);
+    }
+    publishInterruptEpoch(handoff.slot, documentAbortSequence(active.state), interrupt.epoch);
+    // A client that won the CAS before the slot named this operation found no epoch to raise.
+    if (Atomics.load(active.view, 0) !== active.state) {
+      raiseCancelWord(buffer, index, interrupt.epoch);
+    }
+    return true;
   }
 
   /**

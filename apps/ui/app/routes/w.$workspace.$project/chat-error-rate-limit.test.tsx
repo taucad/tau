@@ -40,6 +40,17 @@ describe('ChatErrorRateLimit', () => {
     expect(regenerate).not.toHaveBeenCalled();
   });
 
+  /* F20: a recovery card's resolving action leads its actions as a 24px filled capsule at phone width. */
+  it('should lead its actions with Resume on the content surface', () => {
+    const { container } = render(<ChatErrorRateLimit resumable retryAfterSeconds={30} />);
+
+    const actions = container.querySelector('[data-slot="chat-error-card-actions"]')!;
+    const [first] = actions.querySelectorAll('button');
+    expect(first).toBe(screen.getByRole('button', { name: 'Resume' }));
+    expect(first).toHaveClass('max-md:h-6', 'max-md:shape-round', 'pointer-coarse:bg-muted');
+    expect(actions).toHaveClass('touch-gap-1.5');
+  });
+
   it('shows funded-operation copy without presenting it as ordinary pacing', () => {
     render(
       <ChatErrorRateLimit

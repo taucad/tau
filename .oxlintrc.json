@@ -521,6 +521,24 @@
             "message": "React Router's private contexts change shape in minor releases (8.4 split the state context). Use the public hooks (useNavigation, useLocation, useRouteLoaderData). The exceptions are the live router reads in project-route-intent.tsx (RD9 amendment) and use-workspace-frame-state.ts (A15b2, F11)."
           },
           {
+            "name": "lucide-react",
+            "importNames": [
+              "Ellipsis",
+              "EllipsisIcon",
+              "LucideEllipsis",
+              "EllipsisVertical",
+              "EllipsisVerticalIcon",
+              "LucideEllipsisVertical",
+              "MoreHorizontal",
+              "MoreHorizontalIcon",
+              "LucideMoreHorizontal",
+              "MoreVertical",
+              "MoreVerticalIcon",
+              "LucideMoreVertical"
+            ],
+            "message": "Draw an overflow (More) button with MoreIcon from @taucad/ui/components/more-icon, so the glyph changes in one place."
+          },
+          {
             "name": "@nx/vite/plugins/nx-tsconfig-paths.plugin",
             "message": "nxViteTsPaths applies tsconfig paths to every importer before Vite's resolver. Resolve # through package.json#imports, or add a scoped resolve.alias. See docs/research/scoped-hash-import-resolution.md."
           }
@@ -2566,6 +2584,16 @@
       "files": ["apps/ui/app/components/cad/ar-webxr-session.ts"],
       "rules": {
         "tau-lint/no-raised-overlay-layer": "off"
+      }
+    },
+    {
+      // Page Composition Policy Rule 9 (docs/policy/page-composition-policy.md): a text link takes the shared look,
+      // `Button variant='link'` with `size` and `tone`, or `textLinkVariants`. The rule skips `packages/ui/src`, which
+      // draws that look; apps/www and apps/docs keep their own site styles.
+      "files": ["apps/ui/app/**/*.tsx", "apps/libs/*/src/**/*.tsx", "packages/*/src/**/*.tsx"],
+      "excludeFiles": ["**/*.{test,spec,stories}.tsx", "apps/ui/app/routes/?__e2e?.*/**"],
+      "rules": {
+        "tau-lint/no-raw-text-link": "error"
       }
     },
     {

@@ -1,12 +1,13 @@
 import { Heading } from '@taucad/ui/components/heading';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RefCallback } from 'react';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronRight, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@taucad/ui/components/dialog';
 import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
 import type { SettingsSection } from '@taucad/settings-ui/components/settings/settings-section';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
+import { PushPageHostProvider, pushPageHostClass, usePushPageHostState } from '@taucad/ui/components/view-stack';
 
 import { cn } from '@taucad/ui/utils/cn';
 import { Button } from '@taucad/ui/components/button';
@@ -25,6 +26,11 @@ import {
 import type { SettingId } from '@taucad/settings-ui/components/settings/settings-catalogue';
 import { searchSettings, useSettingsSections } from '#components/settings/settings-registry.js';
 import { DeferredSettingsContent } from '#components/settings/deferred-settings-content.js';
+import {
+  SettingsHeaderEndProvider,
+  SettingsHeaderSearch,
+  SettingsSheetHeader,
+} from '#components/settings/settings-header.js';
 
 /** URL-backed settings navigation with a searchable catalogue of individual controls. */
 export function SettingsDialog(): React.JSX.Element {
@@ -119,7 +125,21 @@ export function SettingsSurface({
 }): React.JSX.Element {
   const { Content, Title, Description } = isEmbedded ? embeddedParts : dialogParts;
   const isMobile = useIsMobile();
+  // A picker in a section pushes a page over it on a phone, never a drawer, and stays open on a choice (OP93).
+  const {
+    host: pageHost,
+    isPushed: isPagePushed,
+    layerRef: pageLayer,
+    handleEscape: handlePageEscape,
+  } = usePushPageHostState({ close, isKeptOnSelect: true });
   const [query, setQuery] = useState('');
+  // The phone root searches from a header magnifier, not an always-on field (OP92).
+  const [isHeaderSearchOpen, setIsHeaderSearchOpen] = useState(false);
+  // The phone section header's end slot, which a section fills (Models' search, Account's Save).
+  const [headerEndSlot, setHeaderEndSlot] = useState<HTMLElement>();
+  const headerEndSlotRef = useCallback<RefCallback<HTMLElement>>((element) => {
+    setHeaderEndSlot(element ?? undefined);
+  }, []);
   const [searchDestination, setDestination] = useState<{ section: SettingsSection; id?: string }>();
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLElement>(null);
@@ -154,6 +174,8 @@ export function SettingsSurface({
   const sections = useSettingsSections();
   const results = useMemo(() => searchSettings(query, sections), [query, sections]);
   const isSearching = query.trim().length > 0;
+  // The root searches every entry of every section: a header magnifier only above 8 of them (OP92 (1)).
+  const isRootSearchable = sections.reduce((total, section) => total + section.entries.length, 0) > 8;
   const active = sections.find((section) => section.id === activeSection)!;
 
   // A deep link from outside the dialog (`?setting=`) reveals its control like a search result does.
@@ -235,6 +257,12 @@ export function SettingsSurface({
     setQuery('');
     searchRef.current?.focus();
   };
+  const submitSearch = (): void => {
+    const first = results[0];
+    if (first?.entries[0]) {
+      navigate(first.section.id, first.entries[0].id);
+    }
+  };
 
   const search = (
     <form
@@ -243,19 +271,11 @@ export function SettingsSurface({
       aria-label='Search settings'
       onSubmit={(event) => {
         event.preventDefault();
-        const first = results[0];
-        if (first?.entries[0]) {
-          navigate(first.section.id, first.entries[0].id);
-        }
+        submitSearch();
       }}
     >
       <SearchInput
         ref={searchRef}
-        // On a phone the field is a 40px target, and Clear's hit area grows to 40px around its glyph.
-        className={cn(isMobile && 'h-10')}
-        containerClassName={cn(
-          isMobile && '[&>[data-slot=button]]:after:absolute [&>[data-slot=button]]:after:-inset-2',
-        )}
         aria-label='Search settings'
         placeholder='Search settings…'
         value={query}
@@ -266,6 +286,17 @@ export function SettingsSurface({
       />
     </form>
   );
+
+  const headerSearch: React.ComponentProps<typeof SettingsHeaderSearch> = {
+    label: 'Search settings',
+    placeholder: 'Search settings…',
+    value: query,
+    isOpen: isHeaderSearchOpen,
+    inputRef: searchRef,
+    onValueChange: setQuery,
+    onOpenChange: setIsHeaderSearchOpen,
+    onSubmit: submitSearch,
+  };
 
   const region = (
     <div
@@ -284,7 +315,8 @@ export function SettingsSurface({
             {active.label}
           </Heading>
         )}
-        <DeferredSettingsContent section={activeSection} />
+        {/* Keyed by section, so a page pushed from one section never outlives a move to another (OP93). */}
+        <DeferredSettingsContent key={activeSection} section={activeSection} />
       </div>
     </div>
   );
@@ -302,11 +334,8 @@ export function SettingsSurface({
         // A deep link owns focus: its reveal moves it to the content, not the dialog's first button.
         if (linkedDestination) {
           event.preventDefault();
-        } else if (showsList) {
-          // The phone list opens ready to search, not on its close control.
-          event.preventDefault();
-          searchRef.current?.focus();
         }
+        // The phone list opens on its first control, the header magnifier (OP92).
       }}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
@@ -316,9 +345,17 @@ export function SettingsSurface({
         }
       }}
       onEscapeKeyDown={(event) => {
+        // A pushed page takes Escape first: it closes its search, steps back a view or closes itself.
+        if (handlePageEscape(event)) {
+          return;
+        }
         if (isMobile && !isListShown) {
           event.preventDefault();
           showList();
+        } else if (isMobile && isHeaderSearchOpen) {
+          event.preventDefault();
+          setQuery('');
+          setIsHeaderSearchOpen(false);
         } else if (query) {
           event.preventDefault();
           clearSearch();
@@ -329,7 +366,15 @@ export function SettingsSurface({
       <Description className='sr-only'>Application settings and preferences</Description>
       <div className={cn('flex min-h-0 min-w-0 flex-col', !isMobile && 'md:flex-row')}>
         {isMobile && !showsList ? null : (
-          <SettingsNavigationPane isMobile={isMobile} close={close} search={search} listRef={listRef} title={Title}>
+          <SettingsNavigationPane
+            isMobile={isMobile}
+            close={close}
+            search={search}
+            headerSearch={headerSearch}
+            isSearchable={isRootSearchable}
+            listRef={listRef}
+            title={Title}
+          >
             <SettingsNavigationItems
               results={results}
               isSearching={isSearching}
@@ -343,14 +388,27 @@ export function SettingsSurface({
         {/* One place in the tree for the section at every width, so crossing the phone breakpoint keeps what it
             holds open (a repository's Manage) instead of mounting it again. */}
         {showsDetail ? (
-          <div className={isMobile ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'contents'}>
-            {isMobile ? (
-              <SettingsSheetHeader close={close} back={showList}>
-                <h2 className={sheetTitleClassName}>{active.label}</h2>
-              </SettingsSheetHeader>
-            ) : null}
-            {region}
-          </div>
+          <PushPageHostProvider value={pageHost}>
+            <div
+              data-pushed={isMobile && isPagePushed ? '' : undefined}
+              className={cn(
+                isMobile ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'contents',
+                // While a page is pushed it replaces the section and its header, and scrolls on its own.
+                pushPageHostClass,
+                '[&_[data-slot=push-page]]:overflow-y-auto',
+              )}
+            >
+              {isMobile ? (
+                <SettingsSheetHeader close={close} back={showList} endSlotRef={headerEndSlotRef}>
+                  <h2 className={sheetTitleClassName}>{active.label}</h2>
+                </SettingsSheetHeader>
+              ) : null}
+              <SettingsHeaderEndProvider value={isMobile ? headerEndSlot : undefined}>
+                {region}
+              </SettingsHeaderEndProvider>
+              <div ref={pageLayer} data-slot='push-page-layer' className='contents' />
+            </div>
+          </PushPageHostProvider>
         ) : null}
       </div>
     </Content>
@@ -362,6 +420,8 @@ function SettingsNavigationPane({
   isMobile,
   close,
   search,
+  headerSearch,
+  isSearchable,
   listRef,
   title: Title,
   children,
@@ -369,6 +429,10 @@ function SettingsNavigationPane({
   readonly isMobile: boolean;
   readonly close: () => void;
   readonly search: React.ReactNode;
+  /** The phone header's magnifier and field (OP92). */
+  readonly headerSearch: React.ComponentProps<typeof SettingsHeaderSearch>;
+  /** Whether the catalogue has more than 8 entries to search, so the phone header shows its magnifier. */
+  readonly isSearchable: boolean;
   readonly listRef: React.Ref<HTMLElement>;
   readonly title: SettingsTitle;
   readonly children: React.ReactNode;
@@ -383,7 +447,7 @@ function SettingsNavigationPane({
       )}
     >
       {isMobile ? (
-        <SettingsSheetHeader close={close}>
+        <SettingsSheetHeader close={close} end={isSearchable ? <SettingsHeaderSearch {...headerSearch} /> : undefined}>
           <Title className={sheetTitleClassName}>Settings</Title>
         </SettingsSheetHeader>
       ) : (
@@ -391,7 +455,7 @@ function SettingsNavigationPane({
           <X className='size-4' aria-hidden='true' /> Close settings
         </Button>
       )}
-      <div className={cn(isMobile && 'px-3')}>{search}</div>
+      {isMobile ? null : <div>{search}</div>}
       <nav
         ref={listRef}
         aria-label='Settings navigation'
@@ -464,7 +528,12 @@ function SettingsNavigationItems({
                             navigate(section.id, entry.id);
                           }}
                         >
-                          <span>{entry.label}</span>
+                          <span>
+                            {entry.label}
+                            {entry.matchedOption === undefined ? null : (
+                              <span className='text-muted-foreground'> › {entry.matchedOption}</span>
+                            )}
+                          </span>
                         </ButtonBase>
                       </SidebarMenuSubButton>
                     </SidebarMenuSubItem>
@@ -482,7 +551,14 @@ function SettingsNavigationItems({
       {[...new Set(sections.map((section) => section.group))].map((group) => (
         <SidebarGroup key={group} className='shrink-0 px-0'>
           <SidebarGroupLabel className={cn(!isMobile && 'max-md:hidden')}>{group}</SidebarGroupLabel>
-          <SidebarMenu>
+          {/* A phone draws each group as one card of rows, hairlines from the row text (OP21, OP59). */}
+          <SidebarMenu
+            data-slot={isMobile ? 'settings-list-group' : undefined}
+            className={cn(
+              isMobile &&
+                'gap-0 rounded-xl border bg-card p-1 [&>li:not(:first-child)]:before:absolute [&>li:not(:first-child)]:before:top-0 [&>li:not(:first-child)]:before:right-2 [&>li:not(:first-child)]:before:left-10 [&>li:not(:first-child)]:before:border-t [&>li:not(:first-child)]:before:content-[""]',
+            )}
+          >
             {sections
               .filter((section) => section.group === group)
               .map((section) => (
@@ -508,32 +584,7 @@ function SettingsNavigationItems({
   );
 }
 
-const sheetTitleClassName = 'min-w-0 flex-1 truncate text-base font-medium';
-
-/** The phone sheet's 48px bar: back to the section list when there is one, the title and a 40px close. */
-function SettingsSheetHeader({
-  back,
-  close,
-  children,
-}: {
-  readonly back?: () => void;
-  readonly close: () => void;
-  readonly children: React.ReactNode;
-}): React.JSX.Element {
-  return (
-    <header className={cn('flex h-12 shrink-0 items-center gap-1 border-b pr-1', back ? 'pl-1' : 'pl-4')}>
-      {back ? (
-        <Button variant='ghost' size='icon-lg' aria-label='Back to Settings' className='shrink-0' onClick={back}>
-          <ChevronLeft className='size-5' aria-hidden='true' />
-        </Button>
-      ) : null}
-      {children}
-      <Button variant='ghost' size='icon-lg' aria-label='Close settings' className='shrink-0' onClick={close}>
-        <X className='size-5' aria-hidden='true' />
-      </Button>
-    </header>
-  );
-}
+const sheetTitleClassName = 'min-w-0 truncate text-base font-medium';
 
 /** Embedded hosts already own their focus boundary; Escape that clears search stays inside. */
 function EmbeddedSettingsContent({

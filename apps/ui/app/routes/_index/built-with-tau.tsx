@@ -18,7 +18,7 @@ export function BuiltWithTau(): React.JSX.Element {
         title='Built with Tau'
         className='mb-4'
         action={
-          <Button asChild variant='link' className='p-0'>
+          <Button asChild variant='link' size='text'>
             <Link to='/community'>View all</Link>
           </Button>
         }

@@ -15,6 +15,16 @@
  * `cadmpeg-engines-<version>`, so the tag is `dependency@cadmpeg-engines-<version>-<key>` and a tag run recovers the
  * version from it (`release-of`). No other repository is admitted.
  *
+ * A third source mirrors one Tau PicoGK worker layer that a staging desktop release built: `--layer
+ * taucad/tau@picogk-layer-<16 hex>` reads `GET /repos/taucad/tau/releases/tags/picogk-layer-<16 hex>`, the immutable
+ * release `release-build.yml` (`picogk-layer-release`) publishes, and pins its one `tau-picogk-layer-<os>-<arch>.tar.gz`
+ * asset by the `digest` and `size` GitHub states (`layerPins`). The release must be published and immutable, by
+ * {@link layerPublisher}, and its asset's sha256 must begin with the 16 hex its tag names and stay within
+ * {@link picogkLayerCap}. A staging tag writes only the staging bucket, while the pin `compose-tau-plugin.mts` writes
+ * names `dependencies.tau.new` first, so this source is how a staging-built layer reaches the production host before
+ * its pin lands. The tag name is the release's own, so the tag is `dependency@picogk-layer-<16 hex>-<key>`, and a tag
+ * run recovers the release from it (`layer-of`).
+ *
  * `fetch` downloads every file of the given name from its pinned URLs, in order, and keeps the first download whose bytes
  * match the pinned integrity (sha256, sha384 or sha512) and byte length; a file no URL serves refuses the whole run. Each
  * verified file is written as `<out>/<sha256 hex>`, and `<out>/plan.tsv` lists `<sha256>\t<byteLength>\t<label>` rows.
@@ -29,8 +39,12 @@
  *   fetch --manifest <tau-plugin.json> --name <file name> --tag-name <name> --out <dir> [--tag <tag>]
  *   fetch --release taucad/cadmpeg-ts@<version> --out <dir> [--tag <tag>]
  *                                         `key=` and `tag=` lines for $GITHUB_OUTPUT
+ *   fetch --layer taucad/tau@picogk-layer-<16 hex> --out <dir> [--tag <tag>]
+ *                                         `key=` and `tag=` lines for $GITHUB_OUTPUT
  *   release-of --tag <dependency@cadmpeg-engines-<version>-<key>>
  *                                         `release=taucad/cadmpeg-ts@<version>` for $GITHUB_OUTPUT
+ *   layer-of --tag <dependency@picogk-layer-<16 hex>-<key>>
+ *                                         `layer=taucad/tau@picogk-layer-<16 hex>` for $GITHUB_OUTPUT
  *   check --plan <plan.tsv> --base <url>  prove `<url>blobs/sha256/<hex>` serves every planned blob
  * Environment: GITHUB_TOKEN, optional; sent as a bearer token to the GitHub API only, never to a download URL.
  * Exit codes: 0 success; 1 a refusal or failed check; 2 usage.
@@ -72,6 +86,18 @@ export const cadmpegEngineCaps = { file: 16 * 1024 * 1024, total: 100 * 1024 * 1
 const engineAssetPattern = /^[a-z\d]+_bg\.wasm\.gz$/u;
 const versionPattern = /^\d+\.\d+\.\d+(?:-[a-z\d]+(?:\.[a-z\d]+)*)?$/u;
 const assetDigestPattern = /^sha256:(?<hex>[\da-f]{64})$/u;
+
+/** The one repository whose `picogk-layer-<16 hex>` releases the third source mirrors. */
+export const layerRepository = 'taucad/tau';
+
+/** The only account that publishes a layer release: the release bot, in `release-build.yml` `picogk-layer-release`. */
+export const layerPublisher = 'tau-release-bot[bot]';
+
+/** The byte ceiling of one layer archive: about 2.5 times the largest measured today (24.5 MB, darwin-arm64). */
+export const picogkLayerCap = 64 * 1024 * 1024;
+
+const layerReleasePattern = /^picogk-layer-(?<prefix>[\da-f]{16})$/u;
+const layerAssetPattern = /^tau-picogk-layer-[a-z\d]+-[a-z\d]+\.tar\.gz$/u;
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -254,8 +280,13 @@ export const releasePins = (release: unknown, version: string): UrlPin[] => {
 };
 
 // Read one release from the GitHub API; the token, when given, goes to api.github.com only.
-const fetchRelease = async (version: string, transport: typeof fetch, token: string | undefined): Promise<unknown> => {
-  const url = `https://api.github.com/repos/${cadmpegRepository}/releases/tags/v${version}`;
+const fetchRelease = async (
+  repository: string,
+  releaseTag: string,
+  api: { readonly transport: typeof fetch; readonly token: string | undefined },
+): Promise<unknown> => {
+  const { transport, token } = api;
+  const url = `https://api.github.com/repos/${repository}/releases/tags/${releaseTag}`;
   const headers: Record<string, string> = {
     accept: 'application/vnd.github+json',
     'x-github-api-version': '2022-11-28',
@@ -273,6 +304,103 @@ const fetchRelease = async (version: string, transport: typeof fetch, token: str
     throw new Error(`${url} answered HTTP ${String(response.status)}; a draft or missing release is not mirrored.`);
   }
   return response.json();
+};
+
+/**
+ * Parse a `--layer` selector.
+ * @param selector - `taucad/tau@picogk-layer-<16 hex>`.
+ * @returns The layer release's tag, `picogk-layer-<16 hex>`.
+ * @throws When the repository is not `taucad/tau` or the tag is not `picogk-layer-<16 lowercase hex>`.
+ */
+export const parseLayer = (selector: string): string => {
+  const at = selector.lastIndexOf('@');
+  const repository = at === -1 ? selector : selector.slice(0, at);
+  const releaseTag = at === -1 ? '' : selector.slice(at + 1);
+  if (repository !== layerRepository) {
+    throw new Error(`Only ${layerRepository} layer releases are mirrored, not ${JSON.stringify(repository)}.`);
+  }
+  if (!layerReleasePattern.test(releaseTag)) {
+    throw new Error(`${JSON.stringify(releaseTag)} is not a ${layerRepository} picogk-layer-<16 hex> release.`);
+  }
+  return releaseTag;
+};
+
+/**
+ * Recover the layer release a `dependency@picogk-layer-<16 hex>-<key>` tag publishes. The key itself is checked by
+ * `fetch --tag`, which recomputes it from the downloaded bytes.
+ * @param tag - The tag.
+ * @returns `taucad/tau@picogk-layer-<16 hex>`.
+ * @throws When the tag is not of that form.
+ */
+export const layerOfTag = (tag: string): string => {
+  const groups = /^dependency@(?<release>picogk-layer-[\da-f]{16})-[\da-f]{16}$/u.exec(tag)?.groups;
+  if (groups === undefined) {
+    throw new Error(`${tag} is not a dependency@picogk-layer-<16 hex>-<16 hex> tag.`);
+  }
+  return `${layerRepository}@${groups['release']!}`;
+};
+
+// A layer release's archive pin; refused unless GitHub states its sha256 digest and size, the digest begins with the
+// tag's 16 hex, it is downloaded from this release, and it is within the per-layer cap.
+const layerAssetPin = (asset: Readonly<Record<string, unknown>>, releaseTag: string, prefixHex: string): UrlPin => {
+  const name = String(asset['name']);
+  const label = `picogk-layer/${name}@${prefixHex}`;
+  const { size, digest, state } = asset;
+  const url: unknown = asset['browser_download_url'];
+  const hex = typeof digest === 'string' ? assetDigestPattern.exec(digest)?.groups?.['hex'] : undefined;
+  if (state !== 'uploaded' || hex === undefined || !Number.isSafeInteger(size) || Number(size) <= 0) {
+    throw new Error(`${label} is not an uploaded asset with a sha256 digest and a byte length.`);
+  }
+  if (!hex.startsWith(prefixHex)) {
+    throw new Error(`${label} has sha256 ${hex}, which the release tag ${releaseTag} does not name.`);
+  }
+  const expected = `https://github.com/${layerRepository}/releases/download/${releaseTag}/${name}`;
+  if (url !== expected) {
+    throw new Error(`${label} is not downloaded from ${expected}.`);
+  }
+  if (Number(size) > picogkLayerCap) {
+    throw new Error(`${label} is ${String(size)} bytes, over the ${String(picogkLayerCap)}-byte cap per layer.`);
+  }
+  const integrity = `sha256-${Buffer.from(hex, 'hex').toString('base64')}`;
+  return { label, integrity, byteLength: Number(size), urls: [expected] };
+};
+
+/**
+ * The pin of one published Tau PicoGK layer release, from the GitHub Releases API: its one
+ * `tau-picogk-layer-<os>-<arch>.tar.gz` asset, pinned by the sha256 GitHub computed on upload. The release's other
+ * asset, `tau-layer.json`, is ignored.
+ * @param release - The parsed body of `GET /repos/taucad/tau/releases/tags/picogk-layer-<16 hex>`.
+ * @param releaseTag - The release's tag, `picogk-layer-<16 hex>`.
+ * @returns The one pin, labelled `picogk-layer/<asset name>@<16 hex>`.
+ * @throws When the release is another tag, a draft, unpublished, mutable or not published by {@link layerPublisher};
+ * it attaches no layer archive or more than one; or the archive is not uploaded, has no sha256 digest, has a digest that
+ * does not begin with the tag's 16 hex, is not downloaded from this release or is over {@link picogkLayerCap}.
+ */
+export const layerPins = (release: unknown, releaseTag: string): UrlPin[] => {
+  const prefixHex = layerReleasePattern.exec(releaseTag)?.groups?.['prefix'];
+  if (prefixHex === undefined || !isRecord(release) || release['tag_name'] !== releaseTag) {
+    throw new Error(`The release is not ${layerRepository} ${releaseTag}.`);
+  }
+  if (release['draft'] !== false || typeof release['published_at'] !== 'string' || release['immutable'] !== true) {
+    throw new Error(
+      `${layerRepository} ${releaseTag} is a draft, unpublished or mutable; only an immutable published release is mirrored.`,
+    );
+  }
+  const author: unknown = release['author'];
+  if (!isRecord(author) || author['login'] !== layerPublisher) {
+    throw new Error(`${layerRepository} ${releaseTag} was not published by ${layerPublisher}.`);
+  }
+  const assets: unknown = release['assets'];
+  const layers = (Array.isArray(assets) ? assets : []).filter(
+    (asset): asset is Readonly<Record<string, unknown>> =>
+      isRecord(asset) && typeof asset['name'] === 'string' && layerAssetPattern.test(asset['name']),
+  );
+  if (layers.length !== 1) {
+    throw new Error(
+      `${layerRepository} ${releaseTag} attaches ${String(layers.length)} layer archives (tau-picogk-layer-<os>-<arch>.tar.gz), not 1.`,
+    );
+  }
+  return [layerAssetPin(layers[0]!, releaseTag, prefixHex)];
 };
 
 /**
@@ -486,7 +614,10 @@ export const checkServed = async (options: {
 export type Io = { readonly out: (line: string) => void; readonly err: (line: string) => void };
 
 const usage =
-  'Usage: node scripts/src/mirror-dependency-files.ts fetch --manifest <tau-plugin.json> --name <file name> --tag-name <name> --out <dir> [--tag <tag>] | fetch --release taucad/cadmpeg-ts@<version> --out <dir> [--tag <tag>] | release-of --tag <tag> | check --plan <plan.tsv> --base <url>';
+  'Usage: node scripts/src/mirror-dependency-files.ts fetch --manifest <tau-plugin.json> --name <file name> --tag-name <name> --out <dir> [--tag <tag>] | fetch --release taucad/cadmpeg-ts@<version> --out <dir> [--tag <tag>] | fetch --layer taucad/tau@picogk-layer-<16 hex> --out <dir> [--tag <tag>] | release-of --tag <tag> | layer-of --tag <tag> | check --plan <plan.tsv> --base <url>';
+
+/** Where `fetch` reads its pins: a manifest, a `cadmpeg-ts` release or a Tau PicoGK layer release. */
+type Source = 'manifest' | 'release' | 'layer';
 
 const flags = (args: readonly string[], names: readonly string[], optional: readonly string[] = []) => {
   const values = new Map<string, string>();
@@ -501,31 +632,51 @@ const flags = (args: readonly string[], names: readonly string[], optional: read
   return names.every((name) => values.has(name)) ? values : undefined;
 };
 
-// The flags of one command; `fetch` takes either the manifest source or the release source, never both.
-const commandFlags = (command: string | undefined, args: readonly string[], fromRelease: boolean) => {
+// The source a `fetch` names; `commandFlags` refuses a second one as an unknown flag.
+const sourceOf = (command: string | undefined, args: readonly string[]): Source => {
+  if (command === 'fetch' && args.includes('--release')) {
+    return 'release';
+  }
+  return command === 'fetch' && args.includes('--layer') ? 'layer' : 'manifest';
+};
+
+// The flags of one command; `fetch` takes exactly one source, never two.
+const commandFlags = (command: string | undefined, args: readonly string[], source: Source) => {
   if (command === 'fetch') {
-    return fromRelease
-      ? flags(args, ['release', 'out'], ['tag'])
-      : flags(args, ['manifest', 'name', 'tag-name', 'out'], ['tag']);
+    switch (source) {
+      case 'release': {
+        return flags(args, ['release', 'out'], ['tag']);
+      }
+      case 'layer': {
+        return flags(args, ['layer', 'out'], ['tag']);
+      }
+      default: {
+        return flags(args, ['manifest', 'name', 'tag-name', 'out'], ['tag']);
+      }
+    }
   }
   if (command === 'check') {
     return flags(args, ['plan', 'base']);
   }
-  return command === 'release-of' ? flags(args, ['tag']) : undefined;
+  return command === 'release-of' || command === 'layer-of' ? flags(args, ['tag']) : undefined;
 };
 
-// The pins `fetch` downloads and the tag name they publish under, from a manifest or a release.
+// The pins `fetch` downloads and the tag name they publish under, from a manifest, a release or a layer release.
 const selectPins = async (
   options: ReadonlyMap<string, string>,
-  fromRelease: boolean,
+  source: Source,
   api: { readonly transport: typeof fetch; readonly token: string | undefined },
 ): Promise<{ readonly pins: UrlPin[]; readonly tagName: string }> => {
-  if (fromRelease) {
+  if (source === 'release') {
     const version = parseRelease(options.get('release')!);
     return {
-      pins: releasePins(await fetchRelease(version, api.transport, api.token), version),
+      pins: releasePins(await fetchRelease(cadmpegRepository, `v${version}`, api), version),
       tagName: releaseTagName(version),
     };
+  }
+  if (source === 'layer') {
+    const releaseTag = parseLayer(options.get('layer')!);
+    return { pins: layerPins(await fetchRelease(layerRepository, releaseTag, api), releaseTag), tagName: releaseTag };
   }
   return {
     pins: urlPins(JSON.parse(await readFile(options.get('manifest')!, 'utf8')), options.get('name')!),
@@ -540,7 +691,7 @@ const selectPins = async (
  * @param network - The `fetch` to use and how it retries; by default the global `fetch` with three attempts.
  * @param network.transport - The `fetch` to use.
  * @param network.retry - The retry policy.
- * @param network.token - The GitHub API token for `--release`; by default `GITHUB_TOKEN`.
+ * @param network.token - The GitHub API token for `--release` and `--layer`; by default `GITHUB_TOKEN`.
  * @returns The exit code.
  */
 export const run = async (
@@ -551,12 +702,12 @@ export const run = async (
   const [command, ...args] = argv;
   const { transport, retry } = network ?? { transport: fetch, retry: defaultRetry };
   const token = network === undefined ? process.env['GITHUB_TOKEN'] : network.token;
-  const fromRelease = command === 'fetch' && args.includes('--release');
-  const options = commandFlags(command, args, fromRelease);
+  const source = sourceOf(command, args);
+  const options = commandFlags(command, args, source);
   const base = options?.get('base');
   if (
     options === undefined ||
-    (command === 'fetch' && !fromRelease && !tagNamePattern.test(options.get('tag-name')!)) ||
+    (command === 'fetch' && source === 'manifest' && !tagNamePattern.test(options.get('tag-name')!)) ||
     (base !== undefined && !/^https:\/\/[^/]+\/$/u.test(base))
   ) {
     io.err(usage);
@@ -578,7 +729,11 @@ export const run = async (
       io.out(`release=${releaseOfTag(value('tag'))}`);
       return 0;
     }
-    const { pins, tagName } = await selectPins(options, fromRelease, { transport, token });
+    if (command === 'layer-of') {
+      io.out(`layer=${layerOfTag(value('tag'))}`);
+      return 0;
+    }
+    const { pins, tagName } = await selectPins(options, source, { transport, token });
     await mkdir(value('out'), { recursive: true });
     const rows: PlanRow[] = [];
     for (const pin of pins) {

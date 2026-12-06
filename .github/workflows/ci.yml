@@ -1079,7 +1079,7 @@ jobs:
           # this order: the hash does not see whether a dependency was built.
           deps=$(jq -r --arg built "$built" '
             ($built | split(",")) as $mine
-            | [$mine[] as $p | .tasks.dependencies["\($p):pkgcheck"][]? | select(endswith(":build"))
+            | [$mine[] as $p | .tasks.dependencies["\($p):pkgcheck"][]?.id | select(endswith(":build"))
                | split(":")[0] | select(IN($mine[]) | not)]
             | unique | join(",")' "$graph")
           if [ -n "$deps" ]; then

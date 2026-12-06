@@ -120,7 +120,7 @@ function FileGroupSection({ group }: { readonly group: FileGroup }): React.JSX.E
     <div data-target-file={targetFile} className='min-w-0 space-y-2 rounded-md border border-border/40 p-2'>
       <div className='flex min-w-0 items-center justify-between gap-2'>
         <div className='flex min-w-0 flex-1 items-center gap-1.5 text-[11px] font-medium text-foreground'>
-          <FileLink asChild path={targetFile} className='min-w-0 truncate hover:text-foreground'>
+          <FileLink asChild path={targetFile} className='min-w-0 truncate'>
             <span>{targetFile}</span>
           </FileLink>
         </div>

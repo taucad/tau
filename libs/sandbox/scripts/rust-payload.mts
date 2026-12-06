@@ -217,7 +217,8 @@ export const crateNotice = async (
 /**
  * The staged executable's manifest: what it is, what built it and what it links.
  *
- * @param input - The executable's version line, target, toolchain channel, digest, size and crates.
+ * @param input - The executable's version line, target, toolchain channel, digest, size and crates, and any fields of
+ *   the payload's own (`extra`, written after `bytes`).
  * @returns The manifest JSON text.
  */
 export const payloadManifest = (
@@ -228,6 +229,7 @@ export const payloadManifest = (
     sha256: string;
     bytes: number;
     crates: readonly CargoPackage[];
+    extra?: Readonly<Record<string, unknown>> | undefined;
   }>,
 ): string =>
   `${JSON.stringify(
@@ -237,6 +239,7 @@ export const payloadManifest = (
       rust: input.rust,
       sha256: input.sha256,
       bytes: input.bytes,
+      ...input.extra,
       crates: input.crates.map(({ name, version, license }) => ({
         name,
         version,

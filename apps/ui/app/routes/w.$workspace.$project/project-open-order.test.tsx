@@ -320,7 +320,7 @@ const chatSessionStore = {
 
 vi.mock('#services/agent-host-client.js', async (importOriginal) => ({
   ...(await importOriginal<typeof AgentHostClientModule>()),
-  noteBrowserRunRated: async () => undefined,
+  noteBrowserRunRated: async (): Promise<'held'> => 'held',
   createBrowserAgentHostClient: () => ({ close: async () => undefined }),
   retainBrowserAgentHostProject: () => () => undefined,
   createAgentHostClient: () => ({ close: async () => undefined }),
@@ -412,7 +412,7 @@ vi.mock('#routes/w.$workspace.$project/workbench-checkout-root.js', () => ({ Wor
 vi.mock('#routes/w.$workspace.$project/revision-outcomes.js', () => ({ RevisionOutcomes: () => null }));
 vi.mock('#routes/w.$workspace.$project/project-command-items.js', () => ({ ProjectCommandPaletteItems: () => null }));
 vi.mock('#routes/w.$workspace.$project/project-export-action.js', () => ({ ProjectExportAction: () => null }));
-vi.mock('#routes/w.$workspace.$project/project-print-route-intent.js', () => ({ ProjectPrintRouteIntent: () => null }));
+vi.mock('#routes/w.$workspace.$project/project-pane-route-intent.js', () => ({ ProjectPaneRouteIntent: () => null }));
 vi.mock('#routes/w.$workspace.$project/project-share-action.js', () => ({
   ProjectShareRouteIntent: () => null,
   ProjectShareWorkbenchPanel: () => null,

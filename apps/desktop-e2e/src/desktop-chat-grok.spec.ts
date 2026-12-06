@@ -237,6 +237,12 @@ test.skipIf(process.env['TAU_E2E_GROK'] !== 'true')(
     await page.setViewportSize({ width: 1440, height: 1000 });
     try {
       await expectVisible(composerOf(page), 120_000);
+      /* Queueing is a setting, off by default; with it off the follow-ups below would interrupt the held turn. */
+      await page.evaluate(() => {
+        localStorage.setItem('tau-chat-queue-follow-ups', 'true');
+      });
+      await page.reload();
+      await expectVisible(composerOf(page), 120_000);
       await selectKernel(page, 'OpenSCAD');
       await connectPickedFolder(session);
       await selectAgent(page, 'Grok Build', 'Grok 4.7');

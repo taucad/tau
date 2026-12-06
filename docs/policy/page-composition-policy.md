@@ -3,7 +3,7 @@ title: 'Page Composition Policy'
 description: 'Page frame, title row, view controls, collection grid and pagination, card anatomy and states, button roles, busy and collection states, copy, view URL state, keyboard order and first-viewport budget for Tau product pages.'
 status: active
 created: '2026-09-28'
-updated: '2026-11-25'
+updated: '2026-11-27'
 related:
   - docs/policy/design-policy.md
   - docs/policy/ui-policy.md
@@ -276,10 +276,13 @@ Hover never reveals the only route to an action (DESIGN Composition and visible 
 | Control over media or a canvas                                   | `overlay`                        | `icon`, `icon-sm`                             |
 | Action nested in a hovered or selected row                       | `ghost` + `nestedActionVariants` | `icon-xs`, `icon-sm`                          |
 | Commit of a data-losing action (`AlertDialogAction`)             | `destructive`                    | `default`                                     |
-| Textual navigation ("View all")                                  | `link`                           | `default`                                     |
+| Text action on its own ("View all", "Browse files")              | `link` + `tone`                  | `text` (underlined on hover)                  |
+| Text action inside a sentence ("Retry", "workspace tree")        | `link` + `tone`                  | `inline` (always underlined)                  |
 | Two to five mutually exclusive views, or a kernel shelf (Rule 3) | `ToggleGroup`                    | —                                             |
 
-`sm` shares `default`'s 32 px height and only tightens padding and type; `xs` and `icon-xs` (24 px) are the smallest targets that ship. Never change a Button's height, padding, size or text colour through `className`; choose a size, or add a variant in `packages/ui`. The base already sizes icons to 16 px and spaces them with `gap-2`, so do not add `mr-2` or restate `size-4`. A trailing arrow means navigation or a flow that continues; a leading glyph names the object or state. Icon-only buttons carry `aria-label` and a tooltip with the same words.
+This table governs the variant from `md` up under a fine pointer. At phone width, [Mobile UI Policy](./mobile-ui-policy.md) Rule 4 maps these roles to the surface (outlined circle on page chrome, dark capsule for the primary action) and Rule 2 sets the drawn size of every control that renders there, in forms, settings, tables, dialogs and pane bodies as on chrome. Under a coarse pointer at any width, its Rule 1 grows the 44 px hit area and its Rule 4 fills the controls on a composer, a card, a pane body or content, which have no hover to show their edge.
+
+`sm` shares `default`'s 32 px height and only tightens padding and type; `xs` and `icon-xs` (24 px) are the smallest targets that ship. Never change a Button's height, padding, size or text colour through `className`; choose a size, or add a variant in `packages/ui`. A text link's colour is its `tone` (`inherit`, `foreground`, `muted`, `brighten`, `primary`); an element that must read as a text link without being a `Button` (a file link that truncates in prose, an anchor in a row) takes `textLinkVariants` from `@taucad/ui/components/text-link.variants`, never its own `hover:underline` and colour classes. The base already sizes icons to 16 px and spaces them with `gap-2`, so do not add `mr-2` or restate `size-4`. A trailing arrow means navigation or a flow that continues; a leading glyph names the object or state. Icon-only buttons carry `aria-label` and a tooltip with the same words.
 
 **Why**: 52 Buttons overrode their size through `className` (six in `/plugins`), the community Remix action rendered enabled text in `text-muted-foreground` and turned accent on hover, which DESIGN's "quiet buttons are still visible buttons" forbids, and 15 icon-only Buttons had no name.
 
@@ -297,7 +300,7 @@ INCORRECT (the pre-refresh community grid):
 <Button variant='outline' size='sm' className='flex h-7 items-center gap-1 px-2 text-xs text-muted-foreground hover:text-primary sm:h-8 sm:px-3 sm:text-sm'>
 ```
 
-**Enforced by**: `tau-lint/no-button-size-override` (suggestion; the right size needs judgment); icon-only names: `tau-lint/require-accessible-name` and axe `button-name`; target size: axe `target-size`; variant by role: default, unenforced (rendered review).
+**Enforced by**: `tau-lint/no-button-size-override` (suggestion; the right size needs judgment); text links: `tau-lint/no-raw-text-link` (an `underline` utility in a class list outside `packages/ui`, or a link Button sized or coloured through `className`); icon-only names: `tau-lint/require-accessible-name` and axe `button-name`; target size: axe `target-size`; variant by role: default, unenforced (rendered review).
 
 ### 10. Keep a busy action's name
 

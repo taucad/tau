@@ -10,6 +10,9 @@ import { resolveRuntimeFileSystem, wrapAsRuntimeFileSystem } from '#transport/_i
 import { inProcessClient } from '#transport/in-process-client.js';
 import { defineRuntime } from '#worker/runtime-definition.js';
 import { _registerComputeStore } from '#cache/kernel-compute-runtime.js';
+import { documentAbortState } from '#framework/document-abort-state.js';
+import { interruptSlotByteLength, publishInterruptEpoch } from '#framework/interrupt-handoff.js';
+import { abortReason } from '#types/runtime-wire.types.js';
 import { fromComputeStoreChannel } from '#transport/_internal/compute-store-channel.js';
 import type { ComputeGeneration, ComputeStore, ComputeStoreControl } from '#types/runtime-compute.types.js';
 
@@ -17,6 +20,7 @@ const mocks = vi.hoisted(() => {
   const channel = {
     call: vi.fn(),
     notify: vi.fn(),
+    onNotify: vi.fn((_name: string, _handler: (value: unknown) => void) => () => undefined),
     close: vi.fn(),
     ready: Promise.resolve(),
   };
@@ -363,6 +367,38 @@ describe('worker transport initialize filesystem bridge retries', () => {
     );
     await client.close();
   });
+
+  it.each([
+    ['web', () => webWorkerClient({ createWorker: createWebWorker })],
+    ['node', () => nodeWorkerClient({ url: new URL('about:blank'), workerCtor: createNodeWorkerCtor().workerCtor })],
+  ] as const)(
+    'should raise the handed-off cancel word when a %s-worker abort wins the document CAS',
+    async (_name, create) => {
+      const client = create();
+      mocks.channel.call.mockResolvedValue({});
+      await client.initialize(initializePayload);
+      const signalBuffer = (lastMemoryHandle() as { signalBuffer?: SharedArrayBuffer } | undefined)?.signalBuffer;
+      expect(signalBuffer).toBeInstanceOf(SharedArrayBuffer);
+      const signal = new BigInt64Array(signalBuffer!, 0, 1);
+      const words = new SharedArrayBuffer(8);
+      const slot = new SharedArrayBuffer(interruptSlotByteLength);
+      // Without words, an abort changes only the document word.
+      Atomics.store(signal, 0, documentAbortState(3, 1, 0));
+      expect(client.signalDocumentAbort('3', 1, abortReason.superseded)).toBe(true);
+      expect(Atomics.load(new Int32Array(words), 1)).toBe(0);
+
+      const subscription = mocks.channel.onNotify.mock.calls.findLast(([name]) => name === 'interruptWords');
+      subscription![1]({ buffer: words, index: 0, slot });
+      publishInterruptEpoch(slot, 4, 6);
+      Atomics.store(signal, 0, documentAbortState(4, 2, 0));
+      // A lost CAS leaves the words alone.
+      expect(client.signalDocumentAbort('4', 1, abortReason.superseded)).toBe(false);
+      expect(Atomics.load(new Int32Array(words), 1)).toBe(0);
+      expect(client.signalDocumentAbort('4', 2, abortReason.superseded)).toBe(true);
+      expect(Atomics.load(new Int32Array(words), 1)).toBe(6);
+      await client.close();
+    },
+  );
 
   it('should open one fresh channel connection for each in-process runtime binding', async () => {
     const { fileSystem, openConnection } = createChannelBackedFileSystem();

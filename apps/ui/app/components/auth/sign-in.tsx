@@ -21,6 +21,7 @@ import type { SocialLayout } from '#components/auth/provider-buttons.js';
 import { useAuthEmailDraft } from '#components/auth/auth-email-draft.js';
 import { authErrorMessage, betterFetchErrorBodyCode } from '@taucad/ui-core/utils/auth-error.utils';
 import { CheckEmail } from '#components/auth/check-email.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /**
  * What a social sign-in that failed after the provider handed back says, keyed by the `error` Better Auth puts on
@@ -307,7 +308,7 @@ export function SignIn({ className, socialLayout, socialPosition = 'bottom' }: S
           {emailAndPassword.forgotPassword && (
             <Link
               href={`${basePaths.auth}/${viewPaths.auth.forgotPassword}`}
-              className='self-center text-sm underline-offset-4 hover:underline'
+              className={cn('self-center text-sm', textLinkVariants())}
             >
               {localization.auth.forgotPasswordLink}
             </Link>
@@ -316,7 +317,10 @@ export function SignIn({ className, socialLayout, socialPosition = 'bottom' }: S
           {emailAndPassword.enabled && (
             <FieldDescription className='text-center'>
               {localization.auth.needToCreateAnAccount}{' '}
-              <Link href={`${basePaths.auth}/${viewPaths.auth.signUp}`} className='underline underline-offset-4'>
+              <Link
+                href={`${basePaths.auth}/${viewPaths.auth.signUp}`}
+                className={textLinkVariants({ underline: 'always' })}
+              >
                 {localization.auth.signUp}
               </Link>
             </FieldDescription>

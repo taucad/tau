@@ -68,7 +68,9 @@ name: Flake ledger
 
 on:
   workflow_run:
-    workflows: [CI]
+    # `Release desktop to staging` (staging CD R5, Brain research/desktop-staging-cd.md): the candidate gate's shell and
+    # native rows upload `test-outcomes-*` as the CI lanes do, so their flakes reach the ledger and its owner issues.
+    workflows: [CI, Release desktop to staging]
     types: [completed]
   schedule:
     - cron: '41 4 * * *'
@@ -84,11 +86,14 @@ permissions: {}
 jobs:
   ingest:
     name: Ingest test outcomes
-    # Only the merge queue and `main` feed the ledger; a pull request's run is skipped before a runner starts.
+    # Only the merge queue, `main` and the staging candidate gate (which runs only on `main` commits) feed the ledger; a
+    # pull request's run is skipped before a runner starts.
     if: >-
       github.event_name != 'workflow_run' ||
       github.event.workflow_run.event == 'merge_group' ||
-      (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main') ||
+      (github.event.workflow_run.path == '.github/workflows/release-desktop-staging.yml' &&
+       github.event.workflow_run.head_branch == 'main')
     # On the job, not the workflow: a pull request's run, skipped by the condition above, then never takes the place
     # of a pending ingestion in the group.
     concurrency:
@@ -160,6 +165,7 @@ jobs:
         id: ingest
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # A staging gate run's completion starts the same 72-hour discovery, which lists the gate's cuts with CI's runs.
           RUNS: ${{ inputs.runs || '' }}
         run: node scripts/src/ci-flake-ledger-ingest-cli.ts --runs "$RUNS" --lookback-hours 72 --max-runs 30
 

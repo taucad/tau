@@ -13,6 +13,14 @@ import { recordCdpAttachFailure, snapshotTargets } from './qualification-cdp-dia
 import { waitForCommittedDocument } from './qualification-cdp-ready.mjs';
 /* oxlint-disable-next-line no-restricted-imports -- Installed qualification owns the bounded native close driver. */
 import { requestQualificationQuit } from './qualification-quit.mjs';
+/* oxlint-disable no-restricted-imports -- Installed qualification owns the sandbox record judgement. */
+import { judgeWindowsSandboxSetUp, readWindowsSandboxRecords } from './qualification-sandbox-records.mjs';
+import type { WindowsSandboxRecord } from './qualification-sandbox-records.mjs';
+/* oxlint-enable no-restricted-imports */
+/* oxlint-disable no-restricted-imports -- The notice's own steps; a UI test runs them on the shipping notice. */
+// eslint-disable-next-line @nx/enforce-module-boundaries -- A dependency-free test contract beside the notice; no production dependency.
+import { driveFailedUpdateCard, waitForUpdateReady } from '../../ui/app/components/nav/desktop-update.qualification.js';
+/* oxlint-enable no-restricted-imports */
 
 const source =
   'from dataclasses import dataclass\nfrom build123d import Box, Shape\n\n@dataclass(frozen=True)\nclass Params:\n    width: float = 12\n    depth: float = 18\n    height: float = 6\n\ndef main(params: Params) -> Shape:\n    return Box(params.width, params.depth, params.height)\n';
@@ -131,6 +139,47 @@ const navigateAfterFirstLoad = async (page: Page, url: string): Promise<void> =>
   await page.goto(url);
 };
 
+/**
+ * Windows sandbox charter W7b, the first candidate: click the app's own repair action once, as a person would after an
+ * update that found a v1 sandbox. The retained project's native render is refused as `needs-repair` ("migrate"), the
+ * viewer's notice offers Set up, and its one click runs main's "Set up Tau's sandbox". The app's own records are the
+ * evidence: the refusal's state, then the action's `started` in that state and `set-up`. The render after it is the
+ * stage's ordinary render, which the driver runs next.
+ */
+const clickWindowsSandboxSetUp = async (
+  page: Page,
+  options: Readonly<{ logs: string; since: string; deadline: number }>,
+): Promise<{ notice: string; records: WindowsSandboxRecord[] }> => {
+  const issues = page.getByRole('region', { name: 'Issues', exact: true });
+  const setUp = issues.getByRole('button', { name: 'Set up', exact: true });
+  // A notice opens the issues list when it arrives; open the list only when it is closed.
+  while (!(await setUp.isVisible())) {
+    if (Date.now() > options.deadline) {
+      throw new Error("The viewer did not offer Set up for Tau's sandbox after the update");
+    }
+    if (!(await issues.isVisible())) {
+      await page
+        .getByRole('button', { name: /Issues:/u })
+        .first()
+        .click({ timeout: 5000 })
+        .catch(() => undefined);
+    }
+    await wait(500);
+  }
+  const notice = ((await setUp.locator('xpath=ancestor::li[1]').textContent()) ?? '').trim();
+  await setUp.click();
+  let records = await readWindowsSandboxRecords(options.logs, options.since);
+  while (judgeWindowsSandboxSetUp(records) === 'pending') {
+    if (Date.now() > options.deadline) {
+      throw new Error("Set up Tau's sandbox did not settle");
+    }
+    await wait(1000);
+    records = await readWindowsSandboxRecords(options.logs, options.since);
+  }
+  await setUp.waitFor({ state: 'detached', timeout: Math.max(1000, options.deadline - Date.now()) });
+  return { notice, records };
+};
+
 const main = async (): Promise<void> => {
   if (process.env['TAU_QUALIFICATION_DISPOSABLE_HOST'] !== '1') {
     throw new Error('Renderer qualification requires an explicitly disposable host');
@@ -221,17 +270,9 @@ const main = async (): Promise<void> => {
       return;
     }
     if (action === 'offline' || action === 'check' || action === 'retry') {
-      const interrupted = page.getByRole('button', { name: 'Update interrupted', exact: true });
-      await interrupted.waitFor({ state: 'visible', timeout: 600_000 });
-      if (action === 'check' || action === 'retry') {
-        await interrupted.click();
-        await page.getByRole('button', { name: 'Retry', exact: true }).click();
-        if (action === 'check') {
-          await page
-            .getByRole('button', { name: 'Update ready', exact: true })
-            .waitFor({ state: 'visible', timeout: 600_000 });
-        }
-      }
+      // The notice's words and steps live beside it (desktop-update.qualification.ts), where a UI test runs them against
+      // the shipping notice: #2557 renamed "Update interrupted" and its "Retry" (run 47058571987 windows-nsis-x64).
+      await driveFailedUpdateCard(page, action, 600_000);
       await writeFile(
         output,
         JSON.stringify({ stage, action, url: page.url(), observedAt: new Date().toISOString() }),
@@ -241,9 +282,7 @@ const main = async (): Promise<void> => {
     }
     if (action === 'quit' || action === 'quit-ready' || action === 'reinstall-quit') {
       if (action === 'quit-ready') {
-        await page
-          .getByRole('button', { name: 'Update ready', exact: true })
-          .waitFor({ state: 'visible', timeout: 600_000 });
+        await waitForUpdateReady(page, 600_000);
       }
       const session = await browser.newBrowserCDPSession();
       const { processInfo } = await session.send('SystemInfo.getProcessInfo');
@@ -276,6 +315,26 @@ const main = async (): Promise<void> => {
         throw new Error('Retained project route required');
       }
       await navigateAfterFirstLoad(page, projectUrl);
+    }
+    if (action === 'sandbox-set-up') {
+      // The probe stops waiting for the driver fifteen minutes after readiness; keep a minute for the stage's render.
+      const readiness = await stat(join(profile, 'route-qualification.ready.json'));
+      const since = z.iso.datetime().parse(process.env['TAU_QUALIFICATION_LOG_SINCE']);
+      const clicked = await clickWindowsSandboxSetUp(page, {
+        logs: join(profile, 'logs'),
+        since,
+        deadline: readiness.mtimeMs + 15 * 60_000 - 5 * 60_000,
+      });
+      await writeFile(
+        output,
+        JSON.stringify(
+          { stage, action, url: page.url(), ...clicked, observedAt: new Date().toISOString() },
+          undefined,
+          2,
+        ),
+        { flag: 'wx' },
+      );
+      return;
     }
     if (stage === 'a' && !process.env['TAU_QUALIFICATION_PROJECT_URL']) {
       await navigateAfterFirstLoad(page, 'app://tau/projects/new');

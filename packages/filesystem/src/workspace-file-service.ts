@@ -80,6 +80,7 @@ import { archive } from '#content-ops/archive.js';
 import { asMarkedRow, readAsMarked } from '#pending-content.js';
 import type { PendingObjectSource } from '#pending-content.js';
 import { checkoutRoute, nodeModulesRoute, parseRoute, projectRoute } from '#project-routes.js';
+import type { TrustMode } from '#backend/trust-switch.js';
 
 /** Milliseconds. */
 const kernelCoalescingWindow = 75;
@@ -259,6 +260,8 @@ export class WorkspaceFileService {
   private _publishedRootFingerprint = '[]';
   private readonly _pipeline: MutationPipeline;
   private readonly _rootedViews: RootedViews;
+  /** The `trust` option (E1b), fixed for this service's life. */
+  private readonly _trust: TrustMode;
   private readonly _projectDirectories: ProjectDirectories;
   private readonly _externalChanges: ExternalChangeIngest;
   private readonly _remoteChanges: RemoteChanges;
@@ -291,7 +294,13 @@ export class WorkspaceFileService {
     pendingStallMilliseconds?: number;
     /** The discovery index, for a test that drives it; a fresh one by default. @internal */
     discoveryIndex?: ProjectDirectoryIndex<ProjectDirectoryReading>;
+    /**
+     * Whether to answer from trusted rows where the trust switch allows it (E1b); `'off'` by default. Read once, at
+     * construction: a change applies to the next session. @internal
+     */
+    trust?: TrustMode;
   }) {
+    this._trust = options.trust ?? 'off';
     this._discoveryIndex = options.discoveryIndex ?? new ProjectDirectoryIndex<ProjectDirectoryReading>();
     this._registry = options.providerRegistry;
     this._pendingStallMilliseconds = options.pendingStallMilliseconds;
@@ -312,6 +321,8 @@ export class WorkspaceFileService {
       resolve: (root) => this._indexRoot(root),
       policy: options.policy,
       tab: () => ({ tabId: coordinator.tabId, seq: coordinator.seq }),
+      trust: this._trust,
+      remove: async (path) => this.unlink(path),
     });
     this._pipeline = new MutationPipeline({
       mountTable: this._mountTable,
@@ -319,6 +330,7 @@ export class WorkspaceFileService {
       eventBus: this._eventBus,
       crossTabCoordinator: this._crossTabCoordinator,
       projectIndexes: this._projectIndexes,
+      trust: this._trust,
     });
     this._rootedViews = new RootedViews({
       mountTable: this._mountTable,
@@ -327,6 +339,7 @@ export class WorkspaceFileService {
       projectIndexes: this._projectIndexes,
       pendingSource: () => this._pendingSource,
       inBackground: (provider, signal) => this._registry.backgroundCalls(provider, signal),
+      trust: this._trust,
       ...(options.pendingStallMilliseconds === undefined
         ? {}
         : { pendingStallMilliseconds: options.pendingStallMilliseconds }),
@@ -431,6 +444,16 @@ export class WorkspaceFileService {
         }
       });
     });
+  }
+
+  /**
+   * The `trust` option this service was made with (E1b): fixed for its life, so a change applies to the next session.
+   *
+   * @internal
+   * @returns `'on'` or `'off'`.
+   */
+  public get trust(): TrustMode {
+    return this._trust;
   }
 
   /**

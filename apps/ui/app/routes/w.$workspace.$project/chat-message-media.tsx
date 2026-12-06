@@ -84,8 +84,19 @@ function ChatMediaImage({
 }): ReactNode {
   const project = useProject({ enableNoContext: true });
   const [isPreviewOpen, setPreviewOpen] = useState(false);
-  const markUpCopy = useMarkUpCopy();
-  const { markUp } = markUpCopy;
+  const closePreview = useCallback((): void => {
+    setPreviewOpen(false);
+  }, []);
+  const { markUp, markup, endMarkUp } = useMarkUpCopy(closePreview);
+  const changePreviewOpen = useCallback(
+    (isOpen: boolean): void => {
+      setPreviewOpen(isOpen);
+      if (!isOpen) {
+        endMarkUp();
+      }
+    },
+    [endMarkUp],
+  );
   const [isUnavailable, setUnavailable] = useState(false);
   const path = chatAttachmentProjectPath(directory, media.url);
   const markUnavailable = useCallback(() => {
@@ -143,7 +154,8 @@ function ChatMediaImage({
               downloadName: media.filename,
             },
           ]}
-          onOpenChange={setPreviewOpen}
+          onOpenChange={changePreviewOpen}
+          {...(markup ? { markup } : {})}
           {...(markUp
             ? {
                 onMarkUp(image: { readonly src: string; readonly mediaType: string }) {
@@ -153,7 +165,6 @@ function ChatMediaImage({
             : {})}
         />
       ) : null}
-      {markUpCopy.dialog}
     </>
   );
 }

@@ -45,6 +45,42 @@
       ]
     },
     {
+      "bom-ref": "867b096efb7fc4593792a10a6029e2f31bc7c96f24b9e95fe74ab02cd6864814",
+      "type": "library",
+      "supplier": {
+        "name": "Tau"
+      },
+      "name": "tau-picogk-layer",
+      "version": "picogk-layer-867b096efb7fc459",
+      "purl": "pkg:github/taucad/tau@picogk-layer-867b096efb7fc459?file_name=tau-picogk-layer-linux-x64.tar.gz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "867b096efb7fc4593792a10a6029e2f31bc7c96f24b9e95fe74ab02cd6864814"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://dependencies.tau.new/blobs/sha256/867b096efb7fc4593792a10a6029e2f31bc7c96f24b9e95fe74ab02cd6864814"
+        },
+        {
+          "type": "distribution",
+          "url": "https://github.com/taucad/tau/releases/download/picogk-layer-867b096efb7fc459/tau-picogk-layer-linux-x64.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "linux-x64"
+        },
+        {
+          "name": "taucad:sbom",
+          "value": "tau-worker/tau-picogk-sbom.cdx.json"
+        }
+      ]
+    },
+    {
       "bom-ref": "8847a4f3321a5c42a682cdf8551489dbed6ebe52c04f1be58494ec0d56872403",
       "type": "platform",
       "supplier": {
@@ -78,64 +114,28 @@
       ]
     },
     {
-      "bom-ref": "98a50727c2143456cd943f90798eee702afb207e7ca505de4fa6353679519baa",
+      "bom-ref": "ed1647310be41500569146da31ada224c0163f0a93d9803e5b3aac50faf6a36d",
       "type": "library",
       "supplier": {
         "name": "Tau"
       },
       "name": "tau-picogk-layer",
-      "version": "picogk-layer-98a50727c2143456",
-      "purl": "pkg:github/taucad/tau@picogk-layer-98a50727c2143456?file_name=tau-picogk-layer-linux-x64.tar.gz",
+      "version": "picogk-layer-ed1647310be41500",
+      "purl": "pkg:github/taucad/tau@picogk-layer-ed1647310be41500?file_name=tau-picogk-layer-darwin-arm64.tar.gz",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "98a50727c2143456cd943f90798eee702afb207e7ca505de4fa6353679519baa"
+          "content": "ed1647310be41500569146da31ada224c0163f0a93d9803e5b3aac50faf6a36d"
         }
       ],
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://dependencies.tau.new/blobs/sha256/98a50727c2143456cd943f90798eee702afb207e7ca505de4fa6353679519baa"
+          "url": "https://dependencies.tau.new/blobs/sha256/ed1647310be41500569146da31ada224c0163f0a93d9803e5b3aac50faf6a36d"
         },
         {
           "type": "distribution",
-          "url": "https://github.com/taucad/tau/releases/download/picogk-layer-98a50727c2143456/tau-picogk-layer-linux-x64.tar.gz"
-        }
-      ],
-      "properties": [
-        {
-          "name": "taucad:target",
-          "value": "linux-x64"
-        },
-        {
-          "name": "taucad:sbom",
-          "value": "tau-worker/tau-picogk-sbom.cdx.json"
-        }
-      ]
-    },
-    {
-      "bom-ref": "f7767d236745fd316f79e92b8e239497ea9d44bfb1ce957c8cb3ce05db9cdc81",
-      "type": "library",
-      "supplier": {
-        "name": "Tau"
-      },
-      "name": "tau-picogk-layer",
-      "version": "picogk-layer-f7767d236745fd31",
-      "purl": "pkg:github/taucad/tau@picogk-layer-f7767d236745fd31?file_name=tau-picogk-layer-darwin-arm64.tar.gz",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "f7767d236745fd316f79e92b8e239497ea9d44bfb1ce957c8cb3ce05db9cdc81"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://dependencies.tau.new/blobs/sha256/f7767d236745fd316f79e92b8e239497ea9d44bfb1ce957c8cb3ce05db9cdc81"
-        },
-        {
-          "type": "distribution",
-          "url": "https://github.com/taucad/tau/releases/download/picogk-layer-f7767d236745fd31/tau-picogk-layer-darwin-arm64.tar.gz"
+          "url": "https://github.com/taucad/tau/releases/download/picogk-layer-ed1647310be41500/tau-picogk-layer-darwin-arm64.tar.gz"
         }
       ],
       "properties": [

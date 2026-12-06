@@ -1,11 +1,15 @@
 import '#styles/global.css';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render as renderBare, screen, waitFor } from '@testing-library/react';
+import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import type { Ask } from '@taucad/chat';
 import { chatComposerTrayClassName } from '@taucad/chat-ui/components/chat-input-styles';
 import type { ChatMessageQueueProps } from '@taucad/chat-ui/components/chat-message-queue-view';
 import { ChatMessageQueueView } from '@taucad/chat-ui/components/chat-message-queue-view';
+
+/* Send now explains itself with a shared Tooltip, which needs the app's provider. */
+const render = (ui: React.ReactElement): ReturnType<typeof renderBare> => renderBare(ui, { wrapper: TooltipProvider });
 
 let hasTasks = true;
 let asks: Ask[] = [];
@@ -63,7 +67,9 @@ const items = ['one', 'two'].map<ChatMessageQueueProps['items'][number]>((id) =>
   message: { id, role: 'user', parts: [{ type: 'text', text: `Update the engine task ${id}` }] },
 }));
 
-beforeEach(() => {
+beforeEach(async () => {
+  /* The tray's tasks are drawn from md up (OP36); each case sets the tray's own width. */
+  await page.viewport(1024, 800);
   hasTasks = true;
   asks = [ask];
   recordFailure = undefined;
@@ -137,7 +143,6 @@ it.each([
   { width: 280, theme: 'dark' },
   { width: 400, theme: 'dark' },
 ])('should align adornment glyphs at $width px in theme $theme', async ({ width, theme }) => {
-  await page.viewport(640, 800);
   document.documentElement.className = theme;
   render(<Tray width={width} />);
   const tasks = screen.getByRole('button', { name: /Tasks:/u });
@@ -181,6 +186,14 @@ it.each([
     element: tray.parentElement!,
     path: `../../../../../out/test-results/message-queue/tray-expanded-${theme || 'light'}-${String(width)}.png`,
   });
+});
+
+it('should leave the tasks out of the tray below md, where the chat title shows them (OP36)', async () => {
+  await page.viewport(390, 844);
+  render(<Tray width={358} />);
+  await screen.findByRole('button', { name: /question waiting/u });
+  expect(screen.queryByRole('button', { name: /Tasks:/u })).toBeNull();
+  expectDividers(screen.getByLabelText('Composer adornments'));
 });
 
 it('should separate queue and question errors without a divider above an empty queue', async () => {

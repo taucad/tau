@@ -11,7 +11,7 @@
 #   row never uses `setup-linux-sandbox`, which relaxes that sysctl for the CAD workers.
 # - MAC-A and MAC-X: hosted `macos-26` (arm64) and `macos-26-intel` (x64), Seatbelt through the same
 #   provider. The macOS Terminal rows run with the shipped own-pty Seatbelt rule (operator ruling 2026-11-09).
-# - WIN-X64: hosted `windows-2025`, the Windows provider over `tau-windows-sandbox.exe` and the fixed-path PowerShell
+# - WIN-X64: hosted `windows-2025`, the Windows provider over `tau-sandbox-launcher.exe` and the fixed-path PowerShell
 #   (`sandbox:test:shell-conformance:windows`), run as an ephemeral standard user after the helper's elevated `setup`.
 #   It runs the `sandbox` rows only. WIN-ARM stays out of scope.
 #
@@ -336,7 +336,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # WIN-X64: the Windows provider over `tau-windows-sandbox.exe` and the machine's PowerShell (Q15), on hosted
+  # WIN-X64: the Windows provider over `tau-sandbox-launcher.exe` and the machine's PowerShell (Q15), on hosted
   # `windows-2025`. The helper is built from this commit, its elevated `setup` runs once for an ephemeral standard user,
   # and the suite runs as that user, never elevated (`libs/sandbox/scripts/shell-conformance-windows.ps1`). The row is
   # the `sandbox` target only, so a queue run that did not list `sandbox` skips it. Always fresh, like the Linux guests:
@@ -393,7 +393,7 @@ jobs:
         run: |
           pnpm nx run sandbox:build:windows-sandbox --skip-nx-cache
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $helper = 'libs/sandbox/windows-sandbox/target/x86_64-pc-windows-msvc/release/tau-windows-sandbox.exe'
+          $helper = 'libs/sandbox/windows-sandbox/target/x86_64-pc-windows-msvc/release/tau-sandbox-launcher.exe'
           if (-not (Test-Path -LiteralPath $helper)) { throw "the build produced no $helper" }
           Get-FileHash -LiteralPath $helper -Algorithm SHA256 | Format-List
 

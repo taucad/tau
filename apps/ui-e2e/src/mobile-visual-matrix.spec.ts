@@ -20,25 +20,23 @@ import {
 } from '#support/phone-shell.js';
 import { viewerControls, waitForModelReady as modelReady } from '#support/viewer-stage.js';
 import { readWorkbenchTree, writeWorkbenchFile } from '#support/workbench-files.js';
+import { projectPhoneFloors } from '#support/mobile-surfaces/project.js';
 
 /**
  * T5 on the real project route (W1–W11; I3, I7, D12): the phone shell's geometry across the responsive matrix, read
  * from layout boxes and hit tests rather than from screenshots alone. At 320, 360 and 390px, at the stage, with the
  * sheet at Half, with All open and with the project sheet open, nothing scrolls sideways, every visible action is at
  * least 24px, wholly inside the viewport and its clip, and is what a tap at its centre reaches; the top bar's and the
- * nav's controls are 40px, the viewer's are 28px and centred, the grabber's target is 40px, nothing blank sits under
- * the nav, and the composer and Send clear it. The same holds in all four themes, at 200% text, with a 34px
+ * nav's controls are 40px, the viewer's are 36px (28px from 768px) and centred, the grabber's target is 40px, nothing
+ * blank sits under the nav, and the composer and Send clear it. The same holds in all four themes, at 200% text, with a 34px
  * home-indicator inset and with reduced motion, which also stills the status glyph and the sheet's slide. 767px is the
  * last phone width and 768px the first desktop one; a coarse-pointer tablet and a landscape phone keep the desktop
  * composition with the coarse rules (D12). Screenshots are saved for the record beside the boxes.
  */
 
 const seedRoute = '/__e2e/chat-attachments';
-const portraitViewports = [
-  { width: 320, height: 640 },
-  { width: 360, height: 780 },
-  { width: 390, height: 844 },
-] as const;
+/* The numbers live in the project surface's manifest (A8), which a migrating package updates. */
+const portraitViewports = projectPhoneFloors.viewports;
 const themes = themeNames;
 
 /** Retain navigation, layout and renderer evidence before the failed case's target closes. */
@@ -369,13 +367,13 @@ const expectTopBar = async (viewport: Readonly<{ width: number }>): Promise<void
   );
   expect(controls).toHaveLength(3);
   for (const control of controls) {
-    expect(control.height, `${control.name} height`).toBeGreaterThanOrEqual(40);
+    expect(control.height, `${control.name} height`).toBeGreaterThanOrEqual(projectPhoneFloors.topBarControl);
     expect(control.top).toBeGreaterThanOrEqual(bar.top - 0.5);
     expect(control.bottom).toBeLessThanOrEqual(bar.bottom + 0.5);
   }
   const [sidebar, title, share] = controls;
-  expect(sidebar!.width).toBeGreaterThanOrEqual(40);
-  expect(share!.width).toBeGreaterThanOrEqual(40);
+  expect(sidebar!.width).toBeGreaterThanOrEqual(projectPhoneFloors.topBarControl);
+  expect(share!.width).toBeGreaterThanOrEqual(projectPhoneFloors.topBarControl);
   expect(sidebar!.right).toBeLessThanOrEqual(title!.left + 0.5);
   expect(title!.right).toBeLessThanOrEqual(share!.left + 0.5);
 };
@@ -399,7 +397,7 @@ const expectNavigation = async (): Promise<Box> => {
   for (const name of ['Chat', 'Parameters', 'Model', 'All']) {
     // oxlint-disable-next-line no-await-in-loop -- one destination at a time.
     const button = await boxOf(navButton(name), `The ${name} destination`);
-    expect(button.height, `${name} height`).toBeGreaterThanOrEqual(40);
+    expect(button.height, `${name} height`).toBeGreaterThanOrEqual(projectPhoneFloors.navDestination);
     expect(button.top).toBeGreaterThanOrEqual(nav.top - 0.5);
     expect(button.bottom).toBeLessThanOrEqual(nav.bottom + 0.5);
     // oxlint-disable-next-line no-await-in-loop -- one destination at a time.
@@ -421,7 +419,10 @@ const expectNavigation = async (): Promise<Box> => {
   return nav;
 };
 
-/** The viewer bar: one group of 28px tools (scaled with the root text size), centred on the stage, inside it (D6). */
+/**
+ * The viewer bar: one group of tools (scaled with the root text size), 36px on the `toolbar` surface at phone width and
+ * 28px from 768px (WP8), centred on the stage, inside it (D6).
+ */
 const expectViewerBar = async (): Promise<void> => {
   const layout = await target.evaluateLocator(viewerControls(), (group) => {
     const toBox = (element: Element): Box => {
@@ -447,6 +448,7 @@ const expectViewerBar = async (): Promise<void> => {
         })),
       /* The tools are sized in rem, so text zoom scales them with the rest of the page. */
       scale: Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16,
+      isPhone: globalThis.matchMedia('(max-width: 767px)').matches,
     };
   });
   // #2022 moved the grid size and units into Viewer settings, so Section starts the tools.
@@ -456,7 +458,7 @@ const expectViewerBar = async (): Promise<void> => {
   expect(tools.map(({ name }) => name)).toEqual(
     expect.arrayContaining(['Section view', 'Measure', 'Fit view', 'Viewer settings']),
   );
-  const size = 28 * layout.scale;
+  const size = (layout.isPhone ? 36 : 28) * layout.scale;
   for (const tool of tools) {
     expect([tool.name, tool.box.height]).toEqual([tool.name, size]);
     if (tool.labelled) {
@@ -534,7 +536,7 @@ const expectChatAtHalf = async (viewport: Readonly<{ width: number }>): Promise<
   const nav = await expectNavigation();
   const handle = await boxOf(grabber(), 'The grabber');
   // From 8px above the sheet's edge down over the header strip: no row of space of its own under the bar.
-  expect(handle.height).toBeGreaterThanOrEqual(40);
+  expect(handle.height).toBeGreaterThanOrEqual(projectPhoneFloors.grabber);
   const chat = await boxOf(selectors.getByRole('region', { name: 'Chat', exact: true }), 'The chat surface');
   expect(chat.bottom).toBeLessThanOrEqual(nav.top + 0.5);
   for (const [what, locator] of [
@@ -576,7 +578,7 @@ const expectProjectSheetOpen = async (viewport: Readonly<{ width: number }>): Pr
   );
   expect(rows.length).toBeGreaterThanOrEqual(3);
   for (const row of rows) {
-    expect(row.height).toBeGreaterThanOrEqual(40);
+    expect(row.height).toBeGreaterThanOrEqual(projectPhoneFloors.projectSheetRow);
     expect(row.right).toBeLessThanOrEqual(viewport.width + 0.5);
   }
   await expectWholeLayer('project sheet open');
@@ -1355,41 +1357,11 @@ const readSheetTransitions = async (): Promise<MotionRecord[]> =>
   );
 
 describe('the phone shell with reduced motion', () => {
-  test('stills the Saving glyph and moves the sheet without a slide at 390×844', async () => {
+  test('saves and moves the sheet without a slide at 390×844', async () => {
     const viewport = portraitViewports[2];
     await target.commands.uiOpenTarget({ hasTouch: true, isMobile: true });
     await target.emulateReducedMotion('reduce');
     await prepareComposerPage();
-    /* Every time the status glyph turns busy, what its computed animation is at that moment: the busy state lasts as
-     * long as the save, so it is caught as it happens rather than polled for. */
-    await target.addInitScript(() => {
-      const scope = globalThis as typeof globalThis & {
-        tauBusyGlyphs?: Array<{ animationName: string; running: number }>;
-      };
-      const seen: Array<{ animationName: string; running: number }> = [];
-      scope.tauBusyGlyphs = seen;
-      const inspect = (node: Node): void => {
-        if (!(node instanceof Element)) {
-          return;
-        }
-        for (const element of [node, ...node.querySelectorAll('[data-slot="status-line-icon"]')]) {
-          if (element.matches('[data-slot="status-line-icon"][class~="animate-spin"]')) {
-            seen.push({
-              animationName: getComputedStyle(element).animationName,
-              running: element.getAnimations().filter((animation) => animation.playState === 'running').length,
-            });
-          }
-        }
-      };
-      new MutationObserver((records) => {
-        for (const record of records) {
-          inspect(record.target);
-          for (const added of record.addedNodes) {
-            inspect(added);
-          }
-        }
-      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
-    });
     await target.setViewport(viewport);
     await target.navigate('/__e2e/project-file-tree?main=touch-parameters');
     await target.expectUrl(/\/w\/[^/]+\/[^/?]+/u, 120_000);
@@ -1412,16 +1384,9 @@ describe('the phone shell with reduced motion', () => {
       .getByRole('button', { name: 'Save', exact: true });
     await target.expectVisible(save, 60_000);
     await target.click(save, { touch: true });
-    await target.expectVisible(titleButton().getByText('Saved', { exact: true }), 120_000);
-    const glyphs = await target.evaluate(
-      () =>
-        (globalThis as typeof globalThis & { tauBusyGlyphs?: Array<{ animationName: string; running: number }> })
-          .tauBusyGlyphs ?? [],
-    );
-    expect(glyphs.length, 'the save should have shown the busy glyph').toBeGreaterThan(0);
-    for (const glyph of glyphs) {
-      expect(glyph).toEqual({ animationName: 'none', running: 0 });
-    }
+    /* OP75: the title holds the name alone; the Saving glyph and its reduced-motion stop live in the project sheet's
+     * status line (`mobile-project-top-bar.test.tsx`). */
+    await target.expectCount(titleButton().getByCss('[data-slot="status-line"]'), 0);
 
     // The sheet moves between detents in one step: every transition it starts is the reduced-motion 0.01ms.
     await recordSheetTransitions();

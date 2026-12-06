@@ -562,9 +562,8 @@ test('project and chat rows reveal their actions over a dissolving name', async 
     const search = [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
       button.textContent.trim().startsWith('Search'),
     );
-    const newProject = [...document.querySelectorAll<HTMLElement>('[data-sidebar="menu-button"]')].find((button) =>
-      button.textContent.includes('New project'),
-    );
+    /* D3: the row reads "New"; its link carries the name "New project". */
+    const newProject = document.querySelector<HTMLElement>('a[aria-label="New project"] [data-sidebar="menu-button"]');
     /* `ProjectsLabel` appends a `N live` count beside the word whenever a
      * project is open (`project-navigation.tsx`), so the label reads
      * `Recents1 live` here. It is the sidebar's only group label. */
@@ -719,8 +718,7 @@ test('project and chat rows reveal their actions over a dissolving name', async 
     const chatList = chat.closest<HTMLElement>('[data-slot="sidebar-menu-sub"]');
     const projectLabel = projects[0].querySelector('a .fade-label');
     const chatLabel = chat.querySelector('a .fade-label');
-    const chatStatus = chat.querySelector('[data-slot="chat-status"]');
-    if (!chatList || !projectLabel || !chatLabel || !chatStatus) {
+    if (!chatList || !projectLabel || !chatLabel) {
       throw new Error('Sidebar row labels were not ready.');
     }
     const sidebar = chat.closest<HTMLElement>('[data-sidebar="content"]');
@@ -728,7 +726,6 @@ test('project and chat rows reveal their actions over a dissolving name', async 
       chatHasLeadingIcon: chat.querySelector('a svg') !== null,
       chatHeight: chatBounds.height,
       chatLabelLeft: chatLabel.getBoundingClientRect().left,
-      chatStatusFirst: chat.firstElementChild === chatStatus,
       chatTooltipState: chat.querySelector<HTMLAnchorElement>('a')?.dataset['state'] ?? null,
       gapToNextProject: nextProjectBounds.top - chatBounds.bottom,
       overflow: sidebar === null ? 0 : sidebar.scrollWidth - sidebar.clientWidth,
@@ -738,10 +735,9 @@ test('project and chat rows reveal their actions over a dissolving name', async 
   });
   expect(rowMetrics.chatHasLeadingIcon).toBe(false);
   expect(rowMetrics.chatTooltipState).toBeNull();
-  expect(rowMetrics.chatStatusFirst).toBe(true);
   expect(rowMetrics.chatHeight).toBe(28);
-  /* D8: a chat name sits one slot (21 px) in from its project's name, on a rail. */
-  expect(Math.abs(rowMetrics.chatLabelLeft - rowMetrics.projectLabelLeft - 21)).toBeLessThanOrEqual(0.5);
+  /* D8: a chat name starts in its project's name column, on a rail under the chevron; its mark trails it. */
+  expect(Math.abs(rowMetrics.chatLabelLeft - rowMetrics.projectLabelLeft)).toBeLessThanOrEqual(0.5);
   expect(rowMetrics.railWidth).toBe(1);
   /* D10: an expanded project's block is separated from the next project. */
   expect(rowMetrics.gapToNextProject).toBeGreaterThanOrEqual(4);

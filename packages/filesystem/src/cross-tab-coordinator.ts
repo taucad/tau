@@ -51,6 +51,12 @@ const changeNoticeSchema = z.object({
   tabId: z.string().min(1),
   seq: z.number().int().nonnegative(),
   changes: z.array(changeNotificationSchema).min(1).max(maximumNoticeChanges),
+  /*
+   * The committed root version (E1b, rulings 8, 16 and 17); absent from older tabs, and on a notice spanning roots. A
+   * malformed one makes the notice unversioned rather than dropping it: the receiver then measures.
+   */
+  // oxlint-disable-next-line promise/prefer-await-to-then, unicorn/prefer-top-level-await -- zod's `.catch` is a schema fallback, not a promise.
+  version: z.number().int().nonnegative().optional().catch(undefined),
 });
 
 /** Cloneable canonical physical authority identity. @public */
@@ -75,6 +81,11 @@ export type ChangeNotice = Readonly<{
   changes: readonly ChangeNotification[];
   /** Set by the receiver when notices from this tab were lost before this one. */
   gap?: boolean;
+  /**
+   * The root version the changeset committed (E1b, rulings 8, 16 and 17), set only when it touched exactly one root.
+   * Absent from older tabs and on a notice that spans roots: the receiver treats it as unversioned and measures.
+   */
+  version?: number;
 }>;
 
 /**
@@ -320,14 +331,18 @@ export class CrossTabCoordinator {
    * Publish every fact one committed changeset produced, as one notice.
    *
    * @param changes - The changeset's facts, in entry order.
+   * @param options - The root version the changeset committed, given only when it touched exactly one root (E1b,
+   *   rulings 16 and 17); every notice of the changeset carries it.
    */
-  public notifyChanges(changes: readonly ChangeNotification[]): void {
+  public notifyChanges(changes: readonly ChangeNotification[], options?: Readonly<{ version?: number }>): void {
+    const version = options?.version;
     for (let start = 0; start < changes.length; start += maximumNoticeChanges) {
       this._seq += 1;
       const notice: ChangeNotice = {
         tabId: this._tabId,
         seq: this._seq,
         changes: changes.slice(start, start + maximumNoticeChanges),
+        ...(version === undefined ? {} : { version }),
       };
       try {
         this._channel?.postMessage(notice);

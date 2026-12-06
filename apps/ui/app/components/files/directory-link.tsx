@@ -4,8 +4,10 @@ import { useProject } from '#hooks/use-project.js';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { useProjectWorkspace } from '#routes/w.$workspace.$project/project-workspace-context.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import type { TextLinkVariantProps } from '@taucad/ui/components/text-link.variants';
 
-type DirectoryLinkProps = {
+type DirectoryLinkProps = Pick<TextLinkVariantProps, 'tone' | 'underline'> & {
   readonly path: string;
   readonly className?: string;
   readonly children: React.ReactNode;
@@ -64,7 +66,14 @@ type DirectoryLinkProps = {
  * </DirectoryLink>
  * ```
  */
-export function DirectoryLink({ path, className, children, asChild = false }: DirectoryLinkProps): React.JSX.Element {
+export function DirectoryLink({
+  path,
+  className,
+  children,
+  asChild = false,
+  tone,
+  underline,
+}: DirectoryLinkProps): React.JSX.Element {
   const project = useProject({ enableNoContext: true });
   const workspace = useProjectWorkspace({ enableNoContext: true });
   const isMobile = useIsMobile();
@@ -118,7 +127,7 @@ export function DirectoryLink({ path, className, children, asChild = false }: Di
         // `inline-flex`/`flex` and make layout dependent on Tailwind's CSS
         // source order. See {@link FileLink} for the full rationale.
         !asChild && 'inline',
-        'cursor-action decoration-current underline-offset-2 hover:text-foreground hover:underline',
+        textLinkVariants({ tone: tone ?? 'brighten', underline }),
         className,
       )}
       onClick={handleClick}

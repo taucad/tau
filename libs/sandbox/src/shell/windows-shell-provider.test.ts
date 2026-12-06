@@ -96,7 +96,7 @@ const harness = (
   };
   const { custody: _custody, ...rest } = options;
   const provider = createWindowsShellProvider({
-    helperPath: String.raw`C:\Program Files\Tau\resources\sandbox\tau-windows-sandbox.exe`,
+    helperPath: String.raw`C:\Program Files\Tau\resources\sandbox\tau-sandbox-launcher.exe`,
     custody: { directory: custody, sessionDirectory: session },
     spawnHelper,
     home: String.raw`C:\Users\person`,
@@ -415,6 +415,25 @@ describe('createWindowsShellProvider', () => {
 
       await expect(launching).rejects.toThrow('cancelled by the person');
       expect(h.events().some((event) => event['event'] === 'terminate')).toBe(true);
+      expect(h.events().some((event) => event['event'] === 'start')).toBe(false);
+      expect(await finish(h, execution)).toMatchObject({ status: 'stopped' });
+    });
+
+    it('should reject a launch aborted while it was being staged, without waiting for the startup deadline', async () => {
+      /*
+       * CI (#3330, test-3) timed out the test above twice under load: its abort landed while the launch was still
+       * staging (custody, spawn), before the wait for ready subscribed, and the abort event was missed. An abort
+       * that already happened must end the wait at once, not after the 30 s startup deadline.
+       */
+      const h = harness('never-ready');
+      const execution = await prepare(h);
+      const controller = new AbortController();
+
+      const launching = h.provider.launch(launchOf(execution.executionId, { signal: controller.signal }));
+      /* The launch is now staging: it passed its entry check and awaits custody. */
+      controller.abort(new Error('cancelled by the person'));
+
+      await expect(launching).rejects.toThrow('cancelled by the person');
       expect(h.events().some((event) => event['event'] === 'start')).toBe(false);
       expect(await finish(h, execution)).toMatchObject({ status: 'stopped' });
     });

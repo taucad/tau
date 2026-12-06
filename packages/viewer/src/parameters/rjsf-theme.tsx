@@ -163,6 +163,14 @@ function CompositeFieldTemplate({
   );
 }
 
+/*
+ * OP15 and OP59 at phone width: a field is a row of its group's card, at least the 44px touch row, its text 16px from
+ * the card's edge, and every row after another draws a hairline along its top edge from the row text to the card's
+ * trailing content edge, as `DrawerGroup` rows do. From `md` up nothing changes.
+ */
+const phoneFieldRowClassName =
+  "max-md:relative max-md:my-0 max-md:min-h-touch-row max-md:justify-center max-md:px-4 max-md:py-1 max-md:[[data-slot=parameter-field]+&]:before:pointer-events-none max-md:[[data-slot=parameter-field]+&]:before:absolute max-md:[[data-slot=parameter-field]+&]:before:inset-x-4 max-md:[[data-slot=parameter-field]+&]:before:top-0 max-md:[[data-slot=parameter-field]+&]:before:border-t max-md:[[data-slot=parameter-field]+&]:before:border-border max-md:[[data-slot=parameter-field]+&]:before:content-['']";
+
 // Custom Field Template with Reset Button and Search Filtering
 // oxlint-disable-next-line complexity -- consider refactoring.
 function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSchema, RJSFContext>): React.ReactNode {
@@ -277,10 +285,11 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   };
 
   /* A boolean drawn as a switch makes its whole row the switch's hit target, not only the 17px
-   * switch (canvas review R2): the switch's ::after covers the row, and the reset and hint buttons
-   * sit above it as their own targets. The name is the switch's label, so tapping it toggles too.
-   * The overlay and cursor attach only to a rendered switch, so a boolean a uiSchema draws as a
-   * select keeps a plain select. */
+   * switch (canvas review R2): the name is the switch's label, and the label's ::after covers the
+   * row, so a tap anywhere in it toggles; the reset and hint buttons sit above it as their own
+   * targets. Under a coarse pointer the row is a 44px touch row, as every switch row is (Mobile UI
+   * Policy, Rule 1); the switch keeps its own box. The overlay and cursor attach only to a rendered
+   * switch, so a boolean a uiSchema draws as a select keeps a plain select. */
   const isSwitchRow = schema.type === 'boolean';
   const isSwitchDisabled = props.disabled || props.readonly;
   const fieldName = (
@@ -288,6 +297,8 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
       className={cn(
         'min-w-0 truncate text-sm',
         fieldHasValue ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
+        /* OP16 (adopted by OP42): a leaf field's name is regular weight at phone width; only the group label is strong. */
+        'max-md:font-normal',
       )}
       role='group'
       aria-label={`Parameter: ${prettyLabel}`}
@@ -300,14 +311,17 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   return (
     <div
       data-slot='parameter-field'
-      className='group/field @container/parameter my-1.5 flex flex-col gap-0.5 px-2.5 transition-colors'
+      className={cn(
+        'group/field @container/parameter my-1.5 flex flex-col gap-0.5 px-2.5 transition-colors',
+        phoneFieldRowClassName,
+      )}
     >
       <div
         data-switch-row={isSwitchRow ? '' : undefined}
         className={cn(
           'flex items-center gap-2 @[240px]/parameter:flex-row',
           isSwitchRow &&
-            "relative min-h-(--param-field-h) [&_[data-slot=switch]]:after:absolute [&_[data-slot=switch]]:after:inset-0 [&_[data-slot=switch]]:after:content-['']",
+            "relative min-h-(--param-field-h) pointer-coarse:min-h-touch-row has-[[data-slot=switch]]:[&_label]:after:absolute has-[[data-slot=switch]]:[&_label]:after:inset-0 has-[[data-slot=switch]]:[&_label]:after:content-['']",
           isSwitchRow && !isSwitchDisabled && '[&_[data-slot=switch]]:cursor-action',
         )}
       >
@@ -428,7 +442,7 @@ function ObjectFieldTemplate(
         />
         <div
           data-slot='parameter-catalog'
-          className='properties m-2 overflow-hidden rounded-md border border-border bg-card p-1 empty:hidden'
+          className='properties m-2 overflow-hidden rounded-md border border-border bg-card p-1 empty:hidden max-md:m-0 max-md:border-0 max-md:bg-transparent max-md:p-0 max-md:pb-4'
         >
           <ParameterPropertyList
             properties={properties}

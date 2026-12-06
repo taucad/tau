@@ -3,6 +3,7 @@ import { contentDigest } from '@taucad/cache-core';
 import { bindDotnetKernel, createDotnetWorkspaceMirror } from '@taucad/dotnet-kernel-core';
 import { withNativeDeployment } from '@taucad/native-process-core/adopter';
 import { createComputeWorkerTransport } from '#compute-worker-transport.js';
+import { computeBudgetConstants, createComputeMemoryBudget } from '#picogk-compute-budget.js';
 import { createPicogkKernelDefinition } from '#picogk-kernel-definition.js';
 import { PicogkSession } from '#picogk-session.js';
 import { picogkOptionsSchema } from '#picogk.schemas.js';
@@ -46,14 +47,17 @@ const picogkKernelDefinition = createPicogkKernelDefinition({
         archive: 'openvdb-8.1.0-seekless-uuid21',
         layout: 'tau-vertex-normals-v3.tau-surface-coordinates-v1',
       },
-      maxEncodedBytes: 256 * 1024 * 1024,
-      maxNativeBytes: 256 * 1024 * 1024,
+      // The budget starts at its floor, the fixed 256 MiB it replaces, and each build sizes it from the host's memory.
+      maxEncodedBytes: computeBudgetConstants.floorBytes,
+      maxNativeBytes: computeBudgetConstants.floorBytes,
       maxEntries: 4096,
+      memory: createComputeMemoryBudget(),
     });
     return {
       mirror: {
         sync: async (current: KernelServices) =>
           mirror.sync(current.filesystem, current.fileContentCache, current.operationId),
+        revision: () => mirror.revision(),
         cleanup: async () => mirror.cleanup(),
       },
       session,

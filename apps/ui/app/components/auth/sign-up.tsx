@@ -23,6 +23,7 @@ import { useAuthEmailDraft } from '#components/auth/auth-email-draft.js';
 import { authErrorMessage } from '@taucad/ui-core/utils/auth-error.utils';
 import { CheckEmail } from '#components/auth/check-email.js';
 import { suggestEmailDomain } from '#components/auth/email-domain-suggestion.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 export type SignUpProps = {
   className?: string;
@@ -428,7 +429,10 @@ export function SignUp({ className, socialLayout, socialPosition = 'bottom' }: S
           <div className='mt-4 flex w-full flex-col items-center gap-3'>
             <FieldDescription className='text-center'>
               {localization.auth.alreadyHaveAnAccount}{' '}
-              <Link href={`${basePaths.auth}/${viewPaths.auth.signIn}`} className='underline underline-offset-4'>
+              <Link
+                href={`${basePaths.auth}/${viewPaths.auth.signIn}`}
+                className={textLinkVariants({ underline: 'always' })}
+              >
                 {localization.auth.signIn}
               </Link>
             </FieldDescription>
@@ -462,7 +466,7 @@ function EmailDomainSuggestion({
       <Button
         type='button'
         variant='link'
-        className='h-auto p-0 align-baseline'
+        size='inline'
         disabled={isDisabled}
         onClick={() => {
           onAccept(suggestion);

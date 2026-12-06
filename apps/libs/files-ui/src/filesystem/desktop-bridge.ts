@@ -1,4 +1,5 @@
 import type { DesktopNativeKernelBridge } from '@taucad/types/desktop-native-kernels';
+import type { DesktopSandboxBridge } from '@taucad/types/desktop-sandbox';
 import type { DesktopUpdateBridge } from '@taucad/types/desktop-updates';
 /**
  * Renderer-side seam onto the Electron shell.
@@ -38,6 +39,8 @@ type DesktopShell = {
   readonly updates?: DesktopUpdateBridge;
   /** First-use download of native kernels; absent on a shell that still bundles them. */
   readonly nativeKernels?: DesktopNativeKernelBridge;
+  /** "Set up Tau's sandbox", main's one route to a Windows elevation prompt; absent on a shell that predates it. */
+  readonly sandbox?: DesktopSandboxBridge;
   /** Relay tag preload stamps on the message carrying a services port. */
   readonly relayTag: string;
   readonly nodeFs: { readonly homeRoot: string };
@@ -81,11 +84,16 @@ type DesktopShell = {
   readonly agentHost: {
     retain(workspaceRoot: string, projectId: string, attachmentId: string): Promise<void>;
     release(workspaceRoot: string, projectId: string, attachmentId: string): Promise<void>;
-    /** Absent on a shell that predates the rating relay (LW8). */
-    rated?(rating: DesktopRunRating): Promise<void>;
+    /**
+     * Absent on a shell that predates the rating relay (LW8). A shell that relays it but predates the host's answer
+     * resolves with nothing (chat reconnect D11).
+     */
+    rated?(rating: DesktopRunRating): Promise<unknown>;
   };
   readonly machines?: {
     completeBinding(input: DesktopMachineBindingCompletion): Promise<unknown>;
+    /** Absent on a shell that predates it, which learns the setting only from each agent connection. */
+    setting?(enabled: boolean): Promise<void>;
   };
   /** Answers are `{ ok, value }` or `{ ok: false, error: { code, message } }`; status answers plainly. */
   readonly slicers?: {
@@ -96,6 +104,12 @@ type DesktopShell = {
   /** Ask main to broker a port for one concern; answered by a relayed message. */
   requestServicesPort(requestId: string, concern: string, context?: Readonly<Record<string, string>>): void;
 };
+
+/**
+ * The desktop host's answer to a rating (chat reconnect D11): `held` once its feedback reporter settled it, else
+ * `pending`. @public
+ */
+export type DesktopRatingAnswer = 'held' | 'pending';
 
 /** One rating the account gave a run's reply in the desktop app. @public */
 export type DesktopRunRating = Readonly<{
@@ -244,6 +258,11 @@ export type DesktopAgentHostConnectInput = {
   readonly workspaceRoot: string;
   readonly projectId: string;
   readonly computeMode: 'off' | 'memory' | 'durable';
+  /**
+   * The renderer's Machines setting: `on` gives the agent machine tools, anything else withholds them. A shell that
+   * predates it reads absent as `off`.
+   */
+  readonly machines?: 'on' | 'off';
 };
 
 export type DesktopBridge = {
@@ -285,10 +304,11 @@ export type DesktopBridge = {
     /** Release that hold and await launcher shutdown when it was the last one. */
     release(workspaceRoot: string, projectId: string, attachmentId: string): Promise<void>;
     /**
-     * Tell the desktop project host that the account rated a run (LW8). The host that ran the turn reports it under
-     * the feedback grant once the run has ended; any other drops it, and a shell without the relay drops it too.
+     * Tell the desktop project host that the account rated a run (LW8). The project's open host reports it under the
+     * feedback grant at once and answers `held` once settled (chat reconnect D11). Anything else answers `pending`, so
+     * the page delivers it again: no open host, a shell without the relay, or an older one that answers nothing.
      */
-    rated(rating: DesktopRunRating): Promise<void>;
+    rated(rating: DesktopRunRating): Promise<DesktopRatingAnswer>;
   };
   readonly machines: {
     /**
@@ -310,6 +330,11 @@ export type DesktopBridge = {
      * message and, when it has one, its typed `code` on the error.
      */
     completeBinding(input: DesktopMachineBindingCompletion): Promise<MachineBindingOutcome>;
+    /**
+     * Tell the services utility the person's Machines setting, so the agent's machine tools follow a change at once,
+     * an open agent connection included. A shell that predates it answers without doing anything.
+     */
+    setting(enabled: boolean): Promise<void>;
   };
   readonly compute: {
     inspect(projectRoot: string): ReturnType<ComputeStoreControl['inspect']>;
@@ -474,17 +499,18 @@ export const desktopBridge = (): DesktopBridge | undefined => {
       connect: async () => connectServices('nodeFs'),
     },
     agentHost: {
-      connect: async ({ workspaceRoot, projectId, computeMode }) =>
+      connect: async ({ workspaceRoot, projectId, computeMode, machines }) =>
         connectServices('agentHost', {
           workspaceRoot,
           projectId,
           computeMode,
+          ...(machines === undefined ? {} : { machines }),
         }),
       retain: async (workspaceRoot, projectId, attachmentId) =>
         shell.agentHost.retain(workspaceRoot, projectId, attachmentId),
       release: async (workspaceRoot, projectId, attachmentId) =>
         shell.agentHost.release(workspaceRoot, projectId, attachmentId),
-      rated: async (rating) => shell.agentHost.rated?.(rating),
+      rated: async (rating) => ((await shell.agentHost.rated?.(rating)) === 'held' ? 'held' : 'pending'),
     },
     machines: {
       connect: async () => connectServices('machines'),
@@ -497,6 +523,9 @@ export const desktopBridge = (): DesktopBridge | undefined => {
           throw Object.assign(new Error(answer.message), answer.code === undefined ? {} : { code: answer.code });
         }
         return answer;
+      },
+      setting: async (enabled) => {
+        await shell.machines?.setting?.(enabled);
       },
     },
     compute: shell.compute ?? {
@@ -568,6 +597,10 @@ export const onDesktopHostHandOff = (handler: (handOff: DesktopHostHandOff) => v
 /** Native kernels are prepared only by the desktop's main process, never in a web session. */
 export const desktopNativeKernels = (): DesktopNativeKernelBridge | undefined =>
   isDesktopBuildTarget ? (globalThis as { tau?: DesktopShell }).tau?.nativeKernels : undefined;
+
+/** "Set up Tau's sandbox" runs only in the desktop's main process, on the person's click, never in a web session. */
+export const desktopSandbox = (): DesktopSandboxBridge | undefined =>
+  isDesktopBuildTarget ? (globalThis as { tau?: DesktopShell }).tau?.sandbox : undefined;
 
 /** Updates are available only through the desktop preload, never in a web session. */
 export const desktopUpdates = (): DesktopUpdateBridge | undefined =>

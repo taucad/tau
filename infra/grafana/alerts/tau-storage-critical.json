@@ -378,6 +378,302 @@
         "summary": "The newest second-copy drill failure in the last 8 days is later than the newest passing drill (D23, STO-1), so a later pass clears it. The failure time is the minute the fail counter rose, less 2 min, so a pass within 2 min before a failure can hide it. The copier exports drill results from mirror_drill_run rows, so the failure survives the drill Machine's exit."
       },
       "labels": { "severity": "critical", "service": "tau-mirror", "component": "mirror" }
+    },
+    {
+      "uid": "backup-first-refused",
+      "title": "P0: First Backup Refused",
+      "condition": "first_refused",
+      "data": [
+        {
+          "refId": "first_refused",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 300,
+            "to": 0
+          },
+          "datasourceUid": "prometheus",
+          "model": {
+            "instant": true,
+            "range": false,
+            "expr": "sum(increase(tau_sync_hook_refusals_total{app=~\".*\",service_name=\"tau-api\",tau_sync_first_backup=\"true\",tau_sync_refusal_code=~\"GIT_PUSH_(NOT_ADMITTED|REF_NOT_PUSHABLE|REF_DELETION|RECORD_REWRITTEN|CONFLICT_REF_INVALID|CONFLICT_OFF_LINE|VERSION_TAG_INVALID|VERSION_MOVED|FILE_TOO_LARGE|TOO_LARGE|OBJECT_INVALID|ACTOR_NOT_PUSHER|AUTHOR_ADDRESS|NOT_RECORDED_BY_TAU|RECORD_UNREADABLE)\"}[5m])) > 0",
+            "intervalMs": 15000,
+            "maxDataPoints": 20,
+            "refId": "first_refused"
+          }
+        }
+      ],
+      "noDataState": "OK",
+      "execErrState": "Error",
+      "for": "0s",
+      "annotations": {
+        "runbook_url": "docs/handbooks/cloud/playbooks/storage-failure.md",
+        "summary": "A push into a project with no branch or tag yet (a first backup, record refs aside) was refused by a terminal pre-receive guard in the last 5 minutes, from any client build; every Try again repeats it. Quota, ceiling and check-failed refusals do not page here (backup-first-quota, backup-check-repeat). Read the A push was refused line for codes, client and first_backup, and never ask the customer to run git. The series are seeded at boot; backup-first-logs is the log twin for the seconds after a restart (cloud backup admission blueprint WP2a, R3-1, ruling F4)."
+      },
+      "labels": {
+        "severity": "critical",
+        "service": "tau-api",
+        "component": "git"
+      }
+    },
+    {
+      "uid": "backup-first-logs",
+      "title": "P0: First Backup Refused (Logs)",
+      "condition": "first_refused_threshold",
+      "data": [
+        {
+          "refId": "first_refused_logs",
+          "queryType": "range",
+          "relativeTimeRange": {
+            "from": 300,
+            "to": 0
+          },
+          "datasourceUid": "loki",
+          "model": {
+            "expr": "sum(count_over_time({service_name=\"tau-api\"} | event_provider=\"app\" |= \"A push was refused\" != \"A push was refused for\" | json first_backup, terminal | __error__=\"\" | first_backup=\"true\" | terminal=\"true\" [5m]))",
+            "intervalMs": 15000,
+            "maxDataPoints": 43200,
+            "queryType": "range",
+            "refId": "first_refused_logs"
+          }
+        },
+        {
+          "refId": "first_refused_reduce",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "type": "reduce",
+            "reducer": "last",
+            "expression": "first_refused_logs",
+            "refId": "first_refused_reduce"
+          }
+        },
+        {
+          "refId": "first_refused_threshold",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "type": "threshold",
+            "expression": "first_refused_reduce",
+            "conditions": [
+              {
+                "type": "query",
+                "evaluator": {
+                  "type": "gt",
+                  "params": [0]
+                },
+                "operator": {
+                  "type": "and"
+                }
+              }
+            ],
+            "refId": "first_refused_threshold"
+          }
+        }
+      ],
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "for": "0s",
+      "annotations": {
+        "runbook_url": "docs/handbooks/cloud/playbooks/storage-failure.md",
+        "summary": "Log twin of backup-first-refused, evaluated on its own so an empty log query never masks the metric rule: an A push was refused line with first_backup true and terminal true in the last 5 minutes. Quota and ceiling are not terminal, so they do not page here."
+      },
+      "labels": {
+        "severity": "critical",
+        "service": "tau-api",
+        "component": "git"
+      }
+    },
+    {
+      "uid": "backup-retired-code",
+      "title": "P0: Retired Authorship Refusal",
+      "condition": "retired_code",
+      "data": [
+        {
+          "refId": "retired_code",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 300,
+            "to": 0
+          },
+          "datasourceUid": "prometheus",
+          "model": {
+            "instant": true,
+            "range": false,
+            "expr": "sum(increase(tau_sync_hook_refusals_total{app=~\".*\",service_name=\"tau-api\",tau_sync_refusal_code=~\"GIT_PUSH_(ACTOR_NOT_PUSHER|AUTHOR_ADDRESS|NOT_RECORDED_BY_TAU|RECORD_UNREADABLE)\"}[5m])) > 0",
+            "intervalMs": 15000,
+            "maxDataPoints": 20,
+            "refId": "retired_code"
+          }
+        }
+      ],
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "for": "0s",
+      "annotations": {
+        "runbook_url": "docs/handbooks/cloud/operate/rollback-api.md",
+        "summary": "A push was refused for authorship, which no current hook does (WP2a, rulings OP1 and Q1): tau-storage (or tau-api while it runs the worker in process) was rolled back below WP2a, or a defect brought the check back. Roll forward; the retired sentences are counted even without a code."
+      },
+      "labels": {
+        "severity": "critical",
+        "service": "tau-api",
+        "component": "git"
+      }
+    },
+    {
+      "uid": "backup-retired-logs",
+      "title": "P0: Retired Authorship Refusal (Logs)",
+      "condition": "retired_code_threshold",
+      "data": [
+        {
+          "refId": "retired_code_logs",
+          "queryType": "range",
+          "relativeTimeRange": {
+            "from": 300,
+            "to": 0
+          },
+          "datasourceUid": "loki",
+          "model": {
+            "expr": "sum(count_over_time({service_name=\"tau-api\"} | event_provider=\"app\" |= \"A push was refused\" != \"A push was refused for\" |~ \"GIT_PUSH_(ACTOR_NOT_PUSHER|AUTHOR_ADDRESS|NOT_RECORDED_BY_TAU|RECORD_UNREADABLE)\" [5m]))",
+            "intervalMs": 15000,
+            "maxDataPoints": 43200,
+            "queryType": "range",
+            "refId": "retired_code_logs"
+          }
+        },
+        {
+          "refId": "retired_code_reduce",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "type": "reduce",
+            "reducer": "last",
+            "expression": "retired_code_logs",
+            "refId": "retired_code_reduce"
+          }
+        },
+        {
+          "refId": "retired_code_threshold",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 0,
+            "to": 0
+          },
+          "datasourceUid": "__expr__",
+          "model": {
+            "type": "threshold",
+            "expression": "retired_code_reduce",
+            "conditions": [
+              {
+                "type": "query",
+                "evaluator": {
+                  "type": "gt",
+                  "params": [0]
+                },
+                "operator": {
+                  "type": "and"
+                }
+              }
+            ],
+            "refId": "retired_code_threshold"
+          }
+        }
+      ],
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "for": "0s",
+      "annotations": {
+        "runbook_url": "docs/handbooks/cloud/operate/rollback-api.md",
+        "summary": "Log twin of backup-retired-code: an A push was refused line names a retired authorship code, which no current hook prints. It fires on the first such refusal even on a series the counter has not seen yet. Roll tau-storage (or tau-api in process) forward."
+      },
+      "labels": {
+        "severity": "critical",
+        "service": "tau-api",
+        "component": "git"
+      }
+    },
+    {
+      "uid": "backup-unknown-refusal",
+      "title": "P0: Push Refused Without A Code",
+      "condition": "unknown_refusal",
+      "data": [
+        {
+          "refId": "unknown_refusal",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 300,
+            "to": 0
+          },
+          "datasourceUid": "prometheus",
+          "model": {
+            "instant": true,
+            "range": false,
+            "expr": "sum(increase(tau_sync_hook_refusals_total{app=~\".*\",service_name=\"tau-api\",tau_sync_refusal_code=~\"unknown|other\"}[5m])) > 0",
+            "intervalMs": 15000,
+            "maxDataPoints": 20,
+            "refId": "unknown_refusal"
+          }
+        }
+      ],
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "for": "0s",
+      "annotations": {
+        "runbook_url": "docs/handbooks/cloud/playbooks/storage-failure.md",
+        "summary": "A refused push printed no Tau-Code line this API declares (unknown) or one it does not (other), so the client can only show attention. A hook sentence lost its code, or a newer hook is ahead of this API."
+      },
+      "labels": {
+        "severity": "critical",
+        "service": "tau-api",
+        "component": "git"
+      }
+    },
+    {
+      "uid": "backup-check-repeat",
+      "title": "P0: Push Checks Keep Failing",
+      "condition": "check_repeat",
+      "data": [
+        {
+          "refId": "check_repeat",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 900,
+            "to": 0
+          },
+          "datasourceUid": "prometheus",
+          "model": {
+            "instant": true,
+            "range": false,
+            "expr": "sum(increase(tau_sync_hook_refusals_total{app=~\".*\",service_name=\"tau-api\",tau_sync_refusal_code=\"GIT_PUSH_CHECK_FAILED\"}[15m])) >= 3",
+            "intervalMs": 15000,
+            "maxDataPoints": 20,
+            "refId": "check_repeat"
+          }
+        }
+      ],
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "for": "0s",
+      "annotations": {
+        "runbook_url": "docs/handbooks/cloud/playbooks/storage-failure.md",
+        "summary": "Three or more pushes across projects in 15 minutes were refused because a pre-receive check could not finish (GIT_PUSH_CHECK_FAILED, retryable): the hook fails closed while git, Node or the lease disk misbehaves, and clients keep retrying. A single one is backup-check-failed, a warning."
+      },
+      "labels": {
+        "severity": "critical",
+        "service": "tau-api",
+        "component": "git"
+      }
     }
   ]
 }

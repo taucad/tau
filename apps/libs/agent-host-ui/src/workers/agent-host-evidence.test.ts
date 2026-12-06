@@ -177,7 +177,9 @@ describe('createWorkerEvidence', () => {
       await vi.waitFor(() => {
         expect(fetchMock).toHaveBeenCalledOnce();
       });
-      evidence.onRated({ chatId: 'chat-1', runId: 'run-1', value: 'positive', at: Date.now() });
+      await expect(
+        evidence.rate({ chatId: 'chat-1', runId: 'run-1', value: 'positive', at: Date.now() }),
+      ).resolves.toBe('held');
       return { evidence, sent };
     };
 

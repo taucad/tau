@@ -23,7 +23,7 @@ import type {
 import { positionToDirection } from 'dockview-react';
 import { withViewField } from '@taucad/workbench';
 import type { ViewFieldPath, WorkbenchView } from '@taucad/workbench';
-import { Box } from 'lucide-react';
+import { AlertTriangle, Box, WifiOff } from 'lucide-react';
 import type { CapabilitiesManifest } from '@taucad/runtime';
 import { sourcePathMatchesExtensions } from '@taucad/utils/file';
 import type { FileEntry } from '@taucad/types';
@@ -64,7 +64,9 @@ import { useTourAnchor } from '#components/tour/tour-anchors.js';
 import type * as ChatViewerModule from '#routes/w.$workspace.$project/chat-viewer.js';
 import { provideViewerChunk } from '#runtime/project-runtime.session.js';
 import { pageProjectOpenPerformance } from '@taucad/ui-core/lib/project-open-performance';
-import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { loadCode, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
+import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
+import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
 import {
   createViewerAdapterFactsPort,
   ensureViewerGroup,
@@ -302,29 +304,33 @@ export function ViewerPanel({
 /**
  * The viewer's failure when its chunk could not load (E2c rule 4: the viewer unit fails at once on a failed chunk), in
  * the pane's own box rather than a blank pane. A realm keeps a module that failed to load (`loadCode`), so the way back
- * is a reload, which the page's recovery may already be offering.
+ * is a reload, which the page's recovery may already be offering. Offline a reload fetches nothing new: the owner
+ * decides at render with the network read now (WP4, O4), and the pane shows the offline words with Try again waiting
+ * for the network.
  */
 function ViewerChunkFailed(): React.JSX.Element {
+  const isOnline = useNetworkConnectivity();
+  // The admission fold reports that the chunk failed, not its rejection, so the owner is asked without one.
+  const isOffline = readCodeLoadFailureOutcome(undefined, isOnline) === 'offline';
   return (
-    <div
+    <PanelEmptyState
       role='alert'
       data-slot='viewer-chunk-failed'
-      className='flex size-full flex-col items-center justify-center gap-4 p-6 text-center'
+      icon={isOffline ? WifiOff : AlertTriangle}
+      title={isOffline ? codeNotOnDeviceCopy[0] : "Couldn't load the viewer"}
+      description={isOffline ? codeNotOnDeviceCopy[1] : 'Reload the page to try again.'}
     >
-      <div className='space-y-1'>
-        <p className='text-sm font-medium'>Couldn&apos;t load the viewer</p>
-        <p className='text-xs text-muted-foreground'>Reload the page to try again.</p>
-      </div>
       <Button
         variant='outline'
         size='sm'
+        disabled={isOffline}
         onClick={() => {
           globalThis.location.reload();
         }}
       >
-        Reload
+        {isOffline ? offlineRetryLabel : 'Reload'}
       </Button>
-    </div>
+    </PanelEmptyState>
   );
 }
 

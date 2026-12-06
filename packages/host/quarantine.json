@@ -2,15 +2,6 @@
   "$schema": "../../tools/vitest-ci/quarantine.schema.json",
   "entries": [
     {
-      "test": "src/acp/run.interrupts.integration.test.ts > an approval nobody answers > settles the interrupt an external run left outstanding when it died",
-      "owner": "rifont",
-      "issue": 2980,
-      "class": "unreproduced",
-      "created": "2026-11-27",
-      "expires": "2026-12-11",
-      "evidence": "2 flake events (retry 2) in its last 46 executions; runs 45912499000, 45993129114"
-    },
-    {
       "test": "src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable",
       "variant": {
         "os": "win32"
@@ -21,6 +12,18 @@
       "created": "2026-12-01",
       "expires": "2026-12-15",
       "evidence": "2 flake events (retry 2) in its last 12 executions; runs 46591616168, 46604953805"
+    },
+    {
+      "test": "src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename",
+      "variant": {
+        "os": "win32"
+      },
+      "owner": "rifont",
+      "issue": 3283,
+      "class": "unreproduced",
+      "created": "2026-12-02",
+      "expires": "2026-12-16",
+      "evidence": "2 flake events (retry 2) in its last 17 executions; runs 46776552699, 46855411631"
     }
   ]
 }

@@ -132,6 +132,17 @@ export const shellSegment = String.raw`[^\/.]+`;
 export const shellRoots = ['entry.client.tsx', 'root.tsx'] as const;
 
 /**
+ * Modules the service worker holds with every class it answers, app-relative, beyond the classes' interactive tiers:
+ * code a worker-answered document loads on demand and must open offline although it was never opened online. Their
+ * static closures join the precache list; no document preloads them and no class's closure counts them, so a missing
+ * one never stops the worker answering a shell, and the critical-path budgets do not measure them.
+ *
+ * Settings is the first: every shell's page opens it from `?settings=<section>`, and its sections that need no server
+ * work offline (offline-first course review, S1 of the whole-catalogue rule, which supersedes this list).
+ */
+export const workerHeldRoots = ['components/settings/settings-content.tsx'] as const;
+
+/**
  * The project shell: every `/w/:workspace/:project` document is the one prerendered at `/w/__shell/__shell`. The
  * project route has no server loader and the server renders no project content (it lives on the device), so the
  * function's document was already a function of the deploy only (PL2 removed the visitor). `/preview` and every other

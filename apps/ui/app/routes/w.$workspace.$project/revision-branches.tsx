@@ -4,7 +4,6 @@ import {
   ArrowLeftRight,
   Circle,
   CircleCheck,
-  EllipsisVertical,
   FileText,
   GitCompare,
   GitMerge,
@@ -14,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -490,7 +490,7 @@ export function BranchMenu({
         anchor={
           <DropdownMenuTrigger asChild>
             <Button ref={moreRef} size='icon-xs' variant='ghost' disabled={isBusy} aria-label={`More for ${branch}`}>
-              <EllipsisVertical aria-hidden />
+              <MoreIcon aria-hidden />
             </Button>
           </DropdownMenuTrigger>
         }

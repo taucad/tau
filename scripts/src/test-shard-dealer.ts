@@ -190,7 +190,8 @@ type TaskGraphFile = {
         }
       >
     >;
-    readonly dependencies: Readonly<Record<string, readonly string[]>>;
+    /** Each task's edges to the tasks it depends on (`{ id }` objects since Nx 24). */
+    readonly dependencies: Readonly<Record<string, ReadonlyArray<{ readonly id: string }>>>;
   };
 };
 
@@ -220,7 +221,7 @@ export const unitsFromGraph = (raw: unknown, names: readonly string[], targets: 
     const seen = new Set<string>(roots);
     const pending = [...roots];
     for (let task = pending.pop(); task !== undefined; task = pending.pop()) {
-      for (const dependency of dependencies[task] ?? []) {
+      for (const { id: dependency } of dependencies[task] ?? []) {
         if (!seen.has(dependency)) {
           seen.add(dependency);
           pending.push(dependency);

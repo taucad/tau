@@ -118,3 +118,32 @@ describe('useChatSnapshot manifest and completeness (SN-1)', () => {
     expect(result.current?.manifest).toBeUndefined();
   });
 });
+
+/* Agent user-facing prose blueprint, C6: the hook renders the snapshot's kernel text for the chat's prose style. */
+describe('useChatSnapshot kernel text and the prose style', () => {
+  beforeEach(() => {
+    page.listeners.clear();
+    page.readFile.mockReset();
+    page.tree = new Map();
+  });
+
+  it('should ask for no kernel announcement in a human chat, and for one with no style', () => {
+    const { result, rerender } = renderHook(
+      ({ proseStyle }: { proseStyle?: 'standard' | 'human' }) => useChatSnapshot('auto', proseStyle),
+      { initialProps: {} },
+    );
+    const standard = result.current?.kernel;
+
+    expect(standard?.guidance).toContain('say in one sentence which kernel you chose and why');
+
+    rerender({ proseStyle: 'human' });
+
+    expect(result.current?.kernel?.guidance).toContain('Do not announce the kernel or why you chose it.');
+    expect(result.current?.kernel?.guidance).not.toMatch(/say (?:in one sentence )?which kernel|name the trade-off/u);
+    expect({ ...result.current?.kernel, guidance: standard?.guidance }).toEqual(standard);
+
+    rerender({ proseStyle: 'standard' });
+
+    expect(result.current?.kernel).toEqual(standard);
+  });
+});

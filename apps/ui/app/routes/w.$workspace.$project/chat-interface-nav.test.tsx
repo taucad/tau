@@ -187,37 +187,64 @@ describe('All surfaces', () => {
     }
     expect(within(sheet).getByRole('button', { name: 'Close' })).toHaveClass('size-11', 'rounded-full!');
   });
-});
 
-describe('mobile navigation height', () => {
-  it('should fit 40px targets in the bar and keep them above the home indicator', () => {
-    render(<ChatInterfaceNav activeTab='chat' onTabChange={vi.fn()} />);
+  it('should draw each group as its header then its pills, with no group card, the pills on the card ground (OP87)', async () => {
+    render(<ControlledNav />);
     const navigation = screen.getByRole('navigation', { name: 'Workbench' });
-
-    // 1px top border + 1px + 40px + 2px is the 44px --nav-height; the inset is added below the buttons.
-    expect(navigation).toHaveClass(
-      '[--nav-height:calc(var(--spacing)*11)]',
-      'h-(--nav-offset)',
-      'border-t',
-      'pt-px',
-      'pb-[calc(var(--spacing)*0.5_+_env(safe-area-inset-bottom))]',
+    fireEvent.click(within(navigation).getByRole('button', { name: 'All' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'All surfaces' })).getByRole('button', { name: 'History' }),
     );
-    for (const button of within(navigation).getAllByRole('button')) {
-      expect(button).toHaveClass('h-10');
-      expect(button).not.toHaveClass('min-h-11');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'All surfaces' })).not.toBeInTheDocument();
+    });
+    fireEvent.click(within(navigation).getByRole('button', { name: 'All' }));
+    const sheet = screen.getByRole('dialog', { name: 'All surfaces' });
+
+    expect(sheet.querySelector('[data-slot=drawer-group]')).toBeNull();
+    for (const grid of sheet.querySelectorAll<HTMLElement>('[data-slot=all-surfaces-grid]')) {
+      /* The header is followed directly by its grid, which pads its pills' reach. */
+      expect(grid.previousElementSibling?.tagName).toBe('H3');
+      expect(grid).toHaveClass('py-1');
+    }
+    const current = within(sheet).getByRole('button', { name: 'History' });
+    expect(current).toHaveAttribute('aria-current', 'page');
+    expect(current.className).not.toContain('bg-(--drawer-card)');
+    for (const name of ['Files', 'Model tree', 'Details']) {
+      expect(within(sheet).getByRole('button', { name })).toHaveClass('bg-(--drawer-card)');
     }
   });
 });
 
-// Preserve the flat edge and single selected frame from current main after moving to the shared nav.
+describe('mobile navigation height', () => {
+  it('should draw 36px destinations with 44px targets in the 48px bar, above the home indicator (OP14)', () => {
+    render(<ChatInterfaceNav activeTab='chat' onTabChange={vi.fn()} />);
+    const navigation = screen.getByRole('navigation', { name: 'Workbench' });
+
+    // The 48px --nav-height row holds the 36px items with room for their 4px block reach; the inset goes below.
+    expect(navigation).toHaveClass(
+      '[--nav-height:calc(var(--spacing)*12)]',
+      'h-(--nav-offset)',
+      'border-t',
+      'touch-reach-y-1',
+      'pb-[env(safe-area-inset-bottom)]',
+    );
+    for (const button of within(navigation).getAllByRole('button')) {
+      expect(button).toHaveClass('h-(--control-size)', 'touch-target');
+    }
+  });
+});
+
+// The flat edge from current main, and the selected destination filled rather than framed (Rule 4).
 describe('mobile navigation frame', () => {
-  it('should render a flat bar and one border around the active destination', () => {
+  it('should render a flat bar and fill the active destination with no border', () => {
     render(<ChatInterfaceNav activeTab='chat' onTabChange={vi.fn()} />);
     const navigation = screen.getByRole('navigation', { name: 'Workbench' });
     expect(navigation).toHaveClass('rounded-none', 'border-t', 'border-x-0', 'border-b-0');
     const selected = within(navigation).getByRole('button', { name: 'Chat' });
     expect(selected).toHaveAttribute('aria-current', 'page');
-    expect(selected).toHaveClass('border-border', 'bg-background');
+    expect(selected).toHaveClass('[&:is([aria-current=page],[data-state=active])]:bg-accent', 'border-0');
+    expect(selected).not.toHaveClass('border-border');
     expect(selected.querySelector('[data-slot=tabs-active-indicator]')).toBeNull();
   });
 });

@@ -73,7 +73,7 @@ export const documentProtocolClientNotifyNames = [
   'binaryMaterialised',
   'observe',
 ] as const;
-/** Thirteen host notifications. @public */
+/** Fourteen host notifications. @public */
 export const documentProtocolWorkerNotifyNames = [
   'described',
   'evaluating',
@@ -88,6 +88,7 @@ export const documentProtocolWorkerNotifyNames = [
   'telemetry',
   'capabilitiesUpdated',
   'operationFacts',
+  'interruptWords',
 ] as const;
 /** Every notify in the document protocol. @public */
 export const documentProtocolNotifyNames = [

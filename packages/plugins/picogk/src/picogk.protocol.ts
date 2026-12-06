@@ -226,6 +226,14 @@ export const picogkBuildSchema = z
     voxelSize: z.number().positive().optional(),
     /** The adaptive meshing the worker applied to captured Voxels; absent for the uniform mesh. */
     meshing: picogkMeshingSchema.optional(),
+    /**
+     * PG-14: names the finished scene the worker kept after this build, which a `remesh` request meshes again at
+     * another meshing without running the model. Absent from a worker that keeps none (the browser, older layers).
+     */
+    sceneToken: z
+      .string()
+      .regex(/^[\da-f]{32}$/u)
+      .optional(),
   })
   .strict()
   .superRefine((scene, context) => {

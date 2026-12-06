@@ -1,7 +1,8 @@
 import { desktopNativeKernelChannels } from '@taucad/types/desktop-native-kernels';
+import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
+import type { WindowsSandboxSetUpOutcome } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdateSnapshot } from '@taucad/types/desktop-updates';
-import { isMachinesFeatureEnabled, machinesDisabledMessage } from '@taucad/types/constants';
 import { randomUUID } from 'node:crypto';
 import { createCallbackLogic } from 'xstate';
 import type { EventObject } from 'xstate';
@@ -192,7 +193,7 @@ import { preparableNativeDeployments } from '@taucad/desktop-services-host/deskt
 import { createDesktopKernelPreparer } from '@taucad/desktop-services-host/native-preparation';
 import { desktopNativeKernelIds, startNativeStore } from '@taucad/desktop-services-host/native-store';
 import {
-  desktopWindowsSandboxSetup,
+  createWindowsSandboxSetUpAction,
   resolveDesktopWindowsNativeSandbox,
 } from '@taucad/desktop-services-host/windows-native-sandbox-main';
 import { installDesktopWindowsNativeSandbox } from '@taucad/desktop-services-host/windows-native-sandbox';
@@ -1000,8 +1001,11 @@ const bootstrapElectronApp = async (): Promise<void> => {
    * directory: on a case-insensitive volume `…/Tau` and `…/tau` are one. */
   const tauConfigDirectory =
     desktopChannel === 'staging' ? join(app.getPath('userData'), 'config') : defaultConfigDirectory();
-  /* Safe mode skips the optional subsystems: machines, the browser host, Quick Look and agent discovery (D0). */
-  const machinesEnabled = !safeMode && isMachinesFeatureEnabled(environment['TAU_MACHINES_ENABLED']);
+  /* Safe mode skips the optional subsystems: machines, the browser host, Quick Look and agent discovery (D0). Outside
+   * it, machines are served whenever a window asks: the renderer's Machines setting (Experimental, off by default) is
+   * the one gate on whether it asks. */
+  const machinesEnabled = !safeMode;
+  const machinesDisabledMessage = 'Machines are off in safe mode.';
   const machinesDirectory = join(tauConfigDirectory, 'machines');
   if (machinesEnabled) {
     optionalStep(
@@ -1382,18 +1386,26 @@ const bootstrapElectronApp = async (): Promise<void> => {
   const nativeStorePath =
     desktopChannel === 'staging' ? join(tauConfigDirectory, 'dependencies') : defaultDependencyStore();
   const nativeStoreAbort = new AbortController();
-  /* Windows: native workers and main's own seal step run in the sandbox helper's AppContainer, and only main may run
-   * its one-time elevated setup, on the first native use; the frame names the helper to every kernel utility. On by
-   * default; off (`TAU_WINDOWS_SHELL_SANDBOX=0`), a native kernel refuses. */
+  /* Windows: native workers and main's own seal step run in the sandbox launcher's AppContainer; the frame names the
+   * launcher to every kernel utility. On by default; off (`TAU_WINDOWS_SHELL_SANDBOX=0`), a native kernel refuses. The
+   * installer provisions the sandbox and nothing here starts setup (Windows sandbox target state, D3, I2): the only
+   * route to an elevation prompt is "Set up Tau's sandbox" below, which runs on the person's click, one at a time. */
   const windowsNativeSandbox = resolveDesktopWindowsNativeSandbox({
     sandboxEnvironment: windowsSandboxEnvironment,
     userDataPath: app.getPath('userData'),
   });
   if (windowsNativeSandbox !== undefined) {
-    installDesktopWindowsNativeSandbox(windowsNativeSandbox, {
-      setup: desktopWindowsSandboxSetup(windowsNativeSandbox, process.env),
-    });
+    installDesktopWindowsNativeSandbox(windowsNativeSandbox);
   }
+  const windowsSandboxSetUp =
+    windowsNativeSandbox === undefined
+      ? undefined
+      : createWindowsSandboxSetUpAction(windowsNativeSandbox, {
+          environment: process.env,
+          log: (event, detail, level) => {
+            log.log(level ?? 'info', event, detail);
+          },
+        });
   const nativeStore = startNativeStore({
     store: nativeStorePath,
     hostPath: app.getPath('exe'),
@@ -1412,6 +1424,8 @@ const bootstrapElectronApp = async (): Promise<void> => {
    * prepare it here. Every window sees every download's progress. */
   const nativeKernels = createDesktopKernelPreparer({
     store: nativeStorePath,
+    /* On Windows the startup work makes the store auto-inherited before anything is unpacked there. */
+    storeReady: nativeStore,
     hostPath: app.getPath('exe'),
     environment: process.env,
     deployments: preparableNativeDeployments({ packaged: app.isPackaged, resourcesPath: process.resourcesPath }),
@@ -1640,6 +1654,20 @@ const bootstrapElectronApp = async (): Promise<void> => {
     } catch (error) {
       /* A quiescing utility takes no request: a lost rating is only a missing feedback fact. */
       log.log('warn', 'main.agent-host-rating', error);
+    }
+  });
+  /* The renderer's Machines setting: relayed to the utility, which serves the agent's machine dials only while it is on,
+   * so turning it off reaches an agent connection that is already open. */
+  ipcMain.handle(machinesChannels.setting, async (event, payload) => {
+    const { enabled } = (payload ?? {}) as Record<string, unknown>;
+    if (!trusted(event.senderFrame) || typeof enabled !== 'boolean') {
+      throw new Error('Desktop shell refused an invalid Machines setting.');
+    }
+    try {
+      services.send({ type: 'machines-setting', enabled });
+    } catch (error) {
+      /* A quiescing utility takes no request; the next agent connection carries the setting again. */
+      log.log('warn', 'main.machines-setting', error);
     }
   });
   /* The secret half of the binding ceremony (D10). The renderer never keeps
@@ -1977,6 +2005,20 @@ const bootstrapElectronApp = async (): Promise<void> => {
       throw new Error('Untrusted kernel preparation request');
     }
     return nativeKernels.prepare(kernel);
+  });
+  /* "Set up Tau's sandbox": the renderer asks, main decides. It raises a prompt only for a state setup repairs, and
+   * concurrent clicks from any window share one run (Windows sandbox target state, W3). */
+  ipcMain.handle(desktopSandboxChannels.setUp, async (event): Promise<WindowsSandboxSetUpOutcome> => {
+    if (!trusted(event.senderFrame)) {
+      throw new Error('Untrusted sandbox setup request');
+    }
+    return (
+      (await windowsSandboxSetUp?.setUp()) ?? {
+        status: 'not-set-up',
+        reason: 'not-offered',
+        message: "Tau's sandbox is not part of this Tau on this computer.",
+      }
+    );
   });
   ipcMain.handle(desktopNativeKernelChannels.cancel, async (event, kernel: unknown) => {
     if (!trusted(event.senderFrame) || typeof kernel !== 'string') {

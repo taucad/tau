@@ -50,6 +50,26 @@ describe('compact permission requests', () => {
       expect(button).toBeDisabled();
     },
   );
+  /* F20: a permission request's choices are in-content actions; an option's label may wrap, so its height follows. */
+  it('should give its choices the content surface and let a long option wrap at phone width', () => {
+    const respond = vi.fn(async () => undefined);
+    render(
+      <ChatPermissionRequest
+        approval={{
+          ...approval,
+          agentId: 'grok',
+          options: [{ optionId: 'always-allow', kind: 'allow_always', name: 'Allow this tool for this project' }],
+        }}
+        name='Grok Build'
+        onRespond={respond}
+      />,
+    );
+    const option = screen.getByRole('button', { name: 'Allow this tool for this project' });
+    expect(option).toHaveClass('max-md:shape-round', 'max-md:h-auto');
+    expect(option).not.toHaveClass('max-md:h-6');
+    expect(option.parentElement).toHaveClass('touch-gap-2', 'touch-reach-y-1');
+  });
+
   it('should preserve scoped and other agents’ permission labels', () => {
     const request = {
       ...approval,
@@ -101,7 +121,7 @@ describe('compact permission requests', () => {
         onReview={onReview}
       />,
     );
-    expect(screen.getByText('Machines are not available in this release.')).toBeInTheDocument();
+    expect(screen.getByText('Machines are available in the Tau desktop app.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Allow|Review/u })).toBeNull();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Deny' }));
     expect(onRespond).toHaveBeenCalledWith(false, undefined);

@@ -178,7 +178,27 @@ describe('responsive dropdown menu', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('should keep the dropdown menu on a phone unless the menu opts in', async () => {
+  it('should open a menu that names no isResponsive as a drawer on a phone (Rule 10)', async () => {
+    const user = userEvent.setup();
+    render(
+      onPhone(
+        <DropdownMenu>
+          <DropdownMenuTrigger>Sort</DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem>Newest</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>,
+      ),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Sort' }));
+
+    const drawer = await screen.findByRole('dialog', { name: 'Options' });
+    expect(within(drawer).getByRole('button', { name: 'Newest' })).toBeInTheDocument();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('should keep the dropdown menu on a phone when the menu opts out', async () => {
     const user = userEvent.setup();
     render(onPhone(<ProjectMenu isResponsive={false} />));
 
@@ -624,10 +644,10 @@ describe('responsive dropdown menu parts in a drawer', () => {
     });
   });
 
-  it('should render a group and keep a plain menu nested in the drawer a menu', async () => {
+  it('should render a group and keep a menu that opts out of the drawer a menu inside it', async () => {
     const drawer = await openWith(
       <DropdownMenuGroup aria-label='Nested'>
-        <DropdownMenu>
+        <DropdownMenu isResponsive={false}>
           <DropdownMenuTrigger>Inner</DropdownMenuTrigger>
           <DropdownMenuContent>
             <DropdownMenuItem>Inner item</DropdownMenuItem>

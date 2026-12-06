@@ -12,7 +12,6 @@ import {
   Info,
   ListTree,
   MessageCircleIcon,
-  MoreHorizontal,
   Plus,
   Printer,
   Rotate3d,
@@ -22,6 +21,7 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useRef, useState } from 'react';
 import type { DockviewApi } from 'dockview-react';
 import { useDockviewPanels } from '#components/panes/dockview-tab-overflow-picker.js';
@@ -37,6 +37,7 @@ import {
   drawerBarTitleClass,
 } from '@taucad/ui/components/drawer';
 import { Button } from '@taucad/ui/components/button';
+import { cn } from '@taucad/ui/utils/cn';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent } from '@taucad/ui/components/dropdown-menu';
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
 import { ViewerTabContextMenu } from '#components/panes/viewer-tab-context-menu.js';
@@ -118,6 +119,16 @@ export function useVisibleSurfaceGroups(): readonly SurfaceGroup[] {
 export function surfaceTitle(id: MobilePanelId): string {
   return chatTabs.find((tab) => tab.id === id)?.label ?? id;
 }
+
+/**
+ * OP87: the All sheet has no group cards. Each group is its muted header followed directly by its pills on the drawer
+ * ground, and a pill takes the card ground (`--drawer-card`) instead of the grey fill; the current one keeps the
+ * selected treatment. The grid's 4px padding keeps each pill's reach inside it, room a card's padding gave before.
+ */
+const allPillClass =
+  'border-transparent bg-(--drawer-card) shadow-none hover:bg-accent dark:bg-(--drawer-card) dark:hover:bg-accent edge-needed:border-(--control-edge)';
+const allPillVariant = (isCurrent: boolean): 'secondary' | 'outline' => (isCurrent ? 'secondary' : 'outline');
+const allPillLook = (isCurrent: boolean): string | undefined => (isCurrent ? undefined : allPillClass);
 
 const surfaceById = new Map<MobilePanelId, (typeof chatTabs)[number]>(chatTabs.map((tab) => [tab.id, tab]));
 
@@ -216,15 +227,10 @@ export function ChatInterfaceNav({
           >
             {viewerApi ? (
               <section aria-labelledby='all-views-title'>
-                <Heading
-                  level={3}
-                  variant='overline'
-                  id='all-views-title'
-                  className='px-4 pt-3 pb-1 text-muted-foreground'
-                >
+                <Heading level={3} variant='overline' id='all-views-title' className='px-4 pt-3 text-muted-foreground'>
                   Views
                 </Heading>
-                <div className='grid grid-cols-1 gap-2 px-4'>
+                <div data-slot='all-surfaces-grid' className='grid grid-cols-1 gap-2 px-3 py-1'>
                   <FileSelector
                     dataSource={fileActions?.dataSource}
                     selectedFile={undefined}
@@ -244,7 +250,7 @@ export function ChatInterfaceNav({
                       data-open-view-file
                       variant='outline'
                       size='touch'
-                      className='justify-start'
+                      className={cn('justify-start', allPillClass)}
                       disabled={!fileActions}
                     >
                       <Plus aria-hidden />
@@ -256,10 +262,13 @@ export function ChatInterfaceNav({
                     return (
                       <div key={panel.id} data-view-id={panel.id} className='flex min-w-0 gap-1'>
                         <Button
-                          variant={panel.id === viewerApi.activePanel?.id ? 'secondary' : 'outline'}
+                          variant={allPillVariant(panel.id === viewerApi.activePanel?.id)}
                           size='touch'
                           aria-current={panel.id === viewerApi.activePanel?.id ? 'page' : undefined}
-                          className='min-w-0 flex-1 justify-start'
+                          className={cn(
+                            'min-w-0 flex-1 justify-start',
+                            allPillLook(panel.id === viewerApi.activePanel?.id),
+                          )}
                           onClick={() => {
                             hasChosenSurface.current = true;
                             hasChosenView.current = true;
@@ -273,8 +282,13 @@ export function ChatInterfaceNav({
                         </Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant='outline' size='icon-touch' aria-label={`More actions for ${title}`}>
-                              <MoreHorizontal aria-hidden />
+                            <Button
+                              variant='outline'
+                              size='icon-touch'
+                              aria-label={`More actions for ${title}`}
+                              className={allPillClass}
+                            >
+                              <MoreIcon aria-hidden />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent
@@ -311,21 +325,24 @@ export function ChatInterfaceNav({
                   level={3}
                   variant='overline'
                   id={`all-surfaces-${group.label}`}
-                  className='px-4 pt-3 pb-1 text-muted-foreground'
+                  className='px-4 pt-3 text-muted-foreground'
                 >
                   {group.label}
                 </Heading>
                 {/* Two columns at 320px, so the longest title keeps its whole word beside its icon. */}
-                <div className='grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2 px-4'>
+                <div
+                  data-slot='all-surfaces-grid'
+                  className='grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2 px-3 py-1'
+                >
                   {group.surfaces.map((id) => {
                     const tab = surfaceById.get(id)!;
                     return (
                       <Button
                         key={id}
-                        variant={id === activeTab ? 'secondary' : 'outline'}
+                        variant={allPillVariant(id === activeTab)}
                         size='touch'
                         aria-current={id === activeTab ? 'page' : undefined}
-                        className='min-w-0 justify-start'
+                        className={cn('min-w-0 justify-start', allPillLook(id === activeTab))}
                         onClick={() => {
                           hasChosenSurface.current = true;
                           onTabChange(id);

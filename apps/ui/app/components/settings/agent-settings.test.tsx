@@ -16,6 +16,7 @@ const mockSetIncludeFileSystem = vi.fn();
 const mockSetIncludeActiveFile = vi.fn();
 const mockSetIncludeOpenFiles = vi.fn();
 const mockSetTestingEnabled = vi.fn();
+const mockSetQueueFollowUps = vi.fn();
 
 let mockCookieValues: Record<string, boolean>;
 
@@ -28,6 +29,7 @@ vi.mock('#hooks/use-cookie.js', () => ({
       'chat-ctx-active': mockSetIncludeActiveFile,
       'chat-ctx-open': mockSetIncludeOpenFiles,
       'chat-testing-enabled': mockSetTestingEnabled,
+      'chat-queue-follow-ups': mockSetQueueFollowUps,
     };
     return [value, setterMap[name] ?? vi.fn()];
   },
@@ -42,17 +44,19 @@ function renderAgentSettings(): ReturnType<typeof render> {
 /**
  * Switches render in this order within AgentSettings:
  * 0 - Show credits
- * 1 - Testing tools
- * 2 - Project files
- * 3 - Active file
- * 4 - Open tabs
+ * 1 - Queue follow-ups
+ * 2 - Testing tools
+ * 3 - Project files
+ * 4 - Active file
+ * 5 - Open tabs
  */
 const switchIndex = {
   showModelCost: 0,
-  testing: 1,
-  filesystem: 2,
-  activeFile: 3,
-  openTabs: 4,
+  queueFollowUps: 1,
+  testing: 2,
+  filesystem: 3,
+  activeFile: 4,
+  openTabs: 5,
 } as const;
 
 function getAllSwitches(): HTMLElement[] {
@@ -74,6 +78,7 @@ describe('AgentSettings', () => {
       'chat-ctx-active': true,
       'chat-ctx-open': true,
       'chat-testing-enabled': true,
+      'chat-queue-follow-ups': true,
     };
   });
 
@@ -133,7 +138,7 @@ describe('AgentSettings', () => {
     renderAgentSettings();
 
     const switches = getAllSwitches();
-    expect(switches).toHaveLength(5);
+    expect(switches).toHaveLength(6);
   });
 
   // ── Initial state ──────────────────────────────────────────────────────
@@ -154,6 +159,7 @@ describe('AgentSettings', () => {
       'chat-ctx-active': false,
       'chat-ctx-open': false,
       'chat-testing-enabled': false,
+      'chat-queue-follow-ups': false,
     };
 
     renderAgentSettings();
@@ -204,5 +210,18 @@ describe('AgentSettings', () => {
 
     await user.click(getSwitchAt(switchIndex.testing));
     expect(mockSetTestingEnabled).toHaveBeenCalledWith(false);
+  });
+
+  it('should leave Queue follow-ups off by default and turn it on from its switch', async () => {
+    delete mockCookieValues['chat-queue-follow-ups'];
+    renderAgentSettings();
+    const user = userEvent.setup();
+
+    const queueSwitch = screen.getByRole('switch', { name: 'Queue follow-ups' });
+    expect(queueSwitch).toBe(getSwitchAt(switchIndex.queueFollowUps));
+    expect(queueSwitch).toHaveAttribute('data-state', 'unchecked');
+    expect(screen.getByText('Hold messages sent while the agent works until it finishes')).toBeInTheDocument();
+    await user.click(queueSwitch);
+    expect(mockSetQueueFollowUps).toHaveBeenCalledWith(true);
   });
 });

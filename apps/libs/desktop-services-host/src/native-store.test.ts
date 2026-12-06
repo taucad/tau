@@ -8,7 +8,12 @@ import type { DependencyFile, DependencyTarget, PreparationPlugin } from '@tauca
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { NativeKernelsFrame } from '#native-kernels-frame.js';
-import { desktopNativeKernelIds, desktopNativePlugins, startNativeStore } from '#native-store.js';
+import {
+  autoInheritDesktopStore,
+  desktopNativeKernelIds,
+  desktopNativePlugins,
+  startNativeStore,
+} from '#native-store.js';
 
 const packageName = '@taucad/demo-native';
 const files = { 'worker.py': 'print("ready")\n', 'model.py': 'WIDTH = 20\n' } as const;
@@ -143,7 +148,7 @@ describe('startNativeStore', () => {
 
   it('should name the Windows sandbox main composed in every frame, so each utility contains its workers alike', async () => {
     const windowsSandbox = {
-      helperPath: String.raw`C:\Program Files\Tau\resources\sandbox\tau-windows-sandbox.exe`,
+      helperPath: String.raw`C:\Program Files\Tau\resources\sandbox\tau-sandbox-launcher.exe`,
       journalDirectory: String.raw`C:\Users\someone\AppData\Roaming\Tau\native-sandbox-journals`,
     };
     const opened = await start({ windowsSandbox });
@@ -179,5 +184,54 @@ describe('the desktop native packages', () => {
     expect(declared).toEqual(expect.arrayContaining([...desktopNativeKernelIds()]));
     /* Build123d and SMLib declare win32-x64 (a Windows arm64 host runs it emulated), contained by the Windows sandbox. */
     expect(desktopNativeKernelIds().length > 0).toBe(host !== undefined);
+  });
+});
+
+describe('autoInheritDesktopStore', () => {
+  it('should make the store auto-inherited through the helper and log the DACL it reads back', async () => {
+    const logged: unknown[][] = [];
+    const calls: string[][] = [];
+
+    await autoInheritDesktopStore({
+      store: String.raw`C:\Users\person\AppData\Roaming\Tau\config\dependencies`,
+      helperPath: 'tau-sandbox-launcher.exe',
+      log: (...entry) => logged.push(entry),
+      autoInherit: async (helperPath, folder) => {
+        calls.push([helperPath, folder]);
+        return 'D:AI(A;OICIID;FA;;;SY)';
+      },
+    });
+
+    expect(calls).toEqual([
+      ['tau-sandbox-launcher.exe', String.raw`C:\Users\person\AppData\Roaming\Tau\config\dependencies`],
+    ]);
+    expect(logged).toEqual([
+      [
+        'info',
+        'native.store-auto-inherited',
+        {
+          store: String.raw`C:\Users\person\AppData\Roaming\Tau\config\dependencies`,
+          dacl: 'D:AI(A;OICIID;FA;;;SY)',
+        },
+      ],
+    ]);
+  });
+
+  it('should log a refusal as a warning and not throw, so the store still opens', async () => {
+    const logged: unknown[][] = [];
+
+    await expect(
+      autoInheritDesktopStore({
+        store: 'store',
+        helperPath: 'tau-sandbox-launcher.exe',
+        log: (...entry) => logged.push(entry),
+        autoInherit: async () => {
+          throw new Error('the folder is a link or junction');
+        },
+      }),
+    ).resolves.toBeUndefined();
+    expect(logged).toEqual([
+      ['warn', 'native.store-auto-inherited', { store: 'store', error: 'the folder is a link or junction' }],
+    ]);
   });
 });

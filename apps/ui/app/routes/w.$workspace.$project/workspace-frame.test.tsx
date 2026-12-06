@@ -7,6 +7,7 @@ import { WaitClockProvider } from '@taucad/ui/hooks/use-wait-clock';
 import { openWaitContext } from '#hooks/use-wait-start.js';
 import type { OpenWait } from '#hooks/use-wait-start.js';
 import { handOffStore, resetHandOffStoreForTest } from '#components/hand-off/hand-off-store.js';
+import { captureHandOff } from '#components/hand-off/hand-off.js';
 import { frameTabAttribute, writePhoneFrameHint, writeWideFrameHint } from '#lib/frame-hint.js';
 import type { WideFrameHint } from '#lib/frame-hint.js';
 import { WorkspaceFrame, workspaceFrameEndId } from '#routes/w.$workspace.$project/workspace-frame.js';
@@ -575,6 +576,34 @@ describe('WorkspaceFrame', () => {
     expect(frame.className).toContain(
       'max-md:[&:has([data-mobile-workspace=ready]:not([data-mobile-tab=chat]))>[data-slot=workspace-frame-composer]]:hidden',
     );
+  });
+
+  /* Operator decision 2026-12-02: on a phone return is a line break, so the placeholder's Send is how an early message
+   * is sent; a tap on it queues the message for the live composer, as Enter does on a desktop. */
+  it("queues the typed message on a tap on the phone placeholder's Send, the bar's one live control", () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', media: query }));
+    try {
+      writePhoneFrameHint('home/one', 'chat');
+      renderFrame('/w/home/one');
+      const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Chat message' });
+      const send = screen.getByRole('button', { name: 'Send' });
+      expect(send.closest('[inert]')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Add context', hidden: true }).closest('[inert]')).not.toBeNull();
+
+      input.value = 'Make a bracket.';
+      input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      act(() => {
+        send.click();
+      });
+
+      expect(input.closest('[data-queued-send]')).not.toBeNull();
+      expect(captureHandOff(input)).toMatchObject({
+        text: 'Make a bracket.',
+        submitQueued: true,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('serves the phone input for a phone chat sheet even where the wide layout remembers the chat lane closed', () => {

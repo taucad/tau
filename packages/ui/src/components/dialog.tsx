@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import { XIcon } from 'lucide-react';
 import { cn } from '#utils/cn.js';
 import { Button } from '#components/button.js';
+import { ControlSurface } from '#components/control-surface.js';
 import { headingVariants } from '#components/heading.variants.js';
 import { useFullscreenElement } from '#hooks/use-fullscreen-element.js';
 
@@ -149,13 +150,23 @@ function DialogContent({
         )}
         {...properties}
       >
-        {children}
-        <DialogPrimitive.Close asChild data-slot='dialog-close'>
-          <Button variant='ghost' size='icon-sm' className='absolute top-2.5 right-2.5 text-muted-foreground'>
-            <XIcon />
-            <span className='sr-only'>Close</span>
-          </Button>
-        </DialogPrimitive.Close>
+        {/* What a dialog opens starts without a surface, so its opener's never reaches it. */}
+        <ControlSurface surface={undefined}>
+          {children}
+          <DialogPrimitive.Close asChild data-slot='dialog-close'>
+            {/* At phone width a chrome circle (OP27): 44px, outlined, inset from the corner. */}
+            <Button
+              variant='ghost'
+              size='icon-sm'
+              surface='chrome'
+              controlSize='chrome'
+              className='absolute top-2.5 right-2.5 text-muted-foreground'
+            >
+              <XIcon />
+              <span className='sr-only'>Close</span>
+            </Button>
+          </DialogPrimitive.Close>
+        </ControlSurface>
       </DialogPrimitive.Content>
     </DialogPortal>
   );
@@ -195,13 +206,18 @@ function DialogHeader({ className, ...properties }: React.ComponentProps<'div'>)
  * createElement(DialogFooter, null, 'Actions');
  * ```
  */
-function DialogFooter({ className, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
+function DialogFooter({ className, children, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
   return (
     <div
       data-slot='dialog-footer'
       className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}
       {...properties}
-    />
+    >
+      {/* At phone width the actions are chrome capsules (OP1, OP27): stacked 36px, 8px apart, the commit on top. */}
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        {children}
+      </ControlSurface>
+    </div>
   );
 }
 

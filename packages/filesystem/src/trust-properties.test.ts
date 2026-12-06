@@ -1,6 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for the trust table.
 import 'fake-indexeddb/auto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { exactPathKey, isTombstone, openTrustTable } from '#backend/trust-table.js';
@@ -13,7 +13,22 @@ import { bindTrust, recoverOwner, withWriteScope } from '#write-seam.js';
 import { treeWriteExpectedKey } from '#tree-write.js';
 import { realmOwnerLockPrefix } from '#backend/uncommitted-changesets.js';
 import {
+  bindRealm,
+  idsOf,
+  newTrustWorld,
+  projRootId,
+  ruleAnswer,
+  seedIds,
+  seedTrustReader,
+  trustedOf,
+  trustService,
+  trustStorageRootKey,
+  untrustedOf,
+} from '#testing/trust-rows.js';
+import type { TrustWorld } from '#testing/trust-rows.js';
+import {
   canaryDirectories,
+  committedCanary,
   noUnmarkedWriter,
   releaseUnmarkedHolds,
   resetEpoch,
@@ -427,4 +442,457 @@ describe('the oracle over random interleavings (P6, P8, P11, P16, P33)', () => {
     /* Not vacuous: rows were answered from, between the steps that voided them. */
     expect(answered).toBeGreaterThan(50);
   }, 60_000);
+});
+
+/*
+ * Trust on (STO-25 E1b-2): the same properties with the trust rule answering from rows, through the real rule
+ * (`backend/trust-rule.ts`) and the authority's precondition. Rows carry ids as E1b-1's record will write them
+ * (`#testing/trust-rows.js` seeds them), and the switch is read with a Chromium engine.
+ *
+ * | Property | Test |
+ * | --- | --- |
+ * | P4 | "P4 (trust on): …" (both) |
+ * | P9 | "P9 (trust on): …" |
+ * | P11–P17, P33, P35 | "P11 (trust on): …" to "P35 (trust on): …", each through `trustAnswer` |
+ * | Precondition | "a trusted row answers…", "rule 2 flips…", "the bare route…" (ruling 7) |
+ */
+
+const at = (
+  content: string,
+): Record<typeof treeWriteExpectedKey, { content: Uint8Array<ArrayBuffer>; mode: string }> => ({
+  [treeWriteExpectedKey]: { content: encoder.encode(content), mode: '100644' },
+});
+
+/** How many reads of `path` came before its first write: the precondition's, not the record's read-back. */
+const readsBefore = (
+  reads: { mock: { calls: unknown[][]; invocationCallOrder: number[] } },
+  writes: { mock: { calls: unknown[][]; invocationCallOrder: number[] } },
+  path: string,
+): number => {
+  const written = writes.mock.calls.findIndex(([at]) => at === path);
+  const firstWrite = written === -1 ? Infinity : writes.mock.invocationCallOrder[written]!;
+  return reads.mock.calls.filter(([at], index) => at === path && reads.mock.invocationCallOrder[index]! < firstWrite)
+    .length;
+};
+
+const trustedPaths = async (world: TrustWorld, paths: readonly string[]): Promise<string[]> => {
+  const trusted = await trustedOf(ruleAnswer(world, paths));
+  return trusted.map(({ path }) => path);
+};
+
+/** A tab on a build without the protocol: its owner lock unregistered, its sweep of one staging directory. */
+const olderTab = async (
+  storage: MemoryProvider,
+  sweeps: (typeof canaryDirectories)[number],
+): Promise<() => Promise<void>> => {
+  const exit = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  const name = `${realmOwnerLockPrefix}older-${String(Math.random())}`;
+  const done = navigator.locks.request(name, async () => {
+    held.resolve();
+    await exit.promise;
+  });
+  await held.promise;
+  for (const entry of await storage.readdir(sweeps).catch((): string[] => [])) {
+    // oxlint-disable-next-line no-await-in-loop -- one entry at a time, as the old sweep does.
+    await storage.unlink(`${sweeps}/${entry}`).catch(async () => storage.rmdir(`${sweeps}/${entry}`));
+  }
+  return async () => {
+    exit.resolve();
+    await done;
+  };
+};
+
+describe('trust on (E1b-2)', () => {
+  let restoreReader: () => void = () => undefined;
+  beforeEach(() => {
+    restoreReader = seedTrustReader();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    restoreReader();
+  });
+
+  it('P4 (trust on): an unmarked rewrite at the same size and mtime voids the row, so the authority measures', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await save(world.live, 'proj/a.ts', 'aaaa');
+    expect(await trustedPaths(world, ['a.ts'])).toEqual(['a.ts']);
+    /* A realm that cannot use the table rewrites the file: it removes the canary, as every unmarked writer does. */
+    await save(bindRealm(world, 'realm-unmarked'), 'proj/a.ts', 'bbbb');
+    const service = trustService(world);
+    try {
+      const receipt = await service.createRootedFileSystem('/proj').apply!({
+        entries: [{ op: 'write', path: 'a.ts', data: 'cccc', ...at('aaaa') }],
+      });
+
+      expect(receipt.entries[0]).toMatchObject({
+        outcome: 'failed',
+        error: { code: 'ECHANGED' },
+      });
+      await expect(world.storage.readFile('proj/a.ts', 'utf8')).resolves.toBe('bbbb');
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it('P4 (trust on): a path a dead writer’s open mark names is measured, though its stat is unchanged', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await save(world.live, 'proj/a.ts', 'aaaa');
+    const root = await projRootId(world.storage);
+    await world.table.register('realm-dead');
+    await world.table.mark({
+      realm: 'realm-dead',
+      requests: [{ root, paths: ['proj/a.ts'], prefixes: [] }],
+      origin: 'edit',
+    });
+    await world.storage.writeFile('proj/a.ts', 'bbbb');
+    const service = trustService(world);
+    try {
+      const receipt = await service.createRootedFileSystem('/proj').apply!({
+        entries: [{ op: 'write', path: 'a.ts', data: 'cccc', ...at('aaaa') }],
+      });
+
+      expect(receipt.entries[0]).toMatchObject({
+        outcome: 'failed',
+        error: { code: 'ECHANGED' },
+      });
+      await expect(world.storage.readFile('proj/a.ts', 'utf8')).resolves.toBe('bbbb');
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it('a trusted row answers the precondition without reading the file, and the write lands', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await save(world.live, 'proj/a.ts', 'aaaa');
+    const service = trustService(world);
+    try {
+      const reads = vi.spyOn(world.storage, 'readFile');
+      const writes = vi.spyOn(world.storage, 'writeFile');
+      const receipt = await service.createRootedFileSystem('/proj').apply!({
+        entries: [{ op: 'write', path: 'a.ts', data: 'cccc', ...at('aaaa') }],
+      });
+
+      expect(receipt.entries[0]).toMatchObject({ outcome: 'applied' });
+      expect(readsBefore(reads, writes, 'proj/a.ts')).toBe(0);
+      await expect(world.storage.readFile('proj/a.ts', 'utf8')).resolves.toBe('cccc');
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it('a trusted row whose ids differ from the expected file answers changed, with no read', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await save(world.live, 'proj/a.ts', 'bbbb');
+    const service = trustService(world);
+    try {
+      const reads = vi.spyOn(world.storage, 'readFile');
+      const receipt = await service.createRootedFileSystem('/proj').apply!({
+        entries: [{ op: 'write', path: 'a.ts', data: 'cccc', ...at('aaaa') }],
+      });
+
+      expect(receipt.entries[0]).toMatchObject({
+        outcome: 'failed',
+        error: { code: 'ECHANGED' },
+      });
+      expect(reads.mock.calls.filter(([path]) => path === 'proj/a.ts')).toEqual([]);
+      await expect(world.storage.readFile('proj/a.ts', 'utf8')).resolves.toBe('bbbb');
+    } finally {
+      service.dispose();
+    }
+  });
+
+  /**
+   * A row that says the path holds `aaaa` while the disk holds `bbbb` at the same size and mtime: a row the rule would
+   * believe, so a test can see whether the precondition asked it or measured.
+   */
+  const lyingRow = async (world: TrustWorld): Promise<void> => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    await save(world.live, 'proj/a.ts', 'bbbb');
+    const root = await projRootId(world.storage);
+    await seedIds({
+      table: world.table,
+      name: world.name,
+      root,
+      storage: world.storage,
+      ids: async () => idsOf(encoder.encode('aaaa')),
+    });
+  };
+
+  it('rule 2 flips between the precondition and the write: the path is measured and no stale write lands', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await lyingRow(world);
+    const service = trustService(world);
+    const marks = world.table.marks.bind(world.table);
+    let release: (() => void) | undefined;
+    /* An unmarked writer starts once the precondition read the marks, after its first read of rule 2. */
+    vi.spyOn(world.table, 'marks').mockImplementationOnce(async (root) => {
+      const held = Promise.withResolvers<void>();
+      const exit = Promise.withResolvers<void>();
+      void navigator.locks.request(unmarkedLockName, { mode: 'shared' }, async () => {
+        held.resolve();
+        await exit.promise;
+      });
+      await held.promise;
+      release = exit.resolve;
+      return marks(root);
+    });
+    try {
+      const receipt = await service.createRootedFileSystem('/proj').apply!({
+        entries: [{ op: 'write', path: 'a.ts', data: 'cccc', ...at('aaaa') }],
+      });
+
+      expect(receipt.entries[0]).toMatchObject({
+        outcome: 'failed',
+        error: { code: 'ECHANGED' },
+      });
+      await expect(world.storage.readFile('proj/a.ts', 'utf8')).resolves.toBe('bbbb');
+    } finally {
+      release?.();
+      service.dispose();
+    }
+  });
+
+  it('without the flip, the same row answers the precondition: the authority asked the row, not the disk', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await lyingRow(world);
+    const service = trustService(world);
+    try {
+      const receipt = await service.createRootedFileSystem('/proj').apply!({
+        entries: [{ op: 'write', path: 'a.ts', data: 'cccc', ...at('aaaa') }],
+      });
+
+      expect(receipt.entries[0]).toMatchObject({ outcome: 'applied' });
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it('the bare route never answers a precondition from a row (ruling 7): a trusted row still measures', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await lyingRow(world);
+    expect(await trustedPaths(world, ['a.ts'])).toEqual(['a.ts']);
+
+    const receipt = await applyChangesetToProvider(world.live, {
+      entries: [{ op: 'write', path: 'proj/a.ts', data: 'cccc', ...at('aaaa') }],
+    });
+
+    expect(receipt.entries[0]).toMatchObject({
+      outcome: 'failed',
+      error: { code: 'ECHANGED' },
+    });
+    await expect(world.storage.readFile('proj/a.ts', 'utf8')).resolves.toBe('bbbb');
+  });
+
+  it('P9 (trust on): a path a live writer holds is not trusted mid-write; its record makes it trusted again', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await save(world.live, 'proj/p.ts', 'old');
+    const root = await projRootId(world.storage);
+    await world.table.register('realm-dead');
+    await world.table.mark({
+      realm: 'realm-dead',
+      requests: [{ root, paths: ['proj/p.ts'], prefixes: [] }],
+      origin: 'edit',
+    });
+    await world.storage.writeFile('proj/p.ts', 'dead writer');
+    const inside = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const writing = withCrossTabLocks([`${trustStorageRootKey}:proj/p.ts`], async () =>
+      withWriteScope(world.live, { paths: ['proj/p.ts'] }, async () => {
+        inside.resolve();
+        await finish.promise;
+        await world.live.writeFile('proj/p.ts', 'new writer, longer');
+      }),
+    );
+    try {
+      await inside.promise;
+
+      await recoverOwner(world.live, 'realm-dead', new Set());
+      expect(await untrustedOf(ruleAnswer(world, ['p.ts']))).toEqual([{ path: 'p.ts', reason: 'marked' }]);
+    } finally {
+      finish.resolve();
+      await writing;
+    }
+    const [trusted] = await trustedOf(ruleAnswer(world, ['p.ts']));
+    expect(trusted?.ids).toEqual(await idsOf(encoder.encode('new writer, longer')));
+  });
+
+  it('P11/P16 (trust on): an unmarked same-size rewrite holds the lock; nothing is trusted, before or after its reset', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await save(world.live, 'proj/a.ts', 'aaaa');
+    expect(await trustedPaths(world, ['a.ts'])).toEqual(['a.ts']);
+
+    await save(bindRealm(world, 'realm-unmarked'), 'proj/a.ts', 'bbbb');
+    expect(await resetEpoch({ table: world.table, store: world.storage })).toBe(false);
+    expect(await trustedPaths(world, ['a.ts'])).toEqual([]);
+
+    releaseUnmarkedHolds();
+    await vi.waitFor(async () => {
+      expect(await unmarkedHeld()).toBe(false);
+    });
+    /* The next read of rule 2 starts the reset the free lock allows. */
+    await vi.waitFor(async () => {
+      expect(await trustedPaths(world, ['a.ts'])).toEqual([]);
+      expect(await world.table.epoch()).toBe(2);
+    });
+    expect(await untrustedOf(ruleAnswer(world, ['a.ts']))).toEqual([{ path: 'a.ts', reason: 'epoch' }]);
+  });
+
+  it('P12 (trust on): an unmarked writer that waited out a reset removes its new canary; nothing is trusted', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await save(world.live, 'proj/a.ts', 'aaaa');
+    const registered = world.table.registered.bind(world.table);
+    const reached = Promise.withResolvers<void>();
+    const inside = Promise.withResolvers<void>();
+    vi.spyOn(world.table, 'registered').mockImplementationOnce(async (...arguments_) => {
+      reached.resolve();
+      await inside.promise;
+      return registered(...arguments_);
+    });
+    const resetting = resetEpoch({ table: world.table, store: world.storage });
+    await reached.promise;
+    const writing = save(bindRealm(world, 'realm-unmarked'), 'proj/b.ts', 'b');
+    inside.resolve();
+    expect(await resetting).toBe(true);
+    const planted = await committedCanary(world.table);
+    expect(planted).toBeDefined();
+    await writing;
+
+    /* The writer removed the canary the reset it waited for had just planted, from both staging directories. */
+    for (const directory of canaryDirectories) {
+      // oxlint-disable-next-line no-await-in-loop -- one directory, then the other.
+      expect(await world.storage.exists(`${directory}/${planted!}`)).toBe(false);
+    }
+    expect(await trustedPaths(world, ['a.ts'])).toEqual([]);
+  });
+
+  it('P13 (trust on): two resets together raise one epoch each; a save after them is trusted at the last', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    const resets = await Promise.all([
+      resetEpoch({ table: world.table, store: world.storage }),
+      resetEpoch({ table: world.table, store: world.storage }),
+    ]);
+    expect(await world.table.epoch()).toBe(1 + resets.filter(Boolean).length);
+    await save(world.live, 'proj/a.ts', 'aaaa');
+
+    const answer = await ruleAnswer(world, ['a.ts']);
+    expect(answer.trusted.map(({ path }) => path)).toEqual(['a.ts']);
+    expect(answer.epoch).toBe(await world.table.epoch());
+  });
+
+  it('P14 (trust on): a reset whose epoch transaction fails leaves nothing trusted', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await save(world.live, 'proj/a.ts', 'aaaa');
+    /* The committed canary goes, as an older build's sweep takes it; the reset that follows fails to commit. */
+    await olderTab(world.storage, '.tau-staging').then(async (exit) => exit());
+    vi.spyOn(world.table, 'raiseEpoch').mockRejectedValue(new Error('aborted'));
+
+    expect(await resetEpoch({ table: world.table, store: world.storage })).toBe(false);
+    expect(await trustedPaths(world, ['a.ts'])).toEqual([]);
+  });
+
+  it.each([
+    ['(a) lives through the lock read', false],
+    ['(b) is gone by the lock read, having written', true],
+  ])('P15/P16 %s (trust on): no row recorded before its last write is trusted', async (_name, exits) => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await save(world.live, 'proj/a.ts', 'aaaa');
+    const exit = await olderTab(world.storage, '.tau/staging');
+    await world.storage.writeFile('proj/a.ts', 'bbbb');
+    if (exits) {
+      await exit();
+    }
+
+    expect(await trustedPaths(world, ['a.ts'])).toEqual([]);
+    if (exits) {
+      await vi.waitFor(async () => {
+        expect(await world.table.epoch()).toBe(2);
+      });
+      expect(await untrustedOf(ruleAnswer(world, ['a.ts']))).toEqual([{ path: 'a.ts', reason: 'epoch' }]);
+    } else {
+      expect(await resetEpoch({ table: world.table, store: world.storage })).toBe(false);
+      expect(await trustedPaths(world, ['a.ts'])).toEqual([]);
+      await exit();
+    }
+  });
+
+  it('P15/P16 (c) (trust on): one that starts after the planting removes the new canary, so nothing is trusted', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    const registered = world.table.registered.bind(world.table);
+    const reached = Promise.withResolvers<void>();
+    const planted = Promise.withResolvers<void>();
+    vi.spyOn(world.table, 'registered')
+      .mockImplementationOnce(registered)
+      .mockImplementationOnce(async (...arguments_) => {
+        reached.resolve();
+        await planted.promise;
+        return registered(...arguments_);
+      });
+    const resetting = resetEpoch({ table: world.table, store: world.storage });
+    await reached.promise;
+    await olderTab(world.storage, '.tau/staging').then(async (exit) => exit());
+    planted.resolve();
+    expect(await resetting).toBe(true);
+    await save(world.live, 'proj/a.ts', 'aaaa');
+
+    expect(await trustedPaths(world, ['a.ts'])).toEqual([]);
+  });
+
+  it('P17 (trust on): a realm on an older protocol than the table saves; trust is void', async () => {
+    const world = await newTrustWorld({ policy: tauPathPolicy });
+    await save(world.live, 'proj/a.ts', 'aaaa');
+    const older = bindRealm(world, 'realm-older', {
+      table: {
+        ...world.table,
+        mark: async () => {
+          throw new Error('The trust table speaks protocol 2; this build speaks 1.');
+        },
+      },
+    });
+
+    await save(older, 'proj/b.ts', 'b');
+
+    await expect(world.storage.readFile('proj/b.ts', 'utf8')).resolves.toBe('b');
+    expect(await trustedPaths(world, ['a.ts', 'b.ts'])).toEqual([]);
+  });
+
+  it.each(canaryDirectories)(
+    'P33 (trust on): a build that sweeps %s runs alone and exits; no row recorded before its last write is trusted',
+    async (directory) => {
+      vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+      const world = await newTrustWorld({ policy: tauPathPolicy });
+      await save(world.live, 'proj/a.ts', 'aaaa');
+      const exit = await olderTab(world.storage, directory);
+      await world.storage.writeFile('proj/a.ts', 'bbbb');
+      await exit();
+
+      expect(await trustedPaths(world, ['a.ts'])).toEqual([]);
+      await vi.waitFor(async () => {
+        expect(await world.table.epoch()).toBe(2);
+      });
+      expect(await trustedPaths(world, ['a.ts'])).toEqual([]);
+    },
+  );
+
+  it('P35 (trust on): with the folded key, a listing that returns the other spelling finds the one row', async () => {
+    const world = await newTrustWorld({
+      policy: tauPathPolicy,
+      key: { case: 'folded', normalization: 'folded' },
+    });
+    await save(world.live, 'proj/part.step', 'part');
+
+    /* (a) The listing returns `Part.step`: one row, keyed by the fold, describes it, and no rename is read. */
+    const answer = await ruleAnswer(world, ['part.step'], () => 'Part.step');
+    expect(answer.untrusted).toEqual([]);
+    expect(answer.trusted.map(({ path }) => path)).toEqual(['Part.step']);
+
+    /* (b) An older tab alive: nothing is trusted while it lives (rule 2). */
+    const exit = await olderTab(world.storage, '.tau/staging');
+    expect(await trustedOf(ruleAnswer(world, ['part.step']))).toEqual([]);
+    await exit();
+  });
 });

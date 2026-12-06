@@ -1,7 +1,38 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { ModelSettings as Settings } from '#components/settings/model-settings.js';
+import { settingsNeedConnectionCopy } from '#lib/offline-copy.js';
+import { SettingsHeaderEndProvider, SettingsSheetHeader } from '#components/settings/settings-header.js';
+import { useState } from 'react';
+
+/** The phone Settings header around the page, as `SettingsSurface` draws it. */
+function PhoneModelSettings(): React.JSX.Element {
+  const [slot, setSlot] = useState<HTMLElement>();
+  return (
+    <TooltipProvider>
+      <SettingsSheetHeader
+        close={() => undefined}
+        endSlotRef={(element) => {
+          setSlot(element ?? undefined);
+        }}
+      >
+        Models
+      </SettingsSheetHeader>
+      <SettingsHeaderEndProvider value={slot}>
+        <Settings />
+      </SettingsHeaderEndProvider>
+    </TooltipProvider>
+  );
+}
+
+const manyModels = (count: number): unknown[] =>
+  Array.from({ length: count }, (_, index) => ({
+    id: `model-${index}`,
+    name: `Model ${index}`,
+    provider: { name: 'Provider' },
+    details: { family: 'openai' },
+  }));
 
 /* The pin's tooltip needs the provider the app root supplies. */
 function ModelSettings(): React.JSX.Element {
@@ -108,5 +139,59 @@ describe('ModelSettings', () => {
     rerender(<ModelSettings />);
     fireEvent.click(screen.getByRole('button', { name: 'Reset to recommended' }));
     expect(mockState.models.resetAvailability).toHaveBeenCalledOnce();
+  });
+
+  describe('offline', () => {
+    beforeEach(() => {
+      vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('should keep the catalog the shell carries usable, since every choice saves on this device', () => {
+      mockState.models = { ...mockState.models, data: [model], recommendedModels: [model] };
+      render(<ModelSettings />);
+
+      expect(screen.queryByText(settingsNeedConnectionCopy[1])).toBeNull();
+      fireEvent.click(screen.getByRole('switch', { name: 'GPT' }));
+      expect(mockState.models.setAvailable).toHaveBeenCalledWith(model, expect.any(Boolean));
+    });
+
+    it('should say it is offline when there is no catalog to choose from', () => {
+      render(<ModelSettings />);
+
+      expect(screen.getByRole('status')).toHaveTextContent(settingsNeedConnectionCopy.join(''));
+      expect(screen.queryByLabelText('Search models')).toBeNull();
+    });
+  });
+
+  describe('under the phone Settings header (OP92)', () => {
+    it('should draw no search field or magnifier with 8 or fewer searchable rows', () => {
+      const models = manyModels(5);
+      mockState.models = { ...mockState.models, data: models, recommendedModels: models };
+      render(<PhoneModelSettings />);
+
+      expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Search models' })).not.toBeInTheDocument();
+    });
+
+    it('should put a magnifier in the header above 8 searchable rows, opening a focused field that filters', async () => {
+      const models = manyModels(9);
+      mockState.models = { ...mockState.models, data: models, recommendedModels: models };
+      render(<PhoneModelSettings />);
+
+      expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+      const magnifier = await screen.findByRole('button', { name: 'Search models' });
+      expect(magnifier.closest('header')).not.toBeNull();
+      fireEvent.click(magnifier);
+
+      const field = screen.getByRole('searchbox', { name: 'Search models' });
+      expect(field).toHaveFocus();
+      fireEvent.change(field, { target: { value: 'Model 3' } });
+      expect(screen.getByText('Model 3')).toBeInTheDocument();
+      expect(screen.queryByText('Model 4')).not.toBeInTheDocument();
+    });
   });
 });

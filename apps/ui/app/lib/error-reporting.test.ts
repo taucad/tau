@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readCodeLoadWorkerTags, readCodeLoadWorkerTagsNow } from '#offline/code-load-tags.js';
 
 const sentry = vi.hoisted(() => ({
   loads: 0,
@@ -36,13 +37,22 @@ const sentryLibrary = async () => {
   return { initSentry: sentry.initSentry, stopSentry: sentry.stopSentry, captureUiError: sentry.captureUiError };
 };
 
+/**
+ * The early-error buffers of the pages loaded by the current case. Each fresh page's buffer listens on `window` from
+ * the moment it is imported; a case that never starts reporting would leave its listeners there for every later case.
+ */
+let earlyBuffers: Array<{ readonly drainEarlyErrors: () => readonly unknown[] }> = [];
+
 /** A fresh page: whether reporting has started, and the SDK load, are module-level. */
 const load = async () => {
   vi.resetModules();
   vi.doMock('#lib/sentry.lib.js', sentryLibrary);
   // The SDK's stack parser is a chunk of its own (PL5); these cases are about delivery, not frames.
   vi.doMock('#lib/sentry-stack-parser.js', () => ({ parseSentryStack: () => [] }));
-  return import('#lib/error-reporting.js');
+  const page = await import('#lib/error-reporting.js');
+  // The same instance the page imported: the registry was reset above, not since.
+  earlyBuffers.push(await import('@taucad/ui-core/lib/early-error-buffer'));
+  return page;
 };
 
 type Envelope = {
@@ -93,6 +103,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const buffer of earlyBuffers) {
+    buffer.drainEarlyErrors();
+  }
+  earlyBuffers = [];
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -181,6 +195,46 @@ describe('error reporting', () => {
     // Scrubbed as `beforeSend` scrubs: no query, fragment or invitation token.
     expect(envelope?.event.request?.url).not.toMatch(/secret-token|code=|#frag/u);
   });
+
+  it.each([
+    ['a visible page, once its tags settle', false],
+    ['a hidden page, at once', true],
+  ])(
+    'should send a failure without the SDK from a page whose service worker cannot be read (storage blocked), uncontrolled, on %s (R7)',
+    async (_case, isHidden) => {
+      const posted = stubIngest();
+      const page = await load();
+      // As the stale-build recovery describes a code-load failure for the path without the SDK.
+      page.setErrorDescriber({
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name.
+        now: () => ({ ...readCodeLoadWorkerTagsNow(), stale_build: 'undecided' }),
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name.
+        settled: async () => ({ ...(await readCodeLoadWorkerTags()), stale_build: 'current' }),
+      });
+      sentry.failNextLoad = true;
+      await page.startErrorReporting();
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        get: () => {
+          throw new DOMException('The operation is insecure.', 'SecurityError');
+        },
+      });
+      try {
+        if (isHidden) {
+          vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        }
+
+        void page.reportUiError(new TypeError('Importing a module script failed.'));
+        await settle();
+
+        expect(posted).toHaveLength(1);
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- A Sentry tag name.
+        expect(posted[0]?.event.tags).toMatchObject({ controlled: 'false', version_whole: 'unknown' });
+      } finally {
+        Reflect.deleteProperty(navigator, 'serviceWorker');
+      }
+    },
+  );
 
   it('should store nothing on the device', async () => {
     stubIngest();
@@ -672,10 +726,19 @@ describe('error reporting', () => {
     await settle();
 
     expect(sentry.captureUiError.mock.calls).toStrictEqual([[early], [rejected]]);
-    // The SDK's own handlers own what comes later: the buffer's listeners are gone.
-    globalThis.dispatchEvent(new ErrorEvent('error', { error: new Error('after the SDK started') }));
-    await page.startErrorReporting();
-    await settle();
+    // The SDK's own handlers own what comes later: the buffer's listeners are gone. The mocked SDK installs no
+    // handler, so this case stands in for it; with no listener at all, the runner would report the event as an
+    // uncaught error.
+    const sdkHandler = vi.fn<(event: ErrorEvent) => void>();
+    globalThis.addEventListener('error', sdkHandler);
+    try {
+      globalThis.dispatchEvent(new ErrorEvent('error', { error: new Error('after the SDK started') }));
+      await page.startErrorReporting();
+      await settle();
+    } finally {
+      globalThis.removeEventListener('error', sdkHandler);
+    }
+    expect(sdkHandler).toHaveBeenCalledOnce();
     expect(sentry.captureUiError).toHaveBeenCalledTimes(2);
   });
 
@@ -707,5 +770,84 @@ describe('error reporting', () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  describe('dedupe key', () => {
+    /**
+     * One part's failure as a boundary sees it, `times` over: the root hook's copy of the thrown value (reported
+     * before componentDidCatch records the key on it), then the boundary's own error carrying the key.
+     */
+    const failPart = async (page: Awaited<ReturnType<typeof load>>, times: number): Promise<Error[]> => {
+      const { recordErrorDetails } = await import('#lib/error-details.js');
+      const sent: Error[] = [];
+      for (let attempt = 0; attempt < times; attempt += 1) {
+        const thrown = new TypeError(`content quoted by attempt ${String(attempt)}`);
+        const rootCopy = page.reportUiError(thrown);
+        recordErrorDetails(thrown, { dedupeKey: 'part-1' });
+        const reported = new Error(`boundary report ${String(attempt)}`);
+        sent.push(reported);
+        // oxlint-disable-next-line no-await-in-loop -- each attempt is one render, retried after the last.
+        await Promise.all([rootCopy, page.reportUiError(reported, { dedupeKey: 'part-1' })]);
+      }
+      return sent;
+    };
+
+    it('should capture the first error recording a key once, and skip the root copy and every retry, with the SDK', async () => {
+      const page = await load();
+      await page.startErrorReporting();
+
+      const [first] = await failPart(page, 3);
+      await page.reportUiError(new Error('another failure'), { dedupeKey: 'part-2' });
+
+      expect(sentry.captureUiError.mock.calls.map(([error]) => (error as Error).message)).toStrictEqual([
+        first?.message,
+        'another failure',
+      ]);
+    });
+
+    it('should send the first error recording a key once, and skip the root copy and every retry, without the SDK', async () => {
+      const posted = stubIngest();
+      const page = await load();
+      sentry.failNextLoad = true;
+      await page.startErrorReporting();
+
+      await failPart(page, 3);
+      await settle();
+
+      expect(posted.map((envelope) => envelope.event.exception.values[0]?.value)).toStrictEqual(['boundary report 0']);
+    });
+
+    it('should send one error per key from what waited for the SDK when the page goes', async () => {
+      const posted = stubIngest();
+      // A load that never settles on this page.
+      sentry.holdNextLoad = new Promise<void>((resolve) => {
+        setTimeout(resolve, 60_000);
+      });
+      const page = await load();
+      void page.startErrorReporting();
+
+      const { recordErrorDetails } = await import('#lib/error-details.js');
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const thrown = new TypeError(`content quoted by attempt ${String(attempt)}`);
+        void page.reportUiError(thrown);
+        recordErrorDetails(thrown, { dedupeKey: 'part-1' });
+        void page.reportUiError(new Error(`boundary report ${String(attempt)}`), { dedupeKey: 'part-1' });
+      }
+      page.sendWaitingErrors('exit');
+      await settle();
+
+      expect(posted.map((envelope) => envelope.event.exception.values[0]?.value)).toStrictEqual(['boundary report 0']);
+    });
+
+    it('should leave errors without a key to the per-error rule', async () => {
+      const page = await load();
+      await page.startErrorReporting();
+      const first = new Error('first');
+      const second = new Error('second');
+
+      await Promise.all([page.reportUiError(first), page.reportUiError(second), page.reportUiError(first)]);
+
+      expect(sentry.captureUiError.mock.calls).toStrictEqual([[first], [second]]);
+    });
   });
 });

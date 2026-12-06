@@ -1,4 +1,3 @@
-import { useViewerControlSize } from '#cad/viewer-control-size.js';
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { Maximize2, Minimize2 } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
@@ -19,7 +18,6 @@ const readServerFullscreen = (): undefined => undefined;
  * @public
  */
 export function FullscreenViewControl(): React.JSX.Element {
-  const controlSize = useViewerControlSize();
   const [viewer, setViewer] = useState<HTMLElement>();
   const setButton = useCallback<React.RefCallback<HTMLButtonElement>>((button) => {
     setViewer(button?.closest<HTMLElement>('[data-viewer-frame]') ?? undefined);
@@ -57,7 +55,8 @@ export function FullscreenViewControl(): React.JSX.Element {
           <Button
             ref={setButton}
             variant='ghost'
-            size={controlSize}
+            size='icon-sm'
+            surface='toolbar'
             aria-label={label}
             aria-pressed={isFullscreen}
             aria-busy={isPending}

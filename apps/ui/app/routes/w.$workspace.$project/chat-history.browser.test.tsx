@@ -77,6 +77,8 @@ vi.doMock('#hooks/use-chat.js', () => ({
     return selector({
       messages,
       messageOrder: messages.map((message) => message.id),
+      // Each message's boundary (ring 2) is keyed by its object.
+      messagesById: new Map(messages.map((message) => [message.id, message])),
       turnGroups: buildTurnGroups(messages),
       agentInvocations: '',
       transcript,
@@ -275,7 +277,8 @@ const laneLayoutAcrossLoad = async ({
   before: LaneLayout;
   after: LaneLayout;
 }> => {
-  await page.viewport(640, 800);
+  /* From md up: below it the tray leaves the composer (OP36) and the composer docks with OP73's spacing. */
+  await page.viewport(1024, 800);
   publishChatSession({ messages: [], transcript: 'loading', todoList: { kind: 'loading' }, rememberedComposerTrays });
   render(
     <TooltipProvider>
@@ -310,7 +313,7 @@ describe('chat composer across the transcript load', () => {
 
   it('keeps the composer region height while the task-list file answers after the transcript (U10)', async () => {
     // In production the tray's file is a separate read: hold it past the transcript, as the frame row does.
-    await page.viewport(640, 800);
+    await page.viewport(1024, 800);
     const trays = taskListTray;
     publishChatSession({
       messages: [],

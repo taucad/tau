@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
-import { Archive, Download, EllipsisVertical, Pencil } from 'lucide-react';
+import { Archive, Download, Pencil, SquarePen } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { FloatingPanelMenuButton } from '#components/ui/floating-panel.js';
 import {
   DropdownMenu,
@@ -12,6 +13,7 @@ import { useChatContext, useChatSelector } from '#hooks/use-chat.js';
 import { useChatRecords } from '#hooks/use-chat-records.js';
 import { useProject } from '#hooks/use-project.js';
 import { ChatOptionsMeta } from '#routes/w.$workspace.$project/chat-options-meta.js';
+import { useOpenNewChat } from '#routes/w.$workspace.$project/use-open-new-chat.js';
 import { downloadBlob } from '@taucad/utils/file';
 import { serializeTranscript } from '#utils/chat.utils.js';
 import { toSnakeCase } from '@taucad/ui-core/utils/string.utils';
@@ -20,7 +22,7 @@ import { searchParameterName } from '@taucad/ui-core/constants/search-parameter.
 import { flagParameter } from '@taucad/ui-core/utils/search-parameter.codecs';
 
 /**
- * The active chat's transcript export, shared by the chat menu and the phone chat switcher.
+ * The active chat's transcript export, which the chat's Options menu offers.
  *
  * @returns Whether there is a transcript to export, and the action that downloads it as Markdown.
  */
@@ -48,23 +50,26 @@ export function useExportTranscript(): { readonly canExport: boolean; readonly e
 }
 
 /**
- * The chat menu: rename, export, then the chat's activity, model and credits as
- * a read-only block.
+ * The chat's Options menu (OP53): New chat, Rename and Export transcript, then
+ * Archived chats and the chat's activity, model and credits as a read-only
+ * block. Export transcript is a desktop action: below `md` its row is hidden by
+ * class, with no width check in script.
  *
  * @param props - `onRename` opens the header's inline editor.
  * @returns The ⋯ trigger and its menu.
  */
 export function ChatHistorySettings({ onRename }: { readonly onRename: () => void }): React.ReactNode {
   const { canExport, exportTranscript } = useExportTranscript();
+  const { openNewChat, isReady: canOpenNewChat } = useOpenNewChat();
   const [, setArchivedChats] = useSearchParameter(searchParameterName.archivedChats, flagParameter, {
     history: 'push',
   });
 
   return (
     <DropdownMenu modal={false}>
-      <FloatingPanelMenuButton asChild tooltip='Chat options' aria-label='Chat options'>
+      <FloatingPanelMenuButton asChild tooltip='Options' aria-label='Options'>
         <DropdownMenuTrigger>
-          <EllipsisVertical className='size-4' />
+          <MoreIcon className='size-4' />
         </DropdownMenuTrigger>
       </FloatingPanelMenuButton>
       <DropdownMenuContent
@@ -75,11 +80,20 @@ export function ChatHistorySettings({ onRename }: { readonly onRename: () => voi
           event.preventDefault();
         }}
       >
+        <DropdownMenuItem
+          disabled={!canOpenNewChat}
+          onSelect={() => {
+            void openNewChat();
+          }}
+        >
+          <SquarePen />
+          New chat
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={onRename}>
           <Pencil />
           Rename
         </DropdownMenuItem>
-        <DropdownMenuItem disabled={!canExport} onSelect={exportTranscript}>
+        <DropdownMenuItem disabled={!canExport} className='max-md:hidden' onSelect={exportTranscript}>
           <Download />
           Export transcript
         </DropdownMenuItem>

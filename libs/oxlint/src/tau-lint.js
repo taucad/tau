@@ -55,6 +55,7 @@ import { noRawTextLinkRule } from './rules/no-raw-text-link.js';
 import { noButtonSizeOverrideRule } from './rules/no-button-size-override.js';
 import { noAdhocChipRule } from './rules/no-adhoc-chip.js';
 import { noDrawerCustomHeightRule } from './rules/no-drawer-custom-height.js';
+import { noHoverOnlyRevealRule } from './rules/no-hover-only-reveal.js';
 import { noLocalHitAreaRule } from './rules/no-local-hit-area.js';
 import { noPhoneControlHeightRule } from './rules/no-phone-control-height.js';
 import { noRawTextSizeInDensityRule } from './rules/no-raw-text-size-in-density.js';
@@ -129,6 +130,7 @@ const plugin = {
     'no-button-size-override': noButtonSizeOverrideRule,
     'no-adhoc-chip': noAdhocChipRule,
     'no-drawer-custom-height': noDrawerCustomHeightRule,
+    'no-hover-only-reveal': noHoverOnlyRevealRule,
     'no-local-hit-area': noLocalHitAreaRule,
     'no-phone-control-height': noPhoneControlHeightRule,
     'no-raw-text-size-in-density': noRawTextSizeInDensityRule,

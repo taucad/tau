@@ -134,10 +134,13 @@ export const importSurface: MobileSurface = {
   status: 'migrated',
   path: '/import',
   scope: inset,
+  /* With no API the GitHub picker flips between "Checking GitHub connection…" and its sign-in prompt in both builds,
+     so the page is opened signed out and is ready once the prompt shows. */
+  signedOut: true,
   /* R-6: a public example row is a card target, not a control (no slot of its own yet). */
   probeExclude: 'section ul.divide-y > li > button',
   phoneOnlySizes: true,
-  states: [rest],
+  states: [{ ...rest, ready: `${inset} a[href^="/auth/sign-in"]` }],
   expectations: [
     {
       name: 'Review repository (Rule 2)',

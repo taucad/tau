@@ -164,6 +164,11 @@ export const openState = async (page: Page, origin: string, { surface, state }: 
       }
     }, surface.localStorage);
   }
+  if (surface.signedOut === true) {
+    await page.route('**/v1/auth/get-session*', async (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }),
+    );
+  }
   if (surface.seed !== undefined) {
     await page.goto(`${origin}${surface.seed}`);
     /* A seed route may carry a query (`?main=…`): it has landed once the path differs from the seed's own. */

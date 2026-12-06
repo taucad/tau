@@ -140,7 +140,7 @@ describe('QuestionCard · open single choice', () => {
     renderCard();
 
     expect(radio('Faceted gem. Crisp at 0.2 mm layers.').closest('label')).toHaveClass(
-      'pointer-coarse:has-[[role=checkbox],[role=radio],[role=switch]]:min-h-touch-row',
+      'pointer-coarse:has-[[role=checkbox],[role=radio],[role=switch],input[type=checkbox],input[type=radio]]:min-h-touch-row',
     );
     // The letter badge stays.
     expect(screen.getByText('B')).toBeInTheDocument();

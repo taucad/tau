@@ -1,20 +1,25 @@
 /**
  * The project's phone top bar and project sheet (charter D2, D3, EQ2 = H1).
  *
- * Below `md` the project has one 48px bar with three controls: the sidebar
- * (`PanelLeft`, the left sheet), the project title with its one-line status
- * line, which opens the project sheet, and Share. Revisions, Export and Details
- * live once in the project sheet (and in All), never beside Share (I4). The
- * status line reads every fact from the owners the desktop header reads —
+ * Below `md` the project has one `HeaderBar` with three chrome controls: the
+ * sidebar circle (`PanelLeft`, the left sheet), the project title as a centred
+ * chrome capsule that opens the project sheet, and the Share circle. The
+ * capsule holds the title only, in every state (OP75): a state that needs a
+ * person is raised by the existing held-save and conflict toasts and shown in
+ * full in the History pane and the project sheet, whose status line is below.
+ * Revisions, Export and Details live once in the project sheet (and in All),
+ * never beside Share (I4). The status line reads every fact from the owners
+ * the desktop header reads —
  * `useRevisionFacts`, `useFollowChat` and the record issues — so the phone and
  * the desktop cannot disagree about save state (one owner, RA11).
  */
 import { useCallback, useId, useRef, useState } from 'react';
-import { Check, ChevronDown, CircleAlert, GitBranch, GitMerge, History, Info, PanelLeft, X } from 'lucide-react';
+import { Check, CircleAlert, GitBranch, GitMerge, History, Info, PanelLeft, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSelector } from '@xstate/react';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
+import { HeaderBar } from '@taucad/ui/components/header-bar';
 import {
   Drawer,
   DrawerAction,
@@ -41,6 +46,7 @@ import { useProjectWorkspace } from '#routes/w.$workspace.$project/project-works
 import { useIsProjectUnavailable } from '#routes/w.$workspace.$project/project-unavailable-overlay.js';
 import { useFollowChat } from '#routes/w.$workspace.$project/revision-status-action.js';
 import { RecordIssuesAction } from '#routes/w.$workspace.$project/record-issues-action.js';
+import { TitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
 import {
   cloudUnavailable,
   conflictSentence,
@@ -446,16 +452,18 @@ function ProjectSheet({
 }
 
 /**
- * The project's phone top bar (H1): sidebar · title with status line · Share.
- * Desktop never draws it (`md:hidden`); its header stays the viewer cluster.
+ * The project's phone top bar (H1, Rule 6): the sidebar circle · the title capsule · the Share circle. Desktop never
+ * draws it (`md:hidden`); its header stays the viewer cluster.
  *
- * @returns The 48px bar and the project sheet its title opens.
+ * @returns The bar and the project sheet its title opens.
  * @public
  */
 export function MobileProjectTopBar(): React.JSX.Element {
-  const { projectRef } = useProject();
+  const { projectRef, editorRef } = useProject();
   const { openPanel, registerRecordRecoveryFocus } = useProjectWorkspace();
   const projectName = useSelector(projectRef, (snapshot) => snapshot.context.project?.name) ?? 'Project';
+  /* Share opens its phone surface; the trigger says whether it is open (Rule 8). */
+  const isShareOpen = useSelector(editorRef, (snapshot) => snapshot.context.panelState.mobileActiveTab === 'share');
   const status = useProjectStatus();
   /* While the unavailable overlay covers the project, its actions stand down as the dock strip did under it; the
    * sidebar stays live so the person can leave. */
@@ -473,80 +481,115 @@ export function MobileProjectTopBar(): React.JSX.Element {
   }, []);
   const shareLabel = paneTitle('share');
   const ShareIcon = workbenchPanes.share.icon;
+  const openSheet = (): void => {
+    setSheetOpen(true);
+  };
+  const openShare = (): void => {
+    openPanel('share');
+  };
+  const sheet = (
+    <ProjectSheet
+      isOpen={isSheetOpen}
+      projectName={projectName}
+      status={status}
+      returnFocus={returnFocus}
+      onOpenChange={setSheetOpen}
+    />
+  );
+  /* The records' live announcement, which the desktop trigger makes and this bar takes over below `md`. */
+  const issuesAnnouncement = (
+    <span role='status' className='sr-only'>
+      {status.issuesName}
+    </span>
+  );
   /* The desktop app's narrow window keeps its titlebar row: the traffic lights and the shell's fixed sidebar, Back and
    * Forward controls. The bar becomes that row, as the wide editor's chat header does: it starts after those controls,
    * has no sidebar trigger of its own, keeps the titlebar's 36px height and controls, and drags the window. */
-  const isDesktop = isDesktopTarget();
-  return (
-    <header
-      data-slot='mobile-project-top-bar'
-      className={cn(
-        'flex shrink-0 items-center gap-0.5 border-b bg-background px-1 md:hidden',
-        isDesktop ? 'h-9 pl-(--titlebar-controls-width) [app-region:drag] [&_button]:[app-region:no-drag]' : 'h-12',
-      )}
-    >
-      {/* The records' live announcement, which the desktop trigger makes and this bar takes over below `md`. */}
-      <span role='status' className='sr-only'>
-        {status.issuesName}
-      </span>
-      {/* I3: on a phone the bar's three controls are 40px, as the shell pages' phone bar (D11). */}
-      {isDesktop ? null : (
-        <SidebarTrigger className='size-10'>
-          <PanelLeft aria-hidden data-slot='sidebar-panel-icon' className='size-5' />
-        </SidebarTrigger>
-      )}
-      <ButtonBase
-        ref={titleRef}
-        type='button'
-        data-slot='project-title-button'
-        aria-haspopup='dialog'
-        aria-expanded={isSheetOpen}
-        disabled={isUnavailable}
-        className={cn(
-          'flex min-w-0 flex-1 cursor-action flex-col items-start justify-center rounded-md px-2 text-left outline-none hover:bg-accent focus-visible:focus-outline disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent',
-          isDesktop ? 'h-8' : 'h-10',
-        )}
-        onClick={() => {
-          setSheetOpen(true);
-        }}
+  if (isDesktopTarget()) {
+    return (
+      <header
+        data-slot='mobile-project-top-bar'
+        className='flex h-9 shrink-0 items-center gap-0.5 border-b bg-background px-1 pl-(--titlebar-controls-width) [app-region:drag] md:hidden [&_button]:[app-region:no-drag]'
       >
-        <span
-          className={cn(
-            'flex w-full min-w-0 items-center gap-1 text-sm font-medium',
-            /* Two lines in the titlebar's 32px control: name and status line, 16px each. */
-            isDesktop ? 'leading-4' : 'leading-5',
-          )}
+        {issuesAnnouncement}
+        <ButtonBase
+          ref={titleRef}
+          type='button'
+          data-slot='project-title-button'
+          aria-haspopup='dialog'
+          aria-expanded={isSheetOpen}
+          disabled={isUnavailable}
+          className='flex h-8 min-w-0 flex-1 cursor-action items-center rounded-md px-2 text-left text-sm font-medium outline-none hover:bg-accent focus-visible:focus-outline disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent'
+          onClick={openSheet}
         >
           <span className='truncate'>{projectName}</span>
-          <ChevronDown aria-hidden className='size-3.5 shrink-0 text-muted-foreground' />
-        </span>
-        <ProjectStatusLineView line={status.line} />
-      </ButtonBase>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            ref={registerRecordRecoveryFocus}
-            variant='ghost'
-            size={isDesktop ? 'icon-sm' : 'icon-lg'}
-            aria-label={shareLabel}
-            data-slot='project-share-button'
-            disabled={isUnavailable}
-            onClick={() => {
-              openPanel('share');
-            }}
-          >
-            <ShareIcon aria-hidden className={isDesktop ? 'size-4' : 'size-5'} />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{shareLabel}</TooltipContent>
-      </Tooltip>
-      <ProjectSheet
-        isOpen={isSheetOpen}
-        projectName={projectName}
-        status={status}
-        returnFocus={returnFocus}
-        onOpenChange={setSheetOpen}
-      />
+        </ButtonBase>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              ref={registerRecordRecoveryFocus}
+              variant='ghost'
+              size='icon-sm'
+              aria-label={shareLabel}
+              aria-haspopup='dialog'
+              aria-expanded={isShareOpen}
+              data-slot='project-share-button'
+              disabled={isUnavailable}
+              onClick={openShare}
+            >
+              <ShareIcon aria-hidden className='size-4' />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{shareLabel}</TooltipContent>
+        </Tooltip>
+        {sheet}
+      </header>
+    );
+  }
+  return (
+    <header data-slot='mobile-project-top-bar' className='shrink-0 border-b bg-background md:hidden'>
+      {issuesAnnouncement}
+      {/* OP27: a 52px band, the 44px circles and capsule flush at its top and 8px below them. */}
+      <HeaderBar
+        className='h-13 items-start'
+        start={
+          <SidebarTrigger variant='outline'>
+            <PanelLeft aria-hidden data-slot='sidebar-panel-icon' className='size-5' />
+          </SidebarTrigger>
+        }
+        end={
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                ref={registerRecordRecoveryFocus}
+                variant='outline'
+                size='icon-sm'
+                aria-label={shareLabel}
+                aria-haspopup='dialog'
+                aria-expanded={isShareOpen}
+                data-slot='project-share-button'
+                disabled={isUnavailable}
+                onClick={openShare}
+              >
+                <ShareIcon aria-hidden className='size-5' />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{shareLabel}</TooltipContent>
+          </Tooltip>
+        }
+      >
+        {/* OP75: the title only, in every state; OP34: no chevron. */}
+        <TitleCapsule
+          ref={titleRef}
+          title={projectName}
+          data-slot='project-title-button'
+          aria-haspopup='dialog'
+          aria-expanded={isSheetOpen}
+          disabled={isUnavailable}
+          onClick={openSheet}
+        />
+      </HeaderBar>
+      {sheet}
     </header>
   );
 }

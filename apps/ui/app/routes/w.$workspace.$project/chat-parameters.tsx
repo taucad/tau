@@ -6,7 +6,6 @@ import { useSelector } from '@xstate/react';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import { toast } from '@taucad/ui/components/sonner';
-import { ExportSelector } from '@taucad/files-ui/components/files/export-selector';
 import {
   FloatingPanel,
   FloatingPanelClose,
@@ -292,19 +291,9 @@ function useParametersPaneviewPersistence(): ParametersPaneviewPersistence {
   return usePaneviewPersistence('parametersPaneview');
 }
 
-function ParametersQuickExport({ entryPath }: { readonly entryPath: string }): React.JSX.Element | undefined {
-  const { geometryUnits, projectRef } = useProject();
-  const projectName = useSelector(projectRef, (state) => state.context.project?.name) ?? 'model';
-  const cadRef = geometryUnits.get(entryPath);
-  if (cadRef === undefined) {
-    return undefined;
-  }
-  return <ExportSelector cadActor={cadRef} filenameBase={projectName} defaultEntryPath={entryPath} variant='sub' />;
-}
-
 /**
  * The Parameters pane source over the project: its geometry units, their parameter-set actors and the project's
- * parameter, viewer, editor and export actions.
+ * parameter, viewer and editor actions.
  *
  * @returns The source, stable while the project's services are.
  */
@@ -377,7 +366,6 @@ function useProjectParametersSource(): ParametersSource {
       closeEntry: (entryPath) => {
         projectRef.send({ type: 'destroyGeometryUnit', entryPath });
       },
-      QuickExport: ParametersQuickExport,
       ManifestWait: ParametersManifestWait,
       usePaneviewPersistence: useParametersPaneviewPersistence,
     }),

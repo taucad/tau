@@ -52,6 +52,24 @@ export const viewerViewFieldPaths: readonly ViewerViewFieldPath[] = Object.freez
 ]);
 
 /**
+ * Tau's default for each leaf, the values "Reset viewer settings" restores without a host's view commands. Mirrors
+ * `viewRecordV1Defaults` in `@taucad/workbench`.
+ *
+ * @public
+ */
+export const viewerViewFieldDefaults: Readonly<ViewerViewFieldValues> = Object.freeze({
+  upDirection: 'z',
+  fieldOfView: 60,
+  'display.surfaces': true,
+  'display.lines': true,
+  'display.gizmo': true,
+  'display.grid': true,
+  'display.axes': true,
+  'display.matcap': false,
+  'grid.unit': 'mm',
+});
+
+/**
  * The level a leaf's shown value comes from.
  *
  * @public

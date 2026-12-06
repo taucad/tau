@@ -9,8 +9,8 @@ import { composerBarChanges, tabListSearchChanges } from './composer.ts';
  * the move here, until WP7 and WP9 migrate the shell.
  */
 export const projectPhoneFloors = {
-  /** Each top-bar control's least height. */
-  topBarControl: 40,
+  /** Each top-bar control's least height: the 44px chrome circles and title capsule (WP7, OP27). */
+  topBarControl: 44,
   /** Each nav destination's least height: the 36px item of the shared tab bar (WP9, OP14). */
   navDestination: 36,
   /** The grabber's least target height. */
@@ -54,10 +54,10 @@ export const projectSurface: MobileSurface = {
       minCount: 3,
     },
     {
-      name: 'Phone top bar',
+      name: 'Phone top bar (OP27)',
       selector: '[data-slot="mobile-project-top-bar"] button',
       at: 'phone',
-      minHeight: projectPhoneFloors.topBarControl,
+      height: projectPhoneFloors.topBarControl,
       minCount: 3,
     },
   ],

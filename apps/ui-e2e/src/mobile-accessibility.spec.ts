@@ -648,15 +648,28 @@ describe('phone project route accessibility (T6)', () => {
     await target.navigate('/__e2e/example-fixture?locator=jscad.section-picking-fixture&graphicsBackend=webgl');
     await target.expectVisible(selectors.getByCss('canvas[data-engine]'), 60_000);
     await target.expectGeometryFramed();
+    // From 384px AR is in the bar's line; a narrower frame lists it in the More tools drawer, whose ⋯ then holds the
+    // alert and takes focus back (WP8).
+    const isInLine = viewport.width >= 384;
     const arButton = selectors.getByRole('button', { name: 'View in your space', exact: true });
-    await target.expectVisible(arButton, 30_000);
-    await target.click(arButton, { touch: true });
+    const moreTools = selectors.getByRole('button', { name: 'More tools', exact: true });
+    if (isInLine) {
+      await target.expectVisible(arButton, 30_000);
+      await target.click(arButton, { touch: true });
+    } else {
+      await target.expectVisible(moreTools, 30_000);
+      await target.click(moreTools, { touch: true });
+      await target.click(
+        selectors.getByRole('dialog', { name: 'More tools' }).getByRole('button', { name: 'View in your space' }),
+        { touch: true },
+      );
+    }
     await target.expectVisible(selectors.getByRole('alertdialog', { name: 'Camera access is off' }));
     const report = new Map<string, StateAudit>();
     await sweep('AR recovery alert', report);
     expect(failingStates(report)).toEqual({});
     await target.click(selectors.getByRole('button', { name: 'Dismiss' }), { touch: true });
-    await target.expectFocused(arButton);
+    await target.expectFocused(isInLine ? arButton : moreTools);
   });
 });
 

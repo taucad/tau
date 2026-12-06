@@ -12,6 +12,7 @@ import {
   DrawerContent,
   DrawerList,
   DrawerNestedRoot,
+  DrawerPushPage,
   DrawerTitle,
   DrawerTrigger,
   drawerBarTitleClass,
@@ -37,6 +38,7 @@ import {
 } from '#components/menu.variants.js';
 import { SwitchRowLabel } from '#components/switch-row-label.js';
 import {
+  usePushPageHost,
   useViewStack,
   viewStackBackRowClass,
   viewStackEnterClass,
@@ -122,9 +124,19 @@ function assignRef<T>(
   }
 }
 
+/** A responsive menu pushed as a page of the floating drawer or page it opens in (OP19): its open state. */
+type DropdownMenuPageState = { readonly open: boolean; readonly setOpen: (open: boolean) => void };
+
+const DropdownMenuPageContext = React.createContext<DropdownMenuPageState | undefined>(undefined);
+
+/** The first item a menu's opening focus lands on, so the keys reach the items at once. */
+const firstDrawerItemSelector =
+  '[data-slot=dropdown-menu-drawer-items] :is(button, a[href]):not(:disabled, [aria-disabled=true], [tabindex="-1"])';
+
 /**
- * A responsive menu on a phone: the same open state, held by a drawer. One opened from inside another drawer stacks on
- * it.
+ * A responsive menu on a phone: the same open state, held by a drawer. One opened from inside a floating drawer or the
+ * Settings page pushes its items as a page there (OP19, OP93); one opened from any other drawer (a docked pane) stacks
+ * its own drawer on it (R3-2).
  */
 function DropdownMenuDrawer({
   open: openProperty,
@@ -154,6 +166,15 @@ function DropdownMenuDrawer({
     }),
     [setOpen],
   );
+  const pushHost = usePushPageHost();
+  const page = React.useMemo(() => ({ open, setOpen }), [open, setOpen]);
+  if (pushHost !== undefined) {
+    return (
+      <DropdownMenuDrawerContext.Provider value={context}>
+        <DropdownMenuPageContext.Provider value={page}>{children}</DropdownMenuPageContext.Provider>
+      </DropdownMenuDrawerContext.Provider>
+    );
+  }
   const DrawerRoot = isInsideDrawer ? DrawerNestedRoot : Drawer;
   return (
     <DropdownMenuDrawerContext.Provider value={context}>
@@ -209,6 +230,33 @@ function DropdownMenuTrigger({
   ...properties
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>): React.JSX.Element {
   const drawer = React.useContext(DropdownMenuDrawerContext);
+  const page = React.useContext(DropdownMenuPageContext);
+  if (drawer && page) {
+    const { ref, asChild, onClick, ...trigger } = properties;
+    const Trigger = asChild ? SlotPrimitive.Slot : 'button';
+    return (
+      <Trigger
+        // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React hands a ref null when its node unmounts.
+        ref={(node: HTMLButtonElement | null) => {
+          drawer.triggerRef.current = node ?? undefined;
+          assignRef(ref, node);
+        }}
+        type={asChild ? undefined : 'button'}
+        data-slot='dropdown-menu-trigger'
+        aria-haspopup='dialog'
+        aria-expanded={page.open}
+        data-state={page.open ? 'open' : 'closed'}
+        className={cn('outline-none focus-visible:focus-outline', className)}
+        {...trigger}
+        onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+          onClick?.(event);
+          if (!event.defaultPrevented) {
+            page.setOpen(!page.open);
+          }
+        }}
+      />
+    );
+  }
   if (drawer) {
     const { ref, ...trigger } = properties;
     return (
@@ -307,6 +355,7 @@ function DropdownMenuContent({
   alignOffset,
   onClick,
   drawerTitle = 'Options',
+  drawerHeaderEnd,
   children,
   onEscapeKeyDown,
   ...properties
@@ -316,15 +365,46 @@ function DropdownMenuContent({
    * after what it holds (`Help`, the row's name); `Options` is only the fallback.
    */
   readonly drawerTitle?: string;
-}): React.JSX.Element {
+  /**
+   * A control at the end of a phone drawer's header, such as a reset (OP17): Close moves to the start and the title is
+   * centred between them (Rule 6). Wide screens never render it.
+   */
+  readonly drawerHeaderEnd?: React.ReactNode;
+}): React.JSX.Element | undefined {
   const fullscreenElement = useFullscreenElement();
   const surfaceContainer = useResponsiveSurfaceContainer();
   const drawer = React.useContext(DropdownMenuDrawerContext);
+  const page = React.useContext(DropdownMenuPageContext);
   const stack = useViewStack<string>('root');
+  if (drawer && page) {
+    if (!page.open) {
+      return undefined;
+    }
+    return (
+      <DrawerPushPage
+        data-slot='dropdown-menu-page'
+        title={drawerTitle}
+        onBack={() => {
+          if (!stack.pop()) {
+            drawer.close();
+          }
+        }}
+        end={drawerHeaderEnd}
+        initialFocus={(element) => element.querySelector<HTMLElement>(firstDrawerItemSelector) ?? undefined}
+      >
+        <DropdownMenuDrawerItems title={drawerTitle}>
+          <DropdownMenuViews stack={stack} rootTitle={drawerTitle}>
+            {children}
+          </DropdownMenuViews>
+        </DropdownMenuDrawerItems>
+      </DrawerPushPage>
+    );
+  }
   if (drawer) {
     return (
       <DropdownMenuDrawerContent
         title={drawerTitle}
+        headerEnd={drawerHeaderEnd}
         triggerRef={drawer.triggerRef}
         onCloseAutoFocus={properties.onCloseAutoFocus}
         onEscapeKeyDown={stepBackOnEscape(stack, onEscapeKeyDown)}
@@ -373,14 +453,23 @@ function DropdownMenuContent({
  */
 function DropdownMenuDrawerContent({
   title,
+  headerEnd,
   triggerRef,
   children,
   onCloseAutoFocus,
   onEscapeKeyDown,
 }: Pick<React.ComponentProps<typeof DrawerContent>, 'children' | 'onCloseAutoFocus' | 'onEscapeKeyDown'> & {
   readonly title: string;
+  readonly headerEnd?: React.ReactNode;
   readonly triggerRef: React.RefObject<HTMLElement | undefined>;
 }): React.JSX.Element {
+  const close = (
+    <DrawerClose asChild>
+      <DrawerAction aria-label='Close'>
+        <XIcon aria-hidden className='size-4' />
+      </DrawerAction>
+    </DrawerClose>
+  );
   return (
     <DrawerContent
       aria-describedby={undefined}
@@ -404,33 +493,48 @@ function DropdownMenuDrawerContent({
         // As a menu opens: focus on its first item that can take it, so the keys reach the items at once.
         event.preventDefault();
         const drawer = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
-        const first = drawer?.querySelector<HTMLElement>(
-          '[data-slot=dropdown-menu-drawer-items] :is(button, a[href]):not(:disabled, [aria-disabled=true], [tabindex="-1"])',
-        );
+        const first = drawer?.querySelector<HTMLElement>(firstDrawerItemSelector);
         (first ?? drawer)?.focus({ preventScroll: true });
       }}
     >
-      <DrawerBar>
-        <DrawerTitle className={drawerBarTitleClass}>{title}</DrawerTitle>
-        <DrawerClose asChild>
-          <DrawerAction aria-label='Close'>
-            <XIcon aria-hidden className='size-4' />
-          </DrawerAction>
-        </DrawerClose>
-      </DrawerBar>
-      {/* A dialog's group of buttons: checkbox, radio and switch rows use the plain `checkbox`, `radio` and `switch`
-       * roles, since the `menuitem*` roles need a `menu` parent that a drawer does not have. */}
+      {headerEnd === undefined ? (
+        <DrawerBar>
+          <DrawerTitle className={drawerBarTitleClass}>{title}</DrawerTitle>
+          {close}
+        </DrawerBar>
+      ) : (
+        <DrawerBar start={close} end={headerEnd}>
+          <DrawerTitle className={cn(drawerBarTitleClass, 'text-center')}>{title}</DrawerTitle>
+        </DrawerBar>
+      )}
       <DrawerDivider />
-      <DrawerList
-        role='group'
-        aria-label={title}
-        data-slot='dropdown-menu-drawer-items'
-        data-drawer-scroll=''
-        className='flex min-h-0 flex-col overflow-y-auto py-1 pb-3'
-      >
-        {children}
-      </DrawerList>
+      <DropdownMenuDrawerItems title={title}>{children}</DropdownMenuDrawerItems>
     </DrawerContent>
+  );
+}
+
+/**
+ * A responsive menu's items in its drawer or page: a dialog's group of buttons. Checkbox, radio and switch rows use the
+ * plain `checkbox`, `radio` and `switch` roles, since the `menuitem*` roles need a `menu` parent that a drawer does not
+ * have.
+ */
+function DropdownMenuDrawerItems({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <DrawerList
+      role='group'
+      aria-label={title}
+      data-slot='dropdown-menu-drawer-items'
+      data-drawer-scroll=''
+      className='flex min-h-0 flex-col overflow-y-auto py-1 pb-3'
+    >
+      {children}
+    </DrawerList>
   );
 }
 

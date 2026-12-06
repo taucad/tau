@@ -816,6 +816,16 @@
     padding-block: 0 0.5rem;
   }
 
+  /* A group's footnote sits muted below its card, at the card's text edge (OP20); the next card keeps its 16px. */
+  & [data-slot='combobox-group-footnote'] {
+    padding-inline: 2rem;
+    padding-block: 0.5rem 0;
+  }
+
+  & [data-slot='combobox-group-footnote'] + :is([data-slot='command-group'], [data-slot='combobox-sub-views']) {
+    margin-top: 1rem;
+  }
+
   &
     :is(
       :is([data-slot='command-group'], [data-slot='combobox-sub-views']) [cmdk-group-items],

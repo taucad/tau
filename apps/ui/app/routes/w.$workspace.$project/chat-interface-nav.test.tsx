@@ -187,6 +187,33 @@ describe('All surfaces', () => {
     }
     expect(within(sheet).getByRole('button', { name: 'Close' })).toHaveClass('size-11', 'rounded-full!');
   });
+
+  it('should draw each group as its header then its pills, with no group card, the pills on the card ground (OP87)', async () => {
+    render(<ControlledNav />);
+    const navigation = screen.getByRole('navigation', { name: 'Workbench' });
+    fireEvent.click(within(navigation).getByRole('button', { name: 'All' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'All surfaces' })).getByRole('button', { name: 'History' }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'All surfaces' })).not.toBeInTheDocument();
+    });
+    fireEvent.click(within(navigation).getByRole('button', { name: 'All' }));
+    const sheet = screen.getByRole('dialog', { name: 'All surfaces' });
+
+    expect(sheet.querySelector('[data-slot=drawer-group]')).toBeNull();
+    for (const grid of sheet.querySelectorAll<HTMLElement>('[data-slot=all-surfaces-grid]')) {
+      /* The header is followed directly by its grid, which pads its pills' reach. */
+      expect(grid.previousElementSibling?.tagName).toBe('H3');
+      expect(grid).toHaveClass('py-1');
+    }
+    const current = within(sheet).getByRole('button', { name: 'History' });
+    expect(current).toHaveAttribute('aria-current', 'page');
+    expect(current.className).not.toContain('bg-(--drawer-card)');
+    for (const name of ['Files', 'Model tree', 'Details']) {
+      expect(within(sheet).getByRole('button', { name })).toHaveClass('bg-(--drawer-card)');
+    }
+  });
 });
 
 describe('mobile navigation height', () => {

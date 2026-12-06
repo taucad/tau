@@ -1,4 +1,3 @@
-import { useViewerControlSize } from '#cad/viewer-control-size.js';
 import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import type { ClassValue } from 'clsx';
 import {
@@ -15,6 +14,7 @@ import {
   Spline,
   Sparkles,
   ArrowUp,
+  RotateCcw,
   Timer,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
@@ -22,6 +22,7 @@ import { Button } from '@taucad/ui/components/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -31,7 +32,6 @@ import {
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
 import { cn } from '@taucad/ui/utils/cn';
-import { ModifiedIndicator } from '@taucad/ui/components/modified-indicator';
 import { AxisLabel } from '#cad/section-tool-row.jsx';
 import { InfoTooltip } from '@taucad/ui/components/info-tooltip';
 import { DropdownMenuSliderItem, preventMenuSliderEscapeDismissal } from '@taucad/ui/components/menu-slider-item';
@@ -42,8 +42,10 @@ import { gridUnitOptions, maxGridDigits } from '#cad/grid-unit-options.js';
 import { keepMenuOpen, SettingsSubViewRow } from '#cad/settings-sub-view-row.jsx';
 import { measureViewerSettingsPlacement } from '#cad/viewer-settings-placement.js';
 import type { ViewerSettingsPlacement } from '#cad/viewer-settings-placement.js';
-import { useViewerViewFields, viewerViewFieldPaths } from '#cad/viewer-view-fields.jsx';
-import type { ViewerViewFieldPath, ViewerViewFields } from '#cad/viewer-view-fields.jsx';
+import { useViewerViewFields, viewerViewFieldDefaults, viewerViewFieldPaths } from '#cad/viewer-view-fields.jsx';
+import type { ViewerViewFieldPath, ViewerViewFields, ViewerViewFieldValues } from '#cad/viewer-view-fields.jsx';
+import { SettingsNumberRow, useIsSettingsSheet } from '#cad/settings-number-row.jsx';
+import { useViewerSettingsResetParts } from '#cad/viewer-settings-reset.jsx';
 
 // Up direction options
 type UpDirection = 'x' | 'y' | 'z';
@@ -76,79 +78,42 @@ const upDirectionOptions: Array<{
 
 /** The line under a leaf the person sets and this view does not. */
 const fromMyDefaults = 'From my defaults';
-/** The line beside the dot of a leaf this view sets. */
+/** The line under a leaf this view sets. */
 const setInThisView = 'Set in this view';
 
-/** What one leaf's marks show in the menu: none without the host's `sourceOf`. */
-type LeafMark = Readonly<{
-  /** The person sets the leaf and this view does not. */
-  isFromDefaults: boolean;
-  /** The view sets the leaf: the dot's tooltip and its reset. */
-  reset?: Readonly<{ tooltip: string; onReset: () => void }>;
-}>;
-
-const noMark: LeafMark = { isFromDefaults: false };
+/**
+ * Where one leaf's shown value comes from, as the menu marks it: nothing without the host's `sourceOf`. The marks are
+ * text only: viewer settings has one reset, "Reset viewer settings" (OP17), and no per-setting reset.
+ */
+type LeafMark = 'person' | 'view' | undefined;
 
 /**
- * One leaf's marks, from the host's view commands.
+ * One leaf's mark, from the host's view commands.
  *
  * @param viewFields - The host's view commands.
  * @param leaf - The leaf.
- * @returns The marks; none when the host gives no `sourceOf`.
+ * @returns The mark; none when the host gives no `sourceOf` or the leaf has Tau's default.
  */
 const leafMark = (viewFields: ViewerViewFields | undefined, leaf: ViewerViewFieldPath): LeafMark => {
   const source = viewFields?.sourceOf?.(leaf);
-  if (viewFields === undefined || source === undefined || source === 'tau') {
-    return noMark;
-  }
-  if (source === 'person') {
-    return { isFromDefaults: true };
-  }
-  const tooltip = viewFields.inheritsFrom?.(leaf) === 'person' ? 'Reset to my default' : 'Reset to Tau default';
-  return {
-    isFromDefaults: false,
-    reset: {
-      tooltip,
-      onReset: () => {
-        viewFields.reset(leaf);
-      },
-    },
-  };
+  return source === 'person' || source === 'view' ? source : undefined;
 };
 
 /**
- * The dot beside a leaf this view sets; pressing it resets the leaf.
+ * A row's second line: "From my defaults" when the person sets the leaf and this view does not, or "Set in this view"
+ * when the view sets it.
  *
- * @param props - The leaf's marks.
- * @returns The dot, or nothing when the view does not set the leaf.
- */
-function LeafDot({ mark }: { readonly mark: LeafMark }): React.JSX.Element | undefined {
-  return mark.reset ? (
-    <ModifiedIndicator tooltip={mark.reset.tooltip} tooltipSide='right' onReset={mark.reset.onReset} />
-  ) : undefined;
-}
-
-/**
- * A switch row's second line: "From my defaults" when the person sets the leaf and this view does not, or the dot and
- * "Set in this view" when the view sets it. The dot sits on this line, not in the title, so the switch's name stays its
- * title.
- *
- * @param mark - The leaf's marks.
+ * @param mark - The leaf's mark.
  * @param otherwise - The row's own second line, if it has one.
  * @returns The line, or `undefined` for none.
  */
-const sourceLine = (mark: LeafMark, otherwise?: string): React.ReactNode => {
+const sourceLine = (mark: LeafMark, otherwise?: string): string | undefined => {
   const own = otherwise === undefined ? '' : ` · ${otherwise}`;
-  if (mark.isFromDefaults) {
+  if (mark === 'person') {
     return `${fromMyDefaults}${own}`;
   }
-  if (mark.reset) {
-    return (
-      <span className='flex items-center gap-1'>
-        <LeafDot mark={mark} />
-        {`${setInThisView}${own}`}
-      </span>
-    );
+  if (mark === 'view') {
+    return `${setInThisView}${own}`;
   }
   return otherwise;
 };
@@ -265,43 +230,60 @@ function FieldOfViewRow(): React.JSX.Element {
     [fieldOfView, setFieldOfView],
   );
 
+  const isSheet = useIsSettingsSheet();
+  const label = fieldOfView === 0 ? 'Orthographic' : 'Field of view';
+
   return (
     <>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <SliderRowTrigger>
-            <DropdownMenuSliderItem
-              value={fieldOfView}
-              min={0}
-              max={maxVerticalFieldOfView}
-              step={1}
-              trailingAdornment='°'
-              aria-label='Field of view, 0° is orthographic'
-              onValueChange={setFieldOfView}
-              onStep={stepFieldOfView}
-            >
-              <Aperture />
-              {fieldOfView === 0 ? 'Orthographic' : 'Field of view'}
-            </DropdownMenuSliderItem>
-          </SliderRowTrigger>
-        </TooltipTrigger>
-        <TooltipContent side='right' sideOffset={12}>
-          Drag for field of view · 0° is orthographic
-          <br />
-          <span className='text-xs opacity-70'>
-            Click or Enter to type · ←→ step 1° · Shift 5° · P toggles orthographic
-          </span>
-        </TooltipContent>
-      </Tooltip>
-      {mark.isFromDefaults || mark.reset ? (
+      {isSheet ? (
+        // OP86: in a sheet the row takes the Parameters pane's number field, fitted to the row.
+        <SettingsNumberRow
+          icon={<Aperture />}
+          label={label}
+          aria-label='Field of view, 0° is orthographic'
+          value={fieldOfView}
+          min={0}
+          max={maxVerticalFieldOfView}
+          step={1}
+          unit='°'
+          onValueChange={setFieldOfView}
+        />
+      ) : (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <SliderRowTrigger>
+              <DropdownMenuSliderItem
+                value={fieldOfView}
+                min={0}
+                max={maxVerticalFieldOfView}
+                step={1}
+                trailingAdornment='°'
+                aria-label='Field of view, 0° is orthographic'
+                onValueChange={setFieldOfView}
+                onStep={stepFieldOfView}
+              >
+                <Aperture />
+                {label}
+              </DropdownMenuSliderItem>
+            </SliderRowTrigger>
+          </TooltipTrigger>
+          <TooltipContent side='right' sideOffset={12}>
+            Drag for field of view · 0° is orthographic
+            <br />
+            <span className='text-xs opacity-70'>
+              Click or Enter to type · ←→ step 1° · Shift 5° · P toggles orthographic
+            </span>
+          </TooltipContent>
+        </Tooltip>
+      )}
+      {mark === undefined ? undefined : (
         <div
           data-slot='viewer-field-of-view-source'
           className={cn('flex items-center gap-2 px-3 pb-1.5 text-xs text-muted-foreground', inSettingsDrawerInset)}
         >
-          <LeafDot mark={mark} />
-          {mark.isFromDefaults ? fromMyDefaults : setInThisView}
+          {sourceLine(mark)}
         </div>
-      ) : undefined}
+      )}
     </>
   );
 }
@@ -319,7 +301,6 @@ function GridUnitsRow(): React.JSX.Element | undefined {
   const isGridSizeLocked = useGraphicsSelector((state) => state.context.isGridSizeLocked);
   const metersPerDisplayUnit = useGraphicsSelector((state) => state.context.displayUnits.length.metersPerUnit);
   const unit = useGraphicsSelector((state) => state.context.displayUnits.length.symbol);
-  const mark = leafMark(viewFields, 'grid.unit');
 
   const handleUnitChange = useCallback(
     (selectedUnit: string) => {
@@ -349,7 +330,6 @@ function GridUnitsRow(): React.JSX.Element | undefined {
       label='Grid & units'
       value={
         <>
-          <LeafDot mark={mark} />
           <span className='truncate'>{gridLabel}</span>
           {isGridSizeLocked ? <Lock aria-hidden='true' className='size-3' /> : undefined}
         </>
@@ -434,6 +414,120 @@ function TimeoutRow({ operationTimeout }: { readonly operationTimeout: ViewerOpe
         ))}
       </DropdownMenuRadioGroup>
     </SettingsSubViewRow>
+  );
+}
+
+/** The graphics event that sets each display leaf on the live owner. */
+const displayEvents = {
+  'display.surfaces': 'setSurfaceVisibility',
+  'display.lines': 'setLinesVisibility',
+  'display.gizmo': 'setGizmoVisibility',
+  'display.grid': 'setGridVisibility',
+  'display.axes': 'setAxesVisibility',
+  'display.matcap': 'setMatcapVisibility',
+} as const satisfies Partial<Record<ViewerViewFieldPath, string>>;
+
+/**
+ * "Reset viewer settings" (OP17): whether anything in the menu differs from its default, and the reset of all of it at
+ * once. With the host's `sourceOf`, a leaf differs when this view sets it, and the reset makes it inherit again; without
+ * it, a leaf differs from Tau's default, and the reset restores that, through the host's view commands when it gave
+ * them. The grid size lock, the render timeout and the kernel settings (`parts`) reset with them.
+ *
+ * @param operationTimeout - The embedder's render timeout, if it has one.
+ * @param isPartChanged - Whether a part outside the menu's own rows (a kernel's settings) differs.
+ * @param resetParts - Resets those parts.
+ * @returns Whether a reset would change anything, and the reset.
+ */
+function useResetViewerSettings(
+  operationTimeout: ViewerOperationTimeout | undefined,
+  isPartChanged: boolean,
+  resetParts: () => void,
+): Readonly<{ isChanged: boolean; reset: () => void }> {
+  const graphicsRef = useGraphics();
+  const cameraRig = useCameraRig();
+  const viewFields = useViewerViewFields();
+  const live: ViewerViewFieldValues = {
+    upDirection: useGraphicsSelector((state) => state.context.upDirection),
+    fieldOfView: useCameraSelector((state) => state.context.view.requestedVerticalFieldOfView),
+    'display.surfaces': useGraphicsSelector((state) => state.context.enableSurfaces),
+    'display.lines': useGraphicsSelector((state) => state.context.enableLines),
+    'display.gizmo': useGraphicsSelector((state) => state.context.enableGizmo),
+    'display.grid': useGraphicsSelector((state) => state.context.enableGrid),
+    'display.axes': useGraphicsSelector((state) => state.context.enableAxes),
+    'display.matcap': useGraphicsSelector((state) => state.context.enableMatcap),
+    'grid.unit': useGraphicsSelector((state) => state.context.displayUnits.length.symbol),
+  };
+  const isGridSizeLocked = useGraphicsSelector((state) => state.context.isGridSizeLocked);
+  const changedLeaves = viewerViewFieldPaths.filter((leaf) =>
+    viewFields?.sourceOf === undefined
+      ? !Object.is(live[leaf], viewerViewFieldDefaults[leaf])
+      : viewFields.sourceOf(leaf) === 'view',
+  );
+  const isTimeoutChanged = operationTimeout !== undefined && operationTimeout.value !== operationTimeout.defaultValue;
+  const isChanged = changedLeaves.length > 0 || isGridSizeLocked || isTimeoutChanged || isPartChanged;
+  const reset = (): void => {
+    for (const leaf of changedLeaves) {
+      if (viewFields) {
+        viewFields.reset(leaf);
+        continue;
+      }
+      switch (leaf) {
+        case 'upDirection': {
+          graphicsRef.send({ type: 'setUpDirection', payload: viewerViewFieldDefaults.upDirection });
+          break;
+        }
+        case 'fieldOfView': {
+          cameraRig.actorRef.send({
+            type: 'setVerticalFieldOfView',
+            verticalFieldOfView: viewerViewFieldDefaults.fieldOfView,
+          });
+          break;
+        }
+        case 'grid.unit': {
+          graphicsRef.send({ type: 'setGridUnit', payload: { unit: viewerViewFieldDefaults['grid.unit'] } });
+          break;
+        }
+        default: {
+          graphicsRef.send({ type: displayEvents[leaf], payload: viewerViewFieldDefaults[leaf] });
+        }
+      }
+    }
+    if (isGridSizeLocked) {
+      graphicsRef.send({ type: 'setGridSizeLocked', payload: false });
+    }
+    if (isTimeoutChanged) {
+      operationTimeout.onChange(operationTimeout.defaultValue);
+    }
+    resetParts();
+  };
+  return { isChanged, reset };
+}
+
+/**
+ * The menu's one reset, last in its root view: always rendered, so nothing moves when it turns on, and disabled while
+ * every setting has its default (OP17, D12). A phone's drawer shows it in the same place, at the end of its rows, until
+ * the drawer header takes an end slot for it.
+ */
+function ResetViewerSettingsItem({
+  isChanged,
+  onReset,
+}: Readonly<{ isChanged: boolean; onReset: () => void }>): React.JSX.Element {
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        data-slot='viewer-settings-reset'
+        disabled={!isChanged}
+        onSelect={(event) => {
+          // The menu stays open, so the reset is seen.
+          event.preventDefault();
+          onReset();
+        }}
+      >
+        <RotateCcw />
+        Reset viewer settings
+      </DropdownMenuItem>
+    </>
   );
 }
 
@@ -524,7 +618,8 @@ export function ViewerSettings({
     };
   }, [graphicsRef, viewFields]);
 
-  const controlSize = useViewerControlSize();
+  const resetParts = useViewerSettingsResetParts();
+  const viewerReset = useResetViewerSettings(operationTimeout, resetParts.isChanged, resetParts.parts.reset);
 
   return (
     // On a phone the settings open in a bottom drawer (the responsive menu), where the placement is not read.
@@ -534,8 +629,9 @@ export function ViewerSettings({
           <DropdownMenuTrigger asChild>
             <Button
               ref={triggerRef}
-              variant='overlay'
-              size={controlSize}
+              variant='ghost'
+              size='icon-sm'
+              surface='toolbar'
               aria-label='Viewer settings'
               className={cn(className)}
             >
@@ -636,7 +732,6 @@ export function ViewerSettings({
             >
               <ArrowUp />
               Up Direction
-              <LeafDot mark={marks.upDirection} />
             </DropdownMenuToggleGroupItem>
             <FieldOfViewRow />
           </>
@@ -645,7 +740,8 @@ export function ViewerSettings({
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Rendering</DropdownMenuLabel>
         {operationTimeout ? <TimeoutRow operationTimeout={operationTimeout} /> : undefined}
-        {kernelSettings}
+        <resetParts.Provider value={resetParts.parts}>{kernelSettings}</resetParts.Provider>
+        <ResetViewerSettingsItem isChanged={viewerReset.isChanged} onReset={viewerReset.reset} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

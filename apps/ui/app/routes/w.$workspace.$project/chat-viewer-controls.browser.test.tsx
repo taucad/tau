@@ -118,35 +118,61 @@ const phoneWidths = [
   { width: 390, height: 844 },
 ] as const;
 
+/**
+ * The phone line at each frame width (WP8): every tool from 390 px, five from 360 px (375 too), four at 320 px, the
+ * rest as rows of the trailing More tools drawer. The route has no Comment tool here, so six tools take part.
+ */
+const phoneLines = [
+  {
+    width: 390,
+    height: 844,
+    sections: [
+      ['Section view', 'Measure'],
+      ['Fit view', 'View in your space'],
+      ['Capture view to chat'],
+      ['Viewer settings'],
+    ],
+    overflow: [],
+  },
+  {
+    width: 375,
+    height: 812,
+    sections: [['Section view', 'Measure'], ['Fit view', 'View in your space'], ['Viewer settings'], ['More tools']],
+    overflow: ['Capture view to chat'],
+  },
+  {
+    width: 360,
+    height: 800,
+    sections: [['Section view', 'Measure'], ['Fit view', 'View in your space'], ['Viewer settings'], ['More tools']],
+    overflow: ['Capture view to chat'],
+  },
+  {
+    width: 320,
+    height: 640,
+    sections: [['Section view', 'Measure'], ['Fit view'], ['Viewer settings'], ['More tools']],
+    overflow: ['View in your space', 'Capture view to chat'],
+  },
+] as const;
+
+/** The hit area along the line, from the reach the line's gap gives each tool (`touch-gap-*`, Rule 1). */
+const reachInline = (button: HTMLElement): number =>
+  Number.parseFloat(getComputedStyle(button).getPropertyValue('--touch-reach-inline')) || 0;
+
 describe('Viewer controls on phones in Chromium', () => {
-  it.each(phoneWidths)(
-    'centres one group of 28px controls, Section, Measure · Fit, AR · Viewer settings, at $width px',
-    async ({ width, height }) => {
+  it.each(phoneLines)(
+    'keeps one centred line of 36px toolbar tools at $width px, the rest in More tools',
+    async ({ width, height, sections: expected, overflow }) => {
       await page.viewport(width, height);
       renderStage({ height: 360, mobileAction: <ArControl onActivate={() => undefined} /> });
 
-      // The grid size and units are in Viewer settings. Capture keeps its own section before Settings.
-      expect(controlNames()).toEqual([
-        'Section view',
-        'Measure',
-        'Fit view',
-        'View in your space',
-        'Capture view to chat',
-        'Viewer settings',
-      ]);
+      await expect.poll(() => sections()).toEqual(expected);
       expect(controlNames()).not.toContain('Enter fullscreen');
-      expect(sections()).toEqual([
-        ['Section view', 'Measure'],
-        ['Fit view', 'View in your space'],
-        ['Capture view to chat'],
-        ['Viewer settings'],
-      ]);
       for (const button of controlButtons()) {
         const { width: buttonWidth, height: buttonHeight } = box(button);
         expect([button.getAttribute('aria-label'), buttonWidth, buttonHeight]).toEqual([
           button.getAttribute('aria-label'),
-          28,
-          28,
+          36,
+          36,
         ]);
       }
 
@@ -154,23 +180,29 @@ describe('Viewer controls on phones in Chromium', () => {
       const group = box(controlsGroup());
       const stage = box(frame());
       expect(Math.abs((group.left + group.right) / 2 - (stage.left + stage.right) / 2)).toBeLessThanOrEqual(1);
-      expect(group.height).toBeLessThanOrEqual(32);
+      expect(group.height).toBeLessThanOrEqual(40);
       expect(group.left).toBeGreaterThanOrEqual(stage.left);
       expect(group.right).toBeLessThanOrEqual(stage.right);
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
-      // Neighbouring targets never overlap.
-      const boxes = controlButtons().map((button) => box(button));
-      for (const [index, current] of boxes.entries()) {
-        const next = boxes[index + 1];
+      // Tools sit 8px apart, each reaching 4px toward its neighbours: 44px hit areas that never overlap, across a
+      // hairline too.
+      const buttons = controlButtons();
+      for (const [index, button] of buttons.entries()) {
+        expect(reachInline(button)).toBe(4);
+        const next = buttons[index + 1];
         if (next) {
-          expect(next.left).toBeGreaterThanOrEqual(current.right);
+          expect(box(next).left - box(button).right).toBeGreaterThanOrEqual(8 - 0.5);
         }
       }
 
-      // The model image never wraps the controls (they are not hidden inside an image's name).
-      expect(screen.getByRole('img', { name: '3D model preview' })).toBeInTheDocument();
-      for (const button of controlButtons()) {
-        expect(button.closest('[role="img"]')).toBeNull();
+      // Every tool not in the line is a row of the More tools drawer.
+      if (overflow.length > 0) {
+        await userEvent.click(screen.getByRole('button', { name: 'More tools' }));
+        const drawer = await screen.findByRole('dialog', { name: 'More tools' });
+        const rows = within(drawer.querySelector<HTMLElement>('[data-slot=dropdown-menu-drawer-items]')!)
+          .getAllByRole('button')
+          .map((row) => row.textContent);
+        expect(rows).toEqual(overflow);
       }
     },
   );
@@ -196,7 +228,10 @@ describe('Viewer controls on phones in Chromium', () => {
     // The route's own AR button: Chromium has no Quick Look and there is no runtime document to export from.
     renderStage({ height: 360, mobileAction: <ArButton artifact={undefined} /> });
 
-    expect(controlNames()).toEqual(['Section view', 'Measure', 'Fit view', 'Capture view to chat', 'Viewer settings']);
+    // Four tools keep the line at 320px; Capture is the More tools drawer's only row, since AR lists nothing.
+    await expect
+      .poll(() => controlNames())
+      .toEqual(['Section view', 'Measure', 'Fit view', 'Viewer settings', 'More tools']);
     const group = box(controlsGroup());
     const stage = box(frame());
     expect(Math.abs((group.left + group.right) / 2 - (stage.left + stage.right) / 2)).toBeLessThanOrEqual(1);
@@ -223,7 +258,7 @@ describe('Viewer controls on phones in Chromium', () => {
       expect(group.top).toBeGreaterThanOrEqual(stage.top);
       expect(group.bottom).toBeLessThanOrEqual(stage.bottom);
       for (const button of controlButtons()) {
-        expect(box(button).height).toBe(28);
+        expect(box(button).height).toBe(36);
       }
 
       // The rows scroll within the space left, never sideways, and each row's Done can be scrolled to and pressed.
@@ -279,7 +314,7 @@ describe('Viewer controls with the issues list on phones in Chromium', () => {
     expect(box(issues).top).toBeGreaterThanOrEqual(barBox.top);
     expect(box(rows).top).toBeGreaterThanOrEqual(barBox.top);
     for (const button of controlButtons()) {
-      expect(box(button).height).toBe(28);
+      expect(box(button).height).toBe(36);
     }
     // Both shrink and scroll; neither is squeezed out.
     expect(rows.clientHeight).toBeGreaterThanOrEqual(28);
@@ -330,6 +365,26 @@ describe('Viewer controls on desktop in Chromium', () => {
     const chevron = grid.lastElementChild!;
     expect(box(chevron).left - box(chevron.previousElementSibling!).right).toBeCloseTo(8, 0);
     expect(box(grid).right - box(chevron).right).toBeCloseTo(12, 0);
+  });
+
+  it('keeps one Reset viewer settings in the same place, disabled at defaults and enabled after a change (OP17)', async () => {
+    await page.viewport(1280, 800);
+    renderStage({ height: 480 });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Viewer settings' }));
+    const menu = await screen.findByRole('menu');
+    const reset = within(menu).getByRole('menuitem', { name: 'Reset viewer settings' });
+    expect(within(menu).getAllByRole('menuitem', { name: /reset/iu })).toHaveLength(1);
+    expect(reset).toHaveAttribute('aria-disabled', 'true');
+    const before = box(reset);
+
+    await userEvent.click(within(menu).getByRole('switch', { name: 'Axes' }));
+    await expect.poll(() => reset.getAttribute('aria-disabled')).toBeNull();
+    expect(box(reset)).toEqual(before);
+
+    await userEvent.click(reset);
+    await expect.poll(() => reset.getAttribute('aria-disabled')).toBe('true');
+    expect(box(reset)).toEqual(before);
   });
 
   it('opens Viewer settings above the gear when the menu would not fit beside the bar', async () => {

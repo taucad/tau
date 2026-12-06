@@ -149,8 +149,6 @@ export type ParametersSource = Readonly<{
    * belong here: the body is already busy and named. Absent, the body is drawn empty while it waits.
    */
   ManifestWait?: ComponentType<Readonly<{ entryPath: string }>>;
-  /** The body of an entry's "Quick export" submenu. Absent, the menu has no "Quick export". */
-  QuickExport?: ComponentType<Readonly<{ entryPath: string }>>;
   /** Keeps section expansion and size. A hook: it is called during render. Absent, nothing is kept. */
   usePaneviewPersistence?: () => ParametersPaneviewPersistence;
 }>;

@@ -1590,7 +1590,9 @@ function DrawerPushPage({
       }
       globalThis.requestAnimationFrame(() => {
         const focused = document.activeElement;
-        const isFocusLost = focused === null || focused === document.body || !focused.isConnected;
+        /* Lost: on nothing, or on a container around the opener (a dialog's focus trap takes it when the page goes). */
+        const isFocusLost =
+          focused === null || !focused.isConnected || (origin !== undefined && focused.contains(origin));
         if (isFocusLost && origin?.isConnected) {
           origin.focus({ preventScroll: true });
         }
@@ -1670,7 +1672,7 @@ function DrawerPushPage({
         <>
           <DrawerBar
             data-slot='push-page-header'
-            className='sticky top-(--drawer-handle-height,0px) z-3 bg-(--drawer-ground)'
+            className='sticky top-[var(--drawer-handle-height,0px)] z-3 bg-(--drawer-ground)'
             start={
               <DrawerAction type='button' aria-label={backLabel} onKeyDown={keepHeaderEnter} onClick={onBack}>
                 <ChevronLeft aria-hidden className='size-6 -translate-x-[0.5px]' strokeWidth={1.25} />

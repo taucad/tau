@@ -2,9 +2,7 @@ import type { IntendedDesktopChange, MobileSurface, SurfaceState } from '#suppor
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
 import { composerBarChanges, composerPickerChanges, tabListSearchChanges } from './composer.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
-import { projectCardChanges } from './cards.ts';
-// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load the manifests without browser aliases.
-import { projectControlsChange } from './home.ts';
+import { projectCardChanges, projectControlsChange } from './cards.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
 import { viewerSettingsChanges } from './viewer.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
@@ -40,6 +38,19 @@ const opened = (
   name,
   steps: [{ waitFor: trigger }, { click: trigger }],
   ready,
+});
+
+/** A state that opens a workbench pane from the workbench's "Open workbench tab" menu, then a trigger inside it. */
+const inPane = (name: string, pane: string, trigger: string): SurfaceState => ({
+  name,
+  steps: [
+    { waitFor: '[aria-label="Open workbench tab"]' },
+    { click: '[aria-label="Open workbench tab"]' },
+    { click: `[role="menuitem"]:has-text("${pane}")` },
+    { waitFor: trigger },
+    { click: trigger },
+  ],
+  ready: '[data-radix-popper-content-wrapper], [role="dialog"]',
 });
 
 const sidebarRow = '[data-slot="sidebar"] [data-sidebar="menu-item"]:has(a[href*="chat-attachments-e2e"])';
@@ -135,10 +146,37 @@ export const openTriggersPanesSurface: MobileSurface = {
     opened('pane-header-menu', '[aria-label="Compilation unit actions"]'),
     opened('parameter-groups', '[aria-label="Parameter groups"]'),
     opened('viewer-settings', '[aria-label="Viewer settings"]'),
+    /* WP12a's pane triggers that the seeded layout does not show: the pane is opened from the workbench's + first. */
+    inPane('console-level-filter', 'Console', '[aria-label="Filter by log level"]'),
+    inPane('console-settings', 'Console', '[aria-label="Console settings"]'),
+    inPane('telemetry-trace-picker', 'Telemetry', '[aria-label^="Selected trace"]'),
+    inPane('telemetry-span-filter', 'Telemetry', '[aria-label="Filter spans"]'),
+    {
+      name: 'history-branch-chip',
+      steps: [
+        { waitFor: '[aria-label^="Open History"]' },
+        { click: '[aria-label^="Open History"]' },
+        { waitFor: '[aria-label^="Branch: "]' },
+        { click: '[aria-label^="Branch: "]' },
+      ],
+      ready: '[data-radix-popper-content-wrapper], [role="dialog"]',
+    },
   ],
   expectations: [],
   sweep: noSweep,
-  masks: projectMasks,
+  /* The console's log lines and History's revision rows name the time each was written, and Telemetry's metrics,
+     render pipeline bars and span durations measure the run, all of which differ between the two builds' runs. Only
+     those values are masked where an element holds them alone: the pipeline's heading and frame and the pane chrome
+     stay compared. A History version row's time is part of its composed description line, so the row is masked. */
+  masks: [
+    ...projectMasks,
+    '[class~="group/log"] > span > span.shrink-0:first-child',
+    '[aria-label*=" · "]',
+    '[data-slot="telemetry-unit-content"] :is(dd, .tabular-nums)',
+    /* A compilation unit's latest trace duration beside its name. */
+    'span.shrink-0.font-mono.text-xs.text-muted-foreground',
+    'section[aria-label="Render pipeline"] :is(span.absolute, .font-mono)',
+  ],
   /* D24: a switch row's description in a menu (Viewer settings) drops its 80% opacity (WP5, for WP12b). D13: the
    * Parameters entry menu loses its Quick export submenu (WP7, OP31); its Close renderer row names it. */
   intendedDesktopChanges: [

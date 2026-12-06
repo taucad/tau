@@ -48,13 +48,20 @@ const sidebarDesktopChangesUnderModal: readonly IntendedDesktopChange[] = [
   { id: 'D4', selector: `${sidebar} [data-slot="key-shortcut"]` },
 ];
 
-/** A Recents row's context menu opens where the row was pressed, so it moves with the list (D3), its shadow included. */
-const recentsContextMenuChange: IntendedDesktopChange = {
-  id: 'D3',
-  selector: '[data-slot="context-menu-content"]',
-  shift: { dx: 0, dy: -16 },
-  outset: 16,
-};
+/**
+ * A Recents row's context menu opens where the row was pressed, so it moves with the list (D3): its items are compared
+ * after the move. Its rounded corners and its shadow (36px below a popover's box) show whatever lies under them, the
+ * composer's frame and placeholder beside the sidebar included, which do not move, so the menu's box and its shadow's
+ * ring are exempt in both builds. The moved items come first: the first region holding a pixel decides it.
+ */
+const recentsContextMenuChanges: readonly IntendedDesktopChange[] = [
+  {
+    id: 'D3',
+    selector: '[data-slot="context-menu-content"] :is([role="menuitem"], [role="separator"])',
+    shift: { dx: 0, dy: -16 },
+  },
+  { id: 'D3', selector: '[data-slot="context-menu-content"]', outset: 36 },
+];
 
 /** The surfaces whose sidebar sits under a modal dialog that overlaps it. */
 const underModal = new Set(['settings', 'dialog', 'open-triggers-settings']);
@@ -72,7 +79,7 @@ export const withSidebarDesktopChanges = (surface: MobileSurface): MobileSurface
     return surface;
   }
   const sidebarChanges = underModal.has(surface.id) ? sidebarDesktopChangesUnderModal : sidebarDesktopChanges;
-  const contextMenu = surface.id === 'open-triggers-home' ? [recentsContextMenuChange] : [];
+  const contextMenu = surface.id === 'open-triggers-home' ? recentsContextMenuChanges : [];
   return {
     ...surface,
     intendedDesktopChanges: [...surface.intendedDesktopChanges, ...contextMenu, ...sidebarChanges],
@@ -118,7 +125,8 @@ export const sidebarSurface: MobileSurface = {
       minCount: 1,
     },
   ],
-  sweep: { selector: 'button, a[href]', minSweep: 5 },
+  /* The controls inside the D3 and D4 regions are left out of the sweep in both builds, which leaves four. */
+  sweep: { selector: 'button, a[href]', minSweep: 4 },
   /* Home's composer shows behind it: its bar's intended changes (WP3). */
   intendedDesktopChanges: [...sidebarDesktopChanges, ...composerBarChanges],
 };

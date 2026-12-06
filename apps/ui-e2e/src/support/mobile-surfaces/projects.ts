@@ -1,8 +1,6 @@
 import type { MobileSurface } from '#support/mobile-probe.js';
-// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load the manifests without browser aliases.
-import { projectControlsChange } from './home.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
-import { projectCardChanges } from './cards.ts';
+import { projectCardChanges, projectControlsChange } from './cards.ts';
 
 /**
  * The Projects list: the phone bar, its toolbar (search and one Filter control) and New project as the bottom
@@ -40,12 +38,15 @@ export const projectsSurface: MobileSurface = {
       minCount: 2,
     },
   ],
-  sweep: { selector: 'button, a[href], input, [role="combobox"]', minSweep: 3 },
+  /* The controls group (D10) and the cards (D11) are exempt regions; the page's New project is swept. */
+  sweep: { selector: 'button, a[href], input, [role="combobox"]', minSweep: 1 },
   masks: ['canvas', 'img'],
   intendedDesktopChanges: [projectControlsChange, ...projectCardChanges],
 };
 
-const drawer = '[data-slot="drawer-content"]';
+/* `DataTable` names its picker `data-table-filter`, which on a phone lands on the drawer's content in place of its own
+   `drawer-content` slot. */
+const drawer = '[role="dialog"]:is([data-slot="drawer-content"], [data-slot="data-table-filter"])';
 
 /** The Filter control's sheet on a phone (OP90): a `ComboBoxResponsive` drawer, floating at its 50% snap. */
 export const projectsFilterSurface: MobileSurface = {

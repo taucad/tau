@@ -75,7 +75,8 @@ export const composerSurface: MobileSurface = {
     { name: 'Composer controls (D15)', selector: `${composerBar} button`, at: 'phone', height: 36, minCount: 2 },
     { name: 'Composer controls (T29)', selector: `${composerBar} button`, at: 'desktop', height: 28, minCount: 3 },
   ],
-  sweep: { selector: 'button', minSweep: 3 },
+  /* The whole bar is D15's region, so the desktop sweep has none of its controls to compare (the probe sizes them). */
+  sweep: { selector: 'button', minSweep: 0 },
   masks: ['canvas'],
   intendedDesktopChanges: composerBarChanges,
 };

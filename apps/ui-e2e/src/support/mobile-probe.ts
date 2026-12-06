@@ -69,6 +69,8 @@ export type MobileSurface = Readonly<{
   status: 'legacy' | 'migrated';
   /** A route to open first that seeds what the surface shows, such as a project for the Recents rows. */
   seed?: string;
+  /** Local storage entries the page starts with, such as a local feature flag override the surface needs. */
+  localStorage?: Readonly<Record<string, string>>;
   /** The route the surface is on; left out, the surface is where its seed route lands (a seeded project). */
   path?: string;
   /** The element whose controls are probed and swept. */

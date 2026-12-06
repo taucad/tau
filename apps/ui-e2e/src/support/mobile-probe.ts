@@ -135,6 +135,10 @@ export type ProbedControl = Readonly<{
   ring: string;
   /** Disabled: it takes no tap, so Rule 1's checks of where a tap lands skip it. */
   disabled: boolean;
+  /** A list-row control: inside a list item or a menu row, where Rule 11 sets a 40px row on the 44px pitch. */
+  listRow: boolean;
+  /** A named scrim-type target (the push-reveal's page strip), which Rules 1–3 do not size. */
+  scrim: boolean;
   /**
    * Inside the surface's `probeExclude`: another package's manifest holds it to the rules, so this surface's rule
    * checks skip it, while its expectations still count it.
@@ -201,6 +205,8 @@ export const probeControls = (argument: {
   };
 
   const disabledSelector = ':disabled, [aria-disabled="true"], [data-disabled="true"]';
+  const listRowSelector = 'li, [role="listitem"], [role="menuitem"], [role="option"], [role="row"]';
+  const scrimSelector = '[data-slot="sidebar-strip"]';
   const controls = [...root.querySelectorAll(actionSelector)].filter((element) => {
     const box = element.getBoundingClientRect();
     return (
@@ -254,6 +260,10 @@ export const probeControls = (argument: {
         open: isOpen,
         ring: isOpen ? style.boxShadow : '',
         disabled: control.matches(disabledSelector),
+        listRow: control.closest(listRowSelector) !== null,
+        scrim:
+          control.matches(scrimSelector) &&
+          ((control.getAttribute('aria-label') ?? '').trim() !== '' || control.hasAttribute('aria-labelledby')),
       };
     }),
   };
@@ -289,7 +299,8 @@ export const unmetExpectations = (
 
 /**
  * Rules 1–3 for a migrated surface at a touch viewport: each control's hit box is at least 44px on both axes or
- * meets its neighbour's, its drawn height is one of the phone sizes (44 chrome, 36 control, 24 chip), and a round
+ * meets its neighbour's, its drawn height is one of the phone sizes (44 chrome, 36 control, 24 chip, or a list row's
+ * 40 on the 44 pitch), and a round
  * control draws a full radius with `corner-shape: round`. Rule 4 and Rule 8 read the fill, border and ring the report
  * records against the surface's tokens, which the surface's package names when it migrates.
  *
@@ -305,6 +316,11 @@ export const ruleViolations = (report: ProbeReport, { sizes = true }: { readonly
       continue;
     }
     const { drawn, hit } = control;
+    /* A scrim-type target (the push-reveal's page strip) spans the page it closes: it is not a control to size, so long
+       as it is named. An unnamed one is checked like any other control. */
+    if (control.scrim) {
+      continue;
+    }
     if (hit.width < 44 - 0.5 || hit.height < 44 - 0.5) {
       const tiled = report.controls.some(
         (other) =>
@@ -316,7 +332,10 @@ export const ruleViolations = (report: ProbeReport, { sizes = true }: { readonly
         problems.push(`Rule 1 "${control.name}": hit box ${hit.width}×${hit.height}`);
       }
     }
-    if (sizes && ![44, 36, 24].some((size) => Math.abs(drawn.height - size) <= 0.5)) {
+    /* Rule 11 (OP25, OP40): a list-row control (inside a list item or a menu row) may draw the 40px row, when its hit
+       area reaches the 44px row pitch. Every other control draws 44, 36 or 24. */
+    const isListRow = control.listRow && Math.abs(drawn.height - 40) <= 0.5 && hit.height >= 44 - 0.5;
+    if (sizes && !isListRow && ![44, 36, 24].some((size) => Math.abs(drawn.height - size) <= 0.5)) {
       problems.push(`Rule 2 "${control.name}": drawn ${drawn.height}px high`);
     }
     /* Chromium serializes a computed `corner-shape: round` as `superellipse(1)`. */

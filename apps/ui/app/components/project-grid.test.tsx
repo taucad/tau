@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,33 +26,6 @@ vi.mock('#hooks/use-project-creation-location-error.js', () => ({
 
 vi.mock('#hooks/use-project-file-url.js', () => ({
   useThumbnailSource: () => '/community-thumbnail.png',
-}));
-
-vi.mock('#hooks/use-cad-preview.js', () => ({
-  CadPreviewProvider: ({
-    children,
-    projectId,
-    mainFile,
-    files,
-  }: {
-    readonly children: React.ReactNode;
-    readonly projectId: string;
-    readonly mainFile: string;
-    readonly files: Record<string, { content: Uint8Array<ArrayBuffer> }>;
-  }) => (
-    <div
-      data-testid='cad-preview-provider'
-      data-project-id={projectId}
-      data-main-file={mainFile}
-      data-file-count={Object.keys(files).length}
-    >
-      {children}
-    </div>
-  ),
-}));
-
-vi.mock('#components/cad-preview.js', () => ({
-  CadPreviewViewer: () => <div data-testid='cad-preview-viewer' />,
 }));
 
 const mainFile = 'main.ts';
@@ -191,75 +164,13 @@ describe('CommunityProjectGrid', () => {
     expect(screen.queryByRole('link', { name: 'Open Second Demo' })).not.toBeInTheDocument();
   });
 
-  it('should unmount the preview pipeline when its eye is toggled off', async () => {
+  it('should draw no Preview control and take a corner concentric with its 12px-inset Remix (OP8)', () => {
     renderGrid();
 
-    const previewToggle = screen.getByRole('button', { name: 'Preview model' });
-    expect(screen.queryByTestId('cad-preview-provider')).not.toBeInTheDocument();
-
-    await userEvent.click(previewToggle);
-    const provider = await screen.findByTestId('cad-preview-provider');
-    expect(provider).toHaveAttribute('data-project-id', 'community-project');
-    expect(provider).toHaveAttribute('data-main-file', 'main.ts');
-    expect(provider).toHaveAttribute('data-file-count', '2');
-    expect(screen.getByTestId('location')).toHaveTextContent('/community');
-
-    await userEvent.click(previewToggle);
-    expect(screen.queryByTestId('cad-preview-provider')).not.toBeInTheDocument();
-    expect(previewToggle).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('presentation')).toHaveAttribute('alt', '');
-    expect(screen.getByTestId('location')).toHaveTextContent('/community');
-
-    await userEvent.click(previewToggle);
-    expect(await screen.findByTestId('cad-preview-provider')).toBeInTheDocument();
-  });
-
-  it('should keep one live preview: opening a second eye releases the first', async () => {
-    renderGrid({ projects: [project, secondProject] });
-
-    const [firstToggle, secondToggle] = screen.getAllByRole('button', { name: 'Preview model' });
-    if (!firstToggle || !secondToggle) {
-      throw new Error('Expected two preview toggles');
-    }
-    await userEvent.click(firstToggle);
-    expect(await screen.findByTestId('cad-preview-provider')).toHaveAttribute('data-project-id', 'community-project');
-
-    await userEvent.click(secondToggle);
-    await waitFor(() => {
-      expect(screen.getAllByTestId('cad-preview-provider')).toHaveLength(1);
-    });
-    expect(screen.getByTestId('cad-preview-provider')).toHaveAttribute('data-project-id', 'second-project');
-    expect(firstToggle).toHaveAttribute('aria-pressed', 'false');
-    expect(secondToggle).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('should tear down a live preview when its card scrolls out of view', async () => {
-    let reportIntersection: ((isIntersecting: boolean) => void) | undefined;
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        public observe = vi.fn();
-        public disconnect = vi.fn();
-
-        public constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void) {
-          reportIntersection = (isIntersecting) => {
-            callback([{ isIntersecting }]);
-          };
-        }
-      },
-    );
-    renderGrid();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Preview model' }));
-    expect(await screen.findByTestId('cad-preview-provider')).toBeInTheDocument();
-
-    act(() => {
-      reportIntersection?.(false);
-    });
-
-    expect(screen.queryByTestId('cad-preview-provider')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Preview model' })).toHaveAttribute('aria-pressed', 'false');
-    vi.unstubAllGlobals();
+    expect(screen.queryByRole('button', { name: 'Preview model' })).not.toBeInTheDocument();
+    const card = screen.getByRole('link', { name: 'Open Community Demo' }).parentElement!;
+    expect(card).toHaveClass('[--card-control-inset:0.75rem]');
+    expect(card).not.toHaveClass('[--card-control-inset:1rem]');
   });
 
   it('should Remix straight into Home with no location dialog, fork suffix and toast', async () => {

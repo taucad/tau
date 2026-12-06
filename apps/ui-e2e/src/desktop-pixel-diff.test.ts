@@ -33,6 +33,7 @@ import {
 } from './support/desktop-diff.ts';
 import type { BuildServer, DiffRegion, ShotDiff, ShotPair } from './support/desktop-diff.ts';
 import type { IntendedDesktopChange, MobileSurface, SurfaceState } from './support/mobile-probe.ts';
+import { projectCardsSurface } from './support/mobile-surfaces/cards.ts';
 import { commandPaletteSurface } from './support/mobile-surfaces/command-palette.ts';
 import { composerSurface } from './support/mobile-surfaces/composer.ts';
 import { dialogSurface } from './support/mobile-surfaces/dialog.ts';
@@ -47,7 +48,7 @@ import { projectSurface } from './support/mobile-surfaces/project.ts';
 import { communitySurface, newProjectSurface, notFoundSurface } from './support/mobile-surfaces/pages.ts';
 import { projectsSurface } from './support/mobile-surfaces/projects.ts';
 import { settingsSurface } from './support/mobile-surfaces/settings.ts';
-import { sidebarSurface } from './support/mobile-surfaces/sidebar.ts';
+import { sidebarSurface, withSidebarDesktopChanges } from './support/mobile-surfaces/sidebar.ts';
 import { segmentedDesktopSurface } from './support/mobile-surfaces/tab-bar.ts';
 import { viewerSurface } from './support/mobile-surfaces/viewer.ts';
 // oxlint-enable no-restricted-imports
@@ -56,6 +57,7 @@ const surfaces: readonly MobileSurface[] = [
   homeSurface,
   sidebarSurface,
   projectsSurface,
+  projectCardsSurface,
   settingsSurface,
   commandPaletteSurface,
   composerSurface,
@@ -70,7 +72,7 @@ const surfaces: readonly MobileSurface[] = [
   notFoundSurface,
   segmentedDesktopSurface,
   viewerSurface,
-];
+].map((surface) => withSidebarDesktopChanges(surface));
 const viewports = [
   { width: 1440, height: 900 },
   { width: 1024, height: 768 },

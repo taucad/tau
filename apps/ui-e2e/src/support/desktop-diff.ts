@@ -221,6 +221,9 @@ export type DiffRegion = Readonly<{
  */
 export const regionsOf = async (page: Page, changes: readonly IntendedDesktopChange[]): Promise<DiffRegion[]> => {
   const regions: DiffRegion[] = [];
+  /* Vacated bands go after every region: the first region holding a pixel decides it, so a band reaching into the next
+     moved row (rows closer than the shift) must not exempt that row's top strip from its shifted comparison. */
+  const vacated: DiffRegion[] = [];
   for (const change of changes) {
     // oxlint-disable-next-line no-await-in-loop -- one selector at a time.
     const boxes = await page.locator(change.selector).evaluateAll((elements) =>
@@ -232,10 +235,33 @@ export const regionsOf = async (page: Page, changes: readonly IntendedDesktopCha
     const outset = change.outset ?? 0;
     for (const { left, top, width, height } of boxes) {
       const box = { left: left - outset, top: top - outset, width: width + 2 * outset, height: height + 2 * outset };
-      regions.push(change.shift === undefined ? box : { ...box, shift: change.shift });
+      if (change.shift === undefined) {
+        regions.push(box);
+        continue;
+      }
+      regions.push({ ...box, shift: change.shift });
+      /* The place the content moved from: its old pixels are compared after the shift, so the band it vacates, as
+         wide as the move, is the base's content in the branch's empty space (a hover on its last row, say). */
+      const { dx, dy } = change.shift;
+      if (dy !== 0) {
+        vacated.push({
+          left: box.left,
+          top: dy < 0 ? box.top + box.height : box.top - dy,
+          width: box.width,
+          height: Math.abs(dy),
+        });
+      }
+      if (dx !== 0) {
+        vacated.push({
+          left: dx < 0 ? box.left + box.width : box.left - dx,
+          top: box.top,
+          width: Math.abs(dx),
+          height: box.height,
+        });
+      }
     }
   }
-  return regions;
+  return [...regions, ...vacated];
 };
 
 /** How two shots of one state differ. */

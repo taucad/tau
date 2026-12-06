@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { testReporters, testRetry } from '@taucad/vitest-ci';
 import { defineConfig } from 'vitest/config';
 
@@ -9,6 +10,11 @@ import { defineConfig } from 'vitest/config';
  * The browser suites keep `vitest.config.ts`.
  */
 export default defineConfig({
+  /* `#support/*.js` resolves to the support module's source, as in the browser config, so a Node suite imports support
+     modules by their absolute name. */
+  resolve: {
+    alias: [{ find: /^#support\/(.*)\.js$/u, replacement: `${resolve(import.meta.dirname, 'src/support')}/$1.ts` }],
+  },
   test: {
     reporters: testReporters('default'),
     retry: testRetry(),

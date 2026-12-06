@@ -10,6 +10,7 @@ const emulationSessions = new WeakMap<Page, CDPSession>();
 const coarsePointerSuites = [
   'src/components/mobile-primitives.browser.test.tsx',
   'src/components/segmented.browser.test.tsx',
+  'src/components/touch-rows.browser.test.tsx',
 ];
 
 export default defineConfig({

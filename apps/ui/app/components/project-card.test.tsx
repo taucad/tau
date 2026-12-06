@@ -5,18 +5,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { createIsometricCaptureCamera } from '@taucad/agent-tools/capture';
 import { defaultStageOptions } from '@taucad/viewer/graphics/three/stage-options';
 import { cameraPresetOrientations } from '@taucad/workbench';
-import { ProjectCard, ProjectCardCadPreview, ProjectCardMedia } from '#components/project-card.js';
-import { projectCardVerticalFieldOfView } from '#components/project-card-camera.js';
+import { Button } from '@taucad/ui/components/button';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { ProjectCard, ProjectCardMedia } from '#components/project-card.js';
 
-const { cadPreviewViewerMock, warmProjectWorkspaceMock } = vi.hoisted(() => ({
-  cadPreviewViewerMock: vi.fn(() => <div data-testid='cad-preview-viewer' />),
+const { warmProjectWorkspaceMock } = vi.hoisted(() => ({
   warmProjectWorkspaceMock: vi.fn(),
 }));
 
-vi.mock('#components/cad-preview.js', () => ({
-  CadPreviewViewer: cadPreviewViewerMock,
-}));
 vi.mock('#lib/project-workspace-warmup.js', () => ({
   warmProjectWorkspace: warmProjectWorkspaceMock,
 }));
@@ -91,18 +87,55 @@ describe('ProjectCard', () => {
   });
 });
 
+describe('ProjectCard surface and corner (OP8)', () => {
+  it('should give its controls the card surface and keep its cover link the target beneath them', () => {
+    render(
+      <TestWrapper>
+        <ProjectCard to='/w/home/project-1' linkLabel='Open Project One'>
+          <Button variant='ghost' size='icon' aria-label='Actions for Project One' className='relative z-20'>
+            ⋯
+          </Button>
+        </ProjectCard>
+      </TestWrapper>,
+    );
+
+    const actions = screen.getByRole('button', { name: 'Actions for Project One' });
+    // `surface='card'`: 36px at phone width and the stand-in fill under a coarse pointer; desktop keeps `size-8`.
+    expect(actions).toHaveClass(
+      'size-8',
+      'max-md:size-(--control-size)',
+      'max-md:shape-round',
+      'pointer-coarse:bg-muted',
+    );
+    expect(screen.getByRole('link', { name: 'Open Project One' })).toHaveClass('absolute', 'inset-0', 'z-10');
+  });
+
+  it('should take a corner concentric with its controls: their radius plus their inset and the border', () => {
+    render(
+      <TestWrapper>
+        <ProjectCard to='/w/home/project-1' linkLabel='Open Project One'>
+          Project One
+        </ProjectCard>
+      </TestWrapper>,
+    );
+
+    const card = screen.getByRole('link', { name: 'Open Project One' }).parentElement!;
+    expect(card).toHaveClass(
+      '[--card-control-inset:1rem]',
+      'rounded-[calc(var(--radius-md)+var(--card-control-inset)+1px)]',
+      'max-md:rounded-[calc(var(--control-size)/2+var(--card-control-inset)+1px)]',
+    );
+    expect(card).not.toHaveClass('rounded-xl');
+    // The cover link's focus outline follows the card's corner.
+    expect(screen.getByRole('link', { name: 'Open Project One' })).toHaveClass('rounded-[inherit]');
+  });
+});
+
 describe('ProjectCardMedia', () => {
-  it('should render a lazy thumbnail and mount the preview only while it is visible', async () => {
-    const onPreviewVisibilityChange = vi.fn();
-    const { rerender } = render(
+  it('should render a decorative lazy thumbnail and no Preview control', () => {
+    render(
       <TooltipProvider>
-        <ProjectCardMedia
-          thumbnailSource='/thumbnail.png'
-          isPreviewVisible={false}
-          onPreviewVisibilityChange={onPreviewVisibilityChange}
-        >
-          <div data-testid='preview'>Preview</div>
-        </ProjectCardMedia>
+        <ProjectCardMedia thumbnailSource='/thumbnail.png' />
       </TooltipProvider>,
     );
 
@@ -112,63 +145,23 @@ describe('ProjectCardMedia', () => {
     expect(thumbnail).toHaveAttribute('src', '/thumbnail.png');
     expect(thumbnail).toHaveAttribute('loading', 'lazy');
     expect(thumbnail.parentElement).toHaveClass('aspect-4/3');
-    expect(screen.queryByTestId('preview')).not.toBeInTheDocument();
-
-    const toggle = screen.getByRole('button', { name: 'Preview model' });
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    await userEvent.click(toggle);
-    expect(onPreviewVisibilityChange).toHaveBeenCalledWith(true);
-
-    rerender(
-      <TooltipProvider>
-        <ProjectCardMedia
-          thumbnailSource='/thumbnail.png'
-          isPreviewVisible
-          onPreviewVisibilityChange={onPreviewVisibilityChange}
-        >
-          <div data-testid='preview'>Preview</div>
-        </ProjectCardMedia>
-      </TooltipProvider>,
-    );
-
-    expect(screen.queryByRole('presentation')).not.toBeInTheDocument();
-    expect(screen.getByTestId('preview')).toBeVisible();
-    const pressed = screen.getByRole('button', { name: 'Preview model' });
-    expect(pressed).toHaveAttribute('aria-pressed', 'true');
-    // Pressed is a neutral fill with a foreground glyph, never hue alone.
-    expect(pressed).toHaveClass('aria-pressed:bg-accent', 'aria-pressed:text-foreground');
-    expect(pressed.querySelector('svg')).not.toHaveClass('text-primary');
+    // OP8: a card has no live preview control; a model is viewed by opening its project.
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
-});
 
-describe('ProjectCardCadPreview', () => {
-  it('should load only on demand and match thumbnail perspective and edge lines', async () => {
-    render(<ProjectCardCadPreview />);
+  it('should say a settled absent thumbnail and show a pending one as a skeleton', () => {
+    const { rerender } = render(<ProjectCardMedia />);
+    expect(screen.getByLabelText('No saved preview')).toBeInTheDocument();
 
-    await screen.findByTestId('cad-preview-viewer');
-
-    expect(cadPreviewViewerMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        className: 'size-full',
-        enablePan: false,
-        graphicsOptions: {
-          enableAxes: false,
-          enableGizmo: false,
-          enableGrid: false,
-          enableLines: true,
-          viewerClassName: 'bg-muted',
-        },
-      }),
-      undefined,
-    );
+    rerender(<ProjectCardMedia isThumbnailPending />);
+    expect(screen.queryByLabelText('No saved preview')).not.toBeInTheDocument();
   });
 });
 
 describe('card framing', () => {
-  /* The card thumbnail and a capture frame with `createIsometricCaptureCamera()`; the card's live preview frames its first
-   * frame from the viewer's default stage at the card's field of view, through the same `frameCameraBounds`. With
-   * equal inputs the preview draws the model where the thumbnail did (#2295). */
-  it('should give the live preview the thumbnail camera direction, margin and field of view', () => {
+  /* The card thumbnail is a capture framed with `createIsometricCaptureCamera()`; the viewer's default stage frames the
+   * project it opens through the same `frameCameraBounds`, so the opened model faces the way its thumbnail did (#2295). */
+  it('should give the default stage the thumbnail camera direction and margin', () => {
     const { side, vertical } = defaultStageOptions.rotation;
     const stageDirection = [
       Math.cos(vertical) * Math.cos(side),
@@ -181,6 +174,5 @@ describe('card framing', () => {
       expect(cameraPresetOrientations.isometric.direction[index]).toBeCloseTo(component, 9);
     }
     expect(defaultStageOptions.fitMargin).toBe(createIsometricCaptureCamera().margin);
-    expect(projectCardVerticalFieldOfView).toBe(createIsometricCaptureCamera().projection.verticalFieldOfView);
   });
 });

@@ -135,6 +135,17 @@ describe('QuestionCard · open single choice', () => {
     expect(screen.getByRole('status')).toHaveTextContent('recommended option is used in about 2 minutes');
   });
 
+  /* WP10: each row is its control's 44px target under a coarse pointer, and the card's actions are in-content. */
+  it('makes each row a touch row and gives the card actions the content surface', () => {
+    renderCard();
+
+    expect(radio('Faceted gem. Crisp at 0.2 mm layers.').closest('label')).toHaveClass(
+      'pointer-coarse:has-[[role=checkbox],[role=radio],[role=switch],input[type=checkbox],input[type=radio]]:min-h-touch-row',
+    );
+    // The letter badge stays.
+    expect(screen.getByText('B')).toBeInTheDocument();
+  });
+
   it('only selects on choice, holds the wait once, and submits with the button', async () => {
     const user = userEvent.setup();
     const { onAnswer, onHold } = renderCard();
@@ -306,7 +317,10 @@ describe('QuestionCard · open single choice', () => {
     };
     const { onAnswer, onDecline } = renderCard({ ask });
 
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    const skip = screen.getByRole('button', { name: 'Skip' });
+    // An in-content action: a 24px filled capsule at phone width (F20).
+    expect(skip).toHaveClass('max-md:h-6', 'max-md:shape-round', 'pointer-coarse:bg-muted');
+    await user.click(skip);
 
     expect(onAnswer).toHaveBeenCalledWith('note', { skipped: true });
     expect(onDecline).not.toHaveBeenCalled();

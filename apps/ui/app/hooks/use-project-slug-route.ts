@@ -22,9 +22,12 @@ const equalsFolded = (a: string, b: string): boolean => a.toLocaleLowerCase() ==
 const isWorkspaceId = (value: string): boolean => value.startsWith(`${idPrefix.workspace}_`);
 const isProjectId = (value: string): boolean => value.startsWith(`${idPrefix.project}_`);
 
-type RouteProject = Pick<ProjectListItem, 'id' | 'locator' | 'slugs'>;
+type RouteProject = Pick<ProjectListItem, 'id' | 'projectId' | 'locator' | 'slugs'>;
 
-/** Resolve a unique project by slug or durable id, rejecting ambiguous and old engine slugs. */
+/**
+ * Resolve a unique working copy by slug or by the project id it holds, rejecting ambiguous and old engine slugs. A
+ * project-id segment is compared with each row's project id, never its working-copy key, which no URL carries (OQ23).
+ */
 export function resolveProjectRoute(
   projects: readonly RouteProject[],
   workspaceSegment: string,
@@ -43,13 +46,14 @@ export function resolveProjectRoute(
       ? candidate.locator.backend === 'webaccess' && candidate.locator.workspaceId === workspaceSegment
       : equalsFolded(candidate.slugs.workspaceSlug, workspaceSegment);
     const projectMatches = isProjectId(projectSegment)
-      ? candidate.id === projectSegment
+      ? candidate.projectId === projectSegment
       : equalsFolded(candidate.slugs.projectSlug, projectSegment);
     if (!workspaceMatches || !projectMatches) {
       continue;
     }
-    // A folded slug can name different projects or workspaces. Listing order
-    // must never decide which project's session receives the navigation.
+    // A folded slug can name different projects or workspaces, and a project id
+    // can name two copies in one workspace. Listing order must never decide
+    // which copy's session receives the navigation.
     if (resolvedId !== undefined && resolvedId !== candidate.id) {
       return undefined;
     }

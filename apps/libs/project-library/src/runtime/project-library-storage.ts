@@ -13,7 +13,11 @@
  *
  * @module
  */
-import type { LibraryDiscoveryEntry, LibraryDiscoveryResult } from '#types/library-discovery.types.js';
+import type {
+  LibraryDiscoveryEntry,
+  LibraryDiscoveryResult,
+  RouteDiscoveryResult,
+} from '#types/library-discovery.types.js';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { declaresManifest } from '@taucad/ui-core/utils/project-manifest-equivalence';
@@ -1514,36 +1518,32 @@ export const ensureProjectLibraryState = async (
 };
 
 /**
- * A pass as one route sees it (W7): the directory the route's row names, carrying the row's project id, is listed under
- * the route's key, and no other directory is, so another copy of the project never answers for this route. A key no
- * row holds lists nothing: its project is missing here, whatever copies of a project id it spells exist (W8's
- * open-by-id resolves such a key to a copy).
+ * A pass as one route sees it: the entry for the directory the route's row names, carrying the row's project id, is
+ * marked with the route's key, and no other entry is, so another copy of the project never answers for this route. A key
+ * no row holds marks nothing: its project is missing here, whatever copies of a project id it spells exist.
  *
  * @param result - The pass.
  * @param routeKey - The route's key.
- * @returns The pass, with the route's own directory under its key.
+ * @returns The pass, with the route's own directory marked by its key.
  */
 export const routeDiscoveryView = async (
   result: LibraryDiscoveryResult,
   routeKey: string,
-): Promise<LibraryDiscoveryResult> => {
+): Promise<RouteDiscoveryResult> => {
   const row = await getProjectFileSystemConfig(routeKey);
-  const others = result.entries.filter((entry) => !('projectId' in entry) || entry.projectId !== routeKey);
   if (row === undefined || row.backend === 'memory') {
-    return { ...result, entries: others };
+    return result;
   }
   const place = locatorKey(listedRootKeys(result)(persistentStorageRootKey(row)), row.providerBasePath);
-  const own = result.entries.flatMap((entry) =>
-    'projectId' in entry &&
-    entry.projectId === row.projectId &&
-    locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory) === place
-      ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion, tau-lint/id-declaration -- temporary until W8: the route's key stands for the id in this view only, and W8's open-by-id gives the access machine the key's own field.
-        [{ ...entry, projectId: routeKey as ProjectId }]
-      : [],
-  );
   return {
     ...result,
-    entries: [...others.filter((entry) => !own.some((mine) => mine.locator === entry.locator)), ...own],
+    entries: result.entries.map((entry) =>
+      'projectId' in entry &&
+      entry.projectId === row.projectId &&
+      locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory) === place
+        ? { ...entry, routeKey }
+        : entry,
+    ),
   };
 };
 

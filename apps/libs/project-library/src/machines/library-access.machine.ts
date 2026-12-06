@@ -40,7 +40,12 @@
  *
  * @module
  */
-import type { LibraryDiscoveryEntry, LibraryDiscoveryResult } from '#types/library-discovery.types.js';
+import type {
+  LibraryDiscoveryEntry,
+  LibraryDiscoveryResult,
+  RouteDiscoveryEntry,
+  RouteDiscoveryResult,
+} from '#types/library-discovery.types.js';
 import { createActor, createAsyncLogic, setup, types } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, AnyActorRef, SnapshotFrom } from 'xstate';
 
@@ -67,7 +72,7 @@ export type RouteVerification =
   | Readonly<{ status: 'superseded' | 'unavailable' | 'discovery-required' }>;
 
 /** What a discovery pass answers: its listing, the epoch it was taken at, and whether a current listing served it. */
-export type AccessPass = Readonly<{ epoch: number; result: LibraryDiscoveryResult; cached: boolean }>;
+export type AccessPass = Readonly<{ epoch: number; result: RouteDiscoveryResult; cached: boolean }>;
 
 /** The journal as route access waits for it. */
 export type AccessJournal =
@@ -359,9 +364,10 @@ const top = (context: QueryContext, io: QueryIo): QueryStep => {
 const fencedAnswer = (context: QueryContext, io: QueryIo, result: AccessAnswer): QueryStep =>
   fenced(context) ? answer(context, io, result) : top(context, io);
 
-const projectOf = (entry: Extract<LibraryDiscoveryEntry, { status: 'valid' }>): Project => ({
+/** The route's project, named by the route's key: the working copy the question is about. */
+const projectOf = (entry: Extract<LibraryDiscoveryEntry, { status: 'valid' }>, routeKey: string): Project => ({
   ...entry.manifest,
-  id: entry.projectId,
+  id: routeKey,
 });
 
 /** The journal is read, and the bootstrap pass has run when rows were pending: the loop may start. */
@@ -621,15 +627,19 @@ export const libraryAccessQueryMachine = setup({
                 const step = top(read, io);
                 return { ...step, context: { ...step.context, cacheHits: read.cacheHits } };
               }
+              /* The route's own directory, marked by its key: another copy of its project never answers for it. */
               const ofProject = pass.result.entries.filter(
-                (entry) => 'projectId' in entry && entry.projectId === context.projectId,
+                (entry: RouteDiscoveryEntry) => entry.routeKey === context.projectId,
               );
               const valid = ofProject.find(
-                (entry): entry is Extract<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
+                (entry): entry is Extract<RouteDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
               );
               const patch: QueryPatch = { readEpoch: pass.epoch, cacheHits: read.cacheHits, discovery: pass.result };
               if (valid !== undefined) {
-                return { target: '#library-access-query.ensuring', context: { ...patch, project: projectOf(valid) } };
+                return {
+                  target: '#library-access-query.ensuring',
+                  context: { ...patch, project: projectOf(valid, context.projectId) },
+                };
               }
               if (ofProject.some((entry) => entry.status === 'route-blocked')) {
                 const step = fencedAnswer(read, io, { status: 'unavailable' });
@@ -865,7 +875,7 @@ export type LibraryAccessPorts = Readonly<{
   ) => Promise<Readonly<{ deletedAt?: number }>>;
   /**
    * Ask discovery for a pass (`passRequested` with reuse) and answer with its settled listing and epoch, as the route
-   * `projectId` (its key) sees it: the directory its row names carries the route's key (W7).
+   * `projectId` (its key) sees it: the entry for the directory its row names carries the route's key as `routeKey`.
    */
   discoveryPass: (
     input: Readonly<{ requestId: string; gen: number; projectId: string; signal: AbortSignal }>,

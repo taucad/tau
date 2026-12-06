@@ -76,6 +76,9 @@ describe('a row on an alias root (OQ10)', () => {
   it('should show the route the row’s own directory', async () => {
     const view = await routeDiscoveryView(discovery, copyKey);
 
-    expect(view.entries).toEqual([expect.objectContaining({ status: 'valid', projectId: copyKey })]);
+    /* Marked by the route's key, beside the project id the directory holds (W8). */
+    expect(view.entries).toEqual([
+      expect.objectContaining({ status: 'valid', projectId: projectP, routeKey: copyKey }),
+    ]);
   });
 });

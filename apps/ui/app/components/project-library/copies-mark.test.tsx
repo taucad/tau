@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { CopiesMark } from '#components/project-library/copies-mark.js';
 
 describe('CopiesMark', () => {
@@ -13,8 +14,14 @@ describe('CopiesMark', () => {
       <MemoryRouter>
         <CopiesMark
           others={[
-            { id: 'wc_b', slugs: { workspaceSlug: 'drive', projectSlug: 'heatx' } },
-            { id: 'wc_c', slugs: { workspaceSlug: 'tau-workspace', projectSlug: 'heatx' } },
+            {
+              id: workingCopyIdSchema.parse('wc_bbbbbbbbbbbbbbbbbbbbb'),
+              slugs: { workspaceSlug: 'drive', projectSlug: 'heatx' },
+            },
+            {
+              id: workingCopyIdSchema.parse('wc_ccccccccccccccccccccc'),
+              slugs: { workspaceSlug: 'tau-workspace', projectSlug: 'heatx' },
+            },
           ]}
         />
       </MemoryRouter>,

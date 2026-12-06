@@ -9,9 +9,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/p
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
 import { projectUrl } from '@taucad/files-ui/utils/project-url.utils';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** Another working copy of a row's project, by the place its URL names. @public */
-export type OtherCopy = Readonly<{ id: string; slugs: ProjectSlugs }>;
+export type OtherCopy = Readonly<{ id: WorkingCopyId; slugs: ProjectSlugs }>;
 
 /** A copy's place as its URL names it: workspace and directory slugs. @public */
 export const copySlugPath = (slugs: ProjectSlugs): string => `${slugs.workspaceSlug}/${slugs.projectSlug}`;

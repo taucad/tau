@@ -38,7 +38,7 @@ export type ToolPartDemotion = Readonly<{
   reason: ToolPartAdmissionReason;
   /** The received state, or `unknown` when it is not a string. */
   partState: string;
-  toolCallId: string | undefined;
+  toolCallId: Extract<MyMessagePart, { toolCallId: unknown }>['toolCallId'] | undefined;
   issues: readonly ToolPartAdmissionIssue[];
   /** The part as received: for its identity and its allowlisted label, never for a report. */
   received: MyMessagePart;

@@ -492,7 +492,7 @@ const admitForDisplay = (message: MyUIMessage, chatId: string | undefined): MyUI
 export const presentMessages = (
   received: readonly MyUIMessage[],
   cached?: CachedMessagePresentation,
-  chatId?: string,
+  chatId?: ChatEntity['id'],
 ): CachedMessagePresentation => {
   if (cached?.messages === received) {
     return cached;

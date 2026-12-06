@@ -1,9 +1,10 @@
 /**
  * The native leg's linked checkouts belong to one working copy (project identity blueprint OQ6, I14): git's own
  * worktree registry records where a tree is and the tree's `.git` file names its repository, so two working copies of
- * one project sharing one checkouts directory hold separate trees, and a byte copy's inherited worktrees are dropped.
+ * one project sharing one checkouts directory hold separate trees, and a byte copy's inherited worktrees are dropped. A
+ * worktree whose owner is gone is kept and never repaired: a renamed owner and a byte copy opened first look alike.
  */
-import { cp, mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -29,6 +30,25 @@ const copyIn = (root: string, directory: string): RevisionPort =>
 const featureOf = async (port: RevisionPort) => {
   const checkouts = await port.listCheckouts!();
   return checkouts.find((checkout) => checkout.branch === 'feature');
+};
+
+/* A repository at `first` with a revision on `main` and a linked checkout of `feature`. */
+const sourceWithFeature = async (root: string) => {
+  await mkdir(join(root, 'first'));
+  const first = copyIn(root, 'first');
+  await first.init({ author: { name: 'Tau', email: 'tau@example.com' } });
+  const receipt = await first.writeRevision({
+    parents: [],
+    tree: new ImmutableRevisionTree([['main.ts', 'base\n']]),
+    provenance: { source: 'user', ...recordedBy('ada'), createdAt: Date.UTC(2026, 11, 1) },
+    summary: { generated: 'Main' },
+    largeObjects: false,
+  });
+  const main = revisionId(receipt.commitId);
+  await first.updateRef({ name: 'main', expectedHead: undefined, head: main });
+  await first.setHead('main');
+  const created = await first.addCheckout!({ branch: 'feature', from: main });
+  return { first, main, created };
 };
 
 describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copies (OQ6)', () => {
@@ -64,30 +84,38 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
     await expect(readdir(join(root, '.tau', 'checkouts', projectId))).resolves.toHaveLength(2);
   }, 60_000);
 
-  it('should keep, and reconnect, a worktree whose owning repository was renamed (B1)', async () => {
+  it('should keep a worktree whose owning repository was renamed, unlisted and unrepaired, until reconnected (B1, R2 m2)', async () => {
     const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-rename-'));
     roots.push(root);
-    await mkdir(join(root, 'first'));
-    const first = copyIn(root, 'first');
-    await first.init({ author: { name: 'Tau', email: 'tau@example.com' } });
-    const receipt = await first.writeRevision({
-      parents: [],
-      tree: new ImmutableRevisionTree([['main.ts', 'base\n']]),
-      provenance: { source: 'user', ...recordedBy('ada'), createdAt: Date.UTC(2026, 11, 1) },
-      summary: { generated: 'Main' },
-      largeObjects: false,
-    });
-    const main = revisionId(receipt.commitId);
-    await first.updateRef({ name: 'main', expectedHead: undefined, head: main });
-    await first.setHead('main');
-    const created = await first.addCheckout!({ branch: 'feature', from: main });
+    const { created } = await sourceWithFeature(root);
+    const pointer = await readFile(join(created.root, '.git'), 'utf8');
 
     await rename(join(root, 'first'), join(root, 'renamed'));
     const renamed = copyIn(root, 'renamed');
 
-    await expect(featureOf(renamed)).resolves.toMatchObject({ root: created.root });
-    /* Reconnected: the next listing, and git itself, still know the worktree. */
-    await expect(featureOf(renamed)).resolves.toMatchObject({ root: created.root });
+    /* Vacant: a renamed owner and a byte copy opened first look alike, so nothing is repaired and nothing dropped. */
+    await expect(featureOf(renamed)).resolves.toBeUndefined();
+    await expect(featureOf(renamed)).resolves.toBeUndefined();
     await expect(readdir(join(root, 'renamed', '.git', 'worktrees'))).resolves.toHaveLength(1);
+    await expect(readFile(join(created.root, '.git'), 'utf8')).resolves.toBe(pointer);
+    /* The kept record still holds the branch: no second tree is made for it behind the person's back. */
+    await expect(renamed.addCheckout!({ branch: 'feature' })).rejects.toThrow();
+    await expect(readdir(join(root, '.tau', 'checkouts', projectId))).resolves.toHaveLength(1);
+  }, 60_000);
+
+  it('should never let a byte copy opened first take a renamed source’s worktree (R2 M2)', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-steal-'));
+    roots.push(root);
+    const { created } = await sourceWithFeature(root);
+    const pointer = await readFile(join(created.root, '.git'), 'utf8');
+    await cp(join(root, 'first'), join(root, 'second'), { recursive: true });
+    await rename(join(root, 'first'), join(root, 'renamed'));
+
+    await expect(featureOf(copyIn(root, 'second'))).resolves.toBeUndefined();
+    await expect(readFile(join(created.root, '.git'), 'utf8')).resolves.toBe(pointer);
+    await expect(featureOf(copyIn(root, 'renamed'))).resolves.toBeUndefined();
+    /* Both records stay: each copy can be reconnected by the person, and neither lost its registry to the other. */
+    await expect(readdir(join(root, 'renamed', '.git', 'worktrees'))).resolves.toHaveLength(1);
+    await expect(readdir(join(root, 'second', '.git', 'worktrees'))).resolves.toHaveLength(1);
   }, 60_000);
 });

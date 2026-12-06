@@ -1070,25 +1070,51 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     }
   };
 
-  type OwnerMarker = Readonly<{ owner: string | undefined; devices: readonly string[] }>;
-  const readMarker = async (area: CheckoutTreeArea, tree: string): Promise<OwnerMarker> => {
+  /*
+   * `claimedFrom`: the vacant owner this marker's owner took the tree from. Such a claim cannot tell a renamed owner from
+   * a byte copy that opened first, so it never voids another copy's record (project identity OQ6, review round 2).
+   */
+  type OwnerMarker = Readonly<{ owner: string | undefined; devices: readonly string[]; claimedFrom?: string }>;
+  /* The marker; `undefined` when one is there but cannot be read, which is never taken for no marker. */
+  const readMarker = async (area: CheckoutTreeArea, tree: string): Promise<OwnerMarker | undefined> => {
+    let text: string;
     try {
-      const marker: unknown = JSON.parse(await area.files.readFile(markerOf(tree), 'utf8'));
-      const owner: unknown = typeof marker === 'object' && marker !== null ? Reflect.get(marker, 'owner') : undefined;
-      const devices: unknown =
-        typeof marker === 'object' && marker !== null ? Reflect.get(marker, 'devices') : undefined;
+      text = await area.files.readFile(markerOf(tree), 'utf8');
+    } catch (error) {
+      return isMissing(error) ? { owner: undefined, devices: [] } : undefined;
+    }
+    try {
+      const marker: unknown = JSON.parse(text);
+      if (typeof marker !== 'object' || marker === null) {
+        return undefined;
+      }
+      const owner: unknown = Reflect.get(marker, 'owner');
+      const devices: unknown = Reflect.get(marker, 'devices');
+      const claimedFrom: unknown = Reflect.get(marker, 'claimedFrom');
+      if (typeof owner !== 'string') {
+        return undefined;
+      }
       return {
         /* A project at the storage root's own top is named `''`. */
-        owner: typeof owner === 'string' ? owner : undefined,
+        owner,
         devices: Array.isArray(devices) ? devices.filter((device): device is string => typeof device === 'string') : [],
+        ...(typeof claimedFrom === 'string' ? { claimedFrom } : {}),
       };
     } catch {
-      return { owner: undefined, devices: [] };
+      return undefined;
     }
   };
 
-  const claim = async (area: CheckoutTreeArea, tree: string, devices: readonly string[]): Promise<void> => {
-    await area.files.writeFile(markerOf(tree), `${JSON.stringify({ version: 1, owner: area.owner, devices })}\n`);
+  const claim = async (
+    area: CheckoutTreeArea,
+    tree: string,
+    marker: Readonly<{ devices: readonly string[]; claimedFrom?: string | undefined }>,
+  ): Promise<void> => {
+    const { devices, claimedFrom } = marker;
+    await area.files.writeFile(
+      markerOf(tree),
+      `${JSON.stringify({ version: 1, owner: area.owner, devices, ...(claimedFrom === undefined ? {} : { claimedFrom }) })}\n`,
+    );
   };
 
   /*
@@ -1101,52 +1127,63 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
   };
 
   /**
-   * Whether a record's tree is this working copy's (OQ6, I14).
+   * Whose a record's tree is, as this working copy sees it (OQ6, I14).
    *
-   * A record whose tree is missing, or whose tree's marker names another directory that still exists and lists the same
-   * tree, is void: it came with a byte copy, or its tree is gone. A tree with no marker (one written before OQ6) is
-   * claimed by the first copy to open it. A marker whose owner is vacant (renamed) is claimed only by a copy that still
-   * holds one of the record devices the marker names, which a renamed owner does and a rotated byte copy does not; a
-   * marker that names devices nobody here holds keeps its tree from this copy. A marker whose owner exists but no
-   * longer lists the tree is taken by the copy that does. Every decision is re-read after it is written, and a copy that
-   * finds another's name there yields.
+   * - `own`: this copy's tree.
+   * - `void`: the tree is missing, or its marker names another directory that still exists and lists the same tree
+   *   with no vacant claim behind it: the record came with a byte copy, or its tree is gone. Only this drops a record.
+   * - `unavailable`: the copies cannot be told apart, so the record is kept, unlisted, until it is reconnected: the
+   *   marker names a vacant owner (renamed, or the source of a byte copy opened while it is away) and no record device
+   *   this copy holds (an owner that rotated before its rename, or neither side has a device); the marker cannot be
+   *   read; or another copy took the tree by a vacant claim. Owed (W7, W9): reconnect on the person's action, or once
+   *   W7 tells a renamed owner from a byte copy.
+   *
+   * A tree with no marker (one written before OQ6) is claimed by the first copy to open it. A marker whose owner is
+   * vacant is claimed by a copy that holds one of the record devices it names, and the claim names the vacant owner
+   * (`claimedFrom`), so a copy that shares those devices and finds the tree taken keeps its record rather than voiding
+   * it. A marker whose owner exists but no longer lists the tree is taken by the copy that does. Every decision is
+   * re-read after it is written, and a copy that finds another's name there keeps its record unlisted.
    *
    * @param area - The storage root's trees.
-   * @param record - The record.
-   * @returns `false` when the record is void.
+   * @param record - One registry record of this copy.
+   * @returns Whether the record is this copy's, void, or kept unlisted.
    */
-  const ownsTree = async (area: CheckoutTreeArea, record: CheckoutRecord): Promise<boolean> => {
+  const treeStanding = async (
+    area: CheckoutTreeArea,
+    record: CheckoutRecord,
+  ): Promise<'own' | 'void' | 'unavailable'> => {
     if (!(await area.files.exists(record.tree))) {
-      return false;
+      return 'void';
     }
     const devices = await currentRecordDevices();
     return underTreeLock(record.tree, async () => {
       const marker = await readMarker(area, record.tree);
+      if (marker === undefined) {
+        return 'unavailable';
+      }
       if (marker.owner === area.owner) {
         /* Ours: the marker follows this copy's current devices, so a later rename can still be recognised. */
         if (marker.devices.join(' ') !== devices.join(' ')) {
-          await claim(area, record.tree, devices);
+          await claim(area, record.tree, { devices, claimedFrom: marker.claimedFrom });
         }
-        return true;
+        return 'own';
       }
+      let claimedFrom: string | undefined;
       if (marker.owner !== undefined) {
         const ownerExists = await area.files.exists(inDirectory(marker.owner, gitdir));
         if (ownerExists && (await listsTree(area, marker.owner, record.tree))) {
-          return false;
+          return marker.claimedFrom === undefined ? 'void' : 'unavailable';
         }
-        if (
-          !ownerExists &&
-          !(
-            marker.devices.some((device) => devices.includes(device)) ||
-            (marker.devices.length === 0 && devices.length === 0)
-          )
-        ) {
-          return false;
+        if (!ownerExists) {
+          if (!marker.devices.some((device) => devices.includes(device))) {
+            return 'unavailable';
+          }
+          claimedFrom = marker.owner;
         }
       }
-      await claim(area, record.tree, devices);
+      await claim(area, record.tree, { devices, claimedFrom });
       const decided = await readMarker(area, record.tree);
-      return decided.owner === area.owner;
+      return decided?.owner === area.owner ? 'own' : 'unavailable';
     });
   };
 
@@ -1164,7 +1201,9 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
   const areaOf = (): CheckoutTreeArea | undefined =>
     typeof checkouts?.trees === 'function' ? checkouts.trees() : checkouts?.trees;
 
-  const listCheckoutRecords = async (): Promise<readonly Checkout[]> => {
+  type StandingRecord = Readonly<{ record: CheckoutRecord; standing: 'own' | 'unavailable' }>;
+  /* Every record and its standing; a void one is dropped on the way and its branch keeps its head. */
+  const standingRecords = async (): Promise<readonly StandingRecord[]> => {
     const listed = async (directory: string): Promise<readonly string[]> => {
       if (!(await gitFiles.exists(directory))) {
         return [];
@@ -1175,21 +1214,32 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     const ids = [...new Set([...(await listed(placedCheckoutsDirectory)), ...(await listed(checkoutsDirectory))])];
     const records = await Promise.all(ids.toSorted().map(async (id) => readRecordFile(id)));
     const area = areaOf();
-    const kept: CheckoutRecord[] = [];
+    const kept: StandingRecord[] = [];
     for (const record of records) {
       if (record === undefined) {
         continue;
       }
       // oxlint-disable-next-line no-await-in-loop -- a claim is a write; one record at a time.
-      if (area !== undefined && !(await ownsTree(area, record))) {
+      const standing = area === undefined ? 'own' : await treeStanding(area, record);
+      if (standing === 'void') {
         /* Void: the record goes and its branch keeps its head. A record is never read as an empty tree. */
         // oxlint-disable-next-line no-await-in-loop -- as above
         await dropRecord(record.path);
         continue;
       }
-      kept.push(record);
+      kept.push({ record, standing });
     }
-    return Object.freeze(await Promise.all(kept.map(async (record) => checkoutOf(record))));
+    return kept;
+  };
+
+  /* The checkouts this copy can open: an unavailable record is kept, and never read as a tree. */
+  const listCheckoutRecords = async (): Promise<readonly Checkout[]> => {
+    const kept = await standingRecords();
+    return Object.freeze(
+      await Promise.all(
+        kept.filter(({ standing }) => standing === 'own').map(async ({ record }) => checkoutOf(record)),
+      ),
+    );
   };
 
   /* Every record this store holds goes, every tree stays (OQ6, I14): a held copy's first-open step. */
@@ -3155,8 +3205,9 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     addCheckout: async (input: AddCheckoutInput): Promise<Checkout> => {
       const { projectId, root } = requireCheckouts();
       const live = await port.readHead();
-      const records = await listCheckoutRecords();
-      const existing = [live?.branch, ...records.map((one) => one.branch)];
+      /* An unavailable record still holds its branch: a new tree would be written over its record. */
+      const records = await standingRecords();
+      const existing = [live?.branch, ...records.map(({ record }) => record.branch)];
       if (existing.includes(input.branch)) {
         throw new RevisionPortError('CHECKOUT_CONFLICT', `Branch ${input.branch} already has a checkout.`);
       }
@@ -3189,7 +3240,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
           place = `${derivedTree(projectId, id)}-${randomUuid().slice(0, 8)}`;
           // oxlint-disable-next-line no-await-in-loop -- a collision is one in four billion; asked again only then.
         } while (await area.files.exists(place));
-        await claim(area, place, await currentRecordDevices());
+        await claim(area, place, { devices: await currentRecordDevices() });
       }
       const provider = await root(id, place);
       await Promise.all(tree.entries().map(async (entry) => provider.writeFile(entry.path, entry.content)));
@@ -3228,8 +3279,9 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
         throw new RevisionPortError('CHECKOUT_CONFLICT', `No checkout is registered as ${id}.`);
       }
       const area = areaOf();
-      if (area !== undefined && !(await ownsTree(area, record))) {
-        /* Another copy's tree (OQ6): only this copy's record goes; the tree is never emptied from here. */
+      if (area !== undefined && (await treeStanding(area, record)) !== 'own') {
+        /* Another copy's tree, or one this copy cannot tell is its own (OQ6): only this copy's record goes, at the
+         * person's word; the tree is never emptied from here. */
         await dropRecord(record.path);
         return;
       }

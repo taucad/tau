@@ -83,6 +83,9 @@ const copyIn = (root: string, directory: string): RevisionPort => {
   });
 };
 
+/* A placed record's path in its copy's directory. */
+const recordOf = (id: string): string => `.git/tau-checkouts/${id}.json`;
+
 const featureOf = async (port: RevisionPort) => {
   const checkouts = await port.listCheckouts!();
   return checkouts.find((checkout) => checkout.branch === 'feature');
@@ -160,7 +163,67 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
       version: 1,
       owner: 'renamed',
       devices: [sourceDevice],
+      claimedFrom: 'first',
     });
+  });
+
+  it('should keep, unlisted, a renamed source’s record that a byte copy opened first took the tree from (R2 M2)', async () => {
+    const root = await storageRoot();
+    const first = copyIn(root, 'first');
+    const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    /* An undetected byte copy: it shares its source's devices, so the two cannot be told apart. */
+    await cp(join(root, 'first'), join(root, 'copy'), { recursive: true });
+    await rename(join(root, 'first'), join(root, 'renamed'));
+
+    await expect(featureOf(copyIn(root, 'copy'))).resolves.toMatchObject({ tree: created.tree });
+    const renamed = copyIn(root, 'renamed');
+    await expect(featureOf(renamed)).resolves.toBeUndefined();
+    /* The vacant claim took nothing from the source: its record is still there, and still holds its branch. */
+    await expect(new NodeFsProvider(join(root, 'renamed')).exists(recordOf(created.id))).resolves.toBe(true);
+    await expect(renamed.addCheckout!({ branch: 'feature' })).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+    await expect(new NodeFsProvider(join(root, 'renamed')).exists(recordOf(created.id))).resolves.toBe(true);
+  });
+
+  it('should keep, unlisted, the record of an owner that rotated and was then renamed (R2 m4)', async () => {
+    const root = await storageRoot();
+    const first = copyIn(root, 'first');
+    const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    const marker = await new NodeFsProvider(root).readFile(`${created.tree!}.owner.json`, 'utf8');
+    /* Rotated (the marker still names the old device), then renamed before its next listing. */
+    await rotate(root, 'first');
+    await rename(join(root, 'first'), join(root, 'renamed'));
+
+    await expect(featureOf(copyIn(root, 'renamed'))).resolves.toBeUndefined();
+    await expect(new NodeFsProvider(join(root, 'renamed')).exists(recordOf(created.id))).resolves.toBe(true);
+    await expect(new NodeFsProvider(root).readFile(`${created.tree!}.owner.json`, 'utf8')).resolves.toBe(marker);
+    await expect(new NodeFsProvider(join(root, created.tree!)).exists('main.ts')).resolves.toBe(true);
+  });
+
+  it('should claim no vacant tree when neither its marker nor the copy names a device (R2 m5)', async () => {
+    const root = await storageRoot();
+    await new NodeFsProvider(join(root, 'first')).unlink('.git/ops-devices.json');
+    const first = copyIn(root, 'first');
+    const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    const files = new NodeFsProvider(root);
+    expect(JSON.parse(await files.readFile(`${created.tree!}.owner.json`, 'utf8'))).toMatchObject({ devices: [] });
+    await cp(join(root, 'first'), join(root, 'copy'), { recursive: true });
+    await rename(join(root, 'first'), join(root, 'renamed'));
+
+    await expect(featureOf(copyIn(root, 'copy'))).resolves.toBeUndefined();
+    expect(JSON.parse(await files.readFile(`${created.tree!}.owner.json`, 'utf8'))).toMatchObject({ owner: 'first' });
+    await expect(new NodeFsProvider(join(root, 'copy')).exists(recordOf(created.id))).resolves.toBe(true);
+  });
+
+  it('should claim no tree whose marker is there but cannot be read', async () => {
+    const root = await storageRoot();
+    const first = copyIn(root, 'first');
+    const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    const files = new NodeFsProvider(root);
+    await files.writeFile(`${created.tree!}.owner.json`, '{ torn');
+
+    await expect(featureOf(first)).resolves.toBeUndefined();
+    await expect(files.readFile(`${created.tree!}.owner.json`, 'utf8')).resolves.toBe('{ torn');
+    await expect(new NodeFsProvider(join(root, 'first')).exists(recordOf(created.id))).resolves.toBe(true);
   });
 
   it('should remove a checkout’s tree, record and marker together', async () => {

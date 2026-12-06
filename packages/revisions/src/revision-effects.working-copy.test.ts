@@ -4,7 +4,7 @@
  * records the hold in its own `.git` and removes its cloud remote (OQ12, OQ19, I9, I13); and a push names the project
  * the directory holds now (R6).
  */
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,8 +15,11 @@ import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import { cloudHoldPath } from '#cloud-hold.js';
 import type { WorkingCopyOpened } from '#cloud-hold.js';
 import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
+import { lfsObjectPath, lfsPointerFor } from '#lfs.js';
+import { generatedGitattributesContent, generatedGitattributesPath } from '#workspace-config.js';
 import { createRevisionActors } from '#revision-effects.js';
 import type { RevisionActorsOptions } from '#revision-effects.js';
+import type { LargeObjectsReport } from '#project-revisions.types.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { RevisionPort } from '#revision-port.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
@@ -57,9 +60,14 @@ const run = async <Output>(actor: unknown, input: unknown): Promise<Output> =>
   });
 
 /** A synced project directory: one revision on `main`, a record device of its own and its cloud remote. */
-const syncedProject = async (): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), 'tau-working-copy-'));
-  roots.push(root);
+const syncedProject = async (at?: string): Promise<string> => {
+  let root = at;
+  if (root === undefined) {
+    root = await mkdtemp(join(tmpdir(), 'tau-working-copy-'));
+    roots.push(root);
+  } else {
+    await mkdir(root, { recursive: true });
+  }
   const files = new NodeFsProvider(root);
   await files.writeFile('main.ts', 'base\n');
   await files.writeFile('.tau/project.json', `${JSON.stringify({ version: 1, projectId })}\n`);
@@ -113,6 +121,26 @@ const open = (
     ...extra,
   });
   return { files, port, actors };
+};
+
+/** One working copy's port in a storage root, its linked trees beside it under `.tau/checkouts` (OQ6). */
+const treesIn = (root: string, directory: string): RevisionPort =>
+  createIsomorphicGitRevisionPort({
+    filesystem: new NodeFsProvider(join(root, directory)),
+    checkouts: {
+      projectId,
+      routePrefix: `/checkouts/wc-${directory}`,
+      root: async (_id, tree) => {
+        await mkdir(join(root, tree), { recursive: true });
+        return new NodeFsProvider(join(root, tree));
+      },
+      trees: { files: new NodeFsProvider(root), owner: directory },
+    },
+  });
+
+const featureOf = async (port: RevisionPort) => {
+  const checkouts = await port.listCheckouts!();
+  return checkouts.find((checkout) => checkout.branch === 'feature');
 };
 
 describe('a working copy beside its project', () => {
@@ -247,6 +275,9 @@ describe('a working copy beside its project', () => {
     const { devices: rotatedDevices } = await devicesOf(copy);
     const rotated = rotatedDevices[testPerson.id];
 
+    /* An older client put the remote back: the next open removes it again. */
+    await first.port.setRemote({ name: 'tau', url: cloudUrl(projectId) });
+
     /* A second client on the folder, the command-line host or a cleared store: no flag, no row, the same directory. */
     const network = vi.fn();
     const opened: WorkingCopyOpened[] = [];
@@ -261,8 +292,6 @@ describe('a working copy beside its project', () => {
         return inner.push(input);
       },
     }));
-    /* An older client put the remote back: the next open removes it again. */
-    await later.port.setRemote({ name: 'tau', url: cloudUrl(projectId) });
 
     await run(later.actors.remote.readRemote, { projectId });
     expect(await later.port.listRemotes()).toStrictEqual([]);
@@ -295,13 +324,14 @@ describe('a working copy beside its project', () => {
   it('should leave a GitHub remote of a held copy alone: only the cloud is held', async () => {
     const source = await syncedProject();
     const copy = await byteCopy(source);
-    const { port, actors } = open(copy, { cloudHeld: detected });
-    await port.setRemote({
+    await createIsomorphicGitRevisionPort({ filesystem: new NodeFsProvider(copy) }).setRemote({
       name: 'github-22',
       url: 'https://github.com/o/r.git',
       provider: 'github',
       repositoryId: '22',
     });
+    /* The copy opens as its actors start: what it finds is what the folder held. */
+    const { port, actors } = open(copy, { cloudHeld: detected });
 
     await run(actors.remote.readRemote, { projectId });
 
@@ -480,6 +510,132 @@ describe('a working copy beside its project', () => {
     expect(await copied.exists('.git/tau-checkouts/placed.json')).toBe(false);
     /* The source's own registry is its own. */
     expect(await files.exists('.git/checkouts/inherited.json')).toBe(true);
+  });
+
+  for (const meanwhile of [false, true]) {
+    it(`should list no linked checkout of a held copy before its inherited records are dropped (R2 M1${meanwhile ? ', source listed meanwhile' : ''})`, async () => {
+      const root = await mkdtemp(join(tmpdir(), 'tau-working-copy-trees-'));
+      roots.push(root);
+      await syncedProject(join(root, 'first'));
+      const first = treesIn(root, 'first');
+      const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+      await cp(join(root, 'first'), join(root, 'copy'), { recursive: true });
+      /* The source is renamed while away: its tree's marker names a directory that is gone. */
+      await rename(join(root, 'first'), join(root, 'renamed'));
+      const renamed = treesIn(root, 'renamed');
+      const calls: string[] = [];
+      const { actors } = open(join(root, 'copy'), { cloudHeld: detected }, () => {
+        const inner = treesIn(root, 'copy');
+        return Object.freeze({
+          ...inner,
+          listCheckouts: async () => {
+            calls.push('list');
+            return inner.listCheckouts!();
+          },
+          forgetCheckouts: async () => {
+            calls.push('forget');
+            if (meanwhile) {
+              /* The source lists while the copy's step runs: it still holds the shared device. */
+              await featureOf(renamed);
+            }
+            await inner.forgetCheckouts!();
+          },
+        });
+      });
+
+      await run(actors.remote.readRemote, { projectId });
+      /* The start-up listing, too, waits for the step. */
+      await vi.waitFor(() => {
+        expect(calls).toContain('list');
+      });
+
+      expect(calls[0]).toBe('forget');
+      const marker = JSON.parse(await readFile(join(root, `${created.tree!}.owner.json`), 'utf8')) as { owner: string };
+      expect(marker.owner).not.toBe('copy');
+      await expect(featureOf(renamed)).resolves.toMatchObject({ tree: created.tree });
+      await actors.settled();
+    });
+  }
+
+  it('should fail the open of a copy whose finish of a `completing` hold fails, in a client with no flag (R2 m1, I9)', async () => {
+    const source = await syncedProject();
+    const copy = await byteCopy(source);
+    await new NodeFsProvider(copy).writeFile(
+      cloudHoldPath,
+      JSON.stringify({ version: 1, remote: { name: 'tau', url: cloudUrl(projectId) }, completing: true }),
+    );
+    const { actors } = open(copy, {}, (inner) =>
+      Object.freeze({
+        ...inner,
+        removeRemote: async () => {
+          throw new Error('The remote could not be removed.');
+        },
+      }),
+    );
+
+    await expect(run(actors.remote.readRemote, { projectId })).rejects.toThrow();
+    /* Still marked unfinished, so the next open in any client finishes it. */
+    expect(JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'))).toMatchObject({ completing: true });
+  });
+
+  it('should fetch no large object for a held copy while its store names the cloud (R2 M3, I13)', async () => {
+    const copy = await mkdtemp(join(tmpdir(), 'tau-working-copy-held-'));
+    roots.push(copy);
+    const files = new NodeFsProvider(copy);
+    const store = createIsomorphicGitRevisionPort({ filesystem: files });
+    await store.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
+    await store.setHead('main');
+    /* Held by an earlier open: a client with no flag finds the record. */
+    await files.writeFile(cloudHoldPath, JSON.stringify({ version: 1 }));
+    const reached = vi.fn();
+    const reports: LargeObjectsReport[] = [];
+    const { actors } = open(copy, { onLargeObjects: (report) => reports.push(report) }, (inner) =>
+      Object.freeze({
+        ...inner,
+        readTree: async (...args: Parameters<RevisionPort['readTree']>) => {
+          if (args[1]?.largeObjects !== 'local') {
+            reached('readTree');
+          }
+          return inner.readTree(...args);
+        },
+        fetchLargeObjects: async () => {
+          reached('fetchLargeObjects');
+          return new Map();
+        },
+      }),
+    );
+    await run(actors.remote.readRemote, { projectId });
+    /* An older client put the cloud remote back after the open, and fetched a revision whose large object is not here. */
+    await store.setRemote({ name: 'tau', url: cloudUrl(projectId) });
+    const part = 'solid part\n';
+    const { pointer } = lfsPointerFor(new TextEncoder().encode(part));
+    const receipt = await store.writeRevision({
+      parents: [],
+      tree: new ImmutableRevisionTree([
+        [generatedGitattributesPath, generatedGitattributesContent(undefined)],
+        ['main.scad', 'import("models/part.step");\n'],
+        ['models/part.step', part],
+      ]),
+      provenance: { source: 'user', ...recordedBy('grace'), createdAt: Date.UTC(2026, 11, 2) },
+      summary: { generated: 'Remote' },
+    });
+    await store.updateRef({
+      name: 'refs/remotes/tau/main',
+      expectedHead: undefined,
+      head: revisionId(receipt.commitId),
+    });
+    await files.unlink(`.git/${lfsObjectPath(pointer.oid)}`);
+
+    await expect(run(actors.sync.fastForward, { remote: 'tau', branch: 'main' })).resolves.toMatchObject({
+      revisionId: receipt.commitId,
+    });
+
+    await vi.waitFor(() => {
+      expect(reports.at(-1)?.facet).toMatchObject({ phase: 'failed', paths: ['models/part.step'] });
+    });
+    expect(reached).not.toHaveBeenCalled();
+    /* The failed fill retries on a timer: stopped before its directory goes. */
+    await actors.settled();
   });
 
   it('should refuse a push when the directory’s identity cannot be read, and allow one with no identity (R6)', async () => {

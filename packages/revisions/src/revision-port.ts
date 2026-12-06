@@ -834,7 +834,10 @@ export type RevisionPort = Readonly<{
    * with a branch that says *Needs resolution* and nothing to resolve.
    */
   conflicts(id: RevisionId): Promise<RevisionConflict | undefined>;
-  /** Every place this project's files are, live checkout first. */
+  /**
+   * Every place this project's files are, live checkout first. A linked checkout whose tree this working copy cannot
+   * tell is its own (project identity OQ6) is not listed: its record is kept, and still holds its branch.
+   */
   listCheckouts?(): Promise<readonly Checkout[]>;
   /**
    * The untracked paths one checkout's own Git ignore rules exclude.

@@ -1879,7 +1879,8 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
    * - `own`: the administrative directory is this repository's.
    * - `foreign`: it exists and belongs to another repository (a byte copy inherited its source's registry).
    * - `missing`: the tree's root is gone.
-   * - `vacant`: the tree names an administrative directory that is gone (its owner was renamed or moved).
+   * - `vacant`: the tree names an administrative directory that is gone (its owner was renamed or moved, or this is a
+   *   byte copy opened while its source is away): the record is kept and the checkout is not listed.
    * - `unknown`: anything else, a read that failed included: the record is kept.
    *
    * @param root - The worktree's root.
@@ -1988,8 +1989,9 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       if (linked && dirname(await realpath(root).catch(() => root)) !== checkoutsRoot) {
         continue;
       }
-      /* OQ6, I14: a worktree whose tree is missing, or whose tree names another repository (a byte copy inherited its
-       * source's registry), is not this copy's: its record is dropped and its branch keeps its head. */
+      /* OQ6, I14: a worktree whose tree is missing, or whose tree names another repository that exists (a byte copy
+       * inherited its source's registry), is not this copy's: its record is dropped and its branch keeps its head. Only
+       * those two standings ever drop a record. */
       // oxlint-disable-next-line no-await-in-loop -- as above
       const standing = linked ? await worktreeStanding(root) : 'own';
       if (standing === 'missing' || standing === 'foreign') {
@@ -1998,9 +2000,14 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
         continue;
       }
       if (standing === 'vacant') {
-        /* The owner moved: this repository's record names the tree, so git reconnects the tree to it. */
-        // oxlint-disable-next-line no-await-in-loop -- as above
-        await run(['worktree', 'repair', root]);
+        /* The tree names an administrative directory that is gone. Its owner was renamed, or this is a byte copy
+         * opened while its source is away: the two cannot be told apart here, and `git worktree repair` would point the
+         * tree at whichever opened first, after which the other drops its own record as foreign. So the record is
+         * kept, never repaired and never dropped, and the checkout is not listed: it is unavailable until it is
+         * reconnected. Its branch keeps the record, so no second tree is made for it.
+         *
+         * Owed (W7, W9): repair on the person's action, or once W7 tells a renamed owner from a byte copy. */
+        continue;
       }
       const branchName = branch?.startsWith(`${branchRefPrefix}/`)
         ? branch.slice(branchRefPrefix.length + 1)

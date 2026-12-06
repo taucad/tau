@@ -231,11 +231,30 @@ const cloudRefusal = (
   return refuse;
 };
 
+/*
+ * A large-object transfer has no remote of its own: a host asks a remote it picks from the store's list (the first one
+ * on the browser leg), so while the copy is held a transfer is refused whenever the store names the cloud at all. One
+ * with no cloud remote left reaches none, and a held copy keeps filling from its own store and other remotes.
+ */
+const transferRefusal = (port: RevisionPort, guard: CloudHoldGuard): (() => Promise<void>) => {
+  const refuse = cloudRefusal(port, guard);
+  return async () => {
+    if (!(await guard.held())) {
+      return;
+    }
+    for (const remote of await port.listRemotes()) {
+      // oxlint-disable-next-line no-await-in-loop -- a store names a handful of remotes; the first cloud one refuses.
+      await refuse(remote);
+    }
+  };
+};
+
 /**
  * A port that refuses every call to the cloud while its copy is held (OQ1, OQ19, I13): a listing, a fetch, a push and
  * a write that records the cloud remote are refused `CLOUD_HELD` before any request. A remote is the cloud's when it
  * carries the reserved name, or its address is the project's cloud repository's, a named remote resolved through the
- * store's own list.
+ * store's own list. A large-object fetch, and a tree read that may fetch one (any but `largeObjects: 'local'`), are
+ * refused while the store names the cloud remote.
  *
  * @param port - The copy's port.
  * @param guard - Whether it is held, and where its cloud repository is.
@@ -244,8 +263,23 @@ const cloudRefusal = (
  */
 export const guardCloudHold = (port: RevisionPort, guard: CloudHoldGuard): RevisionPort => {
   const refuse = cloudRefusal(port, guard);
+  const refuseTransfer = transferRefusal(port, guard);
   return Object.freeze({
     ...port,
+    readTree: async (...args: Parameters<RevisionPort['readTree']>) => {
+      if (args[1]?.largeObjects !== 'local') {
+        await refuseTransfer();
+      }
+      return port.readTree(...args);
+    },
+    ...(port.fetchLargeObjects === undefined
+      ? {}
+      : {
+          fetchLargeObjects: async (...args: Parameters<NonNullable<RevisionPort['fetchLargeObjects']>>) => {
+            await refuseTransfer();
+            return port.fetchLargeObjects!(...args);
+          },
+        }),
     listRemoteRefs: async (...args: Parameters<RevisionPort['listRemoteRefs']>) => {
       await refuse(args[0]);
       return port.listRemoteRefs(...args);

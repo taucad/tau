@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
+import { revisionId } from '#algorithms/index.js';
 import { guardCloudHold, sameRemoteUrl } from '#cloud-hold.js';
 import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 import type { RevisionPort } from '#revision-port.js';
@@ -37,6 +38,8 @@ const guarded = async (held: boolean) => {
     fetch: vi.fn(async () => ({ refs: [] })),
     push: vi.fn(async () => ({ refs: [] })),
     setRemote: vi.fn(async () => undefined),
+    readTree: vi.fn(async () => undefined),
+    fetchLargeObjects: vi.fn(async () => new Map()),
   };
   return { port, guard: guardCloudHold(port, { held: async () => held, cloudUrl: () => cloud }) };
 };
@@ -76,5 +79,36 @@ describe('the cloud hold guard', () => {
     await free.guard.listRemoteRefs({ name: 'tau', url: cloud });
     expect(free.port.fetch).toHaveBeenCalledOnce();
     expect(free.port.listRemoteRefs).toHaveBeenCalledOnce();
+  });
+
+  it('should refuse a large-object fetch, and a tree read that may fetch, while held and the store names the cloud', async () => {
+    const { port, guard } = await guarded(true);
+    const id = revisionId('0'.repeat(40));
+
+    await expect(guard.fetchLargeObjects!([{ oid: 'a'.repeat(64), size: 1 }])).rejects.toMatchObject({
+      code: 'CLOUD_HELD',
+    });
+    await expect(guard.readTree(id)).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    await expect(guard.readTree(id, { largeObjects: 'stored' })).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    expect(port.fetchLargeObjects).not.toHaveBeenCalled();
+    expect(port.readTree).not.toHaveBeenCalled();
+    /* A read from this store alone reaches no remote. */
+    await guard.readTree(id, { largeObjects: 'local' });
+    expect(port.readTree).toHaveBeenCalledOnce();
+  });
+
+  it('should pass large-object fetches of a held copy whose store no longer names the cloud, and of a free one', async () => {
+    const held = await guarded(true);
+    await held.port.removeRemote('origin');
+    await held.guard.fetchLargeObjects!([{ oid: 'a'.repeat(64), size: 1 }]);
+    await held.guard.readTree(revisionId('0'.repeat(40)));
+    expect(held.port.fetchLargeObjects).toHaveBeenCalledOnce();
+    expect(held.port.readTree).toHaveBeenCalledOnce();
+
+    const free = await guarded(false);
+    await free.guard.fetchLargeObjects!([{ oid: 'a'.repeat(64), size: 1 }]);
+    await free.guard.readTree(revisionId('0'.repeat(40)));
+    expect(free.port.fetchLargeObjects).toHaveBeenCalledOnce();
+    expect(free.port.readTree).toHaveBeenCalledOnce();
   });
 });

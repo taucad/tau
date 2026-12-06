@@ -178,6 +178,55 @@ describe('WorkspaceFileService', () => {
       expect(written).toEqual([`/projects/${routeId}/${projectIdentityPath}`]);
     });
 
+    /* W7: `verifyAbsent` holds `project:<projectId>`, the lock every writer of the id holds, so it waits for a write
+     * through a working copy's minted route, whose own lock the project id does not spell, and reads that copy. */
+    it('should make verifyAbsent wait for a write through a minted route of its id', async () => {
+      const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
+      const projectId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
+      await provider.writeFile(
+        'routed/tau.json',
+        serializeProjectManifest(projectToManifest(manifestProject(projectId, 'Routed'))),
+      );
+      await provider.writeFile(`routed/${projectIdentityPath}`, serializeProjectIdentity({ version: 1, projectId }));
+      const routeId = workingCopyIdSchema.parse('wc_vvvvvvvvvvvvvvvvvvvvv');
+      await service.configureProjectRoots({
+        projects: [{ routeId, projectId, backend: 'indexeddb', providerBasePath: 'routed' }],
+        roots: [{ backend: 'indexeddb' }],
+      });
+      await service.listProjectManifests();
+      const writing = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const write = provider.writeFile.bind(provider);
+      vi.spyOn(provider, 'writeFile').mockImplementation(async (path, data) => {
+        if (path.endsWith('main.ts')) {
+          writing.resolve();
+          await release.promise;
+        }
+        return write(path, data);
+      });
+      const order: string[] = [];
+
+      const written = (async () => {
+        await service.writeFile(`/projects/${routeId}/main.ts`, 'cube();');
+        order.push('write');
+      })();
+      await writing.promise;
+      const absence = (async () => {
+        const answer = await service.verifyAbsent(projectId);
+        order.push('verify');
+        return answer;
+      })();
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
+      expect(order).toEqual([]);
+      release.resolve();
+
+      expect(await absence).toMatchObject({ status: 'present', locators: [{ relativeDirectory: 'routed' }] });
+      await written;
+      expect(order).toEqual(['write', 'verify']);
+    });
+
     it('should converge concurrent discovery on one durable identity with one write', async () => {
       const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
       await provider.writeFile(
@@ -1298,16 +1347,43 @@ describe('WorkspaceFileService', () => {
       ).rejects.toThrow('route does not name the project');
       expect(getProvider).not.toHaveBeenCalled();
 
-      await expect(
-        service.commitPendingProjectDirectory({
-          projectId,
+      const coordinator = new CrossTabCoordinator();
+      const notifyDirectoryChange = vi.spyOn(coordinator, 'notifyDirectoryChange');
+      const context = await createWorkspaceFileService({ crossTabCoordinator: coordinator });
+      try {
+        await expect(
+          context.service.commitPendingProjectDirectory({
+            projectId,
+            providerBasePath: directory,
+            scope,
+            files: defaultFiles,
+            manifest,
+            routeId,
+          }),
+        ).resolves.toEqual({ status: 'committed' });
+
+        /* The commit announces its directory under the copy's own route, never its project id's. */
+        expect(notifyDirectoryChange).toHaveBeenCalledExactlyOnceWith(`/projects/${routeId}`, {
+          storageRootKey: context.providerRegistry.resolveStorageRootKey(scope),
           providerBasePath: directory,
-          scope,
-          files: defaultFiles,
-          manifest,
-          routeId,
-        }),
-      ).resolves.toEqual({ status: 'committed' });
+        });
+        /* The row the library registers mounts the committed directory there. */
+        await context.service.configureProjectRoots({
+          projects: [{ routeId, projectId, backend: 'indexeddb', providerBasePath: directory }],
+          roots: [{ backend: 'indexeddb' }],
+        });
+        expect(context.mountTable.getExactMount(`/projects/${routeId}`)).toMatchObject({
+          kind: 'project',
+          providerBasePath: directory,
+        });
+        expect(context.mountTable.getExactMount(`/projects/${projectId}`)).toBeUndefined();
+        expect(decoder.decode(await context.service.readFile(`/projects/${routeId}/${mainFile}`))).toBe(
+          'export default {};',
+        );
+      } finally {
+        context.service.dispose();
+        coordinator.dispose();
+      }
     });
 
     it('rejects a memory scope before storage-key resolution or provider access', async () => {

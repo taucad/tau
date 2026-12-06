@@ -1377,9 +1377,7 @@ describe('WorkspaceFileService', () => {
           providerBasePath: directory,
         });
         expect(context.mountTable.getExactMount(`/projects/${projectId}`)).toBeUndefined();
-        expect(decoder.decode(await context.service.readFile(`/projects/${routeId}/${mainFile}`))).toBe(
-          'export default {};',
-        );
+        expect(await context.service.readFile(`/projects/${routeId}/${mainFile}`, 'utf8')).toBe('export default {};');
       } finally {
         context.service.dispose();
         coordinator.dispose();

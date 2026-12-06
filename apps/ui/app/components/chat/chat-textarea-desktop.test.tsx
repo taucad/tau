@@ -964,6 +964,14 @@ describe('ChatTextareaDesktop draft rehydration', () => {
   ] as const)(
     'should offer the send-now chord ($enabled) with a turn $canStop in a $mode composer focused $isFocused',
     async ({ canStop, mode, isFocused, enabled }) => {
+      /* Focus lets ProseMirror scroll the selection into view on a later tick, which measures a range jsdom lacks. */
+      const createRange = document.createRange.bind(document);
+      vi.spyOn(document, 'createRange').mockImplementation(() =>
+        Object.assign(createRange(), {
+          getClientRects: () => [],
+          getBoundingClientRect: () => new DOMRect(),
+        }),
+      );
       const handleSubmit = vi.fn(asyncNoop);
       renderComposer('Make it hyper realistic', codexSession, { handleSubmit, canStop, mode, status: 'streaming' });
       const editor = await screen.findByRole('textbox');

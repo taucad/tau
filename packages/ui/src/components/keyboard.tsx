@@ -326,8 +326,9 @@ export function KeyboardProvider({ children }: { readonly children: ReactNode })
       const nextModifiers = readModifiersFromKeyboardEvent(event);
       updateModifiers(nextModifiers);
 
-      // IME guard -- skip all matching during composition
-      if (event.isComposing) {
+      // IME guard -- skip all matching during composition, and Safari's commit Enter (keyCode 229) after compositionend
+      // oxlint-disable-next-line typescript/no-deprecated -- Safari reports its commit Enter only through keyCode 229
+      if (event.isComposing || event.keyCode === 229) {
         return;
       }
 

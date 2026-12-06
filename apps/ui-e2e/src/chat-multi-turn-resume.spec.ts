@@ -30,6 +30,7 @@ import {
   gatewayRequestCount,
   gatewayUserTexts,
   openChat,
+  queueFollowUps,
   reply,
   sendRefused,
   tryAgain,
@@ -175,6 +176,8 @@ test('resumes, edits, then sends a new message', async () => {
 });
 
 test('queues a gesture made while a turn is dispatched', async () => {
+  /* Queueing is a setting, off by default; with it off the follow-up would interrupt the turn instead. */
+  await queueFollowUps();
   const [chatId] = await openChat(twoTurnScript);
   /* The turn is parked at the request's *entry* — dispatched, not one byte
    * answered — which is the only way to press a gesture while the chat sits in

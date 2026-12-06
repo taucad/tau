@@ -12,6 +12,9 @@ import type { ChatMessageQueueIntent } from '@taucad/chat-ui/db/chat-message-que
 import type { AgentHostClientOptions, AgentHostClient } from '#services/agent-host-client.js';
 import type * as AgentHostClientModule from '#services/agent-host-client.js';
 import { useCadChatClient } from '#chat-clients/use-cad-chat-client.js';
+import { store as preferences } from '#hooks/use-cookie.js';
+import { metaConfig } from '#constants/meta.constants.js';
+import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { ChatTurnHost } from '#chat-clients/chat-turn-host.js';
 import { chatTurnAdmit, resetChatTurnServices } from '#chat-clients/_internal/chat-host-binding.js';
 import type { ChatTurn, ChatTurnGesture } from '#machines/chat-session.machine.js';
@@ -780,10 +783,36 @@ describe('useCadChatClient', () => {
       });
       expect(actions.sendMessage).toHaveBeenCalledOnce();
       expect(actions.sendMessage.mock.calls[0]?.[1]).toHaveProperty('queueIntent', {});
-      expect(captureMessageQueueIntent).toHaveBeenCalledExactlyOnceWith('chat_test');
+      expect(captureMessageQueueIntent).toHaveBeenCalledExactlyOnceWith('chat_test', { interrupt: true });
       expect(captureMessageQueueIntent.mock.invocationCallOrder[0]).toBeLessThan(
         promoteDraftAttachments.mock.invocationCallOrder[0]!,
       );
+    },
+  );
+
+  it.each([
+    { queueing: false, sendNow: false, interrupt: true },
+    { queueing: false, sendNow: true, interrupt: true },
+    { queueing: true, sendNow: false, interrupt: false },
+    { queueing: true, sendNow: true, interrupt: true },
+  ])(
+    'should interrupt the turn ($interrupt) with Queue follow-ups $queueing and send-now $sendNow',
+    async ({ queueing, sendNow, interrupt }) => {
+      const preferenceName = `${metaConfig.cookiePrefix}${cookieName.chatQueueFollowUps}`;
+      preferences.update(preferenceName, queueing);
+      try {
+        const actions = buildActions();
+        installActions(actions);
+        const captureMessageQueueIntent = vi.fn(() => ({}));
+        installSessionStore({ captureMessageQueueIntent, promoteDraftAttachments });
+        const view = renderClient();
+        await act(async () => {
+          await view.result.current.submit({ text: 'Make it hyper realistic', ...(sendNow ? { sendNow } : {}) });
+        });
+        expect(captureMessageQueueIntent).toHaveBeenCalledExactlyOnceWith('chat_test', { interrupt });
+      } finally {
+        preferences.remove(preferenceName);
+      }
     },
   );
 
@@ -808,7 +837,7 @@ describe('useCadChatClient', () => {
     expect(actions.sendMessage.mock.calls[0]?.[1]).toMatchObject({
       queueIntent: { afterTerminalRunId: 'run-stopped' },
     });
-    expect(captureMessageQueueIntent).toHaveBeenCalledExactlyOnceWith('chat_test');
+    expect(captureMessageQueueIntent).toHaveBeenCalledExactlyOnceWith('chat_test', { interrupt: true });
     expect(captureMessageQueueIntent.mock.invocationCallOrder[0]).toBeLessThan(
       promoteDraftAttachments.mock.invocationCallOrder[0]!,
     );

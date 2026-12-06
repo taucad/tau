@@ -579,6 +579,17 @@ export class NodeFsProviderClient extends AbstractFileSystemProvider {
     return this._channel.request({ root: this._root, op: 'stat', path });
   }
 
+  /**
+   * The host's real path of a path under this root (project identity OQ10).
+   *
+   * @param path - Root-relative path; `''` for the root itself.
+   * @returns The absolute host path, links followed.
+   */
+  public async realPath(path: string): Promise<string> {
+    this._assertRootedPath(path);
+    return this._channel.request({ root: this._root, op: 'realPath', path });
+  }
+
   public async unlink(path: string): Promise<void> {
     this._assertRootedPath(path);
     await this._channel.request({ root: this._root, op: 'unlink', path });

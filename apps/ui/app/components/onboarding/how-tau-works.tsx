@@ -83,7 +83,7 @@ export function HowTauWorks({
         >
           <span className='text-muted-foreground'>{design.kernel}</span>
           <span className='flex flex-wrap items-center gap-1.5'>
-            <Badge variant='outline'>{design.auto}</Badge>
+            <Badge variant='muted'>{design.auto}</Badge>
             <span className='text-muted-foreground'>
               {isToldWhatTheyMake ? design.autoLineWithGoals : design.autoLine}
             </span>
@@ -144,7 +144,7 @@ export function HowTauWorks({
                 <code className='text-xs'>{entry.file}</code>
                 <span className='flex items-center gap-1.5 text-muted-foreground'>
                   {entry.kernel}
-                  <Badge variant='secondary'>{entry.family}</Badge>
+                  <Badge variant='muted'>{entry.family}</Badge>
                 </span>
               </li>
             ))}

@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from '@taucad/ui/components/alert-dialog';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -660,154 +661,157 @@ export const GithubRepositoryPicker = memo(function GithubRepositoryPicker({
   }
 
   return (
-    <div className='flex flex-col gap-3' aria-busy={busy}>
-      <div className='flex items-end gap-2'>
-        <div className='min-w-0 flex-1'>
-          <Picker
-            label='GitHub account'
-            items={connectionGroups}
-            value={connection}
-            getValue={(item) => item.id}
-            render={(item) => item.login}
-            onSelect={(value) => {
-              catalogGeneration.current += 1;
-              refreshing.current = undefined;
-              setNotice(undefined);
-              setConnectionId(value);
-            }}
-          />
-        </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              ref={connectTrigger}
-              variant='outline'
-              size='icon'
-              aria-label='GitHub account options'
-              disabled={busy}
-            >
-              <MoreIcon aria-hidden className='size-4' />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align='end'>
-            <DropdownMenuItem onSelect={connect}>Add account</DropdownMenuItem>
-            <DropdownMenuItem onSelect={configure}>Configure GitHub access</DropdownMenuItem>
-            <DropdownMenuItem
-              variant='destructive'
-              disabled={connection === undefined}
-              onSelect={() => {
-                setDisconnectOpen(true);
+    /* A form (Mobile UI Policy, Rule 4): its controls are outlined 36px capsules at phone width. */
+    <ControlSurface surface='chrome'>
+      <div className='flex flex-col gap-3' aria-busy={busy}>
+        <div className='flex items-end touch-gap-2'>
+          <div className='min-w-0 flex-1'>
+            <Picker
+              label='GitHub account'
+              items={connectionGroups}
+              value={connection}
+              getValue={(item) => item.id}
+              render={(item) => item.login}
+              onSelect={(value) => {
+                catalogGeneration.current += 1;
+                refreshing.current = undefined;
+                setNotice(undefined);
+                setConnectionId(value);
               }}
-            >
-              Disconnect {connection?.login ?? 'account'}…
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-      <AlertDialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Disconnect {connection?.login} from Tau?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Tau removes this account and asks GitHub to revoke its access. Projects that back up to GitHub through it
-              stop backing up until you connect GitHub again.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <Button variant='destructive' onClick={disconnect}>
-              Disconnect
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      {connection !== undefined && installations.length === 0 && !busy ? (
-        <div className='rounded-md border p-3 text-sm'>
-          <p>No personal or organization installation is available for this account.</p>
-          <Button className='mt-2' size='sm' variant='outline' onClick={configure}>
-            Install Tau on GitHub
-          </Button>
+            />
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                ref={connectTrigger}
+                variant='outline'
+                size='icon'
+                aria-label='GitHub account options'
+                disabled={busy}
+              >
+                <MoreIcon aria-hidden className='size-4' />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align='end'>
+              <DropdownMenuItem onSelect={connect}>Add account</DropdownMenuItem>
+              <DropdownMenuItem onSelect={configure}>Configure GitHub access</DropdownMenuItem>
+              <DropdownMenuItem
+                variant='destructive'
+                disabled={connection === undefined}
+                onSelect={() => {
+                  setDisconnectOpen(true);
+                }}
+              >
+                Disconnect {connection?.login ?? 'account'}…
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
-      ) : undefined}
-      <Picker
-        label='Personal account or organization'
-        items={installationGroups}
-        value={installation}
-        getValue={(item) => String(item.id)}
-        render={(item) => item.owner.login}
-        disabledReason={(item) =>
-          item.suspended ? 'Suspended on GitHub. An owner must unsuspend the Tau app for this account.' : undefined
-        }
-        onSelect={(value) => {
-          catalogGeneration.current += 1;
-          refreshing.current = undefined;
-          setNotice(undefined);
-          setInstallationId(value);
-        }}
-      />
-      <Picker
-        label='Repository'
-        items={repositoryGroups}
-        value={repository}
-        getValue={(item) => String(item.id)}
-        getKeywords={(item) => [item.fullName, item.description ?? '']}
-        render={(item) =>
-          `${item.fullName}${item.visibility === 'public' ? '' : ` · ${item.visibility === 'private' ? 'Private' : 'Internal'}`}${item.archived ? ' · Archived' : ''}${item.disabled ? ' · Disabled' : ''}`
-        }
-        disabledReason={(item) =>
-          item.access === 'unknown' ? "Your GitHub account can't read this repository." : undefined
-        }
-        isLoadingMore={busy}
-        emptyListMessage={repositoryHasMore ? 'Searching remaining repositories…' : 'No repository found'}
-        onLoadMore={repositoryHasMore ? loadMoreRepositories : undefined}
-        onSelect={(value) => {
-          catalogGeneration.current += 1;
-          refreshing.current = undefined;
-          setNotice(undefined);
-          setRepositoryId(value);
-        }}
-      />
-      <Picker
-        label='Branch'
-        items={branchGroups}
-        value={branch}
-        getValue={(item) => item.name}
-        render={(item) => item.name}
-        isLoadingMore={busy}
-        emptyListMessage={branchHasMore ? 'Searching remaining branches…' : 'No branch found'}
-        onLoadMore={branchHasMore ? loadMoreBranches : undefined}
-        onSelect={setBranchName}
-      />
-      {repository === undefined ? undefined : (
-        <p className='flex items-center gap-1.5 text-xs text-muted-foreground'>
-          {repository.visibility === 'public' ? undefined : <Lock aria-hidden className='size-3.5' />}
-          {repository.access === 'write' ? 'Read and write access' : 'Read-only import'}
-        </p>
-      )}
-      {notice === undefined ? undefined : (
-        <p role='status' className='text-sm text-muted-foreground'>
-          {notice}
-        </p>
-      )}
-      {error === undefined ? undefined : (
-        <p role='alert' className='text-sm text-feature'>
-          {error}
-        </p>
-      )}
-      <div className='flex flex-wrap gap-2'>
-        <Button disabled={busy || branch === undefined} onClick={choose}>
-          {actionLabel}
-        </Button>
-        <Button variant='outline' disabled={busy} onClick={refreshCatalog}>
-          <RefreshCw aria-hidden className='size-4' /> Refresh
-        </Button>
-        {oauthPending ? (
-          <Button variant='ghost' onClick={cancelOauth}>
-            Cancel connection
-          </Button>
+        <AlertDialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Disconnect {connection?.login} from Tau?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Tau removes this account and asks GitHub to revoke its access. Projects that back up to GitHub through
+                it stop backing up until you connect GitHub again.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <Button variant='destructive' onClick={disconnect}>
+                Disconnect
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        {connection !== undefined && installations.length === 0 && !busy ? (
+          <div className='rounded-md border p-3 text-sm'>
+            <p>No personal or organization installation is available for this account.</p>
+            <Button className='mt-2' size='sm' variant='outline' onClick={configure}>
+              Install Tau on GitHub
+            </Button>
+          </div>
         ) : undefined}
+        <Picker
+          label='Personal account or organization'
+          items={installationGroups}
+          value={installation}
+          getValue={(item) => String(item.id)}
+          render={(item) => item.owner.login}
+          disabledReason={(item) =>
+            item.suspended ? 'Suspended on GitHub. An owner must unsuspend the Tau app for this account.' : undefined
+          }
+          onSelect={(value) => {
+            catalogGeneration.current += 1;
+            refreshing.current = undefined;
+            setNotice(undefined);
+            setInstallationId(value);
+          }}
+        />
+        <Picker
+          label='Repository'
+          items={repositoryGroups}
+          value={repository}
+          getValue={(item) => String(item.id)}
+          getKeywords={(item) => [item.fullName, item.description ?? '']}
+          render={(item) =>
+            `${item.fullName}${item.visibility === 'public' ? '' : ` · ${item.visibility === 'private' ? 'Private' : 'Internal'}`}${item.archived ? ' · Archived' : ''}${item.disabled ? ' · Disabled' : ''}`
+          }
+          disabledReason={(item) =>
+            item.access === 'unknown' ? "Your GitHub account can't read this repository." : undefined
+          }
+          isLoadingMore={busy}
+          emptyListMessage={repositoryHasMore ? 'Searching remaining repositories…' : 'No repository found'}
+          onLoadMore={repositoryHasMore ? loadMoreRepositories : undefined}
+          onSelect={(value) => {
+            catalogGeneration.current += 1;
+            refreshing.current = undefined;
+            setNotice(undefined);
+            setRepositoryId(value);
+          }}
+        />
+        <Picker
+          label='Branch'
+          items={branchGroups}
+          value={branch}
+          getValue={(item) => item.name}
+          render={(item) => item.name}
+          isLoadingMore={busy}
+          emptyListMessage={branchHasMore ? 'Searching remaining branches…' : 'No branch found'}
+          onLoadMore={branchHasMore ? loadMoreBranches : undefined}
+          onSelect={setBranchName}
+        />
+        {repository === undefined ? undefined : (
+          <p className='flex items-center gap-1.5 text-xs text-muted-foreground'>
+            {repository.visibility === 'public' ? undefined : <Lock aria-hidden className='size-3.5' />}
+            {repository.access === 'write' ? 'Read and write access' : 'Read-only import'}
+          </p>
+        )}
+        {notice === undefined ? undefined : (
+          <p role='status' className='text-sm text-muted-foreground'>
+            {notice}
+          </p>
+        )}
+        {error === undefined ? undefined : (
+          <p role='alert' className='text-sm text-feature'>
+            {error}
+          </p>
+        )}
+        <div className='flex flex-wrap touch-gap-2 touch-gap-y-2'>
+          <Button disabled={busy || branch === undefined} onClick={choose}>
+            {actionLabel}
+          </Button>
+          <Button variant='outline' disabled={busy} onClick={refreshCatalog}>
+            <RefreshCw aria-hidden className='size-4' /> Refresh
+          </Button>
+          {oauthPending ? (
+            <Button variant='ghost' onClick={cancelOauth}>
+              Cancel connection
+            </Button>
+          ) : undefined}
+        </div>
       </div>
-    </div>
+    </ControlSurface>
   );
 });
 

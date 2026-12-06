@@ -280,12 +280,13 @@ export const regionsOf = async (page: Page, changes: readonly IntendedDesktopCha
      moved row (rows closer than the shift) must not exempt that row's top strip from its shifted comparison. */
   const vacated: DiffRegion[] = [];
   /* A region behind a modal dialog (hidden from assistive technology, or inert) is exempt only where it shows: the
-     dialog drawn over it is compared, so its pixels never fall in a background change's region. The dialog's box is
-     inset by its corner radius, since its rounded corners show the background. */
+     dialog drawn over it is compared, so its pixels never fall in a background change's region. Only the four
+     corner squares as large as its radius are left out, as its rounded corners show the background: the box inset
+     by the radius across, full height, and inset by it down, full width. */
   const foreground = await page.locator('[role="dialog"], [role="alertdialog"]').evaluateAll((elements) =>
     elements
       .filter((element) => element.closest('[aria-hidden="true"], [inert]') === null)
-      .map((element) => {
+      .flatMap((element) => {
         const { left, top, width, height } = element.getBoundingClientRect();
         const style = getComputedStyle(element);
         const radius = Math.max(
@@ -296,7 +297,10 @@ export const regionsOf = async (page: Page, changes: readonly IntendedDesktopCha
             style.borderBottomRightRadius,
           ].map((value) => Number.parseFloat(value) || 0),
         );
-        return { left: left + radius, top: top + radius, width: width - 2 * radius, height: height - 2 * radius };
+        return [
+          { left: left + radius, top, width: width - 2 * radius, height },
+          { left, top: top + radius, width, height: height - 2 * radius },
+        ];
       }),
   );
   const outside = (box: DiffRegion): DiffRegion[] => {

@@ -341,6 +341,39 @@ describe('the desktop pixel diff against the merge base (Rule 10)', () => {
     );
   });
 
+  it('should compare a modal dialog over a background change, and exempt the background it leaves visible', async () => {
+    const context = await newContext(viewports[0]);
+    try {
+      const [basePage, branchPage] = await Promise.all([context.newPage(), context.newPage()]);
+      /* A background change behind a modal (aria-hidden), and a dialog whose top bar is drawn over it, its rounded
+         corners showing the background. */
+      const html = (background: string, bar: string): string => `<body style="margin:0">
+        <main aria-hidden="true"><div data-change style="position:absolute;left:0;top:0;width:600px;height:400px;background:${background}"></div></main>
+        <div role="dialog" style="position:absolute;left:100px;top:100px;width:300px;height:200px;border-radius:12px;overflow:hidden;background:#fff">
+          <div style="height:20px;background:${bar}"></div>
+        </div></body>`;
+      const change: IntendedDesktopChange = { id: 'D0', selector: '[data-change]' };
+      const shoot = async (page: Page): Promise<Uint8Array<ArrayBuffer>> =>
+        new Uint8Array(await page.screenshot({ animations: 'disabled', caret: 'hide' }));
+      const diffWith = async (branchBackground: string, branchBar: string): Promise<ShotDiff> => {
+        await basePage.setContent(html('#ddd', '#888'));
+        await branchPage.setContent(html(branchBackground, branchBar));
+        const regions = [...(await regionsOf(branchPage, [change])), ...(await regionsOf(basePage, [change]))];
+        const [before, after] = await Promise.all([shoot(basePage), shoot(branchPage)]);
+        return compareShots(decoder!, { before, after }, regions);
+      };
+
+      /* The background's change is exempt where it shows, its pixels in the dialog's corners included. */
+      const backgroundOnly = await diffWith('#c00', '#888');
+      expect(backgroundOnly.differing).toBe(0);
+      /* The dialog's bar over the change is compared to its edges: all but the two 12px corner squares. */
+      const barToo = await diffWith('#c00', '#00c');
+      expect(barToo.differing).toBe((300 - 2 * 12) * 12 + 300 * (20 - 12));
+    } finally {
+      await context.close();
+    }
+  }, 120_000);
+
   it('should fail a sabotaged Recents row: a tint or an opacity change on one row', async () => {
     const state = sidebarSurface.states[0]!;
     const pair = await openPair(sidebarSurface, state, viewports[0]);

@@ -8,7 +8,7 @@ import { ProjectManifestIssueBanner } from '#routes/w.$workspace.$project/projec
 import { cn } from '@taucad/ui/utils/cn';
 import { DensityProvider } from '@taucad/ui/components/density-context';
 import { useAdmissionCommitRef } from '#hooks/use-admission.js';
-import { ChatInterfaceNav, secondarySurfaces, surfaceTitle } from '#routes/w.$workspace.$project/chat-interface-nav.js';
+import { ChatInterfaceNav, surfaceTitle } from '#routes/w.$workspace.$project/chat-interface-nav.js';
 import { TitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
 import {
@@ -674,7 +674,8 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
 
   /* OP15: a surface opened from All names itself with a title capsule that opens All again, the pane switcher. */
   const [isAllOpen, setIsAllOpen] = useState(false);
-  const isAllSurface = secondarySurfaces.includes(shownTab);
+  /* Everything but the bar's own destinations (Chat, Parameters, Model) is reached through All, as the bar marks it. */
+  const isAllSurface = shownTab !== 'chat' && shownTab !== 'parameters' && shownTab !== 'viewer';
   const renderSwitcherTitle = useCallback(
     (title: string) => (
       <ControlSurface surface='chrome' controlSize='chrome'>

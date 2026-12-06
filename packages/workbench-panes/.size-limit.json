@@ -1,7 +1,7 @@
 [
   {
-    "name": "@taucad/workbench-panes runtime — measured 80.71 kB brotli on 2026-11-19 (the Share pane's one-scroll frame, SharePaneSection and ShareNotice)",
+    "name": "@taucad/workbench-panes runtime — measured 82.13 kB brotli on 2026-12-06 (the Model tree's touch targets: row actions on the pane surface, the coarse-pointer footer and its body floor)",
     "path": "dist/**/*.mjs",
-    "limit": "82 kB"
+    "limit": "83 kB"
   }
 ]

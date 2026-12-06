@@ -41,8 +41,7 @@ export type UseExportToDiskResult = {
  * `${filenameBase}.${format}`, and surfaces success/failure via toast.
  *
  * The hook is project-context-free: callers pass the `cadActor` per call, so
- * a single hook instance can drive multiple geometry units (e.g. the chat
- * Quick-export submenu) without re-binding.
+ * a single hook instance can drive multiple geometry units without re-binding.
  */
 export function useExportToDisk(filenameBase: string): UseExportToDiskResult {
   const [isExporting, setIsExporting] = useState(false);

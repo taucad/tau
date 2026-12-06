@@ -95,12 +95,21 @@ export const openTriggersProjectSurface: MobileSurface = {
   seed: '/__e2e/chat-attachments',
   scope: 'body',
   widths: { min: 1024 },
-  states: [opened('chat-options', '[aria-label="Chat options"]'), opened('open-file', '[aria-label="Open file"]')],
+  /* The chat's ⋯ is "Chat options" in the base build and "Options" in the branch (D20). */
+  states: [
+    opened('chat-options', ':is([aria-label="Options"], [aria-label="Chat options"])'),
+    opened('open-file', '[aria-label="Open file"]'),
+  ],
   expectations: [],
   sweep: noSweep,
   masks: projectMasks,
-  /* The composer's bar and its open pickers (WP3). */
-  intendedDesktopChanges: [...openTriggerChanges, ...composerBarChanges, ...composerPickerChanges],
+  /* The composer's bar and its open pickers (WP3); D20: the chat's Options menu gains New chat (WP7, OP53). */
+  intendedDesktopChanges: [
+    ...openTriggerChanges,
+    ...composerBarChanges,
+    ...composerPickerChanges,
+    { id: 'D20', selector: '[data-radix-popper-content-wrapper]:has([role="menu"])', outset: 36 },
+  ],
 };
 
 /**
@@ -122,9 +131,15 @@ export const openTriggersPanesSurface: MobileSurface = {
   expectations: [],
   sweep: noSweep,
   masks: projectMasks,
-  /* D24: a switch row's description in a menu (Viewer settings) drops its 80% opacity (WP5, for WP12b). */
+  /* D24: a switch row's description in a menu (Viewer settings) drops its 80% opacity (WP5, for WP12b). D13: the
+   * Parameters entry menu loses its Quick export submenu (WP7, OP31); its Close renderer row names it. */
   intendedDesktopChanges: [
     ...openTriggerChanges,
+    {
+      id: 'D13',
+      selector: '[data-radix-popper-content-wrapper]:has([data-slot="dropdown-menu-item"][data-variant="destructive"])',
+      outset: 36,
+    },
     { id: 'D24', selector: '[data-radix-popper-content-wrapper] span[id$="-description"]' },
     ...composerBarChanges,
     ...tabListSearchChanges,

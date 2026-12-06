@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Box, CopyMinus, CopyPlus, Download, FileCode, SlidersHorizontal, X as CloseIcon } from 'lucide-react';
+import { Box, CopyMinus, CopyPlus, FileCode, SlidersHorizontal, X as CloseIcon } from 'lucide-react';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useSelector } from '@xstate/react';
 import type { PaneviewApi, PaneviewPanelApi } from 'dockview-react';
@@ -13,9 +13,6 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@taucad/ui/components/context-menu';
 import {
@@ -23,9 +20,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
 import { ModifiedIndicator } from '@taucad/ui/components/modified-indicator';
@@ -349,7 +343,6 @@ function ParametersEntryPanel({ params }: { readonly params: ParametersPanelPara
 type EntryMenuItems = Readonly<{
   onOpenInViewer: (() => void) | undefined;
   onOpenInEditor: (() => void) | undefined;
-  quickExport: ReactNode;
   onClose: (() => void) | undefined;
   isCloseDisabled: boolean;
 }>;
@@ -360,9 +353,8 @@ type EntryMenuItems = Readonly<{
  * @param items - The actions the source offers.
  * @returns The groups to draw; a group the source cannot fill is left out with its separator.
  */
-const entryMenuGroups = (items: EntryMenuItems): ReadonlyArray<'open' | 'export' | 'close'> => [
+const entryMenuGroups = (items: EntryMenuItems): ReadonlyArray<'open' | 'close'> => [
   ...(items.onOpenInViewer === undefined && items.onOpenInEditor === undefined ? [] : (['open'] as const)),
-  ...(items.quickExport === null ? [] : (['export'] as const)),
   ...(items.onClose === undefined ? [] : (['close'] as const)),
 ];
 
@@ -384,15 +376,6 @@ function EntryDropdownMenuItems({ items }: { readonly items: EntryMenuItems }): 
             </DropdownMenuItem>
           )}
         </>
-      ) : null}
-      {group === 'export' ? (
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <Download />
-            <span>Quick export</span>
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>{items.quickExport}</DropdownMenuSubContent>
-        </DropdownMenuSub>
       ) : null}
       {group === 'close' ? (
         <DropdownMenuItem variant='destructive' disabled={items.isCloseDisabled} onSelect={items.onClose}>
@@ -422,15 +405,6 @@ function EntryContextMenuItems({ items }: { readonly items: EntryMenuItems }): R
             </ContextMenuItem>
           )}
         </>
-      ) : null}
-      {group === 'export' ? (
-        <ContextMenuSub>
-          <ContextMenuSubTrigger>
-            <Download />
-            <span>Quick export</span>
-          </ContextMenuSubTrigger>
-          <ContextMenuSubContent className='p-0'>{items.quickExport}</ContextMenuSubContent>
-        </ContextMenuSub>
       ) : null}
       {group === 'close' ? (
         <ContextMenuItem variant='destructive' disabled={items.isCloseDisabled} onSelect={items.onClose}>
@@ -481,7 +455,7 @@ function ParametersPanelHeader({
 
   const isLastEntry = units.length <= 1;
 
-  const { replaceValues, openInViewer, openInEditor, closeEntry, QuickExport, groups } = source;
+  const { replaceValues, openInViewer, openInEditor, closeEntry, groups } = source;
   const handleReset = useCallback(() => {
     if (parameterManifest !== undefined) {
       run(async () => replaceValues(entryPath, parameterManifest, {}));
@@ -506,7 +480,6 @@ function ParametersPanelHeader({
           : () => {
               openInEditor(entryPath);
             },
-      quickExport: QuickExport === undefined ? null : <QuickExport entryPath={entryPath} />,
       onClose:
         closeEntry === undefined
           ? undefined
@@ -517,7 +490,7 @@ function ParametersPanelHeader({
             },
       isCloseDisabled: isLastEntry,
     }),
-    [QuickExport, closeEntry, entryPath, isLastEntry, openInEditor, openInViewer],
+    [closeEntry, entryPath, isLastEntry, openInEditor, openInViewer],
   );
   const hasMenu = entryMenuGroups(items).length > 0;
 

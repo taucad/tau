@@ -97,6 +97,8 @@ vi.mock('#hooks/use-chat.js', () => ({
     return selector({
       messages,
       messageOrder: messages.map((m) => m.id),
+      // Each message's boundary (ring 2) is keyed by its object.
+      messagesById: new Map(messages.map((m) => [m.id, m])),
       turnGroups: buildTurnGroups(messages),
       agentInvocations: '',
       transcript,

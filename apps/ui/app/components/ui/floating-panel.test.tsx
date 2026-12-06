@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -507,6 +508,80 @@ describe('FloatingPanelContent error boundary', () => {
       tags: { boundary: 'floating-panel' },
     });
     consoleError.mockRestore();
+  });
+
+  it('should offer Reload without Try Again once the content fails again after a retry, and report once (T-PANEL)', async () => {
+    reportUiError.mockClear();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let mounts = 0;
+    function FailsEveryMount(): React.JSX.Element {
+      mounts += 1;
+      throw new TypeError(`render ${String(mounts)} failed`);
+    }
+
+    try {
+      renderInPanel(
+        <TooltipProvider>
+          <FloatingPanelContent>
+            <FailsEveryMount />
+          </FloatingPanelContent>
+        </TooltipProvider>,
+      );
+      expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument();
+      const mountsBeforeRetry = mounts;
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+
+      // The retry rendered the content again (a new error object each time), and it failed again.
+      expect(mounts).toBeGreaterThan(mountsBeforeRetry);
+      expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reload Page' })).toBeInTheDocument();
+      expect(reportUiError).toHaveBeenCalledOnce();
+      expect(reportUiError).toHaveBeenCalledWith(expect.objectContaining({ name: 'TypeError' }), {
+        contexts: { react: { componentStack: expect.stringContaining('FailsEveryMount') as unknown } },
+        tags: { boundary: 'floating-panel' },
+      });
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it('should mount the content from new on Try Again, so content that recovers shows again', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let isFailing = true;
+    let mounts = 0;
+    function Content(): React.JSX.Element {
+      const [mount] = useState(() => {
+        mounts += 1;
+        return mounts;
+      });
+      if (isFailing) {
+        throw new Error('panel content failed');
+      }
+      return <p>mount {mount}</p>;
+    }
+
+    try {
+      renderInPanel(
+        <FloatingPanelContent
+          errorFallback={({ onRetry }) => (
+            <button type='button' onClick={onRetry}>
+              Retry panel
+            </button>
+          )}
+        >
+          <Content />
+        </FloatingPanelContent>,
+      );
+      isFailing = false;
+      const mountsBeforeRetry = mounts;
+
+      await userEvent.click(screen.getByRole('button', { name: 'Retry panel' }));
+
+      expect(screen.getByText(`mount ${String(mountsBeforeRetry + 1)}`)).toBeInTheDocument();
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });
 

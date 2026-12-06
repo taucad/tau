@@ -1,8 +1,6 @@
 import type { MobileSurface } from '#support/mobile-probe.js';
-// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load the manifests without browser aliases.
-import { projectControlsChange } from './home.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
-import { projectCardChanges } from './cards.ts';
+import { projectCardChanges, projectControlsChange } from './cards.ts';
 
 /**
  * The Projects list: the phone bar, its toolbar (search and one Filter control) and New project as the bottom
@@ -40,7 +38,8 @@ export const projectsSurface: MobileSurface = {
       minCount: 2,
     },
   ],
-  sweep: { selector: 'button, a[href], input, [role="combobox"]', minSweep: 3 },
+  /* The controls group (D10) and the cards (D11) are exempt regions; the page's New project is swept. */
+  sweep: { selector: 'button, a[href], input, [role="combobox"]', minSweep: 1 },
   masks: ['canvas', 'img'],
   intendedDesktopChanges: [projectControlsChange, ...projectCardChanges],
 };

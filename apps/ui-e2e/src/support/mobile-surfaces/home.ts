@@ -2,19 +2,7 @@ import type { MobileSurface } from '#support/mobile-probe.js';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
 import { composerBarChanges } from './composer.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
-import { projectCardChanges } from './cards.ts';
-
-/**
- * The project list's one Filter control (Sort, View and, in the table, Columns) in place of the Sort and View mode
- * menus (D10): the controls group, which both builds draw, is the region. The group's width changes with it, so the
- * search field beside it may shift; it holds the field too.
- */
-export const projectControlsChange = {
-  id: 'D10',
-  selector: '[role="group"][aria-label="Project controls"]',
-  /* The Filter control's edge reaches 2px past the group's box. */
-  outset: 2,
-} as const;
+import { projectCardChanges, projectControlsChange } from './cards.ts';
 
 /**
  * Controls other packages own and probe through their own manifests: the composer (WP3) and the project cards (WP10).
@@ -53,7 +41,8 @@ export const homeSurface: MobileSurface = {
       minCount: 1,
     },
   ],
-  sweep: { selector: 'button, a[href], [role="combobox"]', minSweep: 5 },
+  /* The composer bar (D15) and the cards (D11) are exempt regions, so Build from code and View all are swept. */
+  sweep: { selector: 'button, a[href], [role="combobox"]', minSweep: 2 },
   masks: ['canvas'],
   /* The composer's bar (WP3), the project list's Filter control (D10) and its cards (D11). */
   intendedDesktopChanges: [...composerBarChanges, projectControlsChange, ...projectCardChanges],

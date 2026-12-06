@@ -29,6 +29,7 @@ import {
   regionsOf,
   startBuildServer,
   markSweep,
+  sweepExemptBoxes,
   sweptControl,
 } from './support/desktop-diff.ts';
 import type { BuildServer, DiffRegion, ShotDiff, ShotPair } from './support/desktop-diff.ts';
@@ -289,8 +290,9 @@ describe('the desktop pixel diff against the merge base (Rule 10)', () => {
           expect(rest.compared, 'the rest shot compared no pixels').toBeGreaterThan(0);
           expect(rest.differing, `rest: ${JSON.stringify(rest.bounds)}`).toBe(0);
 
-          const count = await markSweep(pair.branch, surface);
-          expect(await markSweep(pair.base, surface), 'both builds draw the same controls').toBe(count);
+          const exempt = await sweepExemptBoxes(pair.branch, surface);
+          const count = await markSweep(pair.branch, surface, exempt);
+          expect(await markSweep(pair.base, surface, exempt), 'both builds draw the same controls').toBe(count);
           expect(count, `${surface.id} swept controls`).toBeGreaterThanOrEqual(surface.sweep.minSweep);
 
           const differing: string[] = [];

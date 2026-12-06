@@ -195,34 +195,60 @@ export const openState = async (page: Page, origin: string, { surface, state }: 
  *
  * @param page - A page with the surface state open.
  * @param surface - The surface whose sweep selector to mark.
+ * @param exempt - The branch's exempt region boxes ({@link sweepExemptBoxes}); a control centred in one is left out.
  * @returns How many controls were marked.
  */
-export const markSweep = async (page: Page, surface: MobileSurface): Promise<number> => {
-  /* A control inside an exempt region (an intended change with no shift) is left out: its pixels are not compared, and
-     the change may replace its controls, as one Filter replaces Sort and View mode (D10). */
-  const exempt = surface.intendedDesktopChanges
-    .filter((change) => change.shift === undefined)
-    .map((change) => change.selector);
-  /* A region selector may use Playwright's own pseudo-classes (`:text-matches`, `:has-text`), which `Element.closest`
-     cannot parse, so each region is resolved by a locator and marked first. */
-  for (const selector of exempt) {
-    // oxlint-disable-next-line no-await-in-loop -- each region is marked before the sweep reads the marks.
-    await page.locator(selector).evaluateAll((elements: HTMLElement[]) => {
-      for (const element of elements) {
-        element.dataset['diffExempt'] = '';
-      }
-    });
-  }
-  return page
+export const markSweep = async (
+  page: Page,
+  surface: MobileSurface,
+  exempt: readonly SweepBox[] = [],
+): Promise<number> =>
+  page
     .locator(`${surface.scope} :is(${surface.sweep.selector})`)
     .locator('visible=true')
-    .evaluateAll((elements: HTMLElement[]) => {
-      const swept = elements.filter((element) => element.closest('[data-diff-exempt]') === null);
+    .evaluateAll((elements: HTMLElement[], boxes: readonly SweepBox[]) => {
+      const inside = (element: HTMLElement): boolean => {
+        const rect = element.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        return boxes.some(
+          (box) => x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height,
+        );
+      };
+      const swept = elements.filter((element) => !inside(element));
       for (const [index, element] of swept.entries()) {
         element.dataset['diffSweep'] = String(index);
       }
       return swept.length;
-    });
+    }, exempt);
+
+/** A box in CSS pixels of the page, as `getBoundingClientRect` gives it. */
+export type SweepBox = Readonly<{ left: number; top: number; width: number; height: number }>;
+
+/**
+ * The boxes of a surface's exempt regions (an intended change with no shift) in the branch's page. A control whose
+ * centre lies in one is left out of the sweep in both builds: its pixels are not compared, and the change may replace
+ * its controls, as one Filter replaces Sort and View mode (D10). The boxes are read once, in the branch, because a
+ * region's selector names the branch's markup (the base may not carry its slot), and the two builds lay out alike
+ * outside the regions. Locators resolve Playwright's own pseudo-classes (`:text-matches`), which `closest` cannot.
+ *
+ * @param page - The branch's page with the surface state open.
+ * @param surface - The surface whose regions to read.
+ * @returns The regions' boxes.
+ */
+export const sweepExemptBoxes = async (page: Page, surface: MobileSurface): Promise<SweepBox[]> => {
+  const boxes: SweepBox[] = [];
+  for (const change of surface.intendedDesktopChanges.filter((candidate) => candidate.shift === undefined)) {
+    // oxlint-disable-next-line no-await-in-loop -- one region's elements at a time.
+    const found = await page.locator(change.selector).evaluateAll((elements) =>
+      elements.map((element) => {
+        const rect = element.getBoundingClientRect();
+        return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+      }),
+    );
+    boxes.push(...found);
+  }
+  return boxes;
 };
 
 /** The control {@link markSweep} marked at an index; it matches nothing once a virtualized list has dropped it. */

@@ -2,9 +2,7 @@ import type { IntendedDesktopChange, MobileSurface, SurfaceState } from '#suppor
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
 import { composerBarChanges, composerPickerChanges, tabListSearchChanges } from './composer.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
-import { projectCardChanges } from './cards.ts';
-// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load the manifests without browser aliases.
-import { projectControlsChange } from './home.ts';
+import { projectCardChanges, projectControlsChange } from './cards.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
 import { viewerSettingsChanges } from './viewer.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
@@ -166,8 +164,9 @@ export const openTriggersPanesSurface: MobileSurface = {
   ],
   expectations: [],
   sweep: noSweep,
-  /* The console's log lines name the time each was written, which differs between the two builds' runs. */
-  masks: [...projectMasks, '[class~="group/log"] > span > span.shrink-0:first-child'],
+  /* The console's log lines and History's revision rows name the time each was written, which differs between the
+     two builds' runs. */
+  masks: [...projectMasks, '[class~="group/log"] > span > span.shrink-0:first-child', '[aria-label*=" · "]'],
   /* D24: a switch row's description in a menu (Viewer settings) drops its 80% opacity (WP5, for WP12b). D13: the
    * Parameters entry menu loses its Quick export submenu (WP7, OP31); its Close renderer row names it. */
   intendedDesktopChanges: [

@@ -465,6 +465,7 @@ Project rows aggregate their chats: a spinner while any chat runs, an amber coun
 
 - A **project** is an identity (`tau.json`'s id) that one or more working copies carry.
 - A **working copy** has one revision graph, one live checkout, and zero or more remotes; two copies of one project on one device are two working copies with two keys, never a conflict.
+- The library lists one row per working copy; copies of one project carry a copies mark that links the other places, and nothing says they are in sync. Opening a project by its id (a cloud row, an invitation) navigates to its most recently active available copy outside Trash, and when only copies whose folder is not connected hold it, asks (**Reconnect** or **Download another copy**) and never clones silently (`apps/ui/app/hooks/use-open-cloud-project.ts`). A project-id URL segment resolves by a row's project id; no URL carries a working-copy key.
 - A **branch** is a named line in that graph. `main` is what the live checkout tracks by default; only users create other branches.
 - A **checkout** is where edits happen: the live one is the working copy's directory, linked ones are private worktrees, one per branch. A checkout is never _in_ the graph. Chats, subagents, peers, and the workbench attach to a checkout by id; sharing one is how peers collaborate.
 - A **turn** takes a lease on a checkout, edits it, and ends by minting **one revision** onto the checkout's branch.

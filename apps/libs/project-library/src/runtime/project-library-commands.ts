@@ -886,7 +886,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     // kept when it holds the adopted id, otherwise dropped and a row registered, so nothing else is written here.
     this.#host.invalidateListing();
     /* A listed project's id is its row's key; a fresh id has no row until that pass, so its project id stands in
-     * (no caller reads it today; W8's open-by-id resolves either). */
+     * (no caller reads it today; open by id resolves a project by its project id, never this key). */
     return {
       ...manifest.manifest,
       id: rememberedRow?.projectId === manifest.projectId ? rememberedRow.workingCopyId : manifest.projectId,

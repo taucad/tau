@@ -67,7 +67,8 @@ export function ChatHistorySettings({ onRename }: { readonly onRename: () => voi
 
   return (
     <DropdownMenu modal={false}>
-      <FloatingPanelMenuButton asChild tooltip='Options' aria-label='Options'>
+      {/* From `md` the 28 px control reaches 8 px into the free header around it; the phone's 44 px circle needs none. */}
+      <FloatingPanelMenuButton asChild tooltip='Options' aria-label='Options' className='touch-reach-2'>
         <DropdownMenuTrigger>
           <MoreIcon className='size-4' />
         </DropdownMenuTrigger>

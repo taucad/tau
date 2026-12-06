@@ -442,7 +442,7 @@ describe('native pane resize boundaries', () => {
     const row = screen.getByRole('button', { name: 'Row' });
     const help = screen.getByRole('button', { name: 'Help' });
     const toggle = screen.getByRole('button', { name: 'Toggle' });
-    const hit = (x: number, y: number): Element | null => document.elementFromPoint(x, y);
+    const hit = (x: number, y: number): Element | undefined => document.elementFromPoint(x, y) ?? undefined;
     // A fine pointer keeps the native stacking: the sash above the panes.
     expect(getComputedStyle(sash).zIndex).toBe('35');
     await commands.resizeEnvironment(false, true);

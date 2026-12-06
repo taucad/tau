@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-06T17:24:50.248Z",
+  "updatedAt": "2026-12-06T17:45:40.497Z",
   "ingested": [
     {
       "run": 45148261735,
@@ -19572,6 +19572,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 47680447040,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "3223a9359d41ebe8520a3276169e3d0a98b04f5c",
+      "at": "2026-12-06T17:45:26Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -19918,14 +19931,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 375,
-      "tests": 375,
+      "executions": 376,
+      "tests": 376,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-06T17:24:40Z",
+      "lastSeen": "2026-12-06T17:45:26Z",
       "targets": {
-        "vitest linux-x64 project=suites": 342
+        "vitest linux-x64 project=suites": 343
       }
     },
     "archive-core:test": {
@@ -175998,6 +176011,15 @@
         "attempt": 1,
         "at": "2026-12-06T15:17:28Z"
       }
+    },
+    "apps/ui-e2e/quarantine.json [\"src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should render a route of a replaced build from the live deploy, then load the next page from it once named\",null,null,null] #3388 2026-12-06": {
+      "path": "apps/ui-e2e/quarantine.json",
+      "id": "ui-e2e › src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should render a route of a replaced build from the live deploy, then load the next page from it once named",
+      "since": "2026-12-06T17:45:40.497Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     },
     "apps/ui/quarantine.json [\"app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed\",null,null,null] #3173 2026-11-30": {
       "path": "apps/ui/quarantine.json",

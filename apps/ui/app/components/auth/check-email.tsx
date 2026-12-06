@@ -6,7 +6,8 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@taucad/ui/components/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { CardContent, CardDescription, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { AuthCard } from '#components/auth/auth-card.js';
 import { cn } from '@taucad/ui/utils/cn';
 import { authErrorMessage } from '@taucad/ui-core/utils/auth-error.utils';
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
@@ -57,7 +58,7 @@ export function CheckEmail({ className, email, reason, onUseDifferentEmail }: Ch
   });
 
   return (
-    <Card className={cn('w-full max-w-sm', className)}>
+    <AuthCard className={cn('w-full max-w-sm', className)}>
       <CardHeader>
         <div className='mb-2 flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary'>
           <MailCheck className='size-5' aria-hidden='true' />
@@ -100,6 +101,6 @@ export function CheckEmail({ className, email, reason, onUseDifferentEmail }: Ch
           </p>
         )}
       </CardContent>
-    </Card>
+    </AuthCard>
   );
 }

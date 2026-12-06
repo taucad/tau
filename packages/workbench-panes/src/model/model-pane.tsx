@@ -55,15 +55,12 @@ function isCoarsePointer(): boolean {
   return typeof globalThis.matchMedia === 'function' ? globalThis.matchMedia('(pointer: coarse)').matches : false;
 }
 
-/** The weight footer's height under its 1 px rule (counted in the 81) under a coarse pointer: Missing's 44 px target. */
-const coarseFooterSize = 44;
-
 /**
  * The smallest body of an entry section, in px: one part row whole, with the weight footer under it.
  *
  * The row is its 80 px preview plus `py-1` (0.5rem), inside the scroller's `p-2` (1rem); the footer is one `text-xs`
- * line (1rem) with `py-1` (0.5rem) and a 1 px border, or under a coarse pointer its rule over Missing's 44 px target.
- * Only the preview (and that target) is fixed in px, so the floor follows the root font size: at 200% text a 144 px body clips the
+ * line (1rem) with `py-1` (0.5rem) and a 1 px border, or under a coarse pointer Missing's chip (1.5rem) with `py-2.5`
+ * (1.25rem). Only the preview is fixed in px, so the floor follows the root font size: at 200% text a 144 px body clips the
  * row.
  *
  * @param rootFontSize - The root font size, in px.
@@ -71,7 +68,9 @@ const coarseFooterSize = 44;
  * @returns The floor, in px.
  */
 function unitMinimumBodySize(rootFontSize: number, isCoarse = isCoarsePointer()): number {
-  const footer = isCoarse ? coarseFooterSize : 1.5 * rootFontSize;
+  /* Under its 1 px rule (in the 81): one `text-xs` line with `py-1`, or under a coarse pointer Missing's 1.5rem chip
+     with `py-2.5`, 2.75rem (44 px at a 16 px root). */
+  const footer = (isCoarse ? 2.75 : 1.5) * rootFontSize;
   return Math.max(144, Math.ceil(81 + 1.5 * rootFontSize + footer));
 }
 

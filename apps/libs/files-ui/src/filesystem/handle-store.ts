@@ -921,6 +921,49 @@ async function isSameStoredEntry(
   }
 }
 
+/**
+ * Whether one stored handle and a picked one are nested, either way, by the browser's `resolve()`; the same folder is
+ * not (that one is re-adopted). A handle that cannot answer is not a match, as with `isSameEntry` (DF8).
+ */
+async function isNestedStoredEntry(
+  stored: FileSystemDirectoryHandle | undefined,
+  handle: FileSystemDirectoryHandle,
+): Promise<boolean> {
+  if (!stored) {
+    return false;
+  }
+  try {
+    const [inside, around] = await Promise.all([stored.resolve(handle), handle.resolve(stored)]);
+    return (inside !== null && inside.length > 0) || (around !== null && around.length > 0);
+  } catch (error) {
+    console.warn('Stored workspace handle could not be compared', error);
+    return false;
+  }
+}
+
+/**
+ * Refuse a picked folder that contains or sits inside another workspace's folder, as desktop refuses one by host path
+ * (`assertNoWorkspaceOverlap`; project identity OQ10): discovery reads only a root's immediate children, so nested
+ * roots would let two rows reach one tree.
+ *
+ * @throws {WorkspaceOverlapError} When the folder is nested with one of them.
+ */
+async function assertNoNestedWorkspace(
+  handles: ReadonlyMap<string, FileSystemDirectoryHandle>,
+  handle: FileSystemDirectoryHandle,
+  excludedWorkspaceId: string | undefined,
+): Promise<void> {
+  const matches = await Promise.all(
+    [...handles].map(async ([workspaceId, stored]) =>
+      workspaceId !== excludedWorkspaceId && (await isNestedStoredEntry(stored, handle)) ? workspaceId : undefined,
+    ),
+  );
+  const workspaceId = matches.find((match) => match !== undefined);
+  if (workspaceId !== undefined) {
+    throw new WorkspaceOverlapError('workspace', { workspaceId });
+  }
+}
+
 async function findSameEntryWorkspaceId(
   handles: ReadonlyMap<string, FileSystemDirectoryHandle>,
   handle: FileSystemDirectoryHandle,
@@ -990,6 +1033,7 @@ async function createWorkspaceLocked(
         }
       }
       /* oxlint-enable eslint/no-await-in-loop -- End ordered handle identity checks. */
+      await assertNoNestedWorkspace(await readAllHandles(db), handle, undefined);
       const markedWorkspace = marker
         ? existing.find((workspace) => workspace.workspaceId === marker.workspaceId)
         : undefined;
@@ -1342,8 +1386,17 @@ async function decideRelink(
   const others = existing.filter((candidate) => candidate.workspaceId !== workspaceId);
   const path = target.backend === 'node' ? normalizeHostPath(target.path) : undefined;
   if (target.backend === 'webaccess') {
-    if ((await findSameEntryWorkspaceId(await readAllHandles(db), target.handle, workspaceId)) !== undefined) {
+    const handles = await readAllHandles(db);
+    if ((await findSameEntryWorkspaceId(handles, target.handle, workspaceId)) !== undefined) {
       return { status: 'refused', reason: 'handle-owned-by-another-workspace' };
+    }
+    try {
+      await assertNoNestedWorkspace(handles, target.handle, workspaceId);
+    } catch (error) {
+      if (error instanceof WorkspaceOverlapError) {
+        return { status: 'refused', reason: 'workspace-overlap' };
+      }
+      throw error;
     }
   } else {
     const refusal = nodeRelinkRefusal(normalizeHostPath(target.path), others);
@@ -1944,6 +1997,7 @@ export async function updateWorkspaceHandle(workspaceId: string, handle: FileSys
             conflictingWorkspaceId,
           });
         }
+        await assertNoNestedWorkspace(handles, handle, workspaceId);
         if (!sameTarget && marker && marker.workspaceId !== workspaceId) {
           throw new WorkspaceIdentityConflictError('marker-owned-by-another-workspace', {
             workspaceId,

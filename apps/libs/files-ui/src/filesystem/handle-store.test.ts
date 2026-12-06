@@ -74,6 +74,21 @@ class MemoryDirectoryHandle {
     return other === this;
   }
 
+  /** The browser's `resolve()`: the names from this directory down to `other`, or null when it is not inside. */
+  public async resolve(other: unknown): ReturnType<FileSystemDirectoryHandle['resolve']> {
+    if (other === this) {
+      return [];
+    }
+    for (const [name, child] of this.directories) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- A depth-first walk of an in-memory tree.
+      const below = await child.resolve(other);
+      if (below !== null) {
+        return [name, ...below];
+      }
+    }
+    return null;
+  }
+
   public async getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<MemoryDirectoryHandle> {
     const found = this.directories.get(name);
     if (found) {
@@ -1853,6 +1868,97 @@ describe('node workspace overlap', () => {
       minted: false,
     });
     await expect(store.createNodeWorkspace('/Users/tester/Workshop Two')).resolves.toMatchObject({ minted: true });
+  });
+});
+
+describe('web workspace overlap (project identity OQ10)', () => {
+  /** A folder picked inside another: the same tree, reached one level down. */
+  const nested = async (
+    parent: MemoryDirectoryHandle & FileSystemDirectoryHandle,
+    name: string,
+  ): Promise<MemoryDirectoryHandle & FileSystemDirectoryHandle> =>
+    (await parent.getDirectoryHandle(name, { create: true })) as unknown as MemoryDirectoryHandle &
+      FileSystemDirectoryHandle;
+
+  it.each(['inside', 'around'] as const)(
+    'should refuse a folder %s an admitted workspace and change no row',
+    async (placement) => {
+      const store = await loadStore();
+      const outer = makeHandle('Designs');
+      const inner = await nested(outer, 'Parts');
+      const [admitted, picked] = placement === 'inside' ? [outer, inner] : [inner, outer];
+      const workspace = await store.createWorkspace(admitted);
+      const before = await store.listWorkspaces();
+
+      await expect(store.createWorkspace(picked)).rejects.toMatchObject({
+        name: 'WorkspaceOverlapError',
+        overlaps: 'workspace',
+        workspaceId: workspace.workspaceId,
+      });
+      expect(await store.listWorkspaces()).toEqual(before);
+      expect(readMarker(picked)).toBeUndefined();
+    },
+  );
+
+  it('should still re-adopt the same folder and admit a sibling', async () => {
+    const store = await loadStore();
+    const parent = makeHandle('Designs');
+    const first = await store.createWorkspace(await nested(parent, 'Parts'));
+    const again = await store.createWorkspace(
+      (await parent.getDirectoryHandle('Parts')) as unknown as FileSystemDirectoryHandle,
+    );
+    const sibling = await store.createWorkspace(await nested(parent, 'Fixtures'));
+
+    expect(again).toMatchObject({ workspaceId: first.workspaceId, minted: false });
+    expect(sibling.minted).toBe(true);
+  });
+
+  it('should admit a folder when a stored handle cannot answer, as isSameEntry does (DF8)', async () => {
+    const store = await loadStore();
+    const outer = makeHandle('Designs');
+    const inner = await nested(outer, 'Parts');
+    await store.createWorkspace(outer);
+    vi.spyOn(outer, 'resolve').mockRejectedValue(new DOMException('gone', 'NotFoundError'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await expect(store.createWorkspace(inner)).resolves.toMatchObject({ minted: true });
+  });
+
+  it('should refuse reconnecting a workspace to a folder inside another', async () => {
+    const store = await loadStore();
+    const outer = makeHandle('Designs');
+    const owner = await store.createWorkspace(outer);
+    const target = await store.createWorkspace(makeHandle('Target'));
+    await store.disconnectWorkspace(target.workspaceId);
+    const picked = await nested(outer, 'Parts');
+
+    await expect(store.updateWorkspaceHandle(target.workspaceId, picked)).rejects.toMatchObject({
+      name: 'WorkspaceOverlapError',
+      workspaceId: owner.workspaceId,
+    });
+    expect(await store.getWorkspace(target.workspaceId)).toBeUndefined();
+    expect(readMarker(picked)).toBeUndefined();
+  });
+
+  it('should refuse Locate onto a folder around another workspace', async () => {
+    const store = await loadStore();
+    const outer = makeHandle('Designs');
+    await store.createWorkspace(await nested(outer, 'Parts'));
+    const moved = await store.createWorkspace(makeHandle('Moved'));
+    const readEvidence = vi.fn<HandleStore.RelinkPorts['readEvidence']>(async () => ({
+      marker: undefined,
+      projects: [],
+      subfolders: [],
+    }));
+
+    const result = await store.relinkWorkspace(
+      moved.workspaceId,
+      { backend: 'webaccess', handle: outer },
+      { readEvidence },
+    );
+
+    expect(result).toEqual({ status: 'refused', reason: 'workspace-overlap' });
+    expect(readEvidence).not.toHaveBeenCalled();
   });
 });
 

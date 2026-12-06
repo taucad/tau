@@ -5,7 +5,10 @@
  *
  * - every object store of the app database is keyed by a path on the allowlist;
  * - every device-state key builder in the app's sources (a `localStorage`, `sessionStorage`, IndexedDB or Web Lock name
- *   with a variable suffix) is classified by what its suffix names.
+ *   with a variable suffix) is classified by what its suffix names;
+ * - every key a storage, database or lock call is handed that carries a project-id-named value (its argument, or the
+ *   `const` it names), in the app, its client libraries, `packages/*` and `libs/*`, whatever its prefix, and every
+ *   object store of any IndexedDB database whose key path names a project, is on an allowlist that cites its row.
  *
  * A route's key is still its project id's migrated key until W7 mints keys; a builder fed the route's key is keyed by
  * working copy, as every store re-keyed by W5 is.
@@ -82,8 +85,68 @@ const deviceStateKeys: Readonly<Record<string, Keying>> = {
   'tau-session.': { by: 'none', reason: 'a WebSocket subprotocol' },
 };
 
+/** Audit rows W5 re-keys by working copy: a key of one of them never waits for a later package. */
+const workingCopyRows = new Set([13, 14, 15, 16, 17, 19, 22]);
+
+/**
+ * What a project-id-named value in a device-state key names.
+ *
+ * Until W7 mints keys, a route's key is its project id's migrated key and is still often named `projectId`: such a key is
+ * keyed by working copy, under the audit row that re-keyed it.
+ */
+type ProjectNamedKeying =
+  /** The route's key, its working copy's (a row W5 re-keyed). */
+  | Readonly<{ by: 'working-copy'; auditRow: number }>
+  /** The project's id, for state every copy shares: an audit row in {@link sharedRows}, or a lock it names. */
+  | Readonly<{ by: 'project'; auditRow: number; reason?: string }>
+  /** The project's id, re-keyed by a later work package of the blueprint (never a row W5 re-keys). */
+  | Readonly<{ by: 'project'; auditRow: number; pending: 'W7' }>;
+
+/**
+ * Locks named by project id that every copy shares although their row re-keys its own lock: row 3 re-keys a route's lock
+ * to `project:<routeId>`, and `project:<projectId>` stays the lock every Tau writer of the id holds beside it
+ * (`packages/filesystem/src/project-directories.ts` `operationLocks`).
+ */
+const sharedLockRows = new Set([3]);
+
+/**
+ * Every device-state key carrying a project-id-named value, by file and key text (whitespace collapsed). A storage key,
+ * database name or lock name with a project-id-named value fails here until it is listed with what it names.
+ */
+const projectNamedKeys: Readonly<Record<string, ProjectNamedKeying>> = {
+  'apps/libs/ui-core/src/lib/cloud-open-lock.ts cloudOpenLockName(projectId)': { by: 'project', auditRow: 21 },
+  'apps/libs/ui-core/src/lib/github-project-binding.ts key(projectId)': { by: 'working-copy', auditRow: 19 },
+  // oxlint-disable-next-line no-template-curly-in-string -- the key quotes its source's template literal
+  'apps/ui/app/hooks/use-cloud-projects.ts `tau:delete-cloud-project:${project.id}`': { by: 'project', auditRow: 20 },
+  'apps/ui/app/hooks/use-machines-selection.ts storageKey(projectId)': { by: 'working-copy', auditRow: 19 },
+  'apps/ui/app/lib/tau-cloud-intent.ts intentOwnerKey(projectId)': { by: 'working-copy', auditRow: 19 },
+  'apps/ui/app/routes/w.$workspace.$project/chat-revisions-pin.ts storageKey(projectId)': {
+    by: 'working-copy',
+    auditRow: 19,
+  },
+  /* The browser host's `projectId` is its authority's route key: one host, and one log per chat, per copy. */
+  // oxlint-disable-next-line no-template-curly-in-string -- the key quotes its source's template literal
+  'packages/agent-host/src/browser.ts `tau-log-append:${options.projectId}/${requireChatPathSegment(chatId)}`': {
+    by: 'working-copy',
+    auditRow: 22,
+  },
+  // oxlint-disable-next-line no-template-curly-in-string -- the key quotes its source's template literal
+  'packages/filesystem/src/mutation-pipeline.ts `project:${projectId}`': {
+    by: 'project',
+    auditRow: 3,
+    reason: 'the identity lock every writer of the id holds beside its route lock',
+  },
+};
+
+/** Object stores of any IndexedDB database whose key path names a project, by file and store. */
+const projectNamedKeyPaths: Readonly<Record<string, ProjectNamedKeying>> = {
+  /* The route store: W7 replaces it with `workingCopies`, keyed by `workingCopyId` (OQ13). */
+  'apps/libs/files-ui/src/filesystem/handle-store.ts configsStoreName': { by: 'project', auditRow: 1, pending: 'W7' },
+};
+
 const appRoot = resolvePath(dirname(fileURLToPath(import.meta.url)), '..');
 const appsRoot = resolvePath(appRoot, '../..');
+const workspaceRoot = resolvePath(appsRoot, '..');
 
 /** The browser app's sources: the app, and every client library (the `api-*` libraries run on the server). */
 const sourceRoots = (): string[] => [
@@ -100,6 +163,16 @@ const sourceRoots = (): string[] => [
     }),
 ];
 
+/** Every browser and host source a device-state key can be built in: the app's, and each package's and library's. */
+const allSourceRoots = (): string[] => [
+  ...sourceRoots(),
+  ...['packages', 'libs'].flatMap((parent) =>
+    readdirSync(join(workspaceRoot, parent), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(workspaceRoot, parent, entry.name)),
+  ),
+];
+
 const isSource = (path: string): boolean =>
   /\.tsx?$/u.test(path) &&
   !/\.(test|spec|stories|fixture|test-utils)\.tsx?$/u.test(path) &&
@@ -111,7 +184,7 @@ const walk = (directory: string): string[] =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) {
-      return entry.name === 'node_modules' || entry.name === 'dist' ? [] : walk(path);
+      return ['node_modules', 'dist', 'testing'].includes(entry.name) ? [] : walk(path);
     }
     return isSource(path) ? [path] : [];
   });
@@ -135,6 +208,110 @@ const scanDeviceStateKeys = (): Map<string, string[]> => {
     }
   }
   return found;
+};
+
+/** A call or property whose first argument is a storage key, a database name or a lock name. */
+const keyedCall =
+  /\.(?:getItem|setItem|removeItem)\s*\(|\blocks\.request\s*\(|\bwithNamedLock\s*\(|\bindexedDB\.open\s*\(|\bopenDB\s*\(|\.deleteDatabase\s*\(|\bcreateStore\s*\(|\bclaim\s*\(|\blockName\s*:/gu;
+/** A value named for a project's id. */
+const projectNamed = /\bproject(?:Id|ID)\b|\bproject\.id\b/u;
+/** An object store and its key path. */
+const objectStoreKeyPath = /\.createObjectStore\s*\(\s*([^,)]+?)\s*,\s*\{[^}]*?\bkeyPath\s*:\s*([^,}]+)/gu;
+
+/**
+ * The expression at `start`, up to the first `,` `;` or closing bracket outside brackets and template literals.
+ *
+ * @param text - The source.
+ * @param start - Where the expression begins.
+ * @returns The expression, whitespace collapsed.
+ */
+const expressionAt = (text: string, start: number): string => {
+  let depth = 0;
+  let inTemplate = false;
+  let end = start;
+  for (; end < text.length; end++) {
+    const character = text[end] ?? '';
+    if (character === '`') {
+      inTemplate = !inTemplate;
+    } else if (!inTemplate && '([{'.includes(character)) {
+      depth += 1;
+    } else if (!inTemplate && ')]}'.includes(character)) {
+      if (depth === 0) {
+        break;
+      }
+      depth -= 1;
+    } else if (!inTemplate && depth === 0 && (character === ',' || character === ';')) {
+      break;
+    }
+  }
+  return text.slice(start, end).split(/\s+/u).join(' ').trim();
+};
+
+/** Every source of every root, once (the app's own sources are under `apps`). */
+const allSources = (): string[] => [...new Set(allSourceRoots().flatMap((root) => walk(root)))];
+
+/**
+ * Each key a storage, database or lock call is handed, with the `const` a bare name refers to, that names a project's
+ * id; by file and key text.
+ */
+const scanProjectNamedKeys = (): Set<string> => {
+  const found = new Set<string>();
+  for (const path of allSources()) {
+    const text = readFileSync(path, 'utf8');
+    for (const call of text.matchAll(keyedCall)) {
+      const key = expressionAt(text, call.index + call[0].length);
+      const named = [key];
+      if (/^[$A-Z_a-z][\w$]*$/u.test(key)) {
+        const declarations = [
+          ...text
+            .slice(0, call.index)
+            .matchAll(
+              new RegExp(String.raw`\b(?:const|let)\s+${key.replaceAll('$', String.raw`\$`)}\s*(?::[^=]+)?=\s*`, 'gu'),
+            ),
+        ];
+        const declaration = declarations.at(-1);
+        if (declaration !== undefined) {
+          named.push(expressionAt(text, declaration.index + declaration[0].length));
+        }
+      }
+      if (named.some((expression) => projectNamed.test(expression))) {
+        found.add(`${relative(workspaceRoot, path)} ${key}`);
+      }
+    }
+  }
+  return found;
+};
+
+/** Each object store of any database whose key path names a project, by file and store. */
+const scanProjectNamedKeyPaths = (): Set<string> => {
+  const found = new Set<string>();
+  for (const path of allSources()) {
+    for (const [, store = '', keyPath = ''] of readFileSync(path, 'utf8').matchAll(objectStoreKeyPath)) {
+      if (/project/iu.test(keyPath)) {
+        found.add(`${relative(workspaceRoot, path)} ${store}`);
+      }
+    }
+  }
+  return found;
+};
+
+/**
+ * Whether a project-named key is allowed: a working copy's under a row W5 re-keyed, the project's under a row every copy
+ * shares, or the project's under a row a later package re-keys.
+ *
+ * @param keying - What the key names.
+ * @returns Why it is not allowed, or `undefined`.
+ */
+const disallowed = (keying: ProjectNamedKeying): string | undefined => {
+  if (keying.by === 'working-copy') {
+    return workingCopyRows.has(keying.auditRow) ? undefined : `row ${String(keying.auditRow)} is not one W5 re-keys`;
+  }
+  if ('pending' in keying) {
+    return workingCopyRows.has(keying.auditRow) ? `row ${String(keying.auditRow)} is W5's own` : undefined;
+  }
+  return sharedRows.has(keying.auditRow) || sharedLockRows.has(keying.auditRow)
+    ? undefined
+    : `row ${String(keying.auditRow)} is not shared by every copy`;
 };
 
 describe('device state is keyed by working copy (project identity I3)', () => {
@@ -191,5 +368,33 @@ describe('device state is keyed by working copy (project identity I3)', () => {
         expect(sharedRows, `${prefix} is keyed by project id alone`).toContain(keying.auditRow);
       }
     }
+  });
+
+  it('lists every storage key, database name, lock name and key path that names a project, against its audit row', () => {
+    const keys = scanProjectNamedKeys();
+    const keyPaths = scanProjectNamedKeyPaths();
+
+    expect(
+      [...keys].filter((key) => !(key in projectNamedKeys)),
+      'list each key in projectNamedKeys: the working copy it names, or the shared audit row',
+    ).toEqual([]);
+    expect(
+      Object.keys(projectNamedKeys).filter((key) => !keys.has(key)),
+      'a listed key no source builds any more',
+    ).toEqual([]);
+    expect(
+      [...keyPaths].filter((store) => !(store in projectNamedKeyPaths)),
+      'list each store in projectNamedKeyPaths: no store is keyed by project id alone',
+    ).toEqual([]);
+    expect(
+      Object.keys(projectNamedKeyPaths).filter((store) => !keyPaths.has(store)),
+      'a listed store no source creates any more',
+    ).toEqual([]);
+    expect(
+      Object.entries({ ...projectNamedKeys, ...projectNamedKeyPaths }).flatMap(([key, keying]) => {
+        const reason = disallowed(keying);
+        return reason === undefined ? [] : [`${key}: ${reason}`];
+      }),
+    ).toEqual([]);
   });
 });

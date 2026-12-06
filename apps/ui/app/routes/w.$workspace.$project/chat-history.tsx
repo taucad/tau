@@ -64,6 +64,17 @@ import { isInOpen, openWaitContext } from '#hooks/use-wait-start.js';
 import type { OpenWait } from '#hooks/use-wait-start.js';
 import { WaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import type { WaitClock } from '@taucad/ui/hooks/use-wait-clock';
+import { DrawerPinnedBottom, useIsInsideDrawer } from '@taucad/ui/components/drawer';
+
+/**
+ * The composer's place: in the phone's docked chat drawer the drawer's bottom-pinned slot (OP83, A12), which keeps it on
+ * the visible bottom while the drawer rises and holds it until the drawer's top reaches it as it collapses; elsewhere a
+ * plain wrapper.
+ */
+function ComposerSlot({ children }: { readonly children: React.ReactNode }): React.ReactNode {
+  const isInsideDrawer = useIsInsideDrawer();
+  return isInsideDrawer ? <DrawerPinnedBottom>{children}</DrawerPinnedBottom> : children;
+}
 
 // One conversational turn per virtual row, sized only by its content.
 const TurnGroup = memo(function ({
@@ -567,43 +578,45 @@ const ExpandedChatHistory = memo(function ({
                   {/* Chat input area. The agent's task list and its questions share one
                 tray directly above the composer; the task list is keyed by chat so
                 its fold never carries across chats (D8, agent questions D8). */}
-                  <div
-                    ref={composerAnchor}
-                    role='region'
-                    aria-label='Chat composer'
-                    className={cn(
-                      'relative w-full shrink-0 md:mx-auto md:mb-2 md:w-[calc(100%_-_1rem)] md:max-w-xl',
-                      chatComposerDockClassName,
-                    )}
-                  >
-                    <ScrollDownButton
-                      hasContent={messageIds.length > 0}
-                      isVisible={!atBottom}
-                      onScrollToBottom={scrollToBottom}
-                    />
-                    {/* The chat's physical residual (R1, R6, R8): its line and its action, above the activity row. */}
-                    <ChatResidual key={`${activeChatId}:residual`} className='mb-2' />
-                    <ChatMessagePlanning key={activeChatId} className='mb-3 px-3' />
-                    <div className={cn(chatComposerTrayClassName, reservedTrayClassName)}>
-                      <ChatTodoList
-                        key={activeChatId}
-                        reserveHeight={reservesTaskList}
-                        isTranscriptLoading={transcript === 'loading'}
+                  <ComposerSlot>
+                    <div
+                      ref={composerAnchor}
+                      role='region'
+                      aria-label='Chat composer'
+                      className={cn(
+                        'relative w-full shrink-0 md:mx-auto md:mb-2 md:w-[calc(100%_-_1rem)] md:max-w-xl',
+                        chatComposerDockClassName,
+                      )}
+                    >
+                      <ScrollDownButton
+                        hasContent={messageIds.length > 0}
+                        isVisible={!atBottom}
+                        onScrollToBottom={scrollToBottom}
                       />
-                      <ChatMessageQueue key={`${activeChatId}:messages`} />
-                      <ChatQuestionQueue key={`${activeChatId}:questions`} onDismissFocus={focusComposer} />
+                      {/* The chat's physical residual (R1, R6, R8): its line and its action, above the activity row. */}
+                      <ChatResidual key={`${activeChatId}:residual`} className='mb-2' />
+                      <ChatMessagePlanning key={activeChatId} className='mb-3 px-3' />
+                      <div className={cn(chatComposerTrayClassName, reservedTrayClassName)}>
+                        <ChatTodoList
+                          key={activeChatId}
+                          reserveHeight={reservesTaskList}
+                          isTranscriptLoading={transcript === 'loading'}
+                        />
+                        <ChatMessageQueue key={`${activeChatId}:messages`} />
+                        <ChatQuestionQueue key={`${activeChatId}:questions`} onDismissFocus={focusComposer} />
+                      </div>
+                      <ChatCreditsNotice className='mb-1.5' isCovered={hasVisibleError} />
+                      <ChatTextarea
+                        ref={chatTextareaRef}
+                        enableMobileCollapse={isMobile}
+                        mode='main'
+                        enableAutoFocus={false}
+                        /* The workspace frame served this composer's native input; adopt it at the reveal (PL6). */
+                        handOff={composerHandOff}
+                        onSubmit={onSubmit}
+                      />
                     </div>
-                    <ChatCreditsNotice className='mb-1.5' isCovered={hasVisibleError} />
-                    <ChatTextarea
-                      ref={chatTextareaRef}
-                      enableMobileCollapse={isMobile}
-                      mode='main'
-                      enableAutoFocus={false}
-                      /* The workspace frame served this composer's native input; adopt it at the reveal (PL6). */
-                      handOff={composerHandOff}
-                      onSubmit={onSubmit}
-                    />
-                  </div>
+                  </ComposerSlot>
                 </div>
               </ChatErrorAnnouncement>
             </FloatingPanelContent>

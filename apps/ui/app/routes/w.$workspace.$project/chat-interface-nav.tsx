@@ -140,8 +140,14 @@ export function ChatInterfaceNav({
   viewerApi,
   viewerNames,
   fileActions,
+  isSheetOpen = false,
 }: {
   readonly className?: string;
+  /**
+   * Whether a workbench drawer is open over the bar (OP50): the bar hides under it, and under the All sheet (OP51),
+   * and shows again when the drawer closes to the Model view.
+   */
+  readonly isSheetOpen?: boolean;
   readonly activeTab: MobilePanelId;
   readonly onTabChange: (id: MobilePanelId) => void;
   /** A decision or failure waiting in the chat, shown on Chat while another surface has the sheet (I5). */
@@ -168,6 +174,8 @@ export function ChatInterfaceNav({
       <MobileWorkbenchNavigation
         className={className}
         active={isAllOpen ? 'all' : active}
+        isHidden={isSheetOpen || isAllOpen}
+        isAllOpen={isAllOpen}
         cues={chatCue && activeTab !== 'chat' ? { chat: chatCue } : undefined}
         onSelect={(id) => {
           if (id === 'all') {
@@ -183,6 +191,8 @@ export function ChatInterfaceNav({
       <Drawer open={isAllOpen} onOpenChange={setAllOpen}>
         <DrawerContent
           ref={sheetRef}
+          /* OP51: All docks over the tab bar like the workbench panes, full width on the safe area. */
+          placement='docked'
           className='outline-none'
           onOpenAutoFocus={(event) => {
             // Vaul leaves focus on the opener, outside the modal the page is hidden behind; the sheet takes it (T6).

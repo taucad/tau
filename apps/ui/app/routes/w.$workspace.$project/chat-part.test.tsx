@@ -89,13 +89,20 @@ afterAll(() => {
   console.error = consoleError;
 });
 
+/*
+ * Each test re-imports the part and the reporter after `resetModules`. The first import in a cold worker transforms
+ * the Sentry SDK and the chat modules, which burn-in observed past the 10 s default (1 of 10 shuffled runs); later
+ * ones take milliseconds.
+ */
+const coldImportTimeout = 30_000;
+
 beforeEach(async () => {
   vi.resetModules();
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   chatPart = await import('#routes/w.$workspace.$project/chat-part.js');
   const { startErrorReporting } = await import('#lib/error-reporting.js');
   await startErrorReporting();
-});
+}, coldImportTimeout);
 
 afterEach(async () => {
   cleanup();

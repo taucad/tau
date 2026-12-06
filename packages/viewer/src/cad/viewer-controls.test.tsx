@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from '@testing-library/user-event';
 import { createActor, createAsyncLogic } from 'xstate';
 import type { Actor } from 'xstate';
@@ -8,7 +8,9 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { GraphicsProvider } from '#hooks/use-graphics.jsx';
 import { graphicsMachine } from '#machines/graphics.machine.js';
-import { ViewerControls } from '#cad/viewer-controls.jsx';
+import { phoneLineToolCount, ViewerControls } from '#cad/viewer-controls.jsx';
+import type { ViewerControlsProps } from '#cad/viewer-controls.jsx';
+import { ViewerToolButton } from '#cad/section-view-control.jsx';
 
 const mocks = vi.hoisted(() => ({ isMobile: false }));
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => mocks.isMobile }));
@@ -24,7 +26,7 @@ afterEach(() => {
   mocks.isMobile = false;
 });
 
-function renderBar(mobileAction?: React.ReactNode, navigation?: Readonly<{ navigationKeys?: boolean }>): void {
+function renderBar(mobileAction?: React.ReactNode, props?: Omit<ViewerControlsProps, 'mobileAction'>): void {
   actor = createActor(
     graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => false }) } }),
     { input: {} },
@@ -33,7 +35,7 @@ function renderBar(mobileAction?: React.ReactNode, navigation?: Readonly<{ navig
     <KeyboardProvider>
       <TooltipProvider>
         <GraphicsProvider graphicsRef={actor}>
-          <ViewerControls mobileAction={mobileAction} {...navigation} />
+          <ViewerControls mobileAction={mobileAction} {...props} />
         </GraphicsProvider>
       </TooltipProvider>
     </KeyboardProvider>,
@@ -140,5 +142,109 @@ describe('ViewerControls measurement readiness', () => {
     });
     expect(screen.getByRole('status', { name: 'Preparing measurement' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Targets:/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('ViewerControls toolbar surface (WP8)', () => {
+  it('should draw every tool on the toolbar surface: a 36 px round control at phone width', () => {
+    renderBar(arAction);
+    const tools = within(screen.getByRole('group', { name: 'Viewer controls' })).getAllByRole('button');
+    for (const name of ['Section view', 'Measure', 'Fit view', 'Enter fullscreen']) {
+      const tool = tools.find((button) => button.getAttribute('aria-label') === name);
+      expect(tool).toHaveClass('max-md:size-(--control-size)', 'max-md:shape-round', 'max-md:bg-transparent');
+    }
+  });
+
+  it('should change nothing when a host still passes enableTouchTargets', () => {
+    renderBar(arAction);
+    const compact = screen.getByRole('group', { name: 'Viewer controls' }).outerHTML;
+    actor?.stop();
+    document.body.innerHTML = '';
+    renderBar(arAction, { enableTouchTargets: true });
+    expect(screen.getByRole('group', { name: 'Viewer controls' }).outerHTML).toBe(compact);
+  });
+});
+
+describe('ViewerControls phone overflow (WP8)', () => {
+  const capture = vi.fn();
+  const launchAr = vi.fn();
+  const hostCapture = <ViewerToolButton name='Capture view to chat' icon={<span />} onSelect={capture} />;
+  const hostAr = <ViewerToolButton name='View in your space' icon={<span />} onSelect={launchAr} />;
+
+  /** Lays the bar out in a frame of `width` CSS pixels, on a phone. */
+  const renderPhoneBar = (width: number): void => {
+    mocks.isMobile = true;
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+    renderBar(hostAr, { capture: hostCapture });
+  };
+
+  beforeEach(() => {
+    capture.mockClear();
+    launchAr.mockClear();
+    // Vaul reads the media query when a drawer opens; jsdom has none.
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string): MediaQueryList =>
+        ({
+          matches: false,
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('should keep seven tools from a 390 px frame, five from 360 px and four below', () => {
+    expect(phoneLineToolCount(390)).toBe(7);
+    expect(phoneLineToolCount(375)).toBe(5);
+    expect(phoneLineToolCount(360)).toBe(5);
+    expect(phoneLineToolCount(320)).toBe(4);
+    expect(phoneLineToolCount(undefined)).toBe(7);
+  });
+
+  it('should keep every tool in the line, with no More tools, in a 390 px frame', () => {
+    renderPhoneBar(390);
+    expect(controlNames()).toEqual([
+      'Section view',
+      'Measure',
+      'Fit view',
+      'View in your space',
+      'Capture view to chat',
+      'Viewer settings',
+    ]);
+  });
+
+  it('should move Capture view to chat into More tools first, at 360 px', () => {
+    renderPhoneBar(360);
+    expect(controlNames()).toEqual([
+      'Section view',
+      'Measure',
+      'Fit view',
+      'View in your space',
+      'Viewer settings',
+      'More tools',
+    ]);
+  });
+
+  it('should list exactly the tools that left the line at 320 px, and run one chosen there', async () => {
+    renderPhoneBar(320);
+    expect(controlNames()).toEqual(['Section view', 'Measure', 'Fit view', 'Viewer settings', 'More tools']);
+
+    // Vaul's drag handlers need pointer capture, which jsdom lacks: the drawer is driven by clicks.
+    fireEvent.click(screen.getByRole('button', { name: 'More tools' }));
+    const drawer = await screen.findByRole('dialog', { name: 'More tools' });
+    const rows = within(drawer.querySelector<HTMLElement>('[data-slot=dropdown-menu-drawer-items]')!)
+      .getAllByRole('button')
+      .map((row) => row.textContent);
+    expect(rows).toEqual(['View in your space', 'Capture view to chat']);
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Capture view to chat' }));
+    expect(capture).toHaveBeenCalledOnce();
+    expect(launchAr).not.toHaveBeenCalled();
   });
 });

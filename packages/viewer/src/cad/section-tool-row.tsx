@@ -313,7 +313,7 @@ const SectionChip = memo(function SectionChip({ cutId }: CutProps): React.ReactN
       <ButtonBase
         aria-expanded={isSelected}
         aria-label={name}
-        className={'flex h-full items-center gap-1 rounded-md pr-1 pl-2'}
+        className='flex h-full items-center gap-1 rounded-md pr-1 pl-2'
         onClick={handleToggle}
         // Keyboard focus previews the cut as hover does; a click's focus does not keep it lit.
         onFocus={(event) => {
@@ -499,7 +499,7 @@ const PlaneToggle = memo(function PlaneToggle({ cutId }: CutProps): React.JSX.El
       onValueChange={handleChange}
     >
       {sectionPlanes.map((candidate) => (
-        <ToggleGroupItem key={candidate} value={candidate} className={'h-7 min-w-9 px-2 font-mono text-xs'}>
+        <ToggleGroupItem key={candidate} value={candidate} className='h-7 min-w-9 px-2 font-mono text-xs'>
           {candidate.toUpperCase()}
         </ToggleGroupItem>
       ))}
@@ -581,7 +581,7 @@ const FlipButton = memo(function FlipButton({ cutId }: CutProps): React.JSX.Elem
     <Button
       variant='ghost'
       size='xs'
-      className={'h-7 aria-pressed:bg-accent'}
+      className='h-7 aria-pressed:bg-accent'
       aria-pressed={isFlipped}
       onClick={handleFlip}
     >
@@ -646,7 +646,7 @@ const AxisToggle = memo(function AxisToggle({ cutId }: CutProps): React.JSX.Elem
           key={candidate}
           value={candidate}
           aria-label={`${candidate.toUpperCase()} axis`}
-          className={'h-7 min-w-7 px-2 font-mono text-xs font-semibold'}
+          className='h-7 min-w-7 px-2 font-mono text-xs font-semibold'
         >
           <AxisLabel axis={candidate} />
         </ToggleGroupItem>

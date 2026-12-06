@@ -31,7 +31,7 @@ type OverflowListener = () => void;
  * The rows of the tools the bar moved into its ⋯ drawer. A tool in an overflowed slot stays mounted, so its own state
  * (a capture in flight, an AR session) lives on; it renders no button and lists its row here instead.
  *
- * @internal
+ * @public
  */
 export type ViewerToolOverflow = Readonly<{
   set: (id: string, row: ViewerToolRow) => void;
@@ -42,6 +42,7 @@ export type ViewerToolOverflow = Readonly<{
   /** A row as it is now: its glyph and handler stay current without a re-render. */
   get: (id: string) => ViewerToolRow | undefined;
   /** The ⋯ trigger, which a tool's own popover (AR's failure) anchors to while the tool is overflowed. */
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
   anchorRef: React.RefObject<HTMLButtonElement | null>;
 }>;
 
@@ -53,7 +54,7 @@ const sameRow = (a: ViewerToolRow | undefined, b: ViewerToolRow): boolean =>
  *
  * @param order - The slot ids in line order.
  * @returns The store.
- * @internal
+ * @public
  */
 export const createViewerToolOverflow = (order: readonly string[]): ViewerToolOverflow => {
   const entries = new Map<string, ViewerToolRow>();
@@ -99,7 +100,7 @@ export const createViewerToolOverflow = (order: readonly string[]): ViewerToolOv
  *
  * @param overflow - The bar's store.
  * @returns The rows, in line order.
- * @internal
+ * @public
  */
 export const useViewerToolOverflowRows = (
   overflow: ViewerToolOverflow,
@@ -121,7 +122,7 @@ const viewerToolSlotContext = createContext<ViewerToolSlotState | undefined>(und
  *
  * @param props - The slot's id, whether it is overflowed, the bar's store and the tool.
  * @returns The provider.
- * @internal
+ * @public
  */
 export function ViewerToolSlot({
   id,
@@ -146,6 +147,7 @@ export function ViewerToolSlot({
  */
 export const useViewerToolPlacement = (): Readonly<{
   isOverflowed: boolean;
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
   anchorRef: React.RefObject<HTMLButtonElement | null> | undefined;
 }> => {
   const slot = useContext(viewerToolSlotContext);

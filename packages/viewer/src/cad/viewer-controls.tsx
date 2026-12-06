@@ -1,7 +1,8 @@
 import { ViewerViewFieldsProvider } from '#cad/viewer-view-fields.jsx';
 import type { ViewerViewFields } from '#cad/viewer-view-fields.jsx';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { Ellipsis, FlipHorizontal, MessageSquarePlus, Ruler } from 'lucide-react';
+import { FlipHorizontal, MessageSquarePlus, Ruler } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { CommentControl, CommentOptions } from '#cad/comment-control.jsx';
 import { useCommentPins } from '#cad/comment-pins.jsx';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
@@ -308,6 +309,7 @@ const lineOrder: readonly ToolSlot[] = ['section', 'measure', 'comment', 'fit', 
  * pane's border) keeps the breakpoint's count.
  * @param frameWidth - The viewer frame's width in CSS pixels; `undefined` before it is measured.
  * @returns The number of tools in the line.
+ * @public
  */
 export function phoneLineToolCount(frameWidth: number | undefined): number {
   if (frameWidth === undefined || frameWidth <= 0 || frameWidth >= 384) {
@@ -375,7 +377,7 @@ function MoreToolsControl({ overflow }: { readonly overflow: ViewerToolOverflow 
               data-active={isActive}
               className='data-[active=true]:bg-accent data-[active=true]:[&_svg]:text-viewer-tool-active'
             >
-              <Ellipsis className='size-4' />
+              <MoreIcon className='size-4' />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>

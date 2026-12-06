@@ -469,17 +469,27 @@ function useResetViewerSettings(
     for (const leaf of changedLeaves) {
       if (viewFields) {
         viewFields.reset(leaf);
-      } else if (leaf === 'upDirection') {
-        graphicsRef.send({ type: 'setUpDirection', payload: viewerViewFieldDefaults.upDirection });
-      } else if (leaf === 'fieldOfView') {
-        cameraRig.actorRef.send({
-          type: 'setVerticalFieldOfView',
-          verticalFieldOfView: viewerViewFieldDefaults.fieldOfView,
-        });
-      } else if (leaf === 'grid.unit') {
-        graphicsRef.send({ type: 'setGridUnit', payload: { unit: viewerViewFieldDefaults['grid.unit'] } });
-      } else {
-        graphicsRef.send({ type: displayEvents[leaf], payload: viewerViewFieldDefaults[leaf] });
+        continue;
+      }
+      switch (leaf) {
+        case 'upDirection': {
+          graphicsRef.send({ type: 'setUpDirection', payload: viewerViewFieldDefaults.upDirection });
+          break;
+        }
+        case 'fieldOfView': {
+          cameraRig.actorRef.send({
+            type: 'setVerticalFieldOfView',
+            verticalFieldOfView: viewerViewFieldDefaults.fieldOfView,
+          });
+          break;
+        }
+        case 'grid.unit': {
+          graphicsRef.send({ type: 'setGridUnit', payload: { unit: viewerViewFieldDefaults['grid.unit'] } });
+          break;
+        }
+        default: {
+          graphicsRef.send({ type: displayEvents[leaf], payload: viewerViewFieldDefaults[leaf] });
+        }
       }
     }
     if (isGridSizeLocked) {

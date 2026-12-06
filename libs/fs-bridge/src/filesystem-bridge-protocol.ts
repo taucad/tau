@@ -1052,7 +1052,12 @@ const projectDiscoveryEntrySchema: z.ZodType<ProjectDiscoveryEntry> = z.preproce
 );
 const projectRootDiscoveryStatusSchema: z.ZodType<ProjectRootDiscoveryStatus> = z.discriminatedUnion('status', [
   z.looseObject({ status: z.literal('complete'), root: storageRootConfigSchema }),
-  z.looseObject({ status: z.literal('inaccessible'), root: storageRootConfigSchema, reason: z.string() }),
+  z.looseObject({
+    status: z.literal('inaccessible'),
+    root: storageRootConfigSchema,
+    reason: z.string(),
+    aliasOf: z.string().optional(),
+  }),
 ]);
 
 /**

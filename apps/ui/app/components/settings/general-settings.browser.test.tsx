@@ -1,12 +1,14 @@
 import '#styles/global.css';
 import axe from 'axe-core';
 import { cleanup, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { page } from 'vitest/browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SettingsRow } from '@taucad/settings-ui/components/settings/settings-item';
 import { Switch, SwitchRow } from '@taucad/ui/components/switch';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { GeneralSettings } from '#components/settings/general-settings.js';
+import { ColorProvider } from '#hooks/use-color.js';
 
 /** The themes Settings must read in; Light is the root's default. */
 const themes = ['light', 'dark', 'black', 'high-contrast'] as const;
@@ -19,11 +21,15 @@ afterEach(() => {
 /** Settings › General on the settings region's ground, as the dialog draws it. */
 function General(): React.JSX.Element {
   return (
-    <TooltipProvider>
-      <div role='region' aria-label='General settings' className='bg-muted/40 p-4 text-foreground'>
-        <GeneralSettings />
-      </div>
-    </TooltipProvider>
+    <MemoryRouter>
+      <ColorProvider>
+        <TooltipProvider>
+          <div role='region' aria-label='General settings' className='bg-muted/40 p-4 text-foreground'>
+            <GeneralSettings />
+          </div>
+        </TooltipProvider>
+      </ColorProvider>
+    </MemoryRouter>
   );
 }
 

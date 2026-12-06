@@ -23,6 +23,7 @@ const control = (overrides: Partial<ProbedControl> & Pick<ProbedControl, 'name' 
   disabled: false,
   listRow: false,
   scrim: false,
+  excluded: false,
   ...overrides,
 });
 

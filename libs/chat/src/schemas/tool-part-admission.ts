@@ -287,7 +287,11 @@ const judgeStructure = (part: Readonly<Record<string, unknown>>): Verdict | unde
     : undefined;
 };
 
-const demotedPart = (part: Readonly<Record<string, unknown>>): Record<string, unknown> => ({
+/** The terminal `output-error` form. A preliminary flag is dropped: a demoted part is never shown as still running. */
+const demotedPart = ({
+  preliminary: _preliminary,
+  ...part
+}: Readonly<Record<string, unknown>>): Record<string, unknown> => ({
   ...part,
   state: 'output-error',
   input: undefined,

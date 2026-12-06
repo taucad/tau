@@ -338,6 +338,19 @@ describe('admitToolPart', () => {
       ).not.toThrow();
     }
   });
+  it('drops the preliminary flag when it demotes a part, so it is never shown as still running', () => {
+    const received = asPart({
+      type: 'tool-update_todos',
+      toolCallId: 'call_preliminary',
+      state: 'output-error',
+      preliminary: true,
+      input: validTodos.input,
+    });
+    const { part } = admitToolPart(received);
+    expect(fieldOf(part, 'state')).toBe('output-error');
+    expect(fieldOf(part, 'errorText')).toBe(unreadableToolPartText);
+    expect('preliminary' in part).toBe(false);
+  });
 });
 
 describe('admitMessage', () => {

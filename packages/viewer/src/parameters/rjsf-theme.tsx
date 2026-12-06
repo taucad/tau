@@ -163,6 +163,14 @@ function CompositeFieldTemplate({
   );
 }
 
+/*
+ * OP15 and OP59 at phone width: a field is a row of its group's card, at least the 44px touch row, its text 16px from
+ * the card's edge, and every row after another draws a hairline along its top edge from the row text to the card's
+ * trailing content edge, as `DrawerGroup` rows do. From `md` up nothing changes.
+ */
+const phoneFieldRowClassName =
+  "max-md:relative max-md:my-0 max-md:min-h-touch-row max-md:justify-center max-md:px-4 max-md:py-1 max-md:[[data-slot=parameter-field]+&]:before:pointer-events-none max-md:[[data-slot=parameter-field]+&]:before:absolute max-md:[[data-slot=parameter-field]+&]:before:inset-x-4 max-md:[[data-slot=parameter-field]+&]:before:top-0 max-md:[[data-slot=parameter-field]+&]:before:border-t max-md:[[data-slot=parameter-field]+&]:before:border-border max-md:[[data-slot=parameter-field]+&]:before:content-['']";
+
 // Custom Field Template with Reset Button and Search Filtering
 // oxlint-disable-next-line complexity -- consider refactoring.
 function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSchema, RJSFContext>): React.ReactNode {
@@ -289,6 +297,8 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
       className={cn(
         'min-w-0 truncate text-sm',
         fieldHasValue ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
+        /* OP16 (adopted by OP42): a leaf field's name is regular weight at phone width; only the group label is strong. */
+        'max-md:font-normal',
       )}
       role='group'
       aria-label={`Parameter: ${prettyLabel}`}
@@ -301,7 +311,10 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   return (
     <div
       data-slot='parameter-field'
-      className='group/field @container/parameter my-1.5 flex flex-col gap-0.5 px-2.5 transition-colors'
+      className={cn(
+        'group/field @container/parameter my-1.5 flex flex-col gap-0.5 px-2.5 transition-colors',
+        phoneFieldRowClassName,
+      )}
     >
       <div
         data-switch-row={isSwitchRow ? '' : undefined}
@@ -429,7 +442,7 @@ function ObjectFieldTemplate(
         />
         <div
           data-slot='parameter-catalog'
-          className='properties m-2 overflow-hidden rounded-md border border-border bg-card p-1 empty:hidden'
+          className='properties m-2 overflow-hidden rounded-md border border-border bg-card p-1 empty:hidden max-md:m-0 max-md:border-0 max-md:bg-transparent max-md:p-0 max-md:pb-4'
         >
           <ParameterPropertyList
             properties={properties}

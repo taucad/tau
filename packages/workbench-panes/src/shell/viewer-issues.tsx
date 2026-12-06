@@ -571,11 +571,11 @@ export function ViewerIssues({
         <Button
           ref={segmentRef}
           variant='ghost'
-          size='sm'
+          size='dense'
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
           aria-label={`${isFailed ? 'Build failed. ' : ''}Issues: ${summarize(counts)}`}
-          className='group/issues h-7 gap-1.5 px-2 text-xs has-[>svg]:px-2 aria-expanded:bg-accent/60 dark:aria-expanded:bg-accent/80'
+          className='group/issues has-[>svg]:px-2 aria-expanded:bg-accent/60 dark:aria-expanded:bg-accent/80'
           onClick={() => {
             setIsOpen(!open);
           }}

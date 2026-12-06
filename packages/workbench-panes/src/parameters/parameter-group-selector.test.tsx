@@ -9,14 +9,22 @@ import { ParameterGroupSelector } from '#parameters/parameter-group-selector.jsx
 // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- nothing reads it, so a compiled manifest would be dead weight
 const manifest = {} as unknown as ParameterManifest;
 
-const renderSelector = () => {
+const twoGroups = { default: { values: {} }, wide: { values: { width: 99 } } };
+
+/** The default group and `count - 1` saved ones. */
+const groupsOf = (count: number): Record<string, { values: Record<string, unknown> }> =>
+  Object.fromEntries(
+    Array.from({ length: count }, (_, index) => [index === 0 ? 'default' : `group ${index}`, { values: {} }]),
+  );
+
+const renderSelector = (groups: Record<string, { values: Record<string, unknown> }> = twoGroups) => {
   const operations = { select: vi.fn(), create: vi.fn(), rename: vi.fn(), delete: vi.fn() };
   render(
     <TooltipProvider>
       <ParameterGroupSelector
         filePath='main.ts'
         manifest={manifest}
-        groups={{ default: { values: {} }, wide: { values: { width: 99 } } }}
+        groups={groups}
         activeGroup='default'
         operations={operations}
         run={(operation) => {
@@ -68,5 +76,24 @@ describe('ParameterGroupSelector', () => {
     await user.type(field, 'narrow{Enter}');
 
     expect(operations.rename).toHaveBeenCalledWith('main.ts', manifest, { group: 'wide', nextGroup: 'narrow' });
+  });
+
+  /* OP91: the picker takes the shared 'auto' threshold (more than 8 searchable entries), not its own `> 5`. The
+   * "Save as new group" action counts as an entry. */
+  it('shows no search field with 8 searchable entries (OP91)', async () => {
+    const { user } = renderSelector(groupsOf(7));
+
+    await user.click(screen.getByRole('button', { name: 'Parameter groups' }));
+
+    expect(await screen.findByRole('option', { name: /group 6/u })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('shows the search field with 9 searchable entries (OP91)', async () => {
+    const { user } = renderSelector(groupsOf(8));
+
+    await user.click(screen.getByRole('button', { name: 'Parameter groups' }));
+
+    expect(await screen.findByRole('combobox')).toBeInTheDocument();
   });
 });

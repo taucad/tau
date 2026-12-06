@@ -214,7 +214,7 @@ export function Parameters({
        * value, select and boolean row is a phone-sized target (I3). Inputs take 16px type there so
        * iOS does not zoom the page on focus. */
       className={cn(
-        'group flex w-full flex-col [--param-field-h:1.5rem] pointer-coarse:[--param-field-h:2.5rem] pointer-coarse:[&_input]:text-base',
+        'group flex w-full flex-col [--param-field-h:1.5rem] pointer-coarse:[--param-field-h:2.5rem] max-md:pointer-coarse:[--param-field-h:var(--control-size)] pointer-coarse:[&_input]:text-base',
         presentation === 'catalog' && 'h-full',
         className,
       )}

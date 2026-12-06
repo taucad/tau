@@ -256,9 +256,10 @@ describe('WorkspaceSelector', () => {
     expect(screen.getByRole('button', { name: 'Manage locations…' })).toBeVisible();
   });
 
+  /* OP91: the shared 'auto' threshold, search only above 8 searchable entries (it was its own `>= 5`). */
   it.each([
-    [4, false],
-    [5, true],
+    [8, false],
+    [9, true],
   ] as const)('handles %s locations with search enabled=%s', async (optionCount, enabled) => {
     const user = userEvent.setup();
     const base = readyState();

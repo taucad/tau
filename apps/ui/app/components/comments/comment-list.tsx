@@ -23,7 +23,8 @@ function RemoveCommentButton({
     <Button
       variant='ghost'
       size='icon-sm'
-      className='shrink-0 rounded-full text-muted-foreground hover:text-foreground'
+      shape='round'
+      className='shrink-0 text-muted-foreground hover:text-foreground'
       aria-label={`Remove comment ${number}`}
       onClick={onRemove}
     >

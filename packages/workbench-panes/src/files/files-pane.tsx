@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useWorkbenchPanesHost } from '#host/workbench-host.jsx';
 import { FileBrowser, useFileBrowser } from '#files/file-selector.jsx';
 import type { FilesSource } from '#files/files-source.js';
+import { PaneSurface } from '#components/pane-surface.jsx';
 
 const failureMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -53,14 +54,16 @@ function FilesBody({ source }: Readonly<{ source: FilesSource }>): React.JSX.Ele
     [openFile],
   );
   return (
-    <section aria-label='Files' className='flex size-full min-h-0 flex-col bg-background'>
-      <FileBrowser {...browser} fill selectedFile={activePath} pendingFile={pending} onSelect={select} />
-      {openError === undefined ? undefined : (
-        <p role='alert' className='shrink-0 border-t px-3 py-2 text-xs text-feature'>
-          {openError}
-        </p>
-      )}
-    </section>
+    <PaneSurface>
+      <section aria-label='Files' className='flex size-full min-h-0 flex-col bg-background'>
+        <FileBrowser {...browser} fill selectedFile={activePath} pendingFile={pending} onSelect={select} />
+        {openError === undefined ? undefined : (
+          <p role='alert' className='shrink-0 border-t px-3 py-2 text-xs text-feature'>
+            {openError}
+          </p>
+        )}
+      </section>
+    </PaneSurface>
   );
 }
 

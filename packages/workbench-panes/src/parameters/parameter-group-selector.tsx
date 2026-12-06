@@ -253,9 +253,8 @@ export function ParameterGroupSelector({
           {/* Hover reveals these for a mouse; focus and a coarse pointer show them too (I2). */}
           <div className='flex gap-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100'>
             <Button
-              variant='ghost'
-              size='icon'
-              className='size-6 hover:bg-neutral/20!'
+              variant='nested'
+              size='icon-xs'
               aria-label={`Rename ${item.name}`}
               onClick={(event) => {
                 event.stopPropagation();
@@ -308,7 +307,6 @@ export function ParameterGroupSelector({
         searchPlaceHolder='Search groups…'
         title='Parameter Groups'
         description='Select a parameter group to apply.'
-        isSearchEnabled={groupItems.length > 5}
         shouldCloseOnSelect={shouldCloseOnSelect}
         popoverProperties={{
           align: 'end',

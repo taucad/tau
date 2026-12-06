@@ -29,6 +29,7 @@ import { Button } from '@taucad/ui/components/button';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { Progress } from '@taucad/ui/components/progress';
 import { cn } from '@taucad/ui/utils/cn';
+import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
 
 type StatePresentation = {
   readonly label: string;
@@ -95,62 +96,64 @@ const titleForJob = (job: JobProjection): string =>
 export const JobsPanelBody = (): React.JSX.Element => {
   const { jobs, isLoading, error, retry, cancel, cancellingJobIds, cancellationErrors } = useJobs();
   return (
-    <div data-slot='jobs-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
-      <JobsOverview jobs={jobs} />
-      <div className='min-h-0 flex-1 scroll-shadows-y overflow-y-auto p-2 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]'>
-        {isLoading && jobs.length === 0 ? (
-          <div role='status' className='grid min-h-full place-items-center text-sm text-muted-foreground'>
-            <span className='flex items-center gap-2'>
-              <Loader className='size-4' />
-              Loading jobs
-            </span>
-          </div>
-        ) : null}
-        {error && jobs.length === 0 ? (
-          <PanelEmptyState
-            icon={CircleAlert}
-            iconClassName='text-feature'
-            title='Jobs unavailable'
-            description={error}
-            role='alert'
-            aria-label='Jobs unavailable'
-            className='m-0 min-h-full rounded-xl border bg-card'
-          >
-            <Button type='button' size='sm' variant='outline' onClick={retry}>
-              Retry
-            </Button>
-          </PanelEmptyState>
-        ) : null}
-        {!isLoading && !error && jobs.length === 0 ? (
-          <PanelEmptyState
-            icon={ServerCog}
-            title='No jobs yet'
-            description='Project compute jobs will appear here.'
-            className='m-0 min-h-full rounded-xl border bg-card'
-          />
-        ) : null}
-        {error && jobs.length > 0 ? (
-          <div
-            role='alert'
-            className='mb-2 flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/10 p-2 text-xs text-warning'
-          >
-            <CircleAlert aria-hidden className='size-3.5 shrink-0' />
-            <span className='min-w-0 flex-1'>{error}</span>
-            <Button type='button' size='sm' variant='ghost' className='h-7 px-2' onClick={retry}>
-              Retry
-            </Button>
-          </div>
-        ) : null}
-        {jobs.length > 0 ? (
-          <JobList
-            jobs={jobs}
-            cancellingJobIds={cancellingJobIds}
-            cancellationErrors={cancellationErrors}
-            onCancel={cancel}
-          />
-        ) : null}
+    <PaneSurface>
+      <div data-slot='jobs-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
+        <JobsOverview jobs={jobs} />
+        <div className='min-h-0 flex-1 scroll-shadows-y overflow-y-auto p-2 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]'>
+          {isLoading && jobs.length === 0 ? (
+            <div role='status' className='grid min-h-full place-items-center text-sm text-muted-foreground'>
+              <span className='flex items-center gap-2'>
+                <Loader className='size-4' />
+                Loading jobs
+              </span>
+            </div>
+          ) : null}
+          {error && jobs.length === 0 ? (
+            <PanelEmptyState
+              icon={CircleAlert}
+              iconClassName='text-feature'
+              title='Jobs unavailable'
+              description={error}
+              role='alert'
+              aria-label='Jobs unavailable'
+              className='m-0 min-h-full rounded-xl border bg-card'
+            >
+              <Button type='button' size='sm' variant='outline' onClick={retry}>
+                Retry
+              </Button>
+            </PanelEmptyState>
+          ) : null}
+          {!isLoading && !error && jobs.length === 0 ? (
+            <PanelEmptyState
+              icon={ServerCog}
+              title='No jobs yet'
+              description='Project compute jobs will appear here.'
+              className='m-0 min-h-full rounded-xl border bg-card'
+            />
+          ) : null}
+          {error && jobs.length > 0 ? (
+            <div
+              role='alert'
+              className='mb-2 flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/10 p-2 text-xs text-warning'
+            >
+              <CircleAlert aria-hidden className='size-3.5 shrink-0' />
+              <span className='min-w-0 flex-1'>{error}</span>
+              <Button type='button' size='dense' variant='ghost' onClick={retry}>
+                Retry
+              </Button>
+            </div>
+          ) : null}
+          {jobs.length > 0 ? (
+            <JobList
+              jobs={jobs}
+              cancellingJobIds={cancellingJobIds}
+              cancellationErrors={cancellationErrors}
+              onCancel={cancel}
+            />
+          ) : null}
+        </div>
       </div>
-    </div>
+    </PaneSurface>
   );
 };
 

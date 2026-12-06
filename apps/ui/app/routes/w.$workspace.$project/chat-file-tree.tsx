@@ -7,6 +7,7 @@ import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import { ChatEditorFileTree } from '#routes/w.$workspace.$project/chat-editor-file-tree.js';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
+import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
 
 const toggleFileTreeKeyCombination = projectWorkspaceKeyCombinations.files;
 
@@ -42,16 +43,18 @@ export const FileTreePanelBody = memo(function ({
   }
   return (
     <FloatingPanel isOpen={isOpen} side='right' className={className} onOpenChange={onOpenChange}>
-      <ChatEditorFileTree
-        actionsContainer={actionsContainer ?? undefined}
-        closeButton={closeButton}
-        showTitle={showTitle}
-        borderless={borderless}
-        onRequestOpen={onRequestOpen}
-        onOpenFile={onOpenFile}
-        shouldHandleReveal={shouldHandleReveal}
-        readOnly={readOnly}
-      />
+      <PaneSurface>
+        <ChatEditorFileTree
+          actionsContainer={actionsContainer ?? undefined}
+          closeButton={closeButton}
+          showTitle={showTitle}
+          borderless={borderless}
+          onRequestOpen={onRequestOpen}
+          onOpenFile={onOpenFile}
+          shouldHandleReveal={shouldHandleReveal}
+          readOnly={readOnly}
+        />
+      </PaneSurface>
     </FloatingPanel>
   );
 });

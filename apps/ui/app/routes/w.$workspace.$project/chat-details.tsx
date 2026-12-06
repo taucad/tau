@@ -25,6 +25,7 @@ import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { useProject } from '#hooks/use-project.js';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { useFileManager } from '#hooks/use-file-manager.js';
+import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
 
 const keyCombinationEditor = projectWorkspaceKeyCombinations.details;
 
@@ -103,22 +104,24 @@ export function DetailsPanelBody({
   );
 
   return (
-    <DetailsPanelContent
-      projectName={projectName}
-      projectDescription={projectDescription}
-      projectTags={projectTags}
-      mainFile={mainFile}
-      isReadOnly={readOnly}
-      hasManifestIssue={needsRepair}
-      backendType={backendType}
-      activeWorkspaceName={activeWorkspaceName}
-      onNameChange={updateName}
-      onDescriptionChange={updateDescription}
-      onTagsChange={handleTagsChange}
-      onMainFileChange={handleMainFileChange}
-      packages={sharedReadOnly ? null : <PackagesPanel />}
-      usage={sharedReadOnly ? null : <ChatDetailsUsage enabled={enableHistory} />}
-    />
+    <PaneSurface>
+      <DetailsPanelContent
+        projectName={projectName}
+        projectDescription={projectDescription}
+        projectTags={projectTags}
+        mainFile={mainFile}
+        isReadOnly={readOnly}
+        hasManifestIssue={needsRepair}
+        backendType={backendType}
+        activeWorkspaceName={activeWorkspaceName}
+        onNameChange={updateName}
+        onDescriptionChange={updateDescription}
+        onTagsChange={handleTagsChange}
+        onMainFileChange={handleMainFileChange}
+        packages={sharedReadOnly ? null : <PackagesPanel />}
+        usage={sharedReadOnly ? null : <ChatDetailsUsage enabled={enableHistory} />}
+      />
+    </PaneSurface>
   );
 }
 

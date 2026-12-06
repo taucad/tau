@@ -31,6 +31,7 @@ import {
   usePaneviewPersistence,
   getInitialPanelOptions,
 } from '#routes/w.$workspace.$project/use-chat-interface-state.js';
+import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
 
 // ---------------------------------------------------------------------------
 // Paneview panel body: timing for a single geometry unit
@@ -62,11 +63,13 @@ function KernelPanelHeader({
   readonly params: KernelPanelParams;
 }): React.JSX.Element {
   return (
-    <PaneviewHeader api={api} title={params.entryPath}>
-      <PaneviewHeaderControls>
-        <GeometryUnitSummary cadRef={params.cadRef} />
-      </PaneviewHeaderControls>
-    </PaneviewHeader>
+    <PaneSurface surface='content'>
+      <PaneviewHeader api={api} title={params.entryPath}>
+        <PaneviewHeaderControls>
+          <GeometryUnitSummary cadRef={params.cadRef} />
+        </PaneviewHeaderControls>
+      </PaneviewHeader>
+    </PaneSurface>
   );
 }
 

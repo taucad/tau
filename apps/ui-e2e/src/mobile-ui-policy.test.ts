@@ -30,6 +30,7 @@ import { composerSurface } from './support/mobile-surfaces/composer.ts';
 import { dialogSurface } from './support/mobile-surfaces/dialog.ts';
 import { drawerMenuSurface, drawerPickerSurface } from './support/mobile-surfaces/drawer.ts';
 import { homeSurface } from './support/mobile-surfaces/home.ts';
+import { panesModelSurface, panesParametersSurface } from './support/mobile-surfaces/panes.ts';
 import { projectSurface } from './support/mobile-surfaces/project.ts';
 import { communitySurface, newProjectSurface, notFoundSurface } from './support/mobile-surfaces/pages.ts';
 import { projectsFilterSurface, projectsSurface } from './support/mobile-surfaces/projects.ts';
@@ -51,6 +52,8 @@ const surfaces: readonly MobileSurface[] = [
   commandPaletteSurface,
   composerSurface,
   projectSurface,
+  panesParametersSurface,
+  panesModelSurface,
   drawerMenuSurface,
   drawerPickerSurface,
   dialogSurface,

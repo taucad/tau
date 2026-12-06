@@ -127,7 +127,7 @@ export function KinematicsPlayer({
               <Button
                 variant='outline'
                 size='icon-sm'
-                className='rounded-full'
+                shape='round'
                 aria-label={playLabel}
                 data-testid={isPlaying ? 'kinematics-pause' : 'kinematics-play'}
                 disabled={!hasMotion}
@@ -148,7 +148,6 @@ export function KinematicsPlayer({
           value={selectedAnimation}
           title='Animation'
           description='Choose the motion to play.'
-          isSearchEnabled={animations.length > 5}
           popoverProperties={{ align: 'start', className: 'w-56' }}
           onSelect={(next) => {
             // Under reduced motion a choice only selects the clip; Play stays the explicit start.

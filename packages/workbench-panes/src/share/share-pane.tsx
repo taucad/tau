@@ -5,6 +5,7 @@ import { useWorkbenchPanesHost } from '#host/workbench-host.jsx';
 import { ShareLinkBody } from '#share/share-link-body.jsx';
 import { ShareMethodPicker } from '#share/share-method-picker.jsx';
 import type { ShareMethodSource, ShareSource } from '#share/share-source.js';
+import { PaneSurface } from '#components/pane-surface.jsx';
 
 type ShareFrameBinding = Readonly<{
   methods: readonly ShareMethodSource[];
@@ -217,13 +218,15 @@ export function SharePane({ extraSections }: SharePaneProperties = {}): React.JS
     return <div data-slot='share-pane' />;
   }
   return (
-    <ShareFrameContext.Provider value={binding}>
-      {method.kind === 'link' ? (
-        <LinkMethodBody key={method.id} method={method} notify={source.notify} />
-      ) : (
-        <CustomMethodBody key={method.id} render={method.render} />
-      )}
-    </ShareFrameContext.Provider>
+    <PaneSurface>
+      <ShareFrameContext.Provider value={binding}>
+        {method.kind === 'link' ? (
+          <LinkMethodBody key={method.id} method={method} notify={source.notify} />
+        ) : (
+          <CustomMethodBody key={method.id} render={method.render} />
+        )}
+      </ShareFrameContext.Provider>
+    </PaneSurface>
   );
 }
 

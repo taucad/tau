@@ -23,6 +23,7 @@ import {
 import { isPreviewablePart } from '#model/visible-components.js';
 import { Paneview } from '#paneview/paneview.jsx';
 import { paneviewAttachedSurfaceStyleOverrides, paneviewHeaderSize } from '#paneview/paneview-header.jsx';
+import { PaneSurface } from '#components/pane-surface.jsx';
 
 const defaultLayout: ModelPanelLayout = {
   savedState: {},
@@ -162,35 +163,37 @@ export function ModelPane({ onRequestOpen }: { readonly onRequestOpen?: () => vo
   }, [units]);
 
   return (
-    <div data-slot='model-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar text-sm'>
-      <PaneSearchRegion ref={filterRef} data-slot='model-filter' className='shrink-0 bg-sidebar px-2 pt-2'>
-        <SearchInput
-          aria-label='Filter parts'
-          placeholder='Filter parts…'
-          value={query}
-          className='h-7 min-w-0 bg-background pointer-coarse:h-10'
-          onChange={(event) => {
-            setQuery(event.target.value);
-          }}
-          onClear={() => {
-            setQuery('');
-          }}
-        />
-      </PaneSearchRegion>
-      <div ref={sectionsRef} className='min-h-0 flex-1 overflow-hidden'>
-        {units.length === 0 ? (
-          <ExplorerEmptyState />
-        ) : (
-          <ModelPaneview
-            paneviewApiRef={paneviewApiRef}
-            units={units}
-            query={query}
-            revealTarget={revealTarget}
-            onReveal={reveal?.request ?? revealComponent}
+    <PaneSurface>
+      <div data-slot='model-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar text-sm'>
+        <PaneSearchRegion ref={filterRef} data-slot='model-filter' className='shrink-0 bg-sidebar px-2 pt-2'>
+          <SearchInput
+            aria-label='Filter parts'
+            placeholder='Filter parts…'
+            value={query}
+            className='h-7 min-w-0 bg-background md:pointer-coarse:h-10'
+            onChange={(event) => {
+              setQuery(event.target.value);
+            }}
+            onClear={() => {
+              setQuery('');
+            }}
           />
-        )}
+        </PaneSearchRegion>
+        <div ref={sectionsRef} className='min-h-0 flex-1 overflow-hidden'>
+          {units.length === 0 ? (
+            <ExplorerEmptyState />
+          ) : (
+            <ModelPaneview
+              paneviewApiRef={paneviewApiRef}
+              units={units}
+              query={query}
+              revealTarget={revealTarget}
+              onReveal={reveal?.request ?? revealComponent}
+            />
+          )}
+        </div>
       </div>
-    </div>
+    </PaneSurface>
   );
 }
 

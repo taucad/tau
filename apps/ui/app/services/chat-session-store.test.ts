@@ -4584,6 +4584,24 @@ describe('ChatSessionStore', () => {
       store.release(sessionA.key);
     });
 
+    it("keeps a copy's chat attended when the other copy's same chat id loses focus after it (project identity W5, audit row 22)", () => {
+      const { store } = storeInProject();
+      /* Focus moves from copy A's chat to copy B's chat of the same id; A's blur arrives after B's focus. */
+      const copyB = 'project_focus_other_copy';
+      const inB = { routeKey: copyB, chatId: 'chat_shared' };
+      const sessionA = store.acquire('chat_shared', projectId);
+      const sessionB = store.acquire('chat_shared', copyB);
+      store.focusChat(projectId, 'chat_shared');
+      store.focusChat(copyB, 'chat_shared');
+      store.blurChat(projectId, 'chat_shared');
+
+      publishLogRows(store, inB, [...runningRows(), lifecycleRow(2, 'completed')]);
+
+      expect(store.isUnread(inB)).toBe(false);
+      store.release(sessionB.key);
+      store.release(sessionA.key);
+    });
+
     /* R3: every sidebar row holds a view of its chat, so a view alone is not the person reading it. */
     it('should mark a chat that finishes while another chat is focused in an active document', () => {
       const { store } = storeInProject();

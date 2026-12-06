@@ -29,22 +29,22 @@ afterEach(() => {
 
 /** Two levels under Effort: the levels, and a deeper view of more levels (depth 2). */
 const deeperView: ComboBoxView = {
-  id: 'experimental',
+  key: 'experimental',
   title: 'Experimental',
-  groups: [{ id: 'experimental-levels', rows: [{ id: 'max', title: 'Max' }] }],
+  groups: [{ key: 'experimental-levels', rows: [{ value: 'max', title: 'Max' }] }],
 };
 
 const effortView: ComboBoxView = {
-  id: 'effort',
+  key: 'effort',
   title: 'Effort',
   groups: [
     {
-      id: 'levels',
+      key: 'levels',
       rows: [
-        { id: 'low', title: 'Low' },
-        { id: 'medium', title: 'Medium', badge: { text: 'Recommended' } },
-        { id: 'high', title: 'High', badge: { text: 'Slower', tone: 'warning' } },
-        { id: 'more-levels', title: 'More levels', trailing: { kind: 'chevron', view: deeperView } },
+        { value: 'low', title: 'Low' },
+        { value: 'medium', title: 'Medium', badge: { text: 'Recommended' } },
+        { value: 'high', title: 'High', badge: { text: 'Slower', tone: 'warning' } },
+        { value: 'more-levels', title: 'More levels', trailing: { kind: 'chevron', view: deeperView } },
       ],
       footnote: 'Higher effort thinks longer.',
     },
@@ -54,27 +54,27 @@ const effortView: ComboBoxView = {
 /** The model picker's shape (A9): models with descriptions, an Effort row with a value and a view, More models. */
 const modelGroups: readonly ComboBoxGroup[] = [
   {
-    id: 'models',
+    key: 'models',
     label: 'Models',
     rows: [
-      { id: 'sonnet', title: 'Sonnet', description: 'Fast and capable' },
+      { value: 'sonnet', title: 'Sonnet', description: 'Fast and capable' },
       {
-        id: 'opus',
+        value: 'opus',
         title: 'Opus',
         description: 'Most capable',
         trailing: {
           kind: 'action',
           label: 'Opus actions',
-          items: [{ id: 'opus-actions', rows: [{ id: 'opus-pin', title: 'Pin' }] }],
+          items: [{ key: 'opus-actions', rows: [{ value: 'opus-pin', title: 'Pin' }] }],
         },
       },
     ],
   },
   {
-    id: 'effort-group',
+    key: 'effort-group',
     rows: [
       {
-        id: 'effort-row',
+        value: 'effort-row',
         title: 'Effort',
         trailing: { kind: 'value', text: 'Medium', badge: { text: 'Recommended' }, view: effortView },
       },
@@ -176,16 +176,16 @@ describe.each([
   });
 
   it('should not count a row that only opens a view toward the search threshold (OP91)', async () => {
-    const options = Array.from({ length: 8 }, (_, index) => ({ id: `option-${index}`, title: `Option ${index}` }));
+    const options = Array.from({ length: 8 }, (_, index) => ({ value: `option-${index}`, title: `Option ${index}` }));
     await open([
       {
-        id: 'options',
+        key: 'options',
         rows: [
           ...options,
           {
-            id: 'more',
+            value: 'more',
             title: 'More',
-            trailing: { kind: 'chevron', view: { id: 'empty', title: 'More', groups: [] } },
+            trailing: { kind: 'chevron', view: { key: 'empty', title: 'More', groups: [] } },
           },
         ],
       },
@@ -195,11 +195,11 @@ describe.each([
   });
 
   it('should list a view rows in a search under its title, and never the row that opens it', async () => {
-    const options = Array.from({ length: 8 }, (_, index) => ({ id: `option-${index}`, title: `Option ${index}` }));
+    const options = Array.from({ length: 8 }, (_, index) => ({ value: `option-${index}`, title: `Option ${index}` }));
     await open([
       {
-        id: 'options',
-        rows: [...options, { id: 'effort', title: 'Effort', trailing: { kind: 'chevron', view: effortView } }],
+        key: 'options',
+        rows: [...options, { value: 'effort', title: 'Effort', trailing: { kind: 'chevron', view: effortView } }],
       },
     ]);
     const magnifier = screen.queryByRole('button', { name: 'Search' });

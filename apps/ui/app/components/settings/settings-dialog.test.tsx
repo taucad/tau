@@ -94,10 +94,10 @@ vi.mock('#components/settings/model-settings.js', async () => {
           description='The model new chats start with.'
           groups={[
             {
-              id: 'models',
+              key: 'models',
               rows: [
-                { id: 'fast', title: 'Fast' },
-                { id: 'deep', title: 'Deep' },
+                { value: 'fast', title: 'Fast' },
+                { value: 'deep', title: 'Deep' },
               ],
             },
           ]}

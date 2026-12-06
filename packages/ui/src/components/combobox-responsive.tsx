@@ -697,26 +697,27 @@ export type ComboBoxRowLeading = { readonly icon: ReactNode } | { readonly avata
  * @public
  */
 export type ComboBoxRowTrailing =
-  /** The selected row's check; a row whose id is the list's `value` draws it too. */
+  /** The selected row's check; the row whose `value` is the list's `value` draws it too. */
   | { readonly kind: 'check' }
   /**
    * The current value of what the row sets, its badge before the full, never truncated value ("Effort [Recommended]
    * Medium", OP81). With `view` the row opens that view and draws a chevron after the value.
    */
   | { readonly kind: 'value'; readonly text: string; readonly badge?: ComboBoxBadge; readonly view?: ComboBoxView }
-  /** A ⋯ button that opens its own groups as a view; choosing one of them calls `onSelect` with its id. */
+  /** A ⋯ button that opens its own groups as a view; choosing one of them calls `onSelect` with its value. */
   | { readonly kind: 'action'; readonly label: string; readonly items: readonly ComboBoxGroup[] }
   /** A chevron: the row opens `view` in place of being chosen. */
   | { readonly kind: 'chevron'; readonly view: ComboBoxView };
 
 /**
  * A rich row (A9): a leading slot, the title with an optional badge, one muted description line and one trailing slot.
- * Its `id` is what `onSelect` receives and what `value` names; ids are unique across the list and its views.
+ * Its `value` is what `onSelect` receives and what the list's `value` names; values are unique across the list and its
+ * views.
  *
  * @public
  */
 export type ComboBoxRow = {
-  readonly id: string;
+  readonly value: string;
   readonly title: string;
   /** One muted line under the title. */
   readonly description?: string;
@@ -735,7 +736,8 @@ export type ComboBoxRow = {
  * @public
  */
 export type ComboBoxGroup = {
-  readonly id: string;
+  /** Tells the group apart from the others of its level. */
+  readonly key: string;
   readonly label?: string;
   readonly rows: readonly ComboBoxRow[];
   readonly footnote?: string;
@@ -748,7 +750,8 @@ export type ComboBoxGroup = {
  * @public
  */
 export type ComboBoxView = {
-  readonly id: string;
+  /** Tells the view apart from the others its level opens. */
+  readonly key: string;
   readonly title: string;
   readonly groups: readonly ComboBoxGroup[];
   readonly isSearchEnabled?: false;
@@ -756,7 +759,7 @@ export type ComboBoxView = {
 
 /**
  * The properties of {@link ComboBoxResponsive}'s rich-row form (A9): `groups` of data rows in place of items and
- * `renderLabel`, and `value` naming the selected row's id.
+ * `renderLabel`, and `value` naming the selected row's value.
  *
  * @public
  */
@@ -776,12 +779,12 @@ export type ComboBoxResponsiveRowsProperties = Omit<
   | 'asChildLabel'
 > & {
   readonly groups: readonly ComboBoxGroup[];
-  /** The selected row's id: it draws the check. */
+  /** The selected row's value: it draws the check. */
   readonly value?: string;
 };
 
 /** The view a row's ⋯ opens, beside the row's own level. */
-const actionViewId = (rowId: string): string => `combobox-row-actions:${rowId}`;
+const actionViewId = (rowValue: string): string => `combobox-row-actions:${rowValue}`;
 
 /** The view a row opens in place of being chosen: a chevron's, or a value's that names one. */
 const rowView = (row: ComboBoxRow): ComboBoxView | undefined => {
@@ -802,7 +805,7 @@ function rowsLevel(groups: readonly ComboBoxGroup[]): {
     const view = rowView(row);
     if (view) {
       subViews.push({
-        id: view.id,
+        id: view.key,
         label: view.title,
         title: view.title,
         ...rowsLevel(view.groups),
@@ -812,13 +815,13 @@ function rowsLevel(groups: readonly ComboBoxGroup[]): {
     }
     if (row.trailing?.kind === 'action') {
       const { label, items } = row.trailing;
-      subViews.push({ id: actionViewId(row.id), label, title: label, ...rowsLevel(items), isInline: true });
+      subViews.push({ id: actionViewId(row.value), label, title: label, ...rowsLevel(items), isInline: true });
     }
   }
   return {
     groupedItems: groups.map((group) => ({
       name: group.label ?? '',
-      key: group.id,
+      key: group.key,
       items: [...group.rows],
       ...(group.footnote === undefined ? {} : { footnote: group.footnote }),
     })),
@@ -826,18 +829,18 @@ function rowsLevel(groups: readonly ComboBoxGroup[]): {
   };
 }
 
-/** Find a row by id anywhere in the groups and the views their rows open. */
-function findRow(groups: readonly ComboBoxGroup[], id: string | undefined): ComboBoxRow | undefined {
-  if (id === undefined) {
+/** Find a row by value anywhere in the groups and the views their rows open. */
+function findRow(groups: readonly ComboBoxGroup[], value: string | undefined): ComboBoxRow | undefined {
+  if (value === undefined) {
     return undefined;
   }
   for (const row of groups.flatMap((group) => group.rows)) {
-    if (row.id === id) {
+    if (row.value === value) {
       return row;
     }
     const nested =
-      findRow(rowView(row)?.groups ?? [], id) ??
-      (row.trailing?.kind === 'action' ? findRow(row.trailing.items, id) : undefined);
+      findRow(rowView(row)?.groups ?? [], value) ??
+      (row.trailing?.kind === 'action' ? findRow(row.trailing.items, value) : undefined);
     if (nested) {
       return nested;
     }
@@ -845,14 +848,14 @@ function findRow(groups: readonly ComboBoxGroup[], id: string | undefined): Comb
   return undefined;
 }
 
-const rowValue = (row: ComboBoxRow): string => row.id;
+const rowValue = (row: ComboBoxRow): string => row.value;
 const rowKeywords = (row: ComboBoxRow): readonly string[] => [
   row.title,
   ...(row.description === undefined ? [] : [row.description]),
   ...(row.keywords ?? []),
 ];
 const isRowDisabled = (row: ComboBoxRow): boolean => row.isDisabled === true;
-const rowSubView = (row: ComboBoxRow): string | undefined => rowView(row)?.id;
+const rowSubView = (row: ComboBoxRow): string | undefined => rowView(row)?.key;
 
 /** Opens a view of the list from inside a row (a ⋯ button), so a row stays data. */
 const ComboBoxViewOpenerContext = React.createContext<((view: string, returnKey: string) => void) | undefined>(
@@ -867,6 +870,66 @@ function ComboBoxRowBadge({ badge }: { readonly badge: ComboBoxBadge }): React.J
       {badge.text}
     </Badge>
   );
+}
+
+/** {@link ComboBoxResponsive}'s rich-row form: its groups laid out as the item form's groups and inline sub-views. */
+function ComboBoxRows({ groups, value, ...properties }: ComboBoxResponsiveRowsProperties): React.JSX.Element {
+  const level = React.useMemo(() => rowsLevel(groups), [groups]);
+  const selectedRow = React.useMemo(() => findRow(groups, value), [groups, value]);
+  return (
+    <ComboBoxList<ComboBoxRow>
+      {...properties}
+      groupedItems={level.groupedItems}
+      subViews={level.subViews}
+      value={selectedRow}
+      getValue={rowValue}
+      getKeywords={rowKeywords}
+      isDisabled={isRowDisabled}
+      getSubViewOf={rowSubView}
+      renderLabel={(row, selected) => <ComboBoxRowContent row={row} isSelected={selected?.value === row.value} />}
+    />
+  );
+}
+
+/**
+ * A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile. Opened from
+ * inside a floating drawer or the Settings page on mobile, it pushes a page there instead (OP19, OP93); from inside
+ * any other drawer, its drawer stacks on it with a Back control.
+ *
+ * Two forms: items with `groupedItems`, `getValue` and `renderLabel`; or A9's rich rows, `groups` of data rows (title,
+ * description, badge, leading icon, a trailing check, value, ⋯ or chevron) with `value` naming the selected row's value.
+ * A chevron row's view pushes in the same surface, to any depth.
+ *
+ * @param props - Items or groups of rows, the selected value, labels and the trigger.
+ * @returns The responsive combobox.
+ *
+ * @public
+ */
+export function ComboBoxResponsive(props: ComboBoxResponsiveRowsProperties): React.JSX.Element;
+/**
+ * A searchable single-choice list of the caller's items, drawn by `renderLabel`.
+ *
+ * @param props - Items, the selected value, labels and the trigger.
+ * @returns The responsive combobox.
+ *
+ * @public
+ */
+export function ComboBoxResponsive<T>(props: ComboBoxResponsiveProperties<T>): React.JSX.Element;
+/**
+ * A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile, in either form.
+ *
+ * @param props - The rich-row or the item form's properties.
+ * @returns The responsive combobox.
+ *
+ * @public
+ */
+export function ComboBoxResponsive<T>(
+  props: ComboBoxResponsiveRowsProperties | ComboBoxResponsiveProperties<T>,
+): React.JSX.Element {
+  if ('groups' in props) {
+    return <ComboBoxRows {...props} />;
+  }
+  return <ComboBoxList {...props} />;
 }
 
 /**
@@ -884,7 +947,7 @@ function ComboBoxRowBadge({ badge }: { readonly badge: ComboBoxBadge }): React.J
  * import { createElement } from 'react';
  * import { ComboBoxRowContent } from '@taucad/ui/components/combobox-responsive';
  *
- * createElement(ComboBoxRowContent, { row: { id: 'm', title: 'Model', description: 'Fast' }, isSelected: true });
+ * createElement(ComboBoxRowContent, { row: { value: 'm', title: 'Model', description: 'Fast' }, isSelected: true });
  * ```
  */
 export function ComboBoxRowContent({
@@ -955,7 +1018,7 @@ export function ComboBoxRowContent({
             /* The row itself chooses; its ⋯ opens the row's actions instead. */
             event.stopPropagation();
             event.preventDefault();
-            openView?.(actionViewId(row.id), row.id);
+            openView?.(actionViewId(row.value), row.value);
           }}
         >
           <MoreIcon aria-hidden className='size-4' />
@@ -963,66 +1026,6 @@ export function ComboBoxRowContent({
       ) : null}
     </span>
   );
-}
-
-/** {@link ComboBoxResponsive}'s rich-row form: its groups laid out as the item form's groups and inline sub-views. */
-function ComboBoxRows({ groups, value, ...properties }: ComboBoxResponsiveRowsProperties): React.JSX.Element {
-  const level = React.useMemo(() => rowsLevel(groups), [groups]);
-  const selectedRow = React.useMemo(() => findRow(groups, value), [groups, value]);
-  return (
-    <ComboBoxList<ComboBoxRow>
-      {...properties}
-      groupedItems={level.groupedItems}
-      subViews={level.subViews}
-      value={selectedRow}
-      getValue={rowValue}
-      getKeywords={rowKeywords}
-      isDisabled={isRowDisabled}
-      getSubViewOf={rowSubView}
-      renderLabel={(row, selected) => <ComboBoxRowContent row={row} isSelected={selected?.id === row.id} />}
-    />
-  );
-}
-
-/**
- * A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile. Opened from
- * inside a floating drawer or the Settings page on mobile, it pushes a page there instead (OP19, OP93); from inside
- * any other drawer, its drawer stacks on it with a Back control.
- *
- * Two forms: items with `groupedItems`, `getValue` and `renderLabel`; or A9's rich rows, `groups` of data rows (title,
- * description, badge, leading icon, a trailing check, value, ⋯ or chevron) with `value` naming the selected row's id.
- * A chevron row's view pushes in the same surface, to any depth.
- *
- * @param props - Items or groups of rows, the selected value, labels and the trigger.
- * @returns The responsive combobox.
- *
- * @public
- */
-export function ComboBoxResponsive(props: ComboBoxResponsiveRowsProperties): React.JSX.Element;
-/**
- * A searchable single-choice list of the caller's items, drawn by `renderLabel`.
- *
- * @param props - Items, the selected value, labels and the trigger.
- * @returns The responsive combobox.
- *
- * @public
- */
-export function ComboBoxResponsive<T>(props: ComboBoxResponsiveProperties<T>): React.JSX.Element;
-/**
- * Render either form of the list.
- *
- * @param props - The rich-row or the item form's properties.
- * @returns The responsive combobox.
- *
- * @public
- */
-export function ComboBoxResponsive<T>(
-  props: ComboBoxResponsiveRowsProperties | ComboBoxResponsiveProperties<T>,
-): React.JSX.Element {
-  if ('groups' in props) {
-    return <ComboBoxRows {...props} />;
-  }
-  return <ComboBoxList {...props} />;
 }
 
 function ItemList<T>({

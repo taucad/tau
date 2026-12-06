@@ -200,7 +200,7 @@ export const viewStackEnterClass = (direction: ViewStack<string>['direction']): 
 
 /** A page pushed on a host: its id and how it takes Escape. */
 type PushPageEntry = {
-  readonly id: string;
+  readonly key: string;
   /**
    * Take an Escape pressed while this page is on top: close its search, step back a view, or close the page.
    *
@@ -218,12 +218,17 @@ type PushPageEntry = {
 export type PushPageHost = {
   /** The element pages render into; the host hides its own content while one is open. */
   readonly layer: HTMLElement | undefined;
-  /** The open pages' ids, bottom first. */
+  /** The open pages' keys, bottom first. */
   readonly pages: readonly string[];
   /** Put a page on top. */
   readonly open: (entry: PushPageEntry) => void;
-  /** Take a page off, wherever it is. */
-  readonly remove: (id: string) => void;
+  /**
+   * Take a page off, wherever it is.
+   *
+   * @param key - The page's key.
+   * @param onRemoved - Runs once the page is off screen and the content under it shows again.
+   */
+  readonly remove: (key: string, onRemoved?: () => void) => void;
   /** Close the whole surface, for a page's Close; undefined where the page offers none (a drawer's sub-view). */
   readonly close: (() => void) | undefined;
   /** Whether choosing an option keeps its page open (Settings, OP93) rather than stepping back (a drawer). */
@@ -273,11 +278,23 @@ export function usePushPageHostState(
   const entriesRef = React.useRef(entries);
   entriesRef.current = entries;
   const open = React.useCallback((entry: PushPageEntry) => {
-    setEntries((current) => [...current.filter((candidate) => candidate.id !== entry.id), entry]);
+    setEntries((current) => [...current.filter((candidate) => candidate.key !== entry.key), entry]);
   }, []);
-  const remove = React.useCallback((id: string) => {
-    setEntries((current) => current.filter((candidate) => candidate.id !== id));
+  /* What runs once a removed page is gone from the screen and the content under it shows again (its focus return). */
+  const afterRemoval = React.useRef<Array<() => void>>([]);
+  const remove = React.useCallback((key: string, onRemoved?: () => void) => {
+    if (onRemoved) {
+      afterRemoval.current.push(onRemoved);
+    }
+    setEntries((current) => current.filter((candidate) => candidate.key !== key));
   }, []);
+  React.useEffect(() => {
+    const pending = afterRemoval.current;
+    afterRemoval.current = [];
+    for (const run of pending) {
+      run();
+    }
+  }, [entries]);
   const layerRef = React.useCallback<React.RefCallback<HTMLElement>>((node) => {
     setLayer(node ?? undefined);
   }, []);
@@ -289,7 +306,7 @@ export function usePushPageHostState(
     }
     return false;
   }, []);
-  const pages = React.useMemo(() => entries.map((entry) => entry.id), [entries]);
+  const pages = React.useMemo(() => entries.map((entry) => entry.key), [entries]);
   const host = React.useMemo<PushPageHost>(
     () => ({ layer, pages, open, remove, close, isKeptOnSelect }),
     [layer, pages, open, remove, close, isKeptOnSelect],

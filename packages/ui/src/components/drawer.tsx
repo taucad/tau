@@ -1573,7 +1573,7 @@ function DrawerPushPage({
     const { activeElement } = document;
     const origin = activeElement instanceof HTMLElement ? activeElement : undefined;
     openPage({
-      id,
+      key: id,
       onEscape() {
         const { onEscape: escape, onBack: back } = handlers.current;
         if (escape) {
@@ -1584,11 +1584,10 @@ function DrawerPushPage({
       },
     });
     return () => {
-      removePage(id);
-      if (handlers.current.onClosed?.() === true) {
-        return;
-      }
-      globalThis.requestAnimationFrame(() => {
+      removePage(id, () => {
+        if (handlers.current.onClosed?.() === true) {
+          return;
+        }
         const focused = document.activeElement;
         /* Lost: on nothing, or on a container around the opener (a dialog's focus trap takes it when the page goes). */
         const isFocusLost =

@@ -33,10 +33,10 @@ afterEach(() => {
 
 const unitGroups: readonly ComboBoxGroup[] = [
   {
-    id: 'units',
+    key: 'units',
     rows: [
-      { id: 'mm', title: 'Millimetres' },
-      { id: 'in', title: 'Inches' },
+      { value: 'mm', title: 'Millimetres' },
+      { value: 'in', title: 'Inches' },
     ],
   },
 ];

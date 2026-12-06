@@ -1750,7 +1750,7 @@ export function ProjectLibraryCard({ project, actions }: ProjectLibraryCardProps
       </CardHeader>
       {/* The decorative Open gives way to the ⋯ in a narrow card (two columns at phone width): its arrow drops below
           8rem and its label truncates, so the ⋯ stays inside the card with room for its 44px target (Rule 1). */}
-      <CardFooter className='mt-auto flex items-center justify-between gap-2 @container'>
+      <CardFooter className='@container mt-auto flex items-center justify-between gap-2'>
         <Button asChild variant='outline'>
           <span aria-hidden='true' className='pointer-events-none min-w-0 shrink'>
             <span className='truncate'>{isOpening ? 'Opening…' : 'Open'}</span>

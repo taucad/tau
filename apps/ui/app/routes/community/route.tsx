@@ -210,7 +210,7 @@ export default function CadCommunity(): React.JSX.Element {
       <div className='flex flex-wrap items-end gap-2'>
         {/* Below md the shelf scrolls sideways in this wrapper rather than inside its track, so the scroller's 8px of
             block padding leaves the segments room for their 44px hit areas (Rule 1); from md up it is no box at all. */}
-        <div className='w-full max-md:-my-2 max-md:overflow-x-auto max-md:py-2 max-md:[scrollbar-width:none] md:contents'>
+        <div className='w-full max-md:-my-2 max-md:[scrollbar-width:none] max-md:overflow-x-auto max-md:py-2 md:contents'>
           <ToggleGroup
             type='single'
             variant='outline'

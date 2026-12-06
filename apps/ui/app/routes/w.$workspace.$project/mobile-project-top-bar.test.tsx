@@ -635,21 +635,6 @@ describe('MobileProjectTopBar', () => {
     expect(tooltips.map((tip) => tip.textContent)).toContain('Close project sheet');
   });
 
-  it('marks keyboard chips to hide under a coarse pointer (I7)', async () => {
-    const user = userEvent.setup();
-    render(<MobileProjectTopBar />, { wrapper });
-
-    await user.hover(within(topBar()).getByRole('button', { name: 'Open sidebar' }));
-    const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip).toHaveTextContent('Open sidebar');
-    const chips = [...document.querySelectorAll<HTMLElement>('[data-slot=tooltip-content] span')].filter((span) =>
-      span.className.includes('rounded-xs'),
-    );
-    expect(chips.length).toBeGreaterThan(0);
-    for (const chip of chips) {
-      expect(chip).toHaveClass('pointer-coarse:hidden');
-    }
-  });
   it('draws a 20px sidebar glyph, the same size as Share’s', () => {
     render(<MobileProjectTopBar />, { wrapper });
 

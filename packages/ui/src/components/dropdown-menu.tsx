@@ -21,6 +21,7 @@ import {
   drawerRowClass,
   useIsInsideDrawer,
 } from '#components/drawer.js';
+import type { DrawerFit } from '#components/drawer.js';
 import { useIsMobile } from '#hooks/use-mobile.js';
 import { Switch, SwitchIndicator } from '#components/switch.js';
 import { ToggleGroup, ToggleGroupItem } from '#components/toggle-group.js';
@@ -355,6 +356,7 @@ function DropdownMenuContent({
   alignOffset,
   onClick,
   drawerTitle = 'Options',
+  drawerFit = 'snaps',
   drawerHeaderEnd,
   children,
   onEscapeKeyDown,
@@ -365,6 +367,12 @@ function DropdownMenuContent({
    * after what it holds (`Help`, the row's name); `Options` is only the fallback.
    */
   readonly drawerTitle?: string;
+  /**
+   * How a responsive menu's drawer takes its height on a phone (`DrawerContent`'s `fit`). `snaps`, the default, opens
+   * at 50% and reaches full when the items need it; `content` sizes the drawer to its items, capped at the screen, so a
+   * menu whose last item must be tappable at open shows every item without a drag.
+   */
+  readonly drawerFit?: DrawerFit;
   /**
    * A control at the end of a phone drawer's header, such as a reset (OP17): Close moves to the start and the title is
    * centred between them (Rule 6). Wide screens never render it.
@@ -404,6 +412,7 @@ function DropdownMenuContent({
     return (
       <DropdownMenuDrawerContent
         title={drawerTitle}
+        fit={drawerFit}
         headerEnd={drawerHeaderEnd}
         triggerRef={drawer.triggerRef}
         onCloseAutoFocus={properties.onCloseAutoFocus}
@@ -458,7 +467,8 @@ function DropdownMenuDrawerContent({
   children,
   onCloseAutoFocus,
   onEscapeKeyDown,
-}: Pick<React.ComponentProps<typeof DrawerContent>, 'children' | 'onCloseAutoFocus' | 'onEscapeKeyDown'> & {
+  fit,
+}: Pick<React.ComponentProps<typeof DrawerContent>, 'children' | 'fit' | 'onCloseAutoFocus' | 'onEscapeKeyDown'> & {
   readonly title: string;
   readonly headerEnd?: React.ReactNode;
   readonly triggerRef: React.RefObject<HTMLElement | undefined>;
@@ -473,6 +483,7 @@ function DropdownMenuDrawerContent({
   return (
     <DrawerContent
       aria-describedby={undefined}
+      fit={fit}
       onCloseAutoFocus={(event) => {
         onCloseAutoFocus?.(event);
         if (!event.defaultPrevented) {

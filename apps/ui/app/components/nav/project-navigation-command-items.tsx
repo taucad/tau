@@ -69,6 +69,7 @@ export function ProjectNavigationCommandItems(): undefined {
               label: 'Retry project updates',
               detail: projectError.message,
               group: 'Projects',
+              isRecovery: true,
               icon: <Folder aria-hidden />,
               action: () => {
                 void retryProjects();
@@ -83,6 +84,7 @@ export function ProjectNavigationCommandItems(): undefined {
               label: 'Retry chat updates',
               detail: chatError.message,
               group: 'Chats',
+              isRecovery: true,
               icon: <MessageSquare aria-hidden />,
               action: () => {
                 void retryChats();
@@ -99,6 +101,8 @@ export function ProjectNavigationCommandItems(): undefined {
         group: 'Projects',
         icon: <ProjectThumbnail projectId={project.id} />,
         link: projectUrl(project.slugs),
+        // The phone search sheet lists projects at rest, most recent first (OP95).
+        isRecent: true,
       })),
       ...[...chats]
         .sort((left, right) => compareChatsByRecency(left.chat, right.chat))

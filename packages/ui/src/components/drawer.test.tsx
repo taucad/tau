@@ -129,6 +129,40 @@ describe('DrawerContent', () => {
   });
 });
 
+describe('drawer fit', () => {
+  const renderFit = (fit?: 'snaps' | 'content'): HTMLElement => {
+    render(
+      <Drawer open>
+        <DrawerContent fit={fit}>
+          <DrawerTitle>Account</DrawerTitle>
+          <DrawerDescription>Your account.</DrawerDescription>
+        </DrawerContent>
+      </Drawer>,
+    );
+    return screen.getByRole('dialog');
+  };
+
+  it('should own the snaps of a bottom drawer by default, opening at 50%', () => {
+    const content = renderFit();
+    expect(content).toHaveAttribute('data-reach', 'half');
+    expect(content).not.toHaveAttribute('data-fit');
+  });
+
+  it('should size a content-fit drawer to its content, with no snaps, capped below the top safe area', () => {
+    const content = renderFit('content');
+    expect(content).toHaveAttribute('data-fit', 'content');
+    expect(content).not.toHaveAttribute('data-reach');
+    expect(content).not.toHaveAttribute('data-snap');
+    expect(content).toHaveClass('data-[vaul-drawer-direction=bottom]:mt-0');
+    expect(content).toHaveClass(
+      'data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top)-var(--drawer-inset,0px)*2-var(--drawer-dock,env(safe-area-inset-bottom)))]',
+    );
+    expect(content).not.toHaveClass('data-[vaul-drawer-direction=bottom]:max-h-[80vh]');
+    /* No full snap, so no Expand button on the grabber. */
+    expect(screen.queryByRole('button', { name: 'Expand' })).toBeNull();
+  });
+});
+
 describe('drawer grabber target', () => {
   it('should give the grabber an 8px row, its bar at the row foot, and a target from 8px above the sheet edge (D4, I3)', () => {
     render(

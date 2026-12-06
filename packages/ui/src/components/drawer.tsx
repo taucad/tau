@@ -30,7 +30,7 @@ type ActiveSnapPoint = React.ComponentProps<typeof DrawerPrimitive.Root>['active
 type DrawerReach = 'half' | 'full';
 
 /** What a drawer's content reports to its root: whether it fits in 50%, or that the site keeps its own geometry. */
-type DrawerFit = 'fits' | 'overflows' | 'unowned';
+type DrawerContentFit = 'fits' | 'overflows' | 'unowned';
 
 /** The snap every bottom drawer opens at (OP49). */
 const openingSnapPoint = 0.5;
@@ -51,7 +51,7 @@ type DrawerSnapState = {
   /** The primitive's reach while it owns the snaps; undefined while the site does or the content keeps `edge`. */
   readonly reach: DrawerReach | undefined;
   /** {@link DrawerContent} reports its fit once on open and again when its content or the viewport resizes. */
-  readonly reportFit: (fit: DrawerFit) => void;
+  readonly reportFit: (fit: DrawerContentFit) => void;
   /** Forget a measured overflow, so the next open measures afresh. */
   readonly resetFit: () => void;
 };
@@ -74,7 +74,7 @@ function useDrawerSnapState(
   isNested: boolean,
 ): DrawerSnapState {
   const inheritedReach = React.useContext(DrawerReachContext);
-  const [fit, setFit] = React.useState<DrawerFit | undefined>(undefined);
+  const [fit, setFit] = React.useState<DrawerContentFit | undefined>(undefined);
   const isSiteSnapped = properties.snapPoints !== undefined;
   const isBottom = (properties.direction ?? 'bottom') === 'bottom';
   const isOwned = !isSiteSnapped && isBottom && fit !== undefined && fit !== 'unowned';
@@ -84,7 +84,7 @@ function useDrawerSnapState(
   const reach = isOwned ? ((isNested ? inheritedReach : undefined) ?? ownReach) : undefined;
   const points = properties.snapPoints ?? (reach === 'full' ? fullReachSnapPoints : undefined);
   const [localPoint, setLocalPoint] = React.useState<ActiveSnapPoint>(properties.snapPoints?.[0] ?? null);
-  const reportFit = React.useCallback((next: DrawerFit) => {
+  const reportFit = React.useCallback((next: DrawerContentFit) => {
     setFit((current) => (current === 'overflows' && next === 'fits' ? current : next));
   }, []);
   const resetFit = React.useCallback(() => {
@@ -582,6 +582,13 @@ function DrawerOverlay({
  */
 type DrawerPlacement = 'edge' | 'docked' | 'floating';
 
+/**
+ * How a bottom drawer takes its height; see {@link DrawerContent}'s `fit`.
+ *
+ * @public
+ */
+type DrawerFit = 'snaps' | 'content';
+
 /*
  * A bottom drawer's geometry per placement, on a site's own snaps or none. `edge` is the shipped geometry, unchanged.
  * `docked` is that geometry with the concentric top corners. `floating` stands 8px (`--drawer-inset`) inside the sides
@@ -756,7 +763,7 @@ function startDrawerMotion(element: HTMLElement, readOptions: () => DrawerMotion
 function useContentFit(
   element: HTMLDivElement | undefined,
   isOwned: boolean,
-  reportFit: ((fit: DrawerFit) => void) | undefined,
+  reportFit: ((fit: DrawerContentFit) => void) | undefined,
 ): void {
   React.useLayoutEffect(() => {
     if (!reportFit || !element) {
@@ -882,6 +889,7 @@ function DrawerContent({
   className,
   overlayClassName,
   placement = 'floating',
+  fit = 'snaps',
   children,
   style,
   onFocus,
@@ -900,6 +908,14 @@ function DrawerContent({
    * and the site's own sizing while its sites migrate.
    */
   readonly placement?: DrawerPlacement;
+  /**
+   * How a bottom drawer takes its height. `snaps`, the default: the primitive owns its snaps, opening at 50% and
+   * reaching full when the content needs it. `content`: no snaps (vaul's no-snap mode), the drawer as tall as its
+   * content and never taller than the screen below its top safe area, so every row is on screen at open and a list
+   * longer than that scrolls inside it (its `DrawerList` or `data-drawer-scroll` region). For a short choice list,
+   * such as a menu, whose last row must be reachable without a drag.
+   */
+  readonly fit?: DrawerFit;
 }): React.JSX.Element {
   const keyboardFrame = React.useSyncExternalStore(subscribeKeyboardFrame, readKeyboardFrame, readNoKeyboard);
   const snaps = React.useContext(DrawerSnapContext);
@@ -916,8 +932,10 @@ function DrawerContent({
   const pushPages = usePushPageHostState();
   const isPushHost = placement === 'floating' && snaps?.isBottom !== false;
 
-  /* The primitive owns a bottom drawer's snaps unless its site passed them or keeps the `edge` geometry. */
-  const isOwnable = snaps?.isBottom === true && !snaps.isSiteSnapped && placement !== 'edge';
+  /* The primitive owns a bottom drawer's snaps unless its site passed them, keeps the `edge` geometry or fits it to
+     its content. */
+  const isOwnable = snaps?.isBottom === true && !snaps.isSiteSnapped && placement !== 'edge' && fit === 'snaps';
+  const isContentFit = fit === 'content' && snaps?.isBottom === true && !snaps.isSiteSnapped;
   const reach = isOwnable ? (snaps.reach ?? 'half') : undefined;
   const isFloating = reach !== undefined && placement === 'floating';
   const isAtTop = reach === 'half' || (reach === 'full' && snaps?.active === 1);
@@ -985,6 +1003,7 @@ function DrawerContent({
         data-slot='drawer-content'
         data-placement={placement === 'edge' ? undefined : placement}
         data-reach={reach}
+        data-fit={isContentFit ? 'content' : undefined}
         data-snap={reach === undefined ? undefined : isAtTop ? 'top' : 'below'}
         data-keyboard={keyboard ? 'open' : undefined}
         data-pushed={isPushHost && pushPages.isPushed ? '' : undefined}
@@ -1014,7 +1033,13 @@ function DrawerContent({
              the 1px border), so the top corners follow the header's circles if either changes. */
           '[--drawer-top-radius:calc(var(--chrome-size)/2+var(--spacing)*4+1px)]',
           reach === undefined
-            ? bottomPlacementClasses[placement]
+            ? cn(
+                bottomPlacementClasses[placement],
+                /* Sized to its content (`fit='content'`): no top margin, capped at the screen below its top safe area
+                   less the placement's bottom inset, and its list scrolls inside it. */
+                isContentFit &&
+                  'data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top)-var(--drawer-inset,0px)*2-var(--drawer-dock,env(safe-area-inset-bottom)))]',
+              )
             : cn(
                 ownedReachClasses[reach],
                 ownedPlacementClasses[placement === 'edge' ? 'floating' : placement],
@@ -1728,4 +1753,4 @@ export {
   drawerRowClass,
   useIsInsideDrawer,
 };
-export type { DrawerPlacement, DrawerPushPageProperties, DrawerReach };
+export type { DrawerFit, DrawerPlacement, DrawerPushPageProperties, DrawerReach };

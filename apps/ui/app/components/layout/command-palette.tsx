@@ -26,23 +26,21 @@ import {
 } from '@taucad/ui/components/command';
 import {
   Drawer,
-  DrawerAction,
+  DrawerBar,
   DrawerClose,
   DrawerContent,
   DrawerDescription,
-  DrawerDivider,
   DrawerTitle,
   DrawerTrigger,
 } from '@taucad/ui/components/drawer';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import type { KeyCombination } from '@taucad/ui/utils/keys';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { menuGroupHeadingClass, menuItemLayoutClass } from '@taucad/ui/components/menu.variants';
 import { cn } from '@taucad/ui/utils/cn';
 import { useTypedMatches } from '#hooks/use-typed-matches.js';
-import { SidebarMenuButton, useSidebar } from '#components/ui/sidebar.js';
-import { isDesktopTarget } from '#lib/build-target.js';
+import { SidebarMenuButton, SidebarMenuItem, useSidebar } from '#components/ui/sidebar.js';
 import { ProjectNavigationCommandItems } from '#components/nav/project-navigation-command-items.js';
 
 /**
@@ -157,6 +155,10 @@ export type CommandPaletteItem = {
   shortcut?: string;
   link?: string;
   visible?: boolean;
+  /** One of the recent projects the phone search sheet lists before anything is typed (OP95), in this order. */
+  isRecent?: boolean;
+  /** A recovery action (a failed read's Retry): the phone search sheet lists it before anything is typed, above Recents. */
+  isRecovery?: boolean;
 };
 
 /**
@@ -171,27 +173,55 @@ export function CommandPaletteThumbnail({
   readonly fallback?: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <span className='flex h-15 w-20 items-center justify-center overflow-hidden rounded-xs bg-muted ring-1 ring-border'>
+    <span
+      data-slot='command-palette-thumbnail'
+      className='flex h-15 w-20 items-center justify-center overflow-hidden rounded-xs bg-muted ring-1 ring-border'
+    >
       {src ? <img src={src} alt='' className='size-full object-contain' /> : fallback}
     </span>
   );
 }
 
-function CommandPaletteItemLabel({ item }: { readonly item: CommandPaletteItem }): React.JSX.Element {
+function CommandPaletteItemLabel({
+  item,
+  isTitleOnly = false,
+}: {
+  readonly item: CommandPaletteItem;
+  /** The phone sheet's rows are the title alone (OP101). */
+  readonly isTitleOnly?: boolean;
+}): React.JSX.Element {
   return (
     <div className={cn(menuItemLayoutClass, 'min-w-0')}>
-      <span className='shrink-0'>{item.icon}</span>
-      {item.detail ? (
+      {/* A title-only row keeps the drawer's 44px row: a project's thumbnail shrinks to 28px. */}
+      <span
+        className={cn(
+          'shrink-0',
+          isTitleOnly && '[&_[data-slot=command-palette-thumbnail]]:h-7 [&_[data-slot=command-palette-thumbnail]]:w-9',
+        )}
+      >
+        {item.icon}
+      </span>
+      {item.detail && !isTitleOnly ? (
         <div className='flex min-w-0 flex-col'>
           <span className='truncate'>{item.label}</span>
           <span className='truncate text-xs text-muted-foreground'>{item.detail}</span>
         </div>
       ) : (
-        <span>{item.label}</span>
+        <span className={cn(isTitleOnly && 'truncate')}>{item.label}</span>
       )}
     </div>
   );
 }
+
+/** The phone search sheet's field: every entry to "Search projects and commands" opens it below `md` (OP95). */
+const searchSheetPlaceholder = 'Search projects and commands';
+
+/*
+ * OP33 with OP100: the sheet header's search field is the chrome capsule (44 px), the row text, and a 20 px glyph inset
+ * 12 px, as the shared `SearchInput` draws it in a `sheet`; the field is cmdk's own so the list keeps its keyboard.
+ */
+const searchSheetFieldClass =
+  'h-(--chrome-size) rounded-full pl-10 text-(length:--text-row) text-ellipsis [box-shadow:var(--sheet-control-shadow)] placeholder:text-(length:--text-row) pointer-coarse:text-(length:--text-row)';
 
 const commandValue = (item: CommandPaletteItem): string => `${item.searchValue ?? item.label} ${item.id}`;
 
@@ -250,14 +280,42 @@ export function rankCommandPaletteRows(items: readonly CommandPaletteItem[], sea
     ]);
 }
 
+/** The heading the phone search sheet lists its recent projects under before anything is typed (OP95). */
+const recentsGroup = 'Recents';
+
+/**
+ * The phone search sheet's rows: with an empty query any recovery actions under their groups, then one "Recents" group
+ * of recent projects; once typing, the ranked rows of {@link rankCommandPaletteRows}.
+ * @param items - Every registered palette item.
+ * @param search - The current query.
+ * @returns Flat heading and item rows for the virtualized list.
+ */
+export function rankSearchSheetRows(items: readonly CommandPaletteItem[], search: string): CommandPaletteRow[] {
+  if (search) {
+    return rankCommandPaletteRows(items, search);
+  }
+  const recovery = items.filter((item) => item.isRecovery === true && item.visible !== false);
+  const recents = items.filter((item) => item.isRecent === true && item.visible !== false);
+  return [
+    ...rankCommandPaletteRows(recovery, ''),
+    ...(recents.length === 0
+      ? []
+      : [
+          { kind: 'heading', key: `group-${recentsGroup}`, group: recentsGroup } as const,
+          ...recents.map((item): CommandPaletteRow => ({ kind: 'item', key: item.id, item })),
+        ]),
+  ];
+}
+
 type CommandPaletteResultsProperties = {
   readonly onRun: (item: CommandPaletteItem) => void;
   /** Sizes the result list; the dialog keeps the list's own maximum height. */
   readonly listClassName?: string;
-  /** A control on the field's row, after the field so the field stays the first stop. */
+  /**
+   * The phone search sheet (OP95, OP100): the field is the header's chrome capsule beside this control (its Close), the
+   * rows are titles in a drawer's geometry, and an empty query lists the recent projects.
+   */
   readonly inputAction?: React.ReactNode;
-  /** The field's placeholder; a phone's narrower row takes a shorter one, so it is never cut off. */
-  readonly placeholder?: string;
 };
 
 /**
@@ -268,14 +326,16 @@ export function CommandPaletteResults({
   onRun,
   listClassName,
   inputAction,
-  placeholder = 'Search projects, chats, and actions…',
 }: CommandPaletteResultsProperties): React.JSX.Element {
   const items = useRegisteredCommandPaletteItems();
   const [search, setSearch] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
-  const rows = useMemo(() => rankCommandPaletteRows(items, search), [items, search]);
-  // A field with an action is a phone drawer's header, so the results take a drawer's row geometry.
+  // A field with an action is the phone search sheet's header, so the results take a drawer's row geometry.
   const isDrawer = inputAction !== undefined;
+  const rows = useMemo(
+    () => (isDrawer ? rankSearchSheetRows(items, search) : rankCommandPaletteRows(items, search)),
+    [isDrawer, items, search],
+  );
 
   /*
    * Rows mount only around the viewport. The item overscan also keeps the next rows
@@ -294,34 +354,37 @@ export function CommandPaletteResults({
     overscan: 8,
   });
 
-  const input = (
-    <CommandInput
-      className='h-9 border-0 bg-transparent px-3 text-base text-ellipsis shadow-none focus-visible:outline-none dark:bg-transparent'
-      placeholder={placeholder}
-      value={search}
-      onValueChange={(value) => {
-        setSearch(value);
-        virtualizer.scrollToOffset(0);
-      }}
-    />
-  );
+  const onSearchChange = (value: string): void => {
+    setSearch(value);
+    virtualizer.scrollToOffset(0);
+  };
 
   return (
     <>
       {inputAction ? (
-        <>
-          {/* The drawer header: the field where a title sits, the action at the shared 60px bar's end. */}
-          <div className='flex min-h-(--drawer-bar-height) shrink-0 items-center gap-2 py-2 pr-4 [&_[data-slot=command-input-wrapper]]:min-w-0 [&_[data-slot=command-input-wrapper]]:flex-1 [&_[data-slot=command-input-wrapper]>svg]:hidden'>
-            {input}
-            {inputAction}
-          </div>
-          <DrawerDivider />
-        </>
+        /* OP100: the shared sheet header, the chrome capsule field in its title place and Close at its end; no hairline
+           under it. The field is the list's own, so arrows and Enter drive the rows. */
+        <DrawerBar className='[&_[data-slot=command-input-wrapper]]:min-w-0 [&_[data-slot=command-input-wrapper]]:flex-1 [&_[data-slot=command-input-wrapper]]:p-0 [&_[data-slot=command-input-wrapper]>svg]:left-3 [&_[data-slot=command-input-wrapper]>svg]:size-5 [&_[data-slot=command-input-wrapper]>svg]:text-muted-foreground [&_[data-slot=command-input-wrapper]>svg]:opacity-100'>
+          <CommandInput
+            autoFocus
+            placeholder={searchSheetPlaceholder}
+            value={search}
+            className={searchSheetFieldClass}
+            onValueChange={onSearchChange}
+          />
+          {inputAction}
+        </DrawerBar>
       ) : (
-        input
+        <CommandInput
+          className='h-9 border-0 bg-transparent px-3 text-base text-ellipsis shadow-none focus-visible:outline-none dark:bg-transparent'
+          placeholder='Search projects, chats, and actions…'
+          value={search}
+          onValueChange={onSearchChange}
+        />
       )}
       <CommandList ref={listRef} className={cn('py-0', isDrawer && 'drawer-row-dividers', listClassName)}>
-        {rows.length === 0 ? <CommandEmpty>No results found.</CommandEmpty> : null}
+        {/* An empty query in the sheet lists the recents, or nothing yet: no "no results" before a search. */}
+        {rows.length === 0 && (search || !isDrawer) ? <CommandEmpty>No results found.</CommandEmpty> : null}
         <div className='relative w-full' style={{ height: virtualizer.getTotalSize() }}>
           {virtualizer.getVirtualItems().map((virtualRow) => {
             const row = rows[virtualRow.index];
@@ -349,7 +412,7 @@ export function CommandPaletteResults({
                       onRun(row.item);
                     }}
                   >
-                    <CommandPaletteItemLabel item={row.item} />
+                    <CommandPaletteItemLabel item={row.item} isTitleOnly={isDrawer} />
                     {row.item.shortcut ? <KeyShortcut className='ml-auto'>{row.item.shortcut}</KeyShortcut> : null}
                   </CommandItem>
                 )}
@@ -419,15 +482,8 @@ const commandKeyCombination = {
   modKey: true,
 } as const satisfies KeyCombination;
 
-type CommandPaletteTriggerProperties = CommandPaletteProperties & {
-  readonly formattedKeyCombination: string;
-};
-
 /** The wide-screen trigger: a labelled Search row with its shortcut, opening the palette dialog. */
-function CommandPaletteTrigger({
-  isOpen,
-  onOpenChange,
-}: Omit<CommandPaletteTriggerProperties, 'formattedKeyCombination'>): React.JSX.Element {
+function CommandPaletteTrigger({ isOpen, onOpenChange }: CommandPaletteProperties): React.JSX.Element {
   /*
    * `CommandDialog` has no Radix trigger, so on close it would leave focus on the page body. The
    * opener is the Search row, or whatever had focus when the shortcut fired.
@@ -454,11 +510,14 @@ function CommandPaletteTrigger({
   }, []);
 
   return (
-    <>
+    <SidebarMenuItem>
+      {/* Rule 11: a plain row like New, Projects and More. Rule 8 (F7): it opens a dialog, so it says so and whether it is
+          open. Rule 9: its hint shows on hover and keyboard focus; the row carries the shortcut. */}
       <SidebarMenuButton
-        variant='outline'
         aria-label='Search'
-        className='text-muted-foreground max-md:hidden'
+        aria-haspopup='dialog'
+        aria-expanded={isOpen}
+        aria-keyshortcuts='Meta+K Control+K'
         onClick={(event) => {
           // Safari does not focus a clicked button, so name the row as the opener rather than reading focus.
           opener.current = event.currentTarget;
@@ -467,70 +526,63 @@ function CommandPaletteTrigger({
       >
         <Search aria-hidden className='size-4 shrink-0' />
         <span className='flex-1 whitespace-nowrap'>Search</span>
-        <KeyShortcut className='ml-2 shrink-0' combination={commandKeyCombination} />
+        <KeyShortcut
+          aria-hidden
+          variant='ghost'
+          reveal='row'
+          className='ml-2 shrink-0'
+          combination={commandKeyCombination}
+        />
       </SidebarMenuButton>
       <CommandPalette isOpen={isOpen} onContentUnmount={returnFocus} onOpenChange={onOpenChange} />
-    </>
+    </SidebarMenuItem>
   );
 }
 
-type CommandPaletteMobileProperties = CommandPaletteTriggerProperties & {
-  readonly size: 'icon-lg' | 'icon-sm';
-};
-
 /**
- * The phone trigger: a Search icon at the end of the sidebar sheet header, opening the palette as a
- * full-height sheet with the field focused.
+ * The phone search sheet (OP95, OP99–OP101): the sidebar header's Search circle opens it at full height, edge to edge
+ * under the status bar with the drawer's top radius, never at the 50% snap. Its header is the shared sheet header with
+ * the field focused and Close at the end; a drag down or Close closes it.
  */
-function CommandPaletteMobile({
-  isOpen,
-  onOpenChange,
-  formattedKeyCombination,
-  size,
-}: CommandPaletteMobileProperties): React.JSX.Element {
+function CommandPaletteMobile({ isOpen, onOpenChange }: CommandPaletteProperties): React.JSX.Element {
   const runCommand = useRunCommand(onOpenChange);
 
   return (
-    <Drawer autoFocus open={isOpen} onOpenChange={onOpenChange}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DrawerTrigger asChild>
-            <Button variant='ghost' size={size} aria-label='Search' className='shrink-0 text-muted-foreground'>
-              <Search aria-hidden className='size-4' />
-            </Button>
-          </DrawerTrigger>
-        </TooltipTrigger>
-        <TooltipContent>
-          Search{' '}
-          <KeyShortcut className='ml-1' variant='tooltip'>
-            {formattedKeyCombination}
-          </KeyShortcut>
-        </TooltipContent>
-      </Tooltip>
+    <Drawer autoFocus open={isOpen} snapPoints={[1]} onOpenChange={onOpenChange}>
+      <DrawerTrigger asChild>
+        <Button variant='ghost' size='icon' aria-label='Search' className='shrink-0'>
+          <Search aria-hidden />
+        </Button>
+      </DrawerTrigger>
       <DrawerContent
-        placement='edge'
+        placement='docked'
         data-slot='command-palette-sheet'
         className={cn(
-          // Below the status bar with a sliver of page above, so its rounded top reads as a drawer like the others.
-          'h-[calc(100dvh-env(safe-area-inset-top)-var(--spacing)*3)]',
-          'data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top)-var(--spacing)*3)]',
+          'h-[calc(100dvh-env(safe-area-inset-top))]',
+          'data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top))]',
         )}
       >
         <DrawerTitle className='sr-only'>Search</DrawerTitle>
         <DrawerDescription className='sr-only'>
           Navigate to any project or chat, or run an available action.
         </DrawerDescription>
-        <Command shouldFilter={false} className='min-h-0 flex-1 bg-transparent'>
+        {/* cmdk names its field from this label (`aria-labelledby`), not from an `aria-label` on the field. */}
+        <Command shouldFilter={false} label={searchSheetPlaceholder} className='min-h-0 flex-1 bg-transparent'>
           <CommandPaletteResults
             listClassName='max-h-none min-h-0 flex-1'
-            // Beside the close at 320 px the full placeholder needs 263 px of the field's width.
-            placeholder='Search projects, chats…'
             inputAction={
-              <DrawerClose asChild>
-                <DrawerAction aria-label='Close'>
-                  <X aria-hidden className='size-4' />
-                </DrawerAction>
-              </DrawerClose>
+              <ControlSurface surface='chrome' controlSize='chrome'>
+                <DrawerClose asChild>
+                  <Button
+                    variant='ghost'
+                    size='icon'
+                    aria-label='Close'
+                    className='shrink-0 [box-shadow:var(--sheet-control-shadow)]'
+                  >
+                    <X aria-hidden />
+                  </Button>
+                </DrawerClose>
+              </ControlSurface>
             }
             onRun={runCommand}
           />
@@ -586,7 +638,7 @@ export function Commands(): React.JSX.Element {
   const { isMobile } = useSidebar();
   const [open, setOpen] = useState(false);
 
-  const { formattedKeyCombination } = useKeybinding(
+  useKeybinding(
     commandKeyCombination,
     () => {
       setOpen((previous) => !previous);
@@ -599,16 +651,9 @@ export function Commands(): React.JSX.Element {
     <>
       {open ? <ProjectNavigationCommandItems /> : null}
       {isMobile ? (
-        <CommandPaletteMobile
-          isOpen={open}
-          formattedKeyCombination={formattedKeyCombination}
-          size={isDesktopTarget() ? 'icon-sm' : 'icon-lg'}
-          onOpenChange={setOpen}
-        />
+        <CommandPaletteMobile isOpen={open} onOpenChange={setOpen} />
       ) : (
-        <div className='flex items-center gap-2'>
-          <CommandPaletteTrigger isOpen={open} onOpenChange={setOpen} />
-        </div>
+        <CommandPaletteTrigger isOpen={open} onOpenChange={setOpen} />
       )}
     </>
   );

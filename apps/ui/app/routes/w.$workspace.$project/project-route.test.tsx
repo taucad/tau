@@ -13,6 +13,7 @@ import { SessionsProvider } from '#hooks/use-sessions.js';
 import type { FocusHostFixture } from '#runtime/app-runtime-focus.fixture.js';
 import { createSessionsActor } from '#services/sessions-store.js';
 import type { SessionRuntimeOpener, SessionWiring } from '#services/sessions-store.js';
+import type { ChatKey } from '#services/chat-session-store.js';
 import { openSessionFileManagerStandIn } from '#runtime/session-file-manager.fixture.js';
 import { openSessionRuntimeStandIn } from '#runtime/project-runtime.session.fixture.js';
 import { sessionRuntimeWork } from '#runtime/project-runtime.session.js';
@@ -188,7 +189,9 @@ const chatSessionStore = {
   get: () => undefined,
   setRevisionFacts: () => undefined,
   publishProjectHostConnector,
-  getChatHostSettings: async (chatId: string) => storedHostSettings.get(chatId),
+  /* W5: a chat's host settings are read by its working copy's key; a read under another route finds none. */
+  getChatHostSettings: async ({ routeKey, chatId }: ChatKey) =>
+    routeKey === projectA ? storedHostSettings.get(chatId) : undefined,
   cancelProjectedRun,
   ratings: { publishDelivery: publishRatingDelivery },
 };
@@ -880,9 +883,9 @@ describe('project route session identity', () => {
     session?.send({ type: 'close', reason: 'user' });
     session?.send({ type: 'confirmClose' });
     await waitFor(() => {
-      expect(cancelProjectedRun).toHaveBeenCalledWith('chat-unseen');
+      expect(cancelProjectedRun).toHaveBeenCalledWith({ routeKey: projectA, chatId: 'chat-unseen' });
     });
-    expect(cancelProjectedRun).not.toHaveBeenCalledWith('chat-other-build');
+    expect(cancelProjectedRun).not.toHaveBeenCalledWith(expect.objectContaining({ chatId: 'chat-other-build' }));
   });
   it('keeps the project open when a preflight-stoppable run refuses cancellation', async () => {
     cancelProjectedRun.mockResolvedValueOnce('continuing');
@@ -895,7 +898,7 @@ describe('project route session identity', () => {
     session?.send({ type: 'close', reason: 'user' });
     session?.send({ type: 'confirmClose' });
     await waitFor(() => {
-      expect(cancelProjectedRun).toHaveBeenCalledWith('chat-unseen');
+      expect(cancelProjectedRun).toHaveBeenCalledWith({ routeKey: projectA, chatId: 'chat-unseen' });
       expect(session?.getSnapshot().matches('failed')).toBe(true);
     });
     expect(sessionsActor.getSnapshot().context.refs[projectA]).toBe(session);

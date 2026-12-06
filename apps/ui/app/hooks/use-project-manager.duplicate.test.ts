@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Test fixtures use React component names and literal workspace file paths. */
+import { migratedLibraryState } from '@taucad/project-library/runtime/project-library.fixture';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { renderHook, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -130,7 +131,7 @@ const pendingDuplicate: Extract<PendingProjectOperation, { kind: 'duplicate' }> 
   sourceProjectId: sourceProject.id,
   projectId: duplicateProject.id,
   manifest: projectToManifest(duplicateProject),
-  library: { projectId: duplicateProject.id, lastActivityAt: 3 },
+  library: migratedLibraryState(duplicateProject.id, { lastActivityAt: 3 }),
   files: { 'main.ts': { content: new Uint8Array([1]) } },
   chats: [],
 };

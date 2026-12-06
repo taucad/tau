@@ -7,6 +7,7 @@ import type {
 } from '#workbench-records/workbench-adapter.js';
 import type { EditorState, EditorStateInput } from '@taucad/ui-core/types/editor.types';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { editorMachine } from '#machines/editor.machine.js';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import type { MachineActors } from '@taucad/ui-core/lib/xstate.lib';
@@ -19,7 +20,7 @@ const stubPaneIdMain = 'pane-main';
 const stubPaneIdUtils = 'pane-utils';
 
 const stubEditorState: EditorState = {
-  projectId: 'test-build',
+  workingCopyId: workingCopyIdSchema.parse('wc_testbuild000000000000'),
   openFiles: [
     { paneId: stubPaneIdMain, path: 'src/main.ts', name: 'main.ts', lastAccessedAt: 1000 },
     { paneId: stubPaneIdUtils, path: 'src/utils.ts', name: 'utils.ts', lastAccessedAt: 2000 },
@@ -227,7 +228,7 @@ describe('editorMachine', () => {
     it('should open a library declaration read-only without persisting its tab', async () => {
       vi.useFakeTimers();
       try {
-        const saved: EditorStateInput[] = [];
+        const saved: Array<Omit<EditorStateInput, 'workingCopyId'>> = [];
         const actors = {
           loadEditorStateActor: fromSafeAsync(
             async (): Promise<{ type: 'editorStateRetrieved'; state: EditorState | undefined }> => ({

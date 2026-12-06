@@ -41,7 +41,11 @@ import type {
   ProjectManagerWorker,
   AppUiPreferences,
 } from '#types/project-library-io.types.js';
-import type { ProjectLibraryState, ProjectListItem } from '#types/project-library.types.js';
+import type {
+  ProjectLibraryLocatorUpdate,
+  ProjectLibraryState,
+  ProjectListItem,
+} from '#types/project-library.types.js';
 import type { PendingProjectOperation, PendingProjectStorage } from '#types/pending-project-operation.types.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
 
@@ -94,6 +98,23 @@ export const migratedProjectListItem: ProjectListItem = listItemFixture(
   migratedProjectId,
   { projectId: migratedProjectId, name: 'Migrated' },
 );
+
+/**
+ * A migrated row's library state, keyed by its project id (project identity blueprint OQ3, W5): what every library row
+ * is until the working-copies store mints keys.
+ *
+ * @param projectId - The row's project id, a valid one.
+ * @param fields - The row's other fields.
+ * @returns The state.
+ * @public
+ */
+export const migratedLibraryState = (
+  projectId: string,
+  fields: Omit<ProjectLibraryState, 'workingCopyId' | 'projectId'>,
+): ProjectLibraryState => {
+  const parsed = projectIdSchema.parse(projectId);
+  return { workingCopyId: migratedWorkingCopyId(parsed), projectId: parsed, ...fields };
+};
 
 /** A root file facade whose value a test sets. @public */
 export type TestRootFiles<Facade extends ProjectLibraryRootFacade = ProjectLibraryRootFacade> =
@@ -250,13 +271,14 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
 
   const directories: ProfileDirectory[] = [];
   const routes = new Map<string, LibraryProfileRoute>();
-  const states = new Map<string, ProjectLibraryState>();
+  const states = new Map<string, ProjectLibraryState>() /* by working copy */;
   for (let index = 0; index < shape.home; index += 1) {
     const projectId = libraryProfileHomeId(index);
     const relativeDirectory = `home-${String(index).padStart(3, '0')}`;
     directories.push({ root: 'home', relativeDirectory, projectId, manifest: manifestNamed(`Home ${index}`) });
     routes.set(projectId, { projectId, backend: 'opfs', providerBasePath: relativeDirectory });
     states.set(projectId, {
+      workingCopyId: migratedWorkingCopyId(projectId),
       projectId,
       lastActivityAt: 1_700_000_000_000 + index,
       ...(index === shape.duplicates ? { deletedAt: 1_700_000_100_000 } : {}),
@@ -280,7 +302,11 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
       workspaceId: libraryProfileFolderId,
       providerBasePath: relativeDirectory,
     });
-    states.set(projectId, { projectId, lastActivityAt: 1_600_000_000_000 + index });
+    states.set(projectId, {
+      workingCopyId: migratedWorkingCopyId(projectId),
+      projectId,
+      lastActivityAt: 1_600_000_000_000 + index,
+    });
   }
 
   const noCounts = {
@@ -646,28 +672,40 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
     operations += 1;
     return `req_profile${String(operations).padStart(16, '0')}`;
   };
-  const libraryOf = (projectId: string): ProjectLibraryState =>
-    states.get(projectId) ?? { projectId, lastActivityAt: 0 };
+  /* Library rows are keyed by working copy (project identity W5); every row of the profile is a migrated one. */
+  const libraryOf = (workingCopyId: WorkingCopyId): ProjectLibraryState =>
+    states.get(workingCopyId) ?? { workingCopyId, projectId: projectIdSchema.parse(workingCopyId), lastActivityAt: 0 };
   let preferences: AppUiPreferences = { id: 'singleton', projectDisclosure: {} };
   const worker = {
-    getProjectLibraryState: async (projectId: string) => states.get(projectId),
-    getProjectLibraryStates: async (projectIds?: readonly string[]) =>
-      (projectIds ?? [...states.keys()]).flatMap((projectId) => {
-        const state = states.get(projectId);
+    getProjectLibraryState: async (workingCopyId: WorkingCopyId) => states.get(workingCopyId),
+    getProjectLibraryStates: async (workingCopyIds?: readonly WorkingCopyId[]) =>
+      (workingCopyIds ?? [...states.keys()]).flatMap((workingCopyId) => {
+        const state = states.get(workingCopyId);
         return state === undefined ? [] : [state];
       }),
     createProjectLibraryState: async (state: ProjectLibraryState) => {
-      states.set(state.projectId, state);
+      states.set(state.workingCopyId, state);
       return state;
     },
     createProjectLibraryStates: async (created: readonly ProjectLibraryState[]) => {
       for (const state of created) {
-        states.set(state.projectId, state);
+        states.set(state.workingCopyId, state);
       }
       return [...created];
     },
-    deleteProjectResources: async (projectId: string) => {
-      states.delete(projectId);
+    setProjectLibraryLocators: async (updates: readonly ProjectLibraryLocatorUpdate[]) => {
+      let written = 0;
+      for (const { workingCopyId, locator } of updates) {
+        const state = states.get(workingCopyId);
+        if (state !== undefined) {
+          written += 1;
+          states.set(workingCopyId, { ...state, locator });
+        }
+      }
+      return written;
+    },
+    deleteProjectResources: async (workingCopyId: WorkingCopyId) => {
+      states.delete(workingCopyId);
     },
     setProjectDisclosure: async () => undefined,
     resumePendingProjectOperationResources: async () => [],
@@ -681,11 +719,16 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
     hasPendingProjectOperationForWorkspace: async () => false,
     prepareProjectCreation: async (request: {
       projectId: string;
+      workingCopyId: WorkingCopyId;
       manifest: ProjectManifest;
       storage: PendingProjectStorage;
     }) => {
-      const library = { projectId: request.projectId, lastActivityAt: Date.now() };
-      states.set(request.projectId, library);
+      const library: ProjectLibraryState = {
+        workingCopyId: request.workingCopyId,
+        projectId: projectIdSchema.parse(request.projectId),
+        lastActivityAt: Date.now(),
+      };
+      states.set(request.workingCopyId, library);
       const operation = {
         ...request.storage,
         operationId: nextOperationId(),
@@ -694,7 +737,7 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
         manifest: request.manifest,
         library,
         files: {},
-        editorState: { projectId: request.projectId },
+        editorState: { workingCopyId: request.workingCopyId },
       } as unknown as PendingProjectOperation;
       journal.push(operation);
       return operation;
@@ -702,11 +745,16 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
     prepareProjectDuplicate: async (request: {
       sourceProjectId: string;
       targetProjectId: string;
+      targetWorkingCopyId: WorkingCopyId;
       targetManifest: ProjectManifest;
       storage: PendingProjectStorage;
     }) => {
-      const library = { projectId: request.targetProjectId, lastActivityAt: Date.now() };
-      states.set(request.targetProjectId, library);
+      const library: ProjectLibraryState = {
+        workingCopyId: request.targetWorkingCopyId,
+        projectId: projectIdSchema.parse(request.targetProjectId),
+        lastActivityAt: Date.now(),
+      };
+      states.set(request.targetWorkingCopyId, library);
       const operation = {
         ...request.storage,
         operationId: nextOperationId(),
@@ -726,7 +774,7 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
       storage: PendingProjectStorage,
       options: Readonly<{ routeId: WorkingCopyId; copy?: boolean }>,
     ) => {
-      if (libraryOf(projectId).deletedAt === undefined && options.copy !== true) {
+      if (libraryOf(options.routeId).deletedAt === undefined && options.copy !== true) {
         throw new Error('Permanent delete is available only for trashed projects');
       }
       /* One pending permanent delete per project, as the journal's transaction refuses a second. */
@@ -744,33 +792,33 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
       });
       return operationId;
     },
-    touchProjectActivity: async (projectId: string, activityAt?: number) => {
-      const state = { ...libraryOf(projectId), lastActivityAt: activityAt ?? Date.now() };
-      states.set(projectId, state);
+    touchProjectActivity: async (workingCopyId: WorkingCopyId, activityAt?: number) => {
+      const state = { ...libraryOf(workingCopyId), lastActivityAt: activityAt ?? Date.now() };
+      states.set(workingCopyId, state);
       return state;
     },
-    trashProject: async (projectId: string) => {
-      const state = { ...libraryOf(projectId), deletedAt: Date.now() };
-      states.set(projectId, state);
+    trashProject: async (workingCopyId: WorkingCopyId) => {
+      const state = { ...libraryOf(workingCopyId), deletedAt: Date.now() };
+      states.set(workingCopyId, state);
       return state;
     },
-    restoreProject: async (projectId: string) => {
-      const { deletedAt: _deletedAt, ...state } = libraryOf(projectId);
-      states.set(projectId, state);
+    restoreProject: async (workingCopyId: WorkingCopyId) => {
+      const { deletedAt: _deletedAt, ...state } = libraryOf(workingCopyId);
+      states.set(workingCopyId, state);
       return state;
     },
     getEditorState: async () => undefined,
     updateEditorState: async () => undefined,
-    setGeoSpecCandidateConsent: async (projectId: string) => libraryOf(projectId),
+    setGeoSpecCandidateConsent: async (workingCopyId: WorkingCopyId) => libraryOf(workingCopyId),
     getAppUiPreferences: async () => preferences,
   } as unknown as ProjectManagerWorker;
   Object.assign(worker, {
-    setProjectDisclosure: async (projectId: string, expanded: boolean | undefined) => {
+    setProjectDisclosure: async (workingCopyId: WorkingCopyId, expanded: boolean | undefined) => {
       preferences = {
         ...preferences,
         projectDisclosure: {
           ...preferences.projectDisclosure,
-          ...(expanded === undefined ? {} : { [projectId]: expanded }),
+          ...(expanded === undefined ? {} : { [workingCopyId]: expanded }),
         },
       };
       return undefined;

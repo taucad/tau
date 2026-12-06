@@ -882,7 +882,7 @@ export class ProjectLibrary<
       return undefined;
     }
     this.invalidateChatQueries(workingCopyId, chatId);
-    /* The library row of the copy that holds the chat (audit row 14 keys it by working copy in W5). */
+    /* The library row of the copy that holds the chat (audit row 14). */
     await this.touchProject(workingCopyId, getChatRecencyAt(result));
     /* Only the project's library row moved: nothing on disk changed under the listing, so no epoch moves. */
     void this.refreshListingRows();
@@ -925,20 +925,20 @@ export class ProjectLibrary<
   /* ---------------------------------------------------------------------------------------------------------------- */
   /* Projects. */
 
-  /** Mark a project active, once the bootstrap pass has run. */
+  /** Mark a working copy active, once the bootstrap pass has run: its own library row (audit row 14). */
   public readonly touchProject = async (
-    projectId: string,
+    workingCopyId: WorkingCopyId,
     activityAt?: number,
   ): Promise<ProjectLibraryState | undefined> => {
     await this.whenDiscoveryReady();
     const worker = await this.getReadiedWorker();
-    return worker.touchProjectActivity(projectId, activityAt);
+    return worker.touchProjectActivity(workingCopyId, activityAt);
   };
 
-  /** A project's saved editor state, through the worker once it is ready (A6a's port; it keeps the worker wait). */
-  public readonly getEditorState = async (projectId: string): Promise<EditorState | undefined> => {
+  /** A working copy's saved editor state (audit row 13), through the worker once it is ready (A6a's port). */
+  public readonly getEditorState = async (workingCopyId: WorkingCopyId): Promise<EditorState | undefined> => {
     const worker = await this.#readiedWorker('Project manager worker');
-    return worker.getEditorState(projectId);
+    return worker.getEditorState(workingCopyId);
   };
 
   /** Save a project's editor state, through the worker once it is ready. */

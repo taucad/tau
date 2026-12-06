@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Test fixtures use React component names and literal workspace file paths. */
+import { migratedLibraryState } from '@taucad/project-library/runtime/project-library.fixture';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { render, renderHook, act, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from '@tanstack/react-query';
@@ -506,7 +507,7 @@ const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
   providerBasePath: 'test-project',
   projectId: fakeProjectId,
   manifest: projectToManifest(fakeProject),
-  library: { projectId: fakeProjectId, lastActivityAt: 10 },
+  library: migratedLibraryState(fakeProjectId, { lastActivityAt: 10 }),
   files: { 'main.ts': { content: new Uint8Array([1, 2, 3]) } },
   chat: {
     id: 'cht_create',
@@ -517,7 +518,7 @@ const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
     updatedAt: 10,
   },
   editorState: {
-    projectId: fakeProjectId,
+    workingCopyId: fakeCopy,
     openFiles: [],
     activePaneId: undefined,
     focusedChatId: 'cht_create',
@@ -574,22 +575,24 @@ const mockGenerateProjectName = vi.fn<(input: ProjectNameInput) => Promise<strin
   return 'Tall Birdhouse';
 });
 const mockGetProjectLibraryState = vi.fn<(projectId: string) => Promise<ProjectLibraryState | undefined>>(
-  async (projectId) => ({
-    projectId,
-    lastActivityAt: 10,
-  }),
+  async (projectId) =>
+    migratedLibraryState(projectId, {
+      lastActivityAt: 10,
+    }),
 );
 const mockCreateProjectLibraryState = vi.fn(async (state: ProjectLibraryState) => state);
 const mockGetProjectLibraryStates = vi.fn(async (projectIds: readonly string[]): Promise<ProjectLibraryState[]> => {
   const states = await Promise.all(projectIds.map(async (projectId) => mockGetProjectLibraryState(projectId)));
   return states.filter((state): state is ProjectLibraryState => state !== undefined);
 });
+/* Each listed copy's place on its row (project identity W5, OQ21). */
+const mockSetProjectLibraryLocators = vi.fn(async (updates: readonly unknown[]) => updates.length);
 const mockCreateProjectLibraryStates = vi.fn(async (states: readonly ProjectLibraryState[]) => [...states]);
 const mockTrashProject = vi.fn<(projectId: string) => Promise<ProjectLibraryState | undefined>>(
-  async (projectId: string) => ({ projectId, lastActivityAt: 10, deletedAt: 55 }),
+  async (projectId: string) => migratedLibraryState(projectId, { lastActivityAt: 10, deletedAt: 55 }),
 );
 const mockRestoreProject = vi.fn<(projectId: string) => Promise<ProjectLibraryState | undefined>>(
-  async (projectId: string) => ({ projectId, lastActivityAt: 10 }),
+  async (projectId: string) => migratedLibraryState(projectId, { lastActivityAt: 10 }),
 );
 const activityChat: Chat = {
   id: 'chat_activity',
@@ -604,10 +607,11 @@ const mockTouchChatRecency = vi.fn<(chatId: string, activityAt: number) => Promi
   async () => activityChat,
 );
 const mockPatchChat = vi.fn(async () => ({ ...activityChat, name: 'Patched' }));
-const mockTouchProjectActivity = vi.fn(async (projectId: string, activityAt?: number) => ({
-  projectId,
-  lastActivityAt: activityAt ?? 10,
-}));
+const mockTouchProjectActivity = vi.fn(async (projectId: string, activityAt?: number) =>
+  migratedLibraryState(projectId, {
+    lastActivityAt: activityAt ?? 10,
+  }),
+);
 
 /* A chat is files, not an object-store row (W17): the chat half of the manager
  * talks to `createChatFileStore`, so the doubles that used to sit on the worker
@@ -667,6 +671,7 @@ vi.mock('xstate', async (importOriginal) => {
           getPendingProjectOperations: mockGetPendingProjectOperations,
           getProjectLibraryState: mockGetProjectLibraryState,
           getProjectLibraryStates: mockGetProjectLibraryStates,
+          setProjectLibraryLocators: mockSetProjectLibraryLocators,
           createProjectLibraryState: mockCreateProjectLibraryState,
           createProjectLibraryStates: mockCreateProjectLibraryStates,
           trashProject: mockTrashProject,
@@ -821,11 +826,12 @@ describe('useProjectManager.createProject', () => {
     mockBuildSuperseded = false;
     mockGetProjectFileSystemConfig.mockResolvedValue(undefined);
     mockGetPendingProjectOperations.mockResolvedValue([]);
-    mockGetProjectLibraryState.mockImplementation(async (projectId) => ({
-      projectId,
-      lastActivityAt: 10,
-      deletedAt: undefined,
-    }));
+    mockGetProjectLibraryState.mockImplementation(async (projectId) =>
+      migratedLibraryState(projectId, {
+        lastActivityAt: 10,
+        deletedAt: undefined,
+      }),
+    );
     // `mockClear` leaves queued one-shot values behind; reset so a test never
     // inherits an unconsumed `mockResolvedValueOnce` from the previous one.
     for (const mock of [
@@ -1066,7 +1072,7 @@ describe('useProjectManager.createProject', () => {
     await vi.waitFor(() => {
       expect(mockPermanentlyDeleteProjectDirectory).toHaveBeenCalled();
     });
-    libraryRead.resolve({ projectId: fakeProjectId, lastActivityAt: 10 });
+    libraryRead.resolve(migratedLibraryState(fakeProjectId, { lastActivityAt: 10 }));
 
     await expect(access).resolves.toMatchObject({ status: 'recovering' });
     deletion.resolve({ status: 'deleted' });
@@ -1471,7 +1477,7 @@ describe('useProjectManager.createProject', () => {
     mockGetProjectLibraryStates.mockImplementationOnce(async (projectIds) => {
       enrichmentStarted.resolve();
       await releaseEnrichment.promise;
-      return projectIds.map((projectId) => ({ projectId, lastActivityAt: 10 }));
+      return projectIds.map((projectId) => migratedLibraryState(projectId, { lastActivityAt: 10 }));
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
@@ -2309,7 +2315,7 @@ describe('useProjectManager.createProject', () => {
         {
           projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
-          library: { projectId: fakeProjectId, lastActivityAt: 1 },
+          library: migratedLibraryState(fakeProjectId, { lastActivityAt: 1 }),
           locator: fakeLocator,
         },
       ],
@@ -2370,7 +2376,7 @@ describe('useProjectManager.createProject', () => {
           {
             projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
-            library: { projectId: fakeProjectId, lastActivityAt: 1 },
+            library: migratedLibraryState(fakeProjectId, { lastActivityAt: 1 }),
             locator: fakeLocator,
           },
         ],
@@ -2443,13 +2449,13 @@ describe('useProjectManager.createProject', () => {
           {
             projectId: fakeProjectId,
             manifest: projectToManifest(fakeProject),
-            library: { projectId: fakeProjectId, lastActivityAt: 1 },
+            library: migratedLibraryState(fakeProjectId, { lastActivityAt: 1 }),
             locator: fakeLocator,
           },
           {
             projectId: unrelatedProjectId,
             manifest: projectToManifest(unrelatedProject),
-            library: { projectId: unrelatedProjectId, lastActivityAt: 1 },
+            library: migratedLibraryState(unrelatedProjectId, { lastActivityAt: 1 }),
             locator: unrelatedLocator,
           },
         ],
@@ -2521,13 +2527,13 @@ describe('useProjectManager.createProject', () => {
         {
           projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
-          library: { projectId: fakeProjectId, lastActivityAt: 1 },
+          library: migratedLibraryState(fakeProjectId, { lastActivityAt: 1 }),
           locator: fakeLocator,
         },
         {
           projectId: unrelatedProjectId,
           manifest: projectToManifest(unrelatedProject),
-          library: { projectId: unrelatedProjectId, lastActivityAt: 1 },
+          library: migratedLibraryState(unrelatedProjectId, { lastActivityAt: 1 }),
           locator: unrelatedLocator,
         },
       ],
@@ -2630,13 +2636,13 @@ describe('useProjectManager.createProject', () => {
         {
           projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
-          library: { projectId: fakeProjectId, lastActivityAt: 1 },
+          library: migratedLibraryState(fakeProjectId, { lastActivityAt: 1 }),
           locator: fakeLocator,
         },
         {
           projectId: unrelatedProjectId,
           manifest: projectToManifest(unrelatedProject),
-          library: { projectId: unrelatedProjectId, lastActivityAt: 1 },
+          library: migratedLibraryState(unrelatedProjectId, { lastActivityAt: 1 }),
           locator: unrelatedLocator,
         },
       ],
@@ -2753,7 +2759,7 @@ describe('useProjectManager.createProject', () => {
         {
           projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
-          library: { projectId: fakeProjectId, lastActivityAt: 1 },
+          library: migratedLibraryState(fakeProjectId, { lastActivityAt: 1 }),
           locator: fakeLocator,
         },
       ],
@@ -2806,7 +2812,7 @@ describe('useProjectManager.createProject', () => {
         {
           projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
-          library: { projectId: fakeProjectId, lastActivityAt: 1 },
+          library: migratedLibraryState(fakeProjectId, { lastActivityAt: 1 }),
           locator: fakeLocator,
         },
       ],
@@ -2983,7 +2989,7 @@ describe('useProjectManager.createProject', () => {
       }
     });
     mockGetProjectLibraryStates.mockResolvedValueOnce(
-      entries.map(({ projectId }) => ({ projectId, lastActivityAt: 10 })),
+      entries.map(({ projectId }) => migratedLibraryState(projectId, { lastActivityAt: 10 })),
     );
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
@@ -3038,7 +3044,7 @@ describe('useProjectManager.createProject', () => {
   it('shares one discovery pass between concurrent callers', async () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await result.current.getProjectLibraryState(fakeProject.id);
+    await result.current.getProjectLibraryState(fakeCopy);
 
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -3094,11 +3100,12 @@ describe('useProjectManager.createProject', () => {
   });
 
   it('classifies discovered projects using library trash state', async () => {
-    mockGetProjectLibraryState.mockResolvedValue({
-      projectId: fakeProjectId,
-      lastActivityAt: 10,
-      deletedAt: 11,
-    });
+    mockGetProjectLibraryState.mockResolvedValue(
+      migratedLibraryState(fakeProjectId, {
+        lastActivityAt: 10,
+        deletedAt: 11,
+      }),
+    );
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
@@ -3143,13 +3150,13 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     await expect(result.current.getProjectListing()).resolves.toMatchObject({
-      projects: [{ library: { projectId: fakeProjectId, lastActivityAt: 1_700_000_000_000 } }],
+      projects: [{ library: migratedLibraryState(fakeProjectId, { lastActivityAt: 1_700_000_000_000 }) }],
     });
     expect(mockStat).toHaveBeenCalledWith(`/projects/${fakeProject.id}/tau.json`);
     expect(mockCreateProjectLibraryStates).toHaveBeenCalledWith([
       {
-        projectId: fakeProjectId,
-        lastActivityAt: 1_700_000_000_000,
+        ...migratedLibraryState(fakeProjectId, { lastActivityAt: 1_700_000_000_000 }),
+        locator: { storageRootKey: fakeLocator.storageRootKey, relativeDirectory: fakeLocator.relativeDirectory },
       },
     ]);
   });
@@ -4723,11 +4730,12 @@ describe('useProjectManager.createProject', () => {
   });
 
   it('journals permanent deletion before deleting the exact observed directory and local records', async () => {
-    mockGetProjectLibraryState.mockResolvedValueOnce({
-      projectId: fakeProjectId,
-      lastActivityAt: 10,
-      deletedAt: 11,
-    });
+    mockGetProjectLibraryState.mockResolvedValueOnce(
+      migratedLibraryState(fakeProjectId, {
+        lastActivityAt: 10,
+        deletedAt: 11,
+      }),
+    );
     const configured = {
       projectId: fakeProjectId,
       backend: 'opfs',
@@ -4769,11 +4777,12 @@ describe('useProjectManager.createProject', () => {
     seed(fakeProject.id, 'cht_deleted');
     seed(fakeProject.id, 'cht_deleted_too');
     seed(unrelatedProject.id, 'cht_kept');
-    mockGetProjectLibraryState.mockResolvedValueOnce({
-      projectId: fakeProjectId,
-      lastActivityAt: 10,
-      deletedAt: 11,
-    });
+    mockGetProjectLibraryState.mockResolvedValueOnce(
+      migratedLibraryState(fakeProjectId, {
+        lastActivityAt: 10,
+        deletedAt: 11,
+      }),
+    );
     mockGetProjectFileSystemConfig.mockResolvedValue({
       projectId: fakeProjectId,
       backend: 'opfs',
@@ -4798,11 +4807,12 @@ describe('useProjectManager.createProject', () => {
 
   it('permanently deletes a project that never held a composer record', async () => {
     composerFiles.clear();
-    mockGetProjectLibraryState.mockResolvedValueOnce({
-      projectId: fakeProjectId,
-      lastActivityAt: 10,
-      deletedAt: 11,
-    });
+    mockGetProjectLibraryState.mockResolvedValueOnce(
+      migratedLibraryState(fakeProjectId, {
+        lastActivityAt: 10,
+        deletedAt: 11,
+      }),
+    );
     mockGetProjectFileSystemConfig.mockResolvedValue({
       projectId: fakeProjectId,
       backend: 'opfs',
@@ -5573,7 +5583,9 @@ describe('useProjectManager.createProject', () => {
 
     it('L8: should answer trashed for a verified route whose library row is trashed', async () => {
       mockVerifyProjectRoute.mockResolvedValue(verified);
-      mockGetProjectLibraryState.mockResolvedValue({ projectId: fakeProjectId, lastActivityAt: 10, deletedAt: 11 });
+      mockGetProjectLibraryState.mockResolvedValue(
+        migratedLibraryState(fakeProjectId, { lastActivityAt: 10, deletedAt: 11 }),
+      );
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
       await act(async () => {
@@ -5659,7 +5671,9 @@ describe('useProjectManager.createProject', () => {
             emitWorkerChange('fileDeleted', '/unrelated-project/tau.json');
           });
         }
-        const libraryRead = held<ProjectLibraryState | undefined>({ projectId: fakeProjectId, lastActivityAt: 10 });
+        const libraryRead = held<ProjectLibraryState | undefined>(
+          migratedLibraryState(fakeProjectId, { lastActivityAt: 10 }),
+        );
         mockGetProjectLibraryState.mockImplementationOnce(libraryRead.call);
         const deletion = held({ status: 'deleted' } as const);
         mockPermanentlyDeleteProjectDirectory.mockImplementationOnce(deletion.call);

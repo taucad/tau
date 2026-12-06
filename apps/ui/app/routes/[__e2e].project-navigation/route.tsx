@@ -182,7 +182,7 @@ const ProjectNavigationDebugRoute = (): React.JSX.Element => {
             async read() {
               const [chats, projectState, unreadRead] = await Promise.all([
                 getChatsForResource(copyA.workingCopyId),
-                getProjectLibraryState(projectA.id),
+                getProjectLibraryState(copyA.workingCopyId),
                 unreadRecord.read(),
               ]);
               const unread = unreadRead.status === 'valid' ? (unreadRead.record.unread ?? {}) : {};

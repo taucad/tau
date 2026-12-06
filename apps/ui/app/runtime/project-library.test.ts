@@ -9,11 +9,15 @@ import { flush } from '@taucad/xstate-testing/clock';
 import { ProjectLibrary } from '#runtime/project-library.js';
 import { testRootFiles } from '#runtime/project-library.fixture.js';
 import { mock } from 'vitest-mock-extended';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ChatStorage } from '@taucad/project-library/types/chat-storage.types';
 import type { ProjectLibraryFacade } from '#runtime/file-manager-facade.js';
 
+/** The working copy whose layout is read. */
+const copy = workingCopyIdSchema.parse('wc_layout000000000000000');
+
 const worker = vi.hoisted(() => ({
-  getEditorState: vi.fn(async (projectId: string) => ({ projectId, openFiles: [] })),
+  getEditorState: vi.fn(async (workingCopyId: string) => ({ workingCopyId, openFiles: [] })),
 }));
 
 vi.mock('#hooks/object-store-worker.js', () => ({
@@ -56,7 +60,7 @@ describe('ProjectLibrary (app binding)', () => {
     library.start();
     await flush();
 
-    await expect(library.getEditorState('p1')).resolves.toEqual({ projectId: 'p1', openFiles: [] });
+    await expect(library.getEditorState(copy)).resolves.toEqual({ workingCopyId: copy, openFiles: [] });
     await expect(library.getReadiedWorker()).resolves.toBe(worker);
   });
 

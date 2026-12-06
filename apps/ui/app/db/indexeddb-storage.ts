@@ -6,23 +6,83 @@ import type {
   PendingPermanentDeleteProjectOperation,
   PendingProjectOperation,
 } from '@taucad/project-library/types/pending-project-operation.types';
-import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
+import type {
+  ProjectLibraryState,
+  ProjectLibraryLocatorUpdate,
+} from '@taucad/project-library/types/project-library.types';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { announceCandidateConsent, withCandidateConsentLock } from '@taucad/ui-core/lib/geospec-candidate-consent';
 import { metaConfig } from '#constants/meta.constants.js';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { armDatabaseOpenDeadline } from '@taucad/ui-core/lib/database-open-deadline';
 
+/**
+ * A library row as stored, re-validated through its two keys (project identity blueprint W5, I15): a minted key, or on a
+ * migrated row the row's own project id. A row whose keys fail is no row at all.
+ */
+const readLibraryState = (raw: unknown): ProjectLibraryState | undefined => {
+  if (raw === undefined || raw === null || typeof raw !== 'object') {
+    return undefined;
+  }
+  const row = raw as ProjectLibraryState;
+  const keys = workingCopyKeysSchema.safeParse({ workingCopyId: row.workingCopyId, projectId: row.projectId });
+  return keys.success ? { ...row, ...keys.data } : undefined;
+};
+
+/**
+ * A row stored before the device state was keyed by working copy names only its project, and its key is that id's
+ * migrated key (project identity blueprint OQ3), so a migrated route finds what it had.
+ */
+type LegacyKeyed = { readonly workingCopyId?: unknown; readonly projectId?: unknown };
+
+/** The key a pre-W5 row moves to: its own key, or its project id, which is a migrated row's key. */
+const legacyRowKey = (row: LegacyKeyed): string | undefined => {
+  const key = row.workingCopyId ?? row.projectId;
+  return typeof key === 'string' ? key : undefined;
+};
+
+/** A journaled create's library row and layout, carried from the project id to its migrated key (W5). */
+const pendingDeviceStateOf = <T extends Extract<PendingProjectOperation, { kind: 'create' | 'duplicate' }>>(
+  operation: T,
+  projectId: string,
+): T => {
+  const library = operation.library as LegacyKeyed;
+  const editor = operation.editorState as (Omit<EditorState, 'workingCopyId'> & LegacyKeyed) | undefined;
+  if (library.workingCopyId !== undefined && (editor === undefined || editor.workingCopyId !== undefined)) {
+    return operation;
+  }
+  const parsed = projectIdSchema.parse(projectId);
+  const workingCopyId = migratedWorkingCopyId(parsed);
+  const { projectId: _editorProjectId, ...editorFields } = editor ?? {};
+  return {
+    ...operation,
+    library: { ...operation.library, workingCopyId, projectId: parsed },
+    ...(editor === undefined ? {} : { editorState: { ...editorFields, workingCopyId } }),
+  };
+};
+
 /** Normalize only pre-release manifest-owned identity rows before replaying their existing resources. */
 const normalizePendingProjectOperation = (operation: PendingProjectOperation): PendingProjectOperation => {
-  if (operation.kind === 'permanent-delete' || typeof operation.projectId === 'string') {
+  if (operation.kind === 'permanent-delete') {
     return operation;
+  }
+  if (typeof operation.projectId === 'string') {
+    return pendingDeviceStateOf(operation, operation.projectId);
   }
   const converted = convertLegacyProjectManifestBytes(new TextEncoder().encode(JSON.stringify(operation.manifest)));
   if (!converted.success || converted.data.projectId !== operation.library.projectId) {
     throw new Error('Pending project operation has conflicting or invalid legacy identity');
   }
-  return { ...operation, projectId: converted.data.projectId, manifest: converted.data.manifest };
+  return pendingDeviceStateOf(
+    { ...operation, projectId: converted.data.projectId, manifest: converted.data.manifest },
+    converted.data.projectId,
+  );
 };
+
+/** Whether a journaled permanent delete addresses this working copy: its route, or a pre-W2 row's project id. */
+const deletesWorkingCopy = (operation: PendingProjectOperation, workingCopyId: string): boolean =>
+  operation.kind === 'permanent-delete' && (operation.routeId ?? operation.projectId) === workingCopyId;
 
 /** Pre-cutover store, dropped by the v9 bootstrap. Nothing reads it. */
 const legacyProjectsStoreName = 'projects';
@@ -32,7 +92,10 @@ const appUiPreferencesId = 'singleton';
 const appUiPreferencesMutexKey = 'app-ui-preferences:singleton';
 
 /** The v11 editor row mixed local pixels with project content; v12 keeps only the former. */
-const deviceEditorStateFromLegacy = (raw: unknown): EditorState => {
+const deviceEditorStateFromLegacy = (
+  raw: unknown,
+  workingCopyId: string,
+): Omit<EditorState, 'workingCopyId'> & { readonly workingCopyId: string } => {
   const row = raw as EditorState & {
     workbenchLayout?: { panels?: Record<string, { params?: { filePath?: string; filesWidth?: number } }> };
     viewSettings?: Record<string, { graphicsSettings?: { graphicsBackend?: string } }>;
@@ -54,7 +117,8 @@ const deviceEditorStateFromLegacy = (raw: unknown): EditorState => {
     graphicsBackendPreferences[viewId] = view.graphicsSettings?.graphicsBackend === 'webgpu' ? 'webgpu' : 'webgl';
   }
   return {
-    projectId: row.projectId,
+    /* The row's own key as stored: a pre-W5 row's project id, which is its migrated key (OQ3). */
+    workingCopyId,
     openFiles: row.openFiles,
     activePaneId: row.activePaneId,
     focusedChatId: row.focusedChatId,
@@ -112,6 +176,53 @@ function storageValuesEqual(left: unknown, right: unknown): boolean {
   return false;
 }
 
+/**
+ * Key a device-state store by working copy (project identity blueprint W5, audit rows 13 and 14), in the upgrade's own
+ * transaction. A store still keyed by `projectId` is read whole, dropped and recreated keyed by `workingCopyId`, each row
+ * under its project id, which is its migrated key (OQ3), so a migrated route finds what it had and no lock or entry
+ * moves. A row with no string key cannot be carried and is dropped. A store already keyed by working copy is left as is.
+ */
+const rekeyByWorkingCopy = (
+  db: IDBDatabase,
+  upgrade: IDBTransaction,
+  {
+    storeName,
+    carry,
+    projectIndex,
+  }: Readonly<{
+    storeName: string;
+    carry: (row: unknown, workingCopyId: string) => unknown;
+    projectIndex?: string;
+  }>,
+): void => {
+  const create = (): IDBObjectStore => {
+    const store = db.createObjectStore(storeName, { keyPath: 'workingCopyId' });
+    if (projectIndex !== undefined) {
+      store.createIndex(projectIndex, projectIndex, { unique: false });
+    }
+    return store;
+  };
+  if (!db.objectStoreNames.contains(storeName)) {
+    create();
+    return;
+  }
+  const legacy = upgrade.objectStore(storeName);
+  if (legacy.keyPath === 'workingCopyId') {
+    return;
+  }
+  const rows = legacy.getAll();
+  rows.addEventListener('success', () => {
+    db.deleteObjectStore(storeName);
+    const store = create();
+    for (const row of rows.result as LegacyKeyed[]) {
+      const key = legacyRowKey(row);
+      if (key !== undefined) {
+        store.put(carry(row, key));
+      }
+    }
+  });
+};
+
 export class IndexedDbStorageProvider implements StorageProvider {
   /**
    * Per-key serialiser for every mutating operation against a single project
@@ -140,7 +251,7 @@ export class IndexedDbStorageProvider implements StorageProvider {
   }
 
   private get version(): number {
-    return 12;
+    return 13;
   }
 
   public async getAppUiPreferences(): Promise<AppUiPreferences> {
@@ -168,7 +279,7 @@ export class IndexedDbStorageProvider implements StorageProvider {
   }
 
   public async setProjectDisclosure(
-    projectId: string,
+    workingCopyId: WorkingCopyId,
     expanded: boolean | undefined,
   ): Promise<AppUiPreferences | undefined> {
     return this.mutex.run(appUiPreferencesMutexKey, async () => {
@@ -183,19 +294,19 @@ export class IndexedDbStorageProvider implements StorageProvider {
             id: appUiPreferencesId,
             projectDisclosure: {},
           };
-          const hasOverride = Object.hasOwn(existing.projectDisclosure, projectId);
+          const hasOverride = Object.hasOwn(existing.projectDisclosure, workingCopyId);
           if (
             (!hasOverride && expanded === undefined) ||
-            (hasOverride && existing.projectDisclosure[projectId] === expanded)
+            (hasOverride && existing.projectDisclosure[workingCopyId] === expanded)
           ) {
             return;
           }
 
           const projectDisclosure = { ...existing.projectDisclosure };
           if (expanded === undefined) {
-            Reflect.deleteProperty(projectDisclosure, projectId);
+            Reflect.deleteProperty(projectDisclosure, workingCopyId);
           } else {
-            projectDisclosure[projectId] = expanded;
+            projectDisclosure[workingCopyId] = expanded;
           }
           resolved = { id: appUiPreferencesId, projectDisclosure };
           store.put(resolved);
@@ -224,7 +335,9 @@ export class IndexedDbStorageProvider implements StorageProvider {
   }
 
   public async beginPermanentDeleteProject(operation: PendingPermanentDeleteProjectOperation): Promise<void> {
-    return this.mutex.run(operation.projectId, async () => {
+    /* The row is the deleted copy's own: its route, or a pre-W2 row's project id, its migrated key (W5). */
+    const workingCopyId = operation.routeId ?? operation.projectId;
+    return this.mutex.run(workingCopyId, async () => {
       const db = await this.getDb();
       await new Promise<void>((resolve, reject) => {
         const transaction = db.transaction(
@@ -239,9 +352,9 @@ export class IndexedDbStorageProvider implements StorageProvider {
           transaction.abort();
         };
 
-        const stateRequest = libraryStore.get(operation.projectId);
+        const stateRequest = libraryStore.get(workingCopyId);
         stateRequest.addEventListener('success', () => {
-          const state = stateRequest.result as ProjectLibraryState | undefined;
+          const state = readLibraryState(stateRequest.result);
           /* One copy of several: another directory keeps the project, so it need not be in the Trash. */
           if (state?.deletedAt === undefined && operation.copy !== true) {
             abortWith(new Error('Permanent delete is available only for trashed projects'));
@@ -249,11 +362,11 @@ export class IndexedDbStorageProvider implements StorageProvider {
           }
           const pendingRequest = pendingStore.getAll();
           pendingRequest.addEventListener('success', () => {
-            const alreadyPending = (pendingRequest.result as PendingProjectOperation[]).some(
-              (candidate) => candidate.kind === 'permanent-delete' && candidate.projectId === operation.projectId,
+            const alreadyPending = (pendingRequest.result as PendingProjectOperation[]).some((candidate) =>
+              deletesWorkingCopy(candidate, workingCopyId),
             );
             if (alreadyPending) {
-              abortWith(new Error(`Permanent delete is already pending for ${operation.projectId}`));
+              abortWith(new Error(`Permanent delete is already pending for ${workingCopyId}`));
               return;
             }
             pendingStore.add(operation);
@@ -335,8 +448,8 @@ export class IndexedDbStorageProvider implements StorageProvider {
   }
 
   public async createProjectLibraryStates(states: readonly ProjectLibraryState[]): Promise<ProjectLibraryState[]> {
-    if (new Set(states.map(({ projectId }) => projectId)).size !== states.length) {
-      throw new TypeError('Duplicate project ids in library-state batch');
+    if (new Set(states.map(({ workingCopyId }) => workingCopyId)).size !== states.length) {
+      throw new TypeError('Duplicate working copies in library-state batch');
     }
     if (states.length === 0) {
       return [];
@@ -347,13 +460,14 @@ export class IndexedDbStorageProvider implements StorageProvider {
       const store = transaction.objectStore(this.projectLibraryStatesStoreName);
       const resolved = [...states];
       for (const [index, state] of states.entries()) {
-        const request = store.get(state.projectId);
+        const request = store.get(state.workingCopyId);
         request.addEventListener('success', () => {
-          const existing = request.result as ProjectLibraryState | undefined;
+          const existing = readLibraryState(request.result);
           if (existing) {
             resolved[index] = existing;
           } else {
-            store.add(state);
+            /* A put, not an add: a stored row whose keys fail is no row, and a sound one replaces it. */
+            store.put(state);
           }
         });
       }
@@ -371,32 +485,32 @@ export class IndexedDbStorageProvider implements StorageProvider {
     });
   }
 
-  public async getProjectLibraryState(projectId: string): Promise<ProjectLibraryState | undefined> {
+  public async getProjectLibraryState(workingCopyId: WorkingCopyId): Promise<ProjectLibraryState | undefined> {
     const db = await this.getDb();
     return new Promise<ProjectLibraryState | undefined>((resolve, reject) => {
       const transaction = db.transaction(this.projectLibraryStatesStoreName, 'readonly');
-      const request = transaction.objectStore(this.projectLibraryStatesStoreName).get(projectId);
+      const request = transaction.objectStore(this.projectLibraryStatesStoreName).get(workingCopyId);
       request.addEventListener('success', () => {
-        resolve(request.result as ProjectLibraryState | undefined);
+        resolve(readLibraryState(request.result));
       });
       request.addEventListener('error', () => {
-        reject(request.error ?? new Error(`Failed to read project library state ${projectId}`));
+        reject(request.error ?? new Error(`Failed to read project library state ${workingCopyId}`));
       });
       transaction.addEventListener('abort', () => {
-        reject(transaction.error ?? new Error(`Reading project library state ${projectId} was aborted`));
+        reject(transaction.error ?? new Error(`Reading project library state ${workingCopyId} was aborted`));
       });
     }).finally(() => {
       db.close();
     });
   }
 
-  public async getProjectLibraryStates(projectIds?: readonly string[]): Promise<ProjectLibraryState[]> {
+  public async getProjectLibraryStates(workingCopyIds?: readonly WorkingCopyId[]): Promise<ProjectLibraryState[]> {
     const db = await this.getDb();
     const states = await new Promise<ProjectLibraryState[]>((resolve, reject) => {
       const transaction = db.transaction(this.projectLibraryStatesStoreName, 'readonly');
       const request = transaction.objectStore(this.projectLibraryStatesStoreName).getAll();
       request.addEventListener('success', () => {
-        resolve(request.result as ProjectLibraryState[]);
+        resolve((request.result as unknown[]).flatMap((row) => readLibraryState(row) ?? []));
       });
       request.addEventListener('error', () => {
         reject(request.error ?? new Error('Failed to read project library states'));
@@ -407,48 +521,99 @@ export class IndexedDbStorageProvider implements StorageProvider {
     }).finally(() => {
       db.close();
     });
-    if (projectIds === undefined) {
+    if (workingCopyIds === undefined) {
       return states;
     }
-    const requested = new Set(projectIds);
-    return states.filter((state) => requested.has(state.projectId));
+    const requested = new Set<string>(workingCopyIds);
+    return states.filter((state) => requested.has(state.workingCopyId));
+  }
+
+  /**
+   * Record where each working copy's directory was seen (project identity blueprint OQ21), in one transaction. Only a
+   * row whose locator changed is written, and a copy with no row gets none.
+   *
+   * @param updates - Each copy's key and its directory.
+   * @returns How many rows were written.
+   */
+  public async setProjectLibraryLocators(updates: readonly ProjectLibraryLocatorUpdate[]): Promise<number> {
+    if (updates.length === 0) {
+      return 0;
+    }
+    const db = await this.getDb();
+    return new Promise<number>((resolve, reject) => {
+      const transaction = db.transaction(this.projectLibraryStatesStoreName, 'readwrite');
+      const store = transaction.objectStore(this.projectLibraryStatesStoreName);
+      const tally = { written: 0 };
+      for (const { workingCopyId, locator } of updates) {
+        const request = store.get(workingCopyId);
+        request.addEventListener('success', () => {
+          const existing = readLibraryState(request.result);
+          if (
+            existing === undefined ||
+            (existing.locator?.storageRootKey === locator.storageRootKey &&
+              existing.locator.relativeDirectory === locator.relativeDirectory)
+          ) {
+            return;
+          }
+          tally.written++;
+          store.put({
+            ...existing,
+            locator: { storageRootKey: locator.storageRootKey, relativeDirectory: locator.relativeDirectory },
+          });
+        });
+      }
+      transaction.addEventListener('complete', () => {
+        resolve(tally.written);
+      });
+      transaction.addEventListener('error', () => {
+        reject(transaction.error ?? new Error('Failed to record project library locators'));
+      });
+      transaction.addEventListener('abort', () => {
+        reject(transaction.error ?? new Error('Recording project library locators was aborted'));
+      });
+    }).finally(() => {
+      db.close();
+    });
   }
 
   public async touchProjectActivity(
-    projectId: string,
+    workingCopyId: WorkingCopyId,
     activityAt = Date.now(),
   ): Promise<ProjectLibraryState | undefined> {
-    return this.mutateProjectLibraryState(projectId, (state) =>
+    return this.mutateProjectLibraryState(workingCopyId, (state) =>
       activityAt > state.lastActivityAt ? { ...state, lastActivityAt: activityAt } : state,
     );
   }
 
   public async setGeoSpecCandidateConsent(
-    projectId: string,
+    workingCopyId: WorkingCopyId,
     enabled: boolean,
   ): Promise<ProjectLibraryState | undefined> {
     // Broadcast revocation intent before waiting behind an in-flight publication.
     if (!enabled) {
-      announceCandidateConsent(projectId, false);
+      announceCandidateConsent(workingCopyId, false);
     }
-    return withCandidateConsentLock(projectId, async () => {
-      const state = await this.mutateProjectLibraryState(projectId, (current) => ({
+    return withCandidateConsentLock(workingCopyId, async () => {
+      const state = await this.mutateProjectLibraryState(workingCopyId, (current) => ({
         ...current,
         syncGeoSpecCandidates: enabled,
       }));
       if (state !== undefined && enabled) {
-        announceCandidateConsent(projectId, true);
+        announceCandidateConsent(workingCopyId, true);
       }
       return state;
     });
   }
 
-  public async trashProject(projectId: string, deletedAt = Date.now()): Promise<ProjectLibraryState | undefined> {
-    return this.mutateProjectLibraryState(projectId, (state) => ({ ...state, deletedAt }));
+  public async trashProject(
+    workingCopyId: WorkingCopyId,
+    deletedAt = Date.now(),
+  ): Promise<ProjectLibraryState | undefined> {
+    return this.mutateProjectLibraryState(workingCopyId, (state) => ({ ...state, deletedAt }));
   }
 
-  public async restoreProject(projectId: string): Promise<ProjectLibraryState | undefined> {
-    return this.mutex.run(projectId, async () => {
+  public async restoreProject(workingCopyId: WorkingCopyId): Promise<ProjectLibraryState | undefined> {
+    return this.mutex.run(workingCopyId, async () => {
       const db = await this.getDb();
       return new Promise<ProjectLibraryState | undefined>((resolve, reject) => {
         const transaction = db.transaction(
@@ -461,17 +626,17 @@ export class IndexedDbStorageProvider implements StorageProvider {
         let validationError: Error | undefined;
         const pendingRequest = pendingStore.getAll();
         pendingRequest.addEventListener('success', () => {
-          const permanentDeletePending = (pendingRequest.result as PendingProjectOperation[]).some(
-            (operation) => operation.kind === 'permanent-delete' && operation.projectId === projectId,
+          const permanentDeletePending = (pendingRequest.result as PendingProjectOperation[]).some((operation) =>
+            deletesWorkingCopy(operation, workingCopyId),
           );
           if (permanentDeletePending) {
-            validationError = new Error(`Cannot restore project while permanent deletion is pending: ${projectId}`);
+            validationError = new Error(`Cannot restore project while permanent deletion is pending: ${workingCopyId}`);
             transaction.abort();
             return;
           }
-          const stateRequest = libraryStore.get(projectId);
+          const stateRequest = libraryStore.get(workingCopyId);
           stateRequest.addEventListener('success', () => {
-            const state = stateRequest.result as ProjectLibraryState | undefined;
+            const state = readLibraryState(stateRequest.result);
             if (state === undefined) {
               return;
             }
@@ -486,10 +651,10 @@ export class IndexedDbStorageProvider implements StorageProvider {
           resolve(restored);
         });
         transaction.addEventListener('error', () => {
-          reject(validationError ?? transaction.error ?? new Error(`Failed to restore project ${projectId}`));
+          reject(validationError ?? transaction.error ?? new Error(`Failed to restore project ${workingCopyId}`));
         });
         transaction.addEventListener('abort', () => {
-          reject(validationError ?? transaction.error ?? new Error(`Restoring project ${projectId} was aborted`));
+          reject(validationError ?? transaction.error ?? new Error(`Restoring project ${workingCopyId} was aborted`));
         });
       }).finally(() => {
         db.close();
@@ -497,21 +662,21 @@ export class IndexedDbStorageProvider implements StorageProvider {
     });
   }
 
-  public async deleteProjectLibraryState(projectId: string): Promise<void> {
-    await this.deleteRecord(this.projectLibraryStatesStoreName, projectId);
+  public async deleteProjectLibraryState(workingCopyId: WorkingCopyId): Promise<void> {
+    await this.deleteRecord(this.projectLibraryStatesStoreName, workingCopyId);
   }
 
   // ============================================================================
   // Editor State Methods
   // ============================================================================
 
-  public async getEditorState(projectId: string): Promise<EditorState | undefined> {
+  public async getEditorState(workingCopyId: WorkingCopyId): Promise<EditorState | undefined> {
     const db = await this.getDb();
 
     return new Promise<EditorState | undefined>((resolve, reject) => {
       const transaction = db.transaction(this.editorStoreName, 'readonly');
       const store = transaction.objectStore(this.editorStoreName);
-      const request = store.get(projectId);
+      const request = store.get(workingCopyId);
 
       // oxlint-disable-next-line unicorn/prefer-add-event-listener -- this is the preferred API for indexedDB
       request.onerror = () => {
@@ -524,7 +689,7 @@ export class IndexedDbStorageProvider implements StorageProvider {
       };
 
       transaction.addEventListener('abort', () => {
-        reject(transaction.error ?? new Error(`Reading editor state ${projectId} was aborted`));
+        reject(transaction.error ?? new Error(`Reading editor state ${workingCopyId} was aborted`));
       });
     }).finally(() => {
       db.close();
@@ -551,20 +716,20 @@ export class IndexedDbStorageProvider implements StorageProvider {
       };
 
       transaction.addEventListener('abort', () => {
-        reject(transaction.error ?? new Error(`Writing editor state ${editorState.projectId} was aborted`));
+        reject(transaction.error ?? new Error(`Writing editor state ${editorState.workingCopyId} was aborted`));
       });
     }).finally(() => {
       db.close();
     });
   }
 
-  public async deleteEditorState(projectId: string): Promise<void> {
+  public async deleteEditorState(workingCopyId: WorkingCopyId): Promise<void> {
     const db = await this.getDb();
 
     return new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(this.editorStoreName, 'readwrite');
       const store = transaction.objectStore(this.editorStoreName);
-      const request = store.delete(projectId);
+      const request = store.delete(workingCopyId);
 
       // oxlint-disable-next-line unicorn/prefer-add-event-listener -- this is the preferred API for indexedDB
       request.onerror = () => {
@@ -577,7 +742,7 @@ export class IndexedDbStorageProvider implements StorageProvider {
       };
 
       transaction.addEventListener('abort', () => {
-        reject(transaction.error ?? new Error(`Deleting editor state ${projectId} was aborted`));
+        reject(transaction.error ?? new Error(`Deleting editor state ${workingCopyId} was aborted`));
       });
     }).finally(() => {
       db.close();
@@ -589,21 +754,21 @@ export class IndexedDbStorageProvider implements StorageProvider {
   // ============================================================================
 
   private async mutateProjectLibraryState(
-    projectId: string,
+    workingCopyId: WorkingCopyId,
     mutate: (state: ProjectLibraryState) => ProjectLibraryState,
   ): Promise<ProjectLibraryState | undefined> {
-    return this.mutex.run(projectId, async () => {
+    return this.mutex.run(workingCopyId, async () => {
       const db = await this.getDb();
       return new Promise<ProjectLibraryState | undefined>((resolve, reject) => {
         const transaction = db.transaction(this.projectLibraryStatesStoreName, 'readwrite');
         const store = transaction.objectStore(this.projectLibraryStatesStoreName);
         let resolved: ProjectLibraryState | undefined;
-        const getRequest = store.get(projectId);
+        const getRequest = store.get(workingCopyId);
         getRequest.addEventListener('error', () => {
-          reject(getRequest.error ?? new Error(`Failed to read project library state ${projectId}`));
+          reject(getRequest.error ?? new Error(`Failed to read project library state ${workingCopyId}`));
         });
         getRequest.addEventListener('success', () => {
-          const existing = getRequest.result as ProjectLibraryState | undefined;
+          const existing = readLibraryState(getRequest.result);
           if (existing === undefined) {
             return;
           }
@@ -617,10 +782,10 @@ export class IndexedDbStorageProvider implements StorageProvider {
           resolve(resolved);
         });
         transaction.addEventListener('error', () => {
-          reject(transaction.error ?? new Error(`Failed to update project library state ${projectId}`));
+          reject(transaction.error ?? new Error(`Failed to update project library state ${workingCopyId}`));
         });
         transaction.addEventListener('abort', () => {
-          reject(transaction.error ?? new Error(`Updating project library state ${projectId} was aborted`));
+          reject(transaction.error ?? new Error(`Updating project library state ${workingCopyId} was aborted`));
         });
       }).finally(() => {
         db.close();
@@ -670,15 +835,21 @@ export class IndexedDbStorageProvider implements StorageProvider {
       request.onupgradeneeded = () => {
         const db = request.result;
 
-        if (!db.objectStoreNames.contains(this.editorStoreName)) {
-          db.createObjectStore(this.editorStoreName, { keyPath: 'projectId' });
-        }
+        const upgrade = request.transaction!;
+        /* Q3 clean cut: retain only browser-local editor state. The old Dockview/layout/view/entry values do not
+         * become portable records. */
+        rekeyByWorkingCopy(db, upgrade, {
+          storeName: this.editorStoreName,
+          carry: (row, key) => deviceEditorStateFromLegacy(row, key),
+        });
         if (!db.objectStoreNames.contains(this.pendingProjectOperationsStoreName)) {
           db.createObjectStore(this.pendingProjectOperationsStoreName, { keyPath: 'operationId' });
         }
-        if (!db.objectStoreNames.contains(this.projectLibraryStatesStoreName)) {
-          db.createObjectStore(this.projectLibraryStatesStoreName, { keyPath: 'projectId' });
-        }
+        rekeyByWorkingCopy(db, upgrade, {
+          storeName: this.projectLibraryStatesStoreName,
+          carry: (row, key) => ({ ...(row as Record<string, unknown>), workingCopyId: key }),
+          projectIndex: 'projectId',
+        });
         if (!db.objectStoreNames.contains(this.appUiPreferencesStoreName)) {
           db.createObjectStore(this.appUiPreferencesStoreName, { keyPath: 'id' });
         }
@@ -697,20 +868,6 @@ export class IndexedDbStorageProvider implements StorageProvider {
          * directory. */
         if (db.objectStoreNames.contains(legacyChatsStoreName)) {
           db.deleteObjectStore(legacyChatsStoreName);
-        }
-        // Q3 clean cut: retain only browser-local editor state. The old
-        // Dockview/layout/view/entry values do not become portable records.
-        const editor = request.transaction?.objectStore(this.editorStoreName);
-        const cursor = editor?.openCursor();
-        if (cursor) {
-          cursor.onsuccess = () => {
-            const row = cursor.result;
-            if (!row) {
-              return;
-            }
-            row.update(deviceEditorStateFromLegacy(row.value));
-            row.continue();
-          };
         }
       };
     });

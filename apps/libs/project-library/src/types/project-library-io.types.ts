@@ -16,7 +16,7 @@ import type { ObservationWatch } from '@taucad/fs-client/observation-service';
 import type { RootedContentClient } from '@taucad/fs-client/rooted-content-client';
 import type { WorkerChangeChannel } from '@taucad/fs-client/worker-change-channel';
 import type { EditorState, EditorStateInput } from '@taucad/ui-core/types/editor.types';
-import type { ProjectLibraryState } from '#types/project-library.types.js';
+import type { ProjectLibraryLocatorUpdate, ProjectLibraryState } from '#types/project-library.types.js';
 import type {
   PendingCreateProjectOperation,
   PendingDuplicateProjectOperation,
@@ -72,13 +72,17 @@ export type ProjectLibraryFileManager = Readonly<{
  * @public
  */
 export type ProjectLibraryObjectStore = Readonly<{
-  getProjectLibraryState: (projectId: string) => Promise<ProjectLibraryState | undefined>;
-  getProjectLibraryStates: (projectIds?: readonly string[]) => Promise<ProjectLibraryState[]>;
+  /* Device state is one row per working copy, keyed by the copy's key (project identity blueprint, audit rows 13–15). */
+  getProjectLibraryState: (workingCopyId: WorkingCopyId) => Promise<ProjectLibraryState | undefined>;
+  getProjectLibraryStates: (workingCopyIds?: readonly WorkingCopyId[]) => Promise<ProjectLibraryState[]>;
   createProjectLibraryState: (state: ProjectLibraryState) => Promise<ProjectLibraryState>;
   createProjectLibraryStates: (states: readonly ProjectLibraryState[]) => Promise<ProjectLibraryState[]>;
-  deleteProjectResources: (projectId: string) => Promise<void>;
+  /** Record where each copy was seen (OQ21); only a changed row is written. Resolves to how many were. */
+  setProjectLibraryLocators: (updates: readonly ProjectLibraryLocatorUpdate[]) => Promise<number>;
+  /** Delete one working copy's device state: its layout and its library row. */
+  deleteProjectResources: (workingCopyId: WorkingCopyId) => Promise<void>;
   /** Resolves to the updated preferences, or `undefined` when nothing changed. */
-  setProjectDisclosure: (projectId: string, expanded: boolean | undefined) => Promise<unknown>;
+  setProjectDisclosure: (workingCopyId: WorkingCopyId, expanded: boolean | undefined) => Promise<unknown>;
   resumePendingProjectOperationResources: (operationId: string) => Promise<readonly Chat[]>;
   completePendingProjectOperation: (operationId: string) => Promise<void>;
   /** The journal as it is now, every tab's rows: a delete leaves out the directories other deletes are removing. */
@@ -121,12 +125,14 @@ export type ProjectLibraryRootFacade = ProjectLibraryFileManager &
  *
  * @public
  */
-export type InitialEditorState = PartialDeep<Omit<EditorStateInput, 'projectId' | 'focusedChatId'>>;
+export type InitialEditorState = PartialDeep<Omit<EditorStateInput, 'workingCopyId' | 'focusedChatId'>>;
 
 /** What the object-store worker journals for a create. @public */
 export type ProjectCreationRequest = {
   manifest: ProjectManifest;
   projectId: string;
+  /** The created copy's key, which its library row and layout are stored under (project identity W5). */
+  workingCopyId: WorkingCopyId;
   /** Omitted to create the project and no chat at all (review R5). */
   chat?: Omit<Chat, 'id' | 'resourceId' | 'createdAt' | 'updatedAt' | 'recencyAt'>;
   /** Where the chat's attachment references are copied from; see `PendingCreateProjectOperation`. */
@@ -146,7 +152,11 @@ export type ProjectCreationRequest = {
 /** What the object-store worker journals for a duplicate. @public */
 export type ProjectDuplicateRequest = {
   sourceProjectId: string;
+  /** The duplicated copy's key, whose layout the duplicate starts from (project identity W5). */
+  sourceWorkingCopyId: WorkingCopyId;
   targetProjectId: string;
+  /** The duplicate's key, which its library row and layout are stored under. */
+  targetWorkingCopyId: WorkingCopyId;
   targetManifest: ProjectManifest;
   files: Record<string, { content: Uint8Array<ArrayBuffer> }>;
   storage: PendingProjectStorage;
@@ -161,7 +171,8 @@ export type ProjectDuplicateRequest = {
  */
 export type AppUiPreferences = {
   readonly id: 'singleton';
-  readonly projectDisclosure: Record<string, boolean>;
+  /** Keyed by working copy (project identity blueprint, audit row 15). */
+  readonly projectDisclosure: Partial<Record<WorkingCopyId, boolean>>;
 };
 
 /**
@@ -183,10 +194,13 @@ export type ProjectLibraryWorker = ProjectLibraryObjectStore &
       storage: PendingProjectStorage,
       options: Readonly<{ routeId: WorkingCopyId; copy?: boolean }>,
     ) => Promise<string>;
-    touchProjectActivity: (projectId: string, activityAt?: number) => Promise<ProjectLibraryState | undefined>;
-    trashProject: (projectId: string) => Promise<ProjectLibraryState | undefined>;
-    restoreProject: (projectId: string) => Promise<ProjectLibraryState | undefined>;
-    getEditorState: (projectId: string) => Promise<EditorState | undefined>;
+    touchProjectActivity: (
+      workingCopyId: WorkingCopyId,
+      activityAt?: number,
+    ) => Promise<ProjectLibraryState | undefined>;
+    trashProject: (workingCopyId: WorkingCopyId) => Promise<ProjectLibraryState | undefined>;
+    restoreProject: (workingCopyId: WorkingCopyId) => Promise<ProjectLibraryState | undefined>;
+    getEditorState: (workingCopyId: WorkingCopyId) => Promise<EditorState | undefined>;
     updateEditorState: (editorState: EditorStateInput) => Promise<unknown>;
   }>;
 
@@ -199,7 +213,13 @@ export type ProjectLibraryWorker = ProjectLibraryObjectStore &
  */
 export type ProjectManagerWorker = Omit<ProjectLibraryWorker, 'setProjectDisclosure'> &
   Readonly<{
-    setGeoSpecCandidateConsent: (projectId: string, enabled: boolean) => Promise<ProjectLibraryState | undefined>;
+    setGeoSpecCandidateConsent: (
+      workingCopyId: WorkingCopyId,
+      enabled: boolean,
+    ) => Promise<ProjectLibraryState | undefined>;
     getAppUiPreferences: () => Promise<AppUiPreferences>;
-    setProjectDisclosure: (projectId: string, expanded: boolean | undefined) => Promise<AppUiPreferences | undefined>;
+    setProjectDisclosure: (
+      workingCopyId: WorkingCopyId,
+      expanded: boolean | undefined,
+    ) => Promise<AppUiPreferences | undefined>;
   }>;

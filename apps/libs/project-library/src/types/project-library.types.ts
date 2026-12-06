@@ -5,9 +5,30 @@ import type { ProjectLocator } from '@taucad/filesystem';
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
 import type { ChatWorkingCopy } from '#types/chat-storage.types.js';
 
-/** Local library state that cannot be reconstructed from portable project files. */
+/**
+ * Where a working copy's directory was last seen: its storage root and the directory under it (project identity
+ * blueprint OQ21). A pass records it, so a copy whose device row is lost can take its key back from the library row with
+ * the same project id and place.
+ */
+export type ProjectLibraryStateLocator = Readonly<{ storageRootKey: string; relativeDirectory: string }>;
+
+/** One working copy's place, as a pass records it on the copy's library row (OQ21). */
+export type ProjectLibraryLocatorUpdate = Readonly<{
+  workingCopyId: WorkingCopyId;
+  locator: ProjectLibraryStateLocator;
+}>;
+
+/**
+ * Local library state that cannot be reconstructed from portable project files: one row per working copy (project
+ * identity blueprint, audit row 14), keyed by the copy's key and carrying the project it holds and where it was last
+ * seen (OQ21). A row is read back through `workingCopyKeysSchema`, so a key shaped like a project id is only ever that
+ * row's own project id (I15).
+ */
 export type ProjectLibraryState = {
-  readonly projectId: string;
+  readonly workingCopyId: WorkingCopyId;
+  readonly projectId: ProjectId;
+  /** Absent until a pass has seen the copy: until then a migrated row is matched by its key, its project id. */
+  readonly locator?: ProjectLibraryStateLocator;
   readonly lastActivityAt: number;
   readonly deletedAt?: number;
   /** Device-local permission to share GeoSpec candidate facts; absent means off. */
@@ -64,7 +85,8 @@ export const projectLibraryEntryToListItem = (entry: ProjectLibraryEntry): Proje
   const { projectId } = entry;
   return {
     ...entry.manifest,
-    id: migratedWorkingCopyId(projectId),
+    /* The row's key is its library row's (project identity W5): the copy's own key, which W7 mints for a new row. */
+    id: entry.library.workingCopyId,
     projectId,
     lastActivityAt: entry.library.lastActivityAt,
     ...(entry.library.deletedAt === undefined ? {} : { deletedAt: entry.library.deletedAt }),

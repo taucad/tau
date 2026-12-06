@@ -14,7 +14,8 @@
  * @module
  */
 import type { LibraryDiscoveryEntry, LibraryDiscoveryResult } from '#types/library-discovery.types.js';
-import { projectIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { declaresManifest } from '@taucad/ui-core/utils/project-manifest-equivalence';
 import type { QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -64,7 +65,11 @@ import type {
   PendingProjectStorage,
 } from '#types/pending-project-operation.types.js';
 import { permanentDeleteRouteKeys } from '#types/pending-project-operation.types.js';
-import type { ProjectLibraryEntry, ProjectLibraryState } from '#types/project-library.types.js';
+import type {
+  ProjectLibraryEntry,
+  ProjectLibraryState,
+  ProjectLibraryStateLocator,
+} from '#types/project-library.types.js';
 import { routeKeysOf } from '#types/project-library.types.js';
 import { projectSlugsOf } from '@taucad/files-ui/utils/project-url.utils';
 import type { DiscoveryPlan, DiscoveryWrites } from '#machines/library-discovery.machine.js';
@@ -680,9 +685,11 @@ export const commitPendingProjectOperation = async (
       return { status: 'committed' };
     }
     try {
-      await worker.deleteProjectResources(operation.projectId);
-      await removeProjectComposerRecords(fileManager.recordFiles, operation.projectId);
-      const updatedPreferences = await worker.setProjectDisclosure(operation.projectId, undefined);
+      /* The deleted copy's own device state, by its route's key (project identity W5). */
+      const { routeId } = permanentDeleteRouteKeys(operation);
+      await worker.deleteProjectResources(routeId);
+      await removeProjectComposerRecords(fileManager.recordFiles, routeId);
+      const updatedPreferences = await worker.setProjectDisclosure(routeId, undefined);
       if (updatedPreferences) {
         void queryClient.invalidateQueries({ queryKey: ['app-ui-preferences'] });
       }
@@ -1029,7 +1036,14 @@ export const applyDiscovery = async (
   const { deletes } = writes;
   if (deletes.length > 0) {
     const readied = await worker();
-    await Promise.all(deletes.map(async (projectId) => readied.deleteProjectResources(projectId)));
+    /* Each orphaned route's device state, by the route's key: its project id's migrated key until W7 keys route rows by
+     * working copy. A key that is not one names no device state, so there is nothing of it to delete. */
+    await Promise.all(
+      deletes.flatMap((routeKey) => {
+        const parsed = projectIdSchema.safeParse(routeKey);
+        return parsed.success ? [readied.deleteProjectResources(migratedWorkingCopyId(parsed.data))] : [];
+      }),
+    );
   }
   const upserts = writes.upserts as readonly ProjectFileSystemConfig[];
   const skipped = upserts.length > 0 && stopped();
@@ -1053,21 +1067,17 @@ export const applyDiscovery = async (
 export const ensureProjectLibraryState = async (
   recordFiles: ProjectLibraryFileClient,
   worker: ProjectLibraryObjectStore,
-  projectId: string,
+  routeKey: string,
 ): Promise<ProjectLibraryState> => {
-  const existing = await worker.getProjectLibraryState(projectId);
+  /* The route's row, by the route's keys: its project id's migrated key until W7 keys route rows by working copy. */
+  const { routeId, projectId } = routeKeysOf(routeKey);
+  const existing = await worker.getProjectLibraryState(routeId);
   if (existing) {
     return existing;
   }
-  const [tombstone, lastActivityAt] = await Promise.all([
-    readProjectLibraryFile(recordFiles, projectId),
-    readManifestActivityAt(recordFiles, projectId),
-  ]);
-  return worker.createProjectLibraryState({
-    projectId,
-    lastActivityAt,
-    ...(tombstone.deletedAt === undefined ? {} : { deletedAt: tombstone.deletedAt }),
-  });
+  return worker.createProjectLibraryState(
+    await readLibraryStateFromDisk(recordFiles, { workingCopyId: routeId, projectId }),
+  );
 };
 
 /**
@@ -1116,38 +1126,53 @@ export const classifyMissingProject = async (
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* The listing. */
 
+/** One listed working copy: its two keys and where the pass found it. */
+type ListedCopy = Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId; locator: ProjectLibraryStateLocator }>;
+
+const sameLocator = (left: ProjectLibraryStateLocator | undefined, right: ProjectLibraryStateLocator): boolean =>
+  left?.storageRootKey === right.storageRootKey && left.relativeDirectory === right.relativeDirectory;
+
+/**
+ * Each listed copy's library row, recovering a missing one from the copy's own files, and recording where the pass
+ * found it (project identity blueprint OQ21): a row whose locator is absent or changed gets the pass's, in one write.
+ * The locator recorded is the place each row's route binds, which until W7 is keyed by the copy's project id.
+ */
 const ensureProjectLibraryStates = async (
   recordFiles: ProjectLibraryFileClient,
   worker: ProjectLibraryObjectStore,
-  projectIds: readonly string[],
-): Promise<ReadonlyMap<string, ProjectLibraryState>> => {
-  const states = await worker.getProjectLibraryStates(projectIds);
-  const byProjectId = new Map(states.map((state) => [state.projectId, state] as const));
-  const missing = projectIds.filter((projectId) => !byProjectId.has(projectId));
+  copies: readonly ListedCopy[],
+): Promise<ReadonlyMap<WorkingCopyId, ProjectLibraryState>> => {
+  const states = await worker.getProjectLibraryStates(copies.map(({ workingCopyId }) => workingCopyId));
+  const byCopy = new Map(states.map((state) => [state.workingCopyId, state] as const));
+  const missing = copies.filter(({ workingCopyId }) => !byCopy.has(workingCopyId));
   const recovered: ProjectLibraryState[] = [];
   for (let offset = 0; offset < missing.length; offset += libraryRecoveryConcurrency) {
     recovered.push(
       // oxlint-disable-next-line eslint/no-await-in-loop -- Chunked filesystem reads bound handle pressure.
       ...(await Promise.all(
-        missing.slice(offset, offset + libraryRecoveryConcurrency).map(async (projectId) => {
-          const [tombstone, lastActivityAt] = await Promise.all([
-            readProjectLibraryFile(recordFiles, projectId),
-            readManifestActivityAt(recordFiles, projectId),
-          ]);
-          return {
-            projectId,
-            lastActivityAt,
-            ...(tombstone.deletedAt === undefined ? {} : { deletedAt: tombstone.deletedAt }),
-          };
-        }),
+        missing
+          .slice(offset, offset + libraryRecoveryConcurrency)
+          .map(async (copy) => ({ ...(await readLibraryStateFromDisk(recordFiles, copy)), locator: copy.locator })),
       )),
     );
   }
   const created = recovered.length === 0 ? [] : await worker.createProjectLibraryStates(recovered);
   for (const state of created) {
-    byProjectId.set(state.projectId, state);
+    byCopy.set(state.workingCopyId, state);
   }
-  return byProjectId;
+  const moved = copies.filter(
+    ({ workingCopyId, locator }) => !sameLocator(byCopy.get(workingCopyId)?.locator, locator),
+  );
+  if (moved.length > 0) {
+    await worker.setProjectLibraryLocators(moved.map(({ workingCopyId, locator }) => ({ workingCopyId, locator })));
+    for (const { workingCopyId, locator } of moved) {
+      const state = byCopy.get(workingCopyId);
+      if (state !== undefined) {
+        byCopy.set(workingCopyId, { ...state, locator });
+      }
+    }
+  }
+  return byCopy;
 };
 
 /** The binding repairs a pass's `route-blocked` webaccess entries offer, grouped by the workspace that holds them. */
@@ -1245,7 +1270,11 @@ export const buildDiscoveryOnlyListing = async (
   );
   const [workspaces, states] = await Promise.all([
     listWorkspaces().catch((): Workspace[] => []),
-    Promise.all(validEntries.map(async ({ projectId }) => readProjectLibraryStateFromDisk(recordFiles, projectId))),
+    Promise.all(
+      validEntries.map(async ({ projectId }) =>
+        readLibraryStateFromDisk(recordFiles, { workingCopyId: migratedWorkingCopyId(projectId), projectId }),
+      ),
+    ),
   ]);
   const projects: ProjectLibraryEntry[] = validEntries.map((entry, index) => {
     const slugs = projectSlugsOf(entry.locator, workspaces);
@@ -1274,19 +1303,32 @@ export const buildDiscoveryOnlyListing = async (
  * shows (R7).
  *
  * @param recordFiles - The record client.
- * @param projectId - The project.
+ * @param routeKey - The project route's key: its project id's migrated key until W7.
  * @returns The state.
  * @public
  */
 export const readProjectLibraryStateFromDisk = async (
   recordFiles: ProjectLibraryFileClient,
-  projectId: string,
+  routeKey: string,
+): Promise<ProjectLibraryState> => {
+  const { routeId, projectId } = routeKeysOf(routeKey);
+  return readLibraryStateFromDisk(recordFiles, { workingCopyId: routeId, projectId });
+};
+
+/**
+ * A working copy's library state read from its own files: its Trash state from `.tau/library.json` and its recency
+ * from the manifest's time. The files are read through the copy's route, which until W7 is its project id's.
+ */
+const readLibraryStateFromDisk = async (
+  recordFiles: ProjectLibraryFileClient,
+  { workingCopyId, projectId }: Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId }>,
 ): Promise<ProjectLibraryState> => {
   const [tombstone, lastActivityAt] = await Promise.all([
     readProjectLibraryFile(recordFiles, projectId),
     readManifestActivityAt(recordFiles, projectId),
   ]);
   return {
+    workingCopyId,
     projectId,
     lastActivityAt,
     ...(tombstone.deletedAt === undefined ? {} : { deletedAt: tombstone.deletedAt }),
@@ -1319,7 +1361,12 @@ export const buildProjectListing = async (
     ensureProjectLibraryStates(
       backgroundRecordFiles ?? recordFiles,
       worker,
-      validEntries.map(({ projectId }) => projectId),
+      /* Each row's key is its project id's migrated key until W7 registers working copies of their own. */
+      validEntries.map(({ projectId, locator }) => ({
+        workingCopyId: migratedWorkingCopyId(projectId),
+        projectId,
+        locator: { storageRootKey: locator.storageRootKey, relativeDirectory: locator.relativeDirectory },
+      })),
     ),
     deriveWorkspaceBindingRepairs(discovery),
   ]);
@@ -1333,7 +1380,7 @@ export const buildProjectListing = async (
     return {
       projectId: entry.projectId,
       manifest: entry.manifest,
-      library: libraryStates.get(entry.projectId)!,
+      library: libraryStates.get(migratedWorkingCopyId(entry.projectId))!,
       locator,
       ...(slugs === undefined ? {} : { slugs }),
       ...(workspaceName === undefined ? {} : { workspaceName }),

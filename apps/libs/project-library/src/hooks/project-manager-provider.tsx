@@ -167,19 +167,19 @@ export function ProjectManagerProvider<
   );
 
   const setGeoSpecCandidateConsent = useCallback(
-    async (projectId: string, enabled: boolean): Promise<ProjectLibraryState | undefined> => {
+    async (workingCopyId: WorkingCopyId, enabled: boolean): Promise<ProjectLibraryState | undefined> => {
       await whenDiscoveryReady();
       const worker = await getReadiedWorker();
-      return worker.setGeoSpecCandidateConsent(projectId, enabled);
+      return worker.setGeoSpecCandidateConsent(workingCopyId, enabled);
     },
     [getReadiedWorker, whenDiscoveryReady],
   );
 
   const getProjectLibraryState = useCallback(
-    async (projectId: string): Promise<ProjectLibraryState | undefined> => {
+    async (workingCopyId: WorkingCopyId): Promise<ProjectLibraryState | undefined> => {
       await whenDiscoveryReady();
       const worker = await getReadiedWorker();
-      return worker.getProjectLibraryState(projectId);
+      return worker.getProjectLibraryState(workingCopyId);
     },
     [getReadiedWorker, whenDiscoveryReady],
   );
@@ -202,9 +202,9 @@ export function ProjectManagerProvider<
   }, [getReadiedWorker]);
 
   const setProjectDisclosure = useCallback(
-    async (projectId: string, expanded: boolean | undefined): Promise<AppUiPreferences | undefined> => {
+    async (workingCopyId: WorkingCopyId, expanded: boolean | undefined): Promise<AppUiPreferences | undefined> => {
       const worker = await getReadiedWorker();
-      return worker.setProjectDisclosure(projectId, expanded);
+      return worker.setProjectDisclosure(workingCopyId, expanded);
     },
     [getReadiedWorker],
   );

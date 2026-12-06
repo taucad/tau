@@ -699,7 +699,10 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     const operation = await worker
       .prepareProjectDuplicate({
         sourceProjectId: projectId,
+        /* The source's layout and the copy's rows, by each route's key: the migrated key of its id until W7 mints. */
+        sourceWorkingCopyId: routeKeysOf(projectId).routeId,
         targetProjectId: targetId,
+        targetWorkingCopyId: routeKeysOf(targetId).routeId,
         targetManifest,
         files: sourceFiles,
         storage,
@@ -730,7 +733,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   public readonly trashProject = async (projectId: string): Promise<boolean> => {
     await this.#host.whenDiscoveryReady();
     const worker = await this.#host.readiedWorker();
-    const trashed = await worker.trashProject(projectId);
+    /* The route's own library row (audit row 14): its project id's migrated key until W7 keys commands by row. */
+    const trashed = await worker.trashProject(routeKeysOf(projectId).routeId);
     if (trashed?.deletedAt === undefined) {
       this.#rowChanged(projectId);
       return false;
@@ -751,7 +755,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   public readonly restoreProject = async (projectId: string): Promise<boolean> => {
     await this.#host.whenDiscoveryReady();
     const worker = await this.#host.readiedWorker();
-    const restored = await worker.restoreProject(projectId);
+    /* The route's own library row (audit row 14): its project id's migrated key until W7 keys commands by row. */
+    const restored = await worker.restoreProject(routeKeysOf(projectId).routeId);
     if (!restored) {
       this.#rowChanged(projectId);
       return false;
@@ -1112,7 +1117,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (absence.status !== 'absent') {
       return;
     }
-    await worker.deleteProjectResources(projectId);
+    /* The released route's device state, by its key: its project id's migrated key until W7. */
+    await worker.deleteProjectResources(routeKeysOf(projectId).routeId);
     await deleteProjectFileSystemConfig(projectId);
     await fileManager.workspace.syncProjectRoots();
   }
@@ -1274,6 +1280,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       .prepareProjectCreation({
         manifest,
         projectId,
+        /* The created route's key, which its library row and layout are stored under: the migrated key of its id
+         * until W7 mints a key for every new row (and `createProject` returns it). */
+        workingCopyId: routeKeysOf(projectId).routeId,
         ...(options.chat === false
           ? {}
           : {

@@ -57,8 +57,9 @@ const bannerAdmission = { cache: createToolPartAdmissionCache() };
  * recorded, and a Tau tool gated by the API becomes an ordinary tool part in
  * the same `approval-requested` state. Both are pending here, and both
  * leave it only when the durable resolution settles the part — never on a click.
- * Each part is read as the gate admits it (TPI-3): a part the gate demoted, an
- * approval without an id among them, is not pending, as its card shows.
+ * Each part is read as the gate admits it (TPI-3): a part demoted for its shape, an approval without an id among
+ * them, is not pending, as its card shows. A request demoted for its input stays pending with that input withheld,
+ * so the run never waits on a request nobody can answer.
  *
  * @param messages - The chat's live message list.
  * @returns The pending interrupts, in transcript order.
@@ -71,7 +72,11 @@ export const pendingAgentHostApprovals = (messages: readonly MyUIMessage[]): rea
     return pending;
   }
   for (const received of message.parts) {
-    const { part } = admitToolPart(received, bannerAdmission);
+    const { part: admitted, demotion } = admitToolPart(received, bannerAdmission);
+    // A request whose input or output the schema rejects stays answerable: its approval passed the structural check and
+    // the host validates the input when the answer arrives. Only its input is withheld, as its card withholds it.
+    const withheldInput = demotion?.outcome === 'demoted' && demotion.reason !== 'shape';
+    const part = withheldInput ? received : admitted;
     if (!isAnyToolPart(part) || part.state !== 'approval-requested') {
       continue;
     }
@@ -91,7 +96,7 @@ export const pendingAgentHostApprovals = (messages: readonly MyUIMessage[]): rea
             prompt: getToolPartName(part),
             options: [],
             tauTool: true,
-            request: { input: part.input },
+            request: { input: withheldInput ? undefined : part.input },
           }
         : { ...projected, messageId: message.id, approvalId: part.approval.id },
     );

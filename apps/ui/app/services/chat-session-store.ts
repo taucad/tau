@@ -889,6 +889,15 @@ const parkSend = (item: QueuedChatMessage): QueuedChatMessage => {
  * @param runId - The run the person saw running.
  * @returns The entry, steering.
  */
+/**
+ * Whether a refused steer found its run already ended: `RUN_NOT_LIVE`, or `CHAT_RUN_LIVE` naming another run that has
+ * since started. Either way nothing was stopped, and the steer must not be retargeted.
+ */
+const steerTargetEnded = (answer: CommandAnswer, runId: string): boolean =>
+  answer.status === 'refused' &&
+  (answer.code === 'RUN_NOT_LIVE' ||
+    (answer.code === 'CHAT_RUN_LIVE' && answer.details?.['runId'] !== undefined && answer.details['runId'] !== runId));
+
 const withSteer = (item: QueuedChatMessage, chatId: string, runId: string): QueuedChatMessage => ({
   ...item,
   steer: {
@@ -1300,6 +1309,8 @@ export class ChatSessionStore {
   readonly #projectHostConnectors = new Map<string, ProjectHostConnector>();
   /** Attachment clients a command failed on; commands dial their own connection instead (WP-12 step 6). */
   readonly #retiredCommandClients = new WeakSet<ConnectedHostClient>();
+  /** Steer commands this page has started to send; a composer cancel never takes their entry back. */
+  readonly #handedSteers = new Set<string>();
   readonly #remoteReadVersions = new Map<string, number>();
   readonly #remoteReadCompletedVersions = new Map<string, number>();
   /** The scan version that last ended, read or failed: an empty transcript waits for it (I21). */
@@ -2356,10 +2367,14 @@ export class ChatSessionStore {
       }
       queuedHere.value = true;
       /* A send that interrupts carries Send now's steer from its first write, so no delivery can take it unsteered.
-       * While another entry is already being prepared or steered, it waits its turn like any send. */
+       * While another entry is already being prepared, admitted or steered, it waits its turn like any send. */
+      const { sendingId } = session.messageQueueRef.getSnapshot().context;
       const isSteering =
         steerRunId !== undefined &&
-        !current.items.some((entry) => entry.command !== undefined || entry.steer !== undefined);
+        !this.#isAdmittingTurn(session) &&
+        !current.items.some(
+          (entry) => entry.id === sendingId || entry.command !== undefined || entry.steer !== undefined,
+        );
       return { ...current, items: [...current.items, isSteering ? withSteer(item, chatId, steerRunId) : item] };
     });
     if (isCancelled()) {
@@ -3483,6 +3498,8 @@ export class ChatSessionStore {
         signal.throwIfAborted();
         const { steer } = item;
         const connect = async (): Promise<ConnectedHostClient> => this.#connectForCommand(session.chatId, connector);
+        /* From here the steer may reach the host, so a composer cancel no longer takes the entry back. */
+        this.#handedSteers.add(steer.commandId);
         let answer = await this.#sendHostCommand(connect, steer, { signal });
         if (answer.status === 'refused' && answer.code === 'COMMAND_UNREADABLE' && 'supersede' in steer.payload) {
           /* A host older than `supersede` refuses the field and applies nothing: the same cancel without it still
@@ -3493,6 +3510,11 @@ export class ChatSessionStore {
             { ...steer, payload: { chatId: steer.payload.chatId, runId: steer.payload.runId } },
             { signal },
           );
+        }
+        if (answer.status === 'refused' && steerTargetEnded(answer, steer.payload.runId)) {
+          /* The run ended before the cancel arrived (another may have started since): nothing was stopped. The log's
+           * next change wakes the gate, which sends the entry as an ordinary send or holds it behind the new run. */
+          return this.#holdQueue(session, record.items, 'steer-target-ended');
         }
         if (answer.status === 'refused') {
           throw new Error(`Could not steer: ${answer.message}`);
@@ -4084,7 +4106,7 @@ export class ChatSessionStore {
       const after = await session.messageQueueStore.exclusive(async () =>
         session.messageQueueStore.update((current) => {
           const entry = current.items.find((candidate) => candidate.id === id);
-          if (entry === undefined || entry.command !== undefined || entry.steer !== undefined) {
+          if (entry === undefined || entry.command !== undefined || this.#steerHandedOver(session, entry)) {
             return current;
           }
           taken.removed = true;
@@ -4111,6 +4133,17 @@ export class ChatSessionStore {
    * delivers it only after its steer's run ended. So does a prepared send whose every answer was an owner wait, read
    * under the delivery lock, where no re-send of it is out, while the log holds no run of it (PERF-5).
    */
+  #steerHandedOver(session: InternalSession, entry: QueuedChatMessage): boolean {
+    if (entry.steer === undefined) {
+      return false;
+    }
+    const { commandId } = entry.steer;
+    return (
+      this.#handedSteers.has(commandId) ||
+      this.#projectionContext(session.chatId)?.ledger.applied[commandId] !== undefined
+    );
+  }
+
   #unsent(session: InternalSession, item: QueuedChatMessage, waited: HostWait | undefined): boolean {
     if (item.command === undefined) {
       return true;

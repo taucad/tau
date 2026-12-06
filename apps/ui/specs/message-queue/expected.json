@@ -2,7 +2,8 @@
   "configs": {
     "MessageQueue.target.cfg": {
       "tier": "pr",
-      "expect": "pass"
+      "expect": "pass",
+      "ref": "Every safeguard on, with the turn as the store drives it (PresentById, StartAtZero, ReleaseOnOutcome, ReleaseByOutbox) and QuietLogFreesQueue (chat reconnect charter I9) beside the twelve existing invariants, at two tabs and one message; two messages at one tab in target-one-tab. Two tabs and two messages do not finish within the nightly tier's 900 s watchdog with the turn's variables (11.3 million distinct states and a queue of a million at the cut, 3 GiB heap; ruled limit of 2026-12-04, formal verification policy rule 6); run R1's fix is checked at that bound by quiet-wide, under QuietBound"
     },
     "MessageQueue.today.cfg": {
       "tier": "pr",
@@ -119,7 +120,93 @@
     },
     "MessageQueue.replay-move-wide.cfg": {
       "tier": "nightly",
-      "expect": "pass"
+      "expect": "pass",
+      "ref": "replay-move's twelve invariants at two tabs and one message: ruled limit of 2026-12-04 (formal verification policy rule 6), since with the turn's variables two tabs and two messages exceed the 900 s watchdog"
+    },
+    "MessageQueue.target-one-tab.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "target's thirteen invariants at one tab and two messages"
+    },
+    "MessageQueue.today-QuietLogFreesQueue.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "QuietLogFreesQueue"
+      },
+      "kind": "defect",
+      "ref": "Run R1: a tab holds a turn for X; one read holds X ended and another tab's run Z as the current run; the as-built machine reads the current run only, so it keeps its turn for X and holds the queue over a quiet log (PresentById = FALSE)",
+      "fixedBy": "W6b (chat session turn reduction blueprint): the session machine holds only the turn, released by its run's end above its attempt and by the outbox"
+    },
+    "MessageQueue.stale-attempt-QuietLogFreesQueue.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "QuietLogFreesQueue"
+      },
+      "kind": "witness",
+      "ref": "StartAtZero removed (turn reduction blueprint review round 4, defect 1): a start turn that reads its attempt from an observation never sees an end above it; the duplicate first dispatch of a re-appended, steered send"
+    },
+    "MessageQueue.replay-move-quiet.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The passing companion of stale-attempt-QuietLogFreesQueue: QuietLogFreesQueue with ReplayMove and every turn knob on (PresentById, StartAtZero, ReleaseOnOutcome, ReleaseByOutbox), ResumeRuns off, at one tab and one message"
+    },
+    "MessageQueue.no-outcome-release-QuietLogFreesQueue.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "QuietLogFreesQueue"
+      },
+      "kind": "witness",
+      "ref": "ReleaseOnOutcome removed (turn reduction blueprint TI3): the property needs the acting tab's release; its counterexample, Prepare, a refused Deliver and Refuse by the same tab, is the H-1 unpin of a first dispatch, which main already releases"
+    },
+    "MessageQueue.no-outbox-release-QuietLogFreesQueue.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "QuietLogFreesQueue"
+      },
+      "kind": "defect",
+      "ref": "ReleaseByOutbox removed (turn reduction blueprint TI3 across tabs, L2): a tab keeps a turn on a wait and another tab withdraws the send; recorded as a defect because H1's delivery row (f) is red on main (chat-session-store.turn-release.test.ts)",
+      "fixedBy": "W6b (chat session turn reduction blueprint): the session machine holds only the turn, released by its run's end above its attempt and by the outbox"
+    },
+    "MessageQueue.resume.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "QuietLogFreesQueue with a tab continuing a stopped run (ResumeRuns, D8's attempt rule) at one tab and one message; ResumeRuns stays off in every other configuration (README, Bounds and proof limits)"
+    },
+    "MessageQueue.resume-NoEarlyDelivery.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoEarlyDelivery"
+      },
+      "kind": "limit",
+      "ref": "Stated limit of programme control's 2026-12-04 ruling: no target combines continues (ResumeRuns) with NoEarlyDelivery. A run a tab continues is live again, and a terminal permission captured over it reaches a first delivery the host refuses as live; no tab continues between its Prepare and first Deliver (as built). TLC's trace at two tabs and one message, depth 9: Stop, Observe(t1), Submit(t1,m1), Persist, Prepare(t1), Observe(t2), ResumeRun(t2), Deliver(t1). A one-tab trace through Crash and Reopen came from the model's reopen keeping the tab's last read, which the log-not-caught-up hold rules out as built; the real one-tab form (a continue in flight across a crash, accepted after the reopened page's caught-up read) is the same race as the two-tab form and is not represented by the atomic ResumeRun"
+    },
+    "MessageQueue.liveness-hold.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "HoldReleased under weak fairness of Observe and Present, no symmetry, at two tabs and one message (about 200 s); quiescence predicate: every live tab fresh and up to date. Run R1 needs two messages, and its lasso (PresentById = FALSE) at two tabs and two messages runs out of a 1 GiB heap in liveness checking, so no-outbox-release-HoldReleased is this bound's witness that the property can fail"
+    },
+    "MessageQueue.no-outbox-release-HoldReleased.cfg": {
+      "tier": "nightly",
+      "expect": {
+        "violated": "HoldReleased"
+      },
+      "kind": "defect",
+      "ref": "liveness-hold without ReleaseByOutbox: a turn kept on a wait whose send another tab withdraws is held for good over a quiet log, so liveness-hold is not vacuous; H1's delivery row (f) is red on main",
+      "fixedBy": "W6b (chat session turn reduction blueprint): the session machine holds only the turn, released by its run's end above its attempt and by the outbox"
+    },
+    "MessageQueue.quiet-wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Run R1's passing companion: TypeOK and QuietLogFreesQueue at two tabs and two messages, target knobs, under CONSTRAINT QuietBound (no Steer, Cancel, take-back or re-append); 576,385 distinct states, depth 33. The unconstrained two-by-two space is outside the ruled limit of 2026-12-04 (formal verification policy rule 6)"
+    },
+    "MessageQueue.today-quiet-wide-QuietLogFreesQueue.cfg": {
+      "tier": "nightly",
+      "expect": {
+        "violated": "QuietLogFreesQueue"
+      },
+      "kind": "defect",
+      "ref": "Run R1 under QuietBound (PresentById = FALSE): the same counterexample as today-QuietLogFreesQueue at depth 16, so quiet-wide's constraint still reaches the R1 shape",
+      "fixedBy": "W6b (chat session turn reduction blueprint): the session machine holds only the turn, released by its run's end above its attempt and by the outbox"
     }
   }
 }

@@ -64,6 +64,7 @@ import {
 import { probeHomeOpfs } from '#filesystem/home-opfs-probe.js';
 import { hostPathName, isDesktopTarget, nodeHomeRoot } from '#filesystem/desktop-bridge.js';
 import { nodeHost } from '#filesystem/node-host.js';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { armDatabaseOpenDeadline } from '@taucad/ui-core/lib/database-open-deadline';
 import type { ProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
 import { homeProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
@@ -1033,7 +1034,6 @@ async function createWorkspaceLocked(
         }
       }
       /* oxlint-enable eslint/no-await-in-loop -- End ordered handle identity checks. */
-      await assertNoNestedWorkspace(await readAllHandles(db), handle, undefined);
       const markedWorkspace = marker
         ? existing.find((workspace) => workspace.workspaceId === marker.workspaceId)
         : undefined;
@@ -1060,6 +1060,9 @@ async function createWorkspaceLocked(
         await syncWorkspaceMarker(handle, marker, reconnected);
         return { ...reconnected, minted: false };
       }
+      /* Only a new workspace is refused for nesting (OQ10): the folder an existing row's marker names, coming back, is
+       * that row again, even when an earlier build admitted it nested with another (review M1). */
+      await assertNoNestedWorkspace(await readAllHandles(db), handle, undefined);
       // An unknown marker resurrects evicted profile state. A known marker with
       // a different live handle is a copied folder and must receive a fresh id.
       const adopted = marker && markedWorkspace === undefined ? marker : undefined;
@@ -1103,27 +1106,64 @@ const isHostPathWithin = (outer: string, inner: string): boolean =>
 
 /**
  * Refuse a picked folder that is Home, or contains or sits inside Home or another workspace's folder (R6). The same
- * folder as an existing workspace is that workspace again, and is re-adopted by the caller.
+ * folder as an existing workspace is that workspace again, and is re-adopted by the caller. Folders are compared as
+ * spelled and by the host's real path, where it answered (project identity OQ10): a folder inside another through a
+ * link overlaps it.
  *
  * @param path - The normalized picked folder.
  * @param others - Every other workspace row.
+ * @param realOf - A folder's normalized real path, or the folder as spelled where the host did not answer.
  * @throws {WorkspaceOverlapError} When the folder overlaps one of them.
  */
-function assertNoWorkspaceOverlap(path: string, others: readonly Workspace[]): void {
+function assertNoWorkspaceOverlap(
+  path: string,
+  others: readonly Workspace[],
+  realOf: (folder: string) => string = (folder) => folder,
+): void {
+  const overlaps = (left: string, right: string): boolean =>
+    isHostPathWithin(left, right) ||
+    isHostPathWithin(right, left) ||
+    isHostPathWithin(realOf(left), realOf(right)) ||
+    isHostPathWithin(realOf(right), realOf(left));
   const homeRoot = nodeHost()?.nodeFs.homeRoot;
   const home = homeRoot === undefined ? undefined : normalizeHostPath(homeRoot);
-  if (home !== undefined && (isHostPathWithin(home, path) || isHostPathWithin(path, home))) {
+  if (home !== undefined && overlaps(home, path)) {
     throw new WorkspaceOverlapError('home');
   }
   for (const other of others) {
     if (other.path === undefined || other.path === home) {
       continue;
     }
-    const otherPath = normalizeHostPath(other.path);
-    if (isHostPathWithin(otherPath, path) || isHostPathWithin(path, otherPath)) {
+    if (overlaps(normalizeHostPath(other.path), path)) {
       throw new WorkspaceOverlapError('workspace', { workspaceId: other.workspaceId });
     }
   }
+}
+
+/**
+ * Each folder's normalized real path on the node host (project identity OQ10, review M2 b), or the folder as spelled
+ * where the host did not answer, so an unanswered folder compares exactly as it did before.
+ *
+ * @param folders - Normalized host folders.
+ * @returns A lookup from a folder to its real path.
+ */
+async function hostRealPathsOf(folders: readonly string[]): Promise<(folder: string) => string> {
+  const host = nodeHost();
+  let answered: ReadonlyMap<string, string> = new Map();
+  if (host !== undefined) {
+    /* Loaded only here: the node client it speaks through stays out of the page's eager graph. */
+    try {
+      const { resolveHostRealPaths } = await loadCode(async () => import('#filesystem/node-host-real-path.js'));
+      answered = await resolveHostRealPaths(async () => host.nodeFs.connect(), folders);
+    } catch (error) {
+      /* Unanswered folders compare as spelled, as before. */
+      console.warn('The node host’s real paths could not be read', error);
+    }
+  }
+  return (folder) => {
+    const real = answered.get(folder);
+    return real === undefined ? folder : normalizeHostPath(real);
+  };
 }
 
 /**
@@ -1150,9 +1190,23 @@ export async function createNodeWorkspace(hostPath: string, options?: { name?: s
     withProjectRootConfigurationMutation(async () =>
       withDb(async (db) => {
         const existing = await readAllWorkspaces(db);
-        const matched = existing.find((workspace) => workspace.path === path);
+        const homeRoot = nodeHost()?.nodeFs.homeRoot;
+        /* The same folder by another spelling (a link, `/tmp` and `/private/tmp`) is that workspace again (OQ10). */
+        const realOf = await hostRealPathsOf([
+          path,
+          ...existing.flatMap((workspace) => (workspace.path === undefined ? [] : [normalizeHostPath(workspace.path)])),
+          ...(homeRoot === undefined ? [] : [normalizeHostPath(homeRoot)]),
+        ]);
+        const matched =
+          existing.find((workspace) => workspace.path === path) ??
+          existing.find(
+            (workspace) =>
+              workspace.path !== undefined &&
+              workspace.path !== homeRoot &&
+              realOf(normalizeHostPath(workspace.path)) === realOf(path),
+          );
         const others = existing.filter((workspace) => workspace.workspaceId !== matched?.workspaceId);
-        assertNoWorkspaceOverlap(path, others);
+        assertNoWorkspaceOverlap(path, others, realOf);
         const workspace: Workspace = {
           workspaceId: matched?.workspaceId ?? generatePrefixedId(idPrefix.workspace),
           name: options?.name ?? matched?.name ?? folderName,
@@ -1160,7 +1214,8 @@ export async function createNodeWorkspace(hostPath: string, options?: { name?: s
           // grammar, exactly as the webaccess path does.
           slug: allocateWorkspaceSlug(folderName, others),
           lastConnectedAt: Date.now(),
-          path,
+          /* A row keeps the spelling it was admitted by: its projects' storage keys are derived from it. */
+          path: matched?.path ?? path,
         };
         await putWorkspace(db, workspace);
         return { ...workspace, minted: matched === undefined };
@@ -1997,12 +2052,16 @@ export async function updateWorkspaceHandle(workspaceId: string, handle: FileSys
             conflictingWorkspaceId,
           });
         }
-        await assertNoNestedWorkspace(handles, handle, workspaceId);
         if (!sameTarget && marker && marker.workspaceId !== workspaceId) {
           throw new WorkspaceIdentityConflictError('marker-owned-by-another-workspace', {
             workspaceId,
             conflictingWorkspaceId: marker.workspaceId,
           });
+        }
+        /* Only a move to a different folder is refused for nesting (OQ10): the same folder, or the one whose marker
+         * names this row, is this workspace coming back, even when an earlier build admitted it nested (review M1). */
+        if (!sameTarget && marker?.workspaceId !== workspaceId) {
+          await assertNoNestedWorkspace(handles, handle, workspaceId);
         }
         await new Promise<void>((resolve, reject) => {
           const tx = db.transaction([workspacesStoreName, handlesStoreName], 'readwrite');

@@ -14,6 +14,18 @@ vi.mock('@taucad/ui-core/lib/build-target', () => ({
   },
 }));
 
+/** The node host's real paths, as admission reads them; by default it answers none, so folders compare as spelled. */
+const hostRealPaths = vi.hoisted(() => ({ links: new Map<string, string>() }));
+vi.mock('#filesystem/node-host-real-path.js', () => ({
+  resolveHostRealPaths: async (_connect: unknown, paths: readonly string[]) =>
+    new Map(
+      paths.flatMap((path) => {
+        const link = [...hostRealPaths.links].find(([from]) => path === from || path.startsWith(`${from}/`));
+        return link === undefined ? [] : [[path, `${link[1]}${path.slice(link[0].length)}`] as const];
+      }),
+    ),
+}));
+
 // ===========================================================================
 // In-memory File System Access handles
 // ===========================================================================
@@ -1871,6 +1883,51 @@ describe('node workspace overlap', () => {
   });
 });
 
+/* Project identity OQ10, review M2 (b): desktop admission compares folders by the host's real path. */
+describe('node workspace admission by real path', () => {
+  const homeRoot = '/Users/tester/Library/Application Support/Tau/home';
+
+  beforeEach(() => {
+    buildTarget.desktop = true;
+    vi.stubGlobal('tau', {
+      nodeFs: { homeRoot, connect: async () => new MessageChannel().port1 },
+      directories: { list: async () => [], onChange: () => () => undefined },
+    });
+  });
+
+  afterEach(() => {
+    hostRealPaths.links.clear();
+  });
+
+  it('should re-adopt a folder picked by another spelling of its real path, keeping its row and path', async () => {
+    const store = await loadStore();
+    const first = await store.createNodeWorkspace('/private/tmp/Workshop');
+    hostRealPaths.links.set('/tmp', '/private/tmp');
+    hostRealPaths.links.set('/private/tmp', '/private/tmp');
+
+    await expect(store.createNodeWorkspace('/tmp/Workshop')).resolves.toMatchObject({
+      workspaceId: first.workspaceId,
+      path: '/private/tmp/Workshop',
+      minted: false,
+    });
+    expect(await store.listWorkspaces()).toHaveLength(1);
+  });
+
+  it('should refuse a folder inside another workspace reached through a link', async () => {
+    const store = await loadStore();
+    await store.createNodeWorkspace('/Users/tester/Workshop');
+    const before = await store.listWorkspaces();
+    hostRealPaths.links.set('/Users/tester/Shortcut', '/Users/tester/Workshop');
+    hostRealPaths.links.set('/Users/tester/Workshop', '/Users/tester/Workshop');
+
+    await expect(store.createNodeWorkspace('/Users/tester/Shortcut/Parts')).rejects.toMatchObject({
+      name: 'WorkspaceOverlapError',
+      overlaps: 'workspace',
+    });
+    expect(await store.listWorkspaces()).toEqual(before);
+  });
+});
+
 describe('web workspace overlap (project identity OQ10)', () => {
   /** A folder picked inside another: the same tree, reached one level down. */
   const nested = async (
@@ -1922,6 +1979,44 @@ describe('web workspace overlap (project identity OQ10)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     await expect(store.createWorkspace(inner)).resolves.toMatchObject({ minted: true });
+  });
+
+  /* Review M1: a nested pair admitted before the refusal existed keeps reconnecting. The check guards a new workspace,
+   * or a workspace moved to a different folder, never the same folder coming back. */
+  describe('a nested pair admitted before the refusal (review M1)', () => {
+    const nestedPair = async (store: typeof HandleStore) => {
+      const outer = makeHandle('Designs');
+      const inner = await nested(outer, 'Parts');
+      await store.createWorkspace(outer);
+      /* Admitted as an earlier build admitted it: no folder was compared for nesting. */
+      const unanswered = vi.spyOn(outer, 'resolve').mockResolvedValue(null);
+      const innerUnanswered = vi.spyOn(inner, 'resolve').mockResolvedValue(null);
+      const parts = await store.createWorkspace(inner);
+      unanswered.mockRestore();
+      innerUnanswered.mockRestore();
+      return { outer, inner, parts };
+    };
+
+    it('should reconnect the inner folder re-picked after its handle was lost, by its marker', async () => {
+      const store = await loadStore();
+      const { inner, parts } = await nestedPair(store);
+      await store.disconnectWorkspace(parts.workspaceId);
+
+      await expect(store.createWorkspace(inner)).resolves.toMatchObject({
+        workspaceId: parts.workspaceId,
+        minted: false,
+      });
+    });
+
+    it('should reconnect a workspace to the folder its marker names, and re-grant the folder it already has', async () => {
+      const store = await loadStore();
+      const { inner, parts } = await nestedPair(store);
+
+      await expect(store.updateWorkspaceHandle(parts.workspaceId, inner)).resolves.toBeUndefined();
+      await store.disconnectWorkspace(parts.workspaceId);
+      await expect(store.updateWorkspaceHandle(parts.workspaceId, inner)).resolves.toBeUndefined();
+      expect(await store.getWorkspace(parts.workspaceId)).toMatchObject({ handle: inner });
+    });
   });
 
   it('should refuse reconnecting a workspace to a folder inside another', async () => {

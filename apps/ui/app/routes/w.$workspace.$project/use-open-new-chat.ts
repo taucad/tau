@@ -37,7 +37,7 @@ export function useOpenNewChat(): {
       chatSessions.noteCreatedEmpty(projectId, chat.id);
       await navigate(projectChatUrl(slugs.value, chat.id), { state: { focusChatComposer: true } });
     },
-    [chatSessions, createChat, navigate, slugs],
+    [chatSessions, createChat, navigate, projectId, slugs],
   );
 
   return { openNewChat, isReady: slugs.status === 'resolved' };

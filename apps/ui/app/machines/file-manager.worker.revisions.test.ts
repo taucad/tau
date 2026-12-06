@@ -47,6 +47,7 @@ import { createPortRevisionsClient } from '@taucad/agent-host-ui/workers/agent-h
 import { mayCreateChat } from '#runtime/project-runtime.helpers.js';
 import type { ReportingConsent } from '@taucad/telemetry/client';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 type Harness = {
@@ -124,7 +125,13 @@ const harness = (
   wrapPort = (port: RevisionPort): RevisionPort => port,
   extra: Pick<
     WorkerRevisionRegistryOptions,
-    'servePlacement' | 'clock' | 'observeStatus' | 'firstViewShown' | 'modelRendered' | 'safeMode'
+    | 'servePlacement'
+    | 'clock'
+    | 'observeStatus'
+    | 'firstViewShown'
+    | 'modelRendered'
+    | 'safeMode'
+    | 'createCandidatePort'
   > & {
     onCreatePort?: (telemetryConsent: () => ReportingConsent | undefined) => void;
     observeFileEvents?: boolean;
@@ -157,6 +164,7 @@ const harness = (
     ...(extra.firstViewShown === undefined ? {} : { firstViewShown: extra.firstViewShown }),
     ...(extra.modelRendered === undefined ? {} : { modelRendered: extra.modelRendered }),
     ...(extra.safeMode === undefined ? {} : { safeMode: extra.safeMode }),
+    ...(extra.createCandidatePort === undefined ? {} : { createCandidatePort: extra.createCandidatePort }),
     createPort: (copy, _credential, telemetryConsent) => {
       extra.onCreatePort?.(telemetryConsent);
       return wrapPort(
@@ -2588,6 +2596,81 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       expect(fetched).not.toHaveBeenCalled();
     } finally {
       globalThis.fetch = original;
+    }
+  });
+
+  /* Project identity W4 (I13): the GeoSpec candidate transport reaches the cloud too, so a held copy refuses it. */
+  it('should refuse a GeoSpec candidate fetch of a copy held after it connected, before any request (I13)', async () => {
+    const projectId = 'proj_W4WorkerCandidateAAAA';
+    const key = workingCopyIdSchema.parse('wc_W4WorkerCandidateAAAA');
+    const registered: string[] = [];
+    const candidateCalls = vi.fn();
+    const fixture: Harness = harness(
+      [key],
+      (port) => ({
+        ...port,
+        listRemoteRefs: async () => {
+          if (registered.length === 0) {
+            throw new RevisionPortError('REMOTE_NOT_FOUND', 'No repository here yet.');
+          }
+          return [];
+        },
+      }),
+      {
+        createCandidatePort: () => {
+          const store = createIsomorphicGitRevisionPort({
+            filesystem: fixture.service.createRootedFileSystem(`/projects/${key}`, undefined, { placeholders: 'raw' }),
+          });
+          return {
+            ...store,
+            listRemoteRefs: async () => {
+              candidateCalls('listRemoteRefs');
+              return [];
+            },
+            fetch: async () => {
+              candidateCalls('fetch');
+              return { refs: [] };
+            },
+          };
+        },
+      },
+    );
+    await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', 'cube(1);');
+    const consent = vi
+      .spyOn(IndexedDbStorageProvider.prototype, 'getProjectLibraryState')
+      .mockResolvedValue({ syncGeoSpecCandidates: true } as Awaited<
+        ReturnType<IndexedDbStorageProvider['getProjectLibraryState']>
+      >);
+    const original = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        registered.push(input instanceof Request ? input.url : input.toString());
+      }
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof globalThis.fetch;
+    try {
+      const channel = new MessageChannel();
+      fixture.registry.connect(channel.port1, { workingCopyId: key, projectId });
+      channel.port2.start();
+      channel.port2.postMessage({ command: 'setActor', actor: { kind: 'user', id: 'usr_page', name: 'Page Person' } });
+      channel.port2.postMessage({ command: 'remoteCredential', apiBaseUrl: 'https://api.test' });
+      channel.port2.postMessage({ command: 'connectRemote', kind: 'tau' });
+      await settle();
+      const root = await fixture.root(key);
+      await vi.waitFor(() => {
+        expect(root.status().remote).toMatchObject({ phase: 'connected' });
+      });
+      /* Another client on the folder found it a byte copy and recorded the hold. */
+      await fixture.service
+        .createRootedFileSystem(`/projects/${key}`)
+        .writeFile('.git/tau-cloud-hold.json', JSON.stringify({ version: 1 }));
+
+      await expect(root.fetchGeoSpecCandidates()).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+      expect(candidateCalls).not.toHaveBeenCalled();
+      expect(consent).toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = original;
+      consent.mockRestore();
     }
   });
 

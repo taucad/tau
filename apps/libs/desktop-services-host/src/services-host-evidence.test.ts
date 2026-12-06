@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -314,30 +314,35 @@ describe('desktopChatObserver — desktop parity (LW8)', () => {
       token: () => undefined,
     } as const;
 
-    it('should give each copy of one project a queue file of its own, the same on every open', () => {
-      const first = desktopQueueFile({ projectId: 'project-1', copy: '/Users/a/Workshop/gearbox' });
-      const second = desktopQueueFile({ projectId: 'project-1', copy: '/Users/a/Workshop/gearbox-copy' });
-
-      expect(first).not.toBe(second);
-      expect(desktopQueueFile({ projectId: 'project-1', copy: '/Users/a/Workshop/gearbox' })).toBe(first);
-      expect([first, second].every((name) => name.startsWith('project-1~') && name.endsWith('.json'))).toBe(true);
+    it('should give each copy of one project a queue file of its own, named by its route key', () => {
+      expect(desktopQueueFile('wc_first')).not.toBe(desktopQueueFile('wc_second'));
+      expect(desktopQueueFile('wc_first')).toBe('wc_first.json');
     });
 
-    it('should hand a queue written before working copies to the first copy that opens, and only to it', async () => {
-      await writeFile(join(directory, 'project-1.json'), '[]');
-      await mkdir(join(directory, 'feedback'), { recursive: true });
-      await writeFile(join(directory, 'feedback', 'project-1.json'), '[]');
+    it('should queue a copy’s rating under its route key, whatever folder it is in, apart from the other copy', async () => {
+      vi.stubEnv('TAU_DESKTOP_HOST_BUILD', desktopBuild);
+      const rows = rowsOf(endedRun(Date.now() + 1000));
+      const down = api(false);
+      const copy = desktopChatObserver({
+        ...options,
+        directory,
+        routeKey: 'wc_copy',
+        principal: () => 'user-1',
+        token: () => 'session-token',
+        fetch: down.fetchMock,
+      })(rows);
+      await Promise.all([copy.reporter.refresh(), copy.feedback!.refresh()]);
 
-      const first = desktopChatObserver({ ...options, directory, copy: '/Users/a/Workshop/gearbox' })(noRows);
-      first.close();
-      const second = desktopChatObserver({ ...options, directory, copy: '/Users/a/Workshop/gearbox-copy' })(noRows);
-      second.close();
+      await copy.rate({ chatId: 'chat-1', runId: 'run-1', value: 'positive', at: Date.now() });
+      await vi.waitFor(async () => {
+        expect(await readFile(join(directory, 'feedback', 'wc_copy.json'), 'utf8')).toContain('"rating"');
+      });
+      copy.close();
 
-      const files = await readdir(directory);
-      expect(files).not.toContain('project-1.json');
-      expect(files.filter((name) => name.startsWith('project-1~'))).toHaveLength(1);
+      /* The copy's folder holds no part of the name, so a rename or move finds the same file; no other copy reads it. */
       const feedback = await readdir(join(directory, 'feedback'));
-      expect(feedback.filter((name) => name.startsWith('project-1~'))).toHaveLength(1);
+      expect(feedback).toEqual(['wc_copy.json']);
+      expect(desktopQueueFile('wc_copy')).toBe('wc_copy.json');
     });
   });
 });

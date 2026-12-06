@@ -8,8 +8,7 @@
  * the account's ratings wait in a second owner-only queue per project, apart from the summaries, so a rating given
  * before a restart is still sent after it under the feedback grant.
  */
-import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, renameSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { observeOwnTurns } from '@taucad/agent-host';
 import type { OwnRowsRead } from '@taucad/agent-host';
@@ -40,10 +39,11 @@ export type DesktopEvidenceOptions = Readonly<{
   /** The renderer's project id, which the API lists. */
   projectId: string;
   /**
-   * The working copy this host serves, its project directory: two copies of one project are two hosts, each with its
-   * own queue (project identity W7). Absent, the queue is named by the project id alone, as before working copies.
+   * The route key of the working copy this host serves (project identity W7): two copies of one project are two hosts,
+   * each with its own queue, and a copy keeps its queue when its folder is renamed or moved. A migrated copy's key is
+   * its project id, so the queue written before working copies stays with it. Absent, the project id names the queue.
    */
-  copy?: string;
+  routeKey?: string;
   /** The signed-in account, read per report. */
   principal: () => string | undefined;
   /** The session's bearer, read per request: main refreshes it. */
@@ -52,31 +52,13 @@ export type DesktopEvidenceOptions = Readonly<{
 }>;
 
 /**
- * The queue file of one working copy of a project: the project id, which the API lists, then a digest of the copy's
- * directory, so two copies never share a file and one copy finds its own again on every open.
+ * The queue file of one working copy: its route key, which no rename or move of its folder changes.
  *
- * @param of - The project id and the copy's project directory, as the observer's options name them.
+ * @param routeKey - The working copy's route key.
  * @returns The file name.
  * @internal
  */
-export const desktopQueueFile = (of: Readonly<Pick<DesktopEvidenceOptions, 'projectId'> & { copy: string }>): string =>
-  `${encodeURIComponent(of.projectId)}~${createHash('sha256').update(of.copy).digest('hex').slice(0, 16)}.json`;
-
-/*
- * A queue written before working copies is named by the project id alone. The first copy that opens takes it over, so
- * nothing queued is lost and no two copies read one file; a copy that opens later starts its own.
- */
-const adoptLegacyQueue = (directory: string, legacy: string, own: string): void => {
-  const from = join(directory, legacy);
-  const to = join(directory, own);
-  try {
-    if (existsSync(from) && !existsSync(to)) {
-      renameSync(from, to);
-    }
-  } catch {
-    // A queue that cannot be moved stays where it is: the copy starts its own, and nothing is lost.
-  }
-};
+export const desktopQueueFile = (routeKey: string): string => `${encodeURIComponent(routeKey)}.json`;
 
 /**
  * One desktop project host's chat observer, for `ProjectHostOptions.observeChats`.
@@ -100,13 +82,7 @@ export const desktopChatObserver =
       }
       return baseFetch(input, { ...init, headers });
     };
-    const legacyFile = `${encodeURIComponent(options.projectId)}.json`;
-    const queueFile =
-      options.copy === undefined ? legacyFile : desktopQueueFile({ projectId: options.projectId, copy: options.copy });
-    if (queueFile !== legacyFile) {
-      adoptLegacyQueue(options.directory, legacyFile, queueFile);
-      adoptLegacyQueue(join(options.directory, 'feedback'), legacyFile, queueFile);
-    }
+    const queueFile = desktopQueueFile(options.routeKey ?? options.projectId);
     return createHostEvidence({
       apiBaseUrl: options.apiBaseUrl.replace(/\/+$/u, ''),
       principal: options.principal,

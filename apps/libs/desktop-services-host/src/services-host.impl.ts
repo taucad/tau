@@ -1384,8 +1384,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
                 directory: evidenceDirectory,
                 apiBaseUrl: config.tauApiUrl,
                 projectId,
-                /* One queue per working copy: this host's project directory (project identity W7). */
-                copy: workspaceRoot,
+                /* One queue per working copy, by its route key: the key the renderer's frame names this host's
+                 * project by, which a rename or move of the folder keeps (project identity W7). */
+                routeKey: projectId,
                 principal: () => sessionPrincipal,
                 token: () => authToken,
               })(read);

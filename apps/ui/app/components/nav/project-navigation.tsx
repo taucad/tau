@@ -270,7 +270,9 @@ export function ProjectNavigation({ className }: { readonly className?: string }
     /* Chat rows and New chat shortcuts share a delay as the pointer travels
      * down the list. Project status descriptions stay screen-reader-only. */
     <TooltipProvider delayDuration={500} skipDelayDuration={300}>
-      <SidebarGroup className={cn('px-2 group-data-[collapsible=icon]:hidden max-md:px-3', className)}>
+      {/* A phone's label sits 6 px nearer the group above and 6 px clear of its list, so its 44 px target never meets
+          the first row's (Rule 1); the list does not move. */}
+      <SidebarGroup className={cn('px-2 group-data-[collapsible=icon]:hidden max-md:px-3 max-md:pt-0.5', className)}>
         <ProjectsLabel isOpen={isRecentsOpen} onOpenChange={setIsRecentsOpen} listId={recentsListId} />
         {/* One row pitch throughout: projects, a project and its first chat, and
           chats between themselves all sit `gap-0.5` apart, so expanding or
@@ -692,7 +694,9 @@ function ProjectsLabel({
   const live =
     projects > 0 ? <span className='ml-1.5 font-normal tabular-nums'>{`${String(projects)} live`}</span> : null;
   return (
-    <div className='group/label flex h-7 items-center gap-1 pr-0.5 max-md:h-9'>
+    /* Under touch the label row clears its list by the reach both sides take: 6 px on a phone (the label's 4 and a
+       row's 2), 8 px from `md` up, where the row's 36 px ⋯ needs a 36 px row (Rule 1). */
+    <div className='group/label flex h-7 items-center gap-1 pr-0.5 max-md:mb-1.5 max-md:h-9 md:pointer-coarse:mb-2 md:pointer-coarse:h-9'>
       {isMobile ? (
         <SidebarGroupLabel asChild className='min-w-0 flex-1 gap-1 text-[15px] font-medium text-muted-foreground'>
           <ButtonBase

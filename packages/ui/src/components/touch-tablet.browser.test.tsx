@@ -1,0 +1,225 @@
+import '#components/select.browser.css';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { commands, page } from 'vitest/browser';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '#components/dialog.js';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubItem,
+  SidebarProvider,
+  SidebarRail,
+} from '#components/sidebar.js';
+
+declare module 'vitest/internal/browser' {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- Augments the installed browser command registry.
+  interface BrowserCommands {
+    emulateCoarsePointer(coarse: boolean): Promise<void>;
+  }
+}
+
+/*
+ * A touch tablet is `md` up under a coarse pointer (Mobile UI Policy, Rule 10): desktop layout and drawn sizes, with
+ * Rule 1's 44px hit areas, which never overlap. These read what a tap reaches the way the mobile probe does
+ * (`apps/ui-e2e/src/support/mobile-probe.ts`): `elementsFromPoint` stepping out from each edge of the drawn box, and a
+ * point one pixel inside each edge, which must reach the control itself. A desktop is 1440×900 with a fine pointer,
+ * where nothing reaches past its drawn box.
+ */
+
+const touchTarget = 44;
+
+const tablet = async (): Promise<void> => {
+  await page.viewport(1024, 768);
+  await commands.emulateCoarsePointer(true);
+};
+
+const desktop = async (): Promise<void> => {
+  await page.viewport(1440, 900);
+  await commands.emulateCoarsePointer(false);
+};
+
+/** Whether a tap at a point lands on the control or inside it. */
+const reaches = (control: Element, x: number, y: number): boolean => {
+  if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) {
+    return false;
+  }
+  const [top] = document.elementsFromPoint(x, y);
+  return top !== undefined && (top === control || control.contains(top));
+};
+
+/** How far past an edge a tap still reaches the control, one pixel at a time, up to 16px (the probe's limit). */
+const outward = (control: Element, from: (step: number) => readonly [number, number]): number => {
+  let reach = 0;
+  for (let step = 1; step <= 16; step += 1) {
+    const [x, y] = from(step);
+    if (!reaches(control, x, y)) {
+      break;
+    }
+    reach = step;
+  }
+  return reach;
+};
+
+/** The box a tap reaches, as the probe measures it. */
+const hitBox = (control: Element): { width: number; height: number } => {
+  const box = control.getBoundingClientRect();
+  const midX = box.left + box.width / 2;
+  const midY = box.top + box.height / 2;
+  const top = outward(control, (step) => [midX, box.top - step]);
+  const right = outward(control, (step) => [box.right - 1 + step, midY]);
+  const bottom = outward(control, (step) => [midX, box.bottom - 1 + step]);
+  const left = outward(control, (step) => [box.left - step, midY]);
+  return { width: box.width + left + right, height: box.height + top + bottom };
+};
+
+/** Whether a tap one pixel inside each edge of the drawn box reaches the control (top, right, bottom, left). */
+const edgesReach = (control: Element): boolean[] => {
+  const box = control.getBoundingClientRect();
+  const midX = box.left + box.width / 2;
+  const midY = box.top + box.height / 2;
+  return [
+    reaches(control, midX, box.top + 1),
+    reaches(control, box.right - 2, midY),
+    reaches(control, midX, box.bottom - 2),
+    reaches(control, box.left + 1, midY),
+  ];
+};
+
+/** The desktop sidebar as the app draws it: the pinned rows, a project with one nested chat, and the resize rail. */
+const AppSidebar = (): React.JSX.Element => (
+  <SidebarProvider>
+    <Sidebar>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarMenu>
+            {['New', 'Search', 'Projects', 'More'].map((label) => (
+              <SidebarMenuItem key={label}>
+                <SidebarMenuButton>{label}</SidebarMenuButton>
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarMenu className='gap-0.5'>
+            <SidebarMenuItem>
+              <SidebarMenuButton>Bracket</SidebarMenuButton>
+              {/* The app's chat list narrows the nested list's gaps; touch restores the pitch. */}
+              <SidebarMenuSub className='mt-0.5 gap-0.5 py-0'>
+                <SidebarMenuSubItem>
+                  <SidebarMenuButton>First chat</SidebarMenuButton>
+                </SidebarMenuSubItem>
+                <SidebarMenuSubItem>
+                  <SidebarMenuButton>Second chat</SidebarMenuButton>
+                </SidebarMenuSubItem>
+              </SidebarMenuSub>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarRail />
+    </Sidebar>
+  </SidebarProvider>
+);
+
+const sidebarRows = ['New', 'Search', 'Projects', 'More', 'Bracket', 'First chat', 'Second chat'];
+
+beforeEach(async () => {
+  await tablet();
+});
+
+afterEach(async () => {
+  cleanup();
+  await desktop();
+});
+
+describe('desktop sidebar on a touch tablet', () => {
+  it('should give every row a 44px tap that only reaches that row', () => {
+    render(<AppSidebar />);
+
+    for (const name of sidebarRows) {
+      const row = screen.getByRole('button', { name });
+      expect.soft(hitBox(row).height, name).toBeGreaterThanOrEqual(touchTarget);
+      expect.soft(edgesReach(row), name).toEqual([true, true, true, true]);
+    }
+  });
+
+  it('should not draw the resize rail over the rows under a coarse pointer', () => {
+    render(<AppSidebar />);
+
+    const rail = document.querySelector('[data-slot="sidebar-rail"]')!;
+    expect(getComputedStyle(rail).display).toBe('none');
+  });
+
+  it('should keep the fine-pointer rows, their gaps and the rail on a desktop', async () => {
+    await desktop();
+    render(<AppSidebar />);
+
+    const rows = sidebarRows.map((name) => screen.getByRole('button', { name }).getBoundingClientRect());
+    for (const row of rows) {
+      expect.soft(row.height).toBe(28);
+    }
+    /* The pinned rows sit 2px apart, and the nested list keeps the app's 2px gaps. */
+    expect(rows[1]!.top - rows[0]!.bottom).toBe(2);
+    expect(rows[6]!.top - rows[5]!.bottom).toBe(2);
+    const rail = document.querySelector('[data-slot="sidebar-rail"]')!;
+    expect(getComputedStyle(rail).display).toBe('flex');
+  });
+});
+
+describe('sidebar menu outside a sidebar on a touch tablet', () => {
+  /* The Settings dialog's navigation is a sidebar menu in a dialog, not in the app's sidebar. */
+  it('should give each navigation row a 44px tap that only reaches that row', () => {
+    render(
+      <SidebarProvider>
+        <SidebarMenu>
+          {['General', 'Account', 'Security'].map((label) => (
+            <SidebarMenuItem key={label}>
+              <SidebarMenuButton>{label}</SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarProvider>,
+    );
+
+    for (const name of ['General', 'Account', 'Security']) {
+      const row = screen.getByRole('button', { name });
+      expect.soft(row.getBoundingClientRect().height, name).toBe(36);
+      expect.soft(hitBox(row).height, name).toBeGreaterThanOrEqual(touchTarget);
+      expect.soft(edgesReach(row), name).toEqual([true, true, true, true]);
+    }
+  });
+});
+
+describe('dialog close on a touch tablet', () => {
+  const OpenDialog = (): React.JSX.Element => (
+    <Dialog open>
+      <DialogContent>
+        <DialogTitle>Settings</DialogTitle>
+        <DialogDescription>Preferences</DialogDescription>
+      </DialogContent>
+    </Dialog>
+  );
+
+  it('should give the 28px close a 44px tap', () => {
+    render(<OpenDialog />);
+
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(close.getBoundingClientRect().height).toBe(28);
+    const hit = hitBox(close);
+    expect(hit.width).toBeGreaterThanOrEqual(touchTarget);
+    expect(hit.height).toBeGreaterThanOrEqual(touchTarget);
+    expect(edgesReach(close)).toEqual([true, true, true, true]);
+  });
+
+  it('should keep the close to its drawn box on a desktop', async () => {
+    await desktop();
+    render(<OpenDialog />);
+
+    expect(hitBox(screen.getByRole('button', { name: 'Close' }))).toEqual({ width: 28, height: 28 });
+  });
+});

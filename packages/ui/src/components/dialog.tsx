@@ -154,13 +154,14 @@ function DialogContent({
         <ControlSurface surface={undefined}>
           {children}
           <DialogPrimitive.Close asChild data-slot='dialog-close'>
-            {/* At phone width a chrome circle (OP27): 44px, outlined, inset from the corner. */}
+            {/* At phone width a chrome circle (OP27): 44px, outlined, inset from the corner. From `md` up under a coarse
+                pointer the 28px control reaches 8px into the free corner, a 44px tap (Rule 1). */}
             <Button
               variant='ghost'
               size='icon-sm'
               surface='chrome'
               controlSize='chrome'
-              className='absolute top-2.5 right-2.5 text-muted-foreground'
+              className='absolute top-2.5 right-2.5 text-muted-foreground touch-reach-2'
             >
               <XIcon />
               <span className='sr-only'>Close</span>

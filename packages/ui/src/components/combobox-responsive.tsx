@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import React from 'react';
 import type { ClassValue } from 'clsx';
-import { ChevronRight, XIcon } from 'lucide-react';
+import { CheckIcon, ChevronRight, MoreHorizontal, TriangleAlert, XIcon } from 'lucide-react';
+import { Slot as SlotPrimitive } from 'radix-ui';
 import { Virtuoso } from 'react-virtuoso';
 import { defaultFilter } from 'cmdk';
 import { useIsMobile } from '#hooks/use-mobile.js';
@@ -13,6 +14,7 @@ import {
   DrawerClose,
   DrawerNestedRoot,
   DrawerContent,
+  DrawerPushPage,
   DrawerDescription,
   DrawerDivider,
   DrawerList,
@@ -33,6 +35,7 @@ import {
 } from '#components/menu.variants.js';
 import {
   stepBackOnEmptySearch,
+  usePushPageHost,
   useViewStack,
   ViewStackBackContent,
   viewStackEnterClass,
@@ -40,7 +43,8 @@ import {
 import type { ViewStack } from '#components/view-stack.js';
 import { Loader } from '#components/loader.js';
 import { ComboBoxBackAction, ComboBoxSearchHeader, resolveSearchEnabled } from '#components/combobox-search.js';
-import type { ComboBoxSearchSetting } from '#components/combobox-search.js';
+import type { ComboBoxSearchLevel, ComboBoxSearchSetting } from '#components/combobox-search.js';
+import { Badge } from '#components/badge.js';
 
 /** A phone list laid out at the drawer's full height, under its header (OP79); the drawer scrolls it at its top snap. */
 /** The elements a popover's opening focus can land on: its tab stops, in document order. */
@@ -70,8 +74,13 @@ function useIsCoarsePointer(): boolean {
 }
 
 type GroupedItems<T> = {
+  /** The group's heading, and its key unless it has one; empty for a group with no heading. */
   name: string;
   items: T[];
+  /** Tells groups apart where headings repeat or are empty. */
+  key?: string;
+  /** A muted note below the group's card (OP20). */
+  footnote?: string;
 };
 
 /**
@@ -96,6 +105,34 @@ export type ComboBoxSubView<T> = {
   readonly isSearchEnabled?: false;
 };
 
+/** A sub-view a row opens itself (a rich row's chevron, value or ⋯), with no trigger row of its own. */
+type InlineSubView<T> = ComboBoxSubView<T> & { readonly isInline: true };
+
+const isInlineView = <T,>(subView: ComboBoxSubView<T>): boolean => 'isInline' in subView && subView.isInline === true;
+
+/**
+ * A level as the search rule counts it: options and actions only, never a row that only opens a view (OP91).
+ *
+ * @param level - The level's groups and sub-views.
+ * @param isNavigation - Whether an item only opens a view.
+ * @returns The level without its navigation rows.
+ */
+function searchableLevel<T>(
+  level: {
+    readonly groupedItems: ReadonlyArray<GroupedItems<T>>;
+    readonly subViews?: ReadonlyArray<ComboBoxSubView<T>>;
+  },
+  isNavigation: ((item: T) => boolean) | undefined,
+): ComboBoxSearchLevel {
+  return {
+    groupedItems:
+      isNavigation === undefined
+        ? level.groupedItems
+        : level.groupedItems.map((group) => ({ items: group.items.filter((item) => !isNavigation(item)) })),
+    subViews: (level.subViews ?? []).map((subView) => searchableLevel(subView, isNavigation)),
+  };
+}
+
 /**
  * The chain of sub-views the stack has open, root first: each id is looked up among the children of the view before
  * it, so two branches can each hold a view with the same local id. Empty at the root; it stops at an unknown id.
@@ -117,7 +154,12 @@ function subViewPath<T>(
   return path;
 }
 
-type ComboBoxResponsiveProperties<T> = Omit<
+/**
+ * The properties of {@link ComboBoxResponsive}'s item form: the caller's items, grouped, drawn by `renderLabel`.
+ *
+ * @public
+ */
+export type ComboBoxResponsiveProperties<T> = Omit<
   React.HTMLAttributes<HTMLDivElement>,
   'defaultValue' | 'onSelect' | 'value'
 > & {
@@ -178,16 +220,13 @@ type ComboBoxResponsiveProperties<T> = Omit<
   readonly onSearchChange?: (search: string) => void;
 };
 
-/**
- * A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile.
- * Opened from inside another drawer, the drawer stacks on it and offers a Back control.
- *
- * @param props - Items, the selected value, labels and the trigger.
- * @returns The responsive combobox.
- *
- * @public
- */
-export function ComboBoxResponsive<T>({
+type ComboBoxListProperties<T> = ComboBoxResponsiveProperties<T> & {
+  /** The sub-view an item opens in place of being chosen (a rich row's chevron), if any. */
+  readonly getSubViewOf?: (item: T) => string | undefined;
+};
+
+/** The list itself, in a popover, a drawer or a pushed page; both public forms render it. */
+function ComboBoxList<T>({
   groupedItems,
   renderLabel,
   children,
@@ -220,8 +259,9 @@ export function ComboBoxResponsive<T>({
   subViews,
   search,
   onSearchChange,
+  getSubViewOf,
   ...properties
-}: ComboBoxResponsiveProperties<T>): React.JSX.Element {
+}: ComboBoxListProperties<T>): React.JSX.Element {
   const stack = useViewStack<string>('root');
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false);
   const isControlled = isOpenProperty !== undefined;
@@ -230,14 +270,24 @@ export function ComboBoxResponsive<T>({
   const isCoarsePointer = useIsCoarsePointer();
   const isInsideDrawer = useIsInsideDrawer();
   const isNested = isNestedProperty ?? isInsideDrawer;
+  /* Inside a floating drawer or the Settings page a phone list pushes a page there, never a second drawer (OP19,
+     OP93); `isNested={false}` keeps its own drawer. */
+  const pushHost = usePushPageHost();
+  const isPage = isMobile && pushHost !== undefined && isNestedProperty !== false;
   const openPath = subViewPath(subViews ?? [], stack.views);
   const openSubView = openPath.at(-1);
   const backTitle = openPath.at(-2)?.title ?? title;
   /* Search per level (OP91, OP92 (2)): the open level decides from its own subtree; `false` on a view hides its field. */
+  const isNavigation = React.useMemo(
+    () => (getSubViewOf === undefined ? undefined : (item: T): boolean => getSubViewOf(item) !== undefined),
+    [getSubViewOf],
+  );
   const isLevelSearchEnabled =
-    resolveSearchEnabled(isSearchEnabled, openSubView ?? { groupedItems, subViews: subViews ?? [] }, {
-      isPaged: onLoadMore !== undefined,
-    }) && openSubView?.isSearchEnabled !== false;
+    resolveSearchEnabled(
+      isSearchEnabled,
+      searchableLevel(openSubView ?? { groupedItems, subViews: subViews ?? [] }, isNavigation),
+      { isPaged: onLoadMore !== undefined },
+    ) && openSubView?.isSearchEnabled !== false;
   const [ownSearch, setOwnSearch] = React.useState('');
   const currentSearch = search ?? ownSearch;
   const setCurrentSearch = React.useCallback(
@@ -280,7 +330,8 @@ export function ComboBoxResponsive<T>({
 
   const handleSelect = (item: T) => {
     const resolved = getValue(item);
-    const shouldClose = shouldCloseOnSelect?.(resolved) ?? true;
+    /* A page in Settings stays open on a choice, so the check moves where the user can see it (OP93). */
+    const shouldClose = shouldCloseOnSelect?.(resolved) ?? !(isPage && pushHost.isKeptOnSelect);
 
     if (shouldClose) {
       selectionMadeReference.current = true;
@@ -379,6 +430,119 @@ export function ComboBoxResponsive<T>({
       </DrawerClose>
     );
 
+  const levelTitle = openSubView?.title ?? title;
+  const stepBack = (): void => {
+    if (!stack.pop()) {
+      handleOpenChange(false);
+    }
+  };
+  /* The phone list, in a drawer or a pushed page: laid out at full height (OP79), its header inside the list when the
+     level searches, so arrows and Enter reach the rows from the field. */
+  const sheetList = (header: ReactNode, options: { readonly isPage: boolean }): React.JSX.Element => (
+    <DrawerList
+      /* The list's Command grows with its rows and lets its header stick to the drawer's top as the sheet scrolls (OP79). */
+      className={cn(
+        'drawer-command-rows drawer-command-cards contents drawer-inset-hairlines [&_[data-slot=command]]:h-auto [&_[data-slot=command]]:overflow-visible',
+        options.isPage &&
+          '[&_[data-slot=command-item]]:min-h-touch-row [&_[data-slot=command-list]]:max-h-none [&_[data-slot=command-list]]:overflow-visible',
+      )}
+    >
+      <ItemList
+        groupedItems={groupedItems}
+        onPick={handleSelect}
+        selectedItem={value}
+        renderLabel={renderLabel}
+        getValue={getValue}
+        getKeywords={getKeywords}
+        searchPlaceHolder={searchPlaceHolder}
+        asChildLabel={asChildLabel}
+        labelClassName={labelClassName}
+        isDisabled={isDisabled}
+        emptyListMessage={emptyListMessage}
+        isSearchEnabled={isLevelSearchEnabled}
+        withVirtualization={withVirtualization}
+        /* A phone's list is laid out at the drawer's full height (OP79): at 50% the rest waits below the
+           screen, and the drawer reaches full to show it. */
+        virtualizationHeight={drawerListHeight}
+        isLoadingMore={isLoadingMore}
+        onLoadMore={onLoadMore}
+        subViews={subViews}
+        getSubViewOf={getSubViewOf}
+        stack={stack}
+        search={currentSearch}
+        parentTitle={backTitle}
+        isBackInHeader
+        isTouchSheet={isCoarsePointer}
+        /* A page has no drawer to take its opening focus: the list holds it, so arrows and Enter reach the rows. */
+        isKeyboardList={options.isPage}
+        onSearchChange={setCurrentSearch}
+        header={header}
+      />
+      {footer}
+    </DrawerList>
+  );
+
+  if (isPage) {
+    const backLabel = openSubView ? `Back to ${backTitle}` : 'Back';
+    return (
+      <>
+        <SlotPrimitive.Slot
+          aria-haspopup='dialog'
+          aria-expanded={open}
+          data-state={open ? 'open' : 'closed'}
+          onClick={() => {
+            handleOpenChange(!open);
+          }}
+        >
+          {children}
+        </SlotPrimitive.Slot>
+        {open ? (
+          <DrawerPushPage
+            data-slot='combobox-page'
+            title={levelTitle}
+            backLabel={backLabel}
+            onBack={stepBack}
+            header={isLevelSearchEnabled ? false : undefined}
+            onEscape={() => {
+              if (isSheetSearchShown) {
+                closeSearch();
+              } else {
+                stepBack();
+              }
+              return true;
+            }}
+            initialFocus={(page) => page.querySelector<HTMLElement>('[data-slot=command][tabindex="-1"]') ?? undefined}
+            onClosed={() => {
+              if (closeFocusReference.current) {
+                closeFocusReference.current = false;
+                onClose?.();
+                return true;
+              }
+              return false;
+            }}
+          >
+            <span className='sr-only'>{description}</span>
+            {sheetList(
+              isLevelSearchEnabled ? (
+                <ComboBoxSearchHeader
+                  title={levelTitle}
+                  start={<ComboBoxBackAction label={backLabel} onBack={stepBack} />}
+                  isSearchEnabled
+                  isSearchOpen={isSheetSearchShown}
+                  search={currentSearch}
+                  placeholder={searchPlaceHolder}
+                  onSearchOpenChange={setIsSearchOpen}
+                  onSearchChange={setCurrentSearch}
+                />
+              ) : undefined,
+              { isPage: true },
+            )}
+          </DrawerPushPage>
+        ) : null}
+      </>
+    );
+  }
+
   if (isMobile) {
     const DrawerRoot = isNested ? DrawerNestedRoot : Drawer;
 
@@ -410,7 +574,7 @@ export function ComboBoxResponsive<T>({
             <>
               <DrawerBar data-slot='combobox-drawer-header' start={drawerStart} end={<span aria-hidden />}>
                 <DrawerTitle className={cn(drawerBarTitleClass, 'text-center')} id='drawer-title'>
-                  {openSubView?.title ?? title}
+                  {levelTitle}
                 </DrawerTitle>
               </DrawerBar>
               <DrawerDivider />
@@ -419,54 +583,22 @@ export function ComboBoxResponsive<T>({
           <DrawerDescription className='sr-only' id='drawer-description'>
             {description}
           </DrawerDescription>
-          <DrawerList
-            /* The list's Command grows with its rows and lets its header stick to the drawer's top as the sheet scrolls (OP79). */
-            className='drawer-command-rows drawer-command-cards contents drawer-inset-hairlines [&_[data-slot=command]]:h-auto [&_[data-slot=command]]:overflow-visible'
-          >
-            <ItemList
-              groupedItems={groupedItems}
-              onPick={handleSelect}
-              selectedItem={value}
-              renderLabel={renderLabel}
-              getValue={getValue}
-              getKeywords={getKeywords}
-              searchPlaceHolder={searchPlaceHolder}
-              asChildLabel={asChildLabel}
-              labelClassName={labelClassName}
-              isDisabled={isDisabled}
-              emptyListMessage={emptyListMessage}
-              isSearchEnabled={isLevelSearchEnabled}
-              withVirtualization={withVirtualization}
-              /* A phone's list is laid out at the drawer's full height (OP79): at 50% the rest waits below the
-                 screen, and the drawer reaches full to show it. */
-              virtualizationHeight={drawerListHeight}
-              isLoadingMore={isLoadingMore}
-              onLoadMore={onLoadMore}
-              subViews={subViews}
-              stack={stack}
-              search={currentSearch}
-              parentTitle={backTitle}
-              isBackInHeader
-              isTouchSheet={isCoarsePointer}
-              onSearchChange={setCurrentSearch}
-              header={
-                isLevelSearchEnabled ? (
-                  <ComboBoxSearchHeader
-                    title={openSubView?.title ?? title}
-                    titleId='drawer-title'
-                    start={drawerStart}
-                    isSearchEnabled
-                    isSearchOpen={isSheetSearchShown}
-                    search={currentSearch}
-                    placeholder={searchPlaceHolder}
-                    onSearchOpenChange={setIsSearchOpen}
-                    onSearchChange={setCurrentSearch}
-                  />
-                ) : undefined
-              }
-            />
-            {footer}
-          </DrawerList>
+          {sheetList(
+            isLevelSearchEnabled ? (
+              <ComboBoxSearchHeader
+                title={levelTitle}
+                titleId='drawer-title'
+                start={drawerStart}
+                isSearchEnabled
+                isSearchOpen={isSheetSearchShown}
+                search={currentSearch}
+                placeholder={searchPlaceHolder}
+                onSearchOpenChange={setIsSearchOpen}
+                onSearchChange={setCurrentSearch}
+              />
+            ) : undefined,
+            { isPage: false },
+          )}
         </DrawerContent>
       </DrawerRoot>
     );
@@ -530,6 +662,7 @@ export function ComboBoxResponsive<T>({
             isLoadingMore={isLoadingMore}
             onLoadMore={onLoadMore}
             subViews={subViews}
+            getSubViewOf={getSubViewOf}
             stack={stack}
             search={currentSearch}
             parentTitle={backTitle}
@@ -541,6 +674,346 @@ export function ComboBoxResponsive<T>({
       </PopoverContent>
     </Popover>
   );
+}
+
+/**
+ * A badge on a rich row (OP20, OP47): `neutral` for a qualifier such as "Recommended", `warning` amber with an icon.
+ *
+ * @public
+ */
+export type ComboBoxBadge = { readonly text: string; readonly tone?: 'neutral' | 'warning' };
+
+/**
+ * A rich row's leading slot: an icon (OP29: the row's desktop icon) or an avatar.
+ *
+ * @public
+ */
+export type ComboBoxRowLeading = { readonly icon: ReactNode } | { readonly avatar: ReactNode };
+
+/**
+ * A rich row's one trailing slot (A9).
+ *
+ * @public
+ */
+export type ComboBoxRowTrailing =
+  /** The selected row's check; a row whose id is the list's `value` draws it too. */
+  | { readonly kind: 'check' }
+  /**
+   * The current value of what the row sets, its badge before the full, never truncated value ("Effort [Recommended]
+   * Medium", OP81). With `view` the row opens that view and draws a chevron after the value.
+   */
+  | { readonly kind: 'value'; readonly text: string; readonly badge?: ComboBoxBadge; readonly view?: ComboBoxView }
+  /** A ⋯ button that opens its own groups as a view; choosing one of them calls `onSelect` with its id. */
+  | { readonly kind: 'action'; readonly label: string; readonly items: readonly ComboBoxGroup[] }
+  /** A chevron: the row opens `view` in place of being chosen. */
+  | { readonly kind: 'chevron'; readonly view: ComboBoxView };
+
+/**
+ * A rich row (A9): a leading slot, the title with an optional badge, one muted description line and one trailing slot.
+ * Its `id` is what `onSelect` receives and what `value` names; ids are unique across the list and its views.
+ *
+ * @public
+ */
+export type ComboBoxRow = {
+  readonly id: string;
+  readonly title: string;
+  /** One muted line under the title. */
+  readonly description?: string;
+  /** After the title, when it qualifies the option ("Medium [Recommended]"). */
+  readonly badge?: ComboBoxBadge;
+  readonly leading?: ComboBoxRowLeading;
+  readonly trailing?: ComboBoxRowTrailing;
+  /** More search terms; the title and description already count. */
+  readonly keywords?: readonly string[];
+  readonly isDisabled?: boolean;
+};
+
+/**
+ * A card of rows with an optional muted label above it and a footnote below it (OP2, OP20).
+ *
+ * @public
+ */
+export type ComboBoxGroup = {
+  readonly id: string;
+  readonly label?: string;
+  readonly rows: readonly ComboBoxRow[];
+  readonly footnote?: string;
+};
+
+/**
+ * A view a row opens in the same popover, drawer or page (OP19): data, so no surface writes navigation code.
+ * `isSearchEnabled: false` hides its own search control while it is open (OP89); its rows still count above (OP94).
+ *
+ * @public
+ */
+export type ComboBoxView = {
+  readonly id: string;
+  readonly title: string;
+  readonly groups: readonly ComboBoxGroup[];
+  readonly isSearchEnabled?: false;
+};
+
+/**
+ * The properties of {@link ComboBoxResponsive}'s rich-row form (A9): `groups` of data rows in place of items and
+ * `renderLabel`, and `value` naming the selected row's id.
+ *
+ * @public
+ */
+export type ComboBoxResponsiveRowsProperties = Omit<
+  ComboBoxResponsiveProperties<ComboBoxRow>,
+  | 'groupedItems'
+  | 'renderLabel'
+  | 'getValue'
+  | 'getKeywords'
+  | 'value'
+  | 'isDisabled'
+  | 'subViews'
+  | 'withVirtualization'
+  | 'virtualizationHeight'
+  | 'isLoadingMore'
+  | 'onLoadMore'
+  | 'asChildLabel'
+> & {
+  readonly groups: readonly ComboBoxGroup[];
+  /** The selected row's id: it draws the check. */
+  readonly value?: string;
+};
+
+/** The view a row's ⋯ opens, beside the row's own level. */
+const actionViewId = (rowId: string): string => `combobox-row-actions:${rowId}`;
+
+/** The view a row opens in place of being chosen: a chevron's, or a value's that names one. */
+const rowView = (row: ComboBoxRow): ComboBoxView | undefined => {
+  const { trailing } = row;
+  if (trailing?.kind === 'chevron') {
+    return trailing.view;
+  }
+  return trailing?.kind === 'value' ? trailing.view : undefined;
+};
+
+/** A level of rich rows in the list's item form: its groups as items, the views its rows open as inline sub-views. */
+function rowsLevel(groups: readonly ComboBoxGroup[]): {
+  groupedItems: Array<GroupedItems<ComboBoxRow>>;
+  subViews: Array<InlineSubView<ComboBoxRow>>;
+} {
+  const subViews: Array<InlineSubView<ComboBoxRow>> = [];
+  for (const row of groups.flatMap((group) => group.rows)) {
+    const view = rowView(row);
+    if (view) {
+      subViews.push({
+        id: view.id,
+        label: view.title,
+        title: view.title,
+        ...rowsLevel(view.groups),
+        ...(view.isSearchEnabled === false ? { isSearchEnabled: false } : {}),
+        isInline: true,
+      });
+    }
+    if (row.trailing?.kind === 'action') {
+      const { label, items } = row.trailing;
+      subViews.push({ id: actionViewId(row.id), label, title: label, ...rowsLevel(items), isInline: true });
+    }
+  }
+  return {
+    groupedItems: groups.map((group) => ({
+      name: group.label ?? '',
+      key: group.id,
+      items: [...group.rows],
+      ...(group.footnote === undefined ? {} : { footnote: group.footnote }),
+    })),
+    subViews,
+  };
+}
+
+/** Find a row by id anywhere in the groups and the views their rows open. */
+function findRow(groups: readonly ComboBoxGroup[], id: string | undefined): ComboBoxRow | undefined {
+  if (id === undefined) {
+    return undefined;
+  }
+  for (const row of groups.flatMap((group) => group.rows)) {
+    if (row.id === id) {
+      return row;
+    }
+    const nested =
+      findRow(rowView(row)?.groups ?? [], id) ??
+      (row.trailing?.kind === 'action' ? findRow(row.trailing.items, id) : undefined);
+    if (nested) {
+      return nested;
+    }
+  }
+  return undefined;
+}
+
+const rowValue = (row: ComboBoxRow): string => row.id;
+const rowKeywords = (row: ComboBoxRow): readonly string[] => [
+  row.title,
+  ...(row.description === undefined ? [] : [row.description]),
+  ...(row.keywords ?? []),
+];
+const isRowDisabled = (row: ComboBoxRow): boolean => row.isDisabled === true;
+const rowSubView = (row: ComboBoxRow): string | undefined => rowView(row)?.id;
+
+/** Opens a view of the list from inside a row (a ⋯ button), so a row stays data. */
+const ComboBoxViewOpenerContext = React.createContext<((view: string, returnKey: string) => void) | undefined>(
+  undefined,
+);
+
+/** A badge after a row's title or before its value. */
+function ComboBoxRowBadge({ badge }: { readonly badge: ComboBoxBadge }): React.JSX.Element {
+  return (
+    <Badge data-slot='combobox-row-badge' variant={badge.tone === 'warning' ? 'warning' : 'muted'}>
+      {badge.tone === 'warning' ? <TriangleAlert aria-hidden /> : null}
+      {badge.text}
+    </Badge>
+  );
+}
+
+/**
+ * The content of a rich row (A9), the one row every picker, menu drawer and sheet draws: a leading icon or avatar, the
+ * title with its badge and a muted description, and one trailing slot. Selection draws the check, not a fill. It sits
+ * inside the list's own row element, so it keeps that element's role and focus model; in a drawer its divider starts
+ * at its text, past the leading slot (OP59).
+ *
+ * @param props - The row and whether it is the selected one.
+ * @returns The row's content.
+ *
+ * @public
+ * @example <caption>A model row with a description.</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { ComboBoxRowContent } from '@taucad/ui/components/combobox-responsive';
+ *
+ * createElement(ComboBoxRowContent, { row: { id: 'm', title: 'Model', description: 'Fast' }, isSelected: true });
+ * ```
+ */
+export function ComboBoxRowContent({
+  row,
+  isSelected = false,
+}: {
+  readonly row: ComboBoxRow;
+  readonly isSelected?: boolean;
+}): React.JSX.Element {
+  const openView = React.useContext(ComboBoxViewOpenerContext);
+  const { leading, trailing } = row;
+  const isChecked =
+    trailing?.kind === 'check' || (isSelected && (trailing === undefined || trailing.kind === 'action'));
+  return (
+    <span data-slot='combobox-row' className='flex w-full min-w-0 items-center gap-[var(--drawer-row-gap,0.5rem)]'>
+      {leading === undefined ? null : (
+        <span
+          data-slot='combobox-row-leading'
+          className={cn(
+            'flex shrink-0 items-center justify-center',
+            'icon' in leading
+              ? 'w-[var(--drawer-row-icon,0.875rem)] [&_svg]:size-full'
+              : 'size-6 overflow-hidden rounded-full',
+          )}
+        >
+          {'icon' in leading ? leading.icon : leading.avatar}
+        </span>
+      )}
+      <span className='flex min-w-0 flex-1 flex-col'>
+        <span className='flex min-w-0 items-center gap-2'>
+          <span data-slot='combobox-row-title' className='truncate'>
+            {row.title}
+          </span>
+          {row.badge === undefined ? null : <ComboBoxRowBadge badge={row.badge} />}
+        </span>
+        {row.description === undefined ? null : (
+          <span data-slot='combobox-row-description' className='truncate text-xs text-muted-foreground'>
+            {row.description}
+          </span>
+        )}
+      </span>
+      {trailing?.kind === 'value' ? (
+        <span data-slot='combobox-row-value' className='ml-auto flex shrink-0 items-center gap-2 text-muted-foreground'>
+          {trailing.badge === undefined ? null : <ComboBoxRowBadge badge={trailing.badge} />}
+          <span className='whitespace-nowrap'>{trailing.text}</span>
+          {trailing.view === undefined ? null : <ChevronRight aria-hidden className={menuViewTriggerChevronClass} />}
+        </span>
+      ) : null}
+      {isChecked ? <CheckIcon aria-hidden data-slot='combobox-row-check' className='ml-auto size-4 shrink-0' /> : null}
+      {trailing?.kind === 'chevron' ? (
+        <ChevronRight aria-hidden className={cn('ml-auto', menuViewTriggerChevronClass)} />
+      ) : null}
+      {trailing?.kind === 'action' ? (
+        <button
+          type='button'
+          data-slot='combobox-row-action'
+          aria-label={trailing.label}
+          className={cn(
+            'relative -my-1 flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:focus-outline',
+            /* A 44px hit area under a finger (Rule 2), without growing the row. */
+            'after:absolute after:-inset-2 pointer-coarse:after:-inset-2',
+            !isChecked && 'ml-auto',
+          )}
+          onPointerDown={(event) => {
+            event.stopPropagation();
+          }}
+          onClick={(event) => {
+            /* The row itself chooses; its ⋯ opens the row's actions instead. */
+            event.stopPropagation();
+            event.preventDefault();
+            openView?.(actionViewId(row.id), row.id);
+          }}
+        >
+          <MoreHorizontal aria-hidden className='size-4' />
+        </button>
+      ) : null}
+    </span>
+  );
+}
+
+/** {@link ComboBoxResponsive}'s rich-row form: its groups laid out as the item form's groups and inline sub-views. */
+function ComboBoxRows({ groups, value, ...properties }: ComboBoxResponsiveRowsProperties): React.JSX.Element {
+  const level = React.useMemo(() => rowsLevel(groups), [groups]);
+  const selectedRow = React.useMemo(() => findRow(groups, value), [groups, value]);
+  return (
+    <ComboBoxList<ComboBoxRow>
+      {...properties}
+      groupedItems={level.groupedItems}
+      subViews={level.subViews}
+      value={selectedRow}
+      getValue={rowValue}
+      getKeywords={rowKeywords}
+      isDisabled={isRowDisabled}
+      getSubViewOf={rowSubView}
+      renderLabel={(row, selected) => <ComboBoxRowContent row={row} isSelected={selected?.id === row.id} />}
+    />
+  );
+}
+
+/**
+ * A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile. Opened from
+ * inside a floating drawer or the Settings page on mobile, it pushes a page there instead (OP19, OP93); from inside
+ * any other drawer, its drawer stacks on it with a Back control.
+ *
+ * Two forms: items with `groupedItems`, `getValue` and `renderLabel`; or A9's rich rows, `groups` of data rows (title,
+ * description, badge, leading icon, a trailing check, value, ⋯ or chevron) with `value` naming the selected row's id.
+ * A chevron row's view pushes in the same surface, to any depth.
+ *
+ * @param props - Items or groups of rows, the selected value, labels and the trigger.
+ * @returns The responsive combobox.
+ *
+ * @public
+ */
+export function ComboBoxResponsive(props: ComboBoxResponsiveRowsProperties): React.JSX.Element;
+/**
+ * A searchable single-choice list of the caller's items, drawn by `renderLabel`.
+ *
+ * @param props - Items, the selected value, labels and the trigger.
+ * @returns The responsive combobox.
+ *
+ * @public
+ */
+export function ComboBoxResponsive<T>(props: ComboBoxResponsiveProperties<T>): React.JSX.Element;
+export function ComboBoxResponsive<T>(
+  props: ComboBoxResponsiveRowsProperties | ComboBoxResponsiveProperties<T>,
+): React.JSX.Element {
+  if ('groups' in props) {
+    return <ComboBoxRows {...props} />;
+  }
+  return <ComboBoxList {...props} />;
 }
 
 function ItemList<T>({
@@ -561,6 +1034,7 @@ function ItemList<T>({
   isLoadingMore = false,
   onLoadMore,
   subViews,
+  getSubViewOf,
   stack,
   search: searchProperty,
   onSearchChange,
@@ -588,6 +1062,7 @@ function ItemList<T>({
   readonly isLoadingMore?: boolean;
   readonly onLoadMore?: () => void;
   readonly subViews?: ReadonlyArray<ComboBoxSubView<T>>;
+  readonly getSubViewOf?: (item: T) => string | undefined;
   readonly stack: ViewStack<string>;
   readonly search?: string;
   readonly onSearchChange?: (search: string) => void;
@@ -604,6 +1079,15 @@ function ItemList<T>({
 }) {
   const [ownSearch, setOwnSearch] = React.useState('');
   const search = searchProperty ?? ownSearch;
+  /* A row that opens a view pushes it rather than being chosen. */
+  const pick = (item: T): void => {
+    const view = getSubViewOf?.(item);
+    if (view === undefined) {
+      onPick(item);
+    } else {
+      stack.push(view, { returnKey: getValue(item) });
+    }
+  };
   const setSearch = (next: string): void => {
     if (searchProperty === undefined) {
       setOwnSearch(next);
@@ -791,41 +1275,52 @@ function ItemList<T>({
   }
 
   return (
-    <NestedItemList
-      groupedItems={groupedItems}
-      subViews={subViews ?? []}
-      stack={stack}
-      search={search}
-      searchControl={searchControl}
-      listFocus={listFocus}
-      emptyListMessage={emptyListMessage}
-      parentTitle={parentTitle}
-      isBackInHeader={isBackInHeader}
-      isTouchSheet={isTouchSheet}
-      getKeywords={getKeywords}
-      isDisabled={isDisabled}
-      renderItem={(group, item) => {
-        const value = getValue(item);
-        return (
-          <CommandItem
-            key={value}
-            asChild={labelAsChild}
-            value={value}
-            keywords={[group, ...(getKeywords?.(item) ?? [])]}
-            className={cn(labelClassName)}
-            disabled={isDisabled?.(item)}
-            onSelect={() => {
-              onPick(item);
-            }}
-          >
-            {renderLabel(item, selectedItem)}
-          </CommandItem>
-        );
+    <ComboBoxViewOpenerContext.Provider
+      value={(view, returnKey) => {
+        stack.push(view, { returnKey });
       }}
-      getValue={getValue}
-    />
+    >
+      <NestedItemList
+        groupedItems={groupedItems}
+        subViews={subViews ?? []}
+        stack={stack}
+        search={search}
+        searchControl={searchControl}
+        listFocus={listFocus}
+        emptyListMessage={emptyListMessage}
+        parentTitle={parentTitle}
+        isBackInHeader={isBackInHeader}
+        isTouchSheet={isTouchSheet}
+        getKeywords={getKeywords}
+        isDisabled={isDisabled}
+        getSubViewOf={getSubViewOf}
+        renderItem={(group, item) => {
+          const value = getValue(item);
+          return (
+            <CommandItem
+              key={value}
+              asChild={labelAsChild}
+              value={value}
+              keywords={[group, ...(getKeywords?.(item) ?? [])]}
+              className={cn(labelClassName)}
+              disabled={isDisabled?.(item)}
+              aria-haspopup={getSubViewOf?.(item) === undefined ? undefined : 'true'}
+              onSelect={() => {
+                pick(item);
+              }}
+            >
+              {renderLabel(item, selectedItem)}
+            </CommandItem>
+          );
+        }}
+        getValue={getValue}
+      />
+    </ComboBoxViewOpenerContext.Provider>
   );
 }
+
+/** A group's muted footnote below its card (OP20); a drawer moves it to the card's text edge. */
+const comboboxGroupFootnoteClass = 'px-2 pt-1 pb-2 text-xs text-muted-foreground';
 
 /** The cmdk values of the rows the list adds; item values are the caller's. */
 const viewValue = (id: string): string => `combobox-sub-view:${id}`;
@@ -907,7 +1402,9 @@ function NestedItemList<T>({
   parentTitle,
   isBackInHeader,
   isTouchSheet,
+  getSubViewOf,
 }: {
+  readonly getSubViewOf: ((item: T) => string | undefined) | undefined;
   readonly parentTitle: string;
   readonly isBackInHeader: boolean;
   readonly isTouchSheet: boolean;
@@ -945,9 +1442,15 @@ function NestedItemList<T>({
     }
   }, [returnedTo, depth]);
   /* A search group's key tells same-title groups apart; a level's own groups are keyed by name. */
-  const groups: ReadonlyArray<GroupedItems<T> & Readonly<{ key?: string }>> = isSearching
-    ? searchGroups({ groups: levelGroups, subViews: levelSubViews }, search, { getValue, getKeywords })
+  const groups: ReadonlyArray<GroupedItems<T>> = isSearching
+    ? searchGroups({ groups: levelGroups, subViews: levelSubViews }, search, {
+        getValue,
+        getKeywords,
+        isNavigation: getSubViewOf === undefined ? undefined : (item) => getSubViewOf(item) !== undefined,
+      })
     : levelGroups.filter((group) => group.items.length > 0);
+  /* Only sub-views without a row of their own get a trigger row; a rich row opens its own. */
+  const triggerSubViews = levelSubViews.filter((subView) => !isInlineView(subView));
   /* A search highlights its best match that can be chosen, so Enter picks it from any field, the sheet header's included. */
   const firstMatch = isSearching
     ? groups.flatMap((group) => group.items).find((item) => !(isDisabled?.(item) ?? false))
@@ -1002,13 +1505,20 @@ function NestedItemList<T>({
           </CommandGroup>
         ) : null}
         {groups.map((group) => (
-          <CommandGroup key={group.key ?? group.name} heading={group.name}>
-            {group.items.map((item) => renderItem(group.name, item))}
-          </CommandGroup>
+          <React.Fragment key={group.key ?? group.name}>
+            <CommandGroup heading={group.name === '' ? undefined : group.name}>
+              {group.items.map((item) => renderItem(group.name, item))}
+            </CommandGroup>
+            {group.footnote === undefined || isSearching ? null : (
+              <p data-slot='combobox-group-footnote' className={comboboxGroupFootnoteClass}>
+                {group.footnote}
+              </p>
+            )}
+          </React.Fragment>
         ))}
-        {isSearching || levelSubViews.length === 0 ? null : (
+        {isSearching || triggerSubViews.length === 0 ? null : (
           <CommandGroup data-slot='combobox-sub-views' className={menuViewFooterClass}>
-            {levelSubViews.map((subView) => (
+            {triggerSubViews.map((subView) => (
               <CommandItem
                 key={subView.id}
                 value={viewValue(subView.id)}
@@ -1046,10 +1556,15 @@ type SearchGroup<T> = GroupedItems<T> & Readonly<{ key: string }>;
 function searchGroups<T>(
   level: { readonly groups: ReadonlyArray<GroupedItems<T>>; readonly subViews: ReadonlyArray<ComboBoxSubView<T>> },
   search: string,
-  items: { readonly getValue: (item: T) => string; readonly getKeywords: ((item: T) => readonly string[]) | undefined },
+  items: {
+    readonly getValue: (item: T) => string;
+    readonly getKeywords: ((item: T) => readonly string[]) | undefined;
+    /** A row that only opens a view is navigation, never a match (OP91): its view's items are. */
+    readonly isNavigation?: ((item: T) => boolean) | undefined;
+  },
 ): Array<SearchGroup<T>> {
   const { groups: levelGroups, subViews: levelSubViews } = level;
-  const { getValue, getKeywords } = items;
+  const { getValue, getKeywords, isNavigation } = items;
   const seen = new Set<string>();
   const score = (keywords: readonly string[], item: T): number =>
     defaultFilter?.(getValue(item), search, [...keywords, ...(getKeywords?.(item) ?? [])]) ?? 0;
@@ -1058,7 +1573,7 @@ function searchGroups<T>(
       name: group.name,
       items: group.items.filter((item) => {
         const value = getValue(item);
-        if (seen.has(value) || score([group.name, ...extra], item) <= 0) {
+        if (isNavigation?.(item) === true || seen.has(value) || score([group.name, ...extra], item) <= 0) {
           return false;
         }
         seen.add(value);

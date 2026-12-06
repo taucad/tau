@@ -197,3 +197,110 @@ export function ViewStackBack({
  */
 export const viewStackEnterClass = (direction: ViewStack<string>['direction']): string =>
   menuViewEnterVariants({ direction });
+
+/** A page pushed on a host: its id and how it takes Escape. */
+type PushPageEntry = {
+  readonly id: string;
+  /**
+   * Take an Escape pressed while this page is on top: close its search, step back a view, or close the page.
+   *
+   * @returns Whether the page used it; a page that did not leaves it to the host's surface.
+   */
+  readonly onEscape: () => boolean;
+};
+
+/**
+ * A surface that shows pages pushed over its own content (OP19, OP93): the drawer a responsive menu opens in, or the
+ * Settings page. A responsive picker or menu opened inside it pushes a page in place of a second drawer, at any depth.
+ *
+ * @public
+ */
+export type PushPageHost = {
+  /** The element pages render into; the host hides its own content while one is open. */
+  readonly layer: HTMLElement | undefined;
+  /** The open pages' ids, bottom first. */
+  readonly pages: readonly string[];
+  /** Put a page on top. */
+  readonly open: (entry: PushPageEntry) => void;
+  /** Take a page off, wherever it is. */
+  readonly remove: (id: string) => void;
+  /** Close the whole surface, for a page's Close; undefined where the page offers none (a drawer's sub-view). */
+  readonly close: (() => void) | undefined;
+  /** Whether choosing an option keeps its page open (Settings, OP93) rather than stepping back (a drawer). */
+  readonly isKeptOnSelect: boolean;
+};
+
+const PushPageHostContext = React.createContext<PushPageHost | undefined>(undefined);
+
+/**
+ * The push host a responsive picker or menu renders its page into, if it is inside one.
+ *
+ * @returns The nearest host, or undefined.
+ * @public
+ */
+export function usePushPageHost(): PushPageHost | undefined {
+  return React.useContext(PushPageHostContext);
+}
+
+/**
+ * Provide a push host to the content inside it.
+ *
+ * @public
+ */
+export const PushPageHostProvider = PushPageHostContext.Provider;
+
+/**
+ * Hold a push host's state. The surface renders an element with `layerRef` after its own content, marks itself with
+ * `data-pushed` while `isPushed`, hides its other children then (see {@link pushPageHostClass}), and passes Escape to
+ * `handleEscape` before it handles Escape itself.
+ *
+ * @param options - The surface's close, for a page's Close, and whether a choice keeps its page.
+ * @returns The host, whether a page is open, the layer's ref and the Escape handler.
+ * @public
+ */
+export function usePushPageHostState(
+  options: { readonly close?: () => void; readonly isKeptOnSelect?: boolean } = {},
+): {
+  readonly host: PushPageHost;
+  readonly isPushed: boolean;
+  readonly layerRef: React.RefCallback<HTMLElement>;
+  /** Hand an Escape to the page on top; it is prevented when a page used it. */
+  readonly handleEscape: (event: Pick<KeyboardEvent, 'preventDefault'>) => boolean;
+} {
+  const { close, isKeptOnSelect = false } = options;
+  const [layer, setLayer] = React.useState<HTMLElement | undefined>(undefined);
+  const [entries, setEntries] = React.useState<readonly PushPageEntry[]>([]);
+  const entriesRef = React.useRef(entries);
+  entriesRef.current = entries;
+  const open = React.useCallback((entry: PushPageEntry) => {
+    setEntries((current) => [...current.filter((candidate) => candidate.id !== entry.id), entry]);
+  }, []);
+  const remove = React.useCallback((id: string) => {
+    setEntries((current) => current.filter((candidate) => candidate.id !== id));
+  }, []);
+  const layerRef = React.useCallback<React.RefCallback<HTMLElement>>((node) => {
+    setLayer(node ?? undefined);
+  }, []);
+  const handleEscape = React.useCallback((event: Pick<KeyboardEvent, 'preventDefault'>): boolean => {
+    const top = entriesRef.current.at(-1);
+    if (top?.onEscape()) {
+      event.preventDefault();
+      return true;
+    }
+    return false;
+  }, []);
+  const pages = React.useMemo(() => entries.map((entry) => entry.id), [entries]);
+  const host = React.useMemo<PushPageHost>(
+    () => ({ layer, pages, open, remove, close, isKeptOnSelect }),
+    [layer, pages, open, remove, close, isKeptOnSelect],
+  );
+  return { host, isPushed: entries.length > 0, layerRef, handleEscape };
+}
+
+/**
+ * The class a push host's element takes: while a page is open (`data-pushed`) its own children are hidden and only its
+ * layer (`data-slot='push-page-layer'`) shows, so the page replaces the content in the same surface.
+ *
+ * @public
+ */
+export const pushPageHostClass = '[&[data-pushed]>:not([data-slot=push-page-layer])]:hidden';

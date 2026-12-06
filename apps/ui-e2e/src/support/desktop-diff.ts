@@ -279,40 +279,90 @@ export const regionsOf = async (page: Page, changes: readonly IntendedDesktopCha
   /* Vacated bands go after every region: the first region holding a pixel decides it, so a band reaching into the next
      moved row (rows closer than the shift) must not exempt that row's top strip from its shifted comparison. */
   const vacated: DiffRegion[] = [];
+  /* A region behind a modal dialog (hidden from assistive technology, or inert) is exempt only where it shows: the
+     dialog drawn over it is compared, so its pixels never fall in a background change's region. The dialog's box is
+     inset by its corner radius, since its rounded corners show the background. */
+  const foreground = await page.locator('[role="dialog"], [role="alertdialog"]').evaluateAll((elements) =>
+    elements
+      .filter((element) => element.closest('[aria-hidden="true"], [inert]') === null)
+      .map((element) => {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        const radius = Math.max(
+          ...[
+            style.borderTopLeftRadius,
+            style.borderTopRightRadius,
+            style.borderBottomLeftRadius,
+            style.borderBottomRightRadius,
+          ].map((value) => Number.parseFloat(value) || 0),
+        );
+        return { left: left + radius, top: top + radius, width: width - 2 * radius, height: height - 2 * radius };
+      }),
+  );
+  const outside = (box: DiffRegion): DiffRegion[] => {
+    let pieces: DiffRegion[] = [box];
+    for (const cover of foreground) {
+      pieces = pieces.flatMap((piece) => {
+        const right = piece.left + piece.width;
+        const bottom = piece.top + piece.height;
+        const coverRight = cover.left + cover.width;
+        const coverBottom = cover.top + cover.height;
+        if (cover.left >= right || coverRight <= piece.left || cover.top >= bottom || coverBottom <= piece.top) {
+          return [piece];
+        }
+        const bandTop = Math.max(piece.top, cover.top);
+        const bandBottom = Math.min(bottom, coverBottom);
+        const leftEnd = Math.max(cover.left, piece.left);
+        const rightStart = Math.min(right, coverRight);
+        return [
+          { ...piece, height: bandTop - piece.top },
+          { ...piece, top: bandBottom, height: bottom - bandBottom },
+          { ...piece, top: bandTop, height: bandBottom - bandTop, width: leftEnd - piece.left },
+          { ...piece, top: bandTop, height: bandBottom - bandTop, left: rightStart, width: right - rightStart },
+        ].filter((rest) => rest.width > 0 && rest.height > 0);
+      });
+    }
+    return pieces;
+  };
   for (const change of changes) {
     // oxlint-disable-next-line no-await-in-loop -- one selector at a time.
     const boxes = await page.locator(change.selector).evaluateAll((elements) =>
       elements.map((element) => {
         const { left, top, width, height } = element.getBoundingClientRect();
-        return { left, top, width, height };
+        return { left, top, width, height, background: element.closest('[aria-hidden="true"], [inert]') !== null };
       }),
     );
     const outset = change.outset ?? 0;
-    for (const { left, top, width, height } of boxes) {
+    for (const { left, top, width, height, background } of boxes) {
+      const clip = (region: DiffRegion): DiffRegion[] => (background ? outside(region) : [region]);
       const box = { left: left - outset, top: top - outset, width: width + 2 * outset, height: height + 2 * outset };
       if (change.shift === undefined) {
-        regions.push(box);
+        regions.push(...clip(box));
         continue;
       }
-      regions.push({ ...box, shift: change.shift });
+      regions.push(...clip({ ...box, shift: change.shift }));
       /* The place the content moved from: its old pixels are compared after the shift, so the band it vacates, as
          wide as the move, is the base's content in the branch's empty space (a hover on its last row, say). */
       const { dx, dy } = change.shift;
       if (dy !== 0) {
-        vacated.push({
-          left: box.left,
-          top: dy < 0 ? box.top + box.height : box.top - dy,
-          width: box.width,
-          height: Math.abs(dy),
-        });
+        vacated.push(
+          ...clip({
+            left: box.left,
+            top: dy < 0 ? box.top + box.height : box.top - dy,
+            width: box.width,
+            height: Math.abs(dy),
+          }),
+        );
       }
       if (dx !== 0) {
-        vacated.push({
-          left: dx < 0 ? box.left + box.width : box.left - dx,
-          top: box.top,
-          width: Math.abs(dx),
-          height: box.height,
-        });
+        vacated.push(
+          ...clip({
+            left: dx < 0 ? box.left + box.width : box.left - dx,
+            top: box.top,
+            width: Math.abs(dx),
+            height: box.height,
+          }),
+        );
       }
     }
   }

@@ -2492,8 +2492,10 @@ export type WorkingCopyRegistration = Readonly<{
 /**
  * What registering one directory came to.
  *
- * - `registered`: a row was added; `replaced` names the row of another project it took the directory from, whose
- *   device state the caller releases (a create's own directory, where a stale row still named it).
+ * - `registered`: a row was added; `replaced` names the row it took the directory from, whose device state the caller
+ *   releases: a stale row of another project that still named a create's own directory, or a row of the create's own
+ *   project that another tab's pass registered under a minted key before the create's commit and that has never opened
+ *   (the commit takes the directory under the key it journaled).
  * - `existing`: a row of the same project already named the directory and is the one kept, its hold merged.
  * - `skipped`: the directory is named by a row of another project, or by a stored value this build cannot read; nothing
  *   was written and the directory stays unregistered (unknown is never absent).
@@ -2514,7 +2516,8 @@ const mergedHold = (held: CloudHeld | undefined, added: CloudHeld | undefined): 
 /**
  * Register directories no row names, each by the key rule, in one transaction that reads the store by locator before it
  * adds (OQ23): two tabs that find one new directory agree on its key, because the second finds the first's row and
- * keeps it, adding its own hold to a copy that has never opened. A key comes back from the library-state row before
+ * keeps it, adding its own hold to a copy that has never opened; a create's commit re-keys such a row, discovered and
+ * never opened, to the key the create journaled. A key comes back from the library-state row before
  * one is minted (OQ21), and only while no live row holds it; a key is never reassigned. A directory another project's
  * row names is a conflict: a create's own directory replaces that stale row, any other registration is skipped. A
  * stored value at the locator that does not read is never overwritten: that registration is skipped and the rest go on.
@@ -2543,12 +2546,30 @@ export async function registerWorkingCopies(
           const stored: unknown = await readRequest(store.index('locator').get(locator));
           const existing = readWorkingCopyRow(stored);
           let replaced: WorkingCopyId | undefined;
+          let heldBefore: CloudHeld | undefined;
           if (stored !== undefined) {
             if (existing === undefined) {
               registered.push({ status: 'skipped', occupant: undefined });
               continue;
             }
-            if (existing.projectId === registration.location.projectId) {
+            const { recoveredKey: journaledKey } = registration;
+            const rekeyed =
+              existing.projectId === registration.location.projectId &&
+              registration.origin === 'created' &&
+              journaledKey !== undefined &&
+              existing.workingCopyId !== journaledKey &&
+              existing.origin === 'discovered' &&
+              existing.recordDevices === undefined &&
+              // oxlint-disable-next-line no-await-in-loop -- the journaled key is taken only while no live row holds it.
+              (await readRequest(store.getKey(journaledKey))) === undefined;
+            if (rekeyed) {
+              /* Another tab's pass found a create's committed directory before the create's commit registered it, and
+               * gave it a minted key. The row has never opened, so the commit takes it under the key it journaled,
+               * which its chats, library row and answer already name; the minted key is released as a replaced one. */
+              store.delete(existing.workingCopyId);
+              replaced = existing.workingCopyId;
+              heldBefore = existing.cloudHeld;
+            } else if (existing.projectId === registration.location.projectId) {
               const cloudHeld = mergedHold(existing.cloudHeld, registration.cloudHeld);
               if (existing.recordDevices !== undefined || cloudHeld === existing.cloudHeld) {
                 registered.push({ status: 'existing', row: existing });
@@ -2559,13 +2580,13 @@ export async function registerWorkingCopies(
               store.put(next);
               registered.push({ status: 'existing', row: readWorkingCopyRow(next) ?? existing });
               continue;
-            }
-            if (registration.origin !== 'created') {
+            } else if (registration.origin === 'created') {
+              store.delete(existing.workingCopyId);
+              replaced = existing.workingCopyId;
+            } else {
               registered.push({ status: 'skipped', occupant: existing });
               continue;
             }
-            store.delete(existing.workingCopyId);
-            replaced = existing.workingCopyId;
           }
           const { recoveredKey } = registration;
           const recoverable =
@@ -2575,12 +2596,13 @@ export async function registerWorkingCopies(
           const workingCopyId = recoverable ? recoveredKey : generateWorkingCopyId();
           const origin =
             (workingCopyId as string) === registration.location.projectId ? 'migrated' : registration.origin;
+          const cloudHeld = mergedHold(heldBefore, registration.cloudHeld);
           const row = readWorkingCopyRow({
             ...locationFields(registration.location),
             projectId: registration.location.projectId,
             workingCopyId,
             origin,
-            ...(registration.cloudHeld === undefined ? {} : { cloudHeld: registration.cloudHeld }),
+            ...(cloudHeld === undefined ? {} : { cloudHeld }),
           });
           if (row === undefined) {
             throw new TypeError(`Not a working copy of a project: ${registration.location.projectId}`);

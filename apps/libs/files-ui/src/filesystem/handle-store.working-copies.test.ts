@@ -319,6 +319,58 @@ describe('fs-handles v5: the working-copies store', () => {
       expect(store.knownWorkingCopy(stale!.workingCopyId)).toBeUndefined();
     });
 
+    it('should let a create take its directory under its journaled key from a row another tab minted first', async () => {
+      const store = await loadStore();
+      /* A second tab: its own module, so its own connection. Its pass found the create's committed directory before
+       * the create's commit registered it, and registered it under a minted key. */
+      vi.resetModules();
+      const otherTab = await import('#filesystem/handle-store.js');
+      const [minted] = await register(otherTab, [
+        { location: home(projectA, 'one'), origin: 'discovered', cloudHeld: { devices: ['d0'] } },
+      ]);
+      expect(minted!.workingCopyId).not.toBe(mintedKey);
+
+      const [committed] = await store.registerWorkingCopies([
+        { location: home(projectA, 'one'), origin: 'created', recoveredKey: mintedKey },
+      ]);
+
+      expect(committed).toMatchObject({
+        status: 'registered',
+        row: { workingCopyId: mintedKey, projectId: projectA, origin: 'created', cloudHeld: { devices: ['d0'] } },
+        replaced: minted!.workingCopyId,
+      });
+      const rows = await otherTab.getAllProjectFileSystemConfigs();
+      expect(rows.map(({ workingCopyId }) => workingCopyId)).toEqual([mintedKey]);
+      /* A retry of the commit finds its own row. */
+      const [retried] = await store.registerWorkingCopies([
+        { location: home(projectA, 'one'), origin: 'created', recoveredKey: mintedKey },
+      ]);
+      expect(retried).toMatchObject({ status: 'existing', row: { workingCopyId: mintedKey } });
+    });
+
+    it('should never re-key a row another tab minted once it has opened, or one it did not discover', async () => {
+      const store = await loadStore();
+      vi.resetModules();
+      const otherTab = await import('#filesystem/handle-store.js');
+      const [opened, created] = await register(otherTab, [
+        { location: home(projectA, 'one'), origin: 'discovered' },
+        { location: home(projectA, 'two'), origin: 'created' },
+      ]);
+      await otherTab.recordWorkingCopyOpened(opened!.workingCopyId, {
+        recordDevices: { current: ['d1'], retired: [] },
+      });
+
+      const outcomes = await store.registerWorkingCopies([
+        { location: home(projectA, 'one'), origin: 'created', recoveredKey: mintedKey },
+        { location: home(projectA, 'two'), origin: 'created', recoveredKey: mintedKey },
+      ]);
+
+      expect(outcomes).toMatchObject([
+        { status: 'existing', row: { workingCopyId: opened!.workingCopyId } },
+        { status: 'existing', row: { workingCopyId: created!.workingCopyId } },
+      ]);
+    });
+
     it('should skip a directory whose stored row it cannot read and register the rest of the batch', async () => {
       const store = await loadStore();
       const unreadable = {

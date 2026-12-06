@@ -35,6 +35,17 @@ describe('recordErrorDetails', () => {
     });
   });
 
+  it('should keep the first dedupe key through a later record that names none, and take a new one over it', () => {
+    const error = recordErrorDetails(new Error('failure'), {
+      dedupeKey: 'chat.tool_part_failed:c:m:t:input-available',
+    });
+    recordErrorDetails(error, { contexts: reactContext });
+
+    expect(readErrorDetails(error).dedupeKey).toBe('chat.tool_part_failed:c:m:t:input-available');
+    recordErrorDetails(error, { dedupeKey: 'other' });
+    expect(readErrorDetails(error).dedupeKey).toBe('other');
+  });
+
   it('should leave a primitive as it was, with no details', () => {
     expect(recordErrorDetails('thrown text', { tags: { worker: 'kernel' } })).toBe('thrown text');
     expect(readErrorDetails('thrown text')).toEqual({ tags: {}, contexts: {} });
@@ -51,6 +62,15 @@ describe('recordErrorDetails', () => {
 });
 
 describe('applyErrorDetails', () => {
+  it('should never put a dedupe key on the event', () => {
+    const error = recordErrorDetails(new Error('failure'), { dedupeKey: 'chat:message:call:state', tags: { a: 'b' } });
+
+    const applied = applyErrorDetails(exceptionEvent(), error);
+
+    expect(applied).toEqual({ ...exceptionEvent(), tags: { a: 'b' }, contexts: {} });
+    expect(JSON.stringify(applied)).not.toContain('chat:message:call:state');
+  });
+
   it('should retain reporter context fields beside SDK fields, with SDK values winning conflicts', () => {
     const error = recordErrorDetails(new Error('failure'), {
       contexts: { react: { componentStack: 'Panel', version: 'recorded' } },

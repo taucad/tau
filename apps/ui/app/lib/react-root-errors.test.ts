@@ -57,14 +57,27 @@ describe('reportReactError', () => {
 describe('reactRootErrorHooks', () => {
   it.each(['onCaughtError', 'onUncaughtError', 'onRecoverableError'] as const)(
     'should report through %s and keep React’s console output',
-    (hook) => {
+    async (hook) => {
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const error = new Error(hook);
 
       reactRootErrorHooks[hook](error, { componentStack });
+      await Promise.resolve();
 
       expect(mocks.reportUiError).toHaveBeenCalledExactlyOnceWith(error, { contexts: { react: { componentStack } } });
       expect(consoleError).toHaveBeenCalledWith(error, componentStack);
     },
   );
+
+  it('should report a caught error only after the catching boundary has recorded its details', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = new Error('caught');
+
+    reactRootErrorHooks.onCaughtError(error, { componentStack });
+
+    // The boundary's componentDidCatch runs here, in the same commit, before the root's report.
+    expect(mocks.reportUiError).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(mocks.reportUiError).toHaveBeenCalledExactlyOnceWith(error, { contexts: { react: { componentStack } } });
+  });
 });

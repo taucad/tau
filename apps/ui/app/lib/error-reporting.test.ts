@@ -771,4 +771,83 @@ describe('error reporting', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  describe('dedupe key', () => {
+    /**
+     * One part's failure as a boundary sees it, `times` over: the root hook's copy of the thrown value (reported
+     * before componentDidCatch records the key on it), then the boundary's own error carrying the key.
+     */
+    const failPart = async (page: Awaited<ReturnType<typeof load>>, times: number): Promise<Error[]> => {
+      const { recordErrorDetails } = await import('#lib/error-details.js');
+      const sent: Error[] = [];
+      for (let attempt = 0; attempt < times; attempt += 1) {
+        const thrown = new TypeError(`content quoted by attempt ${String(attempt)}`);
+        const rootCopy = page.reportUiError(thrown);
+        recordErrorDetails(thrown, { dedupeKey: 'part-1' });
+        const reported = new Error(`boundary report ${String(attempt)}`);
+        sent.push(reported);
+        // oxlint-disable-next-line no-await-in-loop -- each attempt is one render, retried after the last.
+        await Promise.all([rootCopy, page.reportUiError(reported, { dedupeKey: 'part-1' })]);
+      }
+      return sent;
+    };
+
+    it('should capture the first error recording a key once, and skip the root copy and every retry, with the SDK', async () => {
+      const page = await load();
+      await page.startErrorReporting();
+
+      const [first] = await failPart(page, 3);
+      await page.reportUiError(new Error('another failure'), { dedupeKey: 'part-2' });
+
+      expect(sentry.captureUiError.mock.calls.map(([error]) => (error as Error).message)).toStrictEqual([
+        first?.message,
+        'another failure',
+      ]);
+    });
+
+    it('should send the first error recording a key once, and skip the root copy and every retry, without the SDK', async () => {
+      const posted = stubIngest();
+      const page = await load();
+      sentry.failNextLoad = true;
+      await page.startErrorReporting();
+
+      await failPart(page, 3);
+      await settle();
+
+      expect(posted.map((envelope) => envelope.event.exception.values[0]?.value)).toStrictEqual(['boundary report 0']);
+    });
+
+    it('should send one error per key from what waited for the SDK when the page goes', async () => {
+      const posted = stubIngest();
+      // A load that never settles on this page.
+      sentry.holdNextLoad = new Promise<void>((resolve) => {
+        setTimeout(resolve, 60_000);
+      });
+      const page = await load();
+      void page.startErrorReporting();
+
+      const { recordErrorDetails } = await import('#lib/error-details.js');
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const thrown = new TypeError(`content quoted by attempt ${String(attempt)}`);
+        void page.reportUiError(thrown);
+        recordErrorDetails(thrown, { dedupeKey: 'part-1' });
+        void page.reportUiError(new Error(`boundary report ${String(attempt)}`), { dedupeKey: 'part-1' });
+      }
+      page.sendWaitingErrors('exit');
+      await settle();
+
+      expect(posted.map((envelope) => envelope.event.exception.values[0]?.value)).toStrictEqual(['boundary report 0']);
+    });
+
+    it('should leave errors without a key to the per-error rule', async () => {
+      const page = await load();
+      await page.startErrorReporting();
+      const first = new Error('first');
+      const second = new Error('second');
+
+      await Promise.all([page.reportUiError(first), page.reportUiError(second), page.reportUiError(first)]);
+
+      expect(sentry.captureUiError.mock.calls).toStrictEqual([[first], [second]]);
+    });
+  });
 });

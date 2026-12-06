@@ -44,8 +44,19 @@ vi.mock('@taucad/files-ui/components/files/export-selector', () => ({
   getExportFormatValue: (item: { format: string }) => item.format,
 }));
 vi.mock('@taucad/ui/components/combobox-responsive', () => ({
-  ComboBoxResponsive: ({ onSelect, children }: { onSelect: (value: string) => void; children: React.ReactNode }) => (
+  ComboBoxResponsive: ({
+    onSelect,
+    children,
+    ...properties
+  }: {
+    onSelect: (value: string) => void;
+    children: React.ReactNode;
+    isSearchEnabled?: unknown;
+  }) => (
     <>
+      <output data-testid='format-search'>
+        {'isSearchEnabled' in properties ? String(properties.isSearchEnabled) : 'auto'}
+      </output>
       {children}
       <button
         type='button'
@@ -94,6 +105,12 @@ const part: ToolInvocation<typeof toolName.exportModel> = {
 describe('chat export geometry download', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  /* OP91: the format picker takes the picker's one search threshold, the `'auto'` default, not its own count. */
+  it('leaves the format picker search on the default threshold', () => {
+    render(<ChatMessageToolExportGeometry part={part} />);
+    expect(screen.getByTestId('format-search')).toHaveTextContent('auto');
   });
 
   it('allows an alternate document export without requiring a successful view render', async () => {

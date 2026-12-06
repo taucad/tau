@@ -7,6 +7,7 @@ import { Printer } from 'lucide-react';
 import type { MachineClient, MachineJob } from '@taucad/runtime/machine';
 import { CopyButton } from '@taucad/ui/components/copy-button';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { PageHeader } from '#components/layout/page-header.js';
 import { MachineWorkbench, ObservedPrintHeader } from '#components/machines/machine-workbench.js';
@@ -72,85 +73,88 @@ function ConnectedMachine({
   return (
     // A document page (D4.2): the header and controls scroll with the page; the workbench panel fills what is left
     // and keeps a usable floor in a short window.
-    <div className='container mx-auto flex min-h-full flex-col gap-3 px-4 pt-5 pb-4'>
-      <div>
-        <Link className={cn('text-xs', textLinkVariants())} to='/machines'>
-          All machines
-        </Link>
-      </div>
-      <PageHeader
-        title={entry?.name ?? 'Machine'}
-        action={
-          <Button
-            variant='outline'
-            onClick={() => {
-              settings.open('machines');
-            }}
-          >
-            Manage connections
-          </Button>
-        }
-      />
-      <div className='flex flex-wrap items-center gap-2'>
-        <CopyButton
-          size='sm'
-          variant='outline'
-          getText={() => machineDeepLink({ hostId, machineId }, scheme)}
-          readyToCopyText='Copy machine link'
-        />
-        <a
-          className={cn('text-xs break-all select-text', textLinkVariants())}
-          href={machineDeepLink({ hostId, machineId }, scheme)}
-        >
-          {machineDeepLink({ hostId, machineId }, scheme)}
-        </a>
-      </div>
-      {directory.error ? (
-        <p role='alert' className='text-sm'>
-          Machine updates are unavailable.{' '}
-          <Button variant='outline' size='sm' onClick={directory.refresh}>
-            Retry
-          </Button>
-        </p>
-      ) : null}
-      {directory.snapshot === undefined ? (
-        <p role='status' aria-busy='true'>
-          Loading machine…
-        </p>
-      ) : entry === undefined ? (
-        <PanelEmptyState
-          icon={Printer}
-          titleLevel={2}
-          title={
-            directory.snapshot.cursor.hostId === hostId
-              ? 'Machine is no longer connected'
-              : 'This machine belongs to another host'
-          }
-          description='This link identifies a specific machine. Choose a connected machine or manage its connection.'
-        >
-          <Button asChild variant='outline'>
-            <Link to='/machines'>View connected machines</Link>
-          </Button>
-        </PanelEmptyState>
-      ) : (
-        <div className='flex min-h-96 min-w-0 flex-1 flex-col rounded-lg border'>
-          <MachineWorkbench
-            key={`${hostId}:${machineId}`}
-            client={client}
-            entry={entry}
-            provider={directory.providers.find((provider) => provider.id === entry.providerId)}
-            jobs={ledger.jobs}
-            openJob={openJob}
-            isJobWatchStalled={ledger.isStalled}
-            bridge={globalApprovals}
-            errors={errors}
-            sourceLink={sourceLink}
-            header={header}
-            preparation={projectGuidance}
-          />
+    // The page's controls take the chrome look and the 36px control size at phone width (Mobile UI Policy, Rule 4).
+    <ControlSurface surface='chrome'>
+      <div className='container mx-auto flex min-h-full flex-col gap-3 px-4 pt-5 pb-4'>
+        <div>
+          <Link className={cn('text-xs', textLinkVariants())} to='/machines'>
+            All machines
+          </Link>
         </div>
-      )}
-    </div>
+        <PageHeader
+          title={entry?.name ?? 'Machine'}
+          action={
+            <Button
+              variant='outline'
+              onClick={() => {
+                settings.open('machines');
+              }}
+            >
+              Manage connections
+            </Button>
+          }
+        />
+        <div className='flex flex-wrap items-center touch-gap-2 touch-gap-y-2'>
+          <CopyButton
+            size='sm'
+            variant='outline'
+            getText={() => machineDeepLink({ hostId, machineId }, scheme)}
+            readyToCopyText='Copy machine link'
+          />
+          <a
+            className={cn('text-xs break-all select-text', textLinkVariants())}
+            href={machineDeepLink({ hostId, machineId }, scheme)}
+          >
+            {machineDeepLink({ hostId, machineId }, scheme)}
+          </a>
+        </div>
+        {directory.error ? (
+          <p role='alert' className='text-sm'>
+            Machine updates are unavailable.{' '}
+            <Button variant='outline' size='sm' onClick={directory.refresh}>
+              Retry
+            </Button>
+          </p>
+        ) : null}
+        {directory.snapshot === undefined ? (
+          <p role='status' aria-busy='true'>
+            Loading machine…
+          </p>
+        ) : entry === undefined ? (
+          <PanelEmptyState
+            icon={Printer}
+            titleLevel={2}
+            title={
+              directory.snapshot.cursor.hostId === hostId
+                ? 'Machine is no longer connected'
+                : 'This machine belongs to another host'
+            }
+            description='This link identifies a specific machine. Choose a connected machine or manage its connection.'
+          >
+            <Button asChild variant='outline'>
+              <Link to='/machines'>View connected machines</Link>
+            </Button>
+          </PanelEmptyState>
+        ) : (
+          <div className='flex min-h-96 min-w-0 flex-1 flex-col rounded-lg border'>
+            <MachineWorkbench
+              key={`${hostId}:${machineId}`}
+              client={client}
+              entry={entry}
+              provider={directory.providers.find((provider) => provider.id === entry.providerId)}
+              jobs={ledger.jobs}
+              openJob={openJob}
+              isJobWatchStalled={ledger.isStalled}
+              bridge={globalApprovals}
+              errors={errors}
+              sourceLink={sourceLink}
+              header={header}
+              preparation={projectGuidance}
+            />
+          </div>
+        )}
+      </div>
+    </ControlSurface>
   );
 }
 export default function MachineRoute(): React.JSX.Element {

@@ -620,15 +620,7 @@ describe('ParametersPane section header', () => {
     const openInViewer = vi.fn();
     const openInEditor = vi.fn();
     const closeEntry = vi.fn();
-    renderPane(
-      {
-        openInViewer,
-        openInEditor,
-        closeEntry,
-        QuickExport: ({ entryPath }) => <div data-testid='quick-export'>{entryPath}</div>,
-      },
-      twoUnits,
-    );
+    renderPane({ openInViewer, openInEditor, closeEntry }, twoUnits);
 
     const dropdown = (label: string) =>
       screen.getAllByTestId('dropdown-menu-item').filter((node) => String(node.textContent).includes(label));
@@ -640,12 +632,7 @@ describe('ParametersPane section header', () => {
     expect(openInEditor).toHaveBeenCalledWith('main.ts');
     fireEvent.click(dropdown('Close renderer')[1]!);
     expect(closeEntry).toHaveBeenCalledWith('helper.ts');
-    expect(screen.getAllByTestId('quick-export').map((node) => node.textContent)).toEqual([
-      'main.ts',
-      'main.ts',
-      'helper.ts',
-      'helper.ts',
-    ]);
+    expect(screen.queryByText('Quick export')).toBeNull();
   });
 
   it('disables Close renderer for the last entry', () => {

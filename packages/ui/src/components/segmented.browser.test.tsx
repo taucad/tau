@@ -118,6 +118,44 @@ describe('segmented group', () => {
     expect(getComputedStyle(indicator).borderTopWidth).toBe('0px');
   });
 
+  it('should give the segments of a vertical track no block reach, so stacked hit areas never overlap (Rule 1)', () => {
+    render(
+      <Tabs defaultValue='a' orientation='vertical'>
+        <TabsList surface='content' aria-label='Sections'>
+          <TabsTrigger value='a'>One</TabsTrigger>
+          <TabsTrigger value='b'>Two</TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    );
+
+    const one = screen.getByRole('tab', { name: 'One' });
+    const two = screen.getByRole('tab', { name: 'Two' });
+    for (const segment of [one, two]) {
+      expect(hitArea(segment)).toMatchObject({ top: 0, bottom: 0 });
+    }
+    /* The first segment's hit area ends where the second one's begins, or before. */
+    expect(one.getBoundingClientRect().bottom).toBeLessThanOrEqual(two.getBoundingClientRect().top);
+  });
+
+  it('should let a vertical root laid out as a row at phone width restore the block reach (ResponsiveTabs)', () => {
+    render(
+      <Tabs defaultValue='a' orientation='vertical'>
+        <TabsList
+          surface='content'
+          aria-label='Sections'
+          className='max-md:flex max-md:data-[orientation=vertical]:h-(--control-size) max-md:data-[orientation=vertical]:touch-reach-y-1.75'
+        >
+          <TabsTrigger value='a'>One</TabsTrigger>
+          <TabsTrigger value='b'>Two</TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    );
+
+    for (const name of ['One', 'Two']) {
+      expect(hitArea(screen.getByRole('tab', { name }))).toEqual({ top: -7, right: 0, bottom: -7, left: 0 });
+    }
+  });
+
   it.each(themeNames)('should keep a focused selected segment ring at 3:1 against its fill in %s', async (theme) => {
     document.documentElement.className = themes[theme];
     render(
@@ -182,6 +220,37 @@ describe('tab bar', () => {
       /* The hit box stays inside the bar. */
       expect(box.top - 4).toBeGreaterThanOrEqual(bar.getBoundingClientRect().top);
       expect(Number.parseFloat(getComputedStyle(item).fontSize)).toBeGreaterThanOrEqual(12);
+    }
+  });
+
+  it('should fit the icon and label of a tab trigger item inside its 36px capsule', () => {
+    render(
+      <div className={tabBarHeight}>
+        <Tabs defaultValue='model'>
+          <TabsList aria-label='Preview' className={tabBarClass}>
+            <TabsTrigger value='model' enableAnimation={false} className={tabBarItemClass}>
+              <Box aria-hidden />
+              <span>Model</span>
+            </TabsTrigger>
+            <TabsTrigger value='chat' enableAnimation={false} className={tabBarItemClass}>
+              <MessageCircle aria-hidden />
+              <span>Chat</span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>,
+    );
+
+    for (const name of ['Model', 'Chat']) {
+      const item = screen.getByRole('tab', { name });
+      const style = getComputedStyle(item);
+      expect(item.getBoundingClientRect().height).toBe(36);
+      /* `py-0` overrides the trigger's `py-1`. */
+      expect(style.paddingTop).toBe('0px');
+      expect(style.paddingBottom).toBe('0px');
+      const label = screen.getByText(name);
+      /* The label's line is not clipped by the capsule. */
+      expect(label.scrollHeight).toBeLessThanOrEqual(label.clientHeight);
     }
   });
 

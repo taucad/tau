@@ -61,8 +61,13 @@ import { useDraftImageErrorToast } from '@taucad/chat-ui/hooks/use-draft-image-e
 import { inspect } from '#machines/inspector.js';
 import { useChatSession, useChatSessionSnapshot } from '#hooks/use-chat-session.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
-import type { ChatSession, StopOrigin } from '#services/chat-session-store.js';
-import { selectCaughtUp, selectCurrentRun, selectRunElsewhere } from '#machines/chat-projection.logic.js';
+import type { ChatPageFacts, ChatSession, StopOrigin } from '#services/chat-session-store.js';
+import {
+  selectCaughtUp,
+  selectCurrentRun,
+  selectOpenInterrupts,
+  selectRunElsewhere,
+} from '#machines/chat-projection.logic.js';
 import { subscribeRunElsewhere } from '#hooks/run-elsewhere-clock.js';
 import type { chatPersistenceMachine } from '@taucad/chat-ui/hooks/chat-persistence.machine';
 import { useModels } from '#hooks/use-models.js';
@@ -888,24 +893,55 @@ function useSessionStatus(chatId: string | undefined): ChatStatus {
 }
 
 /**
- * What the chat's agent is doing, as the composer names it: a select over the chat's machine, whose run and approvals
- * come from its log's projection (PV-S7, D12), and the request's stop. No transcript scan and no SDK status.
+ * What the composer reads of the chat's agent (turn reduction TD4): the log's current run and its open approvals, from
+ * the log as last read, and the page's own turn. `approval` while a live run waits on an approval; `working` while the
+ * page's turn awaits its run, or the log's run is admitted, or running with no approval open. A paused run waits for
+ * the person, so the composer is theirs.
+ */
+const sessionRunActivityOf = (facts: ChatPageFacts | undefined): 'approval' | 'working' | 'ready' => {
+  const { projection } = facts ?? {};
+  const run = projection === undefined ? undefined : selectCurrentRun(projection);
+  const approvals = projection === undefined ? 0 : Object.keys(selectOpenInterrupts(projection)).length;
+  const live = run?.lifecycle === 'admitted' || run?.lifecycle === 'running' || run?.lifecycle === 'paused';
+  if (live && approvals > 0) {
+    return 'approval';
+  }
+  return facts?.awaiting === true || run?.lifecycle === 'admitted' || run?.lifecycle === 'running'
+    ? 'working'
+    : 'ready';
+};
+
+/**
+ * What the chat's agent is doing, as the composer names it: the chat's log and the page's own turn (PV-S7, D12, TD4),
+ * and the request's stop. No transcript scan and no SDK status.
  */
 function useSessionAgentActivity(session: ChatSession | undefined): ChatAgentActivity {
   const chatId = session?.chatId;
-  const approvalRequired = useSelector(
-    session?.stateActorRef,
-    (snapshot) => snapshot !== undefined && snapshot.context.pendingApprovalCount > 0,
-  );
-  /* A paused run waits for the person, so the composer is theirs. */
-  const working = useSelector(
-    session?.stateActorRef,
-    (snapshot) =>
-      snapshot !== undefined &&
-      (snapshot.matches({ run: 'queued' }) ||
-        (snapshot.matches({ run: 'running' }) && !snapshot.matches({ run: { running: 'waiting' } }))),
-  );
   const store = useChatSessionStore();
+  /* The machine's admission, the store's own turn and Stop facts, and the log each wake it (TD4's wakes). */
+  const subscribeRun = useCallback(
+    (listener: () => void) => {
+      if (session === undefined) {
+        return noopUnsubscribe;
+      }
+      const machine = session.stateActorRef.subscribe(listener);
+      const unsubscribeChat = store.subscribeChat(session.chatId, listener);
+      const unsubscribeProjection = store.subscribeProjection(session.chatId, listener);
+      return () => {
+        machine.unsubscribe();
+        unsubscribeChat();
+        unsubscribeProjection();
+      };
+    },
+    [session, store],
+  );
+  const readRun = useCallback(
+    () => (chatId === undefined ? 'ready' : sessionRunActivityOf(store.getChatPageFacts(chatId))),
+    [chatId, store],
+  );
+  const runActivity = useSyncExternalStore(subscribeRun, readRun, readRun);
+  const approvalRequired = runActivity === 'approval';
+  const working = runActivity === 'working';
   const subscribeStop = useCallback(
     (listener: () => void) => (chatId === undefined ? noopUnsubscribe : store.subscribeChat(chatId, listener)),
     [chatId, store],

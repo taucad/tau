@@ -100,10 +100,14 @@ const createStore = (disk: ReturnType<typeof createDisk>, record: ChatEntity | u
     projectSessions: projectSessionsStandIn(),
     chatSession: chatSessionMachine.provide({ actors: { admitTurn: chatTurnAdmission } }),
   });
+  /* One record that the store's own writes reach: a write's end re-reads the saved error (TQ2 C). */
+  let current: ChatEntity | undefined = record;
   store.setDependencies({
-    getChat: vi.fn(async () => record),
+    getChat: vi.fn(async () => current),
     chatRecordsOf: () => ({
-      patchChat: vi.fn(async () => undefined),
+      patchChat: vi.fn(async (_chatId: string, key: keyof ChatEntity, value: unknown) => {
+        current = current === undefined ? current : { ...current, [key]: value };
+      }) as never,
       touchChatRecency: vi.fn(async () => undefined),
       consumeChatStartupRequest: vi.fn(async () => undefined),
       commitCancelledDraftRestore: vi.fn(async () => undefined),

@@ -864,7 +864,7 @@ describe('IndexedDbStorageProvider — working copies (project identity W5)', ()
     });
   });
 
-  it('carries a journaled create from before the re-key into its migrated key', async () => {
+  it('carries a journaled duplicate from before the re-key into its migrated key', async () => {
     const legacy = {
       operationId: 'req_w5_legacy_create',
       kind: 'duplicate',
@@ -890,5 +890,32 @@ describe('IndexedDbStorageProvider — working copies (project identity W5)', ()
     expect(recovered?.kind === 'duplicate' && recovered.editorState).toEqual(
       editorRowOf(migratedWorkingCopyId(project), 'chat_legacy'),
     );
+  });
+
+  it('leaves an unparseable journal row as stored, so it never blocks the other pending operations', async () => {
+    const legacyOf = (operationId: string, projectId: string) => ({
+      operationId,
+      kind: 'duplicate',
+      backend: 'opfs',
+      providerBasePath: 'legacy',
+      sourceProjectId: otherProject,
+      projectId,
+      manifest: projectToManifest(sampleManifest(project)),
+      library: { projectId, lastActivityAt: 5 },
+      files: {},
+      chats: [],
+    });
+    const unparseable = legacyOf('req_w5_unparseable', 'not a project id!');
+    await putRaw('pendingProjectOperations', [unparseable, legacyOf('req_w5_parseable', project)]);
+
+    const pending = await new IndexedDbStorageProvider().getPendingProjectOperations();
+
+    expect(pending.find((operation) => operation.operationId === unparseable.operationId)).toEqual(unparseable);
+    const parseable = pending.find((operation) => operation.operationId === 'req_w5_parseable');
+    expect(parseable?.kind === 'duplicate' && parseable.library).toEqual({
+      workingCopyId: migratedWorkingCopyId(project),
+      projectId: project,
+      lastActivityAt: 5,
+    });
   });
 });

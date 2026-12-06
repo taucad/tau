@@ -4798,6 +4798,7 @@ describe('useProjectManager.createProject', () => {
 
     expect(mockRmdir).toHaveBeenCalledWith(`/.tau/composers/chats/${copyKey}`, { recursive: true });
     expect([...composerFiles.keys()]).toEqual([`/.tau/composers/chats/${fakeProjectId}/cht_sibling.json`]);
+    expect(mockDeleteProjectResources).toHaveBeenCalledExactlyOnceWith(copyKey);
     expect(mockSetProjectDisclosure).toHaveBeenCalledWith(copyKey, undefined);
   });
 

@@ -123,6 +123,19 @@ export const tauCloudIntent = Object.freeze({
    * migrated key's project.
    */
   set(routeKey: string, intent: TauCloudIntent | undefined, projectId: string = routeKey): void {
+    /*
+     * Obligations for W7, when keys are minted (review round 1 of W5; no change before then, since every key is its
+     * project's migrated key and these cannot differ):
+     * - The deletion guard defaults `projectId` to `routeKey`. A caller with a minted key that omits the project checks
+     *   the key against the deletion receipts, which name projects, and is never fenced: W7 makes `projectId` required
+     *   wherever a key can be minted.
+     * - The `:project` sidecar is written after the intent. A failed sidecar write leaves an intent that names no
+     *   project, which `clearProject` cannot find once the key is not the project id: W7 writes the sidecar first (or
+     *   both in one entry) and treats an intent without one as its key's own project's only for a migrated key.
+     * - A copy's intent is not cleared when that copy is deleted (Trash, permanent delete or Remove from Tau): only a
+     *   cloud deletion clears it. A migrated key is reused when its folder returns, which is today's behaviour; a
+     *   minted key is never reused, so W7 clears the deleted copy's intent with its other device state.
+     */
     if (intent !== undefined && getCloudDeletionState(projectId) !== undefined) {
       return;
     }

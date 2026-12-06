@@ -1156,4 +1156,28 @@ describe('library rows record where each copy is', () => {
 
     expect(recorded.mock.calls.length).toBe(writes);
   });
+
+  it('should still list every copy when recording places fails, and record them on the next pass', async () => {
+    const profile = createLibraryProfile();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const recorded = vi
+      .spyOn(profile.worker, 'setProjectLibraryLocators')
+      .mockRejectedValueOnce(new Error('locator write failed'));
+    const harness = await startLibrary(profile);
+
+    expect(listedProjectIds(harness)).toContain(homeId(12));
+    expect(warn).toHaveBeenCalled();
+    await expect(profile.worker.getProjectLibraryState(migratedWorkingCopyId(homeId(12)))).resolves.not.toHaveProperty(
+      'locator',
+    );
+
+    await harness.library.refreshListingRows();
+    await settle(harness);
+
+    expect(recorded.mock.calls.length).toBeGreaterThan(1);
+    const { storageRootKey, relativeDirectory } = profile.locatorOf('home', 'home-012');
+    await expect(profile.worker.getProjectLibraryState(migratedWorkingCopyId(homeId(12)))).resolves.toMatchObject({
+      locator: { storageRootKey, relativeDirectory },
+    });
+  });
 });

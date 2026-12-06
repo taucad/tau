@@ -8,8 +8,9 @@ target keys, and the default backup intent is set under the row's key with its p
 deleted copy's device state by its route's key, which is the project id for every journaled row today.
 
 The model's `kept` names durable per-id state; none of these writes is an action it orders. `PassStarted`,
-`PassSettled`, the orphan sweep, the journal and the gate see the same listing, epoch and writes, and the locator update
-is a device row written after the listing is built, never an input to a verdict. No action, guard or verdict changes.
+`PassSettled`, the orphan sweep, the journal and the gate see the same listing, epoch and writes. The locator update is
+a device row written while the listing is built, from the pass's own locators; a failed write is logged and left to the
+next pass, never fails the listing, and is never an input to a verdict. No action, guard or verdict changes.
 
 ```sha256
 6f8f8405d9f652e674a47b6003b56c6cdc6793b4550d638337aa905a66bba71f  apps/libs/project-library/src/hooks/project-manager-provider.tsx

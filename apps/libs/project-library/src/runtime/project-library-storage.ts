@@ -1163,13 +1163,21 @@ const ensureProjectLibraryStates = async (
   const moved = copies.filter(
     ({ workingCopyId, locator }) => !sameLocator(byCopy.get(workingCopyId)?.locator, locator),
   );
-  if (moved.length > 0) {
+  if (moved.length === 0) {
+    return byCopy;
+  }
+  try {
     await worker.setProjectLibraryLocators(moved.map(({ workingCopyId, locator }) => ({ workingCopyId, locator })));
-    for (const { workingCopyId, locator } of moved) {
-      const state = byCopy.get(workingCopyId);
-      if (state !== undefined) {
-        byCopy.set(workingCopyId, { ...state, locator });
-      }
+  } catch (error) {
+    /* A place is only what a lost row's key is recovered from (OQ21): the listing stands, and the next pass, which
+     * still finds the row's locator absent or changed, writes it again. */
+    console.warn('[ProjectLibrary] failed to record where each copy is; the next pass retries', error);
+    return byCopy;
+  }
+  for (const { workingCopyId, locator } of moved) {
+    const state = byCopy.get(workingCopyId);
+    if (state !== undefined) {
+      byCopy.set(workingCopyId, { ...state, locator });
     }
   }
   return byCopy;

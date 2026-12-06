@@ -42,7 +42,10 @@ const legacyRowKey = (row: LegacyKeyed): string | undefined => {
   return typeof key === 'string' ? key : undefined;
 };
 
-/** A journaled create's library row and layout, carried from the project id to its migrated key (W5). */
+/**
+ * A journaled create's library row and layout, carried from the project id to its migrated key (W5). A row whose
+ * project id does not parse is left as stored: its replay fails on its own, and the other pending operations still list.
+ */
 const pendingDeviceStateOf = <T extends Extract<PendingProjectOperation, { kind: 'create' | 'duplicate' }>>(
   operation: T,
   projectId: string,
@@ -52,12 +55,15 @@ const pendingDeviceStateOf = <T extends Extract<PendingProjectOperation, { kind:
   if (library.workingCopyId !== undefined && (editor === undefined || editor.workingCopyId !== undefined)) {
     return operation;
   }
-  const parsed = projectIdSchema.parse(projectId);
-  const workingCopyId = migratedWorkingCopyId(parsed);
+  const parsed = projectIdSchema.safeParse(projectId);
+  if (!parsed.success) {
+    return operation;
+  }
+  const workingCopyId = migratedWorkingCopyId(parsed.data);
   const { projectId: _editorProjectId, ...editorFields } = editor ?? {};
   return {
     ...operation,
-    library: { ...operation.library, workingCopyId, projectId: parsed },
+    library: { ...operation.library, workingCopyId, projectId: parsed.data },
     ...(editor === undefined ? {} : { editorState: { ...editorFields, workingCopyId } }),
   };
 };

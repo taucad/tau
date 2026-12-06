@@ -25,6 +25,7 @@ export default defineConfig({
       'app/components/select-alignment.browser.test.tsx',
       'app/components/publish/share-pane-scroll.browser.test.tsx',
       'app/components/machines/machines.browser.test.tsx',
+      'app/components/settings/general-settings.browser.test.tsx',
     ],
     fileParallelism: false,
     browser: {

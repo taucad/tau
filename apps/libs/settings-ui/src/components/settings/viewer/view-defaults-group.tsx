@@ -12,11 +12,11 @@ import type { LengthUnit } from '@taucad/workbench';
 import { lengthUnitOptions } from '@taucad/viewer/constants/length-units';
 import { Button } from '@taucad/ui/components/button';
 import { ModifiedIndicator } from '@taucad/ui/components/modified-indicator';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@taucad/ui/components/select';
 import { SliderInput } from '@taucad/ui/components/slider-input';
 import { Switch } from '@taucad/ui/components/switch';
 import type { SettingId } from '#components/settings/settings-catalogue.js';
 import { SettingsGroup, SettingsRow } from '#components/settings/settings-item.js';
+import { SettingsChoice } from '#components/settings/settings-choice.js';
 import {
   resetToTauDefault,
   viewDefaultCopy,
@@ -95,6 +95,12 @@ function ProjectionControl({
   );
 }
 
+/** The grid's length units, in the order the choice lists them, each named with its symbol. */
+const gridUnitOptions = lengthUnitOptions.flatMap((option) => {
+  const unit = lengthUnits.find((each) => each === option.symbol);
+  return unit === undefined ? [] : [{ value: unit, name: option.label, description: option.symbol }];
+});
+
 function GridUnitControl({
   value,
   onChange,
@@ -103,27 +109,14 @@ function GridUnitControl({
   readonly onChange: (value: LengthUnit) => void;
 }): React.JSX.Element {
   return (
-    <Select
-      size='md'
+    <SettingsChoice
+      label={viewDefaultCopy['grid.unit'].title}
+      description={viewDefaultCopy['grid.unit'].description}
+      options={gridUnitOptions}
       value={value}
-      onValueChange={(next) => {
-        const unit = lengthUnits.find((each) => each === next);
-        if (unit !== undefined) {
-          onChange(unit);
-        }
-      }}
-    >
-      <SelectTrigger className='w-36 max-w-full' aria-label={viewDefaultCopy['grid.unit'].title}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {lengthUnitOptions.map((option) => (
-          <SelectItem key={option.symbol} value={option.symbol}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      triggerClassName='w-36'
+      onValueChange={onChange}
+    />
   );
 }
 

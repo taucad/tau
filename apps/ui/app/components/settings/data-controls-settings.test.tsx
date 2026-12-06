@@ -7,6 +7,8 @@ import { DataControlsSettings } from '#components/settings/data-controls-setting
 import { DeploymentSettingsProvider } from '#components/settings/deployment-settings-provider.js';
 import { getAnonymousRevisions, setAnonymousRevisions } from '@taucad/revisions-ui/lib/revision-actor';
 import type * as TelemetrySwitchModule from '#hooks/use-telemetry-switch.js';
+import { PushPageHostProvider, usePushPageHostState } from '@taucad/ui/components/view-stack';
+import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
 
 const clientEnvironment = globalThis.window.ENV;
 const useEntitlementsMock = vi.hoisted(() => vi.fn());
@@ -324,5 +326,51 @@ describe('DataControlsSettings', () => {
     }
     expect(screen.queryByText('Agent recording')).not.toBeInTheDocument();
     expect(screen.getByTestId('account-closure')).toBeInTheDocument();
+  });
+
+  describe('on a phone inside Settings (OP78)', () => {
+    /** The Settings page host a phone section sits in, as `SettingsSurface` provides it. */
+    function PhoneSettingsHost({ children }: { readonly children: ReactNode }): ReactElement {
+      const { host, layerRef } = usePushPageHostState({ isKeptOnSelect: true });
+      return (
+        <ResponsiveSurfaceProvider isMobile container={undefined}>
+          <DeploymentSettingsProvider>
+            <PushPageHostProvider value={host}>
+              {children}
+              <div ref={layerRef} data-slot='push-page-layer' />
+            </PushPageHostProvider>
+          </DeploymentSettingsProvider>
+        </ResponsiveSurfaceProvider>
+      );
+    }
+
+    it('should draw the About item as one line inside its row that pushes the About page', async () => {
+      render(<DataControlsSettings />, { wrapper: PhoneSettingsHost });
+      const user = userEvent.setup();
+
+      const about = screen.getByRole('button', { name: 'About share usage and diagnostics' });
+      const row = screen.getByRole('group', { name: usage });
+      expect(row).toContainElement(about);
+      expect(about).toHaveAttribute('data-slot', 'settings-about');
+      expect(about.querySelector('[data-slot=settings-about-glyph]')).toHaveClass('size-3.5');
+      expect(about).toHaveClass('min-h-11');
+      // Apart from the switch: the switch is not inside the About control, nor the control inside the switch's label.
+      expect(about).not.toContainElement(screen.getByRole('switch', { name: usage }));
+
+      await user.click(about);
+
+      expect(await screen.findByRole('region', { name: 'About share usage and diagnostics' })).toBeInTheDocument();
+      expect(
+        screen.getAllByText(/never includes prompts, code, parameter values, file names or geometry/i),
+      ).not.toHaveLength(0);
+    });
+
+    it('should merge "Learn more" into the About item of Improve Tau for everyone', () => {
+      render(<DataControlsSettings />, { wrapper: PhoneSettingsHost });
+
+      const row = screen.getByRole('group', { name: 'Improve Tau for everyone' });
+      expect(within(row).queryByRole('link', { name: 'Learn more' })).not.toBeInTheDocument();
+      expect(within(row).getByRole('button', { name: 'About improve tau for everyone' })).toBeInTheDocument();
+    });
   });
 });

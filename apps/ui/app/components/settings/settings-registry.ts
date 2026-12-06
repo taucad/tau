@@ -4,7 +4,7 @@ import {
   searchSettings as searchCatalogue,
 } from '@taucad/settings-ui/components/settings/settings-catalogue';
 import type {
-  SettingDefinition,
+  SettingSearchEntry,
   SettingId,
   SettingsSectionDefinition,
 } from '@taucad/settings-ui/components/settings/settings-catalogue';
@@ -193,6 +193,6 @@ export function useSettingsSections(): readonly SettingsSectionDefinition[] {
 export function searchSettings(
   query: string,
   sections: readonly SettingsSectionDefinition[] = availableSettingsSections(() => false),
-): Array<{ section: SettingsSectionDefinition; entries: SettingDefinition[] }> {
+): Array<{ section: SettingsSectionDefinition; entries: SettingSearchEntry[] }> {
   return searchCatalogue(query, sections);
 }

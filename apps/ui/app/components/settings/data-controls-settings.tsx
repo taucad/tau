@@ -17,6 +17,7 @@ import { isDesktopTarget } from '#lib/build-target.js';
 import { legalUrl } from '#lib/legal-url.js';
 import { setAnonymousRevisions, useAnonymousRevisions } from '@taucad/revisions-ui/lib/revision-actor';
 import { Button } from '@taucad/ui/components/button';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 function LearnMore(): React.JSX.Element {
@@ -54,6 +55,8 @@ function ImproveServiceRow(): React.JSX.Element {
     enabled: isSignedIn,
   });
   const purposes = useTelemetryPurposes();
+  // On a phone "Learn more" and the About line are one thing: the link moves onto the About page (OP78).
+  const isMobile = useIsMobile();
 
   return (
     <SettingsRow
@@ -64,6 +67,11 @@ function ImproveServiceRow(): React.JSX.Element {
           <p>Covers your chats, the designs Tau generates for you and summaries of agent tasks.</p>
           <p>On by default on the free plan. Off on paid plans until you turn it on.</p>
           <p>Rating a reply shares that rating and the reply it rates.</p>
+          {isMobile ? (
+            <p>
+              <LearnMore />
+            </p>
+          ) : null}
         </>
       }
       description={
@@ -73,7 +81,8 @@ function ImproveServiceRow(): React.JSX.Element {
               'Couldn’t load this setting. Check your connection and refresh.'
             ) : (
               <>
-                Control whether your chats are used for improving the service. <LearnMore />
+                Control whether your chats are used for improving the service.{isMobile ? null : ' '}
+                {isMobile ? null : <LearnMore />}
               </>
             )
           ) : (

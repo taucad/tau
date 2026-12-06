@@ -1288,8 +1288,10 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
    * a sibling whose folder went away holds nothing it did not hold before. Its current devices are compared with each
    * sibling's current devices only: a sibling that opened rotated the device it shared with its source into its
    * retired set, and matching that would hold the source (retired devices are matched at registration only). A sibling
-   * whose evidence could not be read is left out, never read as unheld; a copy whose own evidence could not be read
-   * waits for a later pass instead of taking a hold with no devices (unknown is never absent). */
+   * whose evidence could not be read is compared by the current devices its row stored at its last open (OQ20: missing
+   * evidence holds); one that never opened, so with no devices known either way, is left out, never read as unheld. A
+   * copy whose own evidence could not be read waits for a later pass instead of taking a hold with no devices (unknown
+   * is never absent). */
   const comparedRows = new Set(compared.map(({ row }) => row));
   const placeOf = (row: WorkingCopyRow): string | undefined => {
     const root = base.rootKeyOf(row);
@@ -1314,7 +1316,7 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
           other.projectId === row.projectId &&
           !comparedRows.has(other) &&
           other.cloudHeld === undefined &&
-          !(place !== undefined && unreadable.has(place)) &&
+          !(place !== undefined && unreadable.has(place) && other.recordDevices === undefined) &&
           evidenceAt(other)?.held !== true
         );
       })

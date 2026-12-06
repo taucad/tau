@@ -243,6 +243,28 @@ describe('planDiscovery: byte-copy evidence (OQ18, OQ20)', () => {
       });
     });
 
+    it('should hold it by the devices a sibling stored at its open when that sibling’s evidence could not be read', async () => {
+      /* The sibling has opened, so its row stored its current devices; its folder could not be read this pass. Missing
+       * evidence holds (OQ20): the stored devices stand in for it, never leaving the sibling out. */
+      const openedSibling = row(key('y'), projectP, 'gearbox', {
+        origin: 'migrated',
+        recordDevices: { current: [d1], retired: [] },
+      });
+      const given = ports({
+        gearbox: undefined,
+        copy: { devices: { current: [d1], retired: [] }, cloudRepository: false, held: false },
+      });
+
+      const upserts = await plan([openedSibling, earlier], entries, given);
+
+      expect(given.read).toEqual(expect.arrayContaining(['gearbox', 'copy']));
+      expect(upserts).toContainEqual({
+        kind: 'hold',
+        workingCopyId: earlier.workingCopyId,
+        cloudHeld: { devices: [d1] },
+      });
+    });
+
     it('should wait for a later pass when the copy’s own evidence could not be read, taking no hold with no devices', async () => {
       const given = ports({
         gearbox: { devices: { current: [d1], retired: [] }, cloudRepository: false, held: false },

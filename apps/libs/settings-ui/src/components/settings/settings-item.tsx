@@ -137,8 +137,9 @@ export function SettingsInfo({
       <InfoTooltip
         label={`About ${label.toLowerCase()}`}
         side='bottom'
-        // A 36 px circle at phone width (OP1, sN6); desktop keeps its 24 px glyph button.
-        className='max-md:size-9 max-md:shape-round'
+        // A 36 px circle at phone width (OP1, sN6); desktop keeps its 24 px glyph button. Under a coarse pointer its tap
+        // reaches into the row's padding, 44 px at a touch tablet too (Rule 1).
+        className='touch-reach-2.5 max-md:size-9 max-md:shape-round'
         contentClassName='max-w-80 space-y-1.5 p-3 text-left'
       >
         {children}

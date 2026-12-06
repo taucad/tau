@@ -80,7 +80,14 @@ import type { MutationPipeline } from '#mutation-pipeline.js';
 import { isProjectDirectoryPath } from '#mutation-pipeline.js';
 import type { ProjectIndexes } from '#project-index/project-indexes.js';
 import { readDirectoryEntries } from '#backend/directory-entries.js';
-import { isDurableScope, isSameRootFolder, projectLocatorFor, rootFolderOf } from '#backend/scope.js';
+import {
+  isDurableScope,
+  isInsideRealPath,
+  isSameRootFolder,
+  projectLocatorFor,
+  resolveRootFolder,
+  rootFolderOf,
+} from '#backend/scope.js';
 import type { RootFolder } from '#backend/scope.js';
 import { remoteUrlsOf } from '#git-config-remotes.js';
 import { isNotFoundError } from '#workspace-errors.js';
@@ -699,6 +706,10 @@ export class ProjectDirectories {
         opened.set(storageRootKey, { reason: state });
         continue;
       }
+      /* Home's scan still waits for every root's folder (review round 2, nit, left as it is): on desktop Home is a disk
+       * root served by the same host as the others, and it may itself be the alias of a later root that holds routes, so
+       * which roots are read is known only once all are compared. A real path that stalls stalls that host's reads as
+       * any of its calls would. */
       try {
         const provider = await this._registry.getProvider(scope);
         opened.set(storageRootKey, { provider });
@@ -2268,8 +2279,11 @@ export class ProjectDirectories {
         { storageRootKey: target.storageRootKey, relativeDirectory: target.providerBasePath },
       );
       held.push(...sweptBesides.held);
-      unreadable.push(...swept.unreadable, ...sweptBesides.unreadable);
-      unknown ||= swept.unknown || swept.leftOut || sweptBesides.unreadable.length > 0;
+      /* A directory the sweep finds carrying the id that a probe cannot prove whole (a clone whose declaration does not
+       * parse, tied to the id by its remote) keeps the answer unknown, and is named so the person learns which folder
+       * does (review round 2, m-c). */
+      unreadable.push(...swept.unreadable, ...swept.unproven, ...sweptBesides.unreadable);
+      unknown ||= swept.unknown || swept.leftOut || swept.unproven.length > 0 || sweptBesides.unreadable.length > 0;
     }
     if (held.length > 0) {
       return { status: 'held', locators: held };
@@ -2283,7 +2297,8 @@ export class ProjectDirectories {
    *
    * @param projectId - The id.
    * @param leftOut - The target, the locations under a pending delete, and what was probed already.
-   * @returns The held copies, the unreadable locations, and whether the sweep itself could not answer.
+   * @returns The held copies, the unreadable locations, the ones found carrying the id that no probe proves a copy, and
+   *   whether the sweep itself could not answer.
    */
   private async _sweptCopies(
     projectId: ProjectId,
@@ -2296,6 +2311,7 @@ export class ProjectDirectories {
     Readonly<{
       held: ProjectProbeLocation[];
       unreadable: ProjectLocator[];
+      unproven: ProjectLocator[];
       unknown: boolean;
       present: boolean;
       leftOut: boolean;
@@ -2304,7 +2320,14 @@ export class ProjectDirectories {
     const { except, excluded, probed } = leftOut;
     const absence = await this.verifyAbsent(projectId, { alreadyLocked: true, except, lane: 'sweep' });
     if (absence.status !== 'present') {
-      return { held: [], unreadable: [], unknown: absence.status === 'unknown', present: false, leftOut: false };
+      return {
+        held: [],
+        unreadable: [],
+        unproven: [],
+        unknown: absence.status === 'unknown',
+        present: false,
+        leftOut: false,
+      };
     }
     const keyOf = (locator: Readonly<{ storageRootKey: string; relativeDirectory: string }>): string =>
       `${locator.storageRootKey}\0${locator.relativeDirectory}`;
@@ -2322,6 +2345,7 @@ export class ProjectDirectories {
     return {
       held: swept.filter((location) => location.status === 'held'),
       unreadable: swept.filter((location) => location.status === 'unknown').map((location) => location.locator),
+      unproven: swept.filter((location) => location.status === 'vacant').map((location) => location.locator),
       unknown: false,
       present: true,
       leftOut: absence.locators.some((locator) => excluded.has(keyOf(locator))),
@@ -2451,7 +2475,12 @@ export class ProjectDirectories {
           if (own === undefined) {
             return 'unknown';
           }
-          return real === own ? 'same' : 'other';
+          /* A copy inside the target goes with it, so it is the target's (review round 2, B1-nested); one that holds the
+           * target cannot be told apart from it, and proves nothing. */
+          if (real === own || isInsideRealPath(real, own)) {
+            return 'same';
+          }
+          return isInsideRealPath(own, real) ? 'unknown' : 'other';
         }
         if (at.provider.realPath !== undefined || targetRoot.provider.realPath !== undefined) {
           /* A disk root and a browser engine never share a folder. */
@@ -2463,7 +2492,26 @@ export class ProjectDirectories {
           this._aliasRoots.get(locator.storageRootKey) === target.storageRootKey ||
           this._aliasRoots.get(target.storageRootKey) === locator.storageRootKey ||
           (await isSameRootFolder(at.folder, targetRoot.folder));
-        return sameName && sameRoot ? 'same' : 'other';
+        if (sameRoot) {
+          return sameName ? 'same' : 'other';
+        }
+        /* Two picked folders may nest (review round 2, B1-nested): a copy whose root is inside the target is the
+         * target's; one that holds the target's root under the copy proves nothing, nor does a pair the browser cannot
+         * place. A root with no handle (Home's engine, memory) is never inside a picked folder. */
+        if (at.folder === undefined || targetRoot.folder === undefined) {
+          return 'other';
+        }
+        const down = await resolveRootFolder(targetRoot.folder, at.folder);
+        const up = down === 'unknown' ? down : await resolveRootFolder(at.folder, targetRoot.folder);
+        if (down === 'unknown' || up === 'unknown') {
+          return 'unknown';
+        }
+        const under = (path: readonly string[] | 'outside', directory: string): boolean =>
+          path !== 'outside' && path.length > 0 && foldPathSpelling(path[0] ?? '') === foldPathSpelling(directory);
+        if (under(down, target.relativeDirectory) || (down !== 'outside' && down.length === 0 && sameName)) {
+          return 'same';
+        }
+        return under(up, locator.relativeDirectory) ? 'unknown' : 'other';
       }),
     );
     return {

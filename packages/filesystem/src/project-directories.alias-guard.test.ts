@@ -11,6 +11,7 @@ import {
   serializeProjectIdentity,
 } from '@taucad/project-core/identity';
 import { NodeFsProviderClient } from '#backend/node/client.js';
+import { isInsideRealPath } from '#backend/scope.js';
 import { serveNodeFsProvider } from '#backend/node/host.js';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { MountTable } from '#mount-table.js';
@@ -326,6 +327,143 @@ describe('alias guard on a disk host (OQ10)', () => {
       },
     );
 
+    /* Review round 2, B1-nested: a copy whose folder is inside the target goes with it, so it never proves a copy; nor
+     * does one that holds the target, which cannot be told apart from it. */
+    it('should not delete the target on a sibling link to a directory inside it, nor name that directory remaining', async () => {
+      const { sandbox, home, service } = nodeAuthority();
+      const folder = join(sandbox, 'Designs');
+      writeProject(join(folder, 'gearbox'), id);
+      writeProject(join(folder, 'gearbox', 'inner'), id);
+      writeFileSync(join(folder, 'gearbox', 'main.ts'), 'precious');
+      symlinkSync(join(folder, 'gearbox', 'inner'), join(folder, 'zlink'), 'dir');
+      await service.configureProjectRoots({
+        projects: [],
+        roots: [
+          { backend: 'node', path: home },
+          { backend: 'node', path: folder },
+        ],
+      });
+      await service.listProjectManifests();
+
+      await expect(deleteCopy(service, folder)).resolves.toEqual({ status: 'copy-unproven', reason: 'absent' });
+      expect(existsSync(join(folder, 'gearbox', 'main.ts'))).toBe(true);
+
+      const deleted = await service.permanentlyDeleteProjectDirectory({
+        ...migratedRouteKeys(id),
+        providerBasePath: 'gearbox',
+        scope: { backend: 'node', path: folder },
+      });
+
+      expect(deleted).toMatchObject({ status: 'deleted', remaining: [] });
+    });
+
+    it('should not delete the target on a directory of a root nested inside it', async () => {
+      const { sandbox, home, service } = nodeAuthority();
+      const folder = join(sandbox, 'Designs');
+      const nested = join(folder, 'gearbox');
+      writeProject(nested, id);
+      writeProject(join(nested, 'inner'), id);
+      writeFileSync(join(nested, 'main.ts'), 'precious');
+      await service.configureProjectRoots({
+        projects: [],
+        roots: [
+          { backend: 'node', path: home },
+          { backend: 'node', path: folder },
+          { backend: 'node', path: nested },
+        ],
+      });
+      await service.listProjectManifests();
+
+      for (const nominated of [true, false]) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Nominated, then found by the sweep, in turn.
+        const result = await service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(id),
+          providerBasePath: 'gearbox',
+          scope: { backend: 'node', path: folder },
+          copy: true,
+          ...(nominated
+            ? {
+                locations: [
+                  { backend: 'node', storageRootKey: `node:${nested}`, path: nested, relativeDirectory: 'inner' },
+                ],
+              }
+            : {}),
+        });
+
+        expect(result).toMatchObject({ status: 'copy-unproven' });
+        expect(existsSync(join(nested, 'main.ts'))).toBe(true);
+      }
+    });
+
+    it('should answer unknown, never a copy, for a directory that holds the target', async () => {
+      const { sandbox, home, service } = nodeAuthority();
+      const folder = join(sandbox, 'Designs');
+      const nested = join(folder, 'gearbox');
+      writeProject(nested, id);
+      writeProject(join(nested, 'inner'), id);
+      writeFileSync(join(nested, 'inner', 'main.ts'), 'precious');
+      await service.configureProjectRoots({
+        projects: [],
+        roots: [
+          { backend: 'node', path: home },
+          { backend: 'node', path: folder },
+          { backend: 'node', path: nested },
+        ],
+      });
+      await service.listProjectManifests();
+
+      const result = await service.permanentlyDeleteProjectDirectory({
+        ...migratedRouteKeys(id),
+        providerBasePath: 'inner',
+        scope: { backend: 'node', path: nested },
+        copy: true,
+        locations: [{ backend: 'node', storageRootKey: `node:${folder}`, path: folder, relativeDirectory: 'gearbox' }],
+      });
+
+      expect(result).toMatchObject({ status: 'copy-unproven', reason: 'unknown' });
+      expect(existsSync(join(nested, 'inner', 'main.ts'))).toBe(true);
+    });
+
+    /* Review round 2, m-b: a real path that cannot be read, the target's or the copy's, proves nothing. */
+    it.each([
+      ['the target', 'gearbox'],
+      ['the copy', 'spare'],
+    ])('should not delete the target when the real path of %s cannot be read', async (_case, unreadable) => {
+      const { sandbox, home, service } = nodeAuthority();
+      const folder = join(sandbox, 'Designs');
+      const other = join(sandbox, 'Backup');
+      writeProject(join(folder, 'gearbox'), id);
+      writeProject(join(other, 'spare'), id);
+      await service.configureProjectRoots({
+        projects: [],
+        roots: [
+          { backend: 'node', path: home },
+          { backend: 'node', path: folder },
+          { backend: 'node', path: other },
+        ],
+      });
+      await service.listProjectManifests();
+      const { realPath } = NodeFsProviderClient.prototype;
+      const refused = vi.spyOn(NodeFsProviderClient.prototype, 'realPath').mockImplementation(async function (
+        this: NodeFsProviderClient,
+        path: string,
+      ) {
+        if (path === unreadable) {
+          throw new Error('The host could not read the real path.');
+        }
+        return realPath.call(this, path);
+      });
+      onTestFinished(() => {
+        refused.mockRestore();
+      });
+
+      await expect(deleteCopy(service, folder)).resolves.toMatchObject({
+        status: 'copy-unproven',
+        reason: 'unknown',
+      });
+      expect(existsSync(join(folder, 'gearbox'))).toBe(true);
+    });
+
     it('should still delete a copy without the Trash on a different directory that holds the id', async () => {
       const { sandbox, home, service } = nodeAuthority();
       const folder = join(sandbox, 'Designs');
@@ -373,6 +511,20 @@ describe('alias guard on a disk host (OQ10)', () => {
     const result = await service.listProjectManifests();
 
     expect(result.entries.map((entry) => entry.locator.relativeDirectory)).toEqual(['gearbox', 'gearbox copy']);
+  });
+});
+
+describe('a disk real path inside another (review round 2, B1-nested)', () => {
+  it.each([
+    ['/d/gearbox/inner', '/d/gearbox', true],
+    [String.raw`D:\d\gearbox\inner`, String.raw`D:\d\gearbox`, true],
+    ['/gearbox', '/', true],
+    [String.raw`D:\gearbox`, 'D:\\', true],
+    ['/d/gearbox', '/d/gearbox', false],
+    ['/d/gearbox copy', '/d/gearbox', false],
+    ['/d', '/d/gearbox', false],
+  ])('should place %s inside %s: %s', (path, ancestor, inside) => {
+    expect(isInsideRealPath(path, ancestor)).toBe(inside);
   });
 });
 
@@ -465,6 +617,127 @@ describe('alias guard in the browser (OQ10)', () => {
 
     expect(result).toMatchObject({ status: 'copy-unproven' });
     expect(await profile.service.verifyAbsent(discoveryProfileWorkspaceId(0))).toMatchObject({ status: 'present' });
+  });
+
+  /* Review round 2, B1-nested: a second row over a folder inside the target's is the target's, never a copy; a row over
+   * a folder that holds the target cannot be told apart from it; and two folders the browser cannot place prove nothing. */
+  describe('two rows over nested folders (review round 2, B1-nested)', () => {
+    const id = discoveryProfileWorkspaceId(0);
+    type MockRoot = ReturnType<typeof createMockRootHandle>;
+    const writeInto = async (directory: MockRoot, name: string): Promise<MockRoot> => {
+      const handle = await directory.getDirectoryHandle(name, { create: true });
+      const state = await handle.getDirectoryHandle('.tau', { create: true });
+      const write = async (into: MockRoot, file: string, bytes: Uint8Array<ArrayBuffer>) => {
+        const fileHandle = await into.getFileHandle(file, { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(bytes);
+        await writable.close();
+      };
+      await write(handle, 'tau.json', manifestBytes('Gearbox'));
+      await write(state, projectIdentityPath.slice('.tau/'.length), identityBytes(id));
+      return handle;
+    };
+    const nestedRows = async () => {
+      const profile = await createDiscoveryProfile({ home: 1, workspace: 0, duplicates: 0 });
+      profiles.push(profile);
+      const outer = createMockRootHandle();
+      const gearbox = await writeInto(outer, 'gearbox');
+      await writeInto(gearbox, 'inner');
+      const outerRoot: StorageRootConfig = {
+        backend: 'webaccess',
+        workspaceId: 'wsp_outerouterouterouter0',
+        directoryHandle: outer as unknown as FileSystemDirectoryHandle,
+      };
+      const innerRoot: StorageRootConfig = {
+        backend: 'webaccess',
+        workspaceId: 'wsp_innerinnerinnerinner0',
+        directoryHandle: gearbox as unknown as FileSystemDirectoryHandle,
+      };
+      await profile.service.configureProjectRoots({
+        ...profile.configuration,
+        roots: [...profile.configuration.roots, outerRoot, innerRoot],
+      });
+      await profile.service.pollExternalChanges();
+      await profile.service.listProjectManifests();
+      const locator = (root: StorageRootConfig, relativeDirectory: string): ProjectLocator => ({
+        backend: 'webaccess',
+        storageRootKey: `webaccess:${(root as { workspaceId: string }).workspaceId}`,
+        workspaceId: (root as { workspaceId: string }).workspaceId,
+        relativeDirectory,
+      });
+      const deleteCopy = async (scope: StorageRootConfig, directory: string, location: ProjectLocator) =>
+        profile.service.permanentlyDeleteProjectDirectory({
+          ...migratedRouteKeys(id),
+          providerBasePath: directory,
+          scope,
+          copy: true,
+          locations: [location],
+        });
+      return { profile, outer, gearbox, outerRoot, innerRoot, locator, deleteCopy };
+    };
+
+    it('should not delete the target on a row over a folder inside it', async () => {
+      const { outer, outerRoot, innerRoot, locator, deleteCopy } = await nestedRows();
+
+      await expect(deleteCopy(outerRoot, 'gearbox', locator(innerRoot, 'inner'))).resolves.toMatchObject({
+        status: 'copy-unproven',
+      });
+      await expect(outer.getDirectoryHandle('gearbox')).resolves.toBeDefined();
+    });
+
+    it('should answer unknown for a row over a folder that holds the target', async () => {
+      const { gearbox, outerRoot, innerRoot, locator, deleteCopy } = await nestedRows();
+
+      await expect(deleteCopy(innerRoot, 'inner', locator(outerRoot, 'gearbox'))).resolves.toMatchObject({
+        status: 'copy-unproven',
+        reason: 'unknown',
+      });
+      await expect(gearbox.getDirectoryHandle('inner')).resolves.toBeDefined();
+    });
+
+    it.each([
+      ['has no resolve', undefined],
+      [
+        'rejects resolve',
+        async () => {
+          throw new DOMException('gone', 'NotFoundError');
+        },
+      ],
+    ])('should answer unknown when the browser %s for one folder against the other', async (_case, resolve) => {
+      const { outer, gearbox, outerRoot, innerRoot, locator, deleteCopy } = await nestedRows();
+      for (const handle of [outer, gearbox]) {
+        Object.assign(handle, { resolve });
+      }
+
+      await expect(deleteCopy(outerRoot, 'gearbox', locator(innerRoot, 'inner'))).resolves.toMatchObject({
+        status: 'copy-unproven',
+        reason: 'unknown',
+      });
+      await expect(outer.getDirectoryHandle('gearbox')).resolves.toBeDefined();
+    });
+
+    it('should still delete without the Trash on a row over a folder apart from the target', async () => {
+      const { profile, outer, outerRoot, locator, deleteCopy } = await nestedRows();
+      const apart = createMockRootHandle();
+      await writeInto(apart, 'gearbox');
+      const apartRoot: StorageRootConfig = {
+        backend: 'webaccess',
+        workspaceId: 'wsp_apartapartapartapart0',
+        directoryHandle: apart as unknown as FileSystemDirectoryHandle,
+      };
+      await profile.service.configureProjectRoots({
+        ...profile.configuration,
+        roots: [...profile.configuration.roots, outerRoot, apartRoot],
+      });
+      await profile.service.pollExternalChanges();
+      await profile.service.listProjectManifests();
+
+      await expect(deleteCopy(outerRoot, 'gearbox', locator(apartRoot, 'gearbox'))).resolves.toMatchObject({
+        status: 'deleted',
+        remaining: [{ storageRootKey: 'webaccess:wsp_apartapartapartapart0' }],
+      });
+      await expect(outer.getDirectoryHandle('gearbox')).rejects.toThrow();
+    });
   });
 
   it('should scan two different folders', async () => {
@@ -640,6 +913,31 @@ describe('identity restore from the repository’s own remote (OQ11)', () => {
 
     expect(absence.status).not.toBe('absent');
     await expect(provider.exists(`cloned/${projectIdentityPath}`)).resolves.toBe(false);
+  });
+
+  /* Review round 2, m-c: a copy delete the broken clone leaves unproven names the clone, so the person is told which
+   * folder keeps the id's absence unknown. */
+  it('should name a clone with a broken declaration that its remote ties to the id when a copy delete is refused', async () => {
+    const { service, provider } = await authority();
+    await provider.writeFile('gearbox/tau.json', manifestBytes('Gearbox'));
+    await provider.writeFile(`gearbox/${projectIdentityPath}`, identityBytes(clonedId));
+    await writeClone(provider, 'cloned', { origin: `${apiOrigin}/v1/git/${clonedId}.git` });
+    await provider.writeFile('cloned/tau.json', '{ not json');
+    await service.listProjectManifests();
+
+    const result = await service.permanentlyDeleteProjectDirectory({
+      ...migratedRouteKeys(clonedId),
+      providerBasePath: 'gearbox',
+      scope: { backend: 'indexeddb' },
+      copy: true,
+    });
+
+    expect(result).toMatchObject({
+      status: 'copy-unproven',
+      reason: 'unknown',
+      unavailable: [{ relativeDirectory: 'cloned' }],
+    });
+    await expect(provider.exists('gearbox/tau.json')).resolves.toBe(true);
   });
 
   /* Review m2: a disk root at a volume's root has a real path that ends in its separator. */

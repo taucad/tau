@@ -182,3 +182,46 @@ export const isSameRootFolder = async (left: RootFolder, right: RootFolder): Pro
     return false;
   }
 };
+
+/**
+ * Whether a disk real path lies strictly inside another (review round 2, B1-nested): either host separator counts, and
+ * an ancestor that already ends in one (a volume's root) is matched as it is.
+ *
+ * @param path - The real path to place.
+ * @param ancestor - The real path that may hold it.
+ * @returns Whether `path` is a descendant of `ancestor`.
+ */
+export const isInsideRealPath = (path: string, ancestor: string): boolean =>
+  /[/\\]$/u.test(ancestor)
+    ? path.length > ancestor.length && path.startsWith(ancestor)
+    : path.startsWith(`${ancestor}/`) || path.startsWith(`${ancestor}\\`);
+
+/**
+ * The names from one picked web folder down to another (`FileSystemDirectoryHandle.resolve`): `[]` when they are one
+ * folder, `outside` when `descendant` is not inside `ancestor`, and `unknown` when the browser cannot say (no
+ * `resolve`, it threw, or either is not a picked folder), which is never taken for apart (review round 2, B1-nested).
+ *
+ * @param ancestor - The folder that may hold the other.
+ * @param descendant - The folder to place.
+ * @returns The path of names, `outside`, or `unknown`.
+ */
+export const resolveRootFolder = async (
+  ancestor: RootFolder,
+  descendant: RootFolder,
+): Promise<readonly string[] | 'outside' | 'unknown'> => {
+  if (ancestor === undefined || descendant === undefined || !('handle' in ancestor) || !('handle' in descendant)) {
+    return 'unknown';
+  }
+  /* Older engines have no `resolve`; the DOM types declare it always. */
+  const resolve = (ancestor.handle as Partial<Pick<FileSystemDirectoryHandle, 'resolve'>>).resolve?.bind(
+    ancestor.handle,
+  );
+  if (resolve === undefined) {
+    return 'unknown';
+  }
+  try {
+    return (await resolve(descendant.handle)) ?? 'outside';
+  } catch {
+    return 'unknown';
+  }
+};

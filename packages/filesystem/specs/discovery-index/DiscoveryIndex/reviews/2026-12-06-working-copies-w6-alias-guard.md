@@ -16,6 +16,13 @@ folded name in the browser), and nominations skip a root the last pass found to 
 as a copy from readings already made; `_probeOne` installs and contradicts exactly as before, so no evidence counter,
 install or clear changes. No modelled action changes.
 
+Review round 2. A held location whose folder lies inside the target (a link to a directory under it, or a root nested
+in it) is the target's, and one whose folder holds the target answers `unknown`: real paths on disk, the browser's
+`resolve()` between two picked folders, and `unknown` when it cannot answer. A directory the identity sweep finds
+carrying the id that no probe proves a copy keeps a copy delete's refusal `unknown` and is named among its unavailable
+locations. These again decide from readings already made; no read, install, clear or counter changes, and no modelled
+action changes.
+
 ```sha256
-94df834a29d488beaa9d5fbbb19b46c03d435fa9681bd115f981125caac98ea8  project-directories.ts
+ca48e90c6a2a12b55dc92a186ff88b5608cf81c5fc740166e87ec87022c2a307  project-directories.ts
 ```

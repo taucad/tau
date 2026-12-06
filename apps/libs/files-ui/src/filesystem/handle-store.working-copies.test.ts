@@ -175,7 +175,7 @@ describe('fs-handles v5: the working-copies store', () => {
       const dropped = await store.getUpgradeDroppedWorkingCopies();
 
       expect(dropped).toEqual([{ ...home(droppedId, 'shared'), workingCopyId: droppedId, origin: 'migrated' }]);
-      await store.settleUpgradeDroppedWorkingCopies([droppedId]);
+      await store.settleUpgradeDroppedWorkingCopies(dropped.map(({ workingCopyId }) => workingCopyId));
       expect(await store.getUpgradeDroppedWorkingCopies()).toEqual([]);
     });
 

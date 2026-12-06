@@ -2448,11 +2448,11 @@ export async function getUpgradeDroppedWorkingCopies(): Promise<WorkingCopyRow[]
  * @param workingCopyIds - Their keys.
  * @public
  */
-export async function settleUpgradeDroppedWorkingCopies(workingCopyIds: readonly string[]): Promise<void> {
+export async function settleUpgradeDroppedWorkingCopies(workingCopyIds: readonly WorkingCopyId[]): Promise<void> {
   if (workingCopyIds.length === 0) {
     return;
   }
-  const settled = new Set(workingCopyIds);
+  const settled = new Set<string>(workingCopyIds);
   await withDb(async (db) => {
     const tx = db.transaction(metaStoreName, 'readwrite');
     const done = waitForTransaction(tx);

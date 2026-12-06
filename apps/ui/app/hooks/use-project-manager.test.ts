@@ -30,7 +30,11 @@ import { migratedWorkingCopyId, projectIdSchema, projectToManifest, serializePro
 import type { Project, ProjectManifest } from '@taucad/types';
 import { serializeStartRecord, startRecordPath } from '@taucad/revisions';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
-import type { ProjectFileSystemConfig, WorkingCopyRegistration } from '@taucad/files-ui/filesystem/handle-store';
+import type {
+  ProjectFileSystemConfig,
+  WorkingCopyRegistered,
+  WorkingCopyRegistration,
+} from '@taucad/files-ui/filesystem/handle-store';
 import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { FileManagerProxy } from '#machines/file-manager.machine.types.js';
@@ -479,16 +483,18 @@ const allRows = async (counted = true): Promise<WorkingCopyRow[]> => {
   ];
 };
 const mockRegisterWorkingCopies = vi.fn(
-  async (registrations: readonly WorkingCopyRegistration[]): Promise<WorkingCopyRow[]> => {
+  async (registrations: readonly WorkingCopyRegistration[]): Promise<WorkingCopyRegistered[]> => {
     /* A commit's row write is the phase the creation tests order. */
     if (registrations.some(({ origin }) => origin === 'created')) {
       phaseOrder.push('locator');
     }
     const existing = await allRows(false);
-    return registrations.map(({ location, origin, recoveredKey, cloudHeld }) => {
+    return registrations.map(({ location, origin, recoveredKey, cloudHeld }): WorkingCopyRegistered => {
       const there = existing.find((row) => samePlace(row, location));
       if (there !== undefined) {
-        return there;
+        return there.projectId === location.projectId
+          ? { status: 'existing', row: there }
+          : { status: 'skipped', occupant: there };
       }
       const workingCopyId =
         recoveredKey !== undefined && !existing.some((row) => row.workingCopyId === recoveredKey)
@@ -505,7 +511,7 @@ const mockRegisterWorkingCopies = vi.fn(
       registeredRows.set(workingCopyId, row);
       existing.push(row);
       rememberWorkingCopies([row]);
-      return row;
+      return { status: 'registered', row };
     });
   },
 );
@@ -683,6 +689,7 @@ const pendingPermanentDelete: Extract<PendingProjectOperation, { kind: 'permanen
 type PrepareProjectCreationInput = {
   readonly manifest: ProjectManifest;
   readonly projectId: string;
+  readonly workingCopyId: WorkingCopyId;
   readonly attachmentSource?: string;
   readonly chat: Omit<Chat, 'id' | 'resourceId' | 'createdAt' | 'updatedAt' | 'recencyAt'>;
   readonly editorState?: unknown;
@@ -4093,6 +4100,54 @@ describe('useProjectManager.createProject', () => {
       },
     );
 
+    it('should fail the commit when the row at its directory is not the key it journaled (W7)', async () => {
+      const elsewhere = workingCopyIdSchema.parse('wc_otherkeyatplace000000');
+      mockRegisterWorkingCopies.mockImplementationOnce(async (registrations) =>
+        registrations.map(({ location }): WorkingCopyRegistered => {
+          const fields = { ...location, workingCopyId: elsewhere, origin: 'discovered' };
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one row of the location's arm.
+          const row = fields as WorkingCopyRow;
+          return { status: 'existing', row };
+        }),
+      );
+      const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+      await expect(
+        act(async () =>
+          result.current.createProject({
+            kernel: 'openscad',
+            initialMessage: { content: 'Build it', attachments: [] },
+            location: { kind: 'home' },
+          }),
+        ),
+      ).rejects.toMatchObject({ name: 'PendingProjectRecoveryError', reason: 'local-state-error' });
+      expect(mockPutChatRecord).not.toHaveBeenCalledWith(elsewhere, expect.anything());
+      expect(mockCompletePending).not.toHaveBeenCalled();
+    });
+
+    it('should release the device state of a stale row of another project its commit replaced (W7)', async () => {
+      const stale = workingCopyIdSchema.parse('wc_stalerowatplace000000');
+      mockRegisterWorkingCopies.mockImplementationOnce(async (registrations) =>
+        registrations.map(({ location, recoveredKey }): WorkingCopyRegistered => {
+          const fields = { ...location, workingCopyId: recoveredKey!, origin: 'created' };
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one row of the location's arm.
+          const row = fields as WorkingCopyRow;
+          return { status: 'registered', row, replaced: stale };
+        }),
+      );
+      const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+      await act(async () =>
+        result.current.createProject({
+          kernel: 'openscad',
+          initialMessage: { content: 'Build it', attachments: [] },
+          location: { kind: 'home' },
+        }),
+      );
+
+      expect(mockDeleteProjectResources).toHaveBeenCalledWith(stale);
+    });
+
     it('should recover a failed startup chat write without minting a second startup request', async () => {
       const image = await seedHomeAttachment(new Uint8Array([4, 5, 6]), 'image/png');
       let persisted = pendingCreate;
@@ -4701,9 +4756,11 @@ describe('useProjectManager.createProject', () => {
       workspace: { workspaceId: 'wsp_race', name: 'Race', slug: 'race' },
       handle: { kind: 'directory', name: 'Race' },
     });
+    /* Each creation journals its own minted key, which its commit must register (W7). */
     mockPrepareProjectCreation.mockImplementation(async (input) => ({
       ...pendingCreate,
       operationId: input.storage.backend === 'webaccess' ? 'req_disk' : 'req_home',
+      library: { ...pendingCreate.library, workingCopyId: input.workingCopyId },
       ...input.storage,
     }));
 

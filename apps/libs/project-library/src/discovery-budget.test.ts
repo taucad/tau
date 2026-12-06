@@ -110,7 +110,9 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => {
               (location.backend === 'webaccess' && route.workspaceId === location.workspaceId)),
         );
         if (existing !== undefined) {
-          return remembered(existing)!;
+          return existing.projectId === location.projectId
+            ? { status: 'existing', row: remembered(existing)! }
+            : { status: 'skipped', occupant: remembered(existing)! };
         }
         const key =
           recoveredKey !== undefined && !routes().has(recoveredKey)
@@ -123,7 +125,7 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => {
           ...(cloudHeld === undefined ? {} : { cloudHeld }),
         };
         routes().set(key, row);
-        return remembered(row)!;
+        return { status: 'registered', row: remembered(row)! };
       }),
     listWorkspaces: async () => [workspace],
     getWorkspace: async (id: string) => (id === workspaceId ? { workspace, handle: {} } : undefined),

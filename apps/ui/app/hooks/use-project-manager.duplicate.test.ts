@@ -106,9 +106,8 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
     ) => {
       phases.push('locator');
       return registrations.map(({ location, origin, recoveredKey }) => ({
-        ...location,
-        workingCopyId: recoveredKey,
-        origin,
+        status: 'registered',
+        row: { ...location, workingCopyId: recoveredKey, origin },
       }));
     },
   ),

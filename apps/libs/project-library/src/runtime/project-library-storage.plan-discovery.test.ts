@@ -1,0 +1,260 @@
+/**
+ * One pass's plan (project identity blueprint, Discovery classification; OQ18, OQ20): where byte-copy evidence is read,
+ * and what a registration and a copy compared again are held by. A byte copy that syncs with no notice is the one
+ * outcome OQ18 rules out, so every directory registered beside another copy is read, and one that could not be read
+ * holds (index-contract review A1: unknown is never absent).
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import { projectToManifest } from '@taucad/types';
+import type { ProjectLocator, ProjectProbeLocation } from '@taucad/filesystem';
+import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { LibraryDiscoveryEntry, LibraryDiscoveryResult } from '#types/library-discovery.types.js';
+import type { CopyEvidence } from '#runtime/working-copy-reconciliation.js';
+import type { ProjectLibraryObjectStore } from '#types/project-library-io.types.js';
+import type { DiscoveryUpsert as Upsert } from '#runtime/project-library-storage.js';
+
+const holdsSet = vi.fn(async () => undefined);
+vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  listWorkspaces: async () => [],
+  setWorkingCopyHolds: holdsSet,
+  registerWorkingCopies: async () => [],
+  applyProjectFileSystemConfigChanges: async () => undefined,
+}));
+
+const { applyDiscovery, persistentStorageRootKey, planDiscovery } = await import('#runtime/project-library-storage.js');
+type Ports = Parameters<typeof planDiscovery>[1];
+
+const id = (letter: string): ProjectId => projectIdSchema.parse(`proj_${letter.repeat(21)}`);
+const key = (letter: string): WorkingCopyId => workingCopyIdSchema.parse(`wc_${letter.repeat(21)}`);
+const projectP = id('p');
+const projectQ = id('q');
+const manifest = projectToManifest({ name: 'Gearbox', description: '', tags: [], assets: {} });
+const homeKey = persistentStorageRootKey({ backend: 'opfs' });
+const d1 = '11111111-1111-4111-8111-111111111111';
+const d2 = '22222222-2222-4222-8222-222222222222';
+
+const at = (directory: string): ProjectLocator => ({
+  backend: 'opfs',
+  storageRootKey: homeKey,
+  relativeDirectory: directory,
+});
+
+// oxlint-disable-next-line eslint/max-params -- a row reads as its key, project and place, then its facts.
+const row = (
+  workingCopyId: WorkingCopyId,
+  projectId: ProjectId,
+  directory: string,
+  extra: Partial<Pick<WorkingCopyRow, 'origin' | 'recordDevices' | 'cloudHeld'>> = {},
+): WorkingCopyRow => ({
+  backend: 'opfs',
+  providerBasePath: directory,
+  workingCopyId,
+  projectId,
+  origin: 'discovered',
+  ...extra,
+});
+
+const valid = (projectId: ProjectId, directory: string): LibraryDiscoveryEntry => ({
+  status: 'valid',
+  projectId,
+  manifest,
+  locator: at(directory),
+});
+
+const pass = (entries: readonly LibraryDiscoveryEntry[]): LibraryDiscoveryResult => ({
+  roots: [{ status: 'complete', root: { backend: 'opfs' } }],
+  entries,
+});
+
+const worker = {
+  getProjectLibraryStates: async () => [],
+  getPendingProjectOperations: async () => [],
+} as unknown as ProjectLibraryObjectStore;
+
+/** Ports whose probe reads every nominated place vacant and whose evidence is read from `found`, by directory. */
+const ports = (found: Readonly<Record<string, CopyEvidence | undefined>>): Ports & { read: string[] } => {
+  const read: string[] = [];
+  return {
+    read,
+    readiedWorker: async () => worker,
+    probe: async (_projectId, locators) => ({
+      locations: locators.map((locator) => ({ locator, status: 'vacant' }) satisfies ProjectProbeLocation),
+    }),
+    readEvidence: async (_projectId, locator) => {
+      read.push(locator.relativeDirectory);
+      return found[locator.relativeDirectory];
+    },
+  };
+};
+
+const plan = async (
+  rows: readonly WorkingCopyRow[],
+  entries: readonly LibraryDiscoveryEntry[],
+  given: Ports,
+): Promise<readonly Upsert[]> => {
+  const planned = await planDiscovery({ result: pass(entries), rows, quarantinedLocators: new Map() }, given);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the machine carries a plan's writes opaquely.
+  return planned.writes.upserts as readonly Upsert[];
+};
+
+const registrationAt = (upserts: readonly Upsert[], directory: string) =>
+  upserts.flatMap((upsert) =>
+    upsert.kind === 'register' && upsert.registration.location.providerBasePath === directory
+      ? [upsert.registration]
+      : [],
+  )[0];
+
+const live = row(key('y'), projectP, 'gearbox', { origin: 'migrated', recordDevices: { current: [d1], retired: [] } });
+
+describe('planDiscovery: byte-copy evidence (OQ18, OQ20)', () => {
+  describe('a byte copy written over a stale row’s directory', () => {
+    /* Row X still holds Q at `gear`; the disk there now holds a byte copy of P, beside P's live copy. */
+    const stale = row(key('x'), projectQ, 'gear');
+    const entries = [valid(projectP, 'gearbox'), valid(projectP, 'gear')];
+
+    it('should read the new copy’s evidence and hold it by the device it shares', async () => {
+      const given = ports({ gear: { devices: { current: [d1], retired: [] }, cloudRepository: true, held: false } });
+
+      const upserts = await plan([stale, live], entries, given);
+
+      expect(given.read).toContain('gear');
+      expect(registrationAt(upserts, 'gear')).toMatchObject({ cloudHeld: { devices: [d1] } });
+    });
+
+    it('should hold it when its evidence could not be read, never reading it as absent', async () => {
+      const given = ports({ gear: undefined });
+
+      const upserts = await plan([stale, live], entries, given);
+
+      expect(given.read).toContain('gear');
+      expect(registrationAt(upserts, 'gear')).toMatchObject({ cloudHeld: { devices: [] } });
+    });
+  });
+
+  describe('when evidence is read', () => {
+    it('should read nothing for a lone new copy or for known copies whose rows hold their devices', async () => {
+      const given = ports({});
+
+      const upserts = await plan([live], [valid(projectP, 'gearbox'), valid(projectQ, 'lone')], given);
+
+      expect(given.read).toEqual([]);
+      expect(registrationAt(upserts, 'lone')?.cloudHeld).toBeUndefined();
+    });
+
+    it('should read a new copy beside another and a sibling whose row holds no devices yet, each once', async () => {
+      const unopened = row(key('y'), projectP, 'gearbox', { origin: 'migrated' });
+      const given = ports({
+        gearbox: { devices: { current: [d1], retired: [] }, cloudRepository: true, held: false },
+        copy: { devices: { current: [d1], retired: [] }, cloudRepository: true, held: false },
+      });
+
+      const upserts = await plan([unopened], [valid(projectP, 'gearbox'), valid(projectP, 'copy')], given);
+
+      expect(given.read.toSorted()).toEqual(['copy', 'gearbox']);
+      expect(registrationAt(upserts, 'copy')).toMatchObject({ cloudHeld: { devices: [d1] } });
+    });
+  });
+
+  describe('a copy compared again at each pass until it opens', () => {
+    const earlier = row(key('r'), projectP, 'copy');
+    const entries = [valid(projectP, 'gearbox'), valid(projectP, 'copy')];
+
+    it('should hold a registered copy that has never opened once a sibling’s devices show it is a byte copy', async () => {
+      const given = ports({ copy: { devices: { current: [d1], retired: [] }, cloudRepository: false, held: false } });
+
+      const upserts = await plan([live, earlier], entries, given);
+
+      expect(upserts).toContainEqual({
+        kind: 'hold',
+        workingCopyId: earlier.workingCopyId,
+        cloudHeld: { devices: [d1] },
+      });
+      expect(upserts.filter((upsert) => upsert.kind === 'hold')).toHaveLength(1);
+    });
+
+    it('should leave a copy whose devices are its own, or one that has opened or is held already', async () => {
+      const own = ports({ copy: { devices: { current: [d2], retired: [] }, cloudRepository: true, held: false } });
+      const ownUpserts = await plan([live, earlier], entries, own);
+      expect(ownUpserts.filter((upsert) => upsert.kind === 'hold')).toEqual([]);
+
+      const opened = row(key('r'), projectP, 'copy', { recordDevices: { current: [d1], retired: [] } });
+      const held = row(key('r'), projectP, 'copy', { cloudHeld: { devices: [d1] } });
+      for (const copy of [opened, held]) {
+        const given = ports({ copy: { devices: { current: [d1], retired: [] }, cloudRepository: true, held: false } });
+        // oxlint-disable-next-line no-await-in-loop -- one plan per case.
+        const upserts = await plan([live, copy], entries, given);
+        expect(upserts.filter((upsert) => upsert.kind === 'hold')).toEqual([]);
+      }
+    });
+
+    it('should not compare it with a held sibling, whose devices it rotated away from its source', async () => {
+      const heldSibling = row(key('y'), projectP, 'gearbox', {
+        recordDevices: { current: [d2], retired: [d1] },
+      });
+      const given = ports({
+        gearbox: { devices: { current: [d2], retired: [d1] }, cloudRepository: false, held: true },
+        copy: { devices: { current: [d1], retired: [] }, cloudRepository: true, held: false },
+      });
+
+      const upserts = await plan([heldSibling, earlier], entries, given);
+
+      expect(upserts.filter((upsert) => upsert.kind === 'hold')).toEqual([]);
+    });
+
+    it('should apply a hold through the store, which only ever adds one', async () => {
+      holdsSet.mockClear();
+      const fileManager = { workspace: { syncProjectRoots: async () => undefined } } as unknown as Parameters<
+        typeof applyDiscovery
+      >[0];
+
+      await applyDiscovery(fileManager, async () => worker, {
+        writes: {
+          upserts: [{ kind: 'hold', workingCopyId: earlier.workingCopyId, cloudHeld: { devices: [d1] } }],
+          deletes: [],
+        },
+        stopped: () => false,
+      });
+
+      expect(holdsSet).toHaveBeenCalledExactlyOnceWith([
+        { workingCopyId: earlier.workingCopyId, cloudHeld: { devices: [d1] } },
+      ]);
+    });
+  });
+
+  describe('the key a registration takes back (OQ21)', () => {
+    it('should register a directory an unfinished create journaled under the key that create will commit', async () => {
+      const journaledKey = key('j');
+      const pending = {
+        ...ports({}),
+        journaled: () =>
+          [
+            {
+              kind: 'create',
+              operationId: 'op-1',
+              projectId: projectP,
+              backend: 'opfs',
+              providerBasePath: 'fresh',
+              library: { workingCopyId: journaledKey, projectId: projectP, lastActivityAt: 1 },
+            },
+            {
+              kind: 'create',
+              operationId: 'op-2',
+              projectId: projectQ,
+              backend: 'opfs',
+              providerBasePath: 'other',
+              library: { workingCopyId: key('k'), projectId: projectQ, lastActivityAt: 1 },
+            },
+          ] as unknown as ReturnType<NonNullable<Ports['journaled']>>,
+      };
+
+      const upserts = await plan([], [valid(projectP, 'fresh'), valid(projectP, 'other')], pending);
+
+      expect(registrationAt(upserts, 'fresh')?.recoveredKey).toBe(journaledKey);
+      /* Another project's operation at a place names no key for this project's directory there. */
+      expect(registrationAt(upserts, 'other')?.recoveredKey).toBeUndefined();
+    });
+  });
+});

@@ -2436,35 +2436,82 @@ export type WorkingCopyRegistration = Readonly<{
 }>;
 
 /**
+ * What registering one directory came to.
+ *
+ * - `registered`: a row was added; `replaced` names the row of another project it took the directory from, whose
+ *   device state the caller releases (a create's own directory, where a stale row still named it).
+ * - `existing`: a row of the same project already named the directory and is the one kept, its hold merged.
+ * - `skipped`: the directory is named by a row of another project, or by a stored value this build cannot read; nothing
+ *   was written and the directory stays unregistered (unknown is never absent).
+ *
+ * @public
+ */
+export type WorkingCopyRegistered =
+  | Readonly<{ status: 'registered'; row: WorkingCopyRow; replaced?: WorkingCopyId }>
+  | Readonly<{ status: 'existing'; row: WorkingCopyRow }>
+  | Readonly<{ status: 'skipped'; occupant: WorkingCopyRow | undefined }>;
+
+/** Two holds as one: holds only ever add, so the devices seen at either detection still owe the first-open step. */
+const mergedHold = (held: CloudHeld | undefined, added: CloudHeld | undefined): CloudHeld | undefined =>
+  held === undefined || added === undefined
+    ? (held ?? added)
+    : { devices: [...new Set([...held.devices, ...added.devices])] };
+
+/**
  * Register directories no row names, each by the key rule, in one transaction that reads the store by locator before it
  * adds (OQ23): two tabs that find one new directory agree on its key, because the second finds the first's row and
- * returns it. A key comes back from the library-state row before one is minted (OQ21), and only while no live row
- * holds it; a key is never reassigned. Registration writes device rows only, never a project file (I4).
+ * keeps it, adding its own hold to a copy that has never opened. A key comes back from the library-state row before
+ * one is minted (OQ21), and only while no live row holds it; a key is never reassigned. A directory another project's
+ * row names is a conflict: a create's own directory replaces that stale row, any other registration is skipped. A
+ * stored value at the locator that does not read is never overwritten: that registration is skipped and the rest go on.
+ * Registration writes device rows only, never a project file (I4).
  *
  * @param registrations - The directories, at most one per locator.
- * @returns For each, in order, the row that now names its directory: the one added, or the one already there.
+ * @returns For each, in order, what its registration came to.
  * @public
  */
 export async function registerWorkingCopies(
   registrations: readonly WorkingCopyRegistration[],
-): Promise<WorkingCopyRow[]> {
+): Promise<WorkingCopyRegistered[]> {
   if (registrations.length === 0) {
     return [];
   }
-  const rows = await withProjectRootConfigurationMutation(async () =>
+  const outcomes = await withProjectRootConfigurationMutation(async () =>
     withDb(async (db) => {
       const tx = db.transaction(workingCopiesStoreName, 'readwrite');
       const done = waitForTransaction(tx);
       const store = tx.objectStore(workingCopiesStoreName);
-      const registered: WorkingCopyRow[] = [];
+      const registered: WorkingCopyRegistered[] = [];
       try {
         for (const registration of registrations) {
           const locator = workingCopyLocatorKey(registration.location);
           // oxlint-disable-next-line no-await-in-loop -- one transaction: each read decides the add after it.
-          const existing = readWorkingCopyRow(await readRequest(store.index('locator').get(locator)));
-          if (existing !== undefined) {
-            registered.push(existing);
-            continue;
+          const stored: unknown = await readRequest(store.index('locator').get(locator));
+          const existing = readWorkingCopyRow(stored);
+          let replaced: WorkingCopyId | undefined;
+          if (stored !== undefined) {
+            if (existing === undefined) {
+              registered.push({ status: 'skipped', occupant: undefined });
+              continue;
+            }
+            if (existing.projectId === registration.location.projectId) {
+              const cloudHeld = mergedHold(existing.cloudHeld, registration.cloudHeld);
+              if (existing.recordDevices !== undefined || cloudHeld === existing.cloudHeld) {
+                registered.push({ status: 'existing', row: existing });
+                continue;
+              }
+              /* The stored value is spread, so a field this build does not know stays (FW7 review R1). */
+              const next = { ...(stored as Record<string, unknown>), cloudHeld };
+              store.put(next);
+              registered.push({ status: 'existing', row: readWorkingCopyRow(next) ?? existing });
+              continue;
+            }
+            if (registration.origin !== 'created') {
+              registered.push({ status: 'skipped', occupant: existing });
+              continue;
+            }
+            store.delete(existing.workingCopyId);
+            replaced = existing.workingCopyId;
           }
           const { recoveredKey } = registration;
           const recoverable =
@@ -2485,7 +2532,7 @@ export async function registerWorkingCopies(
             throw new TypeError(`Not a working copy of a project: ${registration.location.projectId}`);
           }
           store.add(storedRow(row));
-          registered.push(row);
+          registered.push({ status: 'registered', row, ...(replaced === undefined ? {} : { replaced }) });
         }
       } catch (error) {
         abortActiveTransaction(tx);
@@ -2496,8 +2543,13 @@ export async function registerWorkingCopies(
       return registered;
     }),
   );
-  rememberWorkingCopies(rows);
-  return rows;
+  forgetWorkingCopies(
+    outcomes.flatMap((outcome) =>
+      outcome.status === 'registered' && outcome.replaced !== undefined ? [outcome.replaced] : [],
+    ),
+  );
+  rememberWorkingCopies(outcomes.flatMap((outcome) => (outcome.status === 'skipped' ? [] : [outcome.row])));
+  return outcomes;
 }
 
 /**
@@ -2542,15 +2594,16 @@ export async function recordWorkingCopyOpened(
 }
 
 /**
- * Set or clear a registered row's hold (OQ20): a pass that compared a new copy's record devices with its siblings' marks
- * a detected byte copy, and clears a provisional hold the comparison did not confirm. Only a copy that has never opened
- * here is touched; after its first open the hold record in its own `.git` decides.
+ * Hold registered rows (OQ20): a pass that compared a copy that has never opened with siblings whose devices it now
+ * knows marks it a detected byte copy. Holds only ever add: a hold is merged into any the row has and never cleared
+ * here. Only a copy that has never opened here is touched; after its first open the hold record in its own `.git`
+ * decides.
  *
- * @param changes - Each row's key and its hold, `undefined` to clear it.
+ * @param changes - Each row's key and the hold to add.
  * @public
  */
 export async function setWorkingCopyHolds(
-  changes: ReadonlyArray<Readonly<{ workingCopyId: WorkingCopyId; cloudHeld: CloudHeld | undefined }>>,
+  changes: ReadonlyArray<Readonly<{ workingCopyId: WorkingCopyId; cloudHeld: CloudHeld }>>,
 ): Promise<void> {
   if (changes.length === 0) {
     return;
@@ -2567,8 +2620,7 @@ export async function setWorkingCopyHolds(
       if (row === undefined || row.recordDevices !== undefined) {
         continue;
       }
-      const { cloudHeld: _previous, ...kept } = stored as Record<string, unknown>;
-      const next = cloudHeld === undefined ? kept : { ...kept, cloudHeld: { devices: [...cloudHeld.devices] } };
+      const next = { ...(stored as Record<string, unknown>), cloudHeld: mergedHold(row.cloudHeld, cloudHeld) };
       store.put(next);
       const read = readWorkingCopyRow(next);
       if (read !== undefined) {

@@ -47,9 +47,10 @@ import {
   pinHomeStorageBackend,
   registerWorkingCopies,
   requestHomeStoragePersistence,
+  setWorkingCopyHolds,
 } from '@taucad/files-ui/filesystem/handle-store';
 import { knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
-import type { OwnRecordDevices, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { CloudHeld, OwnRecordDevices, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type {
   ProjectFileSystemConfig,
   Workspace,
@@ -64,7 +65,7 @@ import {
   reconcileWorkingCopies,
   rowsToProbe,
 } from '#runtime/working-copy-reconciliation.js';
-import type { CopyEvidence, ReconcileInput, RowProbe } from '#runtime/working-copy-reconciliation.js';
+import type { CopyEvidence, ReconcileInput, RowProbe, ValidEntry } from '#runtime/working-copy-reconciliation.js';
 import { directoryPicker } from '@taucad/files-ui/constants/browser.constants';
 import { nodeHomeRoot } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { nodeHost } from '@taucad/files-ui/filesystem/node-host';
@@ -745,18 +746,26 @@ export const commitPendingProjectOperation = async (
     throw new PendingProjectRecoveryError('identity-conflict');
   }
 
-  let routeId: WorkingCopyId;
+  const routeId = operation.library.workingCopyId;
   try {
     /* The committed directory's row, under the key the operation was journaled with (OQ3: minted at the create); a
-     * row a replay already registered at this place is the one kept, so the chats below land in its route. */
-    const [row] = await registerWorkingCopies([
+     * row a replay already registered at this place under that key is the one kept. A stale row of another project at
+     * the place is replaced and its device state released; any other row there fails the commit, because the chats
+     * below, the library row and the create's answer all name the journaled key. */
+    const [outcome] = await registerWorkingCopies([
       {
         location: pendingStorageToConfig(operation.projectId, operation),
         origin: 'created',
-        recoveredKey: operation.library.workingCopyId,
+        recoveredKey: routeId,
       },
     ]);
-    routeId = row!.workingCopyId;
+    if (outcome?.status === 'skipped' || outcome?.row.workingCopyId !== routeId) {
+      throw new Error('The committed directory is named by another working copy.');
+    }
+    if (outcome.status === 'registered' && outcome.replaced !== undefined) {
+      await worker.deleteProjectResources(outcome.replaced);
+      releaseIntent?.(outcome.replaced);
+    }
     await fileManager.workspace.syncProjectRoots();
     /* The project's root is mounted by the line above, so the chats this
      * operation carries can be written where they live: files inside it. */
@@ -894,10 +903,12 @@ const repointedRow = (row: WorkingCopyRow, locator: ProjectLocator): WorkingCopy
   return moved;
 };
 
-/** One write a pass plans: a row moved to its directory's new place, or a directory registered. */
+/** One write a pass plans: a row moved to its directory's new place, a directory registered, or a copy held. */
 export type DiscoveryUpsert =
   | Readonly<{ kind: 'repoint'; row: WorkingCopyRow }>
-  | Readonly<{ kind: 'register'; registration: WorkingCopyRegistration }>;
+  | Readonly<{ kind: 'register'; registration: WorkingCopyRegistration }>
+  /** A registered copy that has never opened, found a byte copy by a later pass: holds only ever add (OQ20). */
+  | Readonly<{ kind: 'hold'; workingCopyId: WorkingCopyId; cloudHeld: CloudHeld }>;
 
 /** What planning reads beyond the scan: the worker, storage's probe, and a directory's own evidence. */
 export type DiscoveryPlanPorts = Readonly<{
@@ -906,6 +917,8 @@ export type DiscoveryPlanPorts = Readonly<{
   probe: (projectId: ProjectId, locators: readonly ProjectLocator[]) => Promise<ProjectDirectoryProbe>;
   /** What a directory's `.git` says about its bytes (F8); `undefined` when it could not be read. */
   readEvidence: (projectId: ProjectId, locator: ProjectLocator) => Promise<CopyEvidence | undefined>;
+  /** The unfinished operations this library has read from its journal, whose create and duplicate keys come back. */
+  journaled?: () => readonly PendingProjectOperation[];
 }>;
 
 /* The physical scope a directory's root is read under; none for a folder whose workspace row is gone. */
@@ -999,16 +1012,34 @@ const probeRows = async (
   return probes;
 };
 
-/** Each library-state row's key, by the project and place it was last seen at (OQ21). */
+/**
+ * Each library-state row's key, by the project and place it was last seen at (OQ21), and before them the key an
+ * unfinished create or duplicate journaled for its own project and place: a pass that finds that directory before the
+ * operation's commit registers it under the key the commit will name.
+ */
 const recoverableKeys = async (
   worker: ProjectLibraryObjectStore,
+  operations: readonly PendingProjectOperation[],
   registrations: readonly ProjectLocator[],
 ): Promise<(projectId: ProjectId, locator: ProjectLocator) => WorkingCopyId | undefined> => {
   if (registrations.length === 0) {
     return () => undefined;
   }
   const states = await worker.getProjectLibraryStates();
+  const journaled = new Map(
+    operations.flatMap((operation) =>
+      operation.kind === 'permanent-delete'
+        ? []
+        : [
+            [
+              `${operation.projectId}\0${pendingStorageLocatorKey(operation)}`,
+              operation.library.workingCopyId,
+            ] as const,
+          ],
+    ),
+  );
   return (projectId, locator) =>
+    journaled.get(`${projectId}\0${locatorKey(locator.storageRootKey, locator.relativeDirectory)}`) ??
     states.find(
       (state) =>
         state.projectId === projectId &&
@@ -1021,6 +1052,24 @@ const recoverableKeys = async (
 };
 
 /**
+ * The root key a pass lists a row's directories under: a root that is one folder with another (OQ10) is listed under
+ * that other root's key, so every reader of a pass places a row on it by the key its directories are listed under.
+ *
+ * @param result - The pass.
+ * @returns The listed key of a row's storage-root key.
+ */
+const listedRootKeys = (result: LibraryDiscoveryResult): ((root: string) => string) => {
+  const aliasOf = new Map(
+    result.roots.flatMap((root) =>
+      root.status === 'inaccessible' && root.aliasOf !== undefined
+        ? [[persistentStorageRootKey(root.root), root.aliasOf] as const]
+        : [],
+    ),
+  );
+  return (root) => aliasOf.get(root) ?? root;
+};
+
+/**
  * Decide a pass's writes by the classification table (project identity blueprint, Discovery classification): rows
  * re-pointed to their copy's new place, directories registered by the key rule with their byte-copy hold, and rows
  * dropped with their device state once a probe read their place vacant. A directory whose place is unproven, or that a
@@ -1030,13 +1079,7 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
   const { quarantinedLocators } = scan;
   let { result } = scan;
   const workspaces = await listWorkspaces();
-  const aliasOf = new Map(
-    result.roots.flatMap((root) =>
-      root.status === 'inaccessible' && root.aliasOf !== undefined
-        ? [[persistentStorageRootKey(root.root), root.aliasOf] as const]
-        : [],
-    ),
-  );
+  const listedRootOf = listedRootKeys(result);
   const base: Omit<ReconcileInput, 'probes'> = {
     rows: scan.rows,
     entries: result.entries,
@@ -1047,13 +1090,14 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
       /* A root that is one folder with another (OQ10) lists its directories under that root's key, so a row on it is
        * placed there: otherwise its directory would read as a new copy beside its own row. */
       const root = rowRootKey(row);
-      return root === undefined ? undefined : (aliasOf.get(root) ?? root);
+      return root === undefined ? undefined : listedRootOf(root);
     },
   };
   const probes = await probeRows(rowsToProbe(base), ports.probe);
 
-  /* Evidence is read only where a project has more than one copy here: a new directory beside another copy (byte-copy
-   * detection, an ambiguous move) and that copy's own place when its row holds no devices yet. */
+  /* Evidence is read only where a project has more than one copy here. Before the pass is reconciled: each directory no
+   * row names, beside another copy (an ambiguous move is paired by its devices), and that copy's own place when its row
+   * holds no devices yet. */
   const rowPlaces = new Set(
     scan.rows.flatMap((row) => {
       const root = base.rootKeyOf(row);
@@ -1070,7 +1114,25 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
     scan.rows.filter((row) => row.projectId === projectId).length +
     unnamed.filter((entry) => entry.projectId === projectId).length;
   const shared = new Set(unnamed.filter((entry) => copiesOf(entry.projectId) > 1).map((entry) => entry.projectId));
-  const toRead = [
+  const evidence = new Map<string, CopyEvidence>();
+  const unreadable = new Set<string>();
+  /* Each place is read once a pass; one that could not be read stays unread, which holds (unknown is never absent). */
+  const readEvidence = async (entries: readonly ValidEntry[]): Promise<void> => {
+    for (const { projectId, locator } of entries) {
+      const place = placeKey(locator.storageRootKey, locator.relativeDirectory);
+      if (evidence.has(place) || unreadable.has(place)) {
+        continue;
+      }
+      // oxlint-disable-next-line no-await-in-loop -- a few small reads, only where a project has more than one copy.
+      const read = await ports.readEvidence(projectId, locator).catch(() => undefined);
+      if (read === undefined) {
+        unreadable.add(place);
+      } else {
+        evidence.set(place, read);
+      }
+    }
+  };
+  await readEvidence([
     ...unnamed.filter((entry) => shared.has(entry.projectId)),
     ...valid
       .filter(
@@ -1087,30 +1149,48 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
             row.providerBasePath === entry.locator.relativeDirectory,
         ),
       ),
-  ];
-  const evidence = new Map<string, CopyEvidence>();
-  const unreadable = new Set<string>();
-  for (const { projectId, locator } of toRead) {
-    const place = placeKey(locator.storageRootKey, locator.relativeDirectory);
-    // oxlint-disable-next-line no-await-in-loop -- a few small reads, only where a project has more than one copy.
-    const read = await ports.readEvidence(projectId, locator).catch(() => undefined);
-    if (read === undefined) {
-      unreadable.add(place);
-    } else {
-      evidence.set(place, read);
-    }
-  }
+  ]);
 
   const reconciliation = reconcileWorkingCopies({ ...base, probes, evidence });
+  const dropped = new Set(reconciliation.drops.map(({ row }) => row));
+  const kept = scan.rows.filter((row) => !dropped.has(row));
+  /* How many copies of a project this device holds after the pass: its kept rows and the directories it registers. */
+  const copiesHere = (projectId: ProjectId): number =>
+    kept.filter((row) => row.projectId === projectId).length +
+    reconciliation.registrations.filter(({ entry }) => entry.projectId === projectId).length;
+  /* A copy a pass registered with no hold, before its siblings' devices were known, is compared again at every pass
+   * until it opens or is held (OQ20). */
+  const compared = reconciliation.known.filter(
+    ({ row }) =>
+      row.origin === 'discovered' &&
+      row.recordDevices === undefined &&
+      row.cloudHeld === undefined &&
+      copiesHere(row.projectId) > 1,
+  );
+  const comparedProjects = new Set(compared.map(({ row }) => row.projectId));
+  /* After it, every place byte-copy detection compares: each directory registered beside another copy, whatever row
+   * named its place before (a byte copy written over a stale row's directory is a new copy, index-contract A1), each
+   * known copy beside another whose row holds no devices yet, and every known copy of a project compared again. */
+  await readEvidence([
+    ...reconciliation.registrations.flatMap(({ entry }) => (copiesHere(entry.projectId) > 1 ? [entry] : [])),
+    ...reconciliation.known.flatMap(({ row, entry }) =>
+      copiesHere(row.projectId) > 1 && (row.recordDevices === undefined || comparedProjects.has(row.projectId))
+        ? [entry]
+        : [],
+    ),
+  ]);
   const worker = await ports.readiedWorker();
   const recover = await recoverableKeys(
     worker,
+    ports.journaled?.() ?? [],
     reconciliation.registrations.map(({ entry }) => entry.locator),
   );
-  const dropped = new Set(reconciliation.drops.map(({ row }) => row));
-  const siblingDevices = (row: WorkingCopyRow): OwnRecordDevices | undefined => {
+  const evidenceAt = (row: WorkingCopyRow): CopyEvidence | undefined => {
     const root = base.rootKeyOf(row);
-    const read = root === undefined ? undefined : evidence.get(placeKey(root, row.providerBasePath))?.devices;
+    return root === undefined ? undefined : evidence.get(placeKey(root, row.providerBasePath));
+  };
+  const siblingDevices = (row: WorkingCopyRow): OwnRecordDevices | undefined => {
+    const read = evidenceAt(row)?.devices;
     if (row.recordDevices === undefined || read === undefined) {
       return row.recordDevices ?? read;
     }
@@ -1128,17 +1208,13 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
   for (const { entry } of reconciliation.registrations) {
     const place = placeKey(entry.locator.storageRootKey, entry.locator.relativeDirectory);
     const siblings = [
-      ...scan.rows
-        .filter((row) => row.projectId === entry.projectId && !dropped.has(row))
-        .map((row) => siblingDevices(row)),
+      ...kept.filter((row) => row.projectId === entry.projectId).map((row) => siblingDevices(row)),
       ...registered.filter((earlier) => earlier.projectId === entry.projectId).map((earlier) => earlier.devices),
     ];
     const read = evidence.get(place);
-    /* The earliest registered copy keeps its devices; a later one is compared with it (OQ12). */
-    const cloudHeld = detectByteCopy(
-      unreadable.has(place) ? undefined : (read ?? { cloudRepository: false, held: false }),
-      siblings,
-    );
+    /* The earliest registered copy keeps its devices; a later one is compared with it (OQ12). Every registration with
+     * a sibling was read above, so no evidence here means it could not be read, which holds. */
+    const cloudHeld = detectByteCopy(read, siblings);
     registered.push({ projectId: entry.projectId, devices: read?.devices });
     const recoveredKey = recover(entry.projectId, entry.locator);
     const recoverable = recoveredKey !== undefined && !taken.has(recoveredKey);
@@ -1154,6 +1230,32 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
         ...(cloudHeld === undefined ? {} : { cloudHeld }),
       },
     });
+  }
+  /* A copy compared again is compared with the earlier copies only: not with another copy compared again, nor with one
+   * held from the cloud, whose devices it rotated away from its source; and only with one whose devices are known, so
+   * a sibling whose folder went away holds nothing it did not hold before. */
+  const comparedRows = new Set(compared.map(({ row }) => row));
+  for (const { row, entry } of compared) {
+    const siblings = kept
+      .filter(
+        (other) =>
+          other !== row &&
+          other.projectId === row.projectId &&
+          !comparedRows.has(other) &&
+          other.cloudHeld === undefined &&
+          evidenceAt(other)?.held !== true,
+      )
+      .flatMap((other) => siblingDevices(other) ?? []);
+    const cloudHeld =
+      siblings.length === 0
+        ? undefined
+        : detectByteCopy(
+            evidence.get(placeKey(entry.locator.storageRootKey, entry.locator.relativeDirectory)),
+            siblings,
+          );
+    if (cloudHeld !== undefined) {
+      upserts.push({ kind: 'hold', workingCopyId: row.workingCopyId, cloudHeld });
+    }
   }
   if (reconciliation.blocked.length > 0) {
     const blocked = new Set(reconciliation.blocked);
@@ -1214,7 +1316,19 @@ export const applyDiscovery = async (
     await applyProjectFileSystemConfigChanges({ upserts: repoints, deletes });
   }
   if (registrations.length > 0) {
-    await registerWorkingCopies(registrations);
+    const outcomes = await registerWorkingCopies(registrations);
+    const skipped = outcomes.filter((outcome) => outcome.status === 'skipped');
+    if (skipped.length > 0) {
+      /* A place another project's row names, or one this build cannot read, stays unregistered and unlisted: the next
+       * pass that finds the row gone, or its directory read whole, registers it. */
+      console.warn(
+        `[ProjectLibrary] ${String(skipped.length)} directories were not registered: another row names them`,
+      );
+    }
+  }
+  const holds = applied.flatMap((upsert) => (upsert.kind === 'hold' ? [upsert] : []));
+  if (holds.length > 0) {
+    await setWorkingCopyHolds(holds.map(({ workingCopyId, cloudHeld }) => ({ workingCopyId, cloudHeld })));
   }
   if (applied.length > 0 || deletes.length > 0) {
     await fileManager.workspace.syncProjectRoots();
@@ -1283,7 +1397,7 @@ export const routeDiscoveryView = async (
   if (row === undefined || row.backend === 'memory') {
     return { ...result, entries: others };
   }
-  const place = locatorKey(persistentStorageRootKey(row), row.providerBasePath);
+  const place = locatorKey(listedRootKeys(result)(persistentStorageRootKey(row)), row.providerBasePath);
   const own = result.entries.flatMap((entry) =>
     'projectId' in entry &&
     entry.projectId === row.projectId &&
@@ -1595,9 +1709,12 @@ export const buildProjectListing = async (
    * A directory with no such row is not listed until a pass registers it: it has no key to route, lock or keep state
    * by. */
   const rows = await getAllProjectFileSystemConfigs();
+  const listedRootOf = listedRootKeys(discovery);
   const rowAt = new Map(
     rows.flatMap((row) =>
-      row.backend === 'memory' ? [] : [[locatorKey(persistentStorageRootKey(row), row.providerBasePath), row] as const],
+      row.backend === 'memory'
+        ? []
+        : [[locatorKey(listedRootOf(persistentStorageRootKey(row)), row.providerBasePath), row] as const],
     ),
   );
   const listed = discovery.entries.flatMap((entry) => {

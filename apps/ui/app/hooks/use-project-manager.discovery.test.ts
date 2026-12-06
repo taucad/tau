@@ -28,7 +28,11 @@ import type {
 } from '@taucad/filesystem';
 import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import type { Project } from '@taucad/types';
-import type { ProjectFileSystemConfig, WorkingCopyRegistration } from '@taucad/files-ui/filesystem/handle-store';
+import type {
+  ProjectFileSystemConfig,
+  WorkingCopyRegistered,
+  WorkingCopyRegistration,
+} from '@taucad/files-ui/filesystem/handle-store';
 import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import { generateWorkingCopyId } from '@taucad/project-core/project-id';
@@ -200,12 +204,14 @@ const uncountedRows = async (): Promise<WorkingCopyRow[]> => {
   return withRegistered(configs.map((config) => rowOf(config)));
 };
 const mockRegisterWorkingCopies = vi.fn(
-  async (registrations: readonly WorkingCopyRegistration[]): Promise<WorkingCopyRow[]> => {
+  async (registrations: readonly WorkingCopyRegistration[]): Promise<WorkingCopyRegistered[]> => {
     const existing = await uncountedRows();
-    return registrations.map(({ location, origin, recoveredKey }) => {
+    return registrations.map(({ location, origin, recoveredKey }): WorkingCopyRegistered => {
       const there = existing.find((row) => samePlaceAs(row, location));
       if (there !== undefined) {
-        return there;
+        return there.projectId === location.projectId
+          ? { status: 'existing', row: there }
+          : { status: 'skipped', occupant: there };
       }
       const workingCopyId =
         recoveredKey !== undefined && !existing.some((row) => row.workingCopyId === recoveredKey)
@@ -217,7 +223,7 @@ const mockRegisterWorkingCopies = vi.fn(
       registeredRows.set(workingCopyId, row);
       existing.push(row);
       rememberWorkingCopies([row]);
-      return row;
+      return { status: 'registered', row };
     });
   },
 );

@@ -32,7 +32,11 @@ import type {
 import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import type { Project } from '@taucad/types';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
-import type { ProjectFileSystemConfig, WorkingCopyRegistration } from '@taucad/files-ui/filesystem/handle-store';
+import type {
+  ProjectFileSystemConfig,
+  WorkingCopyRegistered,
+  WorkingCopyRegistration,
+} from '@taucad/files-ui/filesystem/handle-store';
 import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import { generateWorkingCopyId } from '@taucad/project-core/project-id';
@@ -254,11 +258,13 @@ const samePlaceAs = (left: ProjectFileSystemConfig, right: ProjectFileSystemConf
   left.providerBasePath === right.providerBasePath &&
   (left.backend !== 'webaccess' || (right.backend === 'webaccess' && left.workspaceId === right.workspaceId));
 const mockRegisterWorkingCopies = vi.fn(
-  async (registrations: readonly WorkingCopyRegistration[]): Promise<WorkingCopyRow[]> =>
-    registrations.map(({ location, origin, recoveredKey }) => {
+  async (registrations: readonly WorkingCopyRegistration[]): Promise<WorkingCopyRegistered[]> =>
+    registrations.map(({ location, origin, recoveredKey }): WorkingCopyRegistered => {
       const there = [...routeConfigs.values()].find((config) => samePlaceAs(config, location));
       if (there !== undefined) {
-        return rowOf(there);
+        return there.projectId === location.projectId
+          ? { status: 'existing', row: rowOf(there) }
+          : { status: 'skipped', occupant: rowOf(there) };
       }
       const workingCopyId =
         recoveredKey !== undefined && !routeConfigs.has(recoveredKey) ? recoveredKey : generateWorkingCopyId();
@@ -266,7 +272,7 @@ const mockRegisterWorkingCopies = vi.fn(
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one row of the location's arm.
       const row = fields as WorkingCopyRow;
       routeConfigs.set(workingCopyId, row);
-      return rowOf(row);
+      return { status: 'registered', row: rowOf(row) };
     }),
 );
 const mockDeleteProjectFileSystemConfig = vi.fn(async (projectId: string) => {

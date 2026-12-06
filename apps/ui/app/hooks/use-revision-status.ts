@@ -30,6 +30,7 @@ import { GithubRequestError, githubConnections, githubErrorMessage } from '#lib/
 import { localAgentHostId, openProjectAgentHostChannel } from '#lib/agent-host-placement.js';
 import { reportUiError } from '#lib/error-reporting.js';
 import { pageTelemetry } from '#telemetry/runtime-telemetry.js';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 
 /* Every service is read when it is used, so a module mock or a stubbed `window.ENV` is seen as it stands then. */
 /*
@@ -39,6 +40,14 @@ import { pageTelemetry } from '#telemetry/runtime-telemetry.js';
  */
 const revisionClients = createRevisionClients({
   hostServesRevisions: () => localAgentHostId() !== undefined,
+  /*
+   * W5/W7 obligation: a client is keyed by its project route's key, which is its project id's migrated key until the
+   * working-copies store mints keys (W7); W7 sends the row's keys and its `cloudHeld` here. Nothing is held before W7.
+   */
+  copyOf: (key) => {
+    const keys = workingCopyKeysSchema.safeParse({ workingCopyId: key, projectId: key });
+    return keys.success ? keys.data : undefined;
+  },
   apiBaseUrl: () => requireClientEnvironmentUrl('TAU_API_URL'),
   github: {
     token: async (connectionId, input) => githubConnections.token(connectionId, input),

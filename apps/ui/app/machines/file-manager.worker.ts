@@ -11,6 +11,7 @@
 
 import { computeEventRelay, exposeFileSystem, workerReadyMessageType, workspaceBridgeService } from '@taucad/fs-bridge';
 import { composeView } from '@taucad/filesystem/composed-view';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { withReadContentOps } from '@taucad/filesystem/content-ops';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import {
@@ -507,7 +508,9 @@ const revisionRegistry = createWorkerRevisionRegistry({
    * `RevisionStatus` projection comes from the Node side.
    */
   hostServesRevisions: (projectId) => hostServedProjects.has(projectId),
-  createPort: (projectId, credential, telemetryConsent) => {
+  createPort: (copy, credential, telemetryConsent) => {
+    /* Every map below is the copy's, by its key: two copies of one project are two ports (W4, I7). */
+    const projectId = copy.key;
     const recorder = recordLastPush(
       createRevisionHttpClient({ credentials: 'include', ...createGitRemoteTransport(credential) }),
     );
@@ -530,7 +533,7 @@ const revisionRegistry = createWorkerRevisionRegistry({
     projectOpenTimers.set(projectId, openTimer);
     return createIsomorphicGitRevisionPort({
       filesystem: fileService.createRootedFileSystem(`/projects/${projectId}`, undefined, { placeholders: 'raw' }),
-      checkouts: checkoutRoutes(projectId),
+      checkouts: checkoutRoutes(copy),
       compute: revisionCompute,
       /*
        * D8: a Tau project's first open reads its hosted catalogue (heads by
@@ -558,10 +561,10 @@ const revisionRegistry = createWorkerRevisionRegistry({
       },
     });
   },
-  createCandidatePort: (projectId, credential, signal) =>
+  createCandidatePort: (copy, credential, signal) =>
     createIsomorphicGitRevisionPort({
-      filesystem: fileService.createRootedFileSystem(`/projects/${projectId}`, undefined, { placeholders: 'raw' }),
-      checkouts: checkoutRoutes(projectId),
+      filesystem: fileService.createRootedFileSystem(`/projects/${copy.key}`, undefined, { placeholders: 'raw' }),
+      checkouts: checkoutRoutes(copy),
       compute: revisionCompute,
       http: createRevisionHttpClient({
         credentials: 'include',
@@ -732,6 +735,8 @@ self.addEventListener(
       arenaSab?: SharedArrayBuffer;
       rootDirectory?: string;
       projectId?: unknown;
+      workingCopyId?: unknown;
+      cloudHeld?: unknown;
       hostServesRevisions?: unknown;
       action?: unknown;
       budget?: unknown;
@@ -761,13 +766,24 @@ self.addEventListener(
       return;
     }
     if (data.type === 'revisionsConnect' && data.port instanceof MessagePort) {
-      if (typeof data.projectId === 'string' && data.projectId.length > 0) {
+      /* W4: the copy's two keys, validated together (OQ3, I15), and whether its first-open hold step is owed. */
+      const keys = workingCopyKeysSchema.safeParse({ workingCopyId: data.workingCopyId, projectId: data.projectId });
+      if (keys.success) {
         if (data.hostServesRevisions === true) {
-          hostServedProjects.add(data.projectId);
+          hostServedProjects.add(keys.data.workingCopyId);
         } else {
-          hostServedProjects.delete(data.projectId);
+          hostServedProjects.delete(keys.data.workingCopyId);
         }
-        revisionRegistry.connect(data.port, data.projectId);
+        const devices: unknown =
+          typeof data.cloudHeld === 'object' && data.cloudHeld !== null
+            ? Reflect.get(data.cloudHeld, 'devices')
+            : undefined;
+        revisionRegistry.connect(data.port, {
+          ...keys.data,
+          ...(Array.isArray(devices)
+            ? { cloudHeld: { devices: devices.filter((device): device is string => typeof device === 'string') } }
+            : {}),
+        });
       } else {
         data.port.close();
       }

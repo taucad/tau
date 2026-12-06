@@ -45,6 +45,7 @@ import type {
 } from '#types/revision-worker-protocol.js';
 import type { RevisionClient, RevisionCredentialSource, RevisionSessionUser } from '#types/revision-client.types.js';
 import { revisionClients } from '#services/revision-client-registry.js';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 
 type ConnectionOperation = 'connect' | 'status' | 'open' | 'subscribe' | 'stream';
 
@@ -313,12 +314,28 @@ export type RevisionCommands = Readonly<{
  *
  * @public
  */
+/** The working copy a revision client opens its root for (project identity W4). @public */
+export type RevisionClientCopy = Readonly<{
+  /** The device's key for the directory: the worker's route, locks and marks. */
+  workingCopyId: WorkingCopyId;
+  /** The project the directory is a copy of: every cloud call names it (I5). */
+  projectId: ProjectId;
+  /** The record devices the device saw when it found the copy a byte copy, whose first-open step is owed (OQ19, OQ20). */
+  cloudHeld?: Readonly<{ devices: readonly string[] }>;
+}>;
+
 export type RevisionStatusServices = Readonly<{
   /**
    * Whether a native host, not the file-manager worker, serves this page's revision roots: Tau Desktop's launcher, or
    * the daemon that served a `tau serve` page.
    */
   hostServesRevisions: () => boolean;
+  /**
+   * The working copy a client's key names (project identity W4): its device key, the project it is a copy of, which
+   * names it to the cloud, and whether its first-open hold step is owed (OQ19). Absent, or answering nothing, the key
+   * is the project id of the one copy it names, and nothing is owed.
+   */
+  copyOf?: (key: string) => RevisionClientCopy | undefined;
   /** The Tau API origin this page is signed in to (`TAU_API_URL`). */
   apiBaseUrl: () => string;
   /** The signed-in person's GitHub connections (D2, D33). */
@@ -1389,10 +1406,14 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       });
       opened.port2.start();
       /* W19/R5: the frame carries who serves this project's revisions (P31). */
+      /* W4: the copy's two keys and its hold flag; the worker keys the root by the first and the cloud by the second. */
+      const copy = services.copyOf?.(input.projectId);
       input.worker.postMessage(
         {
           type: 'revisionsConnect',
-          projectId: input.projectId,
+          workingCopyId: copy?.workingCopyId ?? input.projectId,
+          projectId: copy?.projectId ?? input.projectId,
+          ...(copy?.cloudHeld === undefined ? {} : { cloudHeld: copy.cloudHeld }),
           port: opened.port1,
           hostServesRevisions: services.hostServesRevisions(),
         },
@@ -1739,7 +1760,9 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
        * whatever W7 mounts — sends the same URL, because none of them has to
        * know it. */
       const apiBaseUrl = services.apiBaseUrl();
-      const resolved = url ?? (kind === 'tau' ? tauRemoteUrl(apiBaseUrl, projectId) : undefined);
+      /* The cloud repository is the project's, never the copy's key (audit row 26, I5). */
+      const cloudProjectId = services.copyOf?.(projectId)?.projectId ?? projectId;
+      const resolved = url ?? (kind === 'tau' ? tauRemoteUrl(apiBaseUrl, cloudProjectId) : undefined);
       /* A GitHub remote is reached with the GitHub sign-in on this session
        * (S34). The token is minted here, where `authClient` lives, and handed
        * to the worker for the requests it makes; a session that can no longer

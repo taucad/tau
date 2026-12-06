@@ -1,0 +1,114 @@
+/**
+ * The cloud hold's guard (project identity OQ19, I13): which remotes are the cloud's, and that every call to one is
+ * refused before its request while the copy is held.
+ */
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NodeFsProvider } from '@taucad/filesystem/backend/node';
+import { revisionId } from '#algorithms/index.js';
+import { guardCloudHold, sameRemoteUrl } from '#cloud-hold.js';
+import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
+import type { RevisionPort } from '#revision-port.js';
+
+const roots: string[] = [];
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map(async (root) => rm(root, { recursive: true, force: true })));
+});
+
+const cloud = 'https://api.tau.new/v1/git/proj_GuardProjectAAAAAAAAA.git';
+
+const guarded = async (held: boolean) => {
+  const root = await mkdtemp(join(tmpdir(), 'tau-cloud-hold-'));
+  roots.push(root);
+  const store = createIsomorphicGitRevisionPort({ filesystem: new NodeFsProvider(root) });
+  await store.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
+  await store.setRemote({ name: 'origin', url: `${cloud}/` });
+  await store.setRemote({
+    name: 'github-22',
+    url: 'https://github.com/o/r.git',
+    provider: 'github',
+    repositoryId: '22',
+  });
+  /* Every call the guard lets through is answered here, and none reaches a network. */
+  const port: RevisionPort = {
+    ...store,
+    listRemoteRefs: vi.fn(async () => []),
+    fetch: vi.fn(async () => ({ refs: [] })),
+    push: vi.fn(async () => ({ refs: [] })),
+    setRemote: vi.fn(async () => undefined),
+    readTree: vi.fn(async () => undefined),
+    fetchLargeObjects: vi.fn(async () => new Map()),
+  };
+  return { port, guard: guardCloudHold(port, { held: async () => held, cloudUrl: () => cloud }) };
+};
+
+describe('the cloud hold guard', () => {
+  it('should read two addresses of one repository as one', () => {
+    expect(sameRemoteUrl(cloud, `${cloud}/`)).toBe(true);
+    expect(sameRemoteUrl(cloud, cloud.replace('api.tau.new', 'API.TAU.NEW'))).toBe(true);
+    expect(sameRemoteUrl(cloud, cloud.replace(/\.git$/u, ''))).toBe(true);
+    expect(sameRemoteUrl(cloud, 'https://api.tau.new/v1/git/proj_OtherProjectAAAAAAAAAA.git')).toBe(false);
+  });
+
+  it('should refuse every call to the cloud while held, by name, by address or by a named remote’s address', async () => {
+    const { port, guard } = await guarded(true);
+
+    await expect(guard.listRemoteRefs({ name: 'tau', url: cloud })).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    await expect(guard.listRemoteRefs('origin')).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    await expect(guard.fetch({ remote: 'tau' })).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    await expect(guard.fetch({ remote: 'origin' })).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    await expect(guard.push({ remote: 'origin', refs: [] })).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    await expect(guard.setRemote({ name: 'backup', url: `${cloud}/` })).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    expect(port.listRemoteRefs).not.toHaveBeenCalled();
+    expect(port.fetch).not.toHaveBeenCalled();
+    expect(port.push).not.toHaveBeenCalled();
+    expect(port.setRemote).not.toHaveBeenCalled();
+  });
+
+  it('should pass another remote while held, and the cloud while not held', async () => {
+    const held = await guarded(true);
+    await held.guard.fetch({ remote: 'github-22' });
+    await held.guard.push({ remote: 'github-22', refs: [] });
+    expect(held.port.fetch).toHaveBeenCalledOnce();
+    expect(held.port.push).toHaveBeenCalledOnce();
+
+    const free = await guarded(false);
+    await free.guard.fetch({ remote: 'tau' });
+    await free.guard.listRemoteRefs({ name: 'tau', url: cloud });
+    expect(free.port.fetch).toHaveBeenCalledOnce();
+    expect(free.port.listRemoteRefs).toHaveBeenCalledOnce();
+  });
+
+  it('should refuse a large-object fetch, and a tree read that may fetch, while held and the store names the cloud', async () => {
+    const { port, guard } = await guarded(true);
+    const id = revisionId('0'.repeat(40));
+
+    await expect(guard.fetchLargeObjects!([{ oid: 'a'.repeat(64), size: 1 }])).rejects.toMatchObject({
+      code: 'CLOUD_HELD',
+    });
+    await expect(guard.readTree(id)).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    await expect(guard.readTree(id, { largeObjects: 'stored' })).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+    expect(port.fetchLargeObjects).not.toHaveBeenCalled();
+    expect(port.readTree).not.toHaveBeenCalled();
+    /* A read from this store alone reaches no remote. */
+    await guard.readTree(id, { largeObjects: 'local' });
+    expect(port.readTree).toHaveBeenCalledOnce();
+  });
+
+  it('should pass large-object fetches of a held copy whose store no longer names the cloud, and of a free one', async () => {
+    const held = await guarded(true);
+    await held.port.removeRemote('origin');
+    await held.guard.fetchLargeObjects!([{ oid: 'a'.repeat(64), size: 1 }]);
+    await held.guard.readTree(revisionId('0'.repeat(40)));
+    expect(held.port.fetchLargeObjects).toHaveBeenCalledOnce();
+    expect(held.port.readTree).toHaveBeenCalledOnce();
+
+    const free = await guarded(false);
+    await free.guard.fetchLargeObjects!([{ oid: 'a'.repeat(64), size: 1 }]);
+    await free.guard.readTree(revisionId('0'.repeat(40)));
+    expect(free.port.fetchLargeObjects).toHaveBeenCalledOnce();
+    expect(free.port.readTree).toHaveBeenCalledOnce();
+  });
+});

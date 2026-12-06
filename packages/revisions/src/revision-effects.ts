@@ -156,6 +156,15 @@ import type { RevisionStreamMove } from '#revision-stream.js';
 import { controlPlaneFiles, jsonRecord, readControlRecord, writeControlRecord } from '#control-plane-records.js';
 import { createSyncQueue } from '#sync-queue.js';
 import { createOpsLog, opsRefName, opsRefPrefix, undoCandidates } from '#ops-ref.js';
+import {
+  guardCloudHold,
+  hasCloudHold,
+  readCloudHold,
+  refuseCloudWhileHeld,
+  sameRemoteUrl,
+  writeCloudHold,
+} from '#cloud-hold.js';
+import type { CloudHoldGuard } from '#cloud-hold.js';
 import { restoreMachine } from '#restore.machine.js';
 import { readRevisionLog } from '#revision-verbs.js';
 import type { RevisionRow } from '#revision-verbs.js';
@@ -989,6 +998,8 @@ const parseLeaseRecord = (name: string, text: string): TurnLease | undefined => 
 // oxlint-disable-next-line eslint/max-lines-per-function -- one closure over one project's port; splitting it would thread the same six values through every half.
 export const createRevisionActors = (options: RevisionActorsOptions): RevisionActors => {
   const { filesystem, projectId } = options;
+  /* The working copy's key names its route, marks and lease sections; the project id names it to the cloud (I5, I7). */
+  const routeKey: string = options.workingCopyId ?? projectId;
   const transfers = new Set<AbortController>();
   let transfersStopped = false;
   const control: TransferControl = {
@@ -1040,16 +1051,27 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const afterBoth = async (prior: Promise<void>, next: Promise<void>): Promise<void> => {
     await Promise.all([prior, next]);
   };
+  /* Every call to the cloud is refused while the copy is held, on every host (OQ19, I13). */
+  const guarded = guardCloudHold(options.port, {
+    held: async () => held(),
+    cloudUrl: () => cloudUrl(),
+  });
   const port: RevisionPort = Object.freeze({
     ...options.port,
     listRemoteRefs: async (
       remote: Parameters<RevisionPort['listRemoteRefs']>[0],
       input?: Parameters<RevisionPort['listRemoteRefs']>[1],
-    ) => transport(input?.signal, async (signal) => options.port.listRemoteRefs(remote, { ...input, signal })),
+    ) => transport(input?.signal, async (signal) => guarded.listRemoteRefs(remote, { ...input, signal })),
     fetch: async (input: Parameters<RevisionPort['fetch']>[0]) =>
-      transport(input.signal, async (signal) => options.port.fetch({ ...input, signal })),
-    push: async (input: Parameters<RevisionPort['push']>[0]) =>
-      transport(input.signal, async (signal) => options.port.push({ ...input, signal })),
+      transport(input.signal, async (signal) => guarded.fetch({ ...input, signal })),
+    push: async (input: Parameters<RevisionPort['push']>[0]) => {
+      await refuseAnotherProject();
+      return transport(input.signal, async (signal) => guarded.push({ ...input, signal }));
+    },
+    setRemote: async (input: Parameters<RevisionPort['setRemote']>[0]) => guarded.setRemote(input),
+    /* A tree read that may fetch, and a large-object fetch, ask a remote the store picks: held too (I13). */
+    readTree: async (...args: Parameters<RevisionPort['readTree']>) => guarded.readTree(...args),
+    ...(guarded.fetchLargeObjects === undefined ? {} : { fetchLargeObjects: guarded.fetchLargeObjects }),
     /* A revision this host writes with two parents is a merge — a merge, a
      * sync's auto-merge, a conflict decision — which *Undo* never reaches past
      * (D15). A cut's own kind, recorded after this, replaces it. */
@@ -1669,6 +1691,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   };
 
   let created: Promise<void> | undefined;
+  let copyOpened: Promise<void> | undefined;
   let opened: Promise<void> | undefined;
   /* The store alone, with the ignore file the registry generates: what a
    * background resume needs to ask where the project's files are. It never
@@ -1678,11 +1701,21 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     created ??= port.init({ author: hostAuthor });
     await created;
   };
+  /* The store and the working copy's opening step (OQ12, OQ19): nothing lists this copy's checkouts before the step
+   * has dropped the records a byte copy inherited, and every background listing waits for it, never for the Start
+   * mint. */
+  const openCopy = async (): Promise<void> => {
+    copyOpened ??= (async () => {
+      await createStore();
+      await openWorkingCopy();
+    })();
+    await copyOpened;
+  };
   /* The store is created before the first question is asked of it, and a new
    * project's Start version is minted in it (A6). Idempotent on both legs. */
   const ensureStore = async (): Promise<void> => {
     opened ??= (async () => {
-      await createStore();
+      await openCopy();
       try {
         await mintStart();
       } catch (error) {
@@ -1699,6 +1732,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const settled = async (): Promise<void> => {
     try {
       await created;
+      await copyOpened;
       await opened;
     } catch {
       /* A store that could not be created is reported where it was asked for,
@@ -1820,7 +1854,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     Object.freeze<Checkout>({
       id: 'live',
       projectId,
-      root: `/projects/${projectId}`,
+      root: `/projects/${routeKey}`,
       kind: 'live',
       branch: head?.branch,
       baseRevisionId: head?.head,
@@ -1835,9 +1869,10 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const listPlaces = async (opening: 'question' | 'background' = 'question'): Promise<readonly Checkout[]> => {
     /* Before any question is asked of the store, including the first sweep:
      * an engine that has no repository yet cannot answer what its object
-     * format is, let alone where its checkouts are. A background resume only
-     * creates it: the Start mint waits for the host's own first question. */
-    await (opening === 'question' ? ensureStore() : createStore());
+     * format is, let alone where its checkouts are. A background resume
+     * creates it and takes the copy's opening step: the Start mint waits for
+     * the host's own first question. */
+    await (opening === 'question' ? ensureStore() : openCopy());
     /* The advertised capability, not the presence of the method: an adapter
      * that has one but was constructed without a checkouts directory refuses
      * the call, and this project still has exactly one place. */
@@ -3810,8 +3845,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const leasePathOf = (runId: string): string => `${leaseDirectory}/${encodeURIComponent(runId)}.json`;
 
   /* The project's own root: `.tau/runs` is a records row inside the project. */
-  const recordsFileSystem = async (): Promise<RevisionFileSystem> => {
-    const places = await listPlaces();
+  const recordsFileSystem = async (opening: 'question' | 'background' = 'question'): Promise<RevisionFileSystem> => {
+    const places = await listPlaces(opening);
     const live = places.find((place) => place.kind === 'live') ?? places[0];
     if (live === undefined) {
       throw new RevisionPortError('INVALID_REPOSITORY', 'This project has no files open to record this run against.');
@@ -3821,6 +3856,170 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
 
   /* The unwrapped store: an ops ref is not a head, and its own writes are not operations. */
   const opsLog = createOpsLog({ port: options.port, recordsFileSystem, now, identity: options.identity });
+
+  /*
+   * The copy's live directory, read without waiting for the store's open: the hold and the identity record are read on
+   * every call to the cloud, and the open's own step reaches the remotes.
+   */
+  const liveFiles = async (): Promise<RevisionFileSystem> => filesystem(liveCheckout(undefined));
+  /* The project's cloud address, as the host names it (never the working copy's key, I5). */
+  const cloudUrl = (): string | undefined => options.remoteUrl?.(projectId);
+
+  /**
+   * Whether the copy is held from the cloud (OQ1, OQ19, I13): its own `.git` holds a hold record, or the device found
+   * it a byte copy and its first-open step has not concluded yet. Read per call, so a hold another client recorded,
+   * or the release that deletes it, is heard at the next call.
+   *
+   * @returns `true` while nothing may be exchanged with the cloud.
+   */
+  const held = async (): Promise<boolean> =>
+    (options.cloudHeld !== undefined && !openConcluded) || hasCloudHold(await liveFiles());
+  let openConcluded = false;
+  const holdGuard: CloudHoldGuard = { held, cloudUrl };
+
+  /**
+   * A push names the project the directory holds now (R6): another client's **Make a separate project** on a shared
+   * folder changes the identity record under this session, and a push started for the old project must never reach
+   * it. A directory with no record says nothing new; a record that cannot be read or parsed refuses, as one naming
+   * another project does.
+   *
+   * @throws RevisionPortError `PROJECT_CHANGED` unless the directory still names the project, or names none.
+   */
+  const refuseAnotherProject = async (): Promise<void> => {
+    let text: string;
+    try {
+      /* `.tau/project.json`: the directory's identity record (`@taucad/project-core`'s `projectIdentityPath`). */
+      const live = await liveFiles();
+      text = await live.readFile('.tau/project.json', 'utf8');
+    } catch (error) {
+      const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown };
+      if (code === 'ENOENT' || name === 'NotFoundError') {
+        return;
+      }
+      throw new RevisionPortError('PROJECT_CHANGED', 'This folder’s project could not be read. Open it again.');
+    }
+    let named: unknown;
+    try {
+      const record: unknown = JSON.parse(text);
+      named = typeof record === 'object' && record !== null ? Reflect.get(record, 'projectId') : undefined;
+    } catch {
+      named = undefined;
+    }
+    if (named !== projectId) {
+      throw new RevisionPortError(
+        'PROJECT_CHANGED',
+        'This folder now holds another project. Open it again to keep working on it.',
+      );
+    }
+  };
+
+  /**
+   * The working copy's opening step, before its first write (OQ12, OQ19), and what it reports (OQ20).
+   *
+   * The step is owed when the device found the copy a byte copy and one of the record devices it saw at detection is
+   * still current here (or both sets are empty, OQ20): a stale flag, for a copy rotated or released since, holds
+   * nothing again. It records the hold first, marked `completing`, then drops the inherited linked-checkout records,
+   * retires every current record device, removes the cloud remote and marks the record complete (see `#cloud-hold.js`);
+   * a `completing` record left by a crash is finished at any open, and is owed there as a flagged step is: a finish that
+   * fails fails the open (I9). A held copy loses any cloud remote put back by an older client. Runs under the copy's
+   * own lock, so two tabs of one copy take the step once; two profiles on one shared folder each hold their own lock,
+   * which W7 owns.
+   */
+  const openWorkingCopy = async (): Promise<void> => {
+    /* The open runs inside the store's own open, so it reads its records beside the creation, through a log of its own:
+     * the project's log reads only after the open, and so reads what this step wrote. It reads the live directory
+     * directly: a listing would claim or void linked trees while the copy still holds its source's devices. */
+    const openingRecords = liveFiles;
+    const openingLog = createOpsLog({
+      port: options.port,
+      recordsFileSystem: openingRecords,
+      now,
+      identity: options.identity,
+    });
+    const isCloud = (remote: Readonly<{ kind: string; url: string }>): boolean => {
+      const url = cloudUrlOrNone();
+      return remote.kind === 'tau' || (url !== undefined && sameRemoteUrl(remote.url, url));
+    };
+    const owedHere = async (): Promise<boolean> => {
+      if (options.cloudHeld === undefined) {
+        return false;
+      }
+      const seen = options.cloudHeld.devices;
+      const current = await openingLog.currentDevices();
+      return seen.some((device) => current.has(device)) || (seen.length === 0 && current.size === 0);
+    };
+    /* A `completing` record owes the rest of its step in every client, flagged or not (I9). */
+    let owed = options.cloudHeld !== undefined;
+    const step = async (): Promise<void> => {
+      const files = controlPlaneFiles(await openingRecords());
+      let hold = await readCloudHold(files);
+      owed ||= hold?.completing === true;
+      if (hold === undefined && (await owedHere())) {
+        const remotes = await options.port.listRemotes();
+        const cloud = remotes.find((remote) => isCloud(remote));
+        hold = {
+          version: 1,
+          ...(cloud === undefined ? {} : { remote: { name: cloud.name, url: cloud.url } }),
+          completing: true,
+        };
+        await writeCloudHold(files, hold);
+      }
+      if (hold?.completing === true) {
+        await options.port.forgetCheckouts?.();
+        for (const device of await openingLog.currentDevices()) {
+          // oxlint-disable-next-line no-await-in-loop -- one device file, rewritten per retirement under the log's own chain.
+          await openingLog.retire(device);
+        }
+      }
+      if (hold !== undefined) {
+        for (const remote of await options.port.listRemotes()) {
+          if (isCloud(remote)) {
+            // oxlint-disable-next-line no-await-in-loop -- a store holds one cloud remote.
+            await options.port.removeRemote(remote.name);
+          }
+        }
+        if (hold.completing === true) {
+          const { completing: _done, ...complete } = hold;
+          hold = complete;
+          await writeCloudHold(files, hold);
+        }
+      }
+      if (options.onOpened !== undefined) {
+        const [own, current] = await Promise.all([openingLog.ownDevices(), openingLog.currentDevices()]);
+        options.onOpened({
+          recordDevices: {
+            current: [...current].toSorted(),
+            retired: [...own].filter((device) => !current.has(device)).toSorted(),
+          },
+          held: hold !== undefined,
+        });
+      }
+    };
+    const locked = async (): Promise<void> => {
+      const locks = lockManager();
+      await (locks === undefined ? step() : locks.request(`tau:revisions-open:${routeKey}`, step));
+    };
+    try {
+      await locked();
+    } catch (error) {
+      if (owed) {
+        /* Owed (flagged, or a `completing` record): the copy must not write before its devices are its own (I9), so a
+         * failed step fails the open, and the copy stays held. */
+        throw error;
+      }
+      /* Not owed: a copy whose hold or devices cannot be read still opens; every cloud call reads the hold again. */
+      console.warn('[revisions] the working copy could not be read at open', error);
+    }
+    openConcluded = true;
+  };
+  /* The cloud's address, or none where the host cannot name it. */
+  const cloudUrlOrNone = (): string | undefined => {
+    try {
+      return cloudUrl();
+    } catch {
+      return undefined;
+    }
+  };
 
   const {
     chatContext,
@@ -4189,7 +4388,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * while the holder's mark is free.
    */
   const rootInstanceId = `root_${randomUuid()}`;
-  const markOf = (holder: string): string => `tau:revisions-root:${projectId}:${holder}`;
+  const markOf = (holder: string): string => `tau:revisions-root:${routeKey}:${holder}`;
   const rootStopped = Promise.withResolvers<void>();
   const takeMark = async (): Promise<void> => {
     const name = markOf(rootInstanceId);
@@ -4232,7 +4431,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       : locks.request(name, { ifAvailable: true }, (lock) => lock !== null);
   };
   const inRecordSection = async <T>(runId: string, operation: () => Promise<T>): Promise<T> => {
-    const name = `tau:revisions-lease:${projectId}:${runId}`;
+    const name = `tau:revisions-lease:${routeKey}:${runId}`;
     return recordSections.queueFor(name, async () => {
       const locks = lockManager();
       return locks === undefined ? operation() : locks.request(name, async () => operation());
@@ -4363,6 +4562,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       id: place.id,
       projectId: place.projectId,
       root: place.root,
+      ...(place.tree === undefined ? {} : { tree: place.tree }),
       kind: place.kind,
       branch: place.branch,
       ...(headRevisionId === undefined ? {} : { headRevisionId }),
@@ -6512,6 +6712,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       }),
 
       writeRemote: fromAuthorityPromise<RemoteWriteActorOutput, RemoteWriteActorInput>(async ({ input }) => {
+        /* A held copy records no cloud remote, and its current remote stays as it is (OQ19, I13). */
+        await refuseCloudWhileHeld(options.port, holdGuard, {
+          name: input.kind === 'tau' ? tauRemoteName : 'origin',
+          ...(input.url === undefined ? {} : { url: input.url }),
+        });
         listEarly(input);
         const asked = earlyListing;
         try {

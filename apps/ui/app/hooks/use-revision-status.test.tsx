@@ -161,15 +161,19 @@ const controlledWorker = (): Readonly<{
   worker: Worker;
   ports: ControlledMessagePort[];
   messages: unknown[];
+  connects: unknown[];
 }> => {
   vi.stubGlobal('MessageChannel', ControlledMessageChannel);
   const ports: ControlledMessagePort[] = [];
   const messages: unknown[] = [];
+  const connects: unknown[] = [];
   const worker = {
     postMessage: (message: { type: string; port: MessagePort }) => {
       if (message.type !== 'revisionsConnect') {
         return;
       }
+      const { port: _port, ...frame } = message;
+      connects.push(frame);
       const port = message.port as unknown as ControlledMessagePort;
       ports.push(port);
       port.start();
@@ -197,7 +201,7 @@ const controlledWorker = (): Readonly<{
       });
     },
   } as unknown as Worker;
-  return { worker, ports, messages };
+  return { worker, ports, messages, connects };
 };
 
 const harness = (
@@ -244,13 +248,13 @@ const harness = (
      * is a new registry, because the old one died with the thread it ran in. */
     worker: () => {
       const registry = createWorkerRevisionRegistry({
-        createPort: async (id, credential) => {
+        createPort: async (copy, credential) => {
           held = credential;
           const port = createIsomorphicGitRevisionPort({
-            filesystem: service.createRootedFileSystem(`/projects/${id}`),
+            filesystem: service.createRootedFileSystem(`/projects/${copy.key}`),
             /* The same routes `file-manager.worker.ts` gives the real port, so
              * a branch made here gets a checkout of its own (P24). */
-            checkouts: createCheckoutRoutes({ mountTable, fileService: service })(id),
+            checkouts: createCheckoutRoutes({ mountTable, fileService: service })(copy),
             /* A client with no transport throws on a push, which is what an
              * unreachable remote does; the row below wants a *remote*, not a
              * working one. */
@@ -802,6 +806,19 @@ describe('the page client of the worker revision root', () => {
       { command: 'telemetryConsent' },
       { command: 'setDeviceId', deviceId: 'device-1' },
       { command: 'remoteCredential', origin: 'https://github.com' },
+    ]);
+    revisionClient.close();
+  });
+
+  it('should open the root with the copy’s two keys and no hold before the working-copies store (W4)', () => {
+    const { worker, connects } = controlledWorker();
+    const revisionClient = getRevisionClient({ projectId, worker });
+
+    revisionClient.open();
+
+    /* The route's key is its project id's migrated key until W7; nothing is held before W7 detects a byte copy. */
+    expect(connects).toEqual([
+      { type: 'revisionsConnect', workingCopyId: projectId, projectId, hostServesRevisions: false },
     ]);
     revisionClient.close();
   });

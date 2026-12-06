@@ -41,9 +41,27 @@ const trashed: ProjectListItem = createProjectListItemFixture({
   deletedAt: 5,
 });
 
-const { mockCreateProject, mockToastInfo, useProjectsOptions, mockOpenAhead, mockRelease } = vi.hoisted(() => {
+const {
+  mockCreateProject,
+  mockToastInfo,
+  useProjectsOptions,
+  mockOpenAhead,
+  mockRelease,
+  listing,
+  awayRows,
+  mockAskAwayCopy,
+  mockRequestPermission,
+  mockRefreshCatalog,
+  freshListing,
+} = vi.hoisted(() => {
   const release = vi.fn<() => void>();
   return {
+    listing: { extra: [] as unknown[] },
+    awayRows: [] as unknown[],
+    freshListing: [] as unknown[],
+    mockAskAwayCopy: vi.fn<(prompt: unknown) => Promise<'reconnect' | 'download' | undefined>>(),
+    mockRequestPermission: vi.fn(async () => false),
+    mockRefreshCatalog: vi.fn(async () => undefined),
     mockRelease: release,
     mockOpenAhead: vi.fn((_gesture: unknown) => release),
     mockCreateProject: vi.fn(),
@@ -57,21 +75,34 @@ vi.mock('#runtime/app-runtime.js', () => ({ selectRuntimeOpenAhead: () => mockOp
 vi.mock('#hooks/use-projects.js', () => ({
   useProjects: (options: unknown) => {
     useProjectsOptions.push(options);
-    return { projects: [held, trashed] };
+    return { projects: [held, trashed, ...listing.extra] };
   },
+}));
+/* The working-copy rows of a project: rows the listing lacks are copies whose folder is away (OQ5). */
+vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getWorkingCopiesOfProject: async () => awayRows,
+  getWorkspace: async (workspaceId: string) => ({ workspaceId, handle: { name: 'Drive' } }),
+  getWorkspaceMetadata: async () => ({ name: 'Drive' }),
+  requestHandlePermission: mockRequestPermission,
 }));
 vi.mock('@taucad/ui/components/sonner', () => ({ toast: { info: mockToastInfo } }));
 vi.mock('#hooks/use-project-manager.js', () => ({
-  useProjectManager: () => ({ createProject: mockCreateProject, getProjects: async () => [] }),
+  useProjectManager: () => ({
+    createProject: mockCreateProject,
+    getProjects: async () => freshListing,
+    refreshWorkspaceCatalog: mockRefreshCatalog,
+  }),
 }));
 
-const { cloudProjectStub, useOpenCloudProject } = await import('#hooks/use-open-cloud-project.js');
+const { cloudProjectStub, planCloudOpen, useOpenCloudProject } = await import('#hooks/use-open-cloud-project.js');
 
 const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Element => (
   <MemoryRouter initialEntries={['/projects']}>{children}</MemoryRouter>
 );
 
-const renderOpen = () => renderHook(() => ({ open: useOpenCloudProject(), location: useLocation() }), { wrapper });
+const renderOpen = () =>
+  renderHook(() => ({ open: useOpenCloudProject(mockAskAwayCopy), location: useLocation() }), { wrapper });
 const shared: CloudProject = { id: migratedProjectListItem.projectId, name: 'Shared bracket', role: 'write' };
 /* The key a create mints for the copy it makes (W7, OQ3): never the project id. */
 const createdKey = 'wc_bbbbbbbbbbbbbbbbbbbbb';
@@ -102,6 +133,13 @@ describe('useOpenCloudProject', () => {
     vi.stubGlobal('fetch', fetchMock);
     mockCreateProject.mockReset();
     mockToastInfo.mockReset();
+    listing.extra = [];
+    awayRows.length = 0;
+    freshListing.length = 0;
+    mockAskAwayCopy.mockReset();
+    mockRequestPermission.mockReset();
+    mockRequestPermission.mockResolvedValue(false);
+    mockRefreshCatalog.mockClear();
     mockOpenAhead.mockClear();
     mockRelease.mockClear();
     mockCreateProject.mockImplementation(async (options: { id: string; cloudIntent?: 'open' }) => {
@@ -115,6 +153,121 @@ describe('useOpenCloudProject', () => {
     tauCloudIntent.set(createdKey, undefined, 'proj_bbbbbbbbbbbbbbbbbbbbb');
     setRevisionSessionUser(undefined);
     vi.unstubAllGlobals();
+  });
+
+  describe('the open table', () => {
+    const projectId = projectIdSchema.parse('proj_ddddddddddddddddddddd');
+    const entry: CloudProject = { id: projectId, name: 'Twin Shaft', role: 'owner' };
+    const copy = (key: string, projectSlug: string, lastActivityAt: number, deletedAt?: number): ProjectListItem =>
+      createProjectListItemFixture({
+        id: workingCopyIdSchema.parse(key),
+        projectId,
+        name: 'Twin Shaft',
+        locator: held.locator,
+        slugs: { workspaceSlug: 'home', projectSlug },
+        lastActivityAt,
+        ...(deletedAt === undefined ? {} : { deletedAt }),
+      });
+    const awayRow = (unsyncedAtClose?: boolean) => ({
+      workingCopyId: 'wc_awaycopy0000000000000',
+      projectId,
+      origin: 'cloned',
+      backend: 'webaccess',
+      workspaceId: 'wsp_drive',
+      providerBasePath: '/twin-shaft',
+      ...(unsyncedAtClose === undefined ? {} : { unsyncedAtClose }),
+    });
+
+    it('should open the most recently active copy that is not in Trash, and create nothing', async () => {
+      listing.extra = [
+        copy('wc_oldcopy00000000000000', 'twin-shaft', 1),
+        copy('wc_newcopy00000000000000', 'twin-shaft-2', 5),
+        copy('wc_trashcopy000000000000', 'twin-shaft-3', 9, 10),
+      ];
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(result.current.location.pathname).toBe('/w/home/twin-shaft-2');
+      expect(mockCreateProject).not.toHaveBeenCalled();
+      expect(mockAskAwayCopy).not.toHaveBeenCalled();
+    });
+
+    it('should ask, and create nothing, when the only copies are in a folder that is not connected', async () => {
+      awayRows.push(awayRow());
+      mockAskAwayCopy.mockResolvedValue(undefined);
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(mockAskAwayCopy).toHaveBeenCalledExactlyOnceWith({
+        name: 'Twin Shaft',
+        copies: [{ place: 'Drive/twin-shaft', unsyncedAtClose: false }],
+      });
+      expect(mockCreateProject).not.toHaveBeenCalled();
+      expect(result.current.location.pathname).toBe('/projects');
+    });
+
+    it('should say that the away copy may hold changes that are not backed up', async () => {
+      awayRows.push(awayRow(true));
+      mockAskAwayCopy.mockResolvedValue(undefined);
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(mockAskAwayCopy).toHaveBeenCalledWith(
+        expect.objectContaining({ copies: [{ place: 'Drive/twin-shaft', unsyncedAtClose: true }] }),
+      );
+    });
+
+    it('should download another copy only when the person chooses it', async () => {
+      awayRows.push(awayRow());
+      mockAskAwayCopy.mockResolvedValue('download');
+      fetchMock.mockImplementation(async () => Response.json([entry]));
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(mockCreateProject).toHaveBeenCalledExactlyOnceWith({ ...cloudProjectStub(entry), anotherCopy: true });
+      expect(result.current.location.pathname).toBe('/w/home/bracket-beta');
+    });
+
+    it('should reconnect the folder and open the copy it holds, creating nothing', async () => {
+      awayRows.push(awayRow());
+      mockAskAwayCopy.mockResolvedValue('reconnect');
+      mockRequestPermission.mockResolvedValue(true);
+      freshListing.push({
+        projectId,
+        slugs: { workspaceSlug: 'drive', projectSlug: 'twin-shaft' },
+        library: { workingCopyId: 'wc_awaycopy0000000000000', projectId, lastActivityAt: 3 },
+      });
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(mockRefreshCatalog).toHaveBeenCalled();
+      expect(result.current.location.pathname).toBe('/w/drive/twin-shaft');
+      expect(mockCreateProject).not.toHaveBeenCalled();
+    });
+
+    it('should send a folder it cannot grant to where folders are reconnected, creating nothing', async () => {
+      awayRows.push(awayRow());
+      mockAskAwayCopy.mockResolvedValue('reconnect');
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(result.current.location.pathname).toBe('/files');
+      expect(mockCreateProject).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['no rows', 'clone', [], 0],
+      ['only away rows', 'away', [], 1],
+      ['only copies in Trash', 'trash', [{ id: 'a', lastActivityAt: 1, deletedAt: 2 }], 1],
+    ] as const)('should plan %s as %s', (_label, kind, listed, rowCount) => {
+      expect(planCloudOpen(listed, rowCount).kind).toBe(kind);
+    });
   });
 
   it('should create the project under the remote’s id from the shared stub and connect after navigation', async () => {

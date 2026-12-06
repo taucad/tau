@@ -4670,6 +4670,27 @@ describe('useProjectManager.createProject', () => {
     expect(mockPrepareProjectCreation).not.toHaveBeenCalled();
   });
 
+  /* OQ5: every copy here is in a folder that is not connected, and the person chose *Download another copy*. */
+  it('should make another copy of an id this device holds when the person asks for one', async () => {
+    mockGetProjectFileSystemConfig.mockResolvedValue({
+      projectId: 'proj_ccccccccccccccccccccc',
+      backend: 'opfs',
+      providerBasePath: 'already-here',
+    });
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+    await result.current
+      .createProject({
+        id: 'proj_ccccccccccccccccccccc',
+        anotherCopy: true,
+        project: fakeProject,
+        files: {},
+        location: { kind: 'home' },
+      })
+      .catch(() => undefined);
+    expect(mockPrepareProjectCreation).toHaveBeenCalled();
+  });
+
   /* R14: a browser that clears its storage drops every file of a Home project
      but keeps the rows keyed by its id. The library reads `tau.json`, so the
      project is gone from it, while the surviving route config refused the

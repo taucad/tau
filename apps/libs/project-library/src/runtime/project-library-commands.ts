@@ -132,6 +132,12 @@ type CreateProjectChatOptions = {
    */
   id?: string;
   /**
+   * Make another working copy of the project `id` names although this device holds one: the person chose **Download
+   * another copy** because every copy here is in a folder that is not connected (project identity blueprint OQ5). The
+   * caller has read, under its open's lock, that no copy is available.
+   */
+  anotherCopy?: true;
+  /**
    * The Tau Cloud intent the created working copy starts with, set on its minted key once the create is journaled and
    * before its directory is committed, so a stub whose commit fails part way still owes its first download (audit row
    * 19). `open` is a Tau Cloud open's; a create with no `id` backs up by default (D19) and takes none.
@@ -1265,8 +1271,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     /* A supplied id this device already holds a working copy of is refused (review R4). The *From Tau Cloud* row is
        offered from a cached listing against an asynchronous discovery pass, so the same row can be clicked twice; two
        working copies of one project are legal since W7, but a second made by a double click is not what the person
-       asked for. A second copy on purpose is W9's *Make a separate project* / open-another-copy flow. */
-    const heldCopies = options.id === undefined ? [] : await getWorkingCopiesOfProject(options.id);
+       asked for. A second copy on purpose is asked for by name: *Download another copy* (OQ5). */
+    const heldCopies =
+      options.id === undefined || options.anotherCopy === true ? [] : await getWorkingCopiesOfProject(options.id);
     if (heldCopies.length > 0) {
       throw new Error('This project is already on this device.');
     }

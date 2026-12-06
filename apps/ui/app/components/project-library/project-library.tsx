@@ -80,6 +80,7 @@ import { useResolvedAuth } from '#hooks/use-resolved-auth.js';
 import { assertCloudProjectActive, useCloudProjects } from '#hooks/use-cloud-projects.js';
 import type { CloudListingState, CloudProject } from '#hooks/use-cloud-projects.js';
 import { useOpenCloudProject } from '#hooks/use-open-cloud-project.js';
+import { useAwayCopyPrompt } from '#components/project-library/away-copy-dialog.js';
 import { CloudProjectCard, OnTauCloudMark, isCloudOnly, toLibraryRows } from '#routes/projects_/cloud-projects.js';
 import type { LibraryRow } from '#routes/projects_/cloud-projects.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
@@ -467,7 +468,8 @@ export function ProjectLibrary({
   const handleRetryCloud = useCallback(() => {
     void retryCloudListing();
   }, [retryCloudListing]);
-  const openCloudProject = useOpenCloudProject();
+  const awayCopy = useAwayCopyPrompt();
+  const openCloudProject = useOpenCloudProject(awayCopy.ask);
   const handleOpenCloudProject = useCallback(
     async (entry: CloudProject): Promise<void> => {
       try {
@@ -805,6 +807,7 @@ export function ProjectLibrary({
 
   return (
     <PageContent className='flex flex-col gap-4 pb-4'>
+      {awayCopy.dialog}
       {/* Only the page that owns `/projects` titles the page and defers to the phone top bar; an embedded library is a section. */}
       {headingLevel === 1 ? (
         <PageHeader

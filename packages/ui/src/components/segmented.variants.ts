@@ -23,7 +23,10 @@ const trackLook: Partial<Record<Surface, string>> = {
 
 /**
  * Classes for a segmented group's track at phone width: 36px high whatever the container's control size, and a 7px
- * block reach for its segments, so a 30px segment in a bordered track reaches 44 (a 32px one is capped there).
+ * block reach for its segments, so a 30px segment in a bordered track reaches 44 (a 32px one is capped there). The
+ * reach applies to a horizontal track only: in a vertical one the block axis is the stacking direction, where a reach
+ * would grow each segment's hit area over its neighbour's (Rule 1). A vertical root laid out as a row at phone width
+ * (`ResponsiveTabs`) restores it with `max-md:data-[orientation=vertical]:touch-reach-y-1.75`.
  *
  * @public
  * @param surface - The surface the track sits on, if any.
@@ -40,7 +43,7 @@ const trackLook: Partial<Record<Surface, string>> = {
 export function segmentedTrackClass(surface: Surface | undefined, controlSize: ControlSize | undefined): string {
   void controlSize;
   return [
-    'max-md:h-(--control-size) max-md:min-h-0 max-md:items-stretch max-md:gap-0.5 max-md:p-0.5 max-md:shape-round max-md:touch-reach-y-1.75',
+    'max-md:h-(--control-size) max-md:min-h-0 max-md:items-stretch max-md:gap-0.5 max-md:p-0.5 max-md:shape-round max-md:not-data-[orientation=vertical]:touch-reach-y-1.75',
     surface ? (trackLook[surface] ?? '') : '',
   ].join(' ');
 }

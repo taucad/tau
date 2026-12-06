@@ -639,7 +639,7 @@ describe('host connector', () => {
     const guard = guardActors();
     const chat = createChatStore(new Map());
     const fileManager = createFileManager(readyContext());
-    const rated = vi.fn(async (_rating: unknown) => 'held' as const);
+    const rated = vi.fn(async (_rating: unknown): Promise<'held'> => 'held');
     rows.projectIdOf = () => 'prj_held';
     rows.desktop = { agentHost: { rated } };
     const session = createSession(

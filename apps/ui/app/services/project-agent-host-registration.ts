@@ -88,7 +88,8 @@ export const registerProjectAgentHost = async (
   const workspaceRoot = await desktopWorkspaceRoot(projectId);
   /* `projectId` is the working copy's route key; main files the launcher under the project id its row holds, as the
    * channel names it (project identity W8). */
-  const heldProject = (await getProjectFileSystemConfig(projectId))?.projectId ?? projectId;
+  const row = await getProjectFileSystemConfig(projectId);
+  const heldProject = row?.projectId ?? projectId;
   await bridge.agentHost.retain(workspaceRoot, heldProject, attachmentId);
   try {
     const client = await openProjectAgentHostChannel('desktop', projectId);

@@ -101,9 +101,11 @@ const listedCopiesOf = (entries: readonly ProjectLibraryEntry[], projectId: stri
 /** Where an away copy is, as the prompt says it: its folder's name and its directory. */
 const awayCopyOf = async (row: WorkingCopyRow): Promise<AwayCopy> => {
   const directory = row.providerBasePath.split('/').findLast(Boolean) ?? row.providerBasePath;
+  const workspace =
+    row.backend === 'webaccess' ? await getWorkspaceMetadata(row.workspaceId).catch(() => undefined) : undefined;
   const folder =
     row.backend === 'webaccess'
-      ? (await getWorkspaceMetadata(row.workspaceId).catch(() => undefined))?.name
+      ? workspace?.name
       : row.backend === 'node'
         ? row.path?.split(/[/\\]/u).findLast(Boolean)
         : 'Home';
@@ -256,7 +258,10 @@ export const useOpenCloudProject = (askAwayCopy: AskAwayCopy): ((entry: CloudPro
       }
       let anotherCopy = false;
       if (plan.kind === 'away') {
-        const choice = await askAwayCopy({ name: entry.name, copies: await Promise.all(rows.map(awayCopyOf)) });
+        const choice = await askAwayCopy({
+          name: entry.name,
+          copies: await Promise.all(rows.map(async (row) => awayCopyOf(row))),
+        });
         if (choice === undefined) {
           return;
         }

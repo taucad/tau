@@ -258,10 +258,15 @@ describe('useOpenCloudProject', () => {
     });
 
     it.each([
-      ['no rows', 'clone', [], 0],
-      ['only away rows', 'away', [], 1],
-      ['only copies in Trash', 'trash', [{ id: held.id, lastActivityAt: 1, deletedAt: 2 }], 1],
-    ] as const)('should plan %s as %s', (_label, kind, listed, rowCount) => {
+      { label: 'no rows', kind: 'clone', listed: [], rowCount: 0 },
+      { label: 'only away rows', kind: 'away', listed: [], rowCount: 1 },
+      {
+        label: 'only copies in Trash',
+        kind: 'trash',
+        listed: [{ id: held.id, lastActivityAt: 1, deletedAt: 2 }],
+        rowCount: 1,
+      },
+    ])('should plan $label as $kind', ({ kind, listed, rowCount }) => {
       expect(planCloudOpen(listed, rowCount).kind).toBe(kind);
     });
   });

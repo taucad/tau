@@ -84,10 +84,10 @@ describe('toLibraryRows', () => {
 
     const rows = toLibraryRows({ projects: [first, second, heldLocal], held: [], cloud: [], includeCloudOnly: false });
 
-    expect(rows).toEqual([
-      expect.objectContaining({ id: first.id, otherCopies: [{ id: second.id, slugs: second.slugs }] }),
-      expect.objectContaining({ id: second.id, otherCopies: [{ id: first.id, slugs: first.slugs }] }),
-      expect.not.objectContaining({ otherCopies: expect.anything() }),
+    expect(rows.map((row) => ('otherCopies' in row ? row.otherCopies : undefined))).toEqual([
+      [{ id: second.id, slugs: second.slugs }],
+      [{ id: first.id, slugs: first.slugs }],
+      undefined,
     ]);
   });
 

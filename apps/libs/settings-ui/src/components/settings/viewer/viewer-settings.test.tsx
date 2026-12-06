@@ -432,3 +432,41 @@ describe('Settings choices (OP77, OP93, R3-7)', () => {
     expect(badge.closest('[data-slot=combobox-row]')?.querySelector('[data-slot=combobox-row-title]')).not.toBeNull();
   });
 });
+
+describe('Projection in a sheet (OP86)', () => {
+  const renderPhone = (): ReturnType<typeof render> =>
+    render(
+      <TooltipProvider>
+        <PhoneSettingsHost>
+          <Host>
+            <ViewerSettings />
+          </Host>
+        </PhoneSettingsHost>
+      </TooltipProvider>,
+    );
+
+  it('takes the Parameters pane’s number field on a phone, and a typed angle is stored', async () => {
+    renderPhone();
+    const field = fieldOfView();
+    expect(field.closest('[data-slot=settings-number-field]')).not.toBeNull();
+    expect(within(row('Projection')).queryByText('Field of view')).toBeNull();
+    await userEvent.click(field);
+    await userEvent.clear(fieldOfView());
+    await userEvent.type(fieldOfView(), '35{Enter}');
+    expect(viewDefaults()).toEqual({ fieldOfView: 35 });
+  });
+
+  it('clamps a typed angle past 90° as the desktop slider does', async () => {
+    renderPhone();
+    await userEvent.click(fieldOfView());
+    await userEvent.clear(fieldOfView());
+    await userEvent.type(fieldOfView(), '120{Enter}');
+    expect(viewDefaults()).toEqual({ fieldOfView: 90 });
+  });
+
+  it('keeps the slider with its label from md up under a fine pointer', () => {
+    renderSection();
+    expect(fieldOfView().closest('[data-slot=settings-number-field]')).toBeNull();
+    expect(within(row('Projection')).getByText('Field of view')).toBeInTheDocument();
+  });
+});

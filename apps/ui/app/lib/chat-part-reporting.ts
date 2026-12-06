@@ -12,8 +12,11 @@ import { reportUiError } from '#lib/error-reporting.js';
  * only from the registry (agent-observability policy § 5). Loaded with the lazy chat only, never on Home's path.
  */
 
-/** How a part names its tool: a registry tool, a dynamic tool, a registry tool under MCP, or a retired tool. */
-export type ToolKind = 'static' | 'dynamic' | 'external' | 'retired';
+/**
+ * How a part names its tool: a registry tool, a dynamic tool, a registry tool under MCP, or a retired tool; or, for a
+ * failure that is not a tool's, a whole message (ring 2) or a part that is not a tool part.
+ */
+export type ToolKind = 'static' | 'dynamic' | 'external' | 'retired' | 'message' | 'part';
 
 /** The tool label a report carries, from the allowlist. */
 export type ToolPartLabel = Readonly<{ tool: string; toolKind: ToolKind }>;
@@ -85,6 +88,27 @@ const pathKeyPattern = /^[\w$-]{1,64}$/u;
 const issueLimit = 10;
 const pathDepthLimit = 8;
 
+/** The part types a non-tool part reports under, as `part:<type>`: a fixed set, never the part's own type string. */
+const reportablePartTypes = new Set(['text', 'reasoning', 'file', 'source-url', 'source-document', 'step-start']);
+
+/**
+ * The label a non-tool part reports under: `part:<type>`, where `<type>` is `text`, `reasoning`, `file`, `source-url`,
+ * `source-document`, `data` (any `data-*` part), `step-start` or `other`.
+ *
+ * @param type - The part's type, as received (with or without `part:`).
+ * @returns The allowlisted label.
+ */
+const partTypeLabel = (type: unknown): string => {
+  const name = typeof type === 'string' && type.startsWith('part:') ? type.slice('part:'.length) : type;
+  if (typeof name === 'string' && reportablePartTypes.has(name)) {
+    return `part:${name}`;
+  }
+  return typeof name === 'string' && (name === 'data' || name.startsWith('data-')) ? 'part:data' : 'part:other';
+};
+
+/** The label a whole message reports under, when ring 2 catches its failure. */
+export const messageLabel: ToolPartLabel = { tool: 'message', toolKind: 'message' };
+
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null;
 
@@ -99,8 +123,9 @@ export const isRegisteredToolName = (name: unknown): name is ToolName =>
 
 /**
  * The allowlisted label for a tool a caller names: a registered `ToolName` for a static part, `dynamic`,
- * `external:<nativeName>` when the native name is registered, or `retired`. A name the registry does not hold, such
- * as a free-form MCP tool name, is never returned.
+ * `external:<nativeName>` when the native name is registered, or `retired`; `message` for a whole message, and
+ * `part:<type>` from a fixed set for a part that is not a tool part. A name the registry does not hold, such as a
+ * free-form MCP tool name, is never returned.
  *
  * @param tool - The tool as the part names it (for an external part, its native name, with or without `external:`).
  * @param toolKind - How the part names it.
@@ -123,13 +148,20 @@ export const reportableToolLabel = (tool: string, toolKind: ToolKind): ToolPartL
     case 'retired': {
       return { tool: 'retired', toolKind };
     }
+    case 'message': {
+      return messageLabel;
+    }
+    case 'part': {
+      return { tool: partTypeLabel(tool), toolKind };
+    }
   }
 };
 
 /**
  * The allowlisted label of a persisted part: `tool-<name>` is its registered name, or `retired` when the registry no
  * longer holds it; a `dynamic-tool` part is `external:<nativeName>` when its Tau metadata names a registered tool,
- * else `dynamic`. Anything else is `retired`: a part no registry entry describes.
+ * else `dynamic`. Any other part is `part:<type>`, its type from a fixed set (`text`, `reasoning`, `file`, `source-url`,
+ * `source-document`, `data`, `step-start` or `other`), so its failures never group with a retired tool's.
  *
  * @param part - A message part, as persisted or streamed.
  * @returns Its label and kind.
@@ -147,7 +179,7 @@ export const toolPartLabel = (part: unknown): ToolPartLabel => {
   if (typeof type === 'string' && type.startsWith('tool-')) {
     return reportableToolLabel(type.slice('tool-'.length), 'static');
   }
-  return { tool: 'retired', toolKind: 'retired' };
+  return { tool: partTypeLabel(type), toolKind: 'part' };
 };
 
 /**

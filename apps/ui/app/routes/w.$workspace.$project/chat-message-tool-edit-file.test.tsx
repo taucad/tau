@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolFileEdit } from '#routes/w.$workspace.$project/chat-message-tool-edit-file.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   ChatToolCard({
@@ -121,7 +122,7 @@ const buildOutputPart = (overrides: {
 }): EditFileOutputAvailable => ({
   toolCallId: 'tc_1',
   state: 'output-available',
-  input: { targetFile: overrides.targetFile, codeEdit: 'noop' },
+  input: { targetFile: overrides.targetFile, oldString: 'noop', newString: 'noop' },
   output: {
     diffStats: {
       linesAdded: overrides.linesAdded,
@@ -140,7 +141,7 @@ describe('ChatMessageToolFileEdit — no-op edit rendering', () => {
   it('should render an inline minimal ChatToolCard with "Edit attempted, no changes" when diffStats is 0/0', () => {
     const part = buildOutputPart({ targetFile: 'main.scad', linesAdded: 0, linesRemoved: 0 });
 
-    render(<ChatMessageToolFileEdit part={part} />);
+    render(<ChatMessageToolFileEdit part={admittedForTest(admittedForTest(part))} />);
 
     expect(screen.getByTestId('chat-tool-verb').textContent).toBe('Edit attempted, no changes');
 
@@ -170,7 +171,7 @@ describe('ChatMessageToolFileEdit — no-op edit rendering', () => {
       modifiedContent: 'a\nx\ny\nz\nc',
     });
 
-    render(<ChatMessageToolFileEdit part={part} />);
+    render(<ChatMessageToolFileEdit part={admittedForTest(admittedForTest(part))} />);
 
     const collapsible = screen.getByTestId('collapsible-file-operation');
     expect(collapsible.dataset['targetFile']).toBe('main.scad');
@@ -186,11 +187,11 @@ describe('ChatMessageToolFileEdit — no-op edit rendering', () => {
 it('should preview deterministic replacement text while input streams', () => {
   render(
     <ChatMessageToolFileEdit
-      part={{
+      part={admittedForTest({
         toolCallId: 'streaming-edit',
         state: 'input-streaming',
         input: { targetFile: 'main.scad', oldString: 'old', newString: 'replacement in progress' },
-      }}
+      })}
     />,
   );
   expect(screen.getByRole('region', { name: 'File operation preview' })).toHaveTextContent('replacement in progress');

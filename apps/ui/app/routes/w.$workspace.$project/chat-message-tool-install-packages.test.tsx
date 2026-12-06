@@ -6,6 +6,7 @@ import type { ToolInvocation } from '@taucad/chat';
 import { ChatActivityGroup, ChatActivityRow } from '@taucad/chat-ui/components/chat-activity-group';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolInstallPackages } from '#routes/w.$workspace.$project/chat-message-tool-install-packages.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
   ChatToolError: ({ errorText, noun }: { readonly errorText: string; readonly noun: string }) => (
@@ -35,7 +36,7 @@ describe('ChatMessageToolInstallPackages', () => {
         issues: [],
       },
     };
-    render(<ChatMessageToolInstallPackages part={part} />);
+    render(<ChatMessageToolInstallPackages part={admittedForTest(admittedForTest(part))} />);
 
     const toggle = screen.getByRole('button', { name: 'Packages · 2 packages' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -60,7 +61,7 @@ describe('ChatMessageToolInstallPackages', () => {
   };
 
   it('should open on a refusal outside a transcript, where the report answers the Install press', () => {
-    render(<ChatMessageToolInstallPackages part={refusal} />);
+    render(<ChatMessageToolInstallPackages part={admittedForTest(admittedForTest(refusal))} />);
 
     expect(screen.getByRole('button', { name: 'Packages · 0 packages · 1 issue' })).toHaveAttribute(
       'aria-expanded',
@@ -76,7 +77,7 @@ describe('ChatMessageToolInstallPackages', () => {
     render(
       <ChatActivityGroup isSole summary='Installed packages'>
         <ChatActivityRow>
-          <ChatMessageToolInstallPackages part={refusal} />
+          <ChatMessageToolInstallPackages part={admittedForTest(admittedForTest(refusal))} />
         </ChatActivityRow>
       </ChatActivityGroup>,
     );
@@ -90,7 +91,11 @@ describe('ChatMessageToolInstallPackages', () => {
   });
 
   it('should show the active verb while installing', () => {
-    render(<ChatMessageToolInstallPackages part={{ toolCallId: 'install-1', state: 'input-available', input: {} }} />);
+    render(
+      <ChatMessageToolInstallPackages
+        part={admittedForTest(admittedForTest({ toolCallId: 'install-1', state: 'input-available', input: {} }))}
+      />,
+    );
     expect(screen.getByText('Installing')).toBeVisible();
     expect(screen.getByText('packages…')).toBeVisible();
   });
@@ -98,7 +103,9 @@ describe('ChatMessageToolInstallPackages', () => {
   it('should hand a failure to the shared tool error with its noun', () => {
     render(
       <ChatMessageToolInstallPackages
-        part={{ toolCallId: 'install-1', state: 'output-error', input: {}, errorText: 'EROFS' }}
+        part={admittedForTest(
+          admittedForTest({ toolCallId: 'install-1', state: 'output-error', input: {}, errorText: 'EROFS' }),
+        )}
       />,
     );
     expect(screen.getByRole('alert')).toHaveTextContent('package install: EROFS');

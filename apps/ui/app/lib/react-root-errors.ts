@@ -17,6 +17,24 @@ type RootErrorInfo = Readonly<Pick<ErrorInfo, 'componentStack'>>;
 export const reactErrorDetails = (errorInfo: RootErrorInfo): ErrorDetails =>
   errorInfo.componentStack ? { contexts: { react: { componentStack: errorInfo.componentStack } } } : {};
 
+/** A thrown value that is not an object, as reported and logged: its type, never its text, which may be content (TPI-5). */
+export class NonObjectThrown extends Error {
+  public override readonly name = 'NonObjectThrown';
+
+  /** @param thrown - The value thrown, kept as the cause for the console only. */
+  public constructor(thrown: unknown) {
+    super(`A ${thrown === null ? 'null' : typeof thrown} was thrown`, { cause: thrown });
+  }
+}
+
+/**
+ * The value to report and log for what React handed over: an object as it is, anything else as a
+ * {@link NonObjectThrown}. A primitive carries no details, so it escapes the reporter's dedupe, and its text would be
+ * sent and logged verbatim.
+ */
+const reportable = (error: unknown): unknown =>
+  (typeof error === 'object' && error !== null) || typeof error === 'function' ? error : new NonObjectThrown(error);
+
 /**
  * Hand one React error to its owner: a module load failure to the stale-build recovery (which reports it once it
  * is decided genuine), a route error response to the route error page (which knows which statuses are reportable),
@@ -35,7 +53,7 @@ export const reportReactError = (error: unknown, errorInfo: RootErrorInfo): void
     return;
   }
   // async-iife: bootstrap -- React's error hooks cannot await; reporting never rejects.
-  void reportUiError(error, reactErrorDetails(errorInfo));
+  void reportUiError(reportable(error), reactErrorDetails(errorInfo));
 };
 
 /**
@@ -54,14 +72,14 @@ export const reactRootErrorHooks = {
     queueMicrotask(() => {
       reportReactError(error, errorInfo);
     });
-    console.error(error, errorInfo.componentStack);
+    console.error(reportable(error), errorInfo.componentStack);
   },
   onUncaughtError(error: unknown, errorInfo: RootErrorInfo): void {
     reportReactError(error, errorInfo);
-    console.error(error, errorInfo.componentStack);
+    console.error(reportable(error), errorInfo.componentStack);
   },
   onRecoverableError(error: unknown, errorInfo: RootErrorInfo): void {
     reportReactError(error, errorInfo);
-    console.error(error, errorInfo.componentStack);
+    console.error(reportable(error), errorInfo.componentStack);
   },
 };

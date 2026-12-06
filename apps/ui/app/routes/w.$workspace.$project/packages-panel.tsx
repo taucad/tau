@@ -4,9 +4,9 @@ import { CircleAlert, Lock, LockOpen } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { lockMatchesManifest, parsePackageLock } from '@taucad/bundler-core';
 import type { PackageLock } from '@taucad/bundler-core';
-import type { ToolInvocation } from '@taucad/chat';
-import { rpcName } from '@taucad/chat/constants';
-import type { toolName } from '@taucad/chat/constants';
+import type { MyMessagePart } from '@taucad/chat';
+import { rpcName, toolName } from '@taucad/chat/constants';
+import { admitToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
 import { randomUuid } from '@taucad/utils/id';
@@ -14,11 +14,13 @@ import { CopyButton } from '@taucad/ui/components/copy-button';
 import { useFileContent } from '@taucad/files-ui/hooks/use-file-content';
 import { useFileManager } from '#hooks/use-file-manager.js';
 import { ENV } from '#environment.config.js';
-import { ChatMessageToolInstallPackages } from '#routes/w.$workspace.$project/chat-message-tool-install-packages.js';
+import { toolPartRenderers } from '#routes/w.$workspace.$project/chat-message-tool-renderers.js';
+import { ChatPart } from '#routes/w.$workspace.$project/chat-part.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
-type InstallPackagesInvocation = ToolInvocation<typeof toolName.installPackages>;
+/** The Install outcome as an `install_packages` part, so it renders through the gate and the seam as the chat's does. */
+type InstallPackagesPart = Extract<MyMessagePart, { type: `tool-${typeof toolName.installPackages}` }>;
 type Json = Readonly<Record<string, unknown>>;
 
 const standaloneCommand = 'npm ci --ignore-scripts';
@@ -98,6 +100,29 @@ function DependencyRow({
 }
 
 /**
+ * The Install outcome, shown as the chat shows an `install_packages` call: admitted by the gate (TPI-2) and mounted
+ * inside its own part boundary (TPI-1), so a card failure stays in this row.
+ *
+ * @param props - The outcome as an `install_packages` part.
+ * @returns The contained card.
+ */
+function InstallResult({ part }: { readonly part: InstallPackagesPart }): React.JSX.Element {
+  const { part: shown, rendering } = admitToolPart(part);
+  const InstallPackages = toolPartRenderers[toolName.installPackages];
+  return (
+    <ChatPart
+      part={shown}
+      identity={{ messageId: 'packages-panel', partKey: part.toolCallId }}
+      surface='packages-panel'
+    >
+      {rendering?.kind === 'tool' && rendering.name === toolName.installPackages ? (
+        <InstallPackages part={rendering.part} />
+      ) : undefined}
+    </ChatPart>
+  );
+}
+
+/**
  * The project's npm packages: each `package.json` dependency with its lock status, one Install action that runs
  * the `install_packages` RPC from the manifest, and the command that installs the same tree outside Tau (DA7).
  *
@@ -107,7 +132,7 @@ export function PackagesPanel(): React.JSX.Element {
   const fileManager = useFileManager();
   const manifestFile = useFileContent('package.json');
   const lockFile = useFileContent('package-lock.json');
-  const [result, setResult] = useState<InstallPackagesInvocation | undefined>();
+  const [result, setResult] = useState<InstallPackagesPart | undefined>();
   const [isInstalling, setIsInstalling] = useState(false);
 
   const manifest = manifestFile.kind === 'text' ? parseJson(manifestFile.content) : undefined;
@@ -126,6 +151,7 @@ export function PackagesPanel(): React.JSX.Element {
       );
       if (handlersModule instanceof Error) {
         setResult({
+          type: `tool-${toolName.installPackages}`,
           toolCallId,
           state: 'output-error',
           input: {},
@@ -147,13 +173,20 @@ export function PackagesPanel(): React.JSX.Element {
       if (outcome.success) {
         const { manifestChanged, lockChanged, packages, issues } = outcome;
         setResult({
+          type: `tool-${toolName.installPackages}`,
           toolCallId,
           state: 'output-available',
           input: {},
           output: { manifestChanged, lockChanged, packages, issues },
         });
       } else {
-        setResult({ toolCallId, state: 'output-error', input: {}, errorText: outcome.message });
+        setResult({
+          type: `tool-${toolName.installPackages}`,
+          toolCallId,
+          state: 'output-error',
+          input: {},
+          errorText: outcome.message,
+        });
       }
     } finally {
       setIsInstalling(false);
@@ -192,7 +225,7 @@ export function PackagesPanel(): React.JSX.Element {
       )}
       {result === undefined ? null : (
         <div className='border-t px-1 py-1'>
-          <ChatMessageToolInstallPackages part={result} />
+          <InstallResult part={result} />
         </div>
       )}
       <div className='space-y-1 border-t p-3'>

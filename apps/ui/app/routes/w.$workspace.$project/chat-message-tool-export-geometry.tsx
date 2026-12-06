@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { useSelector } from '@xstate/react';
 import { waitFor } from 'xstate';
 import { toast } from 'sonner';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import type { FileExtension } from '@taucad/types';
 import { fileExtensions } from '@taucad/types/constants';
@@ -268,7 +268,7 @@ function ExportGeometryDownloadSplitButton({
 export function ChatMessageToolExportGeometry({
   part,
 }: {
-  readonly part: ToolInvocation<typeof toolName.exportModel>;
+  readonly part: AdmittedToolPart<typeof toolName.exportModel>;
 }): React.JSX.Element {
   switch (part.state) {
     case 'input-streaming':

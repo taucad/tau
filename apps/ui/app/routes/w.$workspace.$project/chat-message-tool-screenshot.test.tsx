@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolScreenshot } from '#routes/w.$workspace.$project/chat-message-tool-screenshot.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   ChatToolCard({
@@ -113,7 +114,7 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
       images: [{ view: 'model', angle: 'isometric', dataUrl: 'data:image/png;base64,abc' }],
     });
 
-    render(<ChatMessageToolScreenshot part={part} />);
+    render(<ChatMessageToolScreenshot part={admittedForTest(admittedForTest(part))} />);
 
     expect(screen.getByRole('img', { name: 'isometric view' })).toBeInTheDocument();
     expect(screen.getByText('isometric')).toBeInTheDocument();
@@ -143,7 +144,7 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
       images: views.map((angle) => ({ view: 'model', angle, dataUrl: `data:image/png;base64,${angle}` })),
     });
 
-    const { container } = render(<ChatMessageToolScreenshot part={part} />);
+    const { container } = render(<ChatMessageToolScreenshot part={admittedForTest(admittedForTest(part))} />);
 
     const title = screen.getByTestId('chat-tool-card-title');
     expect(title.textContent).toContain('Captured 6 screenshots of');
@@ -165,7 +166,7 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
       images: [{ view: 'drawing', instance: 'Shape 1', dataUrl: 'data:image/png;base64,abc' }],
     });
 
-    render(<ChatMessageToolScreenshot part={part} />);
+    render(<ChatMessageToolScreenshot part={admittedForTest(admittedForTest(part))} />);
 
     expect(screen.getByRole('img', { name: 'drawing view' })).toBeInTheDocument();
     expect(screen.getByText('drawing')).toBeInTheDocument();
@@ -181,10 +182,16 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
     const consoleError = vi.spyOn(console, 'error');
     try {
       const { rerender } = render(
-        <ChatMessageToolScreenshot part={buildOutputPart('main.ts', 'multi_angle', { images })} />,
+        <ChatMessageToolScreenshot
+          part={admittedForTest(admittedForTest(buildOutputPart('main.ts', 'multi_angle', { images })))}
+        />,
       );
       const reordered = images.toReversed();
-      rerender(<ChatMessageToolScreenshot part={buildOutputPart('main.ts', 'multi_angle', { images: reordered })} />);
+      rerender(
+        <ChatMessageToolScreenshot
+          part={admittedForTest(admittedForTest(buildOutputPart('main.ts', 'multi_angle', { images: reordered })))}
+        />,
+      );
 
       expect(screen.getAllByRole('img').map((image) => image.getAttribute('src'))).toEqual(
         reordered.map((image) => ('dataUrl' in image ? image.dataUrl : image.path)),
@@ -198,7 +205,7 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
   it('should render "Capturing orthographic views of <filename>..." while loading multi-angle', () => {
     const part = buildInputPart('lib/skids.ts', 'multi_angle');
 
-    render(<ChatMessageToolScreenshot part={part} />);
+    render(<ChatMessageToolScreenshot part={admittedForTest(admittedForTest(part))} />);
 
     const title = screen.getByTestId('chat-tool-card-title');
     expect(title.textContent).toContain('Capturing');
@@ -212,7 +219,7 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
   it('should render "Capturing screenshot of <filename>..." while loading single mode', () => {
     const part = buildInputPart('main.ts', 'single');
 
-    render(<ChatMessageToolScreenshot part={part} />);
+    render(<ChatMessageToolScreenshot part={admittedForTest(admittedForTest(part))} />);
 
     const title = screen.getByTestId('chat-tool-card-title');
     expect(title.textContent).toContain('Capturing');

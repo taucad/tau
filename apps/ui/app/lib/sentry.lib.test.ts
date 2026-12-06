@@ -214,11 +214,26 @@ describe('scrubSentryBreadcrumb', () => {
     const values = breadcrumb.data?.['arguments'] as unknown[];
     expect(values.every((value) => typeof value === 'string')).toBe(true);
     expect(values).not.toContain(logged);
-    expect(values[2]).toBe('Error: boom');
+    expect(values[2]).toBe('Error');
     expect(values[3]).toBe('42');
     expect(values.every((value) => (value as string).length <= consoleBreadcrumbTextLimit + 1)).toBe(true);
     expect(breadcrumb.message?.length).toBeLessThanOrEqual(consoleBreadcrumbTextLimit + 1);
     expect(breadcrumb.data?.['logger']).toBe('console');
+  });
+
+  /* TPI-5: an engine message can quote what failed to parse (`JSON.parse` quotes about ten characters of it), and
+   * the SDK joins the raw arguments into the breadcrumb's message. */
+  it('keeps a logged error name, never its message, in the arguments or the message', () => {
+    const error = new SyntaxError('Unexpected token \'Z\', "Zq7xK3 {"i"... is not valid JSON');
+    const breadcrumb = scrubSentryBreadcrumb({
+      category: 'console',
+      level: 'error',
+      message: `${error.name}: ${error.message} in ChatPart`,
+      data: { logger: 'console', arguments: [error, 'in ChatPart'] },
+    });
+
+    expect(breadcrumb.data?.['arguments']).toStrictEqual(['SyntaxError', 'in ChatPart']);
+    expect(breadcrumb.message).toBe('SyntaxError in ChatPart');
   });
 });
 

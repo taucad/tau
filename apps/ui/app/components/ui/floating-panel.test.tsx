@@ -13,6 +13,7 @@ import {
   FloatingPanelContentTitle,
   FloatingPanelContent,
   SheetHeaderStatusContext,
+  SheetTitleContext,
   FloatingPanelErrorContent,
 } from '#components/ui/floating-panel.js';
 import { codeNotOnDeviceCopy } from '#lib/offline-copy.js';
@@ -117,13 +118,72 @@ describe('FloatingPanelContentHeader', () => {
   });
 });
 
+/** A host's switcher capsule, standing in for the phone workbench's. */
+function renderSwitcher(title: string): React.ReactNode {
+  return (
+    <button type='button' data-slot='pane-switcher'>
+      {title}
+    </button>
+  );
+}
+
+describe('FloatingPanelContentTitle with a host title control (OP15)', () => {
+  it('should hand the outermost title in a phone drawer to the host control, inside the heading', () => {
+    setMobileDrawerContext();
+    renderInPanel(
+      <SheetTitleContext.Provider value={renderSwitcher}>
+        <FloatingPanelContent>
+          <FloatingPanelContentHeader>
+            <FloatingPanelContentTitle>Files</FloatingPanelContentTitle>
+          </FloatingPanelContentHeader>
+        </FloatingPanelContent>
+      </SheetTitleContext.Provider>,
+    );
+
+    const heading = screen.getByRole('heading', { level: 2, name: 'Files' });
+    expect(heading.querySelector('[data-slot=pane-switcher]')).toHaveTextContent('Files');
+  });
+
+  it('should keep the plain title on a desktop', () => {
+    renderInPanel(
+      <SheetTitleContext.Provider value={renderSwitcher}>
+        <FloatingPanelContent>
+          <FloatingPanelContentHeader>
+            <FloatingPanelContentTitle>Files</FloatingPanelContentTitle>
+          </FloatingPanelContentHeader>
+        </FloatingPanelContent>
+      </SheetTitleContext.Provider>,
+    );
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Files' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Files' })).not.toBeInTheDocument();
+  });
+
+  it('should keep the plain title of a panel nested in another panel', () => {
+    setMobileDrawerContext();
+    renderInPanel(
+      <SheetTitleContext.Provider value={renderSwitcher}>
+        <FloatingPanelContent>
+          <FloatingPanelContent>
+            <FloatingPanelContentHeader>
+              <FloatingPanelContentTitle>Open file</FloatingPanelContentTitle>
+            </FloatingPanelContentHeader>
+          </FloatingPanelContent>
+        </FloatingPanelContent>
+      </SheetTitleContext.Provider>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Open file' })).not.toBeInTheDocument();
+  });
+});
+
 describe('FloatingPanelClose', () => {
   beforeEach(() => {
     mockUseIsMobile.mockReset().mockReturnValue(false);
     mockUseIsInsideDrawer.mockReset().mockReturnValue(false);
   });
 
-  it('is a circle with one border on a phone, the shape of every other header button', () => {
+  it('is the chrome circle on a phone, the shape of every other header button, and square from md up (D7)', () => {
     renderInPanel(
       <TooltipProvider>
         <FloatingPanelClose icon={<span />} tooltipContent={() => 'Close'} />
@@ -131,8 +191,9 @@ describe('FloatingPanelClose', () => {
     );
 
     const close = screen.getByRole('button', { name: 'Close panel' });
-    expect(close).toHaveClass('max-md:size-8', 'max-md:rounded-full', 'max-md:border');
-    expect(close).not.toHaveClass('max-md:rounded-md');
+    expect(close).toHaveClass('max-md:size-(--chrome-size)', 'max-md:shape-round', 'max-md:border');
+    expect(close).not.toHaveClass('max-md:rounded-full');
+    expect(close).not.toHaveClass('max-md:bg-background/70');
   });
 
   // `DrawerClose` is Radix `Dialog.Close`; outside a drawer it throws "`DialogClose` must be used within `Dialog`".
@@ -163,7 +224,7 @@ describe('FloatingPanelClose', () => {
   });
 
   // A translucent blur behind the drawer's close drew compositor noise inside the circle on a phone.
-  it('should draw the close as a solid action inside a drawer, without the floating blur', () => {
+  it('should draw the close as the solid chrome circle inside a drawer, without the floating blur', () => {
     setMobileDrawerContext();
 
     renderInPanel(
@@ -173,7 +234,7 @@ describe('FloatingPanelClose', () => {
     );
 
     const close = screen.getByRole('button', { name: 'Close panel' });
-    expect(close).toHaveClass('drawer-action');
+    expect(close).toHaveClass('max-md:size-(--chrome-size)', 'max-md:bg-background');
     expect(close).not.toHaveClass('max-md:bg-background/70');
     expect(close).not.toHaveClass('max-md:backdrop-blur-lg');
   });
@@ -689,7 +750,7 @@ describe('phone header actions', () => {
     mockUseIsInsideDrawer.mockReset().mockReturnValue(true);
   });
 
-  it('should draw each action as a 32px circle with a single border, and the group as nothing around them', () => {
+  it('should draw each action as the chrome circle with a single border, and the group as nothing around them', () => {
     renderInPanel(
       <FloatingPanelContentHeader>
         <FloatingPanelContentHeaderActions>
@@ -701,8 +762,8 @@ describe('phone header actions', () => {
     );
 
     const options = screen.getByRole('button', { name: 'Chat options' });
-    expect(options).toHaveClass('size-8', 'rounded-full!', 'border');
-    expect(options).not.toHaveClass('rounded-md');
+    expect(options).toHaveClass('max-md:size-(--chrome-size)', 'max-md:shape-round', 'max-md:border');
+    expect(options).not.toHaveClass('rounded-full!');
     // A bordered group around a bordered button drew the ⋯ a double border.
     const group = screen.getByRole('group');
     for (const drawn of ['border', 'max-md:border', 'max-md:rounded-full', 'max-md:bg-background/70']) {

@@ -1,6 +1,7 @@
 import { Bot, FileDiff, FilePlus, FileX, History, XCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
@@ -190,7 +191,11 @@ const summaryOf = (output: RevisionsOutput): string => {
  * @param props.part - The `history` invocation, in whatever state it is in.
  * @returns The card.
  */
-export function ChatMessageToolRevisions({ part }: { readonly part: RevisionsInvocation }): ReactNode {
+export function ChatMessageToolRevisions({
+  part,
+}: {
+  readonly part: AdmittedToolPart<typeof toolName.history>;
+}): ReactNode {
   const action = part.input?.action;
 
   switch (part.state) {

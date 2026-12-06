@@ -17,6 +17,12 @@ import {
 } from '#components/ui/floating-panel.js';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { ParametersPane } from '@taucad/workbench-panes/parameters/parameters-pane';
+import { PaneHeaderSlot, PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
+import type { PaneHeaderTitleProperties } from '@taucad/workbench-panes/paneview/pane-header-slots';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
+import { useIsInsideDrawer } from '@taucad/ui/components/drawer';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
+import { TitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
 import type {
   ParametersEntryState,
   ParametersPaneviewPersistence,
@@ -402,6 +408,15 @@ function ProjectParametersPane(): React.JSX.Element {
 // Exports
 // ---------------------------------------------------------------------------
 
+/** The pane's title in the drawer header: the chrome title capsule (OP27), here the unit picker's trigger. */
+function renderParametersTitle({ title, ...button }: PaneHeaderTitleProperties): React.ReactNode {
+  return (
+    <ControlSurface surface='chrome' controlSize='chrome'>
+      <TitleCapsule title={title} {...button} />
+    </ControlSurface>
+  );
+}
+
 export const ChatParameters = memo(function (props: {
   readonly className?: string;
   readonly isExpanded?: boolean;
@@ -418,29 +433,39 @@ export const ChatParameters = memo(function (props: {
     toggleParametersOpen,
   );
 
+  /* Rule 6, one header: docked in a phone drawer the pane hands its title and actions to this header's slots; on
+     desktop no slot is rendered and the pane keeps its own section headers. */
+  const isMobile = useIsMobile();
+  const isInsideDrawer = useIsInsideDrawer();
+  const isDocked = isMobile && isInsideDrawer;
+  const title = <FloatingPanelContentTitle>Parameters</FloatingPanelContentTitle>;
+
   return (
     <FloatingPanel isOpen={isExpanded} side='right' className={className} onOpenChange={setIsExpanded}>
-      <FloatingPanelContent>
-        <FloatingPanelContentHeader>
-          <FloatingPanelContentTitle>Parameters</FloatingPanelContentTitle>
-          <FloatingPanelContentHeaderActions>
-            <FloatingPanelClose
-              label='Close Parameters'
-              icon={XIcon}
-              tooltipContent={(isOpen) => (
-                <div className='flex items-center gap-2'>
-                  {isOpen ? 'Close' : 'Open'} Parameters
-                  <KeyShortcut variant='tooltip'>{formattedParametersKeyCombination}</KeyShortcut>
-                </div>
-              )}
-            />
-          </FloatingPanelContentHeaderActions>
-        </FloatingPanelContentHeader>
+      <PaneHeaderSlots renderTitle={renderParametersTitle}>
+        <FloatingPanelContent>
+          <FloatingPanelContentHeader>
+            {isDocked ? <PaneHeaderSlot name='title'>{title}</PaneHeaderSlot> : title}
+            <FloatingPanelContentHeaderActions>
+              {isDocked ? <PaneHeaderSlot name='end' /> : null}
+              <FloatingPanelClose
+                label='Close Parameters'
+                icon={XIcon}
+                tooltipContent={(isOpen) => (
+                  <div className='flex items-center gap-2'>
+                    {isOpen ? 'Close' : 'Open'} Parameters
+                    <KeyShortcut variant='tooltip'>{formattedParametersKeyCombination}</KeyShortcut>
+                  </div>
+                )}
+              />
+            </FloatingPanelContentHeaderActions>
+          </FloatingPanelContentHeader>
 
-        <FloatingPanelContentBody className='overflow-y-hidden'>
-          <ParametersPanelBody />
-        </FloatingPanelContentBody>
-      </FloatingPanelContent>
+          <FloatingPanelContentBody className='overflow-y-hidden'>
+            <ParametersPanelBody />
+          </FloatingPanelContentBody>
+        </FloatingPanelContent>
+      </PaneHeaderSlots>
     </FloatingPanel>
   );
 });

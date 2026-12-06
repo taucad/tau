@@ -1,5 +1,5 @@
 import { Camera, XCircle } from 'lucide-react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
@@ -22,7 +22,7 @@ function FilenameLink({ targetFile }: { readonly targetFile: string }): React.JS
 export function ChatMessageToolScreenshot({
   part,
 }: {
-  readonly part: ToolInvocation<typeof toolName.screenshot>;
+  readonly part: AdmittedToolPart<typeof toolName.screenshot>;
 }): React.JSX.Element {
   const targetFile = part.input?.targetFile;
 

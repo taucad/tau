@@ -76,7 +76,12 @@ export function ChatErrorCard({
       role={isAnnounced ? 'alert' : 'group'}
       aria-labelledby={isAnnounced ? undefined : titleId}
       data-slot='chat-error-card'
-      className={cn('flex min-w-0 flex-col gap-2 rounded-md border bg-muted/40 p-2 text-sm', className)}
+      className={cn(
+        'flex min-w-0 flex-col gap-2 rounded-md border bg-muted/40 p-2 text-sm',
+        // The paused and recovery cards in a phone drawer sit on its card fill, on the one drawer ground (OP12).
+        'in-data-[slot=drawer-content]:bg-(--drawer-card)',
+        className,
+      )}
       {...properties}
     >
       <div className='flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2'>

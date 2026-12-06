@@ -4,6 +4,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolListDirectory } from '#routes/w.$workspace.$project/chat-message-tool-list-directory.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   ChatToolCard({
@@ -181,7 +182,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
       ],
     });
 
-    render(<ChatMessageToolListDirectory part={part} />);
+    render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(part))} />);
 
     const directoryLinks = screen.getAllByTestId('directory-link');
     expect(directoryLinks.map((node) => node.dataset['path'])).toEqual(['.tau']);
@@ -209,7 +210,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
       entries: [textEntry('helpers.ts', 100, 3)],
     });
 
-    render(<ChatMessageToolListDirectory part={part} />);
+    render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(part))} />);
 
     await user.click(screen.getByTestId('file-link'));
 
@@ -232,7 +233,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
       entries: [{ name: 'utils', type: 'dir', size: 3 }],
     });
 
-    render(<ChatMessageToolListDirectory part={part} />);
+    render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(part))} />);
 
     const directoryRowLink = screen
       .getAllByTestId('directory-link')
@@ -257,7 +258,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
       entries: [textEntry('a.ts', 1, 1)],
     });
 
-    render(<ChatMessageToolListDirectory part={part} />);
+    render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(part))} />);
 
     const description = screen.getByTestId('chat-tool-description');
     const headerLink = within(description).getByTestId('directory-link');
@@ -271,7 +272,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
       entries: [textEntry('a.ts', 1, 1)],
     });
 
-    render(<ChatMessageToolListDirectory part={part} />);
+    render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(part))} />);
 
     const description = screen.getByTestId('chat-tool-description');
     expect(within(description).queryByTestId('directory-link')).toBeNull();
@@ -284,7 +285,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
       entries: [{ name: 'foo', type: 'dir', size: 0 }, textEntry('bar.ts', 0, 1)],
     });
 
-    const { unmount } = render(<ChatMessageToolListDirectory part={rootPart} />);
+    const { unmount } = render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(rootPart))} />);
 
     expect(screen.getByTestId('directory-link').dataset['path']).toBe('foo');
     expect(screen.getByTestId('file-link').dataset['path']).toBe('bar.ts');
@@ -296,7 +297,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
       entries: [{ name: 'c', type: 'dir', size: 0 }, textEntry('d.ts', 0, 1)],
     });
 
-    render(<ChatMessageToolListDirectory part={nestedPart} />);
+    render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(nestedPart))} />);
 
     const directoryLinks = screen.getAllByTestId('directory-link');
     const fileLinks = screen.getAllByTestId('file-link');

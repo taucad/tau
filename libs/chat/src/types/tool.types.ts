@@ -1,49 +1,8 @@
 import type { z } from 'zod';
 import type { toolExecutionErrorSchema } from '#schemas/tool-error.schema.js';
-import type { ArrangeWorkbenchInput, ArrangeWorkbenchOutput } from '#schemas/tools/arrange-workbench.tool.schema.js';
-import type { InferUITools, Tool as AiTool, UIToolInvocation } from 'ai';
+import type { UIToolInvocation } from 'ai';
 import type { toolName, toolMode } from '#constants/tool.constants.js';
-import type { EditFileInput, EditFileOutput } from '#schemas/tools/edit-file.tool.schema.js';
-import type { TestModelInput, TestModelOutput } from '#schemas/tools/test-model.tool.schema.js';
-import type { WebBrowserInput, WebBrowserOutput } from '#schemas/tools/web-browser.tool.schema.js';
-import type { WebSearchInput, WebSearchOutput } from '#schemas/tools/web-search.tool.schema.js';
-import type { ReadFileInput, ReadFileOutput } from '#schemas/tools/read-file.tool.schema.js';
-import type { UseSkillInput, UseSkillOutput } from '#schemas/tools/use-skill.tool.schema.js';
-import type { ListDirectoryInput, ListDirectoryOutput } from '#schemas/tools/list-directory.tool.schema.js';
-import type { CreateFileInput, CreateFileOutput } from '#schemas/tools/create-file.tool.schema.js';
-import type { DeleteFileInput, DeleteFileOutput } from '#schemas/tools/delete-file.tool.schema.js';
-import type { GrepInput, GrepOutput } from '#schemas/tools/grep.tool.schema.js';
-import type { GlobSearchInput, GlobSearchOutput } from '#schemas/tools/glob-search.tool.schema.js';
-import type { EvaluateModelInput, EvaluateModelOutput } from '#schemas/tools/evaluate-model.tool.schema.js';
-import type { ExportModelInput, ExportModelOutput } from '#schemas/tools/export-model.tool.schema.js';
-import type { ScreenshotInput, ScreenshotOutput } from '#schemas/tools/screenshot.tool.schema.js';
-import type { RevisionsInput, RevisionsOutput } from '#schemas/tools/revisions.tool.schema.js';
-import type { UpdateTodosInput, UpdateTodosOutput } from '#schemas/tools/update-todos.tool.schema.js';
-import type { InstallPackagesInput, InstallPackagesOutput } from '#schemas/tools/install-packages.tool.schema.js';
-import type { AskQuestionsInput, AskQuestionsOutput } from '#schemas/tools/ask-questions.tool.schema.js';
-import type {
-  CheckJobInput,
-  CheckJobOutput,
-  GetMachineInput,
-  GetMachineOutput,
-  GetPrintProfilesInput,
-  GetPrintProfilesOutput,
-  ListMachinesInput,
-  ListMachinesOutput,
-  MachineActionInput,
-  MachineActionOutput,
-  RequestJobInput,
-  RequestJobOutput,
-  StopMachineInput,
-  StopMachineOutput,
-} from '#schemas/tools/machine.tool.schema.js';
-import type { ShellInput, ShellOutput } from '#schemas/tools/shell.tool.schema.js';
-import type {
-  ApplyParameterOperationInput,
-  ApplyParameterOperationOutput,
-  GetParametersInput,
-  GetParametersOutput,
-} from '#schemas/tools/parameter.tool.schema.js';
+import type { uiMessageTools } from '#schemas/tool-input.registry.js';
 
 // =============================================================================
 // Tool Error Types
@@ -153,38 +112,30 @@ export type ToolMode = (typeof toolMode)[keyof typeof toolMode];
  */
 export type ToolSelection = ToolMode | ToolName[];
 
-/** @public */
-export type MyTools = InferUITools<{
-  [toolName.editFile]: AiTool<EditFileInput, EditFileOutput>;
-  [toolName.arrangeWorkbench]: AiTool<ArrangeWorkbenchInput, ArrangeWorkbenchOutput>;
-  [toolName.testModel]: AiTool<TestModelInput, TestModelOutput>;
-  [toolName.webBrowser]: AiTool<WebBrowserInput, WebBrowserOutput>;
-  [toolName.webSearch]: AiTool<WebSearchInput, WebSearchOutput>;
-  [toolName.useSkill]: AiTool<UseSkillInput, UseSkillOutput>;
-  [toolName.readFile]: AiTool<ReadFileInput, ReadFileOutput>;
-  [toolName.listDirectory]: AiTool<ListDirectoryInput, ListDirectoryOutput>;
-  [toolName.createFile]: AiTool<CreateFileInput, CreateFileOutput>;
-  [toolName.deleteFile]: AiTool<DeleteFileInput, DeleteFileOutput>;
-  [toolName.grep]: AiTool<GrepInput, GrepOutput>;
-  [toolName.globSearch]: AiTool<GlobSearchInput, GlobSearchOutput>;
-  [toolName.evaluateModel]: AiTool<EvaluateModelInput, EvaluateModelOutput>;
-  [toolName.exportModel]: AiTool<ExportModelInput, ExportModelOutput>;
-  [toolName.screenshot]: AiTool<ScreenshotInput, ScreenshotOutput>;
-  [toolName.history]: AiTool<RevisionsInput, RevisionsOutput>;
-  [toolName.getParameters]: AiTool<GetParametersInput, GetParametersOutput>;
-  [toolName.applyParameterOperation]: AiTool<ApplyParameterOperationInput, ApplyParameterOperationOutput>;
-  [toolName.updateTodos]: AiTool<UpdateTodosInput, UpdateTodosOutput>;
-  [toolName.askQuestions]: AiTool<AskQuestionsInput, AskQuestionsOutput>;
-  [toolName.installPackages]: AiTool<InstallPackagesInput, InstallPackagesOutput>;
-  [toolName.listMachines]: AiTool<ListMachinesInput, ListMachinesOutput>;
-  [toolName.getMachine]: AiTool<GetMachineInput, GetMachineOutput>;
-  [toolName.machineAction]: AiTool<MachineActionInput, MachineActionOutput>;
-  [toolName.stopMachine]: AiTool<StopMachineInput, StopMachineOutput>;
-  [toolName.getPrintProfiles]: AiTool<GetPrintProfilesInput, GetPrintProfilesOutput>;
-  [toolName.requestJob]: AiTool<RequestJobInput, RequestJobOutput>;
-  [toolName.checkJob]: AiTool<CheckJobInput, CheckJobOutput>;
-  [toolName.shell]: AiTool<ShellInput, ShellOutput>;
-}>;
+/**
+ * The schema pair that a static tool registers for durable UI parts.
+ * @public
+ */
+export type UiMessageToolSchemas = { readonly inputSchema: z.ZodType; readonly outputSchema: z.ZodType };
+
+/**
+ * Derives AI SDK UI tool types from a registry of schema pairs. `input` and `output` are the schemas' parsed (output)
+ * types, which is what `safeValidateUiMessages` admits into a durable part.
+ * @public
+ */
+export type UiToolsOf<Registry extends Record<string, UiMessageToolSchemas>> = {
+  [Name in keyof Registry & string]: {
+    input: z.output<Registry[Name]['inputSchema']>;
+    output: z.output<Registry[Name]['outputSchema']>;
+  };
+};
+
+/**
+ * Typed UI tools for every static tool, derived from {@link uiMessageTools} so the schemas stay the single source of
+ * truth for part types (TPI-10).
+ * @public
+ */
+export type MyTools = UiToolsOf<typeof uiMessageTools>;
 
 /**
  * Type-safe tool invocation for a specific tool.

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { reactRootErrorHooks, reportReactError } from '#lib/react-root-errors.js';
+import { NonObjectThrown, reactRootErrorHooks, reportReactError } from '#lib/react-root-errors.js';
 
 const mocks = vi.hoisted(() => ({
   reportUiError: vi.fn(async () => undefined),
@@ -51,6 +51,19 @@ describe('reportReactError', () => {
     reportReactError({ status: 404, statusText: 'Not Found', internal: true, data: '' }, { componentStack });
 
     expect(mocks.reportUiError).not.toHaveBeenCalled();
+  });
+
+  /* TPI-5: a primitive carries no details, so it escapes dedupe, and its text may be content. */
+  it('should report and log a thrown primitive by its type, never its text', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    reactRootErrorHooks.onUncaughtError('private text', { componentStack });
+
+    const [reported] = mocks.reportUiError.mock.lastCall as unknown as [unknown];
+    expect(reported).toBeInstanceOf(NonObjectThrown);
+    expect(reported).toMatchObject({ name: 'NonObjectThrown', message: 'A string was thrown' });
+    expect(logged.mock.lastCall?.[0]).toBeInstanceOf(NonObjectThrown);
+    expect(JSON.stringify([String(reported), mocks.reportUiError.mock.lastCall])).not.toContain('private text');
   });
 });
 

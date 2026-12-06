@@ -679,9 +679,13 @@ type DrawerMotionOptions = {
  *
  * @param element - The drawer's content element.
  * @param readOptions - Reads the drawer's current options each frame.
- * @returns Stops the loop and removes its listeners.
+ * @returns `stop` ends the loop and removes its listeners; `wake` runs it again until the drawer settles (a slot that
+ *   mounts after the drawer, such as a composer behind a lazy gate, takes its lift without waiting for a move).
  */
-function startDrawerMotion(element: HTMLElement, readOptions: () => DrawerMotionOptions): () => void {
+function startDrawerMotion(
+  element: HTMLElement,
+  readOptions: () => DrawerMotionOptions,
+): { readonly stop: () => void; readonly wake: () => void } {
   let frame = 0;
   let still = 0;
   let previous = Number.NaN;
@@ -744,7 +748,7 @@ function startDrawerMotion(element: HTMLElement, readOptions: () => DrawerMotion
   element.addEventListener('transitionrun', start);
   element.addEventListener('animationstart', start);
   globalThis.addEventListener('resize', start);
-  return () => {
+  const stop = (): void => {
     cancelAnimationFrame(frame);
     element.removeEventListener('pointerdown', press);
     globalThis.removeEventListener('pointerup', release);
@@ -753,6 +757,7 @@ function startDrawerMotion(element: HTMLElement, readOptions: () => DrawerMotion
     element.removeEventListener('animationstart', start);
     globalThis.removeEventListener('resize', start);
   };
+  return { stop, wake: start };
 }
 
 /**
@@ -944,12 +949,12 @@ function DrawerContent({
   React.useLayoutEffect(() => {
     motionOptions.current = { isFloating: isFloating && reach === 'full', pinned: pinnedReference.current };
   });
-  const stopMotion = React.useRef<(() => void) | undefined>(undefined);
+  const motion = React.useRef<ReturnType<typeof startDrawerMotion> | undefined>(undefined);
   /* Called with the node and then with null (React 18 and 19 alike), so the loop's lifetime is the element's. */
   const contentReferenceCallback = React.useCallback<React.RefCallback<HTMLDivElement>>(
     (node) => {
-      stopMotion.current?.();
-      stopMotion.current = node ? startDrawerMotion(node, () => motionOptions.current) : undefined;
+      motion.current?.stop();
+      motion.current = node ? startDrawerMotion(node, () => motionOptions.current) : undefined;
       setContentElement(node ?? undefined);
       if (typeof ref === 'function') {
         ref(node);
@@ -959,7 +964,22 @@ function DrawerContent({
     },
     [ref],
   );
-  useCloseOnLowRelease({ element: contentElement, close: closeReference, isEnabled: reach === 'full', isFloating });
+  /* A slot that registers after the drawer mounted takes its lift now, not at the next move. */
+  React.useLayoutEffect(() => {
+    if (hasPinned) {
+      motion.current?.wake();
+    }
+  }, [hasPinned]);
+  /* A docked pane on its site's [0.5, 1] snaps (the workbench, closed being its Model view) closes on the same release
+     rule as a drawer the primitive owns (OP84): its box is the full screen, as an owned full-reach drawer's is. */
+  const isDockedHalfFull =
+    placement === 'docked' &&
+    snaps?.isSiteSnapped === true &&
+    snaps.points.length === 2 &&
+    snaps.points[0] === openingSnapPoint &&
+    snaps.points[1] === 1;
+  const hasReleaseClose = reach === 'full' || isDockedHalfFull;
+  useCloseOnLowRelease({ element: contentElement, close: closeReference, isEnabled: hasReleaseClose, isFloating });
 
   const pinnedRegistry = React.useMemo<DrawerPinnedRegistry>(
     () => ({
@@ -1075,7 +1095,7 @@ function DrawerContent({
         {...properties}
       >
         <DrawerHandleIndicator />
-        {reach === 'full' ? (
+        {hasReleaseClose ? (
           <DrawerPrimitive.Close
             ref={(node) => {
               closeReference.current = node ?? undefined;

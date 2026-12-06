@@ -1,5 +1,5 @@
 import { CheckCircle, XCircle, AlertTriangle, Info } from 'lucide-react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import type { IssueSeverity, KernelIssue } from '@taucad/runtime';
 import {
@@ -98,7 +98,7 @@ function FilenameLink({ targetFile }: { readonly targetFile: string }): React.JS
 export function ChatMessageToolGetKernelResult({
   part,
 }: {
-  readonly part: ToolInvocation<typeof toolName.evaluateModel>;
+  readonly part: AdmittedToolPart<typeof toolName.evaluateModel>;
 }): React.JSX.Element {
   switch (part.state) {
     case 'input-streaming': {

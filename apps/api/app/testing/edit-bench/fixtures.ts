@@ -1,4 +1,4 @@
-import type { DeterministicEditFileInput, RpcClientErrorCode } from '@taucad/chat';
+import type { EditFileInput, RpcClientErrorCode } from '@taucad/chat';
 import type { BenchmarkErrorCode, ReplayCase, ReplayFixture } from '#testing/edit-bench/replay-fixture.schema.js';
 import { replayFixtureStoreSchema } from '#testing/edit-bench/replay-fixture.schema.js';
 
@@ -64,7 +64,7 @@ const fixture = (input: TextFixture): ReplayFixture => {
   };
 };
 
-const editEmission = (args: DeterministicEditFileInput, casConflicts?: readonly string[]): TextEmission => ({
+const editEmission = (args: EditFileInput, casConflicts?: readonly string[]): TextEmission => ({
   toolName: 'edit_file',
   argumentsJson: JSON.stringify(args),
   ...(casConflicts ? { casConflicts } : {}),

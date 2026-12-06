@@ -1,5 +1,5 @@
 import { Globe } from 'lucide-react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import { extractDomainFromUrl, safeExtractDomainFromUrl } from '@taucad/ui-core/utils/url.utils';
 import {
@@ -18,7 +18,7 @@ import { WebSourceLink } from '#routes/w.$workspace.$project/web-source-link.js'
 export function ChatMessageToolWebBrowser({
   part,
 }: {
-  readonly part: ToolInvocation<typeof toolName.webBrowser>;
+  readonly part: AdmittedToolPart<typeof toolName.webBrowser>;
 }): React.JSX.Element | undefined {
   switch (part.state) {
     case 'input-available':

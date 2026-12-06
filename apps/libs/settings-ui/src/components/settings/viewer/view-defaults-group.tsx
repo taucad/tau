@@ -3,7 +3,7 @@
  * person picks a default for. Every view that does not set a leaf shows this value; no view file is written. A set leaf shows
  * the modified dot, which removes it; "Reset all" removes every leaf and is disabled when none is set.
  */
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Aperture } from 'lucide-react';
 import { resetLeaf } from '@taucad/preferences';
 import type { LeafPatch, PersonalViewDefaults, ViewerPreferences } from '@taucad/preferences';
@@ -13,6 +13,8 @@ import { lengthUnitOptions } from '@taucad/viewer/constants/length-units';
 import { Button } from '@taucad/ui/components/button';
 import { ModifiedIndicator } from '@taucad/ui/components/modified-indicator';
 import { SliderInput } from '@taucad/ui/components/slider-input';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
+import { ParametersNumberField } from '@taucad/viewer/parameters/parameters-number-field';
 import { Switch } from '@taucad/ui/components/switch';
 import type { SettingId } from '#components/settings/settings-catalogue.js';
 import { SettingsGroup, SettingsRow } from '#components/settings/settings-item.js';
@@ -45,9 +47,43 @@ const maxFieldOfView = 90;
 const projectionFieldClassName =
   'h-7 w-48 max-w-full rounded-md border border-input bg-background px-2.5 text-sm tabular-nums shadow-xs [&_[data-slot=slider-input-leading]]:text-muted-foreground';
 
+const noop = (): void => undefined;
+
+const coarseQuery = '(pointer: coarse)';
+
+const subscribeCoarse = (onChange: () => void): (() => void) => {
+  if (typeof globalThis.matchMedia !== 'function') {
+    return () => undefined;
+  }
+  const query = globalThis.matchMedia(coarseQuery);
+  query.addEventListener('change', onChange);
+  return () => {
+    query.removeEventListener('change', onChange);
+  };
+};
+
+const readCoarse = (): boolean =>
+  typeof globalThis.matchMedia === 'function' && globalThis.matchMedia(coarseQuery).matches;
+
+const readServerCoarse = (): boolean => false;
+
+/**
+ * Whether Settings shows as a sheet's rows (OP86): on a phone, and under a coarse pointer, where a touch tablet takes
+ * the same fields. Viewer settings decides the same way (`useIsSettingsSheet` in `@taucad/viewer`, internal there).
+ *
+ * @returns Whether a number row takes the Parameters pane's number field.
+ */
+function useIsSettingsSheet(): boolean {
+  const isMobile = useIsMobile();
+  const isCoarse = useSyncExternalStore(subscribeCoarse, readCoarse, readServerCoarse);
+  return isMobile || isCoarse;
+}
+
 /**
  * The editor's field-of-view control: one slider from 0° (orthographic) to 90°. Drag, click to type, or step with the
- * arrow keys. A drag shows its angle at once and stores the angle it settles on, so one drag is one write.
+ * arrow keys. A drag shows its angle at once and stores the angle it settles on, so one drag is one write. In a sheet
+ * (OP86) it is the Parameters pane's number field with the same bounds and writes; from `md` up under a fine pointer
+ * it keeps the slider with its leading label.
  */
 function ProjectionControl({
   value,
@@ -57,6 +93,7 @@ function ProjectionControl({
   readonly onChange: (value: number) => void;
 }): React.JSX.Element {
   const [dragAngle, setDragAngle] = useState<number>();
+  const isSheet = useIsSettingsSheet();
   const shownAngle = dragAngle ?? value;
   const commit = (next: number): void => {
     setDragAngle(undefined);
@@ -65,6 +102,31 @@ function ProjectionControl({
       onChange(angle);
     }
   };
+  const cancel = (): void => {
+    setDragAngle(undefined);
+  };
+  if (isSheet) {
+    // OP86: on a phone or a touch tablet the row takes the Parameters pane's number field, fitted to the row.
+    return (
+      <div data-slot='settings-number-field' className='w-36 max-w-full'>
+        <ParametersNumberField
+          value={shownAngle}
+          rangeMin={0}
+          rangeMax={maxFieldOfView}
+          step={1}
+          unit='°'
+          aria-label={viewDefaultCopy.fieldOfView.title}
+          className='[--param-field-h:2.25rem]'
+          onSliderChange={setDragAngle}
+          onSliderRelease={commit}
+          onSliderCancel={cancel}
+          onValueChange={commit}
+          onTextChange={noop}
+          onFocusChange={noop}
+        />
+      </div>
+    );
+  }
   return (
     <SliderInput
       value={shownAngle}
@@ -87,9 +149,7 @@ function ProjectionControl({
       aria-valuetext={`${shownAngle}°`}
       onScrubChange={setDragAngle}
       onScrubCommit={commit}
-      onScrubCancel={() => {
-        setDragAngle(undefined);
-      }}
+      onScrubCancel={cancel}
       onInputCommit={commit}
     />
   );

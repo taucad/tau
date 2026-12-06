@@ -480,7 +480,7 @@ describe('dockviewStyleOverrides', () => {
     expect(dockviewStyleOverrides).toContain('[&_.dv-groupview:focus-within_.dv-pane-action]:opacity-100');
     expect(dockviewStyleOverrides).toContain('[&_.dv-pane-action[aria-expanded=true]]:opacity-100');
     expect(dockviewStyleOverrides).toContain(
-      '[&_:is(.dv-left-actions-container,.dv-right-actions-container,.dv-pre-actions-container)_button]:!bg-transparent',
+      '[&_:is(.dv-left-actions-container,.dv-right-actions-container,.dv-pre-actions-container)_button:not([aria-expanded=true],[data-context-menu-open])]:!bg-transparent',
     );
     expect(dockviewStyleOverrides).toContain(
       '[@media(hover:hover)]:[&_:is(.dv-left-actions-container,.dv-right-actions-container,.dv-pre-actions-container)_button:hover]:!bg-accent',

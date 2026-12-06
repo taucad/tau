@@ -33,6 +33,7 @@ import { projectSurface } from './support/mobile-surfaces/project.ts';
 import { projectsSurface } from './support/mobile-surfaces/projects.ts';
 import { settingsSurface } from './support/mobile-surfaces/settings.ts';
 import { sidebarSurface } from './support/mobile-surfaces/sidebar.ts';
+import { viewerSurface } from './support/mobile-surfaces/viewer.ts';
 // oxlint-enable no-restricted-imports
 
 const surfaces: readonly MobileSurface[] = [
@@ -46,6 +47,7 @@ const surfaces: readonly MobileSurface[] = [
   drawerMenuSurface,
   drawerPickerSurface,
   dialogSurface,
+  viewerSurface,
 ];
 const buildRoot = resolve(import.meta.dirname, '../../ui/build');
 const outputRoot = resolve(import.meta.dirname, '../../../out/test-results/mobile-ui/probe');

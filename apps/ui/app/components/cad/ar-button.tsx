@@ -98,10 +98,14 @@ export function ArControl({
   const localRef = useRef<HTMLButtonElement>(null);
 
   const { isOverflowed, anchorRef } = useViewerToolPlacement();
-  // In the bar's ⋯ drawer the control is a row there; its failure popover then stands over the ⋯.
+  // In the bar's ⋯ drawer the control is a row there; its failure popover then stands over the ⋯, which takes focus
+  // back in its place.
+  const focusControl = (): void => {
+    (isOverflowed ? anchorRef?.current : localRef.current)?.focus();
+  };
   const button = (
     <ViewerToolButton
-      ref={(node: HTMLButtonElement | null) => {
+      ref={(node) => {
         localRef.current = node;
         if (typeof ref === 'function') {
           ref(node);
@@ -155,9 +159,17 @@ export function ArControl({
             // then, and taking focus from it would dismiss it, so return focus only when nothing holds it.
             const active = document.activeElement;
             if (!active || active === document.body) {
-              localRef.current?.focus();
+              focusControl();
             }
           }}
+          // From the ⋯ drawer, the closing drawer hands focus back to the ⋯: that must not dismiss the alert.
+          onFocusOutside={
+            isOverflowed
+              ? (event) => {
+                  event.preventDefault();
+                }
+              : undefined
+          }
         >
           <div className='space-y-1'>
             <p id={titleId} className='text-sm font-medium'>
@@ -180,7 +192,7 @@ export function ArControl({
             <Button
               size='sm'
               onClick={() => {
-                localRef.current?.focus();
+                focusControl();
                 onActivate();
               }}
             >

@@ -27,8 +27,8 @@ import { projectPhoneFloors } from '#support/mobile-surfaces/project.js';
  * from layout boxes and hit tests rather than from screenshots alone. At 320, 360 and 390px, at the stage, with the
  * sheet at Half, with All open and with the project sheet open, nothing scrolls sideways, every visible action is at
  * least 24px, wholly inside the viewport and its clip, and is what a tap at its centre reaches; the top bar's and the
- * nav's controls are 40px, the viewer's are 28px and centred, the grabber's target is 40px, nothing blank sits under
- * the nav, and the composer and Send clear it. The same holds in all four themes, at 200% text, with a 34px
+ * nav's controls are 40px, the viewer's are 36px (28px from 768px) and centred, the grabber's target is 40px, nothing
+ * blank sits under the nav, and the composer and Send clear it. The same holds in all four themes, at 200% text, with a 34px
  * home-indicator inset and with reduced motion, which also stills the status glyph and the sheet's slide. 767px is the
  * last phone width and 768px the first desktop one; a coarse-pointer tablet and a landscape phone keep the desktop
  * composition with the coarse rules (D12). Screenshots are saved for the record beside the boxes.
@@ -419,7 +419,10 @@ const expectNavigation = async (): Promise<Box> => {
   return nav;
 };
 
-/** The viewer bar: one group of 28px tools (scaled with the root text size), centred on the stage, inside it (D6). */
+/**
+ * The viewer bar: one group of tools (scaled with the root text size), 36px on the `toolbar` surface at phone width and
+ * 28px from 768px (WP8), centred on the stage, inside it (D6).
+ */
 const expectViewerBar = async (): Promise<void> => {
   const layout = await target.evaluateLocator(viewerControls(), (group) => {
     const toBox = (element: Element): Box => {
@@ -445,6 +448,7 @@ const expectViewerBar = async (): Promise<void> => {
         })),
       /* The tools are sized in rem, so text zoom scales them with the rest of the page. */
       scale: Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16,
+      isPhone: globalThis.matchMedia('(max-width: 767px)').matches,
     };
   });
   // #2022 moved the grid size and units into Viewer settings, so Section starts the tools.
@@ -454,7 +458,7 @@ const expectViewerBar = async (): Promise<void> => {
   expect(tools.map(({ name }) => name)).toEqual(
     expect.arrayContaining(['Section view', 'Measure', 'Fit view', 'Viewer settings']),
   );
-  const size = 28 * layout.scale;
+  const size = (layout.isPhone ? 36 : 28) * layout.scale;
   for (const tool of tools) {
     expect([tool.name, tool.box.height]).toEqual([tool.name, size]);
     if (tool.labelled) {

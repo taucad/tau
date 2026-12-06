@@ -31,6 +31,8 @@ import {
   DropdownMenuToggleGroupItem,
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
+import { DrawerGroup, DrawerGroupLabel } from '@taucad/ui/components/drawer';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { AxisLabel } from '#cad/section-tool-row.jsx';
 import { InfoTooltip } from '@taucad/ui/components/info-tooltip';
@@ -505,8 +507,8 @@ function useResetViewerSettings(
 
 /**
  * The menu's one reset, last in its root view: always rendered, so nothing moves when it turns on, and disabled while
- * every setting has its default (OP17, D12). A phone's drawer shows it in the same place, at the end of its rows, until
- * the drawer header takes an end slot for it.
+ * every setting has its default (OP17, D12). A phone's drawer has it in its header instead
+ * ({@link ResetViewerSettingsButton}).
  */
 function ResetViewerSettingsItem({
   isChanged,
@@ -527,6 +529,59 @@ function ResetViewerSettingsItem({
         <RotateCcw />
         Reset viewer settings
       </DropdownMenuItem>
+    </>
+  );
+}
+
+/**
+ * The phone drawer's one reset, in its header's end slot (OP17, WP5b's `drawerHeaderEnd`): the 36px circle Parameters'
+ * drawer shares, always rendered and disabled while every setting has its default.
+ */
+function ResetViewerSettingsButton({
+  isChanged,
+  onReset,
+}: Readonly<{ isChanged: boolean; onReset: () => void }>): React.JSX.Element {
+  return (
+    <Button
+      variant='ghost'
+      size='icon-sm'
+      surface='chrome'
+      controlSize='control'
+      data-slot='viewer-settings-reset'
+      aria-label='Reset viewer settings'
+      disabled={!isChanged}
+      onClick={onReset}
+    >
+      <RotateCcw />
+    </Button>
+  );
+}
+
+/**
+ * One section of the root view: on a phone's drawer a muted label over a `DrawerGroup` card of its rows (OP65, Rule 5),
+ * in the menu a label over its rows, a separator before every section but the first.
+ */
+function ViewerSettingsSection({
+  label,
+  isFirst = false,
+  isDrawer,
+  children,
+}: Readonly<{ label: string; isFirst?: boolean; isDrawer: boolean; children: React.ReactNode }>): React.JSX.Element {
+  if (isDrawer) {
+    return (
+      <>
+        <DrawerGroupLabel aria-hidden='true'>{label}</DrawerGroupLabel>
+        <DrawerGroup role='group' aria-label={label}>
+          {children}
+        </DrawerGroup>
+      </>
+    );
+  }
+  return (
+    <>
+      {isFirst ? undefined : <DropdownMenuSeparator />}
+      <DropdownMenuLabel>{label}</DropdownMenuLabel>
+      {children}
     </>
   );
 }
@@ -620,6 +675,8 @@ export function ViewerSettings({
 
   const resetParts = useViewerSettingsResetParts();
   const viewerReset = useResetViewerSettings(operationTimeout, resetParts.isChanged, resetParts.parts.reset);
+  /* The responsive menu opens as a drawer on a phone (`DropdownMenu`'s own test), with cards and a header reset. */
+  const isDrawer = useIsMobile();
 
   return (
     // On a phone the settings open in a bottom drawer (the responsive menu), where the placement is not read.
@@ -649,6 +706,7 @@ export function ViewerSettings({
         // Its width is the placement's `viewerSettingsMenuWidthPx`.
         className='w-72'
         drawerTitle='Viewer settings'
+        drawerHeaderEnd={<ResetViewerSettingsButton isChanged={viewerReset.isChanged} onReset={viewerReset.reset} />}
         onEscapeKeyDown={preventMenuSliderEscapeDismissal}
         onPointerDownOutside={() => {
           isClosingFromPointerRef.current = true;
@@ -661,8 +719,7 @@ export function ViewerSettings({
         }}
       >
         {!is2dGeometry && (
-          <>
-            <DropdownMenuLabel>Model</DropdownMenuLabel>
+          <ViewerSettingsSection isFirst label='Model' isDrawer={isDrawer}>
             <DropdownMenuSwitchItem
               icon={<Box />}
               description={sourceLine(marks['display.surfaces'])}
@@ -694,54 +751,56 @@ export function ViewerSettings({
                 <br /> Rendering performance is improved with this enabled.
               </InfoTooltip>
             </DropdownMenuSwitchItem>
-            <DropdownMenuSeparator />
-          </>
+          </ViewerSettingsSection>
         )}
-        <DropdownMenuLabel>Viewport</DropdownMenuLabel>
-        <DropdownMenuSwitchItem
-          className={cn(is2dGeometry && 'hidden')}
-          icon={<Rotate3D />}
-          description={sourceLine(marks['display.gizmo'])}
-          isChecked={enableGizmo}
-          onIsCheckedChange={handlers.gizmo}
-        >
-          Gizmo
-        </DropdownMenuSwitchItem>
-        <DropdownMenuSwitchItem
-          icon={<Grid3X3 />}
-          description={sourceLine(marks['display.grid'])}
-          isChecked={enableGrid}
-          onIsCheckedChange={handlers.grid}
-        >
-          Grid
-        </DropdownMenuSwitchItem>
-        <DropdownMenuSwitchItem
-          icon={<Axis3D />}
-          description={sourceLine(marks['display.axes'])}
-          isChecked={enableAxes}
-          onIsCheckedChange={handlers.axes}
-        >
-          Axes
-        </DropdownMenuSwitchItem>
-        {!is2dGeometry && (
-          <>
-            <DropdownMenuToggleGroupItem
-              value={upDirection}
-              options={upDirectionOptions}
-              onValueChange={handlers.upDirection}
-            >
-              <ArrowUp />
-              Up Direction
-            </DropdownMenuToggleGroupItem>
-            <FieldOfViewRow />
-          </>
+        <ViewerSettingsSection label='Viewport' isFirst={is2dGeometry} isDrawer={isDrawer}>
+          <DropdownMenuSwitchItem
+            className={cn(is2dGeometry && 'hidden')}
+            icon={<Rotate3D />}
+            description={sourceLine(marks['display.gizmo'])}
+            isChecked={enableGizmo}
+            onIsCheckedChange={handlers.gizmo}
+          >
+            Gizmo
+          </DropdownMenuSwitchItem>
+          <DropdownMenuSwitchItem
+            icon={<Grid3X3 />}
+            description={sourceLine(marks['display.grid'])}
+            isChecked={enableGrid}
+            onIsCheckedChange={handlers.grid}
+          >
+            Grid
+          </DropdownMenuSwitchItem>
+          <DropdownMenuSwitchItem
+            icon={<Axis3D />}
+            description={sourceLine(marks['display.axes'])}
+            isChecked={enableAxes}
+            onIsCheckedChange={handlers.axes}
+          >
+            Axes
+          </DropdownMenuSwitchItem>
+          {!is2dGeometry && (
+            <>
+              <DropdownMenuToggleGroupItem
+                value={upDirection}
+                options={upDirectionOptions}
+                onValueChange={handlers.upDirection}
+              >
+                <ArrowUp />
+                Up Direction
+              </DropdownMenuToggleGroupItem>
+              <FieldOfViewRow />
+            </>
+          )}
+          <GridUnitsRow />
+        </ViewerSettingsSection>
+        <ViewerSettingsSection label='Rendering' isDrawer={isDrawer}>
+          {operationTimeout ? <TimeoutRow operationTimeout={operationTimeout} /> : undefined}
+          <resetParts.Provider value={resetParts.parts}>{kernelSettings}</resetParts.Provider>
+        </ViewerSettingsSection>
+        {isDrawer ? undefined : (
+          <ResetViewerSettingsItem isChanged={viewerReset.isChanged} onReset={viewerReset.reset} />
         )}
-        <GridUnitsRow />
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Rendering</DropdownMenuLabel>
-        {operationTimeout ? <TimeoutRow operationTimeout={operationTimeout} /> : undefined}
-        <resetParts.Provider value={resetParts.parts}>{kernelSettings}</resetParts.Provider>
-        <ResetViewerSettingsItem isChanged={viewerReset.isChanged} onReset={viewerReset.reset} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

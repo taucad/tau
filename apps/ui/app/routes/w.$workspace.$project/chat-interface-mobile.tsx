@@ -6,6 +6,7 @@ import { ChatHistory } from '#routes/w.$workspace.$project/chat-history.js';
 import { ProjectUnavailableOverlay } from '#routes/w.$workspace.$project/project-unavailable-overlay.js';
 import { ProjectManifestIssueBanner } from '#routes/w.$workspace.$project/project-manifest-issue-banner.js';
 import { cn } from '@taucad/ui/utils/cn';
+import { DensityProvider } from '@taucad/ui/components/density-context';
 import { useAdmissionCommitRef } from '#hooks/use-admission.js';
 import { ChatInterfaceNav, surfaceTitle } from '#routes/w.$workspace.$project/chat-interface-nav.js';
 import {
@@ -816,17 +817,20 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                               }
                         }
                       >
-                        <div className='relative flex min-h-0 flex-1 flex-col'>
-                          {shownTab === 'terminal' ? (
-                            <div ref={attachTerminalSlot} className='size-full' />
-                          ) : (
-                            <Suspense fallback={<MobileSurfaceWait id={shownTab} />}>
-                              <MobileSurface id={shownTab} />
-                            </Suspense>
-                          )}
-                          {/* The covered viewer's failure, over whatever the sheet shows (rule 21). */}
-                          <CoveringSheetFailure />
-                        </div>
+                        {/* OP37: a workbench pane's rows, labels and fields take the pane tier (Rule 13). */}
+                        <DensityProvider density='pane'>
+                          <div className='relative flex min-h-0 flex-1 flex-col'>
+                            {shownTab === 'terminal' ? (
+                              <div ref={attachTerminalSlot} className='size-full' />
+                            ) : (
+                              <Suspense fallback={<MobileSurfaceWait id={shownTab} />}>
+                                <MobileSurface id={shownTab} />
+                              </Suspense>
+                            )}
+                            {/* The covered viewer's failure, over whatever the sheet shows (rule 21). */}
+                            <CoveringSheetFailure />
+                          </div>
+                        </DensityProvider>
                       </section>
                     </DrawerContent>
                   </Drawer>

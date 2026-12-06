@@ -8,7 +8,8 @@ import { cn } from '@taucad/ui/utils/cn';
 import { Button } from '@taucad/ui/components/button';
 import { PaneButton } from '@taucad/workbench-panes/components/pane-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
-import { DrawerClose, drawerActionClass, drawerGrabStrip, useIsInsideDrawer } from '@taucad/ui/components/drawer';
+import { DrawerClose, drawerGrabStrip, useIsInsideDrawer } from '@taucad/ui/components/drawer';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { PaneSearchProvider, usePaneSearch } from '@taucad/ui/components/pane-search';
 import { CollapsibleCodeBlock } from '@taucad/editor-ui/components/ui/collapsible-code-block';
@@ -237,12 +238,7 @@ function FloatingPanelClose({
     <FloatingPanelMenuButton
       tooltip={tooltipContent(isOpen)}
       tooltipSide='top'
-      // Inside a drawer the close is a solid DrawerAction; a translucent blur there reads as noise.
-      className={cn(
-        'text-muted-foreground',
-        !isDrawerAction && 'max-md:bg-background/70 max-md:backdrop-blur-lg',
-        className,
-      )}
+      className={cn('text-muted-foreground', className)}
       aria-label={label}
       onClick={close}
     >
@@ -537,9 +533,8 @@ type FloatingPanelMenuButtonProps = React.ComponentProps<typeof PaneButton>;
 /**
  * Styled icon button for floating panel headers.
  *
- * Thin wrapper around the shared `PaneButton` that adds the phone shape (a
- * 32px circle with a single border, or in a phone drawer a 44px drawer action) and the `floating-panel-menu-button`
- * data-slot for styling hooks.
+ * Thin wrapper around the shared `PaneButton` on the `chrome` surface (D7: the phone's 44px outlined circle, the
+ * desktop pane button unchanged) with the `floating-panel-menu-button` data-slot for styling hooks.
  *
  * When rendered inside a mobile drawer, stops click and pointerDown
  * propagation at the button level so parent surfaces do not initiate
@@ -558,20 +553,17 @@ function FloatingPanelMenuButton({
   const isDrawerHandle = isMobile && isInsideDrawer;
 
   return (
-    <PaneButton
-      data-slot='floating-panel-menu-button'
-      className={cn(
-        'max-md:size-8 max-md:rounded-full max-md:border max-md:bg-background max-md:shadow-xs',
-        // An embedded phone surface is not a narrow viewport; `!` outranks the button's own radius there.
-        isMobile && 'size-8 rounded-full! border bg-background shadow-xs',
-        // In a phone drawer it is a drawer action, the same 44px circle as every drawer header's.
-        isDrawerHandle && drawerActionClass,
-        className,
-      )}
-      onClick={isDrawerHandle ? chainStopPropagation(onClick) : onClick}
-      onPointerDown={isDrawerHandle ? chainStopPropagation(onPointerDown) : onPointerDown}
-      {...properties}
-    />
+    /* D7: the chrome surface draws it, at phone width the 44px outlined circle of every drawer and page header (Rules
+       2–4), from `md` up the 28px pane button beside it, square like its neighbours. */
+    <ControlSurface surface='chrome' controlSize='chrome'>
+      <PaneButton
+        data-slot='floating-panel-menu-button'
+        className={className}
+        onClick={isDrawerHandle ? chainStopPropagation(onClick) : onClick}
+        onPointerDown={isDrawerHandle ? chainStopPropagation(onPointerDown) : onPointerDown}
+        {...properties}
+      />
+    </ControlSurface>
   );
 }
 

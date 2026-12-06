@@ -729,11 +729,17 @@ describe('ViewerSettings on a phone', () => {
     const fieldOfView = within(drawer).getByRole('group', { name: 'Field of view, 0° is orthographic' });
     expect(fieldOfView).toHaveAttribute('data-slot', 'settings-number-row');
     expect(list).toContainElement(fieldOfView);
-    // OP17: one reset, the last row of the drawer's root view.
+    // OP17: one reset, in the drawer header's end slot, not a row; on here, since the timeout is not its default.
     const reset = within(drawer).getByRole('button', { name: 'Reset viewer settings' });
-    expect(
-      list?.querySelectorAll('[data-drawer-row]').item(list.querySelectorAll('[data-drawer-row]').length - 1),
-    ).toBe(reset);
+    expect(within(drawer).getAllByRole('button', { name: /^Reset /u })).toHaveLength(1);
+    expect(list).not.toContainElement(reset);
+    expect(reset).not.toHaveAttribute('data-drawer-row');
+    expect(reset).toBeEnabled();
+    // OP65: the root view's sections are DrawerGroup cards, each named by its label.
+    const cards = [...drawer.querySelectorAll<HTMLElement>('[data-slot=drawer-group]')];
+    expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual(['Model', 'Viewport', 'Rendering']);
+    expect(cards[0]).toContainElement(within(drawer).getByRole('switch', { name: 'Surfaces' }));
+    expect(cards[2]).toContainElement(within(drawer).getByRole('button', { name: 'Kernel settings, Defaults' }));
   });
 
   it('should type a field of view and commit it with Enter (OP86)', async () => {

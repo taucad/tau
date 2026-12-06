@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentLogEvent, OwnRowsRead } from '@taucad/agent-host';
-import { desktopChatObserver } from '#services-host-evidence.js';
+import { desktopChatObserver, desktopQueueFile } from '#services-host-evidence.js';
 
 let directory: string;
 
@@ -303,5 +303,41 @@ describe('desktopChatObserver — desktop parity (LW8)', () => {
     });
     await after.reporter.refresh();
     after.close();
+  });
+
+  /* Project identity W7 (from W5): two working copies of one project are two hosts, so two queues. */
+  describe('queue files per working copy', () => {
+    const options = {
+      apiBaseUrl: 'https://api.test',
+      projectId: 'project-1',
+      principal: () => undefined,
+      token: () => undefined,
+    } as const;
+
+    it('should give each copy of one project a queue file of its own, the same on every open', () => {
+      const first = desktopQueueFile({ projectId: 'project-1', copy: '/Users/a/Workshop/gearbox' });
+      const second = desktopQueueFile({ projectId: 'project-1', copy: '/Users/a/Workshop/gearbox-copy' });
+
+      expect(first).not.toBe(second);
+      expect(desktopQueueFile({ projectId: 'project-1', copy: '/Users/a/Workshop/gearbox' })).toBe(first);
+      expect([first, second].every((name) => name.startsWith('project-1~') && name.endsWith('.json'))).toBe(true);
+    });
+
+    it('should hand a queue written before working copies to the first copy that opens, and only to it', async () => {
+      await writeFile(join(directory, 'project-1.json'), '[]');
+      await mkdir(join(directory, 'feedback'), { recursive: true });
+      await writeFile(join(directory, 'feedback', 'project-1.json'), '[]');
+
+      const first = desktopChatObserver({ ...options, directory, copy: '/Users/a/Workshop/gearbox' })(noRows);
+      first.close();
+      const second = desktopChatObserver({ ...options, directory, copy: '/Users/a/Workshop/gearbox-copy' })(noRows);
+      second.close();
+
+      const files = await readdir(directory);
+      expect(files).not.toContain('project-1.json');
+      expect(files.filter((name) => name.startsWith('project-1~'))).toHaveLength(1);
+      const feedback = await readdir(join(directory, 'feedback'));
+      expect(feedback.filter((name) => name.startsWith('project-1~'))).toHaveLength(1);
+    });
   });
 });

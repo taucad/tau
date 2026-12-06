@@ -1384,10 +1384,14 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
                 directory: evidenceDirectory,
                 apiBaseUrl: config.tauApiUrl,
                 projectId,
+                /* One queue per working copy: this host's project directory (project identity W7). */
+                copy: workspaceRoot,
                 principal: () => sessionPrincipal,
                 token: () => authToken,
               })(read);
-              /* The project's open host is the one a rating from the renderer reaches (LW8). */
+              /* The project's open host is the one a rating from the renderer reaches (LW8). Left for W8: the
+               * rating frame names the project only, so with two copies of one project open the last opened takes
+               * the ratings; the frame must carry the copy's route key, and this map be keyed by it. */
               chatEvidence.set(projectId, evidence);
               return {
                 onChatQuiescent: evidence.onChatQuiescent,

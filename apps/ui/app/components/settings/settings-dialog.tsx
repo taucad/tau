@@ -7,6 +7,7 @@ import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
 import type { SettingsSection } from '@taucad/settings-ui/components/settings/settings-section';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
+import { PushPageHostProvider, pushPageHostClass, usePushPageHostState } from '@taucad/ui/components/view-stack';
 
 import { cn } from '@taucad/ui/utils/cn';
 import { Button } from '@taucad/ui/components/button';
@@ -119,6 +120,13 @@ export function SettingsSurface({
 }): React.JSX.Element {
   const { Content, Title, Description } = isEmbedded ? embeddedParts : dialogParts;
   const isMobile = useIsMobile();
+  // A picker in a section pushes a page over it on a phone, never a drawer, and stays open on a choice (OP93).
+  const {
+    host: pageHost,
+    isPushed: isPagePushed,
+    layerRef: pageLayer,
+    handleEscape: handlePageEscape,
+  } = usePushPageHostState({ close, isKeptOnSelect: true });
   const [query, setQuery] = useState('');
   const [searchDestination, setDestination] = useState<{ section: SettingsSection; id?: string }>();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -284,7 +292,8 @@ export function SettingsSurface({
             {active.label}
           </Heading>
         )}
-        <DeferredSettingsContent section={activeSection} />
+        {/* Keyed by section, so a page pushed from one section never outlives a move to another (OP93). */}
+        <DeferredSettingsContent key={activeSection} section={activeSection} />
       </div>
     </div>
   );
@@ -316,6 +325,10 @@ export function SettingsSurface({
         }
       }}
       onEscapeKeyDown={(event) => {
+        // A pushed page takes Escape first: it closes its search, steps back a view or closes itself.
+        if (handlePageEscape(event)) {
+          return;
+        }
         if (isMobile && !isListShown) {
           event.preventDefault();
           showList();
@@ -343,14 +356,25 @@ export function SettingsSurface({
         {/* One place in the tree for the section at every width, so crossing the phone breakpoint keeps what it
             holds open (a repository's Manage) instead of mounting it again. */}
         {showsDetail ? (
-          <div className={isMobile ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'contents'}>
-            {isMobile ? (
-              <SettingsSheetHeader close={close} back={showList}>
-                <h2 className={sheetTitleClassName}>{active.label}</h2>
-              </SettingsSheetHeader>
-            ) : null}
-            {region}
-          </div>
+          <PushPageHostProvider value={pageHost}>
+            <div
+              data-pushed={isMobile && isPagePushed ? '' : undefined}
+              className={cn(
+                isMobile ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'contents',
+                // While a page is pushed it replaces the section and its header, and scrolls on its own.
+                pushPageHostClass,
+                '[&_[data-slot=push-page]]:overflow-y-auto',
+              )}
+            >
+              {isMobile ? (
+                <SettingsSheetHeader close={close} back={showList}>
+                  <h2 className={sheetTitleClassName}>{active.label}</h2>
+                </SettingsSheetHeader>
+              ) : null}
+              {region}
+              <div ref={pageLayer} data-slot='push-page-layer' className='contents' />
+            </div>
+          </PushPageHostProvider>
         ) : null}
       </div>
     </Content>

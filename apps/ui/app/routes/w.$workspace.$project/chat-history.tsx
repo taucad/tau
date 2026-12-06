@@ -9,6 +9,7 @@ import { projectChatIdFromSearch } from '@taucad/files-ui/utils/project-url.util
 import { XIcon } from 'lucide-react';
 import { ChatMessagePlanning } from '#routes/w.$workspace.$project/chat-message-planning.js';
 import { ChatMessage } from '#routes/w.$workspace.$project/chat-message.js';
+import { ChatMessageBoundary } from '#routes/w.$workspace.$project/chat-part.js';
 import { ChatRevisionMarker } from '#routes/w.$workspace.$project/chat-revision-marker.js';
 import { ChatTurnEnding } from '#routes/w.$workspace.$project/chat-turn-ending.js';
 import type { TurnGroup as TurnGroupData } from '#routes/w.$workspace.$project/chat-turn-groups.js';
@@ -87,14 +88,16 @@ const TurnGroup = memo(function ({
   return (
     <div className='mx-auto flex w-[calc(100%_-_1rem)] max-w-xl flex-col gap-1 py-1'>
       {messageIds.map((id, index) => (
-        <ChatMessage
-          key={id}
-          messageId={id}
-          isPastTurn={!isLast}
-          // The request's revision summary is a card attached under the user
-          // message, so appending assistant messages never moves it.
-          footer={index === 0 ? <ChatRevisionMarker userMessageId={id} isLatestTurn={isLast} /> : undefined}
-        />
+        // Ring 2: a message whose own work throws (grouping, summaries, its fold) fails alone, in place.
+        <ChatMessageBoundary key={id} messageId={id}>
+          <ChatMessage
+            messageId={id}
+            isPastTurn={!isLast}
+            // The request's revision summary is a card attached under the user
+            // message, so appending assistant messages never moves it.
+            footer={index === 0 ? <ChatRevisionMarker userMessageId={id} isLatestTurn={isLast} /> : undefined}
+          />
+        </ChatMessageBoundary>
       ))}
       {/* A turn that stopped ends on the host's line, above the latest turn's card (agent prose policy rule 14). */}
       <ChatTurnEnding messageIds={messageIds} isLatestTurn={isLast} className='mx-4' />

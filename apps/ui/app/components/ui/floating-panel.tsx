@@ -331,7 +331,8 @@ type FloatingPanelContentHeaderProps = {
 // Error fallback props passed to custom error fallback components
 type FloatingPanelErrorFallbackProps = {
   readonly error: Error | undefined;
-  readonly onRetry: () => void;
+  /** Renders the content again, from new; absent once a retry failed again, so only Reload is offered (R7). */
+  readonly onRetry?: () => void;
   readonly onReload: () => void;
 };
 
@@ -355,6 +356,10 @@ type FloatingPanelContentBodyProps = {
 type FloatingPanelErrorBoundaryState = {
   hasError: boolean;
   error: Error | undefined;
+  /** Bumped by Try Again: the content mounts from new instead of rendering its failed tree again. */
+  generation: number;
+  /** Try Again was used. A failure after it offers Reload only, so the retry cannot loop (R7, TPI-9). */
+  hasRetried: boolean;
 };
 
 // Internal error boundary for FloatingPanelContent
@@ -365,21 +370,31 @@ class FloatingPanelErrorBoundary extends React.Component<
   },
   FloatingPanelErrorBoundaryState
 > {
-  public static getDerivedStateFromError(error: Error): FloatingPanelErrorBoundaryState {
+  public static getDerivedStateFromError(error: Error): Partial<FloatingPanelErrorBoundaryState> {
     return { hasError: true, error };
   }
 
   public override state: FloatingPanelErrorBoundaryState = {
     hasError: false,
     error: undefined,
+    generation: 0,
+    hasRetried: false,
   };
 
+  /* One report for a failure and its retry, by error name: the content failing again after Try Again is the same
+   * failure, and each render throws a new error object, which `reportUiError` alone would report again. */
+  private readonly reportedNames = new Set<string>();
+
   public override componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    // SB4: one Sentry event per error, with its component stack; `onCaughtError` reporting it too is a no-op.
-    void reportUiError(error, {
-      ...reactErrorDetails(errorInfo),
-      tags: { boundary: 'floating-panel' },
-    });
+    const name = error instanceof Error ? error.name : typeof error;
+    if (!this.reportedNames.has(name)) {
+      this.reportedNames.add(name);
+      // SB4: one Sentry event per error, with its component stack; `onCaughtError` reporting it too is a no-op.
+      void reportUiError(error, {
+        ...reactErrorDetails(errorInfo),
+        tags: { boundary: 'floating-panel' },
+      });
+    }
     console.error('FloatingPanel content error:', error, errorInfo);
   }
 
@@ -387,16 +402,21 @@ class FloatingPanelErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return this.props.fallback({
         error: this.state.error,
-        onRetry: this.handleRetry,
+        ...(this.state.hasRetried ? {} : { onRetry: this.handleRetry }),
         onReload: this.handleReload,
       });
     }
 
-    return this.props.children;
+    return <React.Fragment key={this.state.generation}>{this.props.children}</React.Fragment>;
   }
 
   private readonly handleRetry = (): void => {
-    this.setState({ hasError: false, error: undefined });
+    this.setState((state) => ({
+      hasError: false,
+      error: undefined,
+      generation: state.generation + 1,
+      hasRetried: true,
+    }));
   };
 
   private readonly handleReload = (): void => {
@@ -675,14 +695,14 @@ function FloatingPanelErrorContent({
 
       {/* Action Buttons */}
       <div className='flex flex-wrap items-center justify-center gap-2'>
-        {isCodeFailure ? undefined : (
+        {isCodeFailure || onRetry === undefined ? undefined : (
           <Button variant='default' size='sm' className='gap-2' onClick={onRetry}>
             <RotateCcw className='size-4' />
             Try Again
           </Button>
         )}
         <Button
-          variant={isCodeFailure ? 'default' : 'outline'}
+          variant={isCodeFailure || onRetry === undefined ? 'default' : 'outline'}
           size='sm'
           className='gap-2'
           disabled={isOffline}

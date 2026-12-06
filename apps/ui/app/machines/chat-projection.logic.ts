@@ -56,6 +56,7 @@ import {
 import type { AgentHostApproval, AgentHostLiveBlocks } from '@taucad/chat-ui/services/agent-host-event-projection';
 import { finalizeInterruptedToolParts } from '#utils/chat.utils.js';
 import { isQuestionTool } from '@taucad/chat-ui/utils/question-tool';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
 
 /** One read's answer, as the host's `read` and `attach` return it (W3 CL-R13). @public */
 export type ChatProjectionReadAnswer = Parameters<typeof foldReadAnswer>[1];
@@ -1578,6 +1579,22 @@ const transcriptSources: TranscriptSources = new WeakMap();
 /** The same order with retracted runs kept, for the readers that ask for every request the log holds. */
 const transcriptSourcesWithRetracted: TranscriptSources = new WeakMap();
 
+/**
+ * Report the tool outputs a reduction settled before their input (WP6, R8): a recurrence of the producer the fold
+ * guards against. The reporter loads with the first such fold, off Home's critical path; a report that cannot be
+ * loaded or sent never disturbs the transcript.
+ */
+const reportSettledWithoutInput = async (message: MyUIMessage | undefined, count: number): Promise<void> => {
+  try {
+    const { reportToolOutputBeforeInput } = await loadCode(async () => import('#lib/chat-fold-reporting.js'), {
+      optional: true,
+    });
+    await reportToolOutputBeforeInput(message, count);
+  } catch {
+    // Reporting is best effort: the call is already shown as failed.
+  }
+};
+
 /** Each chunks value's reduction; an appended value continues the reduction of the value it extends. */
 const reductions = new WeakMap<ProjectedChunks, ChunkReduction>();
 
@@ -1595,6 +1612,10 @@ const reductionOf = (chunks: ProjectedChunks): ChunkReduction => {
   }
   const reduction = reduceChunks(chunksSince(chunks, base?.length ?? 0), base);
   reductions.set(chunks, reduction);
+  const settledWithoutInput = reduction.settledWithoutInput - (base?.settledWithoutInput ?? 0);
+  if (settledWithoutInput > 0) {
+    void reportSettledWithoutInput(reduction.message, settledWithoutInput);
+  }
   /* A reduced value is where a later walk stops, so its own ancestors (and their reductions) can be collected: a long
    * live run otherwise held every displayed snapshot of its answer until the overlay cleared. */
   extensions.delete(chunks);

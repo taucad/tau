@@ -1717,16 +1717,19 @@ export function ProjectLibraryCard({ project, actions }: ProjectLibraryCardProps
         isThumbnailPending={thumbnail.status === 'registering' || thumbnail.status === 'pending'}
       />
       <CardHeader>
-        <div className='relative z-20 -mx-2 flex flex-1 flex-col items-start justify-start overflow-hidden py-1'>
+        {/* Under a coarse pointer from md up the clip box grows 4px above and below without moving anything, so the
+            28px title's 8px of reach fits inside it. */}
+        <div className='relative z-20 -mx-2 flex flex-1 flex-col items-start justify-start overflow-hidden py-1 md:pointer-coarse:-my-1 md:pointer-coarse:py-2'>
           {/* The title stays plain text on the card surface: no stand-in fill, its cover link the target. At phone width
               it draws the 36px control height (Rule 2), so its corner stays under a full radius (Rule 3), and its 4px
-              of block reach (the header's padding above, the location line below) takes a 44px tap (Rule 1). */}
+              of block reach (the header's padding above, the location line below) takes a 44px tap (Rule 1); on a touch
+              tablet the 28px title reaches 8px for the same 44. */}
           <ControlSurface surface='none'>
             <InlineTextEditor
               ref={nameEditor}
               ariaLabel='Project name'
               value={project.name}
-              className='h-7 w-full touch-reach-y-1 max-md:h-(--control-size) [&_[data-slot=button]]:w-full [&_[data-slot=button]]:max-w-full [&_[data-slot=button]]:text-base [&_[data-slot=button]]:font-semibold'
+              className='h-7 w-full touch-reach-y-1 max-md:h-(--control-size) md:pointer-coarse:touch-reach-y-2 [&_[data-slot=button]]:w-full [&_[data-slot=button]]:max-w-full [&_[data-slot=button]]:text-base [&_[data-slot=button]]:font-semibold'
               onSave={async (value) => actions.handleRename(project.id, value)}
             />
           </ControlSurface>
@@ -1760,9 +1763,9 @@ export function ProjectLibraryCard({ project, actions }: ProjectLibraryCardProps
           </span>
         </Button>
 
-        {/* The ⋯ is the shipped overflow glyph (OP66), 36px with a 44px target at phone width: the card's padding is
-            the free room its hit area grows into. */}
-        <div className='relative z-20 *:touch-reach-1'>
+        {/* The ⋯ is the shipped overflow glyph (OP66), 36px with a 44px target at phone width, and 32px reaching 6px on
+            a touch tablet: the card's padding is the free room its hit area grows into. */}
+        <div className='relative z-20 *:touch-reach-1 md:pointer-coarse:*:touch-reach-1.5'>
           <ProjectActionDropdown
             project={project}
             actions={actions}

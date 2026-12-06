@@ -2,7 +2,7 @@
  * The project's phone top bar and project sheet (charter D2, D3, EQ2 = H1).
  *
  * Below `md` the project has one `HeaderBar` with three chrome controls: the
- * sidebar circle (`PanelLeft`, the left sheet), the project title as a centred
+ * sidebar circle (`SidebarTriggerIcon`, the left sheet), the project title as a centred
  * chrome capsule that opens the project sheet, and the Share circle. The
  * capsule holds the title only, in every state (OP75): a state that needs a
  * person is raised by the existing held-save and conflict toasts and shown in
@@ -14,7 +14,7 @@
  * the desktop cannot disagree about save state (one owner, RA11).
  */
 import { useCallback, useId, useRef, useState } from 'react';
-import { Check, CircleAlert, GitBranch, GitMerge, History, Info, PanelLeft, X } from 'lucide-react';
+import { Check, CircleAlert, GitBranch, GitMerge, History, Info, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSelector } from '@xstate/react';
 import { Button } from '@taucad/ui/components/button';
@@ -553,9 +553,8 @@ export function MobileProjectTopBar(): React.JSX.Element {
       <HeaderBar
         className='h-13 items-start'
         start={
-          <SidebarTrigger variant='outline'>
-            <PanelLeft aria-hidden data-slot='sidebar-panel-icon' className='size-5' />
-          </SidebarTrigger>
+          /* OP13: the phone sidebar glyph WP4 draws (`SidebarTriggerIcon`, the trigger's own), no tooltip on a phone. */
+          <SidebarTrigger variant='outline' />
         }
         end={
           <Tooltip>

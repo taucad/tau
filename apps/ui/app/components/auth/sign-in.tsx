@@ -8,7 +8,8 @@ import type { SyntheticEvent } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@taucad/ui/components/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { AuthCard, authFieldClassName } from '#components/auth/auth-card.js';
 import { Checkbox } from '@taucad/ui/components/checkbox';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldSeparator } from '@taucad/ui/components/field';
 import { Input } from '@taucad/ui/components/input';
@@ -156,7 +157,7 @@ export function SignIn({ className, socialLayout, socialPosition = 'bottom' }: S
   }
 
   return (
-    <Card className={cn('w-full max-w-sm', className)}>
+    <AuthCard className={cn('w-full max-w-sm', className)}>
       <CardHeader>
         <CardTitle level={1} variant='title'>
           {localization.auth.signIn}
@@ -191,6 +192,7 @@ export function SignIn({ className, socialLayout, socialPosition = 'bottom' }: S
                   <Label htmlFor='email'>{localization.auth.email}</Label>
 
                   <Input
+                    className={authFieldClassName}
                     id='email'
                     name='email'
                     type='email'
@@ -225,6 +227,7 @@ export function SignIn({ className, socialLayout, socialPosition = 'bottom' }: S
                   <Label htmlFor='password'>{localization.auth.password}</Label>
 
                   <Input
+                    className={authFieldClassName}
                     id='password'
                     name='password'
                     type='password'
@@ -259,12 +262,13 @@ export function SignIn({ className, socialLayout, socialPosition = 'bottom' }: S
 
                 {emailAndPassword.rememberMe && (
                   <Field className='my-1'>
-                    <div className='flex items-center gap-3'>
+                    {/* Under a coarse pointer the checkbox is reached through a 44px row: its label fills the rest of it. */}
+                    <div className='flex items-center gap-3 pointer-coarse:min-h-touch-row'>
                       <Checkbox id='rememberMe' name='rememberMe' disabled={isPending} />
 
                       <Label
                         htmlFor='rememberMe'
-                        className='cursor-action rounded-sm px-1 py-0.5 text-sm font-normal transition-colors hover:bg-accent'
+                        className='cursor-action rounded-sm px-1 py-0.5 text-sm font-normal transition-colors hover:bg-accent pointer-coarse:flex-1 pointer-coarse:self-stretch'
                       >
                         {localization.auth.rememberMe}
                       </Label>
@@ -327,6 +331,6 @@ export function SignIn({ className, socialLayout, socialPosition = 'bottom' }: S
           )}
         </div>
       </CardContent>
-    </Card>
+    </AuthCard>
   );
 }

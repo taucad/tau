@@ -1,5 +1,5 @@
 import { FlaskConical, X, Lightbulb, Check, ChevronRight, CircleDashed } from 'lucide-react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import type { TestFailure, TestModelOutput, TestPass } from '@taucad/chat/schemas/tools/test-model';
 import {
   formatTestModelCounts,
@@ -186,7 +186,7 @@ function FullReportDownload({
 export function ChatMessageToolTestModel({
   part,
 }: {
-  readonly part: ToolInvocation<typeof toolName.testModel>;
+  readonly part: AdmittedToolPart<typeof toolName.testModel>;
 }): React.JSX.Element {
   const chatStatus = useChatSelector((state) => state.status);
   const isDebug = useFeature('tauDebug');

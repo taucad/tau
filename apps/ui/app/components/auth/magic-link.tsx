@@ -11,7 +11,8 @@ import type { SyntheticEvent } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@taucad/ui/components/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { AuthCard, authFieldClassName } from '#components/auth/auth-card.js';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldSeparator } from '@taucad/ui/components/field';
 import { Input } from '@taucad/ui/components/input';
 import { Spinner } from '@taucad/ui-kit/components/spinner';
@@ -92,7 +93,7 @@ export function MagicLink({ className, socialLayout, socialPosition = 'bottom' }
   const showSeparator = socialProviders && socialProviders.length > 0;
 
   return (
-    <Card className={cn('w-full max-w-sm', className)}>
+    <AuthCard className={cn('w-full max-w-sm', className)}>
       <CardHeader>
         <CardTitle level={1} variant='title'>
           {localization.auth.signIn}
@@ -119,6 +120,7 @@ export function MagicLink({ className, socialLayout, socialPosition = 'bottom' }
                 <Label htmlFor='email'>{localization.auth.email}</Label>
 
                 <Input
+                  className={authFieldClassName}
                   id='email'
                   name='email'
                   type='email'
@@ -193,6 +195,6 @@ export function MagicLink({ className, socialLayout, socialPosition = 'bottom' }
           </div>
         )}
       </CardContent>
-    </Card>
+    </AuthCard>
   );
 }

@@ -56,7 +56,15 @@ describe('toolPartLabel', () => {
       { type: 'dynamic-tool', toolName: 'private_tool' },
       { tool: 'dynamic', toolKind: 'dynamic' },
     ],
-    ['a value that is no part', 'text', { tool: 'retired', toolKind: 'retired' }],
+    ['a value that is no part', 'text', { tool: 'part:other', toolKind: 'part' }],
+    ['a text part', { type: 'text', text: 'Hello' }, { tool: 'part:text', toolKind: 'part' }],
+    ['a thought', { type: 'reasoning', text: 'Hmm' }, { tool: 'part:reasoning', toolKind: 'part' }],
+    ['a file', { type: 'file' }, { tool: 'part:file', toolKind: 'part' }],
+    ['a source link', { type: 'source-url' }, { tool: 'part:source-url', toolKind: 'part' }],
+    ['a source document', { type: 'source-document' }, { tool: 'part:source-document', toolKind: 'part' }],
+    ['a step boundary', { type: 'step-start' }, { tool: 'part:step-start', toolKind: 'part' }],
+    ['a data part', { type: 'data-acp-session', data: {} }, { tool: 'part:data', toolKind: 'part' }],
+    ['a part of a free-form type', { type: 'customer_lookup' }, { tool: 'part:other', toolKind: 'part' }],
   ])('should label %s from the allowlist', (_name, part, label) => {
     expect(toolPartLabel(part)).toStrictEqual(label);
   });
@@ -71,6 +79,11 @@ describe('reportableToolLabel', () => {
     ['external:customer_lookup', 'external', { tool: 'dynamic', toolKind: 'dynamic' }],
     ['mcp__acme__customer_lookup', 'dynamic', { tool: 'dynamic', toolKind: 'dynamic' }],
     ['anything', 'retired', { tool: 'retired', toolKind: 'retired' }],
+    ['anything', 'message', { tool: 'message', toolKind: 'message' }],
+    ['text', 'part', { tool: 'part:text', toolKind: 'part' }],
+    ['part:reasoning', 'part', { tool: 'part:reasoning', toolKind: 'part' }],
+    ['data-usage', 'part', { tool: 'part:data', toolKind: 'part' }],
+    ['customer_lookup', 'part', { tool: 'part:other', toolKind: 'part' }],
   ] as const)('should report %s named as %s as its allowlisted label', (tool, toolKind, label) => {
     expect(reportableToolLabel(tool, toolKind)).toStrictEqual(label);
   });

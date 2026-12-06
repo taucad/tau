@@ -5,6 +5,7 @@ import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { fileUnchangedMarker } from '@taucad/chat/constants';
 import { ChatMessageToolReadFile } from '#routes/w.$workspace.$project/chat-message-tool-read-file.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   ChatToolCard({
@@ -136,7 +137,7 @@ describe('ChatMessageToolReadFile — cached re-read signal', () => {
       totalLines: 2,
     });
 
-    render(<ChatMessageToolReadFile part={part} />);
+    render(<ChatMessageToolReadFile part={admittedForTest(admittedForTest(part))} />);
 
     expect(screen.getByTestId('chat-tool-verb').textContent).toBe('Read');
     const description = screen.getByTestId('chat-tool-description');
@@ -154,7 +155,7 @@ describe('ChatMessageToolReadFile — cached re-read signal', () => {
       limit: 80,
     });
 
-    render(<ChatMessageToolReadFile part={part} />);
+    render(<ChatMessageToolReadFile part={admittedForTest(admittedForTest(part))} />);
 
     expect(screen.getByTestId('chat-tool-description').textContent).toContain('L101-L180');
     expect(screen.getByTestId('chat-tool-description').textContent).not.toContain('of 226592');
@@ -169,7 +170,7 @@ describe('ChatMessageToolReadFile — cached re-read signal', () => {
       totalLines: 120,
     });
 
-    render(<ChatMessageToolReadFile part={part} />);
+    render(<ChatMessageToolReadFile part={admittedForTest(admittedForTest(part))} />);
 
     expect(screen.getByTestId('chat-tool-verb').textContent).toBe('Re-read, cached');
     const description = screen.getByTestId('chat-tool-description');

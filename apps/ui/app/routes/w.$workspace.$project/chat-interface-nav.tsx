@@ -22,7 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { DockviewApi } from 'dockview-react';
 import { useDockviewPanels } from '#components/panes/dockview-tab-overflow-picker.js';
 import {
@@ -140,8 +140,16 @@ export function ChatInterfaceNav({
   viewerApi,
   viewerNames,
   fileActions,
+  isSheetOpen = false,
+  isAllOpen: isAllOpenProperty,
+  onAllOpenChange,
 }: {
   readonly className?: string;
+  /**
+   * Whether a workbench drawer is open over the bar (OP50): the bar hides under it, and under the All sheet (OP51),
+   * and shows again when the drawer closes to the Model view.
+   */
+  readonly isSheetOpen?: boolean;
   readonly activeTab: MobilePanelId;
   readonly onTabChange: (id: MobilePanelId) => void;
   /** A decision or failure waiting in the chat, shown on Chat while another surface has the sheet (I5). */
@@ -151,8 +159,19 @@ export function ChatInterfaceNav({
   readonly viewerNames?: ReadonlyMap<string, string>;
   /** Creates a fresh viewer, including another view of an already-open file. */
   readonly fileActions?: ViewerFileActions;
+  /**
+   * Controlled open state of the All sheet, for a host that opens it from elsewhere too (a pane's switcher capsule,
+   * OP15); omit to let the bar own it.
+   */
+  readonly isAllOpen?: boolean;
+  readonly onAllOpenChange?: (open: boolean) => void;
 }): React.ReactNode {
-  const [isAllOpen, setAllOpen] = useState(false);
+  const [isAllOpenInternal, setAllOpenInternal] = useState(false);
+  const isAllOpen = isAllOpenProperty ?? isAllOpenInternal;
+  const setAllOpen = (open: boolean): void => {
+    setAllOpenInternal(open);
+    onAllOpenChange?.(open);
+  };
   const views = useDockviewPanels(viewerApi);
   // Choosing a surface hands focus to that surface; All must not take it back as it closes.
   const hasChosenSurface = useRef(false);
@@ -161,6 +180,17 @@ export function ChatInterfaceNav({
   // All has no dialog trigger, so Radix has nowhere to return focus; it goes back to what opened All.
   const opener = useRef<HTMLElement | undefined>(undefined);
   const groups = useVisibleSurfaceGroups();
+  /* However All opens (its tab or a pane's switcher capsule), nothing is chosen yet and focus returns to what opened
+     it. Before the sheet's own focus move, which runs in its passive effects. */
+  const wasAllOpen = useRef(isAllOpen);
+  useLayoutEffect(() => {
+    if (isAllOpen && !wasAllOpen.current) {
+      hasChosenSurface.current = false;
+      hasChosenView.current = false;
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    }
+    wasAllOpen.current = isAllOpen;
+  }, [isAllOpen]);
   const active =
     activeTab === 'viewer' ? 'model' : activeTab === 'chat' || activeTab === 'parameters' ? activeTab : 'all';
   return (
@@ -168,12 +198,11 @@ export function ChatInterfaceNav({
       <MobileWorkbenchNavigation
         className={className}
         active={isAllOpen ? 'all' : active}
+        isHidden={isSheetOpen || isAllOpen}
+        isAllOpen={isAllOpen}
         cues={chatCue && activeTab !== 'chat' ? { chat: chatCue } : undefined}
         onSelect={(id) => {
           if (id === 'all') {
-            hasChosenSurface.current = false;
-            hasChosenView.current = false;
-            opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
             setAllOpen(true);
           } else {
             onTabChange(id === 'model' ? 'viewer' : id);
@@ -183,6 +212,8 @@ export function ChatInterfaceNav({
       <Drawer open={isAllOpen} onOpenChange={setAllOpen}>
         <DrawerContent
           ref={sheetRef}
+          /* OP51: All docks over the tab bar like the workbench panes, full width on the safe area. */
+          placement='docked'
           className='outline-none'
           onOpenAutoFocus={(event) => {
             // Vaul leaves focus on the opener, outside the modal the page is hidden behind; the sheet takes it (T6).

@@ -142,6 +142,45 @@ describe('pendingAgentHostApprovals', () => {
       },
     ]);
   });
+
+  /* A request whose input the schema rejects stays answerable, so the run never waits on it; its input is withheld. */
+  it('keeps a Tau tool request whose input the schema rejects answerable, with its input withheld', () => {
+    const message = {
+      id: 'assistant-2',
+      role: 'assistant',
+      parts: [
+        {
+          type: 'tool-create_file',
+          toolCallId: 'call-1',
+          state: 'approval-requested',
+          input: { targetFile: 42 },
+          approval: { id: 'interrupt-2' },
+        },
+      ],
+    } as unknown as MyUIMessage;
+
+    expect(pendingAgentHostApprovals([message])).toEqual([
+      expect.objectContaining({ approvalId: 'interrupt-2', tauTool: true, request: { input: undefined } }),
+    ]);
+  });
+
+  /* TPI-3: the banner reads the transcript as the gate admits it. A part awaiting approval without an approval id
+   * cannot be answered: the gate demotes it, and the banner, like its card, does not offer it. */
+  it('drops a part awaiting approval whose approval has no id, and keeps the valid one beside it', () => {
+    const message = {
+      id: 'assistant-3',
+      role: 'assistant',
+      parts: [
+        { ...approvalMessage(pendingInput).parts[0], toolCallId: 'interrupt-0', approval: undefined },
+        { ...approvalMessage(pendingInput).parts[0], toolCallId: 'interrupt-0b', approval: { kind: 'x' } },
+        approvalMessage(pendingInput).parts[0],
+      ],
+    } as unknown as MyUIMessage;
+
+    expect(pendingAgentHostApprovals([message])).toEqual([
+      { messageId: 'assistant-3', approvalId: 'interrupt-1', ...pendingInput },
+    ]);
+  });
 });
 
 /** A caught-up log whose run paused on `interruptId`, after `resolved` earlier requests were answered. */

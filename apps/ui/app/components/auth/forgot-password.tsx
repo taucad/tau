@@ -6,7 +6,8 @@ import type { SyntheticEvent } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@taucad/ui/components/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { AuthCard, authFieldClassName } from '#components/auth/auth-card.js';
 import { Field, FieldDescription, FieldError, FieldGroup } from '@taucad/ui/components/field';
 import { Input } from '@taucad/ui/components/input';
 import { Spinner } from '@taucad/ui-kit/components/spinner';
@@ -77,7 +78,7 @@ export function ForgotPassword({ className }: ForgotPasswordProps): React.JSX.El
   }>({});
 
   return (
-    <Card className={cn('w-full max-w-sm', className)}>
+    <AuthCard className={cn('w-full max-w-sm', className)}>
       <CardHeader>
         <CardTitle level={1} variant='title'>
           {localization.auth.forgotPassword}
@@ -91,6 +92,7 @@ export function ForgotPassword({ className }: ForgotPasswordProps): React.JSX.El
               <Label htmlFor='email'>{localization.auth.email}</Label>
 
               <Input
+                className={authFieldClassName}
                 id='email'
                 name='email'
                 type='email'
@@ -145,6 +147,6 @@ export function ForgotPassword({ className }: ForgotPasswordProps): React.JSX.El
           </FieldDescription>
         </div>
       </CardContent>
-    </Card>
+    </AuthCard>
   );
 }

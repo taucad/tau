@@ -123,14 +123,15 @@ const truncate = (text: string): string =>
 /**
  * Describe one logged value as bounded text, without walking it: a logged
  * object may be a mesh or a file, and serialising it here would cost what
- * keeping it did.
+ * keeping it did. A logged error keeps its name only: an engine message can
+ * quote what failed to parse or load, chat content among it (TPI-5).
  */
 const describeLogged = (value: unknown): string => {
   if (typeof value === 'string') {
     return truncate(value);
   }
   if (value instanceof Error) {
-    return truncate(`${value.name}: ${value.message}`);
+    return truncate(value.name);
   }
   if (typeof value === 'object' && value !== null) {
     return `[${(value as { constructor?: { name?: string } }).constructor?.name ?? 'Object'}]`;
@@ -153,7 +154,7 @@ export const scrubSelectorText = (selector: string): string =>
 /**
  * Scrub the URLs navigation and fetch breadcrumbs record, drop element text from click and input
  * breadcrumbs ({@link scrubSelectorText}), and reduce a console
- * breadcrumb to bounded text.
+ * breadcrumb to bounded text that names a logged error but never quotes its message.
  *
  * The SDK keeps the last 100 breadcrumbs, and a console breadcrumb held each
  * logged argument by reference, so a logged mesh, file or transcript stayed
@@ -169,15 +170,18 @@ export const scrubSentryBreadcrumb = (breadcrumb: Breadcrumb): Breadcrumb => {
   }
   if (breadcrumb.category === 'console') {
     const logged: unknown = breadcrumb.data?.['arguments'];
+    const described = Array.isArray(logged) ? logged.map((value) => describeLogged(value)) : undefined;
+    // The SDK joins the raw arguments into the message, an error's message with them: rebuild it from what is kept.
+    const message = described === undefined ? breadcrumb.message : described.join(' ');
     return {
       ...breadcrumb,
-      ...(breadcrumb.message === undefined ? {} : { message: truncate(breadcrumb.message) }),
+      ...(message === undefined ? {} : { message: truncate(message) }),
       ...(breadcrumb.data === undefined
         ? {}
         : {
             data: {
               ...breadcrumb.data,
-              ...(Array.isArray(logged) ? { arguments: logged.map((value) => describeLogged(value)) } : {}),
+              ...(described === undefined ? {} : { arguments: described }),
             },
           }),
     };

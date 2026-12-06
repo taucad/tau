@@ -226,7 +226,8 @@ export const dockviewStyleOverrides = cn(
   '[&_.dv-left-actions-container_button:has(>svg:only-child)]:!w-7',
   '[&_.dv-right-actions-container_button:has(>svg:only-child)]:!w-7',
   '[&_.dv-pre-actions-container_button:has(>svg:only-child)]:!w-7',
-  '[&_:is(.dv-left-actions-container,.dv-right-actions-container,.dv-pre-actions-container)_button]:!bg-transparent',
+  // An open trigger keeps its fill and ring (Rule 8, F7): only a closed action is cleared.
+  '[&_:is(.dv-left-actions-container,.dv-right-actions-container,.dv-pre-actions-container)_button:not([aria-expanded=true],[data-context-menu-open])]:!bg-transparent',
   // Hand-written :hover misses Tailwind's hover-capable guard; a touch screen would keep the fill after a tap.
   '[@media(hover:hover)]:[&_:is(.dv-left-actions-container,.dv-right-actions-container,.dv-pre-actions-container)_button:hover]:!bg-accent',
 

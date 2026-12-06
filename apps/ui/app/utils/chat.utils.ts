@@ -168,8 +168,7 @@ const toolSerializers: { [Name in keyof MyTools]: ToolSerializer<Name> } = {
     output: (output) => output.map((result) => `- [${result.url}]\n  ${result.content.slice(0, 200)}...`).join('\n'),
   },
   [toolName.editFile]: {
-    // oxlint-disable-next-line typescript/no-deprecated -- Historical edit transcripts retain their recorded target path.
-    input: (input) => `targetFile: ${input.targetFile}\ncodeEdit: <${input.codeEdit?.length ?? 0} chars>`,
+    input: (input) => `targetFile: ${input.targetFile}\nnewString: <${input.newString?.length ?? 0} chars>`,
     output(output) {
       const { diffStats } = output;
       const lines = [`+${diffStats.linesAdded}/-${diffStats.linesRemoved} lines`];

@@ -1,6 +1,6 @@
 import { Files, File } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
@@ -19,7 +19,7 @@ import { formatToolFileMetadata } from '@taucad/project-workspace/utils/chat-too
 export function ChatMessageToolGlobSearch({
   part,
 }: {
-  readonly part: ToolInvocation<typeof toolName.globSearch>;
+  readonly part: AdmittedToolPart<typeof toolName.globSearch>;
 }): ReactNode {
   switch (part.state) {
     case 'input-streaming':

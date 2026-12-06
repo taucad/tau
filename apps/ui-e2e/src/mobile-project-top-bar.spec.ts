@@ -5,6 +5,7 @@ import * as target from '#support/external-target.js';
 import { prepareComposerPage, readHomeJson } from '#support/chat-attachments.js';
 import { answerIfAsked, createBranchHere, pickBranchVerb, switchToBranch } from '#support/revision-session.js';
 import { waitForStageReady } from '#support/viewer-stage.js';
+import { tapDestination } from '#support/phone-shell.js';
 
 /**
  * W2 on a real phone route (D2, D3, EQ2 = H1; canvas HDR-03, HDR-07, HDR-08; Rule 6, OP27, OP35, OP75): the project's
@@ -277,9 +278,6 @@ const openTouchPhone = async (viewport: { width: number; height: number }, route
 /** The project's directory in Home, which the fixture names after the URL's last segment. */
 const projectDirectory = async (): Promise<string> => target.evaluate(() => location.pathname.split('/').pop() ?? '');
 
-const navButton = (name: string): Locator =>
-  selectors.getByRole('navigation', { name: 'Workbench' }).getByRole('button', { name, exact: true });
-
 /** Open a destination from the project sheet, as the person does from the title. */
 const openFromProjectSheet = async (name: 'History' | 'Export' | 'Details'): Promise<void> => {
   await target.click(titleButton(), { touch: true });
@@ -296,7 +294,8 @@ const revisionsStrip = (): Locator =>
 
 /** Change the seed's Width parameter, which lives in versioned `.tau/parameters`, so the files differ from the head. */
 const editWidth = async (value: string): Promise<void> => {
-  await target.click(navButton('Parameters'), { touch: true });
+  // An open drawer hides the nav (OP50): the shell closes it to the Model view first.
+  await tapDestination('Parameters');
   const width = selectors.getByRole('region', { name: 'Parameters', exact: true }).getByLabelText('Input for Width');
   await target.expectVisible(width.first(), 60_000);
   await target.fill(width.first(), value);

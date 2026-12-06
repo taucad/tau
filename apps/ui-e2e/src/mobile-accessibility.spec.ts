@@ -3,6 +3,7 @@ import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
 import { axeAudit } from '#support/page-audit.js';
+import { closeOpenSheet } from '#support/phone-shell.js';
 import type { AxeNodeFinding } from '#support/page-audit.js';
 
 /**
@@ -509,6 +510,8 @@ async function escapeClose(sheet: Locator): Promise<void> {
 
 /** Opens a pane as a person does: Chat and Parameters from the nav, the rest from All. */
 async function openPane(title: string): Promise<void> {
+  // An open drawer hides the nav (OP50): a pane opens from the Model view.
+  await closeOpenSheet();
   if (title === 'Chat' || title === 'Parameters') {
     await target.click(navButton(title), { touch: true });
   } else {
@@ -524,7 +527,7 @@ async function openPane(title: string): Promise<void> {
 }
 
 async function returnToStage(): Promise<void> {
-  await target.click(navButton('Model'), { touch: true });
+  await closeOpenSheet();
   await target.expectCount(selectors.getByCss('[data-slot="mobile-surface"]'), 0);
 }
 

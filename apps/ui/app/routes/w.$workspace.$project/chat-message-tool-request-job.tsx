@@ -1,5 +1,6 @@
 import { Drill, Printer } from 'lucide-react';
 import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
@@ -105,7 +106,11 @@ const reasonOf = ({ state, failure }: JobRecord): string | undefined => {
  * @param props.part - The `request_job` invocation, in whatever state it is in.
  * @returns The card.
  */
-export function ChatMessageToolRequestJob({ part }: { readonly part: RequestJobInvocation }): React.JSX.Element {
+export function ChatMessageToolRequestJob({
+  part,
+}: {
+  readonly part: AdmittedToolPart<typeof toolName.requestJob>;
+}): React.JSX.Element {
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {

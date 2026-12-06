@@ -306,6 +306,8 @@ describe.each(phoneViewports)('phone pages at $width×$height', (viewport) => {
       expect(fieldBox.x).toBeGreaterThanOrEqual(0);
       expect(fieldBox.x + fieldBox.width).toBeLessThanOrEqual(viewport.width);
       expect(fieldBox.height).toBeGreaterThanOrEqual(24);
+      // The form is on the chrome surface: its fields and actions are drawn at the 36px control size (Rule 2, OP1).
+      expect.soft(Math.round(fieldBox.height), 'auth form control at 36px').toBe(36);
     }
 
     await target.navigate('/auth/forgot-password');

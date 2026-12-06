@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronRight, Globe } from 'lucide-react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
@@ -72,7 +72,7 @@ function SourcesList({ sources }: { readonly sources: WebSource[] }): React.JSX.
 export function ChatMessageToolWebSearch({
   part,
 }: {
-  readonly part: ToolInvocation<typeof toolName.webSearch>;
+  readonly part: AdmittedToolPart<typeof toolName.webSearch>;
 }): React.JSX.Element | undefined {
   switch (part.state) {
     case 'input-available':

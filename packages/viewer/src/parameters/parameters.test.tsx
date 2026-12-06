@@ -3978,12 +3978,14 @@ describe('Parameters - boolean rows on touch (canvas review R2)', () => {
     // Interactive content never sits inside another control's label.
     expect(reset.closest('label')).toBeNull();
     expect(toggle.closest('label')).toBeNull();
-    // The row positions the switch's full-row ::after; reset is stacked above it.
+    // The row positions its label's full-row ::after, a 44px touch row under a coarse pointer; reset is stacked above.
     expect(row).toHaveClass(
       'relative',
-      '[&_[data-slot=switch]]:after:absolute',
-      '[&_[data-slot=switch]]:after:inset-0',
+      'pointer-coarse:min-h-touch-row',
+      'has-[[data-slot=switch]]:[&_label]:after:absolute',
+      'has-[[data-slot=switch]]:[&_label]:after:inset-0',
     );
+    expect(screen.getByText('Countersink').closest('label')).toHaveAttribute('for', toggle.id);
     expect(reset).toHaveClass('z-10');
     expect(row).toContainElement(reset);
   });

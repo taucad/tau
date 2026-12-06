@@ -4930,6 +4930,56 @@ describe('useProjectManager.createProject', () => {
     expect(mockBeginPermanentDeleteProject).not.toHaveBeenCalled();
   });
 
+  /* Project identity OQ10, review M2 (a): a root that is one folder with a root the pass read is observed through that
+   * root. It is reported `inaccessible` as an alias, never complete, but it does not stop every sole-copy delete. */
+  it.each([
+    ['deletes a sole copy while a root is away only as an alias of a root the pass read', 'complete', true],
+    ['refuses a sole copy while a root is an alias of a root the pass could not read', 'inaccessible', false],
+  ] as const)('%s', async (_case, readStatus, admitted) => {
+    mockGetProjectFileSystemConfig.mockResolvedValue({
+      projectId: fakeProjectId,
+      backend: 'opfs',
+      providerBasePath: fakeLocator.relativeDirectory,
+    });
+    mockListProjectManifests.mockResolvedValue({
+      roots: [
+        { status: 'complete', root: { backend: 'opfs' } },
+        readStatus === 'complete'
+          ? { status: 'complete', root: { backend: 'node', path: '/Users/tester/Designs' } }
+          : { status: 'inaccessible', root: { backend: 'node', path: '/Users/tester/Designs' }, reason: 'notFound' },
+        {
+          status: 'inaccessible',
+          root: { backend: 'node', path: '/Users/tester/Designs link' },
+          reason: 'alias',
+          aliasOf: 'node:/Users/tester/Designs',
+        },
+      ],
+      entries: [
+        { status: 'valid', projectId: fakeProjectId, manifest: projectToManifest(fakeProject), locator: fakeLocator },
+      ],
+    } as ProjectDiscoveryResult);
+    mockGetPendingProjectOperations
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([pendingPermanentDelete])
+      .mockResolvedValueOnce([pendingPermanentDelete]);
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+    const deleted = result.current.permanentlyDeleteProject(fakeProject.id);
+
+    if (admitted) {
+      await act(async () => deleted);
+      expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(
+        fakeProject.id,
+        { backend: 'opfs', providerBasePath: fakeLocator.relativeDirectory },
+        { routeId: fakeProjectId },
+      );
+    } else {
+      await expect(deleted).rejects.toThrow('Project storage is not completely observable');
+      expect(mockBeginPermanentDeleteProject).not.toHaveBeenCalled();
+    }
+  });
+
   describe('one copy of several (blueprint W0)', () => {
     const duplicateLocator: ProjectLocator = { ...fakeLocator, relativeDirectory: 'duplicate' };
     const duplicateStorage: PendingProjectStorage = { backend: 'opfs', providerBasePath: 'duplicate' };

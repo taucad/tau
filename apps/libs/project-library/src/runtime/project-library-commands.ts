@@ -1000,7 +1000,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    *   holds the id. The pass is the discovery index, which nominates and never proves; `vacant` and `unknown` prove
    *   nothing, and the delete stays a sole copy's, which asks for the Trash.
    * - Root status: with no copy proven, a root the pass could not observe may hold one, so the delete is refused as
-   *   today. With a copy proven, an unrelated folder that is away is no reason to refuse.
+   *   today. With a copy proven, an unrelated folder that is away is no reason to refuse. A root that is one folder with
+   *   a root the pass read completely (`aliasOf`) was observed through that root, and is no reason either.
    *
    * The proof is the authority's read now; the journal is written after it. The authority proves a surviving copy again
    * under `project:<id>` before it removes the target and refuses when none holds the id (`copy-unproven`), so another
@@ -1047,7 +1048,15 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
         (other.storageRootKey !== target.locator.storageRootKey ||
           other.relativeDirectory !== target.locator.relativeDirectory),
     );
-    if (!survives && pass.roots.some((root) => root.status === 'inaccessible')) {
+    /* A root that is one folder with a root the pass read completely is observed through it (project identity OQ10): it
+     * stays out of the check. Its own rows are still never judged gone, since it is not `complete`. */
+    const completeRoots = new Set(
+      pass.roots.filter((root) => root.status === 'complete').map((root) => persistentStorageRootKey(root.root)),
+    );
+    const unobserved = pass.roots.some(
+      (root) => root.status === 'inaccessible' && (root.aliasOf === undefined || !completeRoots.has(root.aliasOf)),
+    );
+    if (!survives && unobserved) {
       throw new Error(`Project storage is not completely observable: ${projectId}`);
     }
     return { storage: locatorToPendingStorage(target.locator), survives };

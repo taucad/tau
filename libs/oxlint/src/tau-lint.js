@@ -53,6 +53,7 @@ import { noArbitraryPixelSizeRule } from './rules/no-arbitrary-pixel-size.js';
 import { noAccentHoverRule } from './rules/no-accent-hover.js';
 import { noRawTextLinkRule } from './rules/no-raw-text-link.js';
 import { noButtonSizeOverrideRule } from './rules/no-button-size-override.js';
+import { noDrawerCustomHeightRule } from './rules/no-drawer-custom-height.js';
 import { noLocalHitAreaRule } from './rules/no-local-hit-area.js';
 import { noOpenStateDataAttributeRule } from './rules/no-open-state-data-attribute.js';
 import { noRawTextFieldRule } from './rules/no-raw-text-field.js';
@@ -74,7 +75,7 @@ import { idDeclarationRule } from './rules/id-declaration.js';
 const plugin = {
   meta: {
     name: 'tau-lint',
-    version: '1.42.0',
+    version: '1.43.0',
   },
   rules: {
     'no-abusive-eslint-disable': noAbusiveEslintDisableRule,
@@ -123,6 +124,7 @@ const plugin = {
     'no-accent-hover': noAccentHoverRule,
     'no-raw-text-link': noRawTextLinkRule,
     'no-button-size-override': noButtonSizeOverrideRule,
+    'no-drawer-custom-height': noDrawerCustomHeightRule,
     'no-local-hit-area': noLocalHitAreaRule,
     'no-open-state-data-attribute': noOpenStateDataAttributeRule,
     'require-coarse-pointer-field-text': requireCoarsePointerFieldTextRule,

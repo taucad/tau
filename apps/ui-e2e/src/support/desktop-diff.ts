@@ -214,6 +214,9 @@ export type DiffRegion = Readonly<{
  */
 export const regionsOf = async (page: Page, changes: readonly IntendedDesktopChange[]): Promise<DiffRegion[]> => {
   const regions: DiffRegion[] = [];
+  /* Vacated bands go after every region: the first region holding a pixel decides it, so a band reaching into the next
+     moved row (rows closer than the shift) must not exempt that row's top strip from its shifted comparison. */
+  const vacated: DiffRegion[] = [];
   for (const change of changes) {
     // oxlint-disable-next-line no-await-in-loop -- one selector at a time.
     const boxes = await page.locator(change.selector).evaluateAll((elements) =>
@@ -234,7 +237,7 @@ export const regionsOf = async (page: Page, changes: readonly IntendedDesktopCha
          wide as the move, is the base's content in the branch's empty space (a hover on its last row, say). */
       const { dx, dy } = change.shift;
       if (dy !== 0) {
-        regions.push({
+        vacated.push({
           left: box.left,
           top: dy < 0 ? box.top + box.height : box.top - dy,
           width: box.width,
@@ -242,7 +245,7 @@ export const regionsOf = async (page: Page, changes: readonly IntendedDesktopCha
         });
       }
       if (dx !== 0) {
-        regions.push({
+        vacated.push({
           left: dx < 0 ? box.left + box.width : box.left - dx,
           top: box.top,
           width: Math.abs(dx),
@@ -251,7 +254,7 @@ export const regionsOf = async (page: Page, changes: readonly IntendedDesktopCha
       }
     }
   }
-  return regions;
+  return [...regions, ...vacated];
 };
 
 /** How two shots of one state differ. */

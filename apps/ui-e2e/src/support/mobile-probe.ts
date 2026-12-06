@@ -123,7 +123,7 @@ export type ProbedControl = Readonly<{
   ring: string;
   /** Disabled: it takes no tap, so Rule 1's checks of where a tap lands skip it. */
   disabled: boolean;
-  /** A list-row control: inside a list item or a menu row, where Rule 11 sets a 40px row on the 44px pitch. */
+  /** A list-row control: a list item or menu row itself, or its direct child, where Rule 11 sets a 40px row on the 44px pitch. */
   listRow: boolean;
   /** A named scrim-type target (the push-reveal's page strip), which Rules 1–3 do not size. */
   scrim: boolean;
@@ -240,7 +240,8 @@ export const probeControls = (argument: {
         open: isOpen,
         ring: isOpen ? style.boxShadow : '',
         disabled: control.matches(disabledSelector),
-        listRow: control.closest(listRowSelector) !== null,
+        /* The row control itself or the row's direct child (`li > a`), never an action nested deeper in a row. */
+        listRow: control.matches(listRowSelector) || control.parentElement?.matches(listRowSelector) === true,
         scrim:
           control.matches(scrimSelector) &&
           ((control.getAttribute('aria-label') ?? '').trim() !== '' || control.hasAttribute('aria-labelledby')),

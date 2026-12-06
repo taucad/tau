@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import type { ActorRefFrom } from 'xstate';
 import type { FileParameterEntry } from '@taucad/types';
 import type { cadMachine } from '#machines/cad.machine.js';
+import type * as DrawerModule from '@taucad/ui/components/drawer';
 import { ChatParameters } from '#routes/w.$workspace.$project/chat-parameters.js';
 
 vi.mock('#hooks/use-project-availability.js', () => ({
@@ -382,6 +383,13 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
   ),
 }));
 
+const docked = vi.hoisted(() => ({ isDocked: false }));
+vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => docked.isDocked }));
+vi.mock('@taucad/ui/components/drawer', async (importOriginal) => ({
+  ...(await importOriginal<typeof DrawerModule>()),
+  useIsInsideDrawer: () => docked.isDocked,
+}));
+
 vi.mock('@taucad/ui/components/keyboard', () => ({
   useKeybinding: () => ({ formattedKeyCombination: 'Ctrl+X' }),
 }));
@@ -392,7 +400,9 @@ vi.mock('#components/ui/floating-panel.js', () => ({
   FloatingPanelContentBody: ({ children }: { children: React.ReactNode }) => (
     <div data-testid='panel-body'>{children}</div>
   ),
-  FloatingPanelContentHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  FloatingPanelContentHeader: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid='panel-header'>{children}</div>
+  ),
   FloatingPanelContentHeaderActions: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   FloatingPanelContentTitle: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   FloatingPanelClose: ({ label }: { readonly label?: string }) => (
@@ -533,6 +543,7 @@ vi.mock('@taucad/ui/components/dropdown-menu', () => ({
 
 describe('ChatParameters', () => {
   beforeEach(() => {
+    docked.isDocked = false;
     mockGeometryUnits = new Map<string, ActorRefFrom<typeof cadMachine>>();
     mockSetParameters.mockClear();
     mockSetGeometryUnitParameters.mockClear();
@@ -559,6 +570,32 @@ describe('ChatParameters', () => {
     render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
 
     expect(screen.getByRole('button', { name: 'Close Parameters' })).toBeInTheDocument();
+  });
+
+  it('should draw one header in a phone drawer: the pane hands Reset and More to the panel header (Rule 6, OP17)', () => {
+    docked.isDocked = true;
+    mockGeometryUnits.set('main.ts', mockCadRef);
+
+    render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+
+    const header = screen.getByTestId('panel-header');
+    expect(screen.queryByTestId('paneview')).not.toBeInTheDocument();
+    expect(within(header).getByText('Parameters')).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'Reset parameters' })).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'More parameter actions' })).toBeInTheDocument();
+  });
+
+  it('should make the panel title the unit picker capsule in a phone drawer with several units', () => {
+    docked.isDocked = true;
+    mockGeometryUnits.set('main.ts', mockCadRef);
+    mockGeometryUnits.set('helper.ts', mockCadRef2);
+
+    render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+
+    const header = screen.getByTestId('panel-header');
+    expect(within(header).queryByText('Parameters')).not.toBeInTheDocument();
+    const capsule = within(header).getByRole('button', { name: 'Compilation unit: main.ts' });
+    expect(capsule).toHaveAttribute('data-title-capsule');
   });
 
   it('should render single geometry unit inside PaneviewReact', async () => {

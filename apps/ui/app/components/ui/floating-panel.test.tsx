@@ -13,6 +13,7 @@ import {
   FloatingPanelContentTitle,
   FloatingPanelContent,
   SheetHeaderStatusContext,
+  SheetTitleContext,
   FloatingPanelErrorContent,
 } from '#components/ui/floating-panel.js';
 import { codeNotOnDeviceCopy } from '#lib/offline-copy.js';
@@ -114,6 +115,65 @@ describe('FloatingPanelContentHeader', () => {
 
     expect(screen.getByText('Editor')).toHaveAttribute('data-drawer-grab-strip');
     expect(screen.getByText('Open file')).not.toHaveAttribute('data-drawer-grab-strip');
+  });
+});
+
+/** A host's switcher capsule, standing in for the phone workbench's. */
+function renderSwitcher(title: string): React.ReactNode {
+  return (
+    <button type='button' data-slot='pane-switcher'>
+      {title}
+    </button>
+  );
+}
+
+describe('FloatingPanelContentTitle with a host title control (OP15)', () => {
+  it('should hand the outermost title in a phone drawer to the host control, inside the heading', () => {
+    setMobileDrawerContext();
+    renderInPanel(
+      <SheetTitleContext.Provider value={renderSwitcher}>
+        <FloatingPanelContent>
+          <FloatingPanelContentHeader>
+            <FloatingPanelContentTitle>Files</FloatingPanelContentTitle>
+          </FloatingPanelContentHeader>
+        </FloatingPanelContent>
+      </SheetTitleContext.Provider>,
+    );
+
+    const heading = screen.getByRole('heading', { level: 2, name: 'Files' });
+    expect(heading.querySelector('[data-slot=pane-switcher]')).toHaveTextContent('Files');
+  });
+
+  it('should keep the plain title on a desktop', () => {
+    renderInPanel(
+      <SheetTitleContext.Provider value={renderSwitcher}>
+        <FloatingPanelContent>
+          <FloatingPanelContentHeader>
+            <FloatingPanelContentTitle>Files</FloatingPanelContentTitle>
+          </FloatingPanelContentHeader>
+        </FloatingPanelContent>
+      </SheetTitleContext.Provider>,
+    );
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Files' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Files' })).not.toBeInTheDocument();
+  });
+
+  it('should keep the plain title of a panel nested in another panel', () => {
+    setMobileDrawerContext();
+    renderInPanel(
+      <SheetTitleContext.Provider value={renderSwitcher}>
+        <FloatingPanelContent>
+          <FloatingPanelContent>
+            <FloatingPanelContentHeader>
+              <FloatingPanelContentTitle>Open file</FloatingPanelContentTitle>
+            </FloatingPanelContentHeader>
+          </FloatingPanelContent>
+        </FloatingPanelContent>
+      </SheetTitleContext.Provider>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Open file' })).not.toBeInTheDocument();
   });
 });
 

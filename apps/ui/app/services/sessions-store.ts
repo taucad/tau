@@ -1162,6 +1162,7 @@ const computeRegionOn = (sharedWorker: () => Worker | undefined) =>
     };
   });
 
+/* By the session's route key: one agent host registration per working copy (audit row 22). */
 const agentHostRegistrations = new Map<string, Promise<ProjectAgentHostRegistration>>();
 
 /** The real browser probe or desktop launcher attachment owned by one session. */
@@ -1218,7 +1219,10 @@ const projectSessionOn = ({
           if (chatSessions === undefined) {
             return;
           }
-          const outcomes = await Promise.all(input.runs.map(async (chatId) => chatSessions.cancelProjectedRun(chatId)));
+          /* The runs of this session's copy (audit row 22): another copy of the project may hold the same chat ids. */
+          const outcomes = await Promise.all(
+            input.runs.map(async (chatId) => chatSessions.cancelProjectedRun({ routeKey: input.projectId, chatId })),
+          );
           if (outcomes.includes('continuing')) {
             throw new Error('A run changed holder and could not be stopped. Review the current Close plan.');
           }

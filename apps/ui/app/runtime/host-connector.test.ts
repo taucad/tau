@@ -188,7 +188,7 @@ const createChatStore = (settings: Map<string, Awaited<ReturnType<HostConnectorC
         withdrawn.push(index);
       };
     },
-    getChatHostSettings: async (chatId) => settings.get(chatId),
+    getChatHostSettings: async (chat) => settings.get(typeof chat === 'string' ? chat : chat.chatId),
   };
   return { store, published, withdrawn, deliveries };
 };

@@ -52,6 +52,7 @@ import {
   writerOwnedCatchUp,
 } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { LiveProjectSessions } from '#services/chat-session-store.js';
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
@@ -3843,6 +3844,47 @@ describe('ChatSessionStore', () => {
       expect(store.getProjection('retired_chat')).toBe(kept);
       await store.removeChat('copy_kept', 'retired_chat');
       expect(store.getProjection('retired_chat')).toBeUndefined();
+    });
+
+    it('holds one session and one observation per working copy of a chat id (project identity W5, audit row 22)', async () => {
+      const store = createStore();
+      /* Two minted copies of one project hold the same chat ids, and both may be open in one tab at once. */
+      const copyA = workingCopyIdSchema.parse('wc_copyalpha000000000000');
+      const copyB = workingCopyIdSchema.parse('wc_copybravo000000000000');
+      const inA = { routeKey: copyA, chatId: 'shared_chat' };
+      const inB = { routeKey: copyB, chatId: 'shared_chat' };
+      const releaseA = store.observe('shared_chat', copyA);
+      const releaseB = store.observe('shared_chat', copyB);
+      expect(store.observedChatIdsOf(copyA)).toEqual(['shared_chat']);
+      expect(store.observedChatIdsOf(copyB)).toEqual(['shared_chat']);
+      const answer = (text: string) =>
+        ({ status: 'batch', cursor: 0, nextCursor: 4, endCursor: 4, events: completedRows(text) }) as const;
+      store.receiveHostReadAnswer(inA, answer('In copy A'));
+      store.receiveHostReadAnswer(inB, answer('In copy B'));
+      const textOf = (copy: typeof inA) =>
+        chunksOf(store.getProjection(copy)!.views['run_1']!.chunks)
+          .map((chunk) => (chunk.type === 'text-delta' ? chunk.delta : ''))
+          .join('');
+      expect(textOf(inA)).toBe('In copy A');
+      expect(textOf(inB)).toBe('In copy B');
+
+      const sessionA = store.acquire('shared_chat', copyA);
+      const sessionB = store.acquire('shared_chat', copyB);
+      expect(sessionB).not.toBe(sessionA);
+      expect(store.get(sessionA.key)).toBe(sessionA);
+      expect(store.get(inB)).toBe(sessionB);
+      /* A call that names only the chat addresses the copy the person opened last. */
+      expect(store.get('shared_chat')).toBe(sessionB);
+
+      store.release(sessionA.key);
+      releaseA();
+      expect(store.get(inA)).toBeUndefined();
+      expect(store.get(inB)).toBe(sessionB);
+      await store.removeChat(copyA, 'shared_chat');
+      expect(store.get(inB)).toBe(sessionB);
+      expect(textOf(inB)).toBe('In copy B');
+      store.release(sessionB.key);
+      releaseB();
     });
 
     it('purges deleted inactive chats and projects without removing another project', async () => {
@@ -11203,7 +11245,8 @@ describe('ChatSessionStore — early outbox (E2d)', () => {
     });
     expect(deps.client.json('/.tau/composers/chats/project_e/pending.json')).toMatchObject({ items: [] });
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(refresh).toHaveBeenCalledWith('chat_e');
+    /* The route's own copy of the chat (audit row 22), never another copy's that holds the same id. */
+    expect(refresh).toHaveBeenCalledWith({ routeKey: 'project_e', chatId: 'chat_e' });
   });
 
   it("should queue a Send on a route that names a chat in that chat's own queue", async () => {

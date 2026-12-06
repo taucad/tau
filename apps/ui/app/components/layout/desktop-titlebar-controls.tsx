@@ -90,7 +90,7 @@ export const TitlebarNavigation = ({
         <Link
           to='/'
           aria-label='Home'
-          className='flex h-7 shrink-0 items-center rounded-sm outline-none [app-region:no-drag] focus-visible:focus-outline'
+          className='touch-target flex h-7 shrink-0 items-center rounded-sm outline-none [app-region:no-drag] focus-visible:focus-outline'
         >
           <TauTextWordmark aria-hidden className='h-5 w-auto text-primary' />
         </Link>

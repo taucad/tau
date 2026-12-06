@@ -271,7 +271,7 @@ describe('Page application shell', () => {
     expect(
       [...controlRegion.children].map((element) => element.getAttribute('aria-label') ?? element.textContent),
     ).toEqual(['Toggle Sidebar', 'Home']);
-    expect(controlRegion).toHaveClass('pl-2', 'pr-1', 'gap-1');
+    expect(controlRegion).toHaveClass('pl-2', 'pr-1', 'touch-gap-1');
     const shell = container.querySelector<HTMLElement>('[data-slot=application-shell]');
     expect(shell?.style.getPropertyValue('--titlebar-controls-width')).toBe('calc(var(--sidebar-panel-width) - 1px)');
     state.sidebarOpen = false;

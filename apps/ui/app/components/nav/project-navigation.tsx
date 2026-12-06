@@ -271,8 +271,9 @@ export function ProjectNavigation({ className }: { readonly className?: string }
      * down the list. Project status descriptions stay screen-reader-only. */
     <TooltipProvider delayDuration={500} skipDelayDuration={300}>
       {/* A phone's label sits 6 px nearer the group above and 6 px clear of its list, so its 44 px target never meets
-          the first row's (Rule 1); the list does not move. */}
-      <SidebarGroup className={cn('px-2 group-data-[collapsible=icon]:hidden max-md:px-3 max-md:pt-0.5', className)}>
+          the first row's (Rule 1); the list does not move. The label stands 6 px into this scroll area, which clips,
+          so its 4 px reach above stays inside it (the main group above ends 4 px sooner to keep the label in place). */}
+      <SidebarGroup className={cn('px-2 group-data-[collapsible=icon]:hidden max-md:px-3 max-md:pt-1.5', className)}>
         <ProjectsLabel isOpen={isRecentsOpen} onOpenChange={setIsRecentsOpen} listId={recentsListId} />
         {/* One row pitch throughout: projects, a project and its first chat, and
           chats between themselves all sit `gap-0.5` apart, so expanding or

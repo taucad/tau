@@ -118,7 +118,9 @@ export function AppSidebar({ ...properties }: React.ComponentProps<typeof Sideba
                 </>
               )
             }
-            className={cn('shrink-0', isCompact && 'pb-1')}
+            /* On a phone the group ends 4 px under More's reach, and Recents' label starts its scroll area 6 px lower,
+               so the label's 44 px target fits inside the area that clips it (Rule 1). */
+            className={cn('shrink-0 max-md:pb-1', isCompact && 'pb-1')}
           />
           <div className='flex-1 overflow-y-auto'>
             <ProjectNavigation className={isCompact ? 'py-1' : undefined} />

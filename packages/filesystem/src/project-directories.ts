@@ -454,6 +454,13 @@ export type ProjectDirectoryProbe = Readonly<{
   names?: readonly string[];
 }>;
 
+/**
+ * What a probe read, inside the authority: `vacant-declared` is `vacant` with a manifest present (a declaration that
+ * does not parse, or an identity that does not name the id), told apart from a husk so only it is named to the person
+ * (review round 3). It leaves the authority as `vacant`.
+ */
+type ProbedLocation = Readonly<{ locator: ProjectLocator; status: ProjectProbeLocation['status'] | 'vacant-declared' }>;
+
 /** A location the authority probes: the root it is in and the directory under it. */
 type ProbeTarget = Readonly<{ storageRootKey: string; relativeDirectory: string; locator?: ProjectLocator }>;
 
@@ -954,7 +961,13 @@ export class ProjectDirectories {
     const { except } = request;
     const locations = await this._crossTabCoordinator.withLocks(locks, async () =>
       this._resourceQueue.queueForMany(locks, async () => {
-        const probed = await this._probe(projectId, targets);
+        const read = await this._probe(projectId, targets);
+        const probed = read.map(
+          ({ locator, status }): ProjectProbeLocation => ({
+            locator,
+            status: status === 'vacant-declared' ? 'vacant' : status,
+          }),
+        );
         return except === undefined ? probed : this._besidesTarget(probed, except);
       }),
     );
@@ -2061,10 +2074,10 @@ export class ProjectDirectories {
    * @param targets - The locations.
    * @returns Each location's answer.
    */
-  private async _probe(projectId: ProjectId, targets: readonly ProbeTarget[]): Promise<ProjectProbeLocation[]> {
+  private async _probe(projectId: ProjectId, targets: readonly ProbeTarget[]): Promise<ProbedLocation[]> {
     const roots = this._discoveryRoots();
     const probed = await Promise.all(
-      targets.map(async (target): Promise<ProjectProbeLocation | undefined> => {
+      targets.map(async (target): Promise<ProbedLocation | undefined> => {
         const root = roots.find((candidate) => candidate.storageRootKey === target.storageRootKey);
         const locator =
           target.locator ??
@@ -2110,13 +2123,13 @@ export class ProjectDirectories {
    * @param provider - The directory's root's provider.
    * @param projectId - The id.
    * @param at - The root and the directory under it.
-   * @returns `held`, `vacant` or `unknown`.
+   * @returns `held`, `vacant` (`vacant-declared` when a manifest is present) or `unknown`.
    */
   private async _probeOne(
     provider: FileSystemProvider,
     projectId: ProjectId,
     at: Readonly<{ storageRootKey: string; directory: string }>,
-  ): Promise<ProjectProbeLocation['status']> {
+  ): Promise<ProbedLocation['status']> {
     const { storageRootKey, directory } = at;
     workerTimings.count('discovery.probe');
     const version = this._index.version(storageRootKey, directory);
@@ -2150,14 +2163,14 @@ export class ProjectDirectories {
         directory,
         (reading) => reading.kind !== 'identified' || reading.projectId === legacyId,
       );
-      return legacyId === projectId ? 'held' : 'vacant';
+      return legacyId === projectId ? 'held' : 'vacant-declared';
     }
     let found: string;
     try {
       found = parseProjectIdentityBytes(identityResult.value).projectId;
     } catch {
       this._contradicted(storageRootKey, directory, (reading) => reading.kind !== 'identified');
-      return 'vacant';
+      return 'vacant-declared';
     }
     const read = readProjectManifestBytes(manifest);
     if (found !== projectId || (!read.success && legacyId === undefined)) {
@@ -2166,7 +2179,7 @@ export class ProjectDirectories {
         directory,
         (reading) => reading.kind !== 'identified' || (reading.projectId === found && found !== projectId),
       );
-      return 'vacant';
+      return 'vacant-declared';
     }
     /* Installed only under a name the root's listing holds exactly: on a volume that folds case, a locator spelled
      * another way reads a listed directory's bytes, and installing them would list it twice (review nit). */
@@ -2268,8 +2281,9 @@ export class ProjectDirectories {
       { storageRootKey: target.storageRootKey, relativeDirectory: target.providerBasePath },
     );
     const { held } = besides;
+    /* A folder that holds the target proves nothing, but it was read: it is not named to reconnect (review round 3). */
     unreadable.push(...besides.unreadable);
-    unknown ||= besides.unreadable.length > 0;
+    unknown ||= besides.unreadable.length > 0 || besides.holders.length > 0;
     if (held.length === 0) {
       /* The sweep listed each root's names in this same hold, so what it finds needs no listing again; a name it
        * found is exact, and the target is left out of it by name, but not by another name, so that is checked too. */
@@ -2279,11 +2293,20 @@ export class ProjectDirectories {
         { storageRootKey: target.storageRootKey, relativeDirectory: target.providerBasePath },
       );
       held.push(...sweptBesides.held);
-      /* A directory the sweep finds carrying the id that a probe cannot prove whole (a clone whose declaration does not
-       * parse, tied to the id by its remote) keeps the answer unknown, and is named so the person learns which folder
-       * does (review round 2, m-c). */
-      unreadable.push(...swept.unreadable, ...swept.unproven, ...sweptBesides.unreadable);
-      unknown ||= swept.unknown || swept.leftOut || swept.unproven.length > 0 || sweptBesides.unreadable.length > 0;
+      /* A directory the sweep finds carrying the id that a probe cannot prove whole keeps the answer unknown. One with a
+       * manifest (a clone whose declaration does not parse, tied to the id by its remote) is named so the person learns
+       * which folder does (review round 2, m-c); a husk is not, since no reconnect makes it a copy (review round 3). */
+      unreadable.push(
+        ...swept.unreadable,
+        ...swept.unproven.filter(({ status }) => status === 'vacant-declared').map(({ locator }) => locator),
+        ...sweptBesides.unreadable,
+      );
+      unknown ||=
+        swept.unknown ||
+        swept.leftOut ||
+        swept.unproven.length > 0 ||
+        sweptBesides.unreadable.length > 0 ||
+        sweptBesides.holders.length > 0;
     }
     if (held.length > 0) {
       return { status: 'held', locators: held };
@@ -2305,13 +2328,13 @@ export class ProjectDirectories {
     leftOut: Readonly<{
       except: PhysicalDirectory;
       excluded: ReadonlySet<string>;
-      probed: readonly ProjectProbeLocation[];
+      probed: readonly ProbedLocation[];
     }>,
   ): Promise<
     Readonly<{
-      held: ProjectProbeLocation[];
+      held: ProbedLocation[];
       unreadable: ProjectLocator[];
-      unproven: ProjectLocator[];
+      unproven: ProbedLocation[];
       unknown: boolean;
       present: boolean;
       leftOut: boolean;
@@ -2345,7 +2368,7 @@ export class ProjectDirectories {
     return {
       held: swept.filter((location) => location.status === 'held'),
       unreadable: swept.filter((location) => location.status === 'unknown').map((location) => location.locator),
-      unproven: swept.filter((location) => location.status === 'vacant').map((location) => location.locator),
+      unproven: swept.filter((location) => location.status === 'vacant' || location.status === 'vacant-declared'),
       unknown: false,
       present: true,
       leftOut: absence.locators.some((locator) => excluded.has(keyOf(locator))),
@@ -2361,7 +2384,7 @@ export class ProjectDirectories {
    * @returns The locations that stand, and those whose root could not be listed.
    */
   private async _listedExactly(
-    held: readonly ProjectProbeLocation[],
+    held: readonly ProbedLocation[],
     target: PhysicalDirectory,
   ): Promise<Readonly<{ held: ProjectLocator[]; unreadable: ProjectLocator[] }>> {
     const roots = this._discoveryRoots();
@@ -2410,14 +2433,15 @@ export class ProjectDirectories {
    *
    * @param held - The locations read holding the id.
    * @param target - The directory being removed, or that a probe leaves out.
-   * @returns The locations that are other directories, and those that could not be told apart from the target.
+   * @returns The locations that are other directories, those that could not be read or placed against the target, and
+   *   those that hold the target, which cannot be told apart from it.
    */
   private async _otherFolders(
     held: readonly ProjectLocator[],
     target: Readonly<{ storageRootKey: string; relativeDirectory: string }>,
-  ): Promise<Readonly<{ held: ProjectLocator[]; unreadable: ProjectLocator[] }>> {
+  ): Promise<Readonly<{ held: ProjectLocator[]; unreadable: ProjectLocator[]; holders: ProjectLocator[] }>> {
     if (held.length === 0) {
-      return { held: [], unreadable: [] };
+      return { held: [], unreadable: [], holders: [] };
     }
     const roots = this._discoveryRoots();
     const opened = new Map<
@@ -2459,7 +2483,7 @@ export class ProjectDirectories {
     };
     const targetRoot = await open(target.storageRootKey);
     const verdicts = await Promise.all(
-      held.map(async (locator): Promise<'other' | 'same' | 'unknown'> => {
+      held.map(async (locator): Promise<'other' | 'same' | 'unknown' | 'holds'> => {
         const at = await open(locator.storageRootKey);
         if (at === undefined || targetRoot === undefined) {
           return 'unknown';
@@ -2480,7 +2504,7 @@ export class ProjectDirectories {
           if (real === own || isInsideRealPath(real, own)) {
             return 'same';
           }
-          return isInsideRealPath(own, real) ? 'unknown' : 'other';
+          return isInsideRealPath(own, real) ? 'holds' : 'other';
         }
         if (at.provider.realPath !== undefined || targetRoot.provider.realPath !== undefined) {
           /* A disk root and a browser engine never share a folder. */
@@ -2511,12 +2535,13 @@ export class ProjectDirectories {
         if (under(down, target.relativeDirectory) || (down !== 'outside' && down.length === 0 && sameName)) {
           return 'same';
         }
-        return under(up, locator.relativeDirectory) ? 'unknown' : 'other';
+        return under(up, locator.relativeDirectory) ? 'holds' : 'other';
       }),
     );
     return {
       held: held.filter((_, index) => verdicts[index] === 'other'),
       unreadable: held.filter((_, index) => verdicts[index] === 'unknown'),
+      holders: held.filter((_, index) => verdicts[index] === 'holds'),
     };
   }
 
@@ -2532,7 +2557,7 @@ export class ProjectDirectories {
     probed: readonly ProjectProbeLocation[],
     except: Readonly<{ storageRootKey: string; relativeDirectory: string }>,
   ): Promise<ProjectProbeLocation[]> {
-    const { held, unreadable } = await this._otherFolders(
+    const { held, unreadable, holders } = await this._otherFolders(
       probed.filter((location) => location.status === 'held').map((location) => location.locator),
       except,
     );
@@ -2540,7 +2565,9 @@ export class ProjectDirectories {
       if (location.status !== 'held' || held.includes(location.locator)) {
         return [location];
       }
-      return unreadable.includes(location.locator) ? [{ locator: location.locator, status: 'unknown' }] : [];
+      return unreadable.includes(location.locator) || holders.includes(location.locator)
+        ? [{ locator: location.locator, status: 'unknown' }]
+        : [];
     });
   }
 

@@ -23,6 +23,12 @@ carrying the id that no probe proves a copy keeps a copy delete's refusal `unkno
 locations. These again decide from readings already made; no read, install, clear or counter changes, and no modelled
 action changes.
 
+Review round 3. A copy delete's refusal names only locations a reconnect could help: a directory the sweep finds with a
+manifest that no probe proves a copy is named, a husk (an identity record and no manifest) and a folder that holds the
+target are not, and each still keeps the refusal `unknown`. `_probeOne` tells the first from a husk by a label on the
+answer it already returns, which a probe reports as `vacant`; its installs and contradictions are unchanged, so no
+read, install, clear or counter changes, and no modelled action changes.
+
 ```sha256
-ca48e90c6a2a12b55dc92a186ff88b5608cf81c5fc740166e87ec87022c2a307  project-directories.ts
+992bf41733d85c7dd496062ebc7d1f6b0b98912e8d90d3f42d050ed6ba62ab87  project-directories.ts
 ```

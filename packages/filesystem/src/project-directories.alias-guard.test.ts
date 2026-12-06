@@ -395,11 +395,16 @@ describe('alias guard on a disk host (OQ10)', () => {
       }
     });
 
-    it('should answer unknown, never a copy, for a directory that holds the target', async () => {
+    it.each([
+      ['nominated by the caller', true],
+      ['found by the identity sweep', false],
+    ])('should answer unknown, never a copy, for a directory that holds the target, %s', async (_case, nominated) => {
       const { sandbox, home, service } = nodeAuthority();
       const folder = join(sandbox, 'Designs');
       const nested = join(folder, 'gearbox');
-      writeProject(nested, id);
+      if (nominated) {
+        writeProject(nested, id);
+      }
       writeProject(join(nested, 'inner'), id);
       writeFileSync(join(nested, 'inner', 'main.ts'), 'precious');
       await service.configureProjectRoots({
@@ -411,16 +416,35 @@ describe('alias guard on a disk host (OQ10)', () => {
         ],
       });
       await service.listProjectManifests();
+      /* Written after the pass, so only the sweep finds it. */
+      if (!nominated) {
+        writeProject(nested, id);
+      }
+      const holder: ProjectLocator = {
+        backend: 'node',
+        storageRootKey: `node:${folder}`,
+        path: folder,
+        relativeDirectory: 'gearbox',
+      };
 
+      if (nominated) {
+        const probe = await service.probeProjectDirectories({
+          projectId: projectIdSchema.parse(id),
+          locators: [holder],
+          except: { storageRootKey: `node:${nested}`, relativeDirectory: 'inner' },
+        });
+        expect(probe.locations).toEqual([{ locator: holder, status: 'unknown' }]);
+      }
       const result = await service.permanentlyDeleteProjectDirectory({
         ...migratedRouteKeys(id),
         providerBasePath: 'inner',
         scope: { backend: 'node', path: nested },
         copy: true,
-        locations: [{ backend: 'node', storageRootKey: `node:${folder}`, path: folder, relativeDirectory: 'gearbox' }],
+        ...(nominated ? { locations: [holder] } : {}),
       });
 
-      expect(result).toMatchObject({ status: 'copy-unproven', reason: 'unknown' });
+      /* Review round 3: the holder was read, so no advice to reconnect it is given; it is not named. */
+      expect(result).toEqual({ status: 'copy-unproven', reason: 'unknown' });
       expect(existsSync(join(nested, 'inner', 'main.ts'))).toBe(true);
     });
 
@@ -691,10 +715,11 @@ describe('alias guard in the browser (OQ10)', () => {
     it('should answer unknown for a row over a folder that holds the target', async () => {
       const { gearbox, outerRoot, innerRoot, locator, deleteCopy } = await nestedRows();
 
-      await expect(deleteCopy(innerRoot, 'inner', locator(outerRoot, 'gearbox'))).resolves.toMatchObject({
-        status: 'copy-unproven',
-        reason: 'unknown',
-      });
+      const result = await deleteCopy(innerRoot, 'inner', locator(outerRoot, 'gearbox'));
+
+      expect(result).toMatchObject({ status: 'copy-unproven', reason: 'unknown' });
+      /* Review round 3: a holder answers unknown for what it contains, not for a read it lacks, so it is not named. */
+      expect(result).not.toHaveProperty('unavailable');
       await expect(gearbox.getDirectoryHandle('inner')).resolves.toBeDefined();
     });
 
@@ -966,6 +991,26 @@ describe('identity restore from the repository’s own remote (OQ11)', () => {
       reason: 'unknown',
       unavailable: [{ relativeDirectory: 'cloned' }],
     });
+    await expect(provider.exists('gearbox/tau.json')).resolves.toBe(true);
+  });
+
+  /* Review round 3: a husk (an identity record and no manifest) keeps the answer unknown, but no reconnect could make
+   * it a copy, so it is not named as the folder to reconnect. */
+  it('should keep a copy delete unproven on a husk carrying the id without naming the husk', async () => {
+    const { service, provider } = await authority();
+    await provider.writeFile('gearbox/tau.json', manifestBytes('Gearbox'));
+    await provider.writeFile(`gearbox/${projectIdentityPath}`, identityBytes(clonedId));
+    await provider.writeFile(`husk/${projectIdentityPath}`, identityBytes(clonedId));
+    await service.listProjectManifests();
+
+    const result = await service.permanentlyDeleteProjectDirectory({
+      ...migratedRouteKeys(clonedId),
+      providerBasePath: 'gearbox',
+      scope: { backend: 'indexeddb' },
+      copy: true,
+    });
+
+    expect(result).toEqual({ status: 'copy-unproven', reason: 'unknown' });
     await expect(provider.exists('gearbox/tau.json')).resolves.toBe(true);
   });
 

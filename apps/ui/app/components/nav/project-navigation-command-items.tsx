@@ -27,6 +27,7 @@ function ProjectThumbnail({ projectId }: { readonly projectId: string }): React.
               label: 'Retry project thumbnail',
               detail: thumbnail.error,
               group: 'Projects',
+              isRecovery: true,
               icon: <Folder aria-hidden />,
               action: thumbnail.refresh,
             },
@@ -83,6 +84,7 @@ export function ProjectNavigationCommandItems(): undefined {
               label: 'Retry chat updates',
               detail: chatError.message,
               group: 'Chats',
+              isRecovery: true,
               icon: <MessageSquare aria-hidden />,
               action: () => {
                 void retryChats();

@@ -157,6 +157,8 @@ export type CommandPaletteItem = {
   visible?: boolean;
   /** One of the recent projects the phone search sheet lists before anything is typed (OP95), in this order. */
   isRecent?: boolean;
+  /** A recovery action (a failed read's Retry): the phone search sheet lists it before anything is typed, above Recents. */
+  isRecovery?: boolean;
 };
 
 /**
@@ -194,7 +196,7 @@ function CommandPaletteItemLabel({
       <span
         className={cn(
           'shrink-0',
-          isTitleOnly && '[&>[data-slot=command-palette-thumbnail]]:h-7 [&>[data-slot=command-palette-thumbnail]]:w-9',
+          isTitleOnly && '[&_[data-slot=command-palette-thumbnail]]:h-7 [&_[data-slot=command-palette-thumbnail]]:w-9',
         )}
       >
         {item.icon}
@@ -282,8 +284,8 @@ export function rankCommandPaletteRows(items: readonly CommandPaletteItem[], sea
 const recentsGroup = 'Recents';
 
 /**
- * The phone search sheet's rows: with an empty query one "Recents" group of recent projects; once typing, the ranked
- * rows of {@link rankCommandPaletteRows}.
+ * The phone search sheet's rows: with an empty query any recovery actions under their groups, then one "Recents" group
+ * of recent projects; once typing, the ranked rows of {@link rankCommandPaletteRows}.
  * @param items - Every registered palette item.
  * @param search - The current query.
  * @returns Flat heading and item rows for the virtualized list.
@@ -292,13 +294,17 @@ export function rankSearchSheetRows(items: readonly CommandPaletteItem[], search
   if (search) {
     return rankCommandPaletteRows(items, search);
   }
+  const recovery = items.filter((item) => item.isRecovery === true && item.visible !== false);
   const recents = items.filter((item) => item.isRecent === true && item.visible !== false);
-  return recents.length === 0
-    ? []
-    : [
-        { kind: 'heading', key: `group-${recentsGroup}`, group: recentsGroup },
-        ...recents.map((item): CommandPaletteRow => ({ kind: 'item', key: item.id, item })),
-      ];
+  return [
+    ...rankCommandPaletteRows(recovery, ''),
+    ...(recents.length === 0
+      ? []
+      : [
+          { kind: 'heading', key: `group-${recentsGroup}`, group: recentsGroup } as const,
+          ...recents.map((item): CommandPaletteRow => ({ kind: 'item', key: item.id, item })),
+        ]),
+  ];
 }
 
 type CommandPaletteResultsProperties = {

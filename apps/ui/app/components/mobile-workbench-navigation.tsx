@@ -115,6 +115,7 @@ export function MobileWorkbenchNavigation({
   return (
     <nav
       aria-label='Workbench'
+      data-slot='workbench-tab-bar'
       hidden={isHidden}
       data-state={isHidden ? 'hidden' : 'shown'}
       className={cn(tabBarClass, tabBarHeight, className)}

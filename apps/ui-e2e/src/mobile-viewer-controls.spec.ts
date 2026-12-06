@@ -106,8 +106,14 @@ test.each([
   expect(tools.indexOf('Section view')).toBeLessThan(tools.indexOf('Measure'));
   expect(tools.indexOf('Measure')).toBeLessThan(tools.indexOf('Fit view'));
   expect(tools.indexOf('Fit view')).toBeLessThan(tools.indexOf('Viewer settings'));
-  // A frame narrower than 384px lists Capture view to chat in the trailing More tools drawer (WP8).
-  expect(tools.at(-1)).toBe(viewport.width < 384 ? 'More tools' : 'Viewer settings');
+  // A frame narrower than 384px lists Capture view to chat, when the chat offers it, in the trailing More tools drawer
+  // (WP8); a 390px frame keeps every tool in the line.
+  expect(tools.at(-1)).toBe(names.includes('More tools') ? 'More tools' : 'Viewer settings');
+  if (viewport.width >= 384) {
+    expect(names).not.toContain('More tools');
+  } else {
+    expect(names).not.toContain('Capture view to chat');
+  }
   expect(names).not.toContain('Enter fullscreen');
   expect(names).not.toContain('View in your space');
 

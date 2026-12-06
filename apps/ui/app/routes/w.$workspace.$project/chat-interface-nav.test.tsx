@@ -169,6 +169,44 @@ describe('All surfaces', () => {
     expect(within(sheet).getByRole('button', { name: 'Files' })).not.toHaveAttribute('aria-current');
   });
 
+  it('should open All from a host control and return focus to it when dismissed (the switcher capsule, OP15)', async () => {
+    function HostedNav(): React.JSX.Element {
+      const [isAllOpen, setIsAllOpen] = useState(false);
+      return (
+        <>
+          <button
+            type='button'
+            onClick={() => {
+              setIsAllOpen(true);
+            }}
+          >
+            Files
+          </button>
+          <ChatInterfaceNav
+            activeTab='files'
+            isAllOpen={isAllOpen}
+            onAllOpenChange={setIsAllOpen}
+            onTabChange={vi.fn()}
+          />
+        </>
+      );
+    }
+    render(<HostedNav />);
+    const capsule = screen.getByRole('button', { name: 'Files' });
+    capsule.focus();
+    fireEvent.click(capsule);
+    const sheet = await screen.findByRole('dialog', { name: 'All surfaces' });
+
+    fireEvent.keyDown(sheet, { key: 'Escape' });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'All surfaces' })).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(capsule);
+    });
+  });
+
   it('should lay the sheet out in columns of at least 8rem, so a title is not clipped at 320px', () => {
     render(<ControlledNav />);
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Workbench' })).getByRole('button', { name: 'All' }));

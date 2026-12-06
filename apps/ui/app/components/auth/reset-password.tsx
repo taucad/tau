@@ -8,7 +8,8 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
 import { Button } from '@taucad/ui/components/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { AuthCard } from '#components/auth/auth-card.js';
 import { Field, FieldDescription, FieldError, FieldGroup } from '@taucad/ui/components/field';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@taucad/ui/components/input-group';
 import { Spinner } from '@taucad/ui-kit/components/spinner';
@@ -94,7 +95,7 @@ export function ResetPassword({ className }: ResetPasswordProps): React.JSX.Elem
   }
 
   return (
-    <Card className={cn('w-full max-w-sm', className)}>
+    <AuthCard className={cn('w-full max-w-sm', className)}>
       <CardHeader>
         <CardTitle level={1} variant='title'>
           {localization.auth.resetPassword}
@@ -137,6 +138,7 @@ export function ResetPassword({ className }: ResetPasswordProps): React.JSX.Elem
 
                 <InputGroupAddon align='inline-end'>
                   <InputGroupButton
+                    surface='none'
                     aria-label={isPasswordVisible ? localization.auth.hidePassword : localization.auth.showPassword}
                     title={isPasswordVisible ? localization.auth.hidePassword : localization.auth.showPassword}
                     onClick={() => {
@@ -185,6 +187,7 @@ export function ResetPassword({ className }: ResetPasswordProps): React.JSX.Elem
 
                   <InputGroupAddon align='inline-end'>
                     <InputGroupButton
+                      surface='none'
                       aria-label={
                         isConfirmPasswordVisible ? localization.auth.hidePassword : localization.auth.showPassword
                       }
@@ -224,6 +227,6 @@ export function ResetPassword({ className }: ResetPasswordProps): React.JSX.Elem
           </FieldDescription>
         </div>
       </CardContent>
-    </Card>
+    </AuthCard>
   );
 }

@@ -1038,6 +1038,9 @@ async function createWorkspaceLocked(
         ? existing.find((workspace) => workspace.workspaceId === marker.workspaceId)
         : undefined;
       if (markedWorkspace && (await readHandle(db, markedWorkspace.workspaceId)) === undefined) {
+        /* A row that holds no folder has no nesting to keep (review round 2, M1-abuse): its folder moved, marker and
+         * all, inside another workspace's is refused like any new one. Its own folder, still stored, was matched above. */
+        await assertNoNestedWorkspace(await readAllHandles(db), handle, markedWorkspace.workspaceId);
         const reconnected: Workspace = {
           ...markedWorkspace,
           name: options?.name ?? markedWorkspace.name,
@@ -1060,8 +1063,8 @@ async function createWorkspaceLocked(
         await syncWorkspaceMarker(handle, marker, reconnected);
         return { ...reconnected, minted: false };
       }
-      /* Only a new workspace is refused for nesting (OQ10): the folder an existing row's marker names, coming back, is
-       * that row again, even when an earlier build admitted it nested with another (review M1). */
+      /* A new workspace is refused for nesting (OQ10); a stored folder coming back was matched above and is kept, even
+       * when an earlier build admitted it nested with another (review M1). */
       await assertNoNestedWorkspace(await readAllHandles(db), handle, undefined);
       // An unknown marker resurrects evicted profile state. A known marker with
       // a different live handle is a copied folder and must receive a fresh id.
@@ -2058,9 +2061,11 @@ export async function updateWorkspaceHandle(workspaceId: string, handle: FileSys
             conflictingWorkspaceId: marker.workspaceId,
           });
         }
-        /* Only a move to a different folder is refused for nesting (OQ10): the same folder, or the one whose marker
-         * names this row, is this workspace coming back, even when an earlier build admitted it nested (review M1). */
-        if (!sameTarget && marker?.workspaceId !== workspaceId) {
+        /* Only the folder this row already holds skips the nesting refusal (OQ10, review M1): that pair, if an earlier
+         * build admitted it nested, was nested before this call. A row with no stored folder has no nesting to keep
+         * (a different stored one is refused above as stale), so its marker alone never admits a nested folder: one
+         * moved, marker and all, inside another workspace's is refused (review round 2, M1-abuse). */
+        if (!sameTarget) {
           await assertNoNestedWorkspace(handles, handle, workspaceId);
         }
         await new Promise<void>((resolve, reject) => {

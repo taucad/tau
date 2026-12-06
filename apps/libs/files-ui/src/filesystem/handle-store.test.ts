@@ -1981,43 +1981,73 @@ describe('web workspace overlap (project identity OQ10)', () => {
     await expect(store.createWorkspace(inner)).resolves.toMatchObject({ minted: true });
   });
 
-  /* Review M1: a nested pair admitted before the refusal existed keeps reconnecting. The check guards a new workspace,
-   * or a workspace moved to a different folder, never the same folder coming back. */
+  /* Review M1: a nested pair admitted before the refusal existed keeps its folders. The check guards a new workspace, or
+   * a workspace given a folder other than the one it holds, never the same folder re-granted. Review round 2, M1-abuse:
+   * a row that holds no folder has no nesting to keep, so its marker alone never admits a nested folder. */
   describe('a nested pair admitted before the refusal (review M1)', () => {
     const nestedPair = async (store: typeof HandleStore) => {
       const outer = makeHandle('Designs');
       const inner = await nested(outer, 'Parts');
-      await store.createWorkspace(outer);
+      const designs = await store.createWorkspace(outer);
       /* Admitted as an earlier build admitted it: no folder was compared for nesting. */
       const unanswered = vi.spyOn(outer, 'resolve').mockResolvedValue(null);
       const innerUnanswered = vi.spyOn(inner, 'resolve').mockResolvedValue(null);
       const parts = await store.createWorkspace(inner);
       unanswered.mockRestore();
       innerUnanswered.mockRestore();
-      return { outer, inner, parts };
+      return { outer, inner, parts, designs };
     };
 
-    it('should reconnect the inner folder re-picked after its handle was lost, by its marker', async () => {
+    it('should re-grant the inner folder the workspace already holds', async () => {
       const store = await loadStore();
       const { inner, parts } = await nestedPair(store);
-      await store.disconnectWorkspace(parts.workspaceId);
 
+      await expect(store.updateWorkspaceHandle(parts.workspaceId, inner)).resolves.toBeUndefined();
       await expect(store.createWorkspace(inner)).resolves.toMatchObject({
         workspaceId: parts.workspaceId,
         minted: false,
       });
-    });
-
-    it('should reconnect a workspace to the folder its marker names, and re-grant the folder it already has', async () => {
-      const store = await loadStore();
-      const { inner, parts } = await nestedPair(store);
-
-      await expect(store.updateWorkspaceHandle(parts.workspaceId, inner)).resolves.toBeUndefined();
-      await store.disconnectWorkspace(parts.workspaceId);
-      await expect(store.updateWorkspaceHandle(parts.workspaceId, inner)).resolves.toBeUndefined();
       expect(await store.getWorkspace(parts.workspaceId)).toMatchObject({ handle: inner });
     });
+
+    it.each(['updateWorkspaceHandle', 'createWorkspace'] as const)(
+      'should refuse the inner folder by its marker alone once its handle is lost, through %s',
+      async (call) => {
+        const store = await loadStore();
+        const { inner, parts, designs } = await nestedPair(store);
+        await store.disconnectWorkspace(parts.workspaceId);
+
+        await expect(
+          call === 'updateWorkspaceHandle'
+            ? store.updateWorkspaceHandle(parts.workspaceId, inner)
+            : store.createWorkspace(inner),
+        ).rejects.toMatchObject({ name: 'WorkspaceOverlapError', workspaceId: designs.workspaceId });
+        expect(await store.getWorkspace(parts.workspaceId)).toBeUndefined();
+      },
+    );
   });
+
+  /* Review round 2, M1-abuse: a workspace's folder moved, marker and all, into another connected workspace's folder is
+   * never admitted there by its marker. */
+  it.each(['updateWorkspaceHandle', 'createWorkspace'] as const)(
+    'should refuse a workspace folder moved inside another workspace, through %s',
+    async (call) => {
+      const store = await loadStore();
+      const outer = makeHandle('Designs');
+      const owner = await store.createWorkspace(outer);
+      const moved = makeHandle('Moved');
+      const workspace = await store.createWorkspace(moved);
+      await store.disconnectWorkspace(workspace.workspaceId);
+      outer.directories.set('Moved', moved);
+
+      await expect(
+        call === 'updateWorkspaceHandle'
+          ? store.updateWorkspaceHandle(workspace.workspaceId, moved)
+          : store.createWorkspace(moved),
+      ).rejects.toMatchObject({ name: 'WorkspaceOverlapError', workspaceId: owner.workspaceId });
+      expect(await store.getWorkspace(workspace.workspaceId)).toBeUndefined();
+    },
+  );
 
   it('should refuse reconnecting a workspace to a folder inside another', async () => {
     const store = await loadStore();

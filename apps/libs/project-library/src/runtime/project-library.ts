@@ -1597,8 +1597,9 @@ export class ProjectLibrary<
       /* XD2: a replayed creation keeps its first chat's placement on this device, as the first attempt would have. */
       if (operation.kind === 'create' && operation.chat !== undefined) {
         const fileManager = await this.#facade();
+        /* Device state of the working copy, by its row's key, where the first attempt wrote it (W7). */
         await rememberChatPlacement(fileManager.recordFiles, {
-          projectId: operation.projectId,
+          projectId: operation.library.workingCopyId,
           chatId: operation.chat.id,
           execution: operation.chat.activeExecution,
         });

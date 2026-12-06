@@ -457,7 +457,9 @@ const promoteDraftAttachments = async (
   const source = composerAttachmentsOf(recordFiles, operation.attachmentSource);
   await Promise.all(
     chats.map(async (chat) => {
-      const target = createChatAttachmentStore(recordFiles, operation.projectId, chat.id);
+      /* Beside the chat's record, in the route the commit mounted: the row's key, which a minted copy's project id is
+       * not (project identity W7). */
+      const target = createChatAttachmentStore(recordFiles, operation.library.workingCopyId, chat.id);
       const references = chat.messages.flatMap((message) => attachmentReferencesOf(message));
       await Promise.all(references.map(async (reference) => source.copyTo(target, reference)));
     }),

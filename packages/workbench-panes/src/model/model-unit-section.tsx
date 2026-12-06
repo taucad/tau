@@ -344,13 +344,16 @@ function LiveComponentTree({
       contentRef={attachScroller}
       footer={
         <Collapsible>
-          <div className='flex min-w-0 items-center justify-between gap-2 border-t px-2 py-1 text-xs text-muted-foreground'>
+          {/* Under a coarse pointer the footer pads Missing by 10 px above and below, so its 44 px target fits inside
+              the footer, under its 1 px rule (Rule 1). */}
+          <div className='flex min-w-0 items-center justify-between gap-2 border-t px-2 py-1 text-xs text-muted-foreground pointer-coarse:py-2.5'>
             <span className='truncate'>Weight · 0 of {leafPartIds.length} parts known</span>
             <span className='shrink-0 font-mono'>Unknown</span>
             {leafPartIds.length > 0 ? (
               <CollapsibleTrigger
                 className={cn(
-                  'shrink-0 rounded-sm focus-visible:focus-outline pointer-coarse:min-h-6',
+                  // A 24 px chip at phone width, round (Rule 3), with a 44 px target inside the footer's touch row.
+                  'touch-target shrink-0 rounded-sm touch-reach-y-2.5 touch-reach-x-1 focus-visible:focus-outline pointer-coarse:min-h-6 max-md:shape-round',
                   textLinkVariants(),
                 )}
               >

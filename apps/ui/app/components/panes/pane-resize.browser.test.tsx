@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commands, page, userEvent } from 'vitest/browser';
 import type { AllotmentHandle } from 'allotment';
 import type { DockviewApi, IDockviewPanelProps, IPaneviewPanelProps, PaneviewApi } from 'dockview-react';
+import { Button } from '@taucad/ui/components/button';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { PaneButton } from '@taucad/workbench-panes/components/pane-button';
 import { Allotment } from '#components/panes/allotment.js';
 import { Dockview } from '#components/panes/dockview.js';
 import { Paneview } from '@taucad/workbench-panes/paneview/paneview';
@@ -404,6 +406,62 @@ describe('native pane resize boundaries', () => {
       element: outer.closest<HTMLElement>('[data-resize-owner]')!,
       path: '../../../../../out/test-results/pane-resize/composed-text-200-percent.png',
     });
+  });
+
+  it('should let the controls beside an outer boundary win its coarse target while the free boundary still drags', async () => {
+    render(
+      <TooltipProvider>
+        <div style={size}>
+          <Allotment paneLabels={['Sidebar', 'Content']}>
+            <Allotment.Pane minSize={180} preferredSize={223}>
+              {/* The shell sidebar's geometry: rows inset 8 px, the footer's Help inset 4 px and reaching the edge. */}
+              <div className='flex size-full flex-col justify-between'>
+                <div className='p-2'>
+                  <Button variant='ghost' className='w-full touch-reach-y-1'>
+                    Row
+                  </Button>
+                </div>
+                <div className='flex justify-end p-1'>
+                  <Button variant='ghost' size='icon' aria-label='Help' className='touch-reach-1'>
+                    ?
+                  </Button>
+                </div>
+              </div>
+            </Allotment.Pane>
+            <Allotment.Pane minSize={200}>
+              {/* The chat title bar's leading toggle, 5 px past the boundary. */}
+              <div className='flex pt-1 pl-[5px]'>
+                <PaneButton aria-label='Toggle' className='touch-reach-2' />
+              </div>
+            </Allotment.Pane>
+          </Allotment>
+        </div>
+      </TooltipProvider>,
+    );
+    const sash = await separator(/Resize Sidebar and Content panes/);
+    const row = screen.getByRole('button', { name: 'Row' });
+    const help = screen.getByRole('button', { name: 'Help' });
+    const toggle = screen.getByRole('button', { name: 'Toggle' });
+    const hit = (x: number, y: number): Element | null => document.elementFromPoint(x, y);
+    // A fine pointer keeps the native stacking: the sash above the panes.
+    expect(getComputedStyle(sash).zIndex).toBe('35');
+    await commands.resizeEnvironment(false, true);
+    expect(matchMedia('(pointer: coarse)').matches).toBe(true);
+    const boundary = sash.getBoundingClientRect().x + sash.getBoundingClientRect().width / 2;
+    const rowBox = row.getBoundingClientRect();
+    const helpBox = help.getBoundingClientRect();
+    const toggleBox = toggle.getBoundingClientRect();
+    // Each control's drawn edge and its reach toward the boundary are its own, not the sash's (Rule 1).
+    expect(hit(rowBox.right - 1, rowBox.top + rowBox.height / 2)?.closest('button')).toBe(row);
+    expect(hit(helpBox.right - 1, helpBox.top + helpBox.height / 2)?.closest('button')).toBe(help);
+    expect(hit(boundary - 1, helpBox.top + helpBox.height / 2)?.closest('button')).toBe(help);
+    expect(hit(toggleBox.left + 1, toggleBox.top + toggleBox.height / 2)?.closest('button')).toBe(toggle);
+    expect(hit(toggleBox.left - 3, toggleBox.top + toggleBox.height / 2)?.closest('button')).toBe(toggle);
+    // Where no control stands, the widened target still reaches 12 px each side of the boundary and drags.
+    const free = rowBox.bottom + 100;
+    expect(hit(boundary - 11, free)).toBe(sash);
+    expect(hit(boundary + 11, free)).toBe(sash);
+    await drag(sash);
   });
 
   it('should clear pressed feedback on every termination path and unmount', async () => {

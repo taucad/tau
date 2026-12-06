@@ -10,8 +10,8 @@ import { PreviewPhoneTopBar } from '#routes/w.$workspace.$project_.preview/previ
 const settings = vi.hoisted(() => ({ open: false }));
 
 vi.mock('#components/ui/sidebar.js', () => ({
-  SidebarTrigger: ({ className, surface }: { readonly className?: string; readonly surface?: string }) => (
-    <button type='button' aria-label='Open sidebar' data-surface={surface} className={className} />
+  SidebarTrigger: ({ className }: { readonly className?: string }) => (
+    <button type='button' aria-label='Open sidebar' className={className} />
   ),
 }));
 vi.mock('#routes/w.$workspace.$project_.preview/project-settings-dialog.js', () => ({
@@ -33,29 +33,26 @@ const renderBar = (onDownloadSource = vi.fn()): ReturnType<typeof render> =>
   );
 
 describe('PreviewPhoneTopBar (HDR-12, D11)', () => {
-  it('draws the sidebar, a crumb back to the project, the Preview title, the Workbench and one More menu', () => {
+  it('draws Back to the project, the Preview title centred, the Workbench and one More menu (Rule 6)', () => {
     renderBar();
     const bar = screen.getByRole('banner');
-    expect(bar).toHaveClass('h-12');
-    const crumb = within(bar).getByRole('link', { name: 'Back to Bracket' });
-    expect(crumb).toHaveAttribute('href', '/w/home/bracket');
-    expect(crumb).toHaveTextContent('Bracket');
-    // The parent crumb names the project, never the page it is on: no self-link.
+    const headerBar = bar.querySelector('[data-slot="header-bar"]');
+    expect(headerBar).toHaveClass('h-13', 'pb-2');
+    const start = within(bar).getByRole('link', { name: 'Back to Bracket' });
+    expect(start).toHaveAttribute('href', '/w/home/bracket');
+    expect(start.closest('[data-slot="header-bar-start"]')).not.toBeNull();
+    // Back names the project, never the page it is on: no self-link.
     expect(within(bar).queryByRole('link', { name: /preview/iu })).toBeNull();
-    expect(within(bar).getByRole('heading', { level: 1 })).toHaveTextContent('Bracket Preview');
-    // Sidebar, Workbench and More: each a 40px control; Export lives once, in the Workbench (I4).
+    const title = within(bar).getByRole('heading', { level: 1 });
+    expect(title).toHaveTextContent('Bracket Preview');
+    expect(title.closest('[data-slot="header-bar-title"]')).not.toBeNull();
+    // Workbench and More at the end, chrome circles at phone width; Export lives once, in the Workbench (I4).
     const buttons = within(bar).getAllByRole('button');
-    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Open sidebar',
-      'Workbench',
-      'More preview actions',
-    ]);
-    // OP13: the sidebar is the 44px chrome circle; the bar's own controls stay 40px.
-    expect(buttons[0]).toHaveAttribute('data-surface', 'chrome');
-    for (const button of buttons.slice(1)) {
-      expect(button).toHaveClass('size-10');
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Workbench', 'More preview actions']);
+    for (const button of buttons) {
+      expect(button.closest('[data-slot="header-bar-end"]')).not.toBeNull();
+      expect(button).toHaveClass('max-md:size-(--chrome-size)', 'max-md:shape-round');
     }
-    expect(crumb).toHaveClass('h-10');
     expect(within(bar).queryByRole('button', { name: 'Export' })).toBeNull();
   });
 

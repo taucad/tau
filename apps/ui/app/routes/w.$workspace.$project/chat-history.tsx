@@ -391,7 +391,7 @@ const ExpandedChatHistory = memo(function ({
   // Memoising the call site avoids re-rendering tooltip-heavy children.
   const submitChat = cadChat.submit;
   const onSubmit: ChatTextareaProperties['onSubmit'] = useCallback(
-    async ({ content, attachments, references, annotations, signal }) => {
+    async ({ content, attachments, references, annotations, signal, sendNow }) => {
       // Pending until the message lands, so the composer stays busy through admission (R8).
       await submitChat({
         text: content,
@@ -399,6 +399,7 @@ const ExpandedChatHistory = memo(function ({
         ...(references === undefined ? {} : { references }),
         ...(annotations === undefined ? {} : { annotations }),
         ...(signal === undefined ? {} : { signal }),
+        ...(sendNow === true ? { sendNow } : {}),
       });
     },
     [submitChat],

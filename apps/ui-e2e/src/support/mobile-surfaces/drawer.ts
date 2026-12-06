@@ -30,14 +30,18 @@ const headerExpectations = [
   },
 ] as const;
 
-/** The Projects toolbar's menus, drawers on a phone (G18: no `menu` role there). */
+/**
+ * A project card's actions menu, a drawer on a phone (G18: no `menu` role there). The toolbar's View mode menu it
+ * opened before is now a row of the Filter picker (D10), so the list is seeded with one project.
+ */
 export const drawerMenuSurface: MobileSurface = {
   id: 'drawer-menu',
   status: 'migrated',
+  seed: '/__e2e/chat-attachments',
   path: '/projects',
   scope: drawer,
   widths: { max: 767 },
-  states: [opened('view-mode', '[data-slot="sidebar-inset"] [aria-label="View mode"]')],
+  states: [opened('card-actions', '[data-slot="sidebar-inset"] [aria-label^="Actions for"]')],
   expectations: [
     ...headerExpectations,
     {

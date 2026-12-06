@@ -1088,6 +1088,11 @@ export const ChatMessage = memo(function ({
   };
 
   const handleEditClick = (event: React.MouseEvent<HTMLDivElement>): void => {
+    // React bubbles a press through its own tree, so one on a portalled layer the bubble opened (the image viewer's
+    // backdrop or picture, a menu) arrives here too. Only a press that landed on the bubble in the page edits it.
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
+      return;
+    }
     const nestedAction =
       event.target instanceof Element
         ? event.target.closest('a, button, input, select, textarea, [role="button"], [role="link"]')

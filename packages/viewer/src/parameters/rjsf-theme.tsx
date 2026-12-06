@@ -289,8 +289,10 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
    * row, so a tap anywhere in it toggles; the reset and hint buttons sit above it as their own
    * targets. Under a coarse pointer the row is a 44px touch row, as every switch row is (Mobile UI
    * Policy, Rule 1), and the switch itself hosts the row-wide target (`data-switch-row`, the shared
-   * switch's row host), so the tap lands on the switch; the switch keeps its own box. The overlay and cursor attach only to a rendered
-   * switch, so a boolean a uiSchema draws as a select keeps a plain select. */
+   * switch's row host), so the tap lands on the switch; the switch keeps its own box. Under a coarse pointer the boolean
+   * widget goes further and makes the row the control (`ParametersBoolean`'s `isRowControl`): one `switch` filling this
+   * `relative` row, drawn as the 44px touch row with the track at its end (Rules 1 and 2). The overlay and cursor attach
+   * only to a rendered switch, so a boolean a uiSchema draws as a select keeps a plain select. */
   const isSwitchRow = schema.type === 'boolean';
   const isSwitchDisabled = props.disabled || props.readonly;
   const fieldName = (
@@ -785,6 +787,7 @@ function CustomCheckboxWidget(props: WidgetProps): React.ReactNode {
   const prettyLabel = useFieldLabel(name);
   return (
     <ParametersBoolean
+      isRowControl
       id={id}
       value={Boolean(value)}
       name={name}

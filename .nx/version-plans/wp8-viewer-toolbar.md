@@ -1,6 +1,6 @@
 ---
 viewer: minor
-workbench-panes: patch
+workbench-panes: minor
 ---
 
 The viewer bar's tools take the `toolbar` surface: 36 px round controls at phone width with a 44 px hit area from the line's 8 px gap, the active tool filled; desktop draws them as before. On a phone the line keeps all seven tools from a 390 px frame, five from 360 px and four below, in the order Fit view, Section view, Measure, Viewer settings, Comment, View in your space, Capture view to chat, and lists the rest as rows of a trailing ⋯ "More tools" drawer, filled while a tool in it is active.

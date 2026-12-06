@@ -9,6 +9,7 @@
 import { Link } from 'react-router';
 import { Pause, Play } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Heading } from '@taucad/ui/components/heading';
 
 /** The gate's copy, by state. */
@@ -77,19 +78,23 @@ export function PausedModelGate({
         {thumbnailUrl === undefined && facts !== undefined ? (
           <p className='mt-3 font-mono text-xs text-muted-foreground'>{facts}</p>
         ) : null}
-        <div className='mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center'>
-          {isRepeat ? (
-            <>
-              {home}
-              {run}
-            </>
-          ) : (
-            <>
-              {run}
-              {home}
-            </>
-          )}
-        </div>
+        {/* The ways forward (Mobile UI Policy, Rule 4): stacked chrome capsules below `sm`, each reaching 44px across
+            the gap; a row from `sm` up as before. */}
+        <ControlSurface surface='chrome'>
+          <div className='mt-6 flex flex-col touch-gap-y-3 sm:flex-row sm:justify-center sm:gap-3'>
+            {isRepeat ? (
+              <>
+                {home}
+                {run}
+              </>
+            ) : (
+              <>
+                {run}
+                {home}
+              </>
+            )}
+          </div>
+        </ControlSurface>
       </div>
     </main>
   );

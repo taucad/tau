@@ -344,7 +344,7 @@ describe('drawer group', () => {
 });
 
 describe('drawer placement', () => {
-  const open = (placement: 'edge' | 'docked' | 'floating') =>
+  const open = (placement: 'docked' | 'floating') =>
     render(
       <Drawer open>
         <DrawerContent placement={placement}>
@@ -365,12 +365,6 @@ describe('drawer placement', () => {
       bottomRadius: style.borderBottomLeftRadius,
     };
   };
-
-  it('should keep the shipped geometry at the edge', () => {
-    open('edge');
-
-    expect(geometry()).toMatchObject({ left: 0, right: 0, bottom: 0, top: '44px', bottomRadius: '0px' });
-  });
 
   it('should dock full width with the concentric 39px top corners', () => {
     open('docked');

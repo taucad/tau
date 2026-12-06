@@ -2630,7 +2630,7 @@
         "tau-lint/no-label-replacing-loader": "warn",
         "tau-lint/no-arbitrary-pixel-size": "error",
         "tau-lint/no-accent-hover": "warn",
-        "tau-lint/no-button-size-override": "warn",
+        "tau-lint/no-button-size-override": "error",
         // The jsx-a11y subset that fits Tau's patterns (Page Composition Policy Rules 7 and 13).
         // Left off: prefer-tag-over-role (codified role="status"), anchor-is-valid (Link `to`),
         // no-autofocus (UX Policy inline editors), control-has-associated-label and

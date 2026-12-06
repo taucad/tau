@@ -559,8 +559,7 @@ export function PluginStoreView({
                 <span className='text-muted-foreground'>Play a playlist to help me lock in</span>
               </Badge>
               <Button
-                size='xs'
-                className='h-7 rounded-md px-3 text-xs'
+                size='dense'
                 onClick={() => {
                   void navigate('/', { state: { focusChatComposer: true } });
                 }}
@@ -581,8 +580,7 @@ export function PluginStoreView({
             </div>
             <Button
               variant='secondary'
-              size='xs'
-              className='h-7 rounded-md px-2 text-xs'
+              size='dense'
               onClick={() => {
                 setKind('skills');
                 setQuery('');

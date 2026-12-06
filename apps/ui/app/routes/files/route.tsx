@@ -166,9 +166,9 @@ function FileActions({
           {/* A row's nested action: a 24px chip at phone width (Mobile UI Policy, Rule 2). */}
           <Button
             variant='ghost'
-            size='icon'
+            size='icon-xs'
             surface='content'
-            className='size-6 shrink-0'
+            className='shrink-0'
             aria-label={`Actions for ${name}`}
             onClick={(event) => {
               event.stopPropagation();
@@ -221,9 +221,9 @@ function FolderActions({
           {/* A row's nested action: a 24px chip at phone width (Mobile UI Policy, Rule 2). */}
           <Button
             variant='ghost'
-            size='icon'
+            size='icon-xs'
             surface='content'
-            className='size-6 shrink-0'
+            className='shrink-0'
             aria-label={`Actions for ${name}`}
             onClick={(event) => {
               event.stopPropagation();
@@ -373,8 +373,7 @@ function ColumnShell({
                 <TooltipTrigger asChild>
                   <Button
                     variant='ghost'
-                    size='icon'
-                    className='size-7'
+                    size='icon-sm'
                     aria-label='Refresh'
                     disabled={isLoading || isDisabled}
                     onClick={onRefresh}
@@ -971,8 +970,7 @@ function ResolvedFilesRoute({ homeBackend }: { readonly homeBackend: HomeStorage
                           <TooltipTrigger asChild>
                             <Button
                               variant='ghost'
-                              size='icon'
-                              className='size-7'
+                              size='icon-sm'
                               disabled={busyWorkspaceId === column.workspace.workspaceId}
                               onClick={() => {
                                 void handleDisconnectWorkspace(column.workspace);

@@ -759,8 +759,9 @@ export function DataTableFilter<Data>({
 
   return isPickerLoaded ? (
     <Suspense fallback={trigger}>
-      {/* `data-slot` names the surface it opens, popover or drawer, for the harness's D10 region. */}
-      <Picker data-slot='data-table-filter' {...pickerProperties}>
+      {/* `data-picker` names the surface it opens, popover or drawer, for the harness's D10 region. Not `data-slot`:
+          the picker passes it to that surface, where it would replace the drawer's own `drawer-content` slot. */}
+      <Picker data-picker='data-table-filter' {...pickerProperties}>
         {trigger}
       </Picker>
     </Suspense>

@@ -1257,8 +1257,8 @@ function projectListLayout({
 /**
  * One loading card: the card's own frame with skeletons where its media, name, location and Open button sit. Each
  * part has the box the loaded card's part has (H-d): the media box is `ProjectCardMedia`'s with its pending
- * thumbnail, and the name and location rows are the inline editor's `h-7` and the location's `min-h-4`, so a card
- * replacing it moves nothing.
+ * thumbnail, and the name and location rows are the inline editor's `h-7` (36px at phone width) and the location's
+ * `min-h-4`, so a card replacing it moves nothing.
  *
  * @returns The skeleton card, hidden from assistive technology.
  */
@@ -1274,7 +1274,7 @@ function ProjectCardSkeleton(): React.JSX.Element {
       </div>
       <CardHeader>
         <div className='-mx-2 flex flex-col py-1'>
-          <div className='flex h-7 items-center px-2'>
+          <div className='flex h-7 items-center px-2 max-md:h-(--control-size)'>
             <Skeleton className='h-5 w-3/4' />
           </div>
           <div className='flex min-h-4 items-center px-2'>
@@ -1716,13 +1716,15 @@ export function ProjectLibraryCard({ project, actions }: ProjectLibraryCardProps
       />
       <CardHeader>
         <div className='relative z-20 -mx-2 flex flex-1 flex-col items-start justify-start overflow-hidden py-1'>
-          {/* The title stays plain text on the card surface: no stand-in fill, its cover link the target. */}
+          {/* The title stays plain text on the card surface: no stand-in fill, its cover link the target. At phone width
+              it draws the 36px control height (Rule 2), so its corner stays under a full radius (Rule 3), and its 4px
+              of block reach (the header's padding above, the location line below) takes a 44px tap (Rule 1). */}
           <ControlSurface surface='none'>
             <InlineTextEditor
               ref={nameEditor}
               ariaLabel='Project name'
               value={project.name}
-              className='h-7 w-full [&_[data-slot=button]]:w-full [&_[data-slot=button]]:max-w-full [&_[data-slot=button]]:text-base [&_[data-slot=button]]:font-semibold'
+              className='h-7 w-full touch-reach-y-1 max-md:h-(--control-size) [&_[data-slot=button]]:w-full [&_[data-slot=button]]:max-w-full [&_[data-slot=button]]:text-base [&_[data-slot=button]]:font-semibold'
               onSave={async (value) => actions.handleRename(project.id, value)}
             />
           </ControlSurface>
@@ -1746,11 +1748,13 @@ export function ProjectLibraryCard({ project, actions }: ProjectLibraryCardProps
           </Tooltip>
         </div>
       </CardHeader>
-      <CardFooter className='mt-auto flex items-center justify-between'>
+      {/* The decorative Open gives way to the ⋯ in a narrow card (two columns at phone width): its arrow drops below
+          8rem and its label truncates, so the ⋯ stays inside the card with room for its 44px target (Rule 1). */}
+      <CardFooter className='mt-auto flex items-center justify-between gap-2 @container'>
         <Button asChild variant='outline'>
-          <span aria-hidden='true' className='pointer-events-none'>
-            {isOpening ? 'Opening…' : 'Open'}
-            {isOpening ? <Loader /> : <ArrowRight />}
+          <span aria-hidden='true' className='pointer-events-none min-w-0 shrink'>
+            <span className='truncate'>{isOpening ? 'Opening…' : 'Open'}</span>
+            {isOpening ? <Loader /> : <ArrowRight className='@max-[8rem]:hidden' />}
           </span>
         </Button>
 

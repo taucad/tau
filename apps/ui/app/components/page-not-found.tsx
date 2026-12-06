@@ -54,15 +54,16 @@ export function PageNotFound(): React.JSX.Element {
         </div>
 
         {/* Action Buttons */}
-        {/* Stacked below `sm`, 12px apart, each reaching 44px across the gap; a row from `sm` up as before. */}
-        <ControlSurface surface='chrome'>
+        {/* The page's ways forward: 44px chrome capsules at phone width (Rule 2), stacked below `sm` 12px apart; a row
+            from `sm` up as before, where each grows to share it (a column must not stretch their height). */}
+        <ControlSurface surface='chrome' controlSize='chrome'>
           <div className='flex flex-col touch-gap-y-3 sm:flex-row sm:gap-3'>
-            <Button variant='outline' className='flex-1' onClick={goBack}>
+            <Button variant='outline' className='sm:flex-1' onClick={goBack}>
               <ArrowLeft className='mr-2 size-4' />
               Go Back
             </Button>
 
-            <Button asChild className='flex-1'>
+            <Button asChild className='sm:flex-1'>
               <Link to='/'>
                 <Home className='mr-2 size-4' />
                 Go Home
@@ -73,7 +74,8 @@ export function PageNotFound(): React.JSX.Element {
 
         {/* Additional Help */}
         <div className='mt-6 text-center'>
-          <p className='text-sm text-muted-foreground'>
+          {/* Its two inline links stand on their own line: 10px of block reach takes each to a 44px tap (Rule 1). */}
+          <p className='text-sm text-muted-foreground touch-reach-y-2.5'>
             Still need help?{' '}
             <Link to='https://docs.tau.new' className={buttonVariants({ variant: 'link', size: 'inline' })}>
               Check our docs

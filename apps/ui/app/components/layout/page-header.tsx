@@ -9,7 +9,7 @@ import { cn } from '@taucad/ui/utils/cn';
 export type PhoneTopBar = {
   /**
    * The bar shows the page's title. The page's heading then hides visually below `md`
-   * but stays in the outline (its count stays visible), so a phone reads one title and
+   * but stays in the outline (its count hides with it), so a phone reads one title and
    * the document keeps exactly one `<h1>`.
    */
   readonly hasTitle: boolean;
@@ -68,16 +68,24 @@ function HeaderRow({
  * Title row of a page: its one `h1` in the `page` role, an optional muted count and one
  * action slot, wrapping on narrow viewports. A section inside a page uses `SectionHeader`.
  */
-export function PageHeader({ title, ...row }: PageHeaderProps): React.JSX.Element {
+export function PageHeader({ title, count, ...row }: PageHeaderProps): React.JSX.Element {
   const isTitleInPhoneBar = usePhoneTopBar().hasTitle;
   return (
     <HeaderRow
       {...row}
       heading={
-        /* Below `md` the bar shows the title; the heading stays in the outline and the count stays visible. */
-        <Heading level={1} variant='page' className={isTitleInPhoneBar ? 'max-md:sr-only' : undefined}>
-          {title}
-        </Heading>
+        /* Below `md` the bar shows the title; the heading stays in the outline. Its count goes with it, since a count
+           alone on a line names nothing (the page's own status or filter carries it on a phone). */
+        <>
+          <Heading level={1} variant='page' className={isTitleInPhoneBar ? 'max-md:sr-only' : undefined}>
+            {title}
+          </Heading>
+          {count === undefined ? null : (
+            <span className={cn('text-muted-foreground tabular-nums', isTitleInPhoneBar && 'max-md:sr-only')}>
+              {count}
+            </span>
+          )}
+        </>
       }
     />
   );

@@ -2683,6 +2683,8 @@ describe('ProjectLibrary', () => {
       const list = await screen.findByRole('listbox');
       // The picker loads on the first press and takes over the trigger, now its popover's.
       expect(screen.getByRole('button', { name: 'Filter' })).toHaveAttribute('aria-expanded', 'true');
+      // The surface it opens is named for the harness without losing its own slot (a drawer's `drawer-content`).
+      expect(list.closest('[data-picker="data-table-filter"]')).toHaveAttribute('data-slot', 'popover-content');
       const sort = within(list).getByRole('group', { name: 'Sort' });
       const view = within(list).getByRole('group', { name: 'View' });
       expect(within(within(sort).getByRole('option', { name: /^Name/u })).getByLabelText('Ascending')).toBeVisible();

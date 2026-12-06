@@ -186,10 +186,12 @@ export default function CadCommunity(): React.JSX.Element {
         className='gap-x-4 gap-y-3'
         action={
           <div className='ml-auto flex w-full items-center gap-2 sm:w-auto'>
+            {/* The page's search field: a 44px chrome field at phone width (OP33). */}
             <SearchInput
               ref={adoptSearch}
               aria-label='Search examples'
               placeholder='Search examples…'
+              controlSize='chrome'
               value={query}
               keyboardShortcut='/'
               containerClassName='min-w-0 grow sm:w-72'
@@ -206,39 +208,43 @@ export default function CadCommunity(): React.JSX.Element {
       />
 
       <div className='flex flex-wrap items-end gap-2'>
-        <ToggleGroup
-          type='single'
-          variant='outline'
-          spacing={2}
-          /* Rule 4: below md the shelf is one chrome segmented track that scrolls sideways; from md up, tiles. */
-          surface='chrome'
-          className='w-full max-md:[scrollbar-width:none] max-md:justify-start max-md:overflow-x-auto md:w-auto md:flex-wrap'
-          aria-label='Kernel'
-          value={kernel}
-          onValueChange={(value) => {
-            if (value !== '') {
-              setKernel(kernelParameter.parse(value));
-            }
-          }}
-        >
-          <ToggleGroupItem value={allKernels} className={shelfItemClassName}>
-            <span className='flex items-center gap-2'>
-              All kernels <span className='text-muted-foreground tabular-nums'>{galleryProjects.length}</span>
-            </span>{' '}
-            <span className='text-xs font-normal text-muted-foreground max-md:hidden'>Every example</span>
-          </ToggleGroupItem>
-          {shelfKernels.map((shelfKernel) => (
-            <ToggleGroupItem key={shelfKernel.id} value={shelfKernel.id} className={shelfItemClassName}>
+        {/* Below md the shelf scrolls sideways in this wrapper rather than inside its track, so the scroller's 8px of
+            block padding leaves the segments room for their 44px hit areas (Rule 1); from md up it is no box at all. */}
+        <div className='w-full max-md:-my-2 max-md:overflow-x-auto max-md:py-2 max-md:[scrollbar-width:none] md:contents'>
+          <ToggleGroup
+            type='single'
+            variant='outline'
+            spacing={2}
+            /* Rule 4: below md the shelf is one chrome segmented track that scrolls sideways; from md up, tiles. */
+            surface='chrome'
+            className='w-full max-md:w-max max-md:min-w-full max-md:justify-start md:w-auto md:flex-wrap'
+            aria-label='Kernel'
+            value={kernel}
+            onValueChange={(value) => {
+              if (value !== '') {
+                setKernel(kernelParameter.parse(value));
+              }
+            }}
+          >
+            <ToggleGroupItem value={allKernels} className={shelfItemClassName}>
               <span className='flex items-center gap-2'>
-                <SvgIcon id={shelfKernel.id} className='size-4' aria-hidden />
-                {shelfKernel.name} <span className='text-muted-foreground tabular-nums'>{shelfKernel.count}</span>
+                All kernels <span className='text-muted-foreground tabular-nums'>{galleryProjects.length}</span>
               </span>{' '}
-              <span className='max-w-56 truncate text-xs font-normal text-muted-foreground max-md:hidden'>
-                {shelfKernel.description}
-              </span>
+              <span className='text-xs font-normal text-muted-foreground max-md:hidden'>Every example</span>
             </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+            {shelfKernels.map((shelfKernel) => (
+              <ToggleGroupItem key={shelfKernel.id} value={shelfKernel.id} className={shelfItemClassName}>
+                <span className='flex items-center gap-2'>
+                  <SvgIcon id={shelfKernel.id} className='size-4' aria-hidden />
+                  {shelfKernel.name} <span className='text-muted-foreground tabular-nums'>{shelfKernel.count}</span>
+                </span>{' '}
+                <span className='max-w-56 truncate text-xs font-normal text-muted-foreground max-md:hidden'>
+                  {shelfKernel.description}
+                </span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
         <div className='ml-auto flex items-center gap-2'>
           <p role='status' className='text-sm text-muted-foreground tabular-nums'>
             {isFiltered

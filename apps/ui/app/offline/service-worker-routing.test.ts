@@ -26,7 +26,9 @@ import { safeModeHref } from '#lib/boot-signals.js';
 const origin = 'https://tau.new';
 const projectDocument = '/w/__shell/__shell/index.html';
 const homeDocument = '/__shell/home/index.html';
-const precached = new Set([projectDocument, homeDocument]);
+const usageDocument = '/__shell/offline/usage/index.html';
+const projectsDocument = '/__shell/offline/projects/index.html';
+const precached = new Set([projectDocument, homeDocument, usageDocument, projectsDocument]);
 const isPrecached = (document: string): boolean => precached.has(document);
 
 const navigation = (path: string, overrides: Partial<RequestFacts> = {}): RequestFacts => ({
@@ -48,11 +50,20 @@ const candidateFor = (path: string, overrides?: Partial<RequestFacts>): Navigati
 describe('the worker classes', () => {
   it('should answer the project shell and the Home shell from their built documents', () => {
     expect(
-      workerClasses.map(({ routeClass, delivery, document }) => ({ id: routeClass.id, delivery, document })),
+      workerClasses
+        .filter(({ delivery }) => delivery !== 'offline-only')
+        .map(({ routeClass, delivery, document }) => ({ id: routeClass.id, delivery, document })),
     ).toStrictEqual([
       { id: 'project', delivery: 'cache-first', document: projectDocument },
       { id: 'home', delivery: 'cache-first', document: homeDocument },
     ]);
+  });
+
+  it('should answer each loader-less app page from its own offline document (offline-first Q4 A)', () => {
+    const offline = workerClasses.filter(({ delivery }) => delivery === 'offline-only');
+    expect(new Set(offline.map(({ routeClass }) => routeClass.id))).toStrictEqual(new Set(['app-page']));
+    expect(offline.map(({ document }) => document)).toContain(usageDocument);
+    expect(offline.map(({ document }) => document)).toContain(projectsDocument);
   });
 });
 
@@ -63,6 +74,11 @@ describe('navigationCandidate', () => {
     ['/w/acme/proj_01HZ%20x', 'project'],
     ['/', 'home'],
     ['/?source=pwa', 'home'],
+    // Loader-less app pages: their offline document, used only when the network fails (offline-first Q4 A).
+    ['/usage', 'app-page'],
+    ['/usage/', 'app-page'],
+    ['/usage?range=30d', 'app-page'],
+    ['/projects', 'app-page'],
   ])('should take the navigation to %s for the %s class', (path, id) => {
     expect(candidateFor(path).workerClass.routeClass.id).toBe(id);
   });
@@ -81,10 +97,10 @@ describe('navigationCandidate', () => {
     '/api/v1/projects',
     '/auth/sign-in',
     '/health/build',
-    '/projects',
     '/settings',
-    // `/usage` is function-rendered since the offline usage shell was retired (adaptive app deployment mode W12).
-    '/usage',
+    // A loader-less page's data request and any other shape under it stay on the function.
+    '/usage.data',
+    '/projects/unknown',
     '/s/published-model',
     '/manifest.webmanifest',
   ])('should leave the navigation to %s to the browser', (path) => {
@@ -126,6 +142,17 @@ describe('answerNavigation', () => {
       kind: 'network-first',
       document: homeDocument,
     });
+  });
+
+  /* Offline-first Q4 A: online every app page is the function's document (Principal ruling 1, first bullet); the
+   * precached one answers only a navigation that failed, never on a timer, a reload or an update. */
+  it.each([
+    ['an ordinary navigation', {}],
+    ['a reload', { cache: 'no-cache' }],
+    ['a newer worker waiting', { updatePending: true }],
+    ['shells out of bounds', { shellInBounds: false }],
+  ])('should answer a loader-less app page only when its navigation fails, on %s', (_label, facts) => {
+    expect(answer('/usage', facts)).toStrictEqual({ kind: 'offline-only', document: usageDocument });
   });
 
   it('should open a project from the precached shell, cache-first', () => {

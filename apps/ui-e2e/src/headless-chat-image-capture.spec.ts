@@ -665,7 +665,8 @@ test('GLTF toolbar and @ actions use one annotated headless camera path', async 
   expect(droppedSecondary.digest).toBe(secondary.digest);
 
   await clearAttachments();
-  await target.setViewport({ width: 320, height: 844 });
+  // 390px keeps Capture in the phone bar's line; a narrower frame lists it in the More tools drawer (WP8).
+  await target.setViewport({ width: 390, height: 844 });
   // The phone layout remounts the viewer and opens a drawer under it; capture once the camera has the settled canvas.
   await target.expectGeometryFramed();
   await expect

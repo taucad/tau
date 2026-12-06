@@ -3,6 +3,8 @@ import type { IntendedDesktopChange, MobileSurface, SurfaceState } from '#suppor
 import { composerBarChanges, composerPickerChanges, tabListSearchChanges } from './composer.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load the manifests without browser aliases.
 import { projectControlsChange } from './home.ts';
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
+import { viewerSettingsChanges } from './viewer.ts';
 
 /*
  * Rule 8's desktop states (WP2): a trigger opened, with the pointer moved off it, on the pages the other manifests
@@ -141,6 +143,8 @@ export const openTriggersPanesSurface: MobileSurface = {
       outset: 36,
     },
     { id: 'D24', selector: '[data-radix-popper-content-wrapper] span[id$="-description"]' },
+    /* D12: Viewer settings' one reset row at the end of its popover (WP8). */
+    ...viewerSettingsChanges,
     ...composerBarChanges,
     ...tabListSearchChanges,
   ],

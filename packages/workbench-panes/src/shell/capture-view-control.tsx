@@ -1,10 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
 import { Camera, Check } from 'lucide-react';
-import { Button } from '@taucad/ui/components/button';
 import { Loader } from '@taucad/ui/components/loader';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { useTickAnimation } from '@taucad/ui/hooks/use-tick-animation';
 import { useGraphicsSelector } from '@taucad/viewer/hooks/use-graphics';
+import { ViewerToolButton } from '@taucad/viewer/cad/section-view-control';
 
 /**
  * Props for {@link CaptureViewControl}.
@@ -21,7 +20,8 @@ export type CaptureViewControlProps = Readonly<{
 }>;
 
 /**
- * The viewer bar's Capture button, shared by the Tau app and the agent plugin viewer: it mirrors Fit view, is
+ * The viewer bar's Capture button, shared by the Tau app and the agent plugin viewer: it mirrors Fit view (a
+ * `ViewerToolButton`, so a phone bar can move it into its ⋯ drawer), is
  * available once a model is drawn, spins while the capture is in flight (the first one can take seconds while the
  * headless renderer loads), and ticks when the host says the capture landed. Where the capture goes (the chat
  * draft, the project's `exports/`) is the host's `onCapture`. Pass it as `ViewerControls`' `capture`.
@@ -30,7 +30,11 @@ export type CaptureViewControlProps = Readonly<{
  * @returns The button.
  * @public
  */
-export function CaptureViewControl({ onCapture, label, doneLabel }: CaptureViewControlProps): React.JSX.Element {
+export function CaptureViewControl({
+  onCapture,
+  label,
+  doneLabel,
+}: CaptureViewControlProps): React.JSX.Element | undefined {
   const { ticked, trigger } = useTickAnimation();
   const canCapture = useGraphicsSelector((state) => state.context.artifact !== undefined);
   const [isCapturing, setIsCapturing] = useState(false);
@@ -64,20 +68,17 @@ export function CaptureViewControl({ onCapture, label, doneLabel }: CaptureViewC
   }
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant='ghost'
-          size='icon-sm'
-          aria-label={label}
-          aria-disabled={!canCapture || isCapturing}
-          aria-busy={isCapturing}
-          onClick={canCapture ? capture : undefined}
-        >
-          {icon}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{tooltip}</TooltipContent>
-    </Tooltip>
+    <ViewerToolButton
+      name={label}
+      icon={icon}
+      tooltip={tooltip}
+      isDisabled={!canCapture || isCapturing}
+      isBusy={isCapturing}
+      onSelect={() => {
+        if (canCapture) {
+          void capture();
+        }
+      }}
+    />
   );
 }

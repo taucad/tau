@@ -45,7 +45,10 @@ const passesForState = (name: keyof typeof uiMessageTools, part: MyMessagePart):
   const state = fieldOf(part, 'state');
   const input = fieldOf(part, 'input');
   if (state === 'output-error') {
-    return typeof fieldOf(part, 'errorText') === 'string';
+    return (
+      typeof fieldOf(part, 'errorText') === 'string' &&
+      (input === undefined || tool.inputSchema.safeParse(input).success)
+    );
   }
   if (state === 'input-streaming') {
     return input === undefined || isPlainObject(input);
@@ -97,6 +100,12 @@ describe('admitToolPart', () => {
             admittedCount += 1;
             expect(demotion).toBeUndefined();
             expect(passesForState(name, part), `${name}/${state} admitted`).toBe(true);
+          } else if (demotion === undefined) {
+            // A failed call with invalid input: shown with its input cleared into rawInput, its error kept.
+            admittedCount += 1;
+            expect(state).toBe('output-error');
+            expect(part).toStrictEqual({ ...received, input: undefined, rawInput: malformation.input });
+            expect(passesForState(name, part), `${name}/${state} shown`).toBe(true);
           } else {
             demotedCount += 1;
             expect(fieldOf(part, 'state')).toBe('output-error');
@@ -193,17 +202,47 @@ describe('admitToolPart', () => {
     expect(admitToolPart(noInput).demotion?.reason).toBe('input');
   });
 
-  it('demotes an output-error whose errorText is not a string, and keeps a failed call with partial input', () => {
+  it('demotes an output-error whose errorText is not a string, and keeps a failed call with valid input', () => {
     const interrupted = asPart({
       type: 'tool-read_file',
       toolCallId: 'c',
       state: 'output-error',
-      input: { targ: 1 },
+      input: validReadFile.input,
       errorText: 'Interrupted by user.',
     });
     expect(admitToolPart(interrupted).part).toBe(interrupted);
     const broken = asPart({ ...interrupted, errorText: { message: 'x' } });
     expect(admitToolPart(broken).demotion).toMatchObject({ reason: 'shape', issues: [{ path: ['errorText'] }] });
+  });
+
+  /* A call the host rejected for invalid input (TOOL_INPUT_VALIDATION_FAILED) settles in `output-error` with the input
+   * the model sent: the card reads `input` as typed, so the shown part clears it into `rawInput` (contract rule:
+   * `output-error` may preserve malformed input in `rawInput` while clearing canonical `input`). */
+  it('shows a failed call with invalid input with its input cleared into rawInput, its error kept', () => {
+    const input = { targ: 1 };
+    const rejected = asPart({
+      type: 'tool-read_file',
+      toolCallId: 'c',
+      state: 'output-error',
+      input,
+      errorText: 'TOOL_INPUT_VALIDATION_FAILED',
+    });
+    const admission = admitToolPart(rejected);
+
+    expect(admission.demotion).toBeUndefined();
+    expect(admission.part).toStrictEqual({
+      type: 'tool-read_file',
+      toolCallId: 'c',
+      state: 'output-error',
+      input: undefined,
+      rawInput: input,
+      errorText: 'TOOL_INPUT_VALIDATION_FAILED',
+    });
+    expect(admission.rendering).toMatchObject({ kind: 'tool', name: 'read_file', part: admission.part });
+    expect(fieldOf(rejected, 'input')).toBe(input);
+    expect(input).toStrictEqual({ targ: 1 });
+    // The shown part is admitted again as the same admission.
+    expect(admitToolPart(admission.part)).toBe(admission);
   });
 
   it('demotes a static part without a call id or with an unknown state', () => {

@@ -329,6 +329,26 @@ const judgeAgainstSchemas = (
   return outputIssues === undefined ? undefined : { reason: 'output', issues: outputIssues };
 };
 
+/**
+ * A failed call whose input does not meet its schema, as a card may read it: the input cleared into `rawInput` and the
+ * error kept (`interrupted-tool-call-contract.md`: `output-error` may preserve malformed input in `rawInput` while
+ * clearing canonical `input`). A host rejects a call for its input (TOOL_INPUT_VALIDATION_FAILED) with the input the
+ * model sent, and a card reads `input` as typed. `undefined` for any other part: it is shown as it is. Display only.
+ */
+const failedCallShown = (
+  part: Readonly<Record<string, unknown>>,
+  name: string,
+  tool: ToolSchemas,
+): Record<string, unknown> | undefined => {
+  if (part['state'] !== 'output-error' || part['input'] === undefined) {
+    return undefined;
+  }
+  const { input } = normalizeProjectPathToolInputAliases(name, part['input']);
+  return check(tool.inputSchema, input, 'input') === undefined
+    ? undefined
+    : { ...part, input: undefined, rawInput: part['input'] };
+};
+
 /** The registered native tool an MCP part is presented as, when its Tau metadata names one. */
 const tauMcpTool = (
   part: Readonly<Record<string, unknown>>,
@@ -439,6 +459,13 @@ const admitted = (part: MyMessagePart): ToolPartAdmission => ({
   rendering: renderingOf(part),
 });
 
+/** An admitted part, shown as a card may read it when it is a failed call with invalid input (`failedCallShown`). */
+const admittedAs = (received: MyMessagePart, shown: Readonly<Record<string, unknown>> | undefined): ToolPartAdmission =>
+  // SAFETY: the received tool part in its own `output-error` state with `input` cleared into `rawInput`, a form every
+  // tool part type has.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- a spread of a narrowed record loses its union member.
+  admitted(shown === undefined ? received : (shown as MyMessagePart));
+
 const notAdmitted = (
   received: MyMessagePart,
   part: Readonly<Record<string, unknown>>,
@@ -480,14 +507,24 @@ const judge = (received: MyMessagePart): ToolPartAdmission => {
   if (dynamic) {
     /* A dynamic part's input stays `unknown` (rule 2); an MCP part shown as a registered tool meets its schemas. */
     const native = tauMcpTool(part);
-    const verdict = native === undefined ? undefined : judgeAgainstSchemas(part, native.name, native.tool);
-    return verdict === undefined ? admitted(received) : notAdmitted(received, part, { ...verdict, outcome: 'generic' });
+    if (native === undefined) {
+      return admitted(received);
+    }
+    const verdict = judgeAgainstSchemas(part, native.name, native.tool);
+    return verdict === undefined
+      ? admittedAs(received, failedCallShown(part, native.name, native.tool))
+      : notAdmitted(received, part, { ...verdict, outcome: 'generic' });
   }
   const name = type.slice('tool-'.length);
   const tool = registeredTool(name);
   /* An unknown static name is a retired tool: its structure is all the transcript reads. */
-  const verdict = tool === undefined ? undefined : judgeAgainstSchemas(part, name, tool);
-  return verdict === undefined ? admitted(received) : notAdmitted(received, part, { ...verdict, outcome: 'demoted' });
+  if (tool === undefined) {
+    return admitted(received);
+  }
+  const verdict = judgeAgainstSchemas(part, name, tool);
+  return verdict === undefined
+    ? admittedAs(received, failedCallShown(part, name, tool))
+    : notAdmitted(received, part, { ...verdict, outcome: 'demoted' });
 };
 
 /**

@@ -23,9 +23,8 @@ export function ChatMessageToolFileEdit({
     case 'input-streaming':
     case 'input-available': {
       const { input } = part;
-      // oxlint-disable-next-line typescript/no-deprecated -- Historical Morph inputs remain readable alongside deterministic edits.
       const targetFile = input?.targetFile ?? '';
-      const content = input?.newString ?? input?.codeEdit ?? '';
+      const content = input?.newString ?? '';
 
       return (
         <CollapsibleFileOperation operation='edit' targetFile={targetFile} toolStatus={part.state} content={content} />
@@ -34,8 +33,7 @@ export function ChatMessageToolFileEdit({
 
     case 'output-available': {
       const { input, output } = part;
-      // oxlint-disable-next-line typescript/no-deprecated -- Historical completed edits still link to their original target file.
-      const { targetFile = '' } = input;
+      const { targetFile } = input;
       const { diffStats } = output;
 
       const isNoOp = diffStats.linesAdded === 0 && diffStats.linesRemoved === 0;

@@ -534,7 +534,7 @@ describe('serializeMessage', () => {
           type: 'tool-edit_file',
           toolCallId: 'c1',
           state: 'output-available',
-          input: { targetFile: 'src/foo.ts', codeEdit: 'const x = 1;' },
+          input: { targetFile: 'src/foo.ts', oldString: 'const x = 0;', newString: 'const x = 1;' },
           output: {
             diffStats: {
               linesAdded: 1,
@@ -546,7 +546,7 @@ describe('serializeMessage', () => {
         },
       ]);
       expect(serializeMessage(message)).toBe(
-        '<tool_call name="edit_file">\ntargetFile: src/foo.ts\ncodeEdit: <12 chars>\n</tool_call>\n<tool_result>\n+1/-0 lines\n```\nconst x = 1;\n```\n</tool_result>',
+        '<tool_call name="edit_file">\ntargetFile: src/foo.ts\nnewString: <12 chars>\n</tool_call>\n<tool_result>\n+1/-0 lines\n```\nconst x = 1;\n```\n</tool_result>',
       );
     });
 

@@ -122,7 +122,7 @@ const buildOutputPart = (overrides: {
 }): EditFileOutputAvailable => ({
   toolCallId: 'tc_1',
   state: 'output-available',
-  input: { targetFile: overrides.targetFile, codeEdit: 'noop' },
+  input: { targetFile: overrides.targetFile, oldString: 'noop', newString: 'noop' },
   output: {
     diffStats: {
       linesAdded: overrides.linesAdded,

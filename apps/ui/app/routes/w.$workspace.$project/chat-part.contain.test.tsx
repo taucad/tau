@@ -271,7 +271,7 @@ describe('ChatPart containment in the chat (T-CONTAIN)', () => {
           /* eslint-disable @typescript-eslint/naming-convention -- Sentry tag keys are snake_case wire names. */
           tool_kind: 'message',
           part_state: 'unknown',
-          /* eslint-enable @typescript-eslint/naming-convention */
+          /* eslint-enable @typescript-eslint/naming-convention -- end of Sentry tag keys. */
         }) as unknown,
         dedupeKey: `chat.tool_part_failed:${chatId}:assistant-3:#:unknown`,
       }),

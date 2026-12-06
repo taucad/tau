@@ -48,12 +48,15 @@ const sidebarDesktopChangesUnderModal: readonly IntendedDesktopChange[] = [
   { id: 'D4', selector: `${sidebar} [data-slot="key-shortcut"]` },
 ];
 
-/** A Recents row's context menu opens where the row was pressed, so it moves with the list (D3), its shadow included. */
+/**
+ * A Recents row's context menu opens where the row was pressed, so it moves with the list (D3), its shadow included:
+ * a popover's shadow reaches 36px below its box, so the base's shadow under the moved menu is in the region too.
+ */
 const recentsContextMenuChange: IntendedDesktopChange = {
   id: 'D3',
   selector: '[data-slot="context-menu-content"]',
   shift: { dx: 0, dy: -16 },
-  outset: 16,
+  outset: 36,
 };
 
 /** The surfaces whose sidebar sits under a modal dialog that overlaps it. */
@@ -118,7 +121,8 @@ export const sidebarSurface: MobileSurface = {
       minCount: 1,
     },
   ],
-  sweep: { selector: 'button, a[href]', minSweep: 5 },
+  /* The controls inside the D3 and D4 regions are left out of the sweep in both builds, which leaves four. */
+  sweep: { selector: 'button, a[href]', minSweep: 4 },
   /* Home's composer shows behind it: its bar's intended changes (WP3). */
   intendedDesktopChanges: [...sidebarDesktopChanges, ...composerBarChanges],
 };

@@ -13,6 +13,12 @@ export const homeProbeExclude =
   '[data-chat-composer], ul[aria-label="Projects"], [data-project-card] > :is(a[href], button):first-child';
 
 /**
+ * A base change, not this program's: #3343 (f83472ea7c) gave Built with Tau's "View all" (`variant='link'`) the shared
+ * text-link look, so its hover underline and focus ring differ from the merge base.
+ */
+const viewAllLinkChange = { id: 'base #3343 text link', selector: 'main a[href="/community"]', outset: 4 } as const;
+
+/**
  * Home: the phone bar (the sidebar toggle at the start, Rule 6), the composer and the project list with its search and
  * Filter control, with the sidebar beside it (`sidebar.ts`). Migrated by WP6.
  */
@@ -41,11 +47,11 @@ export const homeSurface: MobileSurface = {
       minCount: 1,
     },
   ],
-  /* The composer bar (D15) and the cards (D11) are exempt regions, so Build from code and View all are swept. */
-  sweep: { selector: 'button, a[href], [role="combobox"]', minSweep: 2 },
+  /* The composer bar (D15), the cards (D11) and View all (#3343) are exempt regions, so Build from code is swept. */
+  sweep: { selector: 'button, a[href], [role="combobox"]', minSweep: 1 },
   masks: ['canvas'],
   /* The composer's bar (WP3), the project list's Filter control (D10) and its cards (D11). */
-  intendedDesktopChanges: [...composerBarChanges, projectControlsChange, ...projectCardChanges],
+  intendedDesktopChanges: [...composerBarChanges, projectControlsChange, ...projectCardChanges, viewAllLinkChange],
 };
 
 /** Home's own intended changes, which every surface drawn over or beside Home also shows (a dialog, the palette). */

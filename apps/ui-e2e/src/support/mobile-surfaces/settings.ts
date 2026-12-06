@@ -59,5 +59,7 @@ export const settingsSurface: MobileSurface = {
     },
   ],
   sweep: { selector: 'button, a[href], [role="switch"], [role="combobox"]', minSweep: 5 },
+  /* Data controls' analytics switches take a state that differs from one build server to the next (as `dialog.ts`). */
+  masks: ['[role="region"][aria-label="Data controls settings"] [role="switch"]'],
   intendedDesktopChanges: [...openChoice, ...suggestedBadge, ...switchDescription],
 };

@@ -373,7 +373,12 @@ export const compareShots = async (
         }
         const at = (y * width + x) * 4;
         const from = (sourceY * width + sourceX) * 4;
-        return [0, 1, 2, 3].every((channel) => branch.data[at + channel] === base.data[from + channel]);
+        /* A moved translucent fill dithers by its place on the screen, one level per channel at most; a tint or an
+           opacity change on moved content differs by far more, so it still fails. Unmoved pixels match exactly. */
+        const tolerance = shift.dx === 0 && shift.dy === 0 ? 0 : 1;
+        return [0, 1, 2, 3].every(
+          (channel) => Math.abs(branch.data[at + channel]! - base.data[from + channel]!) <= tolerance,
+        );
       };
       let differing = 0;
       let compared = 0;

@@ -245,7 +245,7 @@ function Folder({
             : (closeIcon ?? <FolderIcon className='size-4 shrink-0 text-muted-foreground' />)}
           <span className='truncate text-muted-foreground group-hover:text-foreground'>{element}</span>
         </AccordionPrimitive.Trigger>
-        <span className='text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground pointer-coarse:opacity-100 *:touch-reach-2.5'>
+        <span className='text-muted-foreground opacity-0 *:touch-reach-2.5 group-hover:opacity-100 hover:text-foreground pointer-coarse:opacity-100'>
           {actions}
         </span>
       </div>
@@ -310,7 +310,7 @@ function File({
     >
       <ButtonBase
         disabled={!isSelectable}
-        className='flex min-w-0 flex-1 items-center gap-2 pointer-coarse:self-stretch disabled:opacity-100'
+        className='flex min-w-0 flex-1 items-center gap-2 disabled:opacity-100 pointer-coarse:self-stretch'
         onClick={() => {
           selectItem(value);
         }}
@@ -319,7 +319,7 @@ function File({
         {fileIcon ?? <FileExtensionIcon filename={filename} className='size-4 shrink-0' />}
         <span className='truncate text-muted-foreground group-hover:text-foreground'>{children}</span>
       </ButtonBase>
-      <span className='text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground pointer-coarse:opacity-100 *:touch-reach-2.5'>
+      <span className='text-muted-foreground opacity-0 *:touch-reach-2.5 group-hover:opacity-100 hover:text-foreground pointer-coarse:opacity-100'>
         {actions}
       </span>
     </div>

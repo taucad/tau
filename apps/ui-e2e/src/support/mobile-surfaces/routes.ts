@@ -93,6 +93,8 @@ export const filesSurface: MobileSurface = {
   status: 'migrated',
   path: '/files',
   scope: inset,
+  /* R-6: the dashed "Add Workspace" card is a card target, not a control (no slot of its own yet). */
+  probeExclude: 'main button.border-dashed',
   phoneOnlySizes: true,
   states: [rest],
   expectations: [
@@ -117,6 +119,8 @@ export const convertSurface: MobileSurface = {
   status: 'migrated',
   path: '/convert',
   scope: inset,
+  /* R-6: the drop area is a card target that keeps its own size, not a control (no slot of its own yet). */
+  probeExclude: '[data-drag-active]',
   phoneOnlySizes: true,
   states: [rest],
   expectations: [sidebarToggle],
@@ -130,6 +134,8 @@ export const importSurface: MobileSurface = {
   status: 'migrated',
   path: '/import',
   scope: inset,
+  /* R-6: a public example row is a card target, not a control (no slot of its own yet). */
+  probeExclude: 'section ul.divide-y > li > button',
   phoneOnlySizes: true,
   states: [rest],
   expectations: [

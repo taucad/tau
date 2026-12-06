@@ -52,9 +52,7 @@ function readRootFontSize(): number {
  * @returns Whether the pointer is coarse.
  */
 function isCoarsePointer(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(pointer: coarse)').matches
-    : false;
+  return typeof globalThis.matchMedia === 'function' ? globalThis.matchMedia('(pointer: coarse)').matches : false;
 }
 
 /** The weight footer's height under its 1 px rule (counted in the 81) under a coarse pointer: Missing's 44 px target. */

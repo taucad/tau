@@ -1,7 +1,8 @@
 // @vitest-environment node
 /**
  * The probe's Rules 1–3 on hand-built reports: a list row's 40px fill (Rule 11, OP25, OP40) and the push-reveal's
- * named page strip are the two shapes the sizes admit beyond 44, 36 and 24, and a disabled control is not sized.
+ * named page strip are the two shapes the sizes admit beyond 44, 36 and 24, and a disabled control is not sized. A
+ * control behind an open modal layer takes no tap, so no rule holds it.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -23,6 +24,7 @@ const control = (overrides: Partial<ProbedControl> & Pick<ProbedControl, 'name' 
   disabled: false,
   listRow: false,
   scrim: false,
+  background: false,
   excluded: false,
   ...overrides,
 });
@@ -84,5 +86,14 @@ describe('ruleViolations', () => {
     expect(
       ruleViolations(report(control({ name: 'Search projects', drawn: box(100, 32, 472), hit: box(100, 32, 472) }))),
     ).toEqual(['Rule 1 "Search projects": hit box 472×32', 'Rule 2 "Search projects": drawn 32px high']);
+  });
+
+  it('should not hold a control behind an open modal layer, but should hold the same control in front of it', () => {
+    const toggle = { name: 'Toggle Sidebar', drawn: box(4, 28, 28), hit: box(0, 40, 28) };
+    expect(ruleViolations(report(control({ ...toggle, background: true })))).toEqual([]);
+    expect(ruleViolations(report(control(toggle)))).toEqual([
+      'Rule 1 "Toggle Sidebar": hit box 28×40',
+      'Rule 2 "Toggle Sidebar": drawn 28px high',
+    ]);
   });
 });

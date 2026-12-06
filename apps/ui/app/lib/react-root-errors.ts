@@ -45,7 +45,15 @@ export const reportReactError = (error: unknown, errorInfo: RootErrorInfo): void
  */
 export const reactRootErrorHooks = {
   onCaughtError(error: unknown, errorInfo: RootErrorInfo): void {
-    reportReactError(error, errorInfo);
+    /*
+     * React calls this before the catching boundary's componentDidCatch, in the same commit. Reporting a microtask
+     * later lets the boundary record its details first, a chat part's dedupe key among them, so this copy is
+     * dropped as a duplicate rather than sent with the original message, even on a hidden page, where
+     * `reportUiError` captures at once.
+     */
+    queueMicrotask(() => {
+      reportReactError(error, errorInfo);
+    });
     console.error(error, errorInfo.componentStack);
   },
   onUncaughtError(error: unknown, errorInfo: RootErrorInfo): void {

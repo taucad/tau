@@ -75,6 +75,7 @@ import { ChatMessageToolScreenshot } from '#routes/w.$workspace.$project/chat-me
 import { ChatMessageToolRevisions } from '#routes/w.$workspace.$project/chat-message-tool-revisions.js';
 import { ChatMessageToolExportGeometry } from '#routes/w.$workspace.$project/chat-message-tool-export-geometry.js';
 import { ChatTaskCard } from '#components/chat/chat-task-card.js';
+import { ChatPart } from '#routes/w.$workspace.$project/chat-part.js';
 import { ChatMessageToolInstallPackages } from '#routes/w.$workspace.$project/chat-message-tool-install-packages.js';
 import { ChatMessageToolShell } from '#routes/w.$workspace.$project/chat-message-tool-shell.js';
 import {
@@ -290,8 +291,33 @@ const settledToolPart = (part: MyMessagePart): MyMessagePart => {
   return { ...part, state: 'input-available' } as MyMessagePart;
 };
 
-// oxlint-disable-next-line complexity -- Part type dispatch requires many branches
+/** A part's key within its message: its tool call id, or its place for a part that has none. */
+const partKeyOf = (part: MyMessagePart, index: number): string =>
+  'toolCallId' in part && typeof part.toolCallId === 'string' ? part.toolCallId : `part-${index}`;
+
+/**
+ * One assistant part, rendered inside its own boundary (ring 1, `ChatPart`): a part that throws shows a compact failed
+ * step in its place and leaves its siblings, the other messages and the composer mounted.
+ */
 function renderAssistantPart(
+  receivedPart: MyMessagePart,
+  index: number,
+  context: PartRenderContext,
+): React.JSX.Element | undefined {
+  const rendered = renderAssistantPartContent(receivedPart, index, context);
+  if (rendered === undefined) {
+    return undefined;
+  }
+  const partKey = partKeyOf(receivedPart, index);
+  return (
+    <ChatPart key={rendered.key ?? partKey} part={receivedPart} identity={{ messageId: context.messageId, partKey }}>
+      {rendered}
+    </ChatPart>
+  );
+}
+
+// oxlint-disable-next-line complexity -- Part type dispatch requires many branches
+function renderAssistantPartContent(
   receivedPart: MyMessagePart,
   index: number,
   context: PartRenderContext,
@@ -634,7 +660,15 @@ function renderActivityGroup(
   if (group.kind === 'singleton') {
     /* The chat's latest task list, from any agent, is the task card wherever its part sits. */
     if (context.taskList?.part === group.part) {
-      return <ChatTaskCard key={`${context.messageId}-task-card`} items={context.taskList.items} />;
+      return (
+        <ChatPart
+          key={`${context.messageId}-task-card`}
+          part={group.part}
+          identity={{ messageId: context.messageId, partKey: partKeyOf(group.part, group.partIndex) }}
+        >
+          <ChatTaskCard items={context.taskList.items} />
+        </ChatPart>
+      );
     }
     return renderAssistantPart(group.part, group.partIndex, context);
   }

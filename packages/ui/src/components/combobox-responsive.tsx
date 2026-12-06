@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import React from 'react';
 import type { ClassValue } from 'clsx';
-import { CheckIcon, ChevronRight, MoreHorizontal, TriangleAlert, XIcon } from 'lucide-react';
+import { CheckIcon, ChevronRight, TriangleAlert, XIcon } from 'lucide-react';
 import { Slot as SlotPrimitive } from 'radix-ui';
 import { Virtuoso } from 'react-virtuoso';
 import { defaultFilter } from 'cmdk';
@@ -45,6 +45,7 @@ import { Loader } from '#components/loader.js';
 import { ComboBoxBackAction, ComboBoxSearchHeader, resolveSearchEnabled } from '#components/combobox-search.js';
 import type { ComboBoxSearchLevel, ComboBoxSearchSetting } from '#components/combobox-search.js';
 import { Badge } from '#components/badge.js';
+import { MoreIcon } from '#components/more-icon.js';
 
 /** A phone list laid out at the drawer's full height, under its header (OP79); the drawer scrolls it at its top snap. */
 /** The elements a popover's opening focus can land on: its tab stops, in document order. */
@@ -957,7 +958,7 @@ export function ComboBoxRowContent({
             openView?.(actionViewId(row.id), row.id);
           }}
         >
-          <MoreHorizontal aria-hidden className='size-4' />
+          <MoreIcon aria-hidden className='size-4' />
         </button>
       ) : null}
     </span>
@@ -1007,6 +1008,14 @@ export function ComboBoxResponsive(props: ComboBoxResponsiveRowsProperties): Rea
  * @public
  */
 export function ComboBoxResponsive<T>(props: ComboBoxResponsiveProperties<T>): React.JSX.Element;
+/**
+ * Render either form of the list.
+ *
+ * @param props - The rich-row or the item form's properties.
+ * @returns The responsive combobox.
+ *
+ * @public
+ */
 export function ComboBoxResponsive<T>(
   props: ComboBoxResponsiveRowsProperties | ComboBoxResponsiveProperties<T>,
 ): React.JSX.Element {
@@ -1079,6 +1088,13 @@ function ItemList<T>({
 }) {
   const [ownSearch, setOwnSearch] = React.useState('');
   const search = searchProperty ?? ownSearch;
+  const { push } = stack;
+  const openView = React.useCallback(
+    (view: string, returnKey: string): void => {
+      push(view, { returnKey });
+    },
+    [push],
+  );
   /* A row that opens a view pushes it rather than being chosen. */
   const pick = (item: T): void => {
     const view = getSubViewOf?.(item);
@@ -1275,11 +1291,7 @@ function ItemList<T>({
   }
 
   return (
-    <ComboBoxViewOpenerContext.Provider
-      value={(view, returnKey) => {
-        stack.push(view, { returnKey });
-      }}
-    >
+    <ComboBoxViewOpenerContext.Provider value={openView}>
       <NestedItemList
         groupedItems={groupedItems}
         subViews={subViews ?? []}

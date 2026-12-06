@@ -236,11 +236,12 @@ function DropdownMenuTrigger({
     const Trigger = asChild ? SlotPrimitive.Slot : 'button';
     return (
       <Trigger
+        // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React hands a ref null when its node unmounts.
         ref={(node: HTMLButtonElement | null) => {
           drawer.triggerRef.current = node ?? undefined;
           assignRef(ref, node);
         }}
-        {...(asChild ? {} : { type: 'button' as const })}
+        type={asChild ? undefined : 'button'}
         data-slot='dropdown-menu-trigger'
         aria-haspopup='dialog'
         aria-expanded={page.open}
@@ -369,7 +370,7 @@ function DropdownMenuContent({
    * centred between them (Rule 6). Wide screens never render it.
    */
   readonly drawerHeaderEnd?: React.ReactNode;
-}): React.JSX.Element | null {
+}): React.JSX.Element | undefined {
   const fullscreenElement = useFullscreenElement();
   const surfaceContainer = useResponsiveSurfaceContainer();
   const drawer = React.useContext(DropdownMenuDrawerContext);
@@ -377,7 +378,7 @@ function DropdownMenuContent({
   const stack = useViewStack<string>('root');
   if (drawer && page) {
     if (!page.open) {
-      return null;
+      return undefined;
     }
     return (
       <DrawerPushPage

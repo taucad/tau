@@ -121,7 +121,12 @@ export function SettingsSurface({
   const { Content, Title, Description } = isEmbedded ? embeddedParts : dialogParts;
   const isMobile = useIsMobile();
   // A picker in a section pushes a page over it on a phone, never a drawer, and stays open on a choice (OP93).
-  const pages = usePushPageHostState({ close, isKeptOnSelect: true });
+  const {
+    host: pageHost,
+    isPushed: isPagePushed,
+    layerRef: pageLayer,
+    handleEscape: handlePageEscape,
+  } = usePushPageHostState({ close, isKeptOnSelect: true });
   const [query, setQuery] = useState('');
   const [searchDestination, setDestination] = useState<{ section: SettingsSection; id?: string }>();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -321,7 +326,7 @@ export function SettingsSurface({
       }}
       onEscapeKeyDown={(event) => {
         // A pushed page takes Escape first: it closes its search, steps back a view or closes itself.
-        if (pages.handleEscape(event)) {
+        if (handlePageEscape(event)) {
           return;
         }
         if (isMobile && !isListShown) {
@@ -351,9 +356,9 @@ export function SettingsSurface({
         {/* One place in the tree for the section at every width, so crossing the phone breakpoint keeps what it
             holds open (a repository's Manage) instead of mounting it again. */}
         {showsDetail ? (
-          <PushPageHostProvider value={pages.host}>
+          <PushPageHostProvider value={pageHost}>
             <div
-              data-pushed={isMobile && pages.isPushed ? '' : undefined}
+              data-pushed={isMobile && isPagePushed ? '' : undefined}
               className={cn(
                 isMobile ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'contents',
                 // While a page is pushed it replaces the section and its header, and scrolls on its own.
@@ -367,7 +372,7 @@ export function SettingsSurface({
                 </SettingsSheetHeader>
               ) : null}
               {region}
-              <div ref={pages.layerRef} data-slot='push-page-layer' className='contents' />
+              <div ref={pageLayer} data-slot='push-page-layer' className='contents' />
             </div>
           </PushPageHostProvider>
         ) : null}

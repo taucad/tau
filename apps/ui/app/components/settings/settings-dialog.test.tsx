@@ -80,7 +80,37 @@ vi.mock('#components/settings/general-settings.js', () => {
 vi.mock('#components/settings/experimental-settings.js', () => ({
   ExperimentalSettings: () => <div>Mounted experimental</div>,
 }));
-vi.mock('#components/settings/model-settings.js', () => ({ ModelSettings: () => <div>Mounted models</div> }));
+vi.mock('#components/settings/model-settings.js', async () => {
+  const { useState } = await import('react');
+  const { ComboBoxResponsive } = await import('@taucad/ui/components/combobox-responsive');
+  /** A section picker, as Settings' pickers are: on a phone it pushes a page in place of a drawer (OP93). */
+  function ModelSettings(): React.JSX.Element {
+    const [model, setModel] = useState('fast');
+    return (
+      <div>
+        Mounted models
+        <ComboBoxResponsive
+          title='Default model'
+          description='The model new chats start with.'
+          groups={[
+            {
+              id: 'models',
+              rows: [
+                { id: 'fast', title: 'Fast' },
+                { id: 'deep', title: 'Deep' },
+              ],
+            },
+          ]}
+          value={model}
+          onSelect={setModel}
+        >
+          <button type='button'>Default model: {model}</button>
+        </ComboBoxResponsive>
+      </div>
+    );
+  }
+  return { ModelSettings };
+});
 vi.mock('#components/settings/agent-settings.js', () => ({
   AgentSettings: () => (
     <div>
@@ -347,6 +377,40 @@ describe('SettingsDialog', () => {
 
     afterEach(() => {
       vi.unstubAllGlobals();
+    });
+
+    it('should push a picker as a page of the section, never a drawer, and drop it on a section change (OP93)', async () => {
+      const user = userEvent.setup();
+      const surface = (section: 'models' | 'security'): React.JSX.Element => (
+        <MemoryRouter initialEntries={[`/settings/${section}`]}>
+          <SidebarProvider>
+            <ResponsiveSurfaceProvider isMobile container={undefined}>
+              <SettingsSurface isEmbedded activeSection={section} openSection={vi.fn()} close={vi.fn()} />
+            </ResponsiveSurfaceProvider>
+          </SidebarProvider>
+        </MemoryRouter>
+      );
+      const { rerender } = render(surface('models'));
+      await user.click(await screen.findByRole('button', { name: 'Default model: fast' }));
+      const page = await screen.findByRole('region', { name: 'Default model' });
+      expect(document.querySelector('[data-slot=drawer-content]')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+      // The section and its header give way to the page: the host marks itself pushed, which hides them.
+      expect(screen.getByRole('region', { name: 'Models settings' }).parentElement).toHaveAttribute('data-pushed');
+
+      await user.click(screen.getByRole('option', { name: 'Deep' }));
+      expect(page).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Back' }));
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Default model: deep' })).toHaveFocus();
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Default model: deep' }));
+      await screen.findByRole('region', { name: 'Default model' });
+      rerender(surface('security'));
+      expect(screen.queryByRole('region', { name: 'Default model' })).not.toBeInTheDocument();
     });
 
     it('should render the embedded section list outside a dialog', () => {

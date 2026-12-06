@@ -911,10 +911,10 @@ function DrawerContent({
   const closeReference = React.useRef<HTMLButtonElement | undefined>(undefined);
   const pinnedReference = React.useRef<PinnedSlot | undefined>(undefined);
   const [hasPinned, setHasPinned] = React.useState(false);
-  /* A floating drawer hosts pushed pages (OP19): a responsive picker or menu opened inside it replaces its content
+  /* A floating bottom sheet hosts pushed pages (OP19): a responsive picker or menu opened inside it replaces its content
      instead of stacking a second drawer. A docked pane does not: what it opens is its own floating drawer (R3-2). */
   const pushPages = usePushPageHostState();
-  const isPushHost = placement === 'floating';
+  const isPushHost = placement === 'floating' && snaps?.isBottom !== false;
 
   /* The primitive owns a bottom drawer's snaps unless its site passed them or keeps the `edge` geometry. */
   const isOwnable = snaps?.isBottom === true && !snaps.isSiteSnapped && placement !== 'edge';
@@ -1554,7 +1554,7 @@ function DrawerPushPage({
   className,
   children,
   ...properties
-}: DrawerPushPageProperties): React.JSX.Element | null {
+}: DrawerPushPageProperties): React.JSX.Element | undefined {
   const host = usePushPageHost();
   const id = React.useId();
   const titleId = `${id}-title`;
@@ -1625,7 +1625,7 @@ function DrawerPushPage({
     }
     if (wasCovered.current) {
       wasCovered.current = false;
-      const isReduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+      const isReduced = globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (typeof page.animate === 'function' && !isReduced) {
         page.animate(
           [
@@ -1642,9 +1642,9 @@ function DrawerPushPage({
   }, [hasEntered, isTop]);
 
   if (host?.layer === undefined) {
-    return null;
+    return undefined;
   }
-  const close = host.close;
+  const { close } = host;
   const endControl =
     end ??
     (close ? (

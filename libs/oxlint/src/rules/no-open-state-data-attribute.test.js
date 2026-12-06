@@ -40,6 +40,10 @@ describe('no-open-state-data-attribute', () => {
           code: "<Button className='data-[state=open]:rounded-b-none' />",
         },
         { name: 'a dynamic className', code: '<Button className={className} />' },
+        {
+          name: "another function's constant of the same name",
+          code: "function A() { const classes = 'data-[state=open]:bg-accent'; return classes; }\nfunction B({ classes }) { return <Button className={classes} />; }",
+        },
       ],
       invalid: [
         {
@@ -66,6 +70,11 @@ describe('no-open-state-data-attribute', () => {
           name: 'through a same-file constant',
           code: "const triggerClassName = 'gap-1 data-[state=open]:bg-accent';\nconst x = <Button className={triggerClassName} />;",
           errors: [{ messageId: 'violation', data: { found: 'data-[state=open]:bg-accent' } }],
+        },
+        {
+          name: 'through a constant declared below the component',
+          code: "function Bar() { return <Button className={triggerClassName} />; }\nconst triggerClassName = 'data-[state=open]:bg-muted';",
+          errors: [{ messageId: 'violation', data: { found: 'data-[state=open]:bg-muted' } }],
         },
       ],
     });

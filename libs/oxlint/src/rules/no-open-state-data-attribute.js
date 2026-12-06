@@ -49,17 +49,33 @@ export const noOpenStateDataAttributeRule = {
     schema: [],
   },
   create(context) {
-    /** Same-file `const` strings, so `className={triggerClassName}` is read too. */
-    const constants = new Map();
+    /**
+     * The initializer of the `const` an identifier is lexically bound to, if any.
+     *
+     * @param {any} identifier - An `Identifier` in an attribute value.
+     * @returns {any} The initializer, or undefined for a parameter, an import or a `let`.
+     */
+    const constantOf = (identifier) => {
+      for (let scope = context.sourceCode.getScope(identifier); scope; scope = scope.upper) {
+        const variable = scope.set.get(identifier.name);
+        if (variable) {
+          const [definition] = variable.defs;
+          return definition?.type === 'Variable' && definition.parent?.kind === 'const'
+            ? definition.node.init
+            : undefined;
+        }
+      }
+      return undefined;
+    };
 
     /**
      * @param {any} value - A `className` attribute value.
-     * @returns {any[]} Its static strings, through same-file constants.
+     * @returns {any[]} Its static strings, through a `const` it names.
      */
     const stringsOf = (value) => {
       const expression = value?.type === 'JSXExpressionContainer' ? value.expression : value;
-      if (expression?.type === 'Identifier' && constants.has(expression.name)) {
-        return classStrings(constants.get(expression.name));
+      if (expression?.type === 'Identifier') {
+        return classStrings(constantOf(expression));
       }
       return classStrings(value);
     };
@@ -78,11 +94,6 @@ export const noOpenStateDataAttributeRule = {
     };
 
     return {
-      VariableDeclarator(node) {
-        if (node.id.type === 'Identifier' && node.init && node.parent.kind === 'const') {
-          constants.set(node.id.name, node.init);
-        }
-      },
       JSXElement(element) {
         const opening = element.openingElement;
         const name = flatName(opening);

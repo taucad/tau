@@ -14,7 +14,7 @@ export const classStrings = (node) => {
       return typeof node.value === 'string' ? [node] : [];
     }
     case 'TemplateLiteral': {
-      return node.quasis;
+      return [...node.quasis, ...node.expressions.flatMap((expression) => classStrings(expression))];
     }
     case 'JSXExpressionContainer': {
       return classStrings(node.expression);

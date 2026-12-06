@@ -17,11 +17,63 @@ const NEGATIVE_AFTER_OFFSET = /^-(?:inset(?:-[xy])?|top|right|bottom|left|start|
 /** A breakpoint variant: `sm` … `2xl`, their `max-` twins and arbitrary `min-[…]` / `max-[…]` widths. */
 const WIDTH_VARIANT = /^(?:max-)?(?:sm|md|lg|xl|2xl)$|^(?:min|max)-\[/u;
 
-/** A bar's inline gap: `touch-gap-*`, not the block-axis `touch-gap-y-*`. */
-const INLINE_TOUCH_GAP = /^touch-gap-(?!y-)/u;
+/** Tailwind's breakpoints, in px. */
+const BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 };
 
-/** A reach along a bar's axis: `touch-reach-x-*` or the two-axis `touch-reach-*`. */
-const INLINE_REACH = /^touch-reach-(?!y-)/u;
+/**
+ * The viewport widths a class applies at, from its breakpoint variants.
+ *
+ * @param {string[]} variants - The class's variants.
+ * @returns {{ min: number, max: number }} The range, `max` exclusive.
+ */
+const widthRange = (variants) => {
+  let min = 0;
+  let max = Number.POSITIVE_INFINITY;
+  for (const variant of variants) {
+    const named = /^(max-)?(sm|md|lg|xl|2xl)$/u.exec(variant);
+    const arbitrary = /^(min|max)-\[(\d+(?:\.\d+)?)px\]$/u.exec(variant);
+    const isMax = named ? Boolean(named[1]) : arbitrary?.[1] === 'max';
+    const width = named ? BREAKPOINTS[/** @type {keyof typeof BREAKPOINTS} */ (named[2])] : Number(arbitrary?.[2]);
+    if (!named && !arbitrary) {
+      continue;
+    }
+    if (isMax) {
+      max = Math.min(max, width);
+    } else {
+      min = Math.max(min, width);
+    }
+  }
+  return { min, max };
+};
+
+/**
+ * @param {string[]} first - One class's variants.
+ * @param {string[]} second - The other's.
+ * @returns {boolean} Whether some viewport width applies both.
+ */
+const widthsOverlap = (first, second) => {
+  const a = widthRange(first);
+  const b = widthRange(second);
+  return Math.max(a.min, b.min) < Math.min(a.max, b.max);
+};
+
+/**
+ * The axes a `touch-gap-*` or `touch-reach-*` utility sets: `x` along a row, `y` along a column.
+ *
+ * @param {string} utility - The utility.
+ * @returns {Array<'x' | 'y'>} Its axes; none when it is neither.
+ */
+const axesOf = (utility) => {
+  const match = /^touch-(gap|reach)-(?:([xy])-)?/u.exec(utility);
+  if (!match) {
+    return [];
+  }
+  if (match[2]) {
+    return [/** @type {'x' | 'y'} */ (match[2])];
+  }
+  /* A bare `touch-gap-*` is a row's inline gap; a bare `touch-reach-*` reaches on both axes. */
+  return match[1] === 'gap' ? ['x'] : ['x', 'y'];
+};
 
 /** The props a second touch mechanism goes by. */
 const TOUCH_PROPS = new Set(['isTouch', 'enableTouchTargets']);
@@ -31,6 +83,26 @@ const NATIVE_CONTROLS = new Set(['button', 'a', 'input', 'select', 'summary', 'l
 
 /** A component that renders a control: `Button`, `IconButton`, `DialogTrigger`, `Link`, `TabsTrigger`, `Toggle`. */
 const CONTROL_COMPONENT = /(?:^|\.)[A-Z]\w*(?:Button|Trigger|Link|Toggle)$|(?:^|\.)(?:Button|Link|Toggle)$/u;
+
+/** ARIA roles of interactive widgets; a structural role (`group`, `toolbar`, `list`) is not a control. */
+const INTERACTIVE_ROLES = new Set([
+  'button',
+  'link',
+  'checkbox',
+  'radio',
+  'switch',
+  'tab',
+  'option',
+  'menuitem',
+  'menuitemcheckbox',
+  'menuitemradio',
+  'combobox',
+  'slider',
+  'spinbutton',
+  'treeitem',
+  'searchbox',
+  'textbox',
+]);
 
 /** Plain wrappers that give their children no reach. */
 const PLAIN_WRAPPERS = new Set(['div', 'span']);
@@ -45,7 +117,7 @@ const isControl = (opening) => {
     NATIVE_CONTROLS.has(name) ||
     CONTROL_COMPONENT.test(name) ||
     Boolean(attributeOf(opening, 'onClick')) ||
-    Boolean(attributeOf(opening, 'role'))
+    INTERACTIVE_ROLES.has(attributeOf(opening, 'role')?.value?.value)
   );
 };
 
@@ -157,7 +229,8 @@ export const noLocalHitAreaRule = {
           }
         }
 
-        if (!classes.some((item) => INLINE_TOUCH_GAP.test(item.utility))) {
+        const gaps = classes.filter((item) => item.utility.startsWith('touch-gap-'));
+        if (gaps.length === 0) {
           return;
         }
         for (const child of childElements(element)) {
@@ -165,7 +238,14 @@ export const noLocalHitAreaRule = {
           const childClasses = classesOf(childOpening);
           if (isControl(childOpening)) {
             for (const item of childClasses) {
-              if (INLINE_REACH.test(item.utility)) {
+              const reachAxes = item.utility.startsWith('touch-reach-') ? axesOf(item.utility) : [];
+              /* Reach the bar's gap owns, at a width where both apply. */
+              const isOwned = gaps.some(
+                (gap) =>
+                  axesOf(gap.utility).some((axis) => reachAxes.includes(axis)) &&
+                  widthsOverlap(gap.variants, item.variants),
+              );
+              if (isOwned) {
                 context.report({ node: item.literal, messageId: 'reachBesideGap', data: { found: item.value } });
               }
             }

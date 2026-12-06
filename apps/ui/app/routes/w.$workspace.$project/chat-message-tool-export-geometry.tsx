@@ -237,7 +237,6 @@ function ExportGeometryDownloadSplitButton({
           getValue={getExportFormatValue}
           groupedItems={groupedFormats}
           isOpen={exportMenuOpen}
-          isSearchEnabled={availableFormats.length > 8}
           onOpenChange={setExportMenuOpen}
           onSelect={handleFormatSelect}
           popoverProperties={{ align: 'end' }}

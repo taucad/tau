@@ -1,6 +1,7 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef } from 'react';
 import type React from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { cn } from '@taucad/ui/utils/cn';
 
 type ChatErrorCardTone = 'neutral' | 'warning' | 'notice';
@@ -91,9 +92,10 @@ export function ChatErrorCard({
         {actions ? (
           <div
             data-slot='chat-error-card-actions'
-            className='ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5'
+            className='ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end touch-gap-1.5 touch-reach-y-0.75'
           >
-            {actions}
+            {/* Recovery actions are in-content: 24px filled capsules at phone width, the resolving one first (F20). */}
+            <ControlSurface surface='content'>{actions}</ControlSurface>
           </div>
         ) : null}
       </div>

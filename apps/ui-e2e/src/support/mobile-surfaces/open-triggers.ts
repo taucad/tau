@@ -1,6 +1,8 @@
 import type { IntendedDesktopChange, MobileSurface, SurfaceState } from '#support/mobile-probe.js';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
 import { composerBarChanges, composerPickerChanges, tabListSearchChanges } from './composer.ts';
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
+import { projectCardChanges } from './cards.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load the manifests without browser aliases.
 import { projectControlsChange } from './home.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
@@ -73,12 +75,14 @@ export const openTriggersHomeSurface: MobileSurface = {
   expectations: [],
   sweep: noSweep,
   masks: ['canvas'],
-  /* The composer's bar and its open pickers (WP3); the project list's Filter control and its popover (D10). */
+  /* The composer's bar and its open pickers (WP3); the project list's Filter control and its popover (D10); the
+     project cards (D11; a card's open ⋯ is D1). */
   intendedDesktopChanges: [
     ...openTriggerChanges,
     ...composerBarChanges,
     ...composerPickerChanges,
     projectControlsChange,
+    ...projectCardChanges,
     { id: 'D10', selector: '[data-radix-popper-content-wrapper]:has([data-slot="data-table-filter"])' },
   ],
 };

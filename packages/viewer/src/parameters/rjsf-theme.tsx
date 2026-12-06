@@ -277,10 +277,11 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   };
 
   /* A boolean drawn as a switch makes its whole row the switch's hit target, not only the 17px
-   * switch (canvas review R2): the switch's ::after covers the row, and the reset and hint buttons
-   * sit above it as their own targets. The name is the switch's label, so tapping it toggles too.
-   * The overlay and cursor attach only to a rendered switch, so a boolean a uiSchema draws as a
-   * select keeps a plain select. */
+   * switch (canvas review R2): the name is the switch's label, and the label's ::after covers the
+   * row, so a tap anywhere in it toggles; the reset and hint buttons sit above it as their own
+   * targets. Under a coarse pointer the row is a 44px touch row, as every switch row is (Mobile UI
+   * Policy, Rule 1); the switch keeps its own box. The overlay and cursor attach only to a rendered
+   * switch, so a boolean a uiSchema draws as a select keeps a plain select. */
   const isSwitchRow = schema.type === 'boolean';
   const isSwitchDisabled = props.disabled || props.readonly;
   const fieldName = (
@@ -307,7 +308,7 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
         className={cn(
           'flex items-center gap-2 @[240px]/parameter:flex-row',
           isSwitchRow &&
-            "relative min-h-(--param-field-h) [&_[data-slot=switch]]:after:absolute [&_[data-slot=switch]]:after:inset-0 [&_[data-slot=switch]]:after:content-['']",
+            "relative min-h-(--param-field-h) pointer-coarse:min-h-touch-row has-[[data-slot=switch]]:[&_label]:after:absolute has-[[data-slot=switch]]:[&_label]:after:inset-0 has-[[data-slot=switch]]:[&_label]:after:content-['']",
           isSwitchRow && !isSwitchDisabled && '[&_[data-slot=switch]]:cursor-action',
         )}
       >

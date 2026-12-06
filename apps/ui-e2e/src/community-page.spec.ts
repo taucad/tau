@@ -201,15 +201,16 @@ describe('Community explorer', () => {
 
     await target.focus(selectors.getByRole('link', { name: `Open ${featuredName}`, exact: true }));
     const walk = [await focusedControl()];
-    for (let index = 1; index < names.length * 3; index += 1) {
+    for (let index = 1; index < names.length * 2; index += 1) {
       await target.keyboardPress('Tab');
       walk.push(await focusedControl());
     }
-    expect(walk).toEqual(names.flatMap((name) => [`a:Open ${name}`, 'button:Preview model', `button:Remix ${name}`]));
+    /* A card has no Preview control (OP8): its link, then its Remix. */
+    expect(walk).toEqual(names.flatMap((name) => [`a:Open ${name}`, `button:Remix ${name}`]));
     // After the last card, Tab leaves the grid for the pagination controls.
     await target.keyboardPress('Tab');
     expect(await focusedControl()).toMatch(/^button:|^select:|^input:/u);
-    expect(await focusedControl()).not.toMatch(/Open |Preview model|Remix /u);
+    expect(await focusedControl()).not.toMatch(/Open |Remix /u);
   });
 
   test('should start the first card row within 180 px of the top at 1280×720', async () => {

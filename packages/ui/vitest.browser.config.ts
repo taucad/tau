@@ -7,7 +7,10 @@ import { defineConfig } from 'vitest/config';
 
 const emulationSessions = new WeakMap<Page, CDPSession>();
 /** The suites that call `emulateCoarsePointer`. */
-const coarsePointerSuites = ['src/components/mobile-primitives.browser.test.tsx'];
+const coarsePointerSuites = [
+  'src/components/mobile-primitives.browser.test.tsx',
+  'src/components/touch-rows.browser.test.tsx',
+];
 
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),

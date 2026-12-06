@@ -1,4 +1,4 @@
-import { Suspense, useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import { z } from 'zod';
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -47,7 +47,7 @@ import type { DialogCommand } from '#components/project-library/use-dialog-comma
 import { useSearchParameter } from '#hooks/use-search-parameter.js';
 import { isFunction } from '@taucad/ui-core/utils/function.utils';
 import { ProjectActionDropdown } from '#components/project-library/project-action-dropdown.js';
-import { Checkbox } from '@taucad/ui/components/checkbox';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
 import { Loader } from '@taucad/ui/components/loader';
@@ -66,7 +66,7 @@ import type {
   ProjectDiscoveryConflict,
   WorkspaceBindingRepairGroup,
 } from '@taucad/project-library/runtime/project-library-storage';
-import { ProjectCard, ProjectCardMedia } from '#components/project-card.js';
+import { ProjectCard, ProjectCardMedia, projectCardShapeClassName } from '#components/project-card.js';
 import { projectGridClassName } from '#components/project-grid-layout.js';
 import { PageContent } from '#components/layout/page-content.js';
 import { PageHeader, SectionHeader, usePhoneTopBar } from '#components/layout/page-header.js';
@@ -89,16 +89,6 @@ const FilterPicker = lazyCode(async () => {
   const module = await import('@taucad/ui/components/combobox-responsive');
   return { default: module.ComboBoxResponsive<DataTableFilterOption> };
 });
-
-/* A card's live model preview, with its CAD and graphics machines, loads when it is first turned on (PL5). */
-const ProjectCardLivePreview = lazyCode(
-  async () => {
-    const module = await import('#components/project-card-live-preview.js');
-    return { default: module.ProjectCardLivePreview };
-  },
-  // Optional code (FP9): without it the page keeps working, so a failed load renders nothing instead of an error.
-  { fallback: (): undefined => undefined },
-);
 
 // Note: useCookie is still used for projectViewMode (user preference, not per-build state)
 
@@ -1277,7 +1267,7 @@ function ProjectCardSkeleton(): React.JSX.Element {
     <Card
       aria-hidden
       data-testid='project-card-skeleton'
-      className='relative flex h-full flex-col overflow-hidden pt-0'
+      className={cn('relative flex h-full flex-col overflow-hidden pt-0', projectCardShapeClassName)}
     >
       <div className='relative aspect-4/3 h-fit w-full overflow-hidden bg-muted'>
         <Skeleton className='size-full rounded-none' />
@@ -1491,6 +1481,15 @@ function UnifiedProjectList({
   }, [sort]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [rowSelection, setRowSelection] = useState({});
+  /* OP57: selection is the table view's. Switching to the grid clears it, so no hidden selection drives bulk
+     actions, and switching back starts with none. */
+  const [selectionViewMode, setSelectionViewMode] = useState(viewMode);
+  if (selectionViewMode !== viewMode) {
+    setSelectionViewMode(viewMode);
+    if (viewMode === 'grid') {
+      setRowSelection({});
+    }
+  }
   const [globalFilter, setGlobalFilter] = useSearchParameter(searchParameterName.query, queryParameter);
   const [pageSize, setPageSize] = useCookie<number>(cookieName.projectPageSize, defaultPageSize);
   const [pageIndex, setPageIndex] = useState(0);
@@ -1504,7 +1503,7 @@ function UnifiedProjectList({
     /* Stable across the cloud listing arriving, so a selection follows its project. */
     getRowId: (row) => row.id,
     /* A project this device does not hold has nothing here to trash (D20). */
-    enableRowSelection: (row) => !isCloudOnly(row.original),
+    enableRowSelection: (row) => viewMode === 'table' && !isCloudOnly(row.original),
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     onSortingChange: (updater) => {
@@ -1552,7 +1551,9 @@ function UnifiedProjectList({
           isDisabled={isEmpty}
         />
         <div className='flex flex-wrap items-center touch-gap-2 touch-reach-y-1'>
-          {selectedCount > 0 && <BulkActions table={table} deleteProject={actions.handleDelete} />}
+          {viewMode === 'table' && selectedCount > 0 ? (
+            <BulkActions table={table} deleteProject={actions.handleDelete} />
+          ) : null}
           <DataTableFilter
             Picker={FilterPicker}
             table={table}
@@ -1636,15 +1637,7 @@ function UnifiedProjectList({
                 {isCloudOnly(original) ? (
                   <CloudProjectCard entry={original} onOpen={onOpenCloudProject} />
                 ) : (
-                  <ProjectLibraryCard
-                    project={original}
-                    actions={actions}
-                    isSelected={row.getIsSelected()}
-                    isSelecting={selectedCount > 0}
-                    onSelect={() => {
-                      row.toggleSelected();
-                    }}
-                  />
+                  <ProjectLibraryCard project={original} actions={actions} />
                 )}
               </li>
             );
@@ -1663,10 +1656,6 @@ type ListedCardProject = ProjectListItem & { readonly onCloud?: boolean; readonl
 type ProjectLibraryCardProps = {
   readonly project: ListedCardProject;
   readonly actions: ProjectActions;
-  readonly isSelected?: boolean;
-  /** Whether any card is selected, so every card shows its checkbox (R13). */
-  readonly isSelecting?: boolean;
-  readonly onSelect?: () => void;
 };
 
 /**
@@ -1690,21 +1679,12 @@ function cardLocation(project: ListedCardProject): {
   };
 }
 
-export function ProjectLibraryCard({
-  project,
-  actions,
-  isSelected = false,
-  isSelecting = false,
-  onSelect,
-}: ProjectLibraryCardProps): React.JSX.Element {
+export function ProjectLibraryCard({ project, actions }: ProjectLibraryCardProps): React.JSX.Element {
   const navigation = useNavigation();
   const projectUrl = projectUrlOr(project.slugs);
   const isOpening = navigation.location?.pathname === projectUrl;
   const nameEditor = useRef<InlineTextEditorHandle>(null);
-  const [showPreview, setShowPreview] = useState(false);
   const thumbnail = useProjectThumbnail(project.id);
-  const thumbnailSource = thumbnail.url;
-  const mainFile = project.assets.main?.entryPath;
   const { LocationIcon, label: locationLabel, slugPath } = cardLocation(project);
 
   return (
@@ -1713,25 +1693,9 @@ export function ProjectLibraryCard({
         ? { onOpen: () => undefined, isOpening: true }
         : { to: projectUrl, isOpening })}
       linkLabel={`${isOpening ? 'Opening…' : 'Open'} ${project.name}`}
-      className={cn('flex flex-col', isSelected && 'ring-3 ring-primary')}
+      className='flex flex-col'
     >
-      {/* R13: selection is a mode, not resting chrome: the checkbox shows when the card is
-          reached (hover or focus), on coarse pointers, and on every card once one is selected. */}
-      <div
-        className={cn(
-          'absolute top-2 left-2 z-20',
-          !isSelecting &&
-            !isSelected &&
-            'opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 pointer-coarse:opacity-100',
-        )}
-      >
-        <Checkbox
-          size='large'
-          aria-label={`Select ${project.name}`}
-          checked={isSelected}
-          onCheckedChange={() => onSelect?.()}
-        />
-      </div>
+      {/* OP57: a grid card has no selection control; selection and bulk actions are the table view's. */}
       {thumbnail.status === 'error' || thumbnail.status === 'closed' ? (
         <Button
           type='button'
@@ -1747,20 +1711,13 @@ export function ProjectLibraryCard({
         </Button>
       ) : null}
       <ProjectCardMedia
-        thumbnailSource={thumbnailSource}
+        thumbnailSource={thumbnail.url}
         isThumbnailPending={thumbnail.status === 'registering' || thumbnail.status === 'pending'}
-        isPreviewVisible={showPreview}
-        onPreviewVisibilityChange={setShowPreview}
-      >
-        {showPreview && mainFile !== undefined ? (
-          <Suspense fallback={null}>
-            <ProjectCardLivePreview key={project.id} projectId={project.id} mainFile={mainFile} />
-          </Suspense>
-        ) : null}
-      </ProjectCardMedia>
+      />
       <CardHeader>
         <div className='relative z-20 -mx-2 flex flex-1 flex-col items-start justify-start overflow-hidden py-1'>
-          <div className='contents'>
+          {/* The title stays plain text on the card surface: no stand-in fill, its cover link the target. */}
+          <ControlSurface surface='none'>
             <InlineTextEditor
               ref={nameEditor}
               ariaLabel='Project name'
@@ -1768,7 +1725,7 @@ export function ProjectLibraryCard({
               className='h-7 w-full [&_[data-slot=button]]:w-full [&_[data-slot=button]]:max-w-full [&_[data-slot=button]]:text-base [&_[data-slot=button]]:font-semibold'
               onSave={async (value) => actions.handleRename(project.id, value)}
             />
-          </div>
+          </ControlSurface>
           <Tooltip>
             <TooltipTrigger asChild>
               <div
@@ -1797,7 +1754,9 @@ export function ProjectLibraryCard({
           </span>
         </Button>
 
-        <div className='relative z-20'>
+        {/* The ⋯ is the shipped overflow glyph (OP66), 36px with a 44px target at phone width: the card's padding is
+            the free room its hit area grows into. */}
+        <div className='relative z-20 *:touch-reach-1'>
           <ProjectActionDropdown
             project={project}
             actions={actions}

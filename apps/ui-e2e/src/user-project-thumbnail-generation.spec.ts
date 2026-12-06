@@ -2,10 +2,8 @@ import { expect, test } from 'vitest';
 import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
-import { foregroundMaskIntersectionOverUnion, measureProjectCardForeground } from '#support/project-card-framing.js';
 
 const projectName = 'Thumbnail Generation E2E';
-const curvedProjectName = 'Thumbnail Curved Parity E2E';
 
 type ThumbnailState = {
   readonly digest: string;
@@ -47,74 +45,9 @@ async function readGeneratedThumbnail(image: Locator): Promise<ThumbnailState | 
   );
 }
 
-async function expectProjectCardParity(name: string): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        const thumbnail = await openProjectThumbnail(name);
-        const state = await readGeneratedThumbnail(thumbnail);
-        return state?.digest;
-      },
-      { timeout: 120_000, interval: 1000 },
-    )
-    .toBeTypeOf('string');
-
-  const card = `[data-slot="card"]:has(a:has-text("Open ${name}"))`;
-  const toggle = `${card} button[aria-label="Preview model"]`;
-  const media = `${card} div:has(> button[aria-label="Preview model"])`;
-  const thumbnailForeground = await measureProjectCardForeground(media, 'secondary');
-  expect(thumbnailForeground?.pixels).toBeGreaterThan(100);
-
-  await target.click(toggle, undefined, 'secondary');
-  const activeMedia = 'div:has(> button[aria-label="Preview model"][aria-pressed="true"])';
-  await target.expectVisible(`${activeMedia} canvas`, 60_000, 'secondary');
-  let previewForeground: Awaited<ReturnType<typeof measureProjectCardForeground>>;
-  await expect
-    .poll(
-      async () => {
-        previewForeground = await measureProjectCardForeground(activeMedia, 'secondary');
-        return previewForeground?.pixels ?? 0;
-      },
-      { timeout: 60_000 },
-    )
-    .toBeGreaterThan(100);
-
-  // First pixels can precede the camera's fit; compare the framed view the preview settles on.
-  await target.expectGeometryFramed('secondary');
-  previewForeground = await measureProjectCardForeground(activeMedia, 'secondary');
-  const camera = await target.evaluate(
-    () => {
-      const bridge = globalThis.__TAU_SECTION_VIEW_TEST__;
-      return {
-        camera: bridge?.getCamera(),
-        section: bridge?.getSectionState(),
-        canvases: [...document.querySelectorAll('canvas')].map((canvas) => ({
-          width: canvas.clientWidth,
-          height: canvas.clientHeight,
-        })),
-      };
-    },
-    undefined,
-    'secondary',
-  );
-  await target.writeArtifact(
-    `project-card-parity-${name}.json`,
-    JSON.stringify({ thumbnailForeground, previewForeground, camera }, null, 2),
-  );
-  expect(thumbnailForeground).toBeDefined();
-  expect(previewForeground).toBeDefined();
-  expect(Math.abs(previewForeground!.centerX - thumbnailForeground!.centerX)).toBeLessThanOrEqual(3);
-  expect(Math.abs(previewForeground!.centerY - thumbnailForeground!.centerY)).toBeLessThanOrEqual(3);
-  expect(Math.abs(previewForeground!.width - thumbnailForeground!.width)).toBeLessThanOrEqual(
-    Math.max(4, thumbnailForeground!.width * 0.015),
-  );
-  expect(Math.abs(previewForeground!.height - thumbnailForeground!.height)).toBeLessThanOrEqual(
-    Math.max(4, thumbnailForeground!.height * 0.015),
-  );
-  expect(foregroundMaskIntersectionOverUnion(thumbnailForeground!, previewForeground!)).toBeGreaterThanOrEqual(0.94);
-}
-
-test('user project thumbnails follow settled sources, persist, and match the live card preview', async () => {
+/* A project card has no live preview to compare its thumbnail with (OP8): the thumbnail's framing is the capture
+ * camera's, which the default stage shares (`project-card.test.tsx`). */
+test('user project thumbnails follow settled sources and persist', async () => {
   /* Automatic thumbnails are a hardware-tier feature: the fixture runs that tier on any GPU. */
   await target.navigate('/__e2e/user-project-thumbnail-generation?renderTier=hardware');
   await target.expectUrl(/\/w\/[^/]+\/[^/?]+\?graphicsBackend=webgpu(?:&[^#]*)?$/u, 60_000);
@@ -193,24 +126,6 @@ test('user project thumbnails follow settled sources, persist, and match the liv
         { timeout: 60_000 },
       )
       .toBe(updatedThumbnail!.digest);
-
-    await expectProjectCardParity(projectName);
-  } finally {
-    await target.closeSecondary();
-  }
-});
-
-test('curved user project thumbnail matches the live AABB-framed card preview', async () => {
-  await target.navigate('/__e2e/user-project-thumbnail-generation?fixture=curved&renderTier=hardware');
-  await target.expectUrl(/\/w\/[^/]+\/[^/?]+\?graphicsBackend=webgpu(?:&[^#]*)?$/u, 60_000);
-  await target.expectVisible(selectors.getByTestId('cad-viewer-canvas-region').getByCss('canvas').first(), 60_000);
-  /* The hardware tier's first frame filters its full-size lighting environment on the CPU when the GPU is software,
-   * which takes longer than the presentation bound; the framed view comes first, then its backend. */
-  await target.expectGeometryFramed();
-  await target.expectPresentedGraphicsBackend('webgpu');
-  await target.openSecondary('/projects');
-  try {
-    await expectProjectCardParity(curvedProjectName);
   } finally {
     await target.closeSecondary();
   }

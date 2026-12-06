@@ -1289,13 +1289,19 @@ describe('desktop main compute owner', () => {
       const setting = state.handlers.get(machinesChannels.setting)!;
       const trusted = { sender: { id: 7 }, senderFrame: { url: 'app://tau/' } };
 
-      await setting(trusted, { enabled: false });
-      expect(state.servicesSend).toHaveBeenCalledExactlyOnceWith({ type: 'machines-setting', enabled: false });
+      await setting(trusted, { enabled: false, asOf: 1234.5 });
+      expect(state.servicesSend).toHaveBeenCalledExactlyOnceWith({
+        type: 'machines-setting',
+        enabled: false,
+        asOf: 1234.5,
+      });
 
       const { isTrustedSender } = await import('#main/navigation-policy.js');
       vi.mocked(isTrustedSender).mockReturnValueOnce(false);
+      await expect(setting(trusted, { enabled: true, asOf: 1 })).rejects.toThrow();
+      await expect(setting(trusted, { enabled: 'yes', asOf: 1 })).rejects.toThrow();
       await expect(setting(trusted, { enabled: true })).rejects.toThrow();
-      await expect(setting(trusted, { enabled: 'yes' })).rejects.toThrow();
+      await expect(setting(trusted, { enabled: true, asOf: Number.NaN })).rejects.toThrow();
       expect(state.servicesSend).toHaveBeenCalledOnce();
     },
     bootMilliseconds,

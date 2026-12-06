@@ -93,7 +93,7 @@ type DesktopShell = {
   readonly machines?: {
     completeBinding(input: DesktopMachineBindingCompletion): Promise<unknown>;
     /** Absent on a shell that predates it, which learns the setting only from each agent connection. */
-    setting?(enabled: boolean): Promise<void>;
+    setting?(value: DesktopMachinesSetting): Promise<void>;
   };
   /** Answers are `{ ok, value }` or `{ ok: false, error: { code, message } }`; status answers plainly. */
   readonly slicers?: {
@@ -264,6 +264,24 @@ export type DesktopAgentHostConnectInput = {
    */
   readonly machines?: 'on' | 'off';
 };
+
+/**
+ * The renderer's Machines setting as of one moment. The services utility keeps the newest by `asOf`, so a value read
+ * before a later change never overrides it, whichever reaches the utility first.
+ */
+export type DesktopMachinesSetting = {
+  readonly enabled: boolean;
+  /** When the renderer read it, in milliseconds since the epoch, below a millisecond. */
+  readonly asOf: number;
+};
+
+/**
+ * The moment a Machines setting is read. Callers hand the bridge a value they read in the same task, and a change comes
+ * from another task, so the time of the bridge call is the time of the read.
+ *
+ * @returns Milliseconds since the epoch.
+ */
+const machinesSettingClock = (): number => performance.timeOrigin + performance.now();
 
 export type DesktopBridge = {
   /** Exact AP242 measurement in the desktop services utility. */
@@ -504,7 +522,7 @@ export const desktopBridge = (): DesktopBridge | undefined => {
           workspaceRoot,
           projectId,
           computeMode,
-          ...(machines === undefined ? {} : { machines }),
+          ...(machines === undefined ? {} : { machines, machinesAsOf: String(machinesSettingClock()) }),
         }),
       retain: async (workspaceRoot, projectId, attachmentId) =>
         shell.agentHost.retain(workspaceRoot, projectId, attachmentId),
@@ -525,7 +543,7 @@ export const desktopBridge = (): DesktopBridge | undefined => {
         return answer;
       },
       setting: async (enabled) => {
-        await shell.machines?.setting?.(enabled);
+        await shell.machines?.setting?.({ enabled, asOf: machinesSettingClock() });
       },
     },
     compute: shell.compute ?? {

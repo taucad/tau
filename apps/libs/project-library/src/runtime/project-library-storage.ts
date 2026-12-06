@@ -1456,7 +1456,7 @@ export const routeDiscoveryView = async (
     'projectId' in entry &&
     entry.projectId === row.projectId &&
     locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory) === place
-      ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion, tau-lint/id-declaration -- the route's key stands for the id in this view only; W8's open-by-id gives the access machine the key's own field.
+      ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion, tau-lint/id-declaration -- temporary until W8: the route's key stands for the id in this view only, and W8's open-by-id gives the access machine the key's own field.
         [{ ...entry, projectId: routeKey as ProjectId }]
       : [],
   );

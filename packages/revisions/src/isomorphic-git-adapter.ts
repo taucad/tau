@@ -1123,8 +1123,8 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
    * - `unavailable`: the copies cannot be told apart, so the record is kept, unlisted, until it is reconnected: the
    *   marker names a vacant owner (renamed, or the source of a byte copy opened while it is away) and no record device
    *   this copy holds (an owner that rotated before its rename, or neither side has a device); the marker cannot be
-   *   read; or another copy took the tree by a vacant claim. Owed (W7, W9): reconnect on the person's action, or once
-   *   W7 tells a renamed owner from a byte copy.
+   *   read; or another copy took the tree by a vacant claim. Owed (W9): a Reconnect on the person's action, now that
+   *   W7's rows tell a renamed owner from a byte copy.
    *
    * A tree with no marker (one written before OQ6) is claimed by the first copy to open it. A marker whose owner is
    * vacant is claimed by a copy that holds one of the record devices it names, and the claim names the vacant owner

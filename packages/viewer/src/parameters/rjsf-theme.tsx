@@ -288,7 +288,8 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
    * switch (canvas review R2): the name is the switch's label, and the label's ::after covers the
    * row, so a tap anywhere in it toggles; the reset and hint buttons sit above it as their own
    * targets. Under a coarse pointer the row is a 44px touch row, as every switch row is (Mobile UI
-   * Policy, Rule 1); the switch keeps its own box. The overlay and cursor attach only to a rendered
+   * Policy, Rule 1), and the switch itself hosts the row-wide target (`data-switch-row`, the shared
+   * switch's row host), so the tap lands on the switch; the switch keeps its own box. The overlay and cursor attach only to a rendered
    * switch, so a boolean a uiSchema draws as a select keeps a plain select. */
   const isSwitchRow = schema.type === 'boolean';
   const isSwitchDisabled = props.disabled || props.readonly;
@@ -341,7 +342,9 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
                     type='button'
                     variant='ghost'
                     size='icon-xs'
-                    className='relative z-10 text-muted-foreground/60 hover:bg-transparent hover:text-foreground'
+                    /* Stands alone beside the name: 4 px of free room on each side gives the 36 px phone circle its
+                     * 44 px target (Rule 1); a fine pointer keeps the drawn shape. */
+                    className='relative z-10 text-muted-foreground/60 touch-reach-1 hover:bg-transparent hover:text-foreground'
                     aria-label={`${inferredHint} for ${prettyLabel}`}
                   >
                     <Info aria-hidden='true' className='size-3' />

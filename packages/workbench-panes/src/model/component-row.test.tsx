@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ContextMenuContent, ContextMenuItem } from '@taucad/ui/components/context-menu';
+import { PaneSurface } from '#components/pane-surface.jsx';
 import { ComponentRow, getComponentRowPaddingLeft } from '#model/component-row.jsx';
 import type { ModelComponentActions, ModelSource, ModelThumbnails } from '#model/model-source.js';
 import { createManifest, createNode, createStaticGraphicsRef, ModelHost } from '#model/model.test-utils.jsx';
@@ -86,6 +87,8 @@ describe('Model component rows', () => {
     const row = preview.parentElement;
     // The preview is fixed in px so enlarged text grows the name, not the picture.
     expect(row).toHaveClass('h-[calc(80px+--spacing(2))]');
+    // Its actions sit 8 px apart and reach 4 px above and below: 44 px targets under a coarse pointer (Rule 1).
+    expect(row).toHaveClass('touch-gap-2', 'touch-reach-y-1');
     expect(preview).toHaveClass('size-[80px]', 'rounded-xs');
     expect(preview).toHaveAttribute('tabindex', '-1');
     // A refreshing preview keeps its last image, dimmed.
@@ -193,6 +196,30 @@ describe('Model component rows', () => {
     fireEvent.contextMenu(screen.getByRole('button', { name: 'planetary_housing' }).parentElement!);
     expect(await screen.findByText('Menu for planetary_housing')).toBeInTheDocument();
     await user.keyboard('{Escape}');
+  });
+
+  it("draws the menu button on the pane's surface, as Hide and Isolate beside it", () => {
+    const node = createNode(firstComponentId, 'planetary_housing');
+    const componentActions: ModelComponentActions = {
+      Dropdown: (properties) => (
+        <button type='button' className={properties.actionButtonClassName}>
+          Actions for {properties.node.name}
+        </button>
+      ),
+      ContextContent: () => null,
+    };
+    render(
+      <ModelHost source={{ componentActions }}>
+        <PaneSurface>
+          <ComponentRow {...rowProperties({ node })} />
+        </PaneSurface>
+      </ModelHost>,
+    );
+
+    // At phone width all three are the pane's 36 px round, stand-in-filled control (Rules 2–4).
+    for (const name of ['Actions for planetary_housing', 'Hide planetary_housing', 'Isolate planetary_housing']) {
+      expect(screen.getByRole('button', { name })).toHaveClass('max-md:size-(--control-size)', 'max-md:shape-round');
+    }
   });
 
   it('has no menu button when the host supplies no component menu', () => {

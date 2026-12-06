@@ -251,6 +251,16 @@ describe('DataControlsSettings', () => {
     expect(await screen.findByRole('dialog', { name: 'Cookie preferences' })).toBeInTheDocument();
   });
 
+  it("draws Manage as its row's card control: 36 px and round at phone width, with a 44 px target", () => {
+    render(<DataControlsSettings />, { wrapper: DeploymentSettingsProvider });
+
+    expect(screen.getByRole('button', { name: 'Manage' })).toHaveClass(
+      'max-md:h-(--control-size)',
+      'max-md:shape-round',
+      'touch-reach-y-1',
+    );
+  });
+
   it('records each improvement purpose with the one switch once a recording notice is in force', async () => {
     mockCanDecide = true;
     render(<DataControlsSettings />, { wrapper: DeploymentSettingsProvider });

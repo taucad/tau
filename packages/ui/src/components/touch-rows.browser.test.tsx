@@ -280,3 +280,56 @@ describe('a field leading icon (OP6)', () => {
     },
   );
 });
+
+describe('a row that hosts its switch (`data-switch-row`)', () => {
+  /** A settings or parameter row: a name, another control beside it, and the switch at its trailing edge. */
+  function HostRow({ onInfo }: { readonly onInfo?: () => void }): React.JSX.Element {
+    const [isChecked, setIsChecked] = useState(false);
+    return (
+      <div data-switch-row='' className='relative flex min-h-11 w-80 items-center justify-between gap-2 px-4'>
+        <span>Countersink</span>
+        <button type='button' aria-label='About countersink' className='relative z-10 size-6' onClick={onInfo} />
+        <Switch aria-label='Countersink' checked={isChecked} onCheckedChange={setIsChecked} />
+      </div>
+    );
+  }
+
+  /** Where a hit test lands is the switch itself, as the phone probe measures a control's hit box. */
+  const landsOnSwitch = (control: Element, [x, y]: readonly [number, number]): boolean =>
+    document.elementFromPoint(x, y) === control;
+
+  it('should take a tap anywhere on the row on the switch itself, and toggle it', async () => {
+    render(<HostRow />);
+    const control = screen.getByRole('switch', { name: 'Countersink' });
+    const row = control.closest('[data-switch-row]')!;
+    const points = pointsAcross(row);
+    expect(points.filter((point) => !landsOnSwitch(control, point))).toEqual([]);
+    expect(await tapsThatMiss(control, points)).toEqual([]);
+  });
+
+  it('should leave another control in the row its own tap', () => {
+    let infoTaps = 0;
+    render(
+      <HostRow
+        onInfo={() => {
+          infoTaps += 1;
+        }}
+      />,
+    );
+    const info = screen.getByRole('button', { name: 'About countersink' });
+    const { left, top, width, height } = info.getBoundingClientRect();
+    expect(document.elementFromPoint(left + width / 2, top + height / 2)).toBe(info);
+    info.click();
+    expect(infoTaps).toBe(1);
+  });
+
+  it('should keep the switch its own box, and its 24px strip under a fine pointer', async () => {
+    render(<HostRow />);
+    const control = screen.getByRole('switch', { name: 'Countersink' });
+    const coarse = box(control);
+    await desktop();
+    expect(box(control)).toEqual(coarse);
+    const row = control.closest('[data-switch-row]')!.getBoundingClientRect();
+    expect(landsOnSwitch(control, [row.left + 12, row.top + row.height / 2])).toBe(false);
+  });
+});

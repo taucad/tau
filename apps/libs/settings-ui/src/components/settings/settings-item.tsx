@@ -196,6 +196,26 @@ export function SettingsAbout({
   );
 }
 
+/*
+ * Under a coarse pointer, a row line that holds a switch is the switch's target: it positions the switch's row-wide
+ * strip, and lifts the line's other links and buttons (the About line, the info glyph, a description link) above it so
+ * each keeps its own tap. A fine pointer and a row without a switch are unchanged.
+ */
+const switchRowClassName = cn(
+  'pointer-coarse:has-[[data-slot=switch]]:relative',
+  'pointer-coarse:has-[[data-slot=switch]]:[&_a]:relative pointer-coarse:has-[[data-slot=switch]]:[&_a]:z-10',
+  'pointer-coarse:has-[[data-slot=switch]]:[&_button:not([data-slot=switch])]:z-10',
+);
+
+/*
+ * The line also takes in the row's own 14 px padding above it, and below it when nothing follows, with a negative
+ * margin its padding cancels: the switch's target spans the row's full height and nothing moves.
+ */
+const switchRowReachClassName = {
+  alone: 'pointer-coarse:has-[[data-slot=switch]]:-my-3.5 pointer-coarse:has-[[data-slot=switch]]:py-3.5',
+  followed: 'pointer-coarse:has-[[data-slot=switch]]:-mt-3.5 pointer-coarse:has-[[data-slot=switch]]:pt-3.5',
+} as const;
+
 type SettingsRowProps = {
   /** Registers the row as a search destination. */
   readonly settingId?: SettingId;
@@ -248,8 +268,17 @@ export function SettingsRow({
       aria-describedby={description === undefined ? undefined : `${id}-description`}
       className={cn('flex flex-col gap-2 py-3.5', className)}
     >
-      {/* The control wraps under the text and may shrink, so a 16 rem select fits a 320 px viewport (V12). */}
-      <div className='flex flex-wrap items-center justify-between gap-x-4 gap-y-2'>
+      {/* The control wraps under the text and may shrink, so a 16 rem select fits a 320 px viewport (V12). Under a
+          coarse pointer a switch takes this whole line as its target (the shared switch's row host, Mobile UI Policy
+          Rule 1), and every other link and button on it stays above that target. */}
+      <div
+        data-switch-row=''
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-x-4 gap-y-2',
+          switchRowClassName,
+          switchRowReachClassName[children === undefined ? 'alone' : 'followed'],
+        )}
+      >
         {/* A 12 rem basis keeps a long description beside its control until the row is too narrow for both. */}
         <div className='flex min-w-0 flex-1 basis-48 flex-col gap-0.5'>
           <div className='flex items-center gap-1.5 text-sm font-medium'>

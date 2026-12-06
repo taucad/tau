@@ -719,6 +719,32 @@ describe('alias guard in the browser (OQ10)', () => {
       await expect(outer.getDirectoryHandle('gearbox')).resolves.toBeDefined();
     });
 
+    /* Review round 3: a copy in a row over a folder beside the target, inside the same parent, is another directory; only
+     * a folder under the target's own name is the target's. */
+    it('should still delete without the Trash on a row over a sibling folder of the target inside its root', async () => {
+      const { profile, outer, outerRoot, locator, deleteCopy } = await nestedRows();
+      const spare = await outer.getDirectoryHandle('spare', { create: true });
+      await writeInto(spare, 'gearbox');
+      const spareRoot: StorageRootConfig = {
+        backend: 'webaccess',
+        workspaceId: 'wsp_sparesparesparespare0',
+        directoryHandle: spare as unknown as FileSystemDirectoryHandle,
+      };
+      await profile.service.configureProjectRoots({
+        ...profile.configuration,
+        roots: [...profile.configuration.roots, outerRoot, spareRoot],
+      });
+      await profile.service.pollExternalChanges();
+      await profile.service.listProjectManifests();
+
+      await expect(deleteCopy(outerRoot, 'gearbox', locator(spareRoot, 'gearbox'))).resolves.toMatchObject({
+        status: 'deleted',
+        remaining: [{ storageRootKey: 'webaccess:wsp_sparesparesparespare0' }],
+      });
+      await expect(outer.getDirectoryHandle('gearbox')).rejects.toThrow();
+      await expect(spare.getDirectoryHandle('gearbox')).resolves.toBeDefined();
+    });
+
     it('should still delete without the Trash on a row over a folder apart from the target', async () => {
       const { profile, outer, outerRoot, locator, deleteCopy } = await nestedRows();
       const apart = createMockRootHandle();

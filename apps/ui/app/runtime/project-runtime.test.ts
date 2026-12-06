@@ -254,7 +254,7 @@ describe('createProjectRuntime', () => {
   it('tells the chat store of the chat its focused-chat ensure created empty (A12, I21)', async () => {
     const content = createContent();
     const library = createLibrary();
-    const noteCreatedEmpty = vi.fn<(chatId: string) => void>();
+    const noteCreatedEmpty = vi.fn<(chatId: string, routeKey: string) => void>();
     const { actor } = createProjectRuntime({
       projectId: project.id,
       fileManager: {
@@ -269,7 +269,7 @@ describe('createProjectRuntime', () => {
     });
     actor.start();
     await settle();
-    expect(noteCreatedEmpty).toHaveBeenCalledWith('chat_created');
+    expect(noteCreatedEmpty).toHaveBeenCalledWith('chat_created', project.id);
     actor.stop();
   });
 

@@ -249,7 +249,7 @@ describe('ChatTitleBar', () => {
       await keybindingHandler?.();
       expect(createChat).toHaveBeenCalledWith({ name: 'New chat', messages: [] });
       // Created empty, so the chat store shows it empty at once (A12, I21).
-      expect(mockNoteCreatedEmpty).toHaveBeenCalledWith('chat_new');
+      expect(mockNoteCreatedEmpty).toHaveBeenCalledWith('chat_new', 'proj_one');
       expect(navigate).toHaveBeenCalledWith('/w/home/bracket?chat=chat_new', {
         state: { focusChatComposer: true },
       });

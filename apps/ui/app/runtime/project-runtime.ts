@@ -1178,7 +1178,7 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
               canOpenCloudProject(input.projectId),
             ),
           onCreatedChat: (chatId) => {
-            chatSessions?.noteCreatedEmpty(chatId);
+            chatSessions?.noteCreatedEmpty(chatId, input.projectId);
             void library.invalidateChatListing(input.projectId);
           },
         });

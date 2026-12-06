@@ -1434,14 +1434,17 @@ export class ChatSessionStore {
   });
   /*
    * Keyed by working copy and chat (audit row 22, {@link ChatKey}): two copies of one project hold the same chat ids,
-   * and each copy's chat has its own session, observation, projection and reads. A call that names the copy (`acquire`,
-   * `observe`, `removeChat`, and `get`, `release`, `getProjection` and `receiveHostReadAnswer` when given one) addresses
-   * that copy's chat. A call that names only the chat addresses the copy that holds it, or, while two copies hold it,
+   * and each copy's chat has its own session, observation, projection, reads, created-empty fact and focus. A call that
+   * names the copy (`acquire`, `observe`, `removeChat`, `noteCreatedEmpty`, `focusChat`, `blurChat`, and `get`,
+   * `release`, `getProjection` and `receiveHostReadAnswer` when given one) addresses that copy's chat, as does every host
+   * command's answer. A call that names only the chat addresses the copy that holds it, or, while two copies hold it,
    * the copy whose session, else observation, else projection was added last ({@link ChatSessionStore.#keyOf}): the
-   * chat the person most recently opened. Listeners (`subscribeChat`, `subscribeProjection`, `subscribeDraftReturned`)
-   * stay per chat id and hear every copy's change, as a reader re-reads its snapshot. Left for W7, when two copies
-   * get distinct keys: the views that read by chat id only (`active-chat-provider`, `use-chat`, `use-agent-projections`,
-   * the turn host) pass their session's `key`, so a view of the copy opened first never reads the other copy's chat.
+   * chat the person most recently opened. Listeners (`subscribeChat`, `subscribeProjection`, `subscribeDraftReturned`),
+   * the published turn admission and the RPC ledger stay per chat id: listeners hear every copy's change, as a reader
+   * re-reads its snapshot, and go with the last copy that opens or observes the chat; the admission and the ledger go
+   * with the last copy's session. Left for W7, when two copies get distinct keys: the views that read by chat id only
+   * (`active-chat-provider`, `use-chat`, `use-agent-projections`, the turn host) pass their session's `key`, so a view
+   * of the copy opened first never reads the other copy's chat, and the turn admission and RPC ledger are keyed by it.
    */
   readonly #chatKeys = new ChatKeys();
   readonly #sessions = new ChatKeyed<InternalSession>();
@@ -1504,7 +1507,7 @@ export class ChatSessionStore {
    * Chats this tab created empty whose log has not answered yet: a session for one, the first or one re-created after a
    * dispose, starts with its transcript settled `empty` (I21).
    */
-  readonly #createdEmpty = new Set<string>();
+  readonly #createdEmpty = new Set<ChatKey>();
   /** Display eligibility for the existing validated projection; never command or read authority. */
   readonly #validatedDisplays = new WeakMap<
     Actor<typeof chatProjectionLogic>,
@@ -1515,8 +1518,8 @@ export class ChatSessionStore {
       sourceGeneration: string | undefined;
     }>
   >();
-  /** The chat the person has in front of them (R3); only it counts as attended. */
-  #focusedChatId: string | undefined;
+  /** The copy's chat the person has in front of them (R3, audit row 22); only it counts as attended. */
+  #focusedChat: ChatKey | undefined;
   readonly #membershipTopic = new Topic<void>({ name: 'ChatSessionStore.membership' });
   /** Any chat's unread answer may have moved (PV-S8). */
   readonly #unreadTopic = new Topic<void>({ name: 'ChatSessionStore.unread' });
@@ -1898,7 +1901,7 @@ export class ChatSessionStore {
       payload: { chatId: key.chatId, runId: run.runId },
     };
     logStop(command, 'project-close');
-    const answer = await this.#sendHostCommand(async () => this.#connectForCommand(key, connector), command);
+    const answer = await this.#sendHostCommandFor(key)(async () => this.#connectForCommand(key, connector), command);
     if (answer.status === 'refused') {
       if (
         answer.code === 'LEADER_VERSION_MISMATCH' ||
@@ -1937,7 +1940,7 @@ export class ChatSessionStore {
     if (connector === undefined) {
       return false;
     }
-    const answer = await this.#sendHostCommand(async () => this.#connectForCommand(key, connector), {
+    const answer = await this.#sendHostCommandFor(key)(async () => this.#connectForCommand(key, connector), {
       type: 'steer',
       commandId: generatePrefixedId(idPrefix.request),
       payload: { chatId: key.chatId, runId: run.runId, message },
@@ -1969,7 +1972,7 @@ export class ChatSessionStore {
     if (connector === undefined) {
       throw new Error(`Chat ${key.chatId} has no live host connector.`);
     }
-    const answer = await this.#sendHostCommand(async () => this.#connectForCommand(key, connector), {
+    const answer = await this.#sendHostCommandFor(key)(async () => this.#connectForCommand(key, connector), {
       type: 'resolve-interrupt',
       commandId: generatePrefixedId(idPrefix.request),
       payload: {
@@ -1988,7 +1991,7 @@ export class ChatSessionStore {
       return false;
     }
     if (decision.approved && run.kind === 'tau') {
-      const resumed = await this.#sendHostCommand(async () => this.#connectForCommand(key, connector), {
+      const resumed = await this.#sendHostCommandFor(key)(async () => this.#connectForCommand(key, connector), {
         type: 'resume',
         commandId: generatePrefixedId(idPrefix.request),
         payload: { chatId: key.chatId, runId: run.runId },
@@ -2189,13 +2192,14 @@ export class ChatSessionStore {
    * rather than `loading` until its log answers (I21, plan A12). A later log answer with turns still shows them.
    *
    * @param chatId - The new chat.
+   * @param routeKey - The working copy that created it: the route key its sessions open under (audit row 22).
    * @public
    */
-  public noteCreatedEmpty(chatId: string | ChatKey): void {
-    const key = this.#keyOf(chatId);
+  public noteCreatedEmpty(chatId: string, routeKey: string): void {
+    const key = this.#keyOf(chatId, routeKey);
     const session = this.#sessions.get(key);
     if (session === undefined) {
-      this.#createdEmpty.add(key.chatId);
+      this.#createdEmpty.add(key);
     } else {
       this.#latchTranscriptSettled(session);
     }
@@ -2979,21 +2983,23 @@ export class ChatSessionStore {
    * active document, is attended when a turn ends.
    *
    * @param chatId - The focused chat.
+   * @param routeKey - The working copy whose chat it is: the route key its session is open under (audit row 22).
    * @public
    */
-  public focusChat(chatId: string): void {
-    this.#focusedChatId = chatId;
+  public focusChat(chatId: string, routeKey: string): void {
+    this.#focusedChat = this.#keyOf(chatId, routeKey);
   }
 
   /**
    * Stop treating a chat as focused, unless another chat has taken focus since.
    *
    * @param chatId - The chat that lost focus.
+   * @param routeKey - The working copy whose chat it is.
    * @public
    */
-  public blurChat(chatId: string): void {
-    if (this.#focusedChatId === chatId) {
-      this.#focusedChatId = undefined;
+  public blurChat(chatId: string, routeKey: string): void {
+    if (this.#focusedChat === this.#keyOf(chatId, routeKey)) {
+      this.#focusedChat = undefined;
     }
   }
 
@@ -3632,7 +3638,7 @@ export class ChatSessionStore {
         try {
           let answer: Awaited<ReturnType<typeof sendHostCommand>>;
           try {
-            answer = await this.#sendHostCommand(
+            answer = await this.#sendHostCommandFor(session.key)(
               async () => {
                 const client = await this.#connectQueuedCommand(session, connector, { queueId: item.id, signal });
                 acceptingPlacement = connectionPlacement(client.placement);
@@ -3726,12 +3732,12 @@ export class ChatSessionStore {
         const connect = async (): Promise<ConnectedHostClient> => this.#connectForCommand(session.key, connector);
         /* From here the steer may reach the host, so a composer cancel no longer takes the entry back. */
         this.#handedSteers.add(steer.commandId);
-        let answer = await this.#sendHostCommand(connect, steer, { signal });
+        let answer = await this.#sendHostCommandFor(session.key)(connect, steer, { signal });
         if (answer.status === 'refused' && answer.code === 'COMMAND_UNREADABLE' && 'supersede' in steer.payload) {
           /* A host older than `supersede` refuses the field and applies nothing: the same cancel without it still
            * hands over, though that host records the old run as a Stop. */
           signal.throwIfAborted();
-          answer = await this.#sendHostCommand(
+          answer = await this.#sendHostCommandFor(session.key)(
             connect,
             { ...steer, payload: { chatId: steer.payload.chatId, runId: steer.payload.runId } },
             { signal },
@@ -4737,7 +4743,10 @@ export class ChatSessionStore {
     logStop(command, stop.origin);
     let failure: Error | undefined;
     try {
-      let answer = await this.#sendHostCommand(async () => this.#connectForCommand(session.key, connector), command);
+      let answer = await this.#sendHostCommandFor(session.key)(
+        async () => this.#connectForCommand(session.key, connector),
+        command,
+      );
       if (answer.status === 'refused' && answer.code === 'COMMAND_UNREADABLE' && 'withdraw' in command.payload) {
         if (!this.#ownsLiveAttempt(session, { cancelId: command.commandId, runId, attempt: entry?.attempt })) {
           /* The Stop settled, or its run ended and resumed, while the host refused: the retry is no longer the
@@ -4746,10 +4755,13 @@ export class ChatSessionStore {
         }
         /* A host older than `withdraw` refuses the field and applies nothing: the same cancel without it still stops
          * the run, which then keeps its request in the thread. */
-        answer = await this.#sendHostCommand(async () => this.#connectForCommand(session.key, connector), {
-          ...command,
-          payload: { chatId: command.payload.chatId, runId: command.payload.runId },
-        });
+        answer = await this.#sendHostCommandFor(session.key)(
+          async () => this.#connectForCommand(session.key, connector),
+          {
+            ...command,
+            payload: { chatId: command.payload.chatId, runId: command.payload.runId },
+          },
+        );
       }
       if (answer.status === 'refused' && answer.code === 'RUN_NOT_LIVE') {
         /* The run ended before the cancel arrived: the Stop has nothing left to do, and nothing went wrong. */
@@ -5125,16 +5137,16 @@ export class ChatSessionStore {
       return;
     }
     observed.settledFor = subscription;
-    void this.#sendAttach(key.chatId, async () => connector.connect(key.chatId));
+    void this.#sendAttach(key, async () => connector.connect(key.chatId));
   }
 
   /** Send `attach` for a chat; its answer is the host's to act on, and a failure is the next trigger's to repeat. */
-  async #sendAttach(chatId: string, connect: () => ReturnType<ProjectHostConnector['connect']>): Promise<void> {
+  async #sendAttach(key: ChatKey, connect: () => ReturnType<ProjectHostConnector['connect']>): Promise<void> {
     try {
-      await this.#sendHostCommand(connect, {
+      await this.#sendHostCommandFor(key)(connect, {
         type: 'attach',
         commandId: generatePrefixedId(idPrefix.request),
-        payload: { chatId },
+        payload: { chatId: key.chatId },
       });
     } catch {
       /* HA-I5 sends again on the next open, (re)subscribe or stale poll. */
@@ -5153,7 +5165,7 @@ export class ChatSessionStore {
     this.#inPageAttaching.add(key);
     const attach = async (): Promise<void> => {
       try {
-        await this.#sendAttach(key.chatId, async () => connector.connect(key.chatId, { inPage: true }));
+        await this.#sendAttach(key, async () => connector.connect(key.chatId, { inPage: true }));
       } finally {
         this.#inPageAttaching.delete(key);
       }
@@ -5161,29 +5173,31 @@ export class ChatSessionStore {
     void attach();
   }
 
-  /** Every command goes through here: an answer whose cursor reaches the fold's end wakes the own source. */
-  readonly #sendHostCommand: typeof sendHostCommand = async (connect, command, options) => {
-    const answer = await sendHostCommand(connect, command, options);
-    const { chatId } = command.payload as { readonly chatId?: string };
-    /* The command names only its chat: its answer reaches the copy whose chat the person last opened (#keyOf). */
-    const key = chatId === undefined ? undefined : this.#keyOf(chatId);
-    const observed = key === undefined ? undefined : this.#observed.get(key);
+  /**
+   * Every command goes through here: an answer whose cursor reaches the fold's end wakes the own source.
+   *
+   * @param key - The copy's chat the command is sent for (audit row 22): its answer reaches that copy, never another
+   * copy that holds the same chat id.
+   * @returns The command sender for that copy's chat, as `sendHostCommand` takes a command.
+   */
+  #sendHostCommandFor(key: ChatKey): typeof sendHostCommand {
+    return async (connect, command, options) =>
+      this.#answerHostCommand(key, await sendHostCommand(connect, command, options));
+  }
+
+  #answerHostCommand(key: ChatKey, answer: CommandAnswer): CommandAnswer {
+    const observed = this.#observed.get(key);
     if (observed !== undefined && answer.status !== 'refused') {
       /* The host answers: a waiting overlay is dialled on the next own read, not after its backoff. */
       observed.overlayRedialAt = undefined;
     }
     const { cursor } = answer as { readonly cursor?: unknown };
-    const projection = key === undefined ? undefined : this.#projectionContext(key);
-    if (
-      chatId !== undefined &&
-      typeof cursor === 'number' &&
-      projection !== undefined &&
-      cursor >= projection.ledger.position.cursor
-    ) {
+    const projection = this.#projectionContext(key);
+    if (typeof cursor === 'number' && projection !== undefined && cursor >= projection.ledger.position.cursor) {
       observed?.source?.wake();
     }
     return answer;
-  };
+  }
 
   #stopObservedAttachment(key: ChatKey, observed: ObservedChat): void {
     clearTimeout(observed.lossReport);
@@ -6092,7 +6106,7 @@ export class ChatSessionStore {
       let tries = 0;
       let answer: CommandAnswer;
       try {
-        answer = await this.#sendHostCommand(
+        answer = await this.#sendHostCommandFor(session.key)(
           async () => {
             tries += 1;
             const client =
@@ -6675,7 +6689,7 @@ export class ChatSessionStore {
    */
   #settleTranscript(session: InternalSession, messages: readonly MyUIMessage[]): void {
     // The log has answered: from now on it, not the creation, says whether the chat is empty.
-    this.#createdEmpty.delete(session.chatId);
+    this.#createdEmpty.delete(session.key);
     // Trays are remembered only from the whole chat: other devices' history read, and this device's log answered.
     if (this.#foreignScanState(session.key) !== 'read' || !this.#logRead(session.key)) {
       if (messages.length === 0) {
@@ -6707,7 +6721,7 @@ export class ChatSessionStore {
    * turns: then it waits for that scan (I21). The device keeps what it remembers of the trays.
    */
   #latchUnreadTranscript(session: InternalSession): void {
-    this.#createdEmpty.delete(session.chatId);
+    this.#createdEmpty.delete(session.key);
     if (this.#displayedTranscript(session).length === 0 && this.#foreignScanState(session.key) === 'pending') {
       session.transcriptAwaitsForeignScan = true;
       return;
@@ -6872,7 +6886,7 @@ export class ChatSessionStore {
    */
   #attentionMoved(key: ChatKey): void {
     const session = this.#sessions.get(key);
-    if (session !== undefined && this.#focusedChatId === key.chatId && isDocumentActive()) {
+    if (session !== undefined && this.#focusedChat === key && isDocumentActive()) {
       this.#writeReceipt(session.projectId, key.chatId, this.#knownAttention(key));
       return;
     }
@@ -7481,7 +7495,7 @@ export class ChatSessionStore {
       publishedMessages: noMessages,
       announceTimer: undefined,
       announcePending: false,
-      transcriptSettled: this.#createdEmpty.has(key.chatId),
+      transcriptSettled: this.#createdEmpty.has(key),
       transcriptAwaitsForeignScan: false,
       composerTrays: readRememberedComposerTrays(key.chatId),
       commandInFlight: false,
@@ -7654,9 +7668,14 @@ export class ChatSessionStore {
     if (!this.#observed.has(session.key)) {
       this.#historicalUsage.delete(session.key);
     }
-    clearChatTurnServices(session.chatId);
-    clearLedger(session.chatId);
-    this.#disposeChatTopics(session.chatId);
+    /* Turn admission, RPC ledger and listeners are per chat id (audit row 22): they go with the last copy that holds it. */
+    if (this.#sessions.latest(session.chatId) === undefined) {
+      clearChatTurnServices(session.chatId);
+      clearLedger(session.chatId);
+      if (this.#observed.latest(session.chatId) === undefined) {
+        this.#disposeChatTopics(session.chatId);
+      }
+    }
     this.#retireProjection(session.key, session.projectId);
     this.#refreshSnapshot();
     this.#notifyMembership();
@@ -7664,7 +7683,7 @@ export class ChatSessionStore {
 
   #invalidateDeletedProjection(key: ChatKey): void {
     // A deleted chat's created-empty fact goes with it, projection or not (its projection may already be evicted).
-    this.#createdEmpty.delete(key.chatId);
+    this.#createdEmpty.delete(key);
     const actor = this.#projections.get(key);
     if (actor === undefined) {
       return;

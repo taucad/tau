@@ -34,7 +34,7 @@ export function useOpenNewChat(): {
         ...(options?.activeExecution === undefined ? {} : { activeExecution: options.activeExecution }),
       });
       // Created empty here, so the lane shows its empty state at once rather than waiting for the log (I21).
-      chatSessions.noteCreatedEmpty(chat.id);
+      chatSessions.noteCreatedEmpty(chat.id, projectId);
       await navigate(projectChatUrl(slugs.value, chat.id), { state: { focusChatComposer: true } });
     },
     [chatSessions, createChat, navigate, slugs],

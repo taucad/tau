@@ -29,6 +29,7 @@ import { chatSessionMachine } from '#machines/chat-session.machine.js';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { resetAutoResumes } from '@taucad/chat-ui/utils/run-auto-resume';
 import { chunksOf, selectRunElsewhere, selectRunElsewhereAwaitsPull } from '#machines/chat-projection.logic.js';
+import type { ChatProjection } from '#machines/chat-projection.logic.js';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
 import type { ChatRequest, ChatTurnGesture } from '#machines/chat-session.machine.js';
@@ -39,9 +40,12 @@ import { focusedProjectStandIn } from '#services/focused-project.fixture.js';
 import type { FocusedProjectStandIn } from '#services/focused-project.fixture.js';
 import {
   chatTurnAdmission,
+  chatTurnAdmit,
   publishChatTurnAdmission,
   resetChatTurnServices,
 } from '#chat-clients/_internal/chat-host-binding.js';
+import type { ChatTurnAdmit } from '#chat-clients/_internal/chat-host-binding.js';
+import { getRpcOutcome, recordRpcOutcome } from '@taucad/chat-ui/services/rpc-ledger';
 import {
   compactRow,
   lifecycleRow,
@@ -3887,6 +3891,75 @@ describe('ChatSessionStore', () => {
       releaseB();
     });
 
+    it("keeps another working copy's listeners, turn admission and RPC ledger when one copy releases the chat (project identity W5, audit row 22)", () => {
+      const store = createStore();
+      const copyA = workingCopyIdSchema.parse('wc_copyalpha000000000000');
+      const copyB = workingCopyIdSchema.parse('wc_copybravo000000000000');
+      const sessionA = store.acquire('shared_chat', copyA);
+      const sessionB = store.acquire('shared_chat', copyB);
+      const listener = vi.fn();
+      const unsubscribe = store.subscribeChat('shared_chat', listener);
+      const admit = vi.fn<ChatTurnAdmit>();
+      publishChatTurnAdmission('shared_chat', admit);
+      recordRpcOutcome('shared_chat', 'call_shared', { kind: 'success', output: 'kept' });
+
+      store.release(sessionA.key);
+      expect(store.get(sessionA.key)).toBeUndefined();
+      /* Copy B's chat is still open: its admission, its settled RPCs and its listeners are its own to lose. */
+      expect(chatTurnAdmit('shared_chat')).toBe(admit);
+      expect(getRpcOutcome('shared_chat', 'call_shared')).toEqual({ kind: 'success', output: 'kept' });
+      store.noteCreatedEmpty('shared_chat', copyB);
+      expect(listener).toHaveBeenCalledOnce();
+
+      store.release(sessionB.key);
+      expect(chatTurnAdmit('shared_chat')).toBeUndefined();
+      expect(getRpcOutcome('shared_chat', 'call_shared')).toBeUndefined();
+      unsubscribe();
+    });
+
+    it('keeps the listeners of a working copy that only observes the chat when another copy releases it (project identity W5, audit row 22)', () => {
+      const store = createStore();
+      const copyA = workingCopyIdSchema.parse('wc_copyalpha000000000000');
+      const copyB = workingCopyIdSchema.parse('wc_copybravo000000000000');
+      const sessionA = store.acquire('shared_chat', copyA);
+      const releaseB = store.observe('shared_chat', copyB);
+      const listener = vi.fn();
+      const unsubscribe = store.subscribeChat('shared_chat', listener);
+
+      store.release(sessionA.key);
+      /* Copy B's sidebar row still reads the chat; once B opens it, its change reaches the same listener. */
+      const sessionB = store.acquire('shared_chat', copyB);
+      listener.mockClear();
+      store.noteCreatedEmpty('shared_chat', copyB);
+      expect(listener).toHaveBeenCalledOnce();
+      store.release(sessionB.key);
+      releaseB();
+      unsubscribe();
+    });
+
+    it('addresses a chat named without its copy to the copy whose session, else observation, else projection came last (project identity W5, audit row 22)', () => {
+      const store = createStore();
+      const textOf = (projection: ChatProjection | undefined) =>
+        chunksOf(projection!.views['run_1']!.chunks)
+          .map((chunk) => (chunk.type === 'text-delta' ? chunk.delta : ''))
+          .join('');
+      const answer = (text: string) =>
+        ({ status: 'batch', cursor: 0, nextCursor: 4, endCursor: 4, events: completedRows(text) }) as const;
+      /* A projection alone (copy C, retired last) yields to an observation (copy B), which yields to a session (copy A). */
+      const sessionA = store.acquire('shared_chat', 'copy_session');
+      store.receiveHostReadAnswer(sessionA.key, answer('Session'));
+      const releaseB = store.observe('shared_chat', 'copy_observed');
+      store.receiveHostReadAnswer({ routeKey: 'copy_observed', chatId: 'shared_chat' }, answer('Observed'));
+      const releaseC = store.observe('shared_chat', 'copy_retired');
+      store.receiveHostReadAnswer({ routeKey: 'copy_retired', chatId: 'shared_chat' }, answer('Retired'));
+      releaseC();
+      expect(textOf(store.getProjection('shared_chat'))).toBe('Session');
+      store.release(sessionA.key);
+      expect(textOf(store.getProjection('shared_chat'))).toBe('Observed');
+      releaseB();
+      expect(textOf(store.getProjection('shared_chat'))).toBe('Retired');
+    });
+
     it('purges deleted inactive chats and projects without removing another project', async () => {
       const store = createStore();
       retire(store, 'deleted_chat');
@@ -4462,11 +4535,11 @@ describe('ChatSessionStore', () => {
     it('never marks unread for an empty resume', async () => {
       const { store } = storeInProject();
       store.acquire('chat_opened', projectId);
-      store.focusChat('chat_opened');
+      store.focusChat('chat_opened', projectId);
       ended(store, 'chat_opened', 'completed');
       expect(store.isUnread('chat_opened')).toBe(false);
-      store.focusChat('chat_next');
-      store.blurChat('chat_opened');
+      store.focusChat('chat_next', projectId);
+      store.blurChat('chat_opened', projectId);
 
       /* The resume replays the rows the projection already holds. */
       ended(store, 'chat_opened', 'completed');
@@ -4478,7 +4551,7 @@ describe('ChatSessionStore', () => {
     it('reads a chat the person is looking at through each new attention row, writing that row as its receipt', async () => {
       const { store, deps } = storeInProject();
       store.acquire('chat_active', projectId);
-      store.focusChat('chat_active');
+      store.focusChat('chat_active', projectId);
 
       publishLogRows(store, 'chat_active', [...runningRows(), requested]);
       publishLogRows(store, 'chat_active', [lifecycleRow(3, 'completed')], 3);
@@ -4492,12 +4565,31 @@ describe('ChatSessionStore', () => {
       });
     });
 
+    it('reads a chat through its attention rows only in the working copy the person is looking at (project identity W5, audit row 22)', async () => {
+      const { store, deps } = storeInProject();
+      /* Two copies of one project hold the same chat id; the person looks at copy A's. */
+      const copyB = 'project_unread_other_copy';
+      const inB = { routeKey: copyB, chatId: 'chat_shared' };
+      const sessionA = store.acquire('chat_shared', projectId);
+      const sessionB = store.acquire('chat_shared', copyB);
+      store.focusChat('chat_shared', projectId);
+
+      publishLogRows(store, inB, [...runningRows(), requested]);
+      publishLogRows(store, inB, [lifecycleRow(3, 'completed')], 3);
+
+      expect(store.isUnread(inB)).toBe(true);
+      await settle();
+      expect(deps.client.json(`/.tau/composers/chats/${copyB}/unread.json`)).toBeUndefined();
+      store.release(sessionB.key);
+      store.release(sessionA.key);
+    });
+
     /* R3: every sidebar row holds a view of its chat, so a view alone is not the person reading it. */
     it('should mark a chat that finishes while another chat is focused in an active document', () => {
       const { store } = storeInProject();
       store.acquire('chat_listed', projectId);
       store.acquire('chat_focused', projectId);
-      store.focusChat('chat_focused');
+      store.focusChat('chat_focused', projectId);
 
       ended(store, 'chat_listed', 'completed');
 
@@ -4532,7 +4624,7 @@ describe('ChatSessionStore', () => {
       vi.stubGlobal('document', { visibilityState: 'hidden', hasFocus: () => false });
       const { store, deps } = storeInProject();
       store.acquire('chat_hidden', projectId);
-      store.focusChat('chat_hidden');
+      store.focusChat('chat_hidden', projectId);
 
       ended(store, 'chat_hidden', 'completed');
       expect(store.isUnread('chat_hidden')).toBe(true);
@@ -4819,7 +4911,7 @@ describe('ChatSessionStore', () => {
       const listener = vi.fn();
       store.subscribeChat('chat_a', listener);
 
-      store.noteCreatedEmpty('chat_a');
+      store.noteCreatedEmpty('chat_a', 'project_test');
       expect(listener).toHaveBeenCalledTimes(1);
     });
 
@@ -4853,7 +4945,7 @@ describe('ChatSessionStore', () => {
       store.subscribeChat('chat_a', listenerA);
       store.subscribeChat('chat_b', listenerB);
 
-      store.noteCreatedEmpty('chat_a');
+      store.noteCreatedEmpty('chat_a', 'project_test');
       expect(listenerA).toHaveBeenCalledTimes(1);
       expect(listenerB).not.toHaveBeenCalled();
     });
@@ -4864,7 +4956,7 @@ describe('ChatSessionStore', () => {
       store.subscribeChat('chat_a', listener);
 
       store.acquire('chat_a', 'project_test');
-      store.noteCreatedEmpty('chat_a');
+      store.noteCreatedEmpty('chat_a', 'project_test');
 
       expect(listener).toHaveBeenCalledTimes(1);
     });
@@ -4876,7 +4968,7 @@ describe('ChatSessionStore', () => {
       const unsubscribe = store.subscribeChat('chat_a', listener);
       unsubscribe();
 
-      store.noteCreatedEmpty('chat_a');
+      store.noteCreatedEmpty('chat_a', 'project_test');
       expect(listener).not.toHaveBeenCalled();
     });
   });
@@ -4914,7 +5006,7 @@ describe('ChatSessionStore', () => {
       expect(b.persistenceActorRef.getSnapshot().status).toBe('active');
       expect(b.draftActorRef.getSnapshot().status).toBe('active');
 
-      store.noteCreatedEmpty('chat_b');
+      store.noteCreatedEmpty('chat_b', 'project_test');
       expect(listenerB).toHaveBeenCalledTimes(1);
       expect(listenerA).not.toHaveBeenCalled();
 
@@ -4931,7 +5023,7 @@ describe('ChatSessionStore', () => {
         store.subscribeChat('chat_a', listener);
       }
 
-      store.noteCreatedEmpty('chat_a');
+      store.noteCreatedEmpty('chat_a', 'project_test');
       for (const listener of listeners) {
         expect(listener).toHaveBeenCalledTimes(1);
       }
@@ -4951,7 +5043,7 @@ describe('ChatSessionStore', () => {
       const fresh = vi.fn();
       store.subscribeChat('chat_a', fresh);
 
-      store.noteCreatedEmpty('chat_a');
+      store.noteCreatedEmpty('chat_a', 'project_test');
 
       expect(fresh).toHaveBeenCalledTimes(1);
       expect(stale).not.toHaveBeenCalled();
@@ -4974,7 +5066,7 @@ describe('ChatSessionStore', () => {
       try {
         unsubscribeStale();
         unsubscribeStaleProjection();
-        store.noteCreatedEmpty('chat_a');
+        store.noteCreatedEmpty('chat_a', 'project_test');
         expect(fresh).toHaveBeenCalledTimes(1);
         publishLogRows(store, 'chat_a', runningRows());
         expect(freshProjection).toHaveBeenCalledTimes(1);
@@ -8450,7 +8542,7 @@ describe('ChatSessionStore', () => {
       const deps = createStubDeps();
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
       store.setDependencies(deps);
-      store.noteCreatedEmpty('chat_created_empty');
+      store.noteCreatedEmpty('chat_created_empty', projectId);
       const session = store.acquire('chat_created_empty', projectId);
       // A chat acquired without the note still waits for its log.
       const other = store.acquire('chat_not_noted', projectId);
@@ -8483,7 +8575,7 @@ describe('ChatSessionStore', () => {
       const deps = createStubDeps();
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
       store.setDependencies(deps);
-      store.noteCreatedEmpty('chat_created_empty');
+      store.noteCreatedEmpty('chat_created_empty', projectId);
       expect(store.acquire('chat_created_empty', projectId).transcript).toBe('empty');
       store.release('chat_created_empty');
 
@@ -8501,7 +8593,7 @@ describe('ChatSessionStore', () => {
       const deps = createStubDeps();
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
       store.setDependencies(deps);
-      store.noteCreatedEmpty('chat_created_empty');
+      store.noteCreatedEmpty('chat_created_empty', projectId);
       // Deleted before it was ever opened, so no projection holds it.
       await store.removeChat(projectId, 'chat_created_empty');
 
@@ -8510,6 +8602,25 @@ describe('ChatSessionStore', () => {
         expect(reopened.transcript).toBe('loading');
       } finally {
         store.release('chat_created_empty');
+      }
+    });
+
+    it('shows a chat created empty as empty only in the working copy that created it (I21, project identity W5, audit row 22)', async () => {
+      const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
+      const deps = createStubDeps();
+      deps.getChat.mockImplementation(async (id) => chatRow(id, 'copy_created'));
+      store.setDependencies(deps);
+      store.noteCreatedEmpty('chat_created_empty', 'copy_created');
+      /* A delete in another copy leaves the creating copy's fact alone. */
+      await store.removeChat('copy_other', 'chat_created_empty');
+      const other = store.acquire('chat_created_empty', 'copy_other');
+      const created = store.acquire('chat_created_empty', 'copy_created');
+      try {
+        expect(other.transcript).toBe('loading');
+        expect(created.transcript).toBe('empty');
+      } finally {
+        store.release(created.key);
+        store.release(other.key);
       }
     });
 

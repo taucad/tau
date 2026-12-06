@@ -699,8 +699,8 @@ const { ProjectLibrary } = await import('#runtime/project-library.js');
 const libraries = new WeakMap<QueryClient, InstanceType<typeof ProjectLibrary>>();
 /* The chat store the A12 row reads: it notes each chat created empty. */
 const notingChatStore: Pick<ProjectLibraryChatSessions<ChatProjection>, 'noteCreatedEmpty'> = {
-  noteCreatedEmpty: (chatId: string) => {
-    appRuntime.notedEmpty.push(chatId);
+  noteCreatedEmpty: (chatId: string, routeKey: string) => {
+    appRuntime.notedEmpty.push(`${routeKey}/${chatId}`);
   },
 };
 const libraryFor = (queryClient: QueryClient): InstanceType<typeof ProjectLibrary> => {
@@ -3850,7 +3850,7 @@ describe('useProjectManager.createProject', () => {
           location: { kind: 'home' },
         }),
       );
-      expect(appRuntime.notedEmpty).toEqual([pendingCreate.chat!.id]);
+      expect(appRuntime.notedEmpty).toEqual([`${pendingCreate.projectId}/${pendingCreate.chat!.id}`]);
 
       // A first chat that carries the person's prompt is not empty.
       appRuntime.notedEmpty = [];

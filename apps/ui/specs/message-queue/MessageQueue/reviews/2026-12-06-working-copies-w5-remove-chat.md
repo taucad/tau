@@ -6,10 +6,15 @@ it, or the copy whose session was added last. `removeChat` names the deleting co
 actor, store and composer record; another copy's session of the same chat id is untouched. Every call today names the
 same copy, because both copies share their project id's migrated key until W7, so each queue behaves exactly as before.
 
+A host command's answer wakes the own source of the copy it was sent for, a chat noted created empty settles empty only
+in the copy that created it, and focus names a copy. Disposing one copy's session clears the chat id's turn admission
+and RPC ledger only when no other copy holds a session of that chat, and its listeners only when no copy holds or
+observes it, so releasing one copy never stops another copy's queue from being admitted or heard.
+
 The model describes one chat's queue, delivery and persistence; which map entry holds that chat's session is not one
 of its actions, and each copy's session runs the same actions on its own queue. No action, guard or invariant of
 MessageQueue.tla changes.
 
 ```sha256
-5ebbecc57a64bff76976c52c49203ab05f037b4981feeec09b7842267cd241d5  apps/ui/app/services/chat-session-store.ts
+bbcc15d0e68a1d4c4de90ab50b2fbec0d638aafad16d46b3fae507914ee641b1  apps/ui/app/services/chat-session-store.ts
 ```

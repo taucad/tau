@@ -44,11 +44,11 @@ export function useFocusedChatReadState(): void {
     if (focusedChatId === undefined) {
       return undefined;
     }
-    chatSessions.focusChat(focusedChatId);
+    chatSessions.focusChat(focusedChatId, projectId);
     return () => {
-      chatSessions.blurChat(focusedChatId);
+      chatSessions.blurChat(focusedChatId, projectId);
     };
-  }, [chatSessions, focusedChatId]);
+  }, [chatSessions, focusedChatId, projectId]);
 
   useEffect(clearUnread, [clearUnread]);
 

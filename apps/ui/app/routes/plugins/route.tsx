@@ -452,7 +452,9 @@ export function PluginStoreView({
               >
                 {isFiltered ? `${matchCount} of ${total} match` : `${total} plugins and skills`}
               </p>
-              <div className='flex items-center touch-gap-1 max-md:touch-gap-2'>
+              {/* A bar inside the row's bar: the outer row gap's block reach stops at this wrapper, so it declares the
+                  same 4px for its two buttons (Rule 1). */}
+              <div className='flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2'>
                 <Button
                   size='sm'
                   variant={kind === 'plugins' ? 'secondary' : 'ghost'}

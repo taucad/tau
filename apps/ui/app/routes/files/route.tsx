@@ -365,7 +365,8 @@ function ColumnShell({
               <span className='truncate text-xs text-muted-foreground'>{subtitle}</span>
             </div>
           </div>
-          <div className='flex items-center touch-gap-1 max-md:touch-gap-2'>
+          {/* The column's header controls stand in its padding: 4px of block reach takes them to a 44px tap (Rule 1). */}
+          <div className='flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2'>
             {topRight}
             {onRefresh ? (
               <Tooltip>

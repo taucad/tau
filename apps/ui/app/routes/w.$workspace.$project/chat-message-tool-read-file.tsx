@@ -1,5 +1,5 @@
 import { FileText } from 'lucide-react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName, fileUnchangedMarker } from '@taucad/chat/constants';
 import { FileLink } from '@taucad/files-ui/components/files/file-link';
 import {
@@ -50,7 +50,7 @@ function formatCompletedLineRange(options: {
 export function ChatMessageToolReadFile({
   part,
 }: {
-  readonly part: ToolInvocation<typeof toolName.readFile>;
+  readonly part: AdmittedToolPart<typeof toolName.readFile>;
 }): React.JSX.Element {
   const { input } = part;
   const targetFile = input?.targetFile ?? 'file';

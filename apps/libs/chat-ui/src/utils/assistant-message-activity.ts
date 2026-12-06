@@ -7,6 +7,7 @@
  */
 
 import type { MyMessagePart } from '@taucad/chat';
+import { isUnreadableToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { isRecord } from '@taucad/utils/schema';
 import { agentApprovalToolName } from '#services/agent-host-event-projection.js';
 import { summarizeExternalCall } from '#utils/external-call-summary.js';
@@ -470,9 +471,14 @@ export const groupAssistantParts = (
     pendingIndices = [];
   };
 
-  /* The chat's latest task list is its task card; every other task-list part draws nothing and splits nothing. */
+  /* The chat's latest task list is its task card; every other task-list part draws nothing and splits nothing, except
+   * one the gate could not read: it shows as its failed step, so the record never disappears. */
   const categoryOf = (part: MyMessagePart): ActivityCategory =>
-    part === options.promotedPart ? 'data' : isTaskListPart(part) ? 'skip' : cachedCategory(part);
+    part === options.promotedPart
+      ? 'data'
+      : isTaskListPart(part) && !isUnreadableToolPart(part)
+        ? 'skip'
+        : cachedCategory(part);
   for (const [partIndex, part] of parts.entries()) {
     const category = categoryOf(part);
     if (category === 'skip') {

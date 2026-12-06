@@ -1,5 +1,6 @@
 import { CircleAlert, Package, XCircle } from 'lucide-react';
 import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
@@ -38,7 +39,7 @@ const summaryOf = ({ packages, issues }: InstallPackagesOutput): string =>
 export function ChatMessageToolInstallPackages({
   part,
 }: {
-  readonly part: InstallPackagesInvocation;
+  readonly part: AdmittedToolPart<typeof toolName.installPackages>;
 }): React.JSX.Element {
   switch (part.state) {
     case 'input-streaming':

@@ -1,6 +1,6 @@
 import { Search } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
@@ -15,7 +15,7 @@ import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
 import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 
-export function ChatMessageToolGrep({ part }: { readonly part: ToolInvocation<typeof toolName.grep> }): ReactNode {
+export function ChatMessageToolGrep({ part }: { readonly part: AdmittedToolPart<typeof toolName.grep> }): ReactNode {
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {

@@ -1,5 +1,5 @@
 import { Pencil } from 'lucide-react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import { CollapsibleFileOperation } from '#components/chat/chat-tool-file-operation.js';
 import { CopyButton } from '@taucad/ui/components/copy-button';
@@ -17,7 +17,7 @@ import { FileLink } from '@taucad/files-ui/components/files/file-link';
 export function ChatMessageToolFileEdit({
   part,
 }: {
-  readonly part: ToolInvocation<typeof toolName.editFile>;
+  readonly part: AdmittedToolPart<typeof toolName.editFile>;
 }): React.JSX.Element {
   switch (part.state) {
     case 'input-streaming':

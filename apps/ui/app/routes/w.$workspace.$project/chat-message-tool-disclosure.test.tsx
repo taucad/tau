@@ -12,6 +12,7 @@ import { ChatMessageToolGetKernelResult } from '#routes/w.$workspace.$project/ch
 import { ChatMessageToolScreenshot } from '#routes/w.$workspace.$project/chat-message-tool-screenshot.js';
 import { ChatMessageToolTestModel } from '#routes/w.$workspace.$project/chat-message-tool-test-model.js';
 import { ChatMessageToolExportGeometry } from '#routes/w.$workspace.$project/chat-message-tool-export-geometry.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('#hooks/use-cookie.js', () => ({ useCookie: () => [false, vi.fn(), vi.fn()] }));
 vi.mock('#hooks/use-chat.js', () => ({
@@ -35,15 +36,15 @@ const input = { targetFile: 'main.scad' };
 
 describe('tool disclosure content parity', () => {
   it.each([
-    ['web search', <ChatMessageToolWebSearch key='web search' part={loading} />],
-    ['web browser', <ChatMessageToolWebBrowser key='web browser' part={loading} />],
-    ['directory', <ChatMessageToolListDirectory key='directory' part={loading} />],
-    ['grep', <ChatMessageToolGrep key='grep' part={loading} />],
-    ['glob', <ChatMessageToolGlobSearch key='glob' part={loading} />],
-    ['kernel', <ChatMessageToolGetKernelResult key='kernel' part={loading} />],
-    ['screenshot', <ChatMessageToolScreenshot key='screenshot' part={loading} />],
-    ['test', <ChatMessageToolTestModel key='test' part={loading} />],
-    ['export', <ChatMessageToolExportGeometry key='export' part={loading} />],
+    ['web search', <ChatMessageToolWebSearch key='web search' part={admittedForTest(admittedForTest(loading))} />],
+    ['web browser', <ChatMessageToolWebBrowser key='web browser' part={admittedForTest(admittedForTest(loading))} />],
+    ['directory', <ChatMessageToolListDirectory key='directory' part={admittedForTest(admittedForTest(loading))} />],
+    ['grep', <ChatMessageToolGrep key='grep' part={admittedForTest(admittedForTest(loading))} />],
+    ['glob', <ChatMessageToolGlobSearch key='glob' part={admittedForTest(admittedForTest(loading))} />],
+    ['kernel', <ChatMessageToolGetKernelResult key='kernel' part={admittedForTest(admittedForTest(loading))} />],
+    ['screenshot', <ChatMessageToolScreenshot key='screenshot' part={admittedForTest(admittedForTest(loading))} />],
+    ['test', <ChatMessageToolTestModel key='test' part={admittedForTest(admittedForTest(loading))} />],
+    ['export', <ChatMessageToolExportGeometry key='export' part={admittedForTest(admittedForTest(loading))} />],
   ])('does not expose an empty loading disclosure for %s', (_name, row) => {
     render(row);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -55,7 +56,9 @@ describe('tool disclosure content parity', () => {
   ] as const)('shows truthful %s kernel status without empty diagnostics', (status, verb) => {
     render(
       <ChatMessageToolGetKernelResult
-        part={{ toolCallId: 'kernel', state: 'output-available', input, output: { status } }}
+        part={admittedForTest(
+          admittedForTest({ toolCallId: 'kernel', state: 'output-available', input, output: { status } }),
+        )}
       />,
     );
     expect(screen.getByText(verb)).toBeInTheDocument();
@@ -66,12 +69,12 @@ describe('tool disclosure content parity', () => {
   it('does not expose a disclosure for zero test results', () => {
     render(
       <ChatMessageToolTestModel
-        part={{
+        part={admittedForTest({
           toolCallId: 'test',
           state: 'output-available',
           input: {},
           output: { passes: [], failures: [], passed: 0, total: 0 },
-        }}
+        })}
       />,
     );
     expect(screen.getByText('0 requirements')).toBeInTheDocument();
@@ -81,12 +84,12 @@ describe('tool disclosure content parity', () => {
   it('keeps the reported image count without a toggle when image data is unavailable', () => {
     render(
       <ChatMessageToolScreenshot
-        part={{
+        part={admittedForTest({
           toolCallId: 'image',
           state: 'output-available',
           input: { ...input, mode: 'single' },
           output: { images: [{ view: 'front', dataUrl: 'offloaded:image' }] },
-        }}
+        })}
       />,
     );
     expect(screen.getByText('Captured').parentElement).toHaveTextContent('1 screenshot');
@@ -96,12 +99,12 @@ describe('tool disclosure content parity', () => {
   it('keeps a real image disclosure keyboard-operable', async () => {
     render(
       <ChatMessageToolScreenshot
-        part={{
+        part={admittedForTest({
           toolCallId: 'image',
           state: 'output-available',
           input: { ...input, mode: 'single' },
           output: { images: [{ view: 'front', dataUrl: 'data:image/png;base64,AA==' }] },
-        }}
+        })}
       />,
     );
     const toggle = screen.getByRole('button', { name: /Captured 1 screenshot/ });

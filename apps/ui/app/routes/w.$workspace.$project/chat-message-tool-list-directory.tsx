@@ -1,6 +1,6 @@
 import { FolderOpen, Folder } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
@@ -35,7 +35,7 @@ function joinChildPath(parent: string, name: string): string {
 export function ChatMessageToolListDirectory({
   part,
 }: {
-  readonly part: ToolInvocation<typeof toolName.listDirectory>;
+  readonly part: AdmittedToolPart<typeof toolName.listDirectory>;
 }): ReactNode {
   switch (part.state) {
     case 'input-streaming':

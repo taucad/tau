@@ -1421,7 +1421,12 @@ describe('ChatMessage external Tau MCP porcelain', () => {
   it.each(['direct', 'qualified MCP'] as const)(
     'should expose %s interruption/denial and treat preliminary MCP output as running',
     (carrier) => {
-      const call = { toolCallId: 'arrange-running', input: {}, state: 'input-available' } as const;
+      /* A valid request: the gate admits it, so the card shows each state (an invalid one shows as unreadable). */
+      const call = {
+        toolCallId: 'arrange-running',
+        input: { views: [{ id: 'front', name: 'Front' }] },
+        state: 'input-available' as const,
+      };
       let message: MyUIMessage = {
         id: `states-${carrier}`,
         role: 'assistant',

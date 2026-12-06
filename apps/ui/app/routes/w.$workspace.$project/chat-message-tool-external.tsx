@@ -19,6 +19,7 @@ import { ArrowRight, Brain, FileText, Globe, Pencil, Repeat, Search, Terminal, T
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { DynamicToolUIPart } from 'ai';
+import type { AdmittedDynamicToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { isRecord } from '@taucad/utils/schema';
 // The subpath, not the `@taucad/chat/rpc` barrel: the barrel carries every RPC handler into the transcript.
 import { createFileEditDiffStats } from '@taucad/chat/rpc/client-text-mutation';
@@ -382,7 +383,7 @@ const headingOf = (part: DynamicToolUIPart, facts: AcpFacts, label: string): Ext
  * @returns The card for this call.
  */
 // oxlint-disable-next-line eslint/max-lines-per-function -- one kind switch and the bodies it selects; splitting them would hide the mapping this component exists to be.
-export function ChatMessageToolExternal({ part }: { readonly part: DynamicToolUIPart }): ReactNode {
+export function ChatMessageToolExternal({ part }: { readonly part: AdmittedDynamicToolPart }): ReactNode {
   const output = part.state === 'output-available' ? part.output : undefined;
   const facts = factsOf(part, output);
   const { body } = externalToolPresentation(facts.kind);

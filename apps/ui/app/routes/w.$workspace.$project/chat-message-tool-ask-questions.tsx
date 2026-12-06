@@ -1,6 +1,5 @@
 import { CircleCheck, MessageCircleQuestionMark, XCircle } from 'lucide-react';
-import type { DynamicToolUIPart } from 'ai';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedDynamicToolPart, AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import { isRecord } from '@taucad/utils/schema';
 import { cn } from '@taucad/ui/utils/cn';
@@ -19,8 +18,6 @@ import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { ChatQuestionCard } from '#components/chat/chat-question-queue.js';
 import { findAskForCall, useOptionalChatQuestions } from '#components/chat/chat-questions-context.js';
 import { ChatMessageToolExternal } from '#routes/w.$workspace.$project/chat-message-tool-external.js';
-
-type AskQuestionsInvocation = ToolInvocation<typeof toolName.askQuestions>;
 
 function AskingCard(): React.JSX.Element {
   return (
@@ -49,7 +46,11 @@ function AskingCard(): React.JSX.Element {
  * @param props.part - The `ask_questions` invocation, in whatever state it is in.
  * @returns The card.
  */
-export function ChatMessageToolAskQuestions({ part }: { readonly part: AskQuestionsInvocation }): React.JSX.Element {
+export function ChatMessageToolAskQuestions({
+  part,
+}: {
+  readonly part: AdmittedToolPart<typeof toolName.askQuestions>;
+}): React.JSX.Element {
   const questions = useOptionalChatQuestions();
   const ask =
     part.state === 'input-streaming' || questions === undefined
@@ -118,7 +119,11 @@ export function ChatMessageToolAskQuestions({ part }: { readonly part: AskQuesti
  * @param props.part - The dynamic tool part.
  * @returns The question card, or the generic external card.
  */
-export function ChatMessageToolExternalOrQuestion({ part }: { readonly part: DynamicToolUIPart }): React.JSX.Element {
+export function ChatMessageToolExternalOrQuestion({
+  part,
+}: {
+  readonly part: AdmittedDynamicToolPart;
+}): React.JSX.Element {
   const questions = useOptionalChatQuestions();
   /* The transcript mints its own call id; the agent's own id rides in the call facts. */
   const tau = isRecord(part.toolMetadata?.['tau']) ? part.toolMetadata['tau'] : undefined;

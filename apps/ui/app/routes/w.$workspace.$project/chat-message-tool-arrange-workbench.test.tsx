@@ -10,6 +10,7 @@ import type {
   WorkbenchLayoutSnapshot,
 } from '#routes/w.$workspace.$project/workbench-layout-controller.js';
 import { ChatMessageToolArrangeWorkbench } from '#routes/w.$workspace.$project/chat-message-tool-arrange-workbench.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 const controller = vi.hoisted(() => ({
   snapshot: vi.fn(),
@@ -58,7 +59,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
   it('should hide routine details until the compact row is expanded', async () => {
     controller.snapshot.mockReturnValue(undefined);
     controller.subscribe.mockReturnValue(() => undefined);
-    render(<ChatMessageToolArrangeWorkbench part={output} />);
+    render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(output))} />);
     const header = screen.getByRole('button', { name: /Arranged 1 view, 1 file.*Written/u });
     expect(header).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: 'Restore previous layout' })).not.toBeInTheDocument();
@@ -79,14 +80,16 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     });
     const rendered = render(
       <ChatMessageToolArrangeWorkbench
-        part={{ toolCallId: output.toolCallId, state: 'input-available', input: output.input }}
+        part={admittedForTest(
+          admittedForTest({ toolCallId: output.toolCallId, state: 'input-available', input: output.input }),
+        )}
       />,
     );
     const header = screen.getByRole('button', { name: 'Arranging workbench' });
     header.focus();
     await userEvent.keyboard('{Enter}');
     expect(header).toHaveAttribute('aria-expanded', 'true');
-    rendered.rerender(<ChatMessageToolArrangeWorkbench part={output} />);
+    rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(output))} />);
     expect(header).toHaveAttribute('aria-expanded', 'true');
     expect(header).toHaveFocus();
     expect(screen.getByRole('status')).toHaveTextContent('Written');
@@ -131,7 +134,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     controller.subscribe.mockReturnValue(() => undefined);
     const gate = Promise.withResolvers<boolean>();
     controller.restorePreviousArrangement.mockReturnValue(gate.promise);
-    const rendered = render(<ChatMessageToolArrangeWorkbench part={output} />);
+    const rendered = render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(output))} />);
     const header = screen.getByRole('button', { name: /Arranged/u });
     await userEvent.click(header);
     const restore = screen.getByRole('button', { name: 'Restore previous layout' });
@@ -142,10 +145,10 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     expect(submitted.target).toBe('prior');
     expect(submitted.eligible()).toBe(true);
     current = unknown;
-    rendered.rerender(<ChatMessageToolArrangeWorkbench part={output} />);
+    rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(output))} />);
     expect(submitted.eligible()).toBe(false);
     current = shown;
-    rendered.rerender(<ChatMessageToolArrangeWorkbench part={output} />);
+    rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(output))} />);
     expect(restore).toHaveAttribute('aria-busy', 'true');
     await userEvent.click(header);
     await act(async () => {
@@ -167,12 +170,14 @@ describe('ChatMessageToolArrangeWorkbench', () => {
         revisions: [{ path: workbenchPaths.layout, digest, previousDigest: digest }],
       },
     };
-    const rendered = render(<ChatMessageToolArrangeWorkbench part={part} />);
+    const rendered = render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByRole('button')).toHaveTextContent('Unchanged workbench');
     expect(screen.getByRole('status')).toHaveTextContent('Written');
     rendered.rerender(
       <ChatMessageToolArrangeWorkbench
-        part={{ ...part, output: { ...part.output, revisions: output.output.revisions } }}
+        part={admittedForTest(
+          admittedForTest({ ...part, output: { ...part.output, revisions: output.output.revisions } }),
+        )}
       />,
     );
     expect(screen.getByRole('button')).toHaveTextContent('Arranged workbench');
@@ -185,11 +190,11 @@ describe('ChatMessageToolArrangeWorkbench', () => {
       controller.subscribe.mockReturnValue(() => undefined);
       render(
         <ChatMessageToolArrangeWorkbench
-          part={
+          part={admittedForTest(
             state === 'approval-requested'
               ? { toolCallId: 'approval', input: output.input, state, approval: { id: 'a' } }
-              : { toolCallId: 'approval', input: output.input, state, approval: { id: 'a', approved: false } }
-          }
+              : { toolCallId: 'approval', input: output.input, state, approval: { id: 'a', approved: false } },
+          )}
         />,
       );
       expect(screen.queryByRole('button', { name: /Approve/u })).not.toBeInTheDocument();
@@ -220,40 +225,40 @@ describe('ChatMessageToolArrangeWorkbench', () => {
         ],
       },
     };
-    const rendered = render(<ChatMessageToolArrangeWorkbench part={part} />);
+    const rendered = render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByRole('status')).toHaveTextContent('Written');
 
     appliedEntryRevisions = new Map([['model/main.ts', entriesDigest]]);
-    rendered.rerender(<ChatMessageToolArrangeWorkbench part={part} />);
+    rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByRole('status')).toHaveTextContent('Written');
 
     appliedEntryRevisions = new Map([
       ['model/main.ts', entriesDigest],
       ['model/other.ts', entriesDigest],
     ]);
-    rendered.rerender(<ChatMessageToolArrangeWorkbench part={part} />);
+    rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByRole('status')).toHaveTextContent('Written');
 
     appliedWorkbenchRevisions = new Map([[workbenchPaths.view('iso'), entriesDigest]]);
-    rendered.rerender(<ChatMessageToolArrangeWorkbench part={part} />);
+    rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByRole('status')).toHaveTextContent('Written');
 
     appliedWorkbenchRevisions = new Map([[workbenchPaths.view('iso'), viewDigest]]);
-    rendered.rerender(<ChatMessageToolArrangeWorkbench part={part} />);
+    rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByRole('status')).toHaveTextContent('Shown');
 
     appliedEntryRevisions = new Map([
       ['model/main.ts', viewDigest],
       ['model/other.ts', entriesDigest],
     ]);
-    rendered.rerender(<ChatMessageToolArrangeWorkbench part={part} />);
+    rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByRole('status')).toHaveTextContent('Written');
 
     appliedEntryRevisions = new Map([
       ['model/main.ts', entriesDigest],
       ['model/other.ts', entriesDigest],
     ]);
-    rendered.rerender(<ChatMessageToolArrangeWorkbench part={part} />);
+    rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByRole('status')).toHaveTextContent('Shown');
   });
 
@@ -273,7 +278,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     };
     controller.subscribe.mockReturnValue(() => undefined);
     controller.snapshot.mockReturnValue({ layout, layoutDigest: closedDigest, appliedDigest: digest, refused: [] });
-    const rendered = render(<ChatMessageToolArrangeWorkbench part={part} />);
+    const rendered = render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByRole('status')).toHaveTextContent('Written');
 
     controller.snapshot.mockReturnValue({
@@ -282,7 +287,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
       appliedDigest: closedDigest,
       refused: [],
     });
-    rendered.rerender(<ChatMessageToolArrangeWorkbench part={part} />);
+    rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByRole('status')).toHaveTextContent('Written');
 
     controller.snapshot.mockReturnValue({
@@ -291,7 +296,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
       appliedDigest: closedDigest,
       refused: [],
     });
-    rendered.rerender(<ChatMessageToolArrangeWorkbench part={part} />);
+    rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByRole('status')).toHaveTextContent('Shown');
   });
 
@@ -309,12 +314,12 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     controller.subscribe.mockReturnValue(() => undefined);
     render(
       <ChatMessageToolArrangeWorkbench
-        part={{
+        part={admittedForTest({
           toolCallId: output.toolCallId,
           input: output.input,
           state: 'output-error',
           errorText: JSON.stringify({ errorCode: code, message: `${code} exact refusal`, validationErrors: [] }),
-        }}
+        })}
       />,
     );
     const header = screen.getByRole('button');
@@ -337,7 +342,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     } else {
       controller.restorePreviousArrangement.mockRejectedValue(new Error('storage offline'));
     }
-    render(<ChatMessageToolArrangeWorkbench part={output} />);
+    render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(output))} />);
     await userEvent.click(screen.getByRole('button', { name: /Arranged/u }));
     const restore = screen.getByRole('button', { name: 'Restore previous layout' });
     await userEvent.click(restore);

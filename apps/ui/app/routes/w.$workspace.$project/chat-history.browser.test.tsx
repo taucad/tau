@@ -5,6 +5,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import type { MyUIMessage } from '@taucad/chat';
+import { admitToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import type { FileContentResult } from '@taucad/fs-client/file-content-service';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
@@ -207,9 +208,13 @@ it('should disclose recovered filenames and real highlighted diffs in a browser'
   render(
     <TooltipProvider>
       <section aria-label='Recovered edits'>
-        {tools.map((part) => (
-          <ChatMessageToolExternal key={part.toolCallId} part={part} />
-        ))}
+        {tools.map((part) => {
+          /* Mounted as the transcript mounts it: through the gate's admitted part. */
+          const { rendering } = admitToolPart(part);
+          return rendering?.kind === 'dynamic' ? (
+            <ChatMessageToolExternal key={part.toolCallId} part={rendering.part} />
+          ) : undefined;
+        })}
       </section>
     </TooltipProvider>,
   );

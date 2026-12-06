@@ -1,6 +1,6 @@
 import { Wrench } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import type { SystemSkillBundle } from '@taucad/skills/resources';
 import type { FileProvenance } from '@taucad/types';
@@ -16,8 +16,6 @@ import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { FileLink } from '@taucad/files-ui/components/files/file-link';
 import { loadedSystemSkillBundles, subscribeSystemSkillBundles } from '#lib/lazy-skill-resolver.js';
-
-type UseSkillInvocation = ToolInvocation<typeof toolName.useSkill>;
 
 function LoadingSkillRow({ skillName }: { readonly skillName: string }): React.JSX.Element {
   return (
@@ -137,7 +135,11 @@ function ReadSkillRow({
   );
 }
 
-export function ChatMessageToolUseSkill({ part }: { readonly part: UseSkillInvocation }): React.JSX.Element {
+export function ChatMessageToolUseSkill({
+  part,
+}: {
+  readonly part: AdmittedToolPart<typeof toolName.useSkill>;
+}): React.JSX.Element {
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {

@@ -7,6 +7,7 @@ import type { toolName } from '@taucad/chat/constants';
 import { systemSkillBundles } from '@taucad/skills/resources';
 import type { FileProvenance } from '@taucad/types';
 import { ChatMessageToolUseSkill } from '#routes/w.$workspace.$project/chat-message-tool-use-skill.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 type UseSkillInvocation = ToolInvocation<typeof toolName.useSkill>;
 
@@ -33,14 +34,22 @@ describe('ChatMessageToolUseSkill', () => {
   it.each(['input-streaming', 'input-available'] as const)(
     'reads a named skill during %s without an empty disclosure',
     (state) => {
-      render(<ChatMessageToolUseSkill part={{ toolCallId: 'skill', state, input: { skillName: 'woodworking' } }} />);
+      render(
+        <ChatMessageToolUseSkill
+          part={admittedForTest(admittedForTest({ toolCallId: 'skill', state, input: { skillName: 'woodworking' } }))}
+        />,
+      );
       expect(screen.getByText('Reading').parentElement).toHaveTextContent('Reading woodworking skill…');
       expect(screen.queryByRole('button')).not.toBeInTheDocument();
     },
   );
 
   it('handles partial input without repeating the word skill', () => {
-    render(<ChatMessageToolUseSkill part={{ toolCallId: 'skill', state: 'input-streaming' }} />);
+    render(
+      <ChatMessageToolUseSkill
+        part={admittedForTest(admittedForTest({ toolCallId: 'skill', state: 'input-streaming' }))}
+      />,
+    );
     expect(screen.getByText('Reading').parentElement).toHaveTextContent('Reading skill…');
   });
 
@@ -64,7 +73,7 @@ describe('ChatMessageToolUseSkill', () => {
         supportingFiles: [],
       },
     };
-    render(<ChatMessageToolUseSkill part={part} />);
+    render(<ChatMessageToolUseSkill part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByText('Read').parentElement).toHaveTextContent(`Read woodworking skill${suffix}`);
     expect(screen.queryByText(part.output.resourceUri)).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -86,7 +95,7 @@ describe('ChatMessageToolUseSkill', () => {
     linked.length = 0;
     render(
       <ChatMessageToolUseSkill
-        part={{
+        part={admittedForTest({
           toolCallId: 'skill',
           state: 'output-available',
           input: { skillName: bundle.slug },
@@ -100,7 +109,7 @@ describe('ChatMessageToolUseSkill', () => {
             content: bundle.body,
             supportingFiles: [],
           },
-        }}
+        })}
       />,
     );
 
@@ -118,12 +127,12 @@ describe('ChatMessageToolUseSkill', () => {
   it('renders read errors through the shared error disclosure', () => {
     render(
       <ChatMessageToolUseSkill
-        part={{
+        part={admittedForTest({
           toolCallId: 'skill',
           state: 'output-error',
           input: { skillName: 'missing' },
           errorText: 'Skill not found',
-        }}
+        })}
       />,
     );
     expect(screen.getByRole('button', { name: /Attempted skill read/ })).toBeInTheDocument();

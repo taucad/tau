@@ -31,6 +31,7 @@ import { ChatMessageToolUseSkill } from '#routes/w.$workspace.$project/chat-mess
 import { ProjectContext } from '@taucad/ui-core/contexts/project-context';
 import type { ProjectContextValue } from '@taucad/ui-core/contexts/project-context';
 import { FileTreePanelBody } from '#routes/w.$workspace.$project/chat-file-tree.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 type UseSkillInvocation = ToolInvocation<typeof toolName.useSkill>;
 
@@ -166,7 +167,7 @@ describe('system skill row links (north star W0, green in W4)', () => {
     // The skill's file links read the project from the shared context, not through `useProject`.
     render(
       <ProjectContext.Provider value={project}>
-        <ChatMessageToolUseSkill part={readSkillPart()} />
+        <ChatMessageToolUseSkill part={admittedForTest(admittedForTest(readSkillPart()))} />
       </ProjectContext.Provider>,
     );
 

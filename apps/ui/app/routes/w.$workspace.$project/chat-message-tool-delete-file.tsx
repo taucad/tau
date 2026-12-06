@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { CollapsibleFileOperation } from '#components/chat/chat-tool-file-operation.js';
@@ -7,7 +7,7 @@ import { CollapsibleFileOperation } from '#components/chat/chat-tool-file-operat
 export function ChatMessageToolDeleteFile({
   part,
 }: {
-  readonly part: ToolInvocation<typeof toolName.deleteFile>;
+  readonly part: AdmittedToolPart<typeof toolName.deleteFile>;
 }): React.JSX.Element {
   switch (part.state) {
     case 'input-streaming':

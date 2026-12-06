@@ -1,5 +1,6 @@
 import { SquareTerminal, XCircle } from 'lucide-react';
 import type { ShellNotStartedCode, ShellOutput, ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { shellNotStartedCodes, shellOutputSchema } from '@taucad/chat';
 import { toolName } from '@taucad/chat/constants';
 import { isRecord } from '@taucad/utils/schema';
@@ -174,7 +175,11 @@ function ShellBody({
  * @param props.part - The `shell` invocation, in whatever state it is in.
  * @returns The card.
  */
-export function ChatMessageToolShell({ part }: { readonly part: ShellInvocation }): React.JSX.Element {
+export function ChatMessageToolShell({
+  part,
+}: {
+  readonly part: AdmittedToolPart<typeof toolName.shell>;
+}): React.JSX.Element {
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {

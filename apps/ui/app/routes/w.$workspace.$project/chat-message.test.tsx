@@ -1425,8 +1425,8 @@ describe('ChatMessage external Tau MCP porcelain', () => {
       const call = {
         toolCallId: 'arrange-running',
         input: { views: [{ id: 'front', name: 'Front' }] },
-        state: 'input-available' as const,
-      };
+        state: 'input-available',
+      } satisfies Partial<Extract<MyUIMessage['parts'][number], { type: 'tool-arrange_workbench' }>>;
       let message: MyUIMessage = {
         id: `states-${carrier}`,
         role: 'assistant',

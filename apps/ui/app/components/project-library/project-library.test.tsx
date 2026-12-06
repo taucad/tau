@@ -1017,8 +1017,8 @@ describe('ProjectLibrary', () => {
     expect(screen.queryByRole('button', { name: 'Go to next page' })).not.toBeInTheDocument();
   });
 
-  /* R13: selection and preview are reached, not resting chrome. */
-  it('keeps card selection and preview controls out of the resting card', () => {
+  /* OP8, OP57: a grid card has no Preview and no selection control; selection is the table view's. */
+  it('draws no selection checkbox and no Preview on a grid card', () => {
     render(
       <TestRouter>
         <TooltipProvider>
@@ -1027,18 +1027,36 @@ describe('ProjectLibrary', () => {
       </TestRouter>,
     );
 
-    const checkbox = screen.getByRole('checkbox', { name: 'Select Gearbox Alpha' });
-    expect(checkbox.parentElement).toHaveClass(
-      'opacity-0',
-      'group-hover/card:opacity-100',
-      'pointer-coarse:opacity-100',
+    expect(screen.getByText('Gearbox Alpha')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Preview model' })).not.toBeInTheDocument();
+  });
+
+  /* OP57 ruling: switching to the grid clears the selection, so no hidden selection drives bulk actions. */
+  it('clears the table selection when the view switches to the grid', async () => {
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+    Element.prototype.scrollIntoView = vi.fn();
+    mockCookieValues = { [cookieName.projectViewMode]: 'table' };
+    render(
+      <TestRouter>
+        <TooltipProvider>
+          <ProjectLibrary />
+        </TooltipProvider>
+      </TestRouter>,
     );
-    const preview = screen.getAllByRole('button', { name: 'Preview model' })[0];
-    expect(preview).toHaveClass('opacity-0', 'group-hover/card:opacity-100', 'pointer-coarse:opacity-100');
 
-    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    expect(screen.getByRole('button', { name: 'Move to Trash 2' })).toBeInTheDocument();
 
-    expect(screen.getByRole('checkbox', { name: 'Select Bracket Beta' }).parentElement).not.toHaveClass('opacity-0');
+    await pickFilterOption('Grid');
+    expect(screen.queryByRole('button', { name: /^Move to Trash/u })).not.toBeInTheDocument();
+
+    await pickFilterOption('Table');
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    for (const checkbox of screen.getAllByRole('checkbox')) {
+      expect(checkbox).not.toBeChecked();
+    }
+    expect(screen.queryByRole('button', { name: /^Move to Trash/u })).not.toBeInTheDocument();
   });
 
   it('holds the busy grid instead of the empty state while the listing is loading', () => {

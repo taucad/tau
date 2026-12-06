@@ -11,10 +11,10 @@ import { expectVisible } from '#support/scenario.js';
  * Community previews of memory-mounted projects on the packaged desktop shell
  * (community-page-refresh audit, Finding 1; blueprint W0.2).
  *
- * Three surfaces put a project's bytes into a renderer memory mount and then
- * ask a kernel to render it by path: the community card eye and the import
- * review preview (`CadPreviewProvider files`, ephemeral utility) and the
- * builtin example page (`SharedProjectWorkbench`). The browser build's kernel
+ * Two surfaces put a project's bytes into a renderer memory mount and then
+ * ask a kernel to render it by path: the import review preview
+ * (`CadPreviewProvider files`, ephemeral utility) and the builtin example page
+ * (`SharedProjectWorkbench`), which every catalog kernel's community card opens. The browser build's kernel
  * reads that mount through the file-manager bridge; the desktop utility owns
  * its own filesystem and only sees the bytes the renderer stages for it. Red
  * before the fix: the card and import alerts read
@@ -70,9 +70,9 @@ const cardOf = (page: Page, name: string): Locator =>
 
 /**
  * Whether a three.js viewer has framed geometry. Every stage mounts one
- * `SectionViewTestBridge` under `tauDebug` (`stage.tsx`), a card preview
- * included; the Community shows one live preview at a time, so any framed
- * bridge with a viewer canvas in scope is that scope's viewer.
+ * `SectionViewTestBridge` under `tauDebug` (`stage.tsx`); each page here shows
+ * one viewer, so any framed bridge with a viewer canvas in scope is that
+ * scope's viewer.
  */
 const isAnyViewerFramed = async (page: Page): Promise<boolean> =>
   page.evaluate(() => (globalThis.__TAU_SECTION_VIEW_TEST_BRIDGES__ ?? []).some((bridge) => bridge.isGeometryFramed()));
@@ -106,18 +106,22 @@ const settleRender = async (page: Page, scope: Locator): Promise<string> => {
   return outcome;
 };
 
-test('[completed-artifact] the community card eye renders every catalog kernel', async () => {
+test('[completed-artifact] every catalog kernel renders its example page from its community card', async () => {
   const { page } = await launch();
-  await openCommunity(page);
   const outcomes: Record<string, string> = {};
   for (const { name, kernel } of cards) {
+    /* A card has no live preview (OP8): each kernel renders on the example page its card opens. */
+    // oxlint-disable-next-line no-await-in-loop -- one card at a time: each page is observed before the next opens.
+    await openCommunity(page);
     const card = cardOf(page, name);
-    // oxlint-disable-next-line no-await-in-loop -- one card at a time: each fork is observed before the next eye is clicked.
+    // oxlint-disable-next-line no-await-in-loop -- sequential by design.
     await card.scrollIntoViewIfNeeded();
     // oxlint-disable-next-line no-await-in-loop -- sequential by design.
-    await card.getByRole('button', { name: 'Preview model' }).click();
+    await card.getByRole('link', { name: `Open ${name}`, exact: true }).click();
     // oxlint-disable-next-line no-await-in-loop -- sequential by design.
-    outcomes[`${name} (${kernel})`] = await settleRender(page, card);
+    await page.waitForURL((url) => url.pathname.startsWith('/s/builtin~'), { timeout: 60_000 });
+    // oxlint-disable-next-line no-await-in-loop -- sequential by design.
+    outcomes[`${name} (${kernel})`] = await settleRender(page, page.locator('body'));
   }
   expect(outcomes).toEqual(Object.fromEntries(cards.map(({ name, kernel }) => [`${name} (${kernel})`, 'framed'])));
 });

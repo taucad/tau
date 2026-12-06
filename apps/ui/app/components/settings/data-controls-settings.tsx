@@ -214,6 +214,10 @@ export function DataControlsSettings(): React.JSX.Element {
           control={
             <Button
               variant='outline'
+              /* A settings row is a card surface: at phone width the 36 px stand-in-filled capsule (Rules 2–4), and 4 px
+                 of free room above and below give it a 44 px target (Rule 1). A fine pointer keeps today's button. */
+              surface='card'
+              className='touch-reach-y-1'
               onClick={() => {
                 setIsCookiePreferencesOpen(true);
               }}

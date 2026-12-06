@@ -10,6 +10,8 @@ import { ButtonGroup } from '#components/button-group.js';
 import { DensityProvider } from '#components/density-context.js';
 import { Drawer, DrawerContent, DrawerGroup, DrawerTitle } from '#components/drawer.js';
 import { HeaderBar } from '#components/header-bar.js';
+import { Input, InputHost } from '#components/input.js';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '#components/input-group.js';
 import { SearchInput } from '#components/search-input.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '#components/select.js';
 
@@ -37,18 +39,39 @@ const desktop = async (): Promise<void> => {
   await commands.emulateCoarsePointer(false);
 };
 
-/** The hit area a host's `::after` draws, as offsets from its own box; `undefined` when it draws none. */
+/** Whether a tap at a point lands on the control or inside it, as the mobile probe reads it. */
+const reaches = (control: Element, x: number, y: number): boolean => {
+  const [top] = document.elementsFromPoint(x, y);
+  return top !== undefined && (top === control || control.contains(top));
+};
+
+/** How far past an edge a tap still reaches the control, one pixel at a time, up to 16px (the probe's limit). */
+const outward = (control: Element, from: (step: number) => readonly [number, number]): number => {
+  let reach = 0;
+  for (let step = 1; step <= 16 && reaches(control, ...from(step)); step += 1) {
+    reach = step;
+  }
+  return reach;
+};
+
+/**
+ * The hit area a host's `::after` draws, as offsets from its own border box, measured the way the mobile probe does:
+ * `elementsFromPoint` stepping out from the middle of each edge. `undefined` when it draws none.
+ */
 const hitArea = (element: Element): { top: number; right: number; bottom: number; left: number } | undefined => {
   const after = getComputedStyle(element, '::after');
   if (after.content === 'none' || after.content === 'normal') {
     return undefined;
   }
-  /* `+ 0` folds the -0 that a zero reach computes to. */
+  const box = element.getBoundingClientRect();
+  const midX = box.left + box.width / 2;
+  const midY = box.top + box.height / 2;
+  /* `0 -` keeps a zero reach a positive zero. */
   return {
-    top: Number.parseFloat(after.top) + 0,
-    right: Number.parseFloat(after.right) + 0,
-    bottom: Number.parseFloat(after.bottom) + 0,
-    left: Number.parseFloat(after.left) + 0,
+    top: 0 - outward(element, (step) => [midX, box.top - step]),
+    right: 0 - outward(element, (step) => [box.right - 1 + step, midY]),
+    bottom: 0 - outward(element, (step) => [midX, box.bottom - 1 + step]),
+    left: 0 - outward(element, (step) => [box.left - step, midY]),
   };
 };
 
@@ -74,6 +97,15 @@ afterEach(async () => {
 });
 
 describe('touch target', () => {
+  /* Room around each control, so the probe's steps past an edge stay inside the viewport. */
+  beforeEach(() => {
+    document.body.style.padding = '40px';
+  });
+
+  afterEach(() => {
+    document.body.style.padding = '';
+  });
+
   it('should grow a 28px control along a touch-gap bar by half the gap, and across it only by its declared reach', () => {
     render(
       <div className='flex touch-gap-2 touch-reach-y-2'>
@@ -166,10 +198,71 @@ describe('touch target', () => {
 
     const big = screen.getByRole('button', { name: 'Big' });
     expect(size(big)).toEqual({ width: 44, height: 44 });
-    /* The hit area is laid out from the padding box, inside the 1px border: it may meet the border box, never pass it. */
-    const area = hitArea(big) ?? { top: 0, right: 0, bottom: 0, left: 0 };
-    expect(big.clientWidth - area.left - area.right).toBeLessThanOrEqual(44);
-    expect(big.clientHeight - area.top - area.bottom).toBeLessThanOrEqual(44);
+    /* Already 44 past its border on both axes, it grows no further. */
+    expect(hitArea(big) ?? { top: 0, right: 0, bottom: 0, left: 0 }).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+  });
+
+  it('should measure the reach of a bordered control from its border box, as that of a borderless one', () => {
+    render(
+      <div className='flex touch-gap-2 touch-reach-y-2'>
+        <Button variant='outline' size='icon' aria-label='Bordered'>
+          <FileIcon aria-hidden />
+        </Button>
+        <span className='w-8' />
+        <Button variant='ghost' size='icon' aria-label='Borderless'>
+          <FileIcon aria-hidden />
+        </Button>
+      </div>,
+    );
+
+    const bordered = screen.getByRole('button', { name: 'Bordered' });
+    expect(getComputedStyle(bordered).borderTopWidth).toBe('1px');
+    /* A 32px control: 4px along the bar (half the 8px gap) and 6px across it, (44 - 32) / 2, past the border. */
+    for (const name of ['Bordered', 'Borderless']) {
+      expect(hitArea(screen.getByRole('button', { name })), name).toEqual({ top: -6, right: -4, bottom: -6, left: -4 });
+    }
+  });
+
+  it('should cap a bordered control at the 44px target and meet, never cover, its neighbour', () => {
+    render(
+      <div className='flex touch-gap-4 touch-reach-y-4'>
+        <Button variant='outline' size='icon' aria-label='Left'>
+          <FileIcon aria-hidden />
+        </Button>
+        <Button variant='outline' size='icon' aria-label='Right'>
+          <FileIcon aria-hidden />
+        </Button>
+      </div>,
+    );
+
+    const left = screen.getByRole('button', { name: 'Left' });
+    const right = screen.getByRole('button', { name: 'Right' });
+    /* An 8px reach past a 32px border box would make 48: the cap gives back 2px a side, and the 16px gap keeps 4px free. */
+    expect(hitArea(left)).toEqual({ top: -6, right: -6, bottom: -6, left: -6 });
+    const leftBox = left.getBoundingClientRect();
+    const rightBox = right.getBoundingClientRect();
+    const midY = leftBox.top + leftBox.height / 2;
+    expect(reaches(left, leftBox.right - 2, midY)).toBe(true);
+    expect(reaches(right, rightBox.left + 1, midY)).toBe(true);
+  });
+
+  it('should keep the whole length of a long control while it grows across it', () => {
+    render(
+      <div className='flex touch-reach-y-2'>
+        <Button variant='outline' size='sm' className='w-60'>
+          A long label
+        </Button>
+      </div>,
+    );
+
+    const long = screen.getByRole('button', { name: 'A long label' });
+    const box = long.getBoundingClientRect();
+    /* 6px above and below its 32px border box, at each end of its 240px as at its middle. */
+    for (const x of [box.left + 1, box.left + box.width / 2, box.right - 2]) {
+      expect(reaches(long, x, box.top - 6)).toBe(true);
+      expect(reaches(long, x, box.top - 7)).toBe(false);
+      expect(reaches(long, x, box.bottom + 5)).toBe(true);
+    }
   });
 });
 
@@ -443,6 +536,25 @@ describe('search field', () => {
     expect([style.height, style.fontSize]).toEqual(['36px', '16px']);
   });
 
+  it('should draw a page search 44px high with a 20px glyph inset 12px on a touch tablet, and 16px text', async () => {
+    await page.viewport(1024, 768);
+    render(<SearchInput readOnly controlSize='chrome' aria-label='Search' onClear={() => undefined} />);
+
+    const field = screen.getByRole('searchbox', { name: 'Search' });
+    const glyph = field.parentElement!.querySelector('svg')!;
+    const fieldBox = field.getBoundingClientRect();
+    const glyphBox = glyph.getBoundingClientRect();
+    expect([getComputedStyle(field).height, getComputedStyle(field).fontSize]).toEqual(['44px', '16px']);
+    expect([glyphBox.width, glyphBox.left - fieldBox.left, glyphBox.top - fieldBox.top]).toEqual([20, 12, 12]);
+  });
+
+  it('should keep a pane search at its desktop size on a touch tablet', async () => {
+    await page.viewport(1024, 768);
+    render(<SearchInput readOnly controlSize='control' aria-label='Search' onClear={() => undefined} />);
+
+    expect(getComputedStyle(screen.getByRole('searchbox', { name: 'Search' })).height).toBe('32px');
+  });
+
   it('should keep the shipped field on a desktop in either density', async () => {
     await desktop();
     render(
@@ -451,16 +563,112 @@ describe('search field', () => {
         <DensityProvider density='sheet'>
           <SearchInput readOnly aria-label='Sheet' onClear={() => undefined} />
         </DensityProvider>
+        <SearchInput readOnly controlSize='chrome' aria-label='Chrome' onClear={() => undefined} />
       </>,
     );
 
     const shipped = getComputedStyle(screen.getByRole('searchbox', { name: 'Shipped' }));
-    const sheet = getComputedStyle(screen.getByRole('searchbox', { name: 'Sheet' }));
-    expect([sheet.height, sheet.fontSize, sheet.paddingLeft]).toEqual([
-      shipped.height,
-      shipped.fontSize,
-      shipped.paddingLeft,
-    ]);
+    for (const name of ['Sheet', 'Chrome']) {
+      const style = getComputedStyle(screen.getByRole('searchbox', { name }));
+      expect([style.height, style.fontSize, style.paddingLeft], name).toEqual([
+        shipped.height,
+        shipped.fontSize,
+        shipped.paddingLeft,
+      ]);
+    }
+  });
+});
+
+describe('field tap host', () => {
+  /* Room around each field, so the probe's steps past an edge stay inside the viewport. */
+  beforeEach(() => {
+    document.body.style.padding = '40px';
+  });
+
+  afterEach(() => {
+    document.body.style.padding = '';
+  });
+
+  /** A point `distance` px above the middle of an element's top edge. */
+  const above = (element: Element, distance: number): readonly [number, number] => {
+    const box = element.getBoundingClientRect();
+    return [box.left + box.width / 2, box.top - distance];
+  };
+
+  it('should focus an InputHost field from a tap on its reach, and keep a tap on the field for the field', async () => {
+    render(
+      <InputHost className='touch-reach-y-1'>
+        <Input aria-label='Project name' />
+      </InputHost>,
+    );
+
+    const field = screen.getByRole('textbox', { name: 'Project name' });
+    const host = field.parentElement!;
+    /* A 32px field and a 4px reach: the host's reach takes the tap 4px above it, the field the tap inside it. */
+    expect(document.elementFromPoint(...above(field, 4))).toBe(host);
+    expect(document.elementFromPoint(...above(field, 5))).not.toBe(host);
+    const box = field.getBoundingClientRect();
+    expect(document.elementFromPoint(box.left + 4, box.top + box.height / 2)).toBe(field);
+
+    await userEvent.click(host, { position: { x: box.width / 2, y: -2 } });
+    expect(field).toHaveFocus();
+  });
+
+  it('should focus an InputGroup control from a tap on its reach, but not from a tap on its button', async () => {
+    const onClick = vi.fn();
+    render(
+      <InputGroup className='touch-reach-y-1'>
+        <InputGroupInput aria-label='Length' />
+        <InputGroupAddon align='inline-end'>
+          <InputGroupButton aria-label='Clear' onClick={onClick}>
+            ×
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>,
+    );
+
+    const field = screen.getByRole('textbox', { name: 'Length' });
+    const group = field.closest('[data-slot=input-group]')!;
+    expect(document.elementFromPoint(...above(group, 4))).toBe(group);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(onClick).toHaveBeenCalledOnce();
+    expect(field).not.toHaveFocus();
+
+    const box = group.getBoundingClientRect();
+    await userEvent.click(group, { position: { x: box.width / 4, y: -2 } });
+    expect(field).toHaveFocus();
+  });
+
+  it('should focus a SearchInput from a tap on its reach in a bar', async () => {
+    render(
+      <div className='flex touch-reach-y-1'>
+        <SearchInput readOnly aria-label='Search' onClear={() => undefined} />
+      </div>,
+    );
+
+    const field = screen.getByRole('searchbox', { name: 'Search' });
+    const host = field.parentElement!;
+    expect(host).toHaveAttribute('data-field-host');
+    expect(document.elementFromPoint(...above(field, 4))).toBe(host);
+    const box = field.getBoundingClientRect();
+    await userEvent.click(host, { position: { x: box.width / 2, y: -2 } });
+    expect(field).toHaveFocus();
+  });
+
+  it('should draw no reach and move nothing under a fine pointer', async () => {
+    await desktop();
+    render(
+      <InputHost className='touch-reach-y-1'>
+        <Input aria-label='Project name' />
+      </InputHost>,
+    );
+
+    const field = screen.getByRole('textbox', { name: 'Project name' });
+    const host = field.parentElement!;
+    expect(getComputedStyle(host, '::after').content).toBe('none');
+    expect([getComputedStyle(host).position, getComputedStyle(host).isolation]).toEqual(['static', 'auto']);
+    expect(document.elementFromPoint(...above(field, 2))).not.toBe(host);
   });
 });
 

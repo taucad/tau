@@ -94,4 +94,71 @@ function Input({
   );
 }
 
-export { Input, inputVariants };
+/**
+ * The classes of a field's tap host (Mobile UI Policy, Rule 1): a bare `<input>` draws no pseudo-element, so its
+ * wrapper is the `touch-target`, and a tap on the wrapper or its reach focuses the field ({@link focusHostField}).
+ * Under a coarse pointer the wrapper isolates itself and lays its `::after` under its own content, so the field keeps
+ * the taps it draws (a caret placed in its text) and the reach only takes the taps around it. Under a fine pointer
+ * nothing is drawn or moved. `InputHost`, `InputGroup` and `SearchInput` compose it.
+ *
+ * @public
+ */
+const fieldHostClass = 'touch-target pointer-coarse:isolate pointer-coarse:after:-z-1';
+
+/**
+ * The attribute that marks a field's tap host; the Mobile UI probe reads a tap on the host as one on its first field.
+ *
+ * @public
+ */
+const fieldHostAttributes = { 'data-field-host': '' } as const;
+
+/**
+ * Focus a host's first field when a tap lands on the host itself or its reach, not on anything inside it.
+ *
+ * @public
+ * @param event - The click on the host.
+ */
+function focusHostField(event: React.MouseEvent<HTMLElement>): void {
+  if (event.target !== event.currentTarget) {
+    return;
+  }
+  event.currentTarget.querySelector<HTMLElement>('input:not([type=hidden]), textarea')?.focus();
+}
+
+/**
+ * Wrap a bare field as its tap host: under a coarse pointer it takes the reach a bar or `touch-reach-*` gives it, and a
+ * tap on it or its reach focuses the field inside. It draws nothing, so the field keeps its drawn size.
+ *
+ * @public
+ * @param properties - Standard div properties; the field is its child.
+ * @returns The host around the field.
+ *
+ * @example <caption>Give a form field a 44px tap without changing its 36px box</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { Input, InputHost } from '@taucad/ui/components/input';
+ *
+ * export const example = createElement(
+ *   InputHost,
+ *   { className: 'touch-reach-y-1' },
+ *   createElement(Input, { 'aria-label': 'Project name' }),
+ * );
+ * ```
+ */
+function InputHost({ className, onClick, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
+  return (
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- A pointer convenience: the field inside takes keyboard focus itself.
+    <div
+      data-slot='input-host'
+      {...fieldHostAttributes}
+      className={cn(fieldHostClass, className)}
+      onClick={(event) => {
+        onClick?.(event);
+        focusHostField(event);
+      }}
+      {...properties}
+    />
+  );
+}
+
+export { Input, InputHost, inputVariants, fieldHostAttributes, fieldHostClass, focusHostField };

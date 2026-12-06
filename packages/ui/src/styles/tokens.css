@@ -493,11 +493,16 @@
    centred on itself that grows toward `--touch-target` on each axis, by at most its reach. The reach is
    zero unless set: a bar's `touch-gap-*` gives its direct children half its gap along the bar, and
    `touch-reach-*` declares free room by hand (across a bar, or around a control that stands alone). The
-   reach is registered non-inheriting, so a control inside a plain wrapper or a joined group never takes
+   reach is measured from the host's border box: `::after` is sized from the padding box (an absolute box's
+   containing block) plus the reach, and takes the host's own border widths as a transparent border, so a
+   bordered control reaches as far past its border as a borderless one past its edge. Its `clip-path` caps
+   it at `--touch-target`, so a host never grows past 44 on an axis, and one already 44 or more grows not at all.
+   The reach is registered non-inheriting, so a control inside a plain wrapper or a joined group never takes
    the outer bar's reach; a pseudo-element cannot read its host's non-inheriting property, so the host
    copies it into an inheriting `--touch-host-reach-*` that `::after` reads. Everything is `:where()`, so
-   a call site's `absolute`, `fixed`, `sticky` or `after:` utility wins. Under a fine pointer nothing is
-   emitted: the target is the drawn shape. */
+   a call site's `absolute`, `fixed`, `sticky` or `after:` utility wins; a host that needs its `::after` for
+   something else releases it with `touch-target-none`. Under a fine pointer nothing is emitted: the target
+   is the drawn shape. */
 @property --touch-reach-inline {
   syntax: '<length>';
   inherits: false;
@@ -521,8 +526,19 @@
     :where(&)::after {
       content: '';
       position: absolute;
-      inset-block: calc(-1 * min(var(--touch-host-reach-block, 0px), max(0px, (var(--touch-target) - 100%) / 2)));
-      inset-inline: calc(-1 * min(var(--touch-host-reach-inline, 0px), max(0px, (var(--touch-target) - 100%) / 2)));
+      top: 50%;
+      left: 50%;
+      box-sizing: content-box;
+      width: calc(100% + 2 * var(--touch-host-reach-inline, 0px));
+      height: calc(100% + 2 * var(--touch-host-reach-block, 0px));
+      border-width: inherit;
+      border-style: solid;
+      border-color: transparent;
+      translate: -50% -50%;
+      /* Each axis gives back what passes 44, never more than its reach: a long control keeps its whole length. */
+      --touch-host-clip-block: min(var(--touch-host-reach-block, 0px), max(0px, (100% - var(--touch-target)) / 2));
+      --touch-host-clip-inline: min(var(--touch-host-reach-inline, 0px), max(0px, (100% - var(--touch-target)) / 2));
+      clip-path: inset(var(--touch-host-clip-block) var(--touch-host-clip-inline));
     }
   }
 }

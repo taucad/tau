@@ -642,6 +642,18 @@ export type CommitIo = Readonly<{
   releaseIntent?: (workingCopyId: WorkingCopyId) => void;
 }>;
 
+/**
+ * The rows the store no longer holds whose device state is still to release (the configs the upgrade dropped, and rows
+ * a create's commit replaced); none when they cannot be read, which only defers their release.
+ */
+const upgradeDroppedRows = async (): Promise<WorkingCopyRow[]> => {
+  try {
+    return await getUpgradeDroppedWorkingCopies();
+  } catch {
+    return [];
+  }
+};
+
 /** Commit one pending operation's directory and its local state; a failure carries its recovery reason. */
 /**
  * What committing a pending operation came to: committed, or (FW3, the operator's "cancel and say so") a permanent delete
@@ -764,9 +776,29 @@ export const commitPendingProjectOperation = async (
     if (outcome?.status === 'skipped' || outcome?.row.workingCopyId !== routeId) {
       throw new Error('The committed directory is named by another working copy.');
     }
+    /* The rows this directory replaced, now or at an earlier attempt whose release failed after its registration
+     * committed: the registration recorded each with the rows the upgrade dropped, so a retry releases it here. */
+    const place = pendingStorageLocatorKey(operation);
+    const recorded = await upgradeDroppedRows();
+    const releases = new Set<WorkingCopyId>(
+      recorded.flatMap((row) =>
+        row.backend !== 'memory' &&
+        row.workingCopyId !== routeId &&
+        locatorKey(persistentStorageRootKey(row), row.providerBasePath) === place
+          ? [row.workingCopyId]
+          : [],
+      ),
+    );
     if (outcome.status === 'registered' && outcome.replaced !== undefined) {
-      await worker.deleteProjectResources(outcome.replaced);
-      releaseIntent?.(outcome.replaced);
+      releases.add(outcome.replaced);
+    }
+    for (const replaced of releases) {
+      // oxlint-disable-next-line no-await-in-loop -- at most a row or two, each released before its record settles.
+      await worker.deleteProjectResources(replaced);
+      releaseIntent?.(replaced);
+    }
+    if (releases.size > 0) {
+      await settleUpgradeDroppedWorkingCopies([...releases]);
     }
     await fileManager.workspace.syncProjectRoots();
     /* The project's root is mounted by the line above, so the chats this
@@ -1071,15 +1103,6 @@ const listedRootKeys = (result: LibraryDiscoveryResult): ((root: string) => stri
     ),
   );
   return (root) => aliasOf.get(root) ?? root;
-};
-
-/** The configs the store upgrade dropped; none when they cannot be read, which only defers their sweep. */
-const upgradeDroppedRows = async (): Promise<WorkingCopyRow[]> => {
-  try {
-    return await getUpgradeDroppedWorkingCopies();
-  } catch {
-    return [];
-  }
 };
 
 /**

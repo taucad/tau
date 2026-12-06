@@ -461,6 +461,12 @@ const asRow = (config: ProjectFileSystemConfig | undefined): WorkingCopyRow | un
  */
 const registeredRows = new Map<string, WorkingCopyRow>();
 const removedRows = new Set<string>();
+/* The rows the store no longer holds whose device state is still to release (`getUpgradeDroppedWorkingCopies`). */
+const droppedRows: WorkingCopyRow[] = [];
+const mockSettleDropped = vi.fn(async (workingCopyIds: readonly string[]) => {
+  const settled = new Set(workingCopyIds);
+  droppedRows.splice(0, droppedRows.length, ...droppedRows.filter((row) => !settled.has(row.workingCopyId)));
+});
 const samePlace = (left: ProjectFileSystemConfig, right: ProjectFileSystemConfig): boolean =>
   left.backend === right.backend &&
   left.providerBasePath === right.providerBasePath &&
@@ -579,6 +585,8 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
       : rows;
   },
   registerWorkingCopies: mockRegisterWorkingCopies,
+  getUpgradeDroppedWorkingCopies: async () => [...droppedRows],
+  settleUpgradeDroppedWorkingCopies: mockSettleDropped,
   getHomeStorageBackend: mockGetHomeStorageBackend,
   getProjectCreationLocation: mockGetProjectCreationLocation,
   setProjectCreationLocation: mockSetProjectCreationLocation,
@@ -972,6 +980,7 @@ describe('useProjectManager.createProject', () => {
     attachmentFiles.clear();
     registeredRows.clear();
     removedRows.clear();
+    droppedRows.length = 0;
     phaseOrder.length = 0;
     manifestBytes = serializeProjectManifest(projectToManifest(createProjectFixture(fakeProject)));
     mockIsFileSystemAccessSupported = false;
@@ -4180,6 +4189,56 @@ describe('useProjectManager.createProject', () => {
       );
 
       expect(mockDeleteProjectResources).toHaveBeenCalledWith(stale);
+    });
+
+    it('should release a replaced row at the retry when its release failed after the row was replaced (W7)', async () => {
+      const stale = workingCopyIdSchema.parse('wc_stalerowatplace000000');
+      const staleFields = {
+        backend: 'opfs',
+        providerBasePath: 'test-project',
+        projectId: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'),
+        workingCopyId: stale,
+        origin: 'discovered',
+      };
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one row of the opfs arm.
+      const staleRow = staleFields as WorkingCopyRow;
+      /* The store replaces the stale row and records it in the same transaction; the release after it then fails. */
+      mockRegisterWorkingCopies.mockImplementationOnce(async (registrations) =>
+        registrations.map(({ location, recoveredKey }): WorkingCopyRegistered => {
+          const fields = { ...location, workingCopyId: recoveredKey!, origin: 'created' };
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one row of the location's arm.
+          const row = fields as WorkingCopyRow;
+          registeredRows.set(row.workingCopyId, row);
+          droppedRows.push(staleRow);
+          return { status: 'registered', row, replaced: stale };
+        }),
+      );
+      mockDeleteProjectResources.mockRejectedValueOnce(new Error('device state unavailable'));
+      const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+      await expect(
+        act(async () =>
+          result.current.createProject({
+            kernel: 'openscad',
+            initialMessage: { content: 'Build it', attachments: [] },
+            location: { kind: 'home' },
+          }),
+        ),
+      ).rejects.toMatchObject({ name: 'PendingProjectRecoveryError', reason: 'local-state-error' });
+      expect(mockCompletePending).not.toHaveBeenCalled();
+      expect(droppedRows).toEqual([staleRow]);
+
+      /* The retry finds its own row there, so its registration names nothing replaced. */
+      mockGetPendingProjectOperations.mockResolvedValue([pendingCreate]);
+      const reloaded = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+      await act(async () => {
+        await reloaded.result.current.getProjectListing();
+      });
+      await vi.waitFor(() => {
+        expect(mockCompletePending).toHaveBeenCalledWith(operationId);
+      });
+      expect(mockDeleteProjectResources.mock.calls.filter((call: unknown[]) => call[0] === stale)).toHaveLength(2);
+      expect(mockSettleDropped).toHaveBeenCalledWith([stale]);
+      expect(droppedRows).toEqual([]);
     });
 
     it('should recover a failed startup chat write without minting a second startup request', async () => {

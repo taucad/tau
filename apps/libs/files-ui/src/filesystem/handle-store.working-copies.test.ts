@@ -317,6 +317,8 @@ describe('fs-handles v5: the working-copies store', () => {
       const rows = await store.getAllProjectFileSystemConfigs();
       expect(rows.map(({ workingCopyId }) => workingCopyId)).toEqual([mintedKey]);
       expect(store.knownWorkingCopy(stale!.workingCopyId)).toBeUndefined();
+      /* Recorded in the same transaction, so a release that fails after it commits is reached by a retry. */
+      expect(await store.getUpgradeDroppedWorkingCopies()).toEqual([stale]);
     });
 
     it('should let a create take its directory under its journaled key from a row another tab minted first', async () => {
@@ -339,6 +341,7 @@ describe('fs-handles v5: the working-copies store', () => {
         row: { workingCopyId: mintedKey, projectId: projectA, origin: 'created', cloudHeld: { devices: ['d0'] } },
         replaced: minted!.workingCopyId,
       });
+      expect(await store.getUpgradeDroppedWorkingCopies()).toEqual([minted]);
       const rows = await otherTab.getAllProjectFileSystemConfigs();
       expect(rows.map(({ workingCopyId }) => workingCopyId)).toEqual([mintedKey]);
       /* A retry of the commit finds its own row. */

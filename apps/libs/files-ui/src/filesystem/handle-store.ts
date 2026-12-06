@@ -2428,8 +2428,10 @@ export async function getAllProjectFileSystemConfigs(): Promise<WorkingCopyRow[]
 }
 
 /**
- * The configs the v5 upgrade did not carry over because another config named the same directory, each as the migrated
- * row it would have been: its device state is still stored under its key until a pass sweeps it (OQ13, OQ21).
+ * The rows whose device state is still stored under their key though the store no longer holds them, until a pass
+ * sweeps it or a create's commit releases it: the configs the v5 upgrade did not carry over because another config
+ * named the same directory, each as the migrated row it would have been (OQ13, OQ21), and the rows a create's commit
+ * replaced at its directory (`registerWorkingCopies`).
  *
  * @returns The rows, none once every one is settled.
  * @public
@@ -2443,7 +2445,8 @@ export async function getUpgradeDroppedWorkingCopies(): Promise<WorkingCopyRow[]
 }
 
 /**
- * Settle configs the upgrade dropped: a pass swept their device state, or a copy took their key back.
+ * Settle rows `getUpgradeDroppedWorkingCopies` lists: a pass swept their device state, a copy took their key back, or a
+ * create's commit released a row it replaced.
  *
  * @param workingCopyIds - Their keys.
  * @public
@@ -2535,10 +2538,13 @@ export async function registerWorkingCopies(
   }
   const outcomes = await withProjectRootConfigurationMutation(async () =>
     withDb(async (db) => {
-      const tx = db.transaction(workingCopiesStoreName, 'readwrite');
+      const tx = db.transaction([workingCopiesStoreName, metaStoreName], 'readwrite');
       const done = waitForTransaction(tx);
       const store = tx.objectStore(workingCopiesStoreName);
       const registered: WorkingCopyRegistered[] = [];
+      /* A replaced row's device state is still stored under its key: recorded with the rows the upgrade dropped, in
+       * this transaction, so a release that fails after it commits is still reached by a retry or a later pass. */
+      const replacedRows: WorkingCopyRow[] = [];
       try {
         for (const registration of registrations) {
           const locator = workingCopyLocatorKey(registration.location);
@@ -2568,6 +2574,7 @@ export async function registerWorkingCopies(
                * which its chats, library row and answer already name; the minted key is released as a replaced one. */
               store.delete(existing.workingCopyId);
               replaced = existing.workingCopyId;
+              replacedRows.push(existing);
               heldBefore = existing.cloudHeld;
             } else if (existing.projectId === registration.location.projectId) {
               const cloudHeld = mergedHold(existing.cloudHeld, registration.cloudHeld);
@@ -2583,6 +2590,7 @@ export async function registerWorkingCopies(
             } else if (registration.origin === 'created') {
               store.delete(existing.workingCopyId);
               replaced = existing.workingCopyId;
+              replacedRows.push(existing);
             } else {
               registered.push({ status: 'skipped', occupant: existing });
               continue;
@@ -2609,6 +2617,14 @@ export async function registerWorkingCopies(
           }
           store.add(storedRow(row));
           registered.push({ status: 'registered', row, ...(replaced === undefined ? {} : { replaced }) });
+        }
+        if (replacedRows.length > 0) {
+          const meta = tx.objectStore(metaStoreName);
+          const recorded: unknown = await readRequest(meta.get(upgradeDroppedMetaKey));
+          const rows: unknown =
+            typeof recorded === 'object' && recorded !== null ? Reflect.get(recorded, 'rows') : undefined;
+          const earlier: unknown[] = Array.isArray(rows) ? rows : [];
+          meta.put({ key: upgradeDroppedMetaKey, rows: [...earlier, ...replacedRows] });
         }
       } catch (error) {
         abortActiveTransaction(tx);

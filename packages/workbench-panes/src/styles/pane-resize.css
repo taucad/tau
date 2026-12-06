@@ -126,6 +126,22 @@
     top: 50% !important;
     transform: translateY(-50%);
   }
+  /* Controls win (Rule 1): the sash and its widened target yield to every control beside the boundary. Allotment
+     puts its sashes ahead of the panes and lifts them to z-index 35, over the rows, Help and the toggles that stand
+     within 12 px of it. Under a coarse pointer the sash takes the lowest positive layer, and each touch host in a
+     pane (positioned by `touch-target`) the same layer later in the tree, so a host and its reach stack above the
+     sash while the sash keeps the free boundary, above the panes' surfaces. */
+  .pane-resize-allotment > .sash-container > .sash {
+    z-index: 1;
+  }
+}
+/* In the base layer, so a call site's own `z-*` (a utility) still wins. */
+@layer base {
+  @media (pointer: coarse) {
+    :where(.pane-resize-allotment > .split-view-container > .split-view-view) :where(.touch-target) {
+      z-index: 1;
+    }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-resize-owner] :is(.dv-sash, .sash)::after {

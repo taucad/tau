@@ -447,7 +447,9 @@ const WebTitlebarControls = ({
 }): React.JSX.Element => (
   <div
     data-slot='web-titlebar-controls'
-    className='fixed top-0 left-0 z-50 hidden h-9 w-(--titlebar-controls-width) items-center gap-1 bg-transparent pr-1 pl-2 md:flex'
+    /* Under touch the bar gives Toggle Sidebar and Home 8 px of reach above and below, and from `md` an 8 px gap
+       they split, so the two tile the bar (Rule 1). A fine pointer keeps the 4 px gap. */
+    className='fixed top-0 left-0 z-50 hidden h-9 w-(--titlebar-controls-width) items-center touch-gap-1 bg-transparent pr-1 pl-2 touch-reach-y-2 md:flex md:pointer-coarse:touch-gap-2'
   >
     <TitlebarNavigation onSidebarResize={onSidebarResize} />
   </div>

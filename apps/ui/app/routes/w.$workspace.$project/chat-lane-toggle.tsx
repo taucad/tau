@@ -118,7 +118,8 @@ export function ChatLaneToggle({ place }: { readonly place: Place }): React.JSX.
       aria-pressed={isOpen}
       aria-keyshortcuts='Control+C'
       aria-describedby={facts.sentence === undefined ? undefined : sentenceId}
-      className='relative aria-pressed:text-foreground'
+      /* At the head of the chat header it has 8 px free on each side (the lane insets it under touch, Rule 1). */
+      className={cn('relative aria-pressed:text-foreground', place === 'lane' && 'touch-reach-2')}
       tooltip={
         <span className='flex items-center gap-2'>
           Toggle Chat

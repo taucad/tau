@@ -141,7 +141,7 @@ export type ProbedControl = Readonly<{
   open: boolean;
   /** The inset ring it draws, from `box-shadow`, while open. */
   ring: string;
-  /** Disabled: it takes no tap, so Rule 1's checks of where a tap lands skip it. */
+  /** Disabled: it takes no tap, so Rule 1 (its size and where a tap lands) and Rule 2 skip it. */
   disabled: boolean;
   /** A list-row control: inside a list item or a menu row, where Rule 11 sets a 40px row on the 44px pitch. */
   listRow: boolean;
@@ -192,12 +192,31 @@ export const probeControls = (argument: {
   const reachLimit = 16;
   const root = document.querySelector(argument.scope) ?? document.body;
 
+  /* A field's tap host (`InputGroup`, `InputHost`, `SearchInput`: `data-field-host`) focuses its first field on a tap
+     that lands on the host, its reach or a part of it that is no control of its own (an addon), so such a tap reaches
+     that field. Every other control takes only a tap on itself. */
+  const fieldHost = (control: Element): Element | undefined => {
+    const host = control.closest('[data-field-host]');
+    return host?.querySelector('input:not([type=hidden]), textarea') === control ? host : undefined;
+  };
+
   const reaches = (control: Element, x: number, y: number): boolean => {
     if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) {
       return false;
     }
     const [top] = document.elementsFromPoint(x, y);
-    return top !== undefined && (top === control || control.contains(top));
+    if (top === undefined) {
+      return false;
+    }
+    if (top === control || control.contains(top)) {
+      return true;
+    }
+    const host = fieldHost(control);
+    if (host === undefined || !host.contains(top)) {
+      return false;
+    }
+    const owner = top.closest(actionSelector);
+    return owner === null || !host.contains(owner);
   };
 
   const outward = (control: Element, from: (step: number) => readonly [number, number]): number => {
@@ -309,7 +328,8 @@ export const unmetExpectations = (
  * Rules 1–3 for a migrated surface at a touch viewport: each control's hit box is at least 44px on both axes or
  * meets its neighbour's, its drawn height is one of the phone sizes (44 chrome, 36 control, 24 chip, or a list row's
  * 40 on the 44 pitch), and a round
- * control draws a full radius with `corner-shape: round`. Rule 4 and Rule 8 read the fill, border and ring the report
+ * control draws a full radius with `corner-shape: round`. A disabled control takes no tap, so Rules 1 and 2 skip it. A
+ * field's hit box is its tap host's where it has one (`data-field-host`), as the probe measures it. Rule 4 and Rule 8 read the fill, border and ring the report
  * records against the surface's tokens, which the surface's package names when it migrates.
  *
  * @param report - The probe's report.
@@ -329,7 +349,8 @@ export const ruleViolations = (report: ProbeReport, { sizes = true }: { readonly
     if (control.scrim) {
       continue;
     }
-    if (hit.width < 44 - 0.5 || hit.height < 44 - 0.5) {
+    /* A disabled control takes no tap (E): Rule 1's size and Rule 2 do not hold it to a target it does not offer. */
+    if (!control.disabled && (hit.width < 44 - 0.5 || hit.height < 44 - 0.5)) {
       const tiled = report.controls.some(
         (other) =>
           other !== control &&
@@ -343,7 +364,12 @@ export const ruleViolations = (report: ProbeReport, { sizes = true }: { readonly
     /* Rule 11 (OP25, OP40): a list-row control (inside a list item or a menu row) may draw the 40px row, when its hit
        area reaches the 44px row pitch. Every other control draws 44, 36 or 24. */
     const isListRow = control.listRow && Math.abs(drawn.height - 40) <= 0.5 && hit.height >= 44 - 0.5;
-    if (sizes && !isListRow && ![44, 36, 24].some((size) => Math.abs(drawn.height - size) <= 0.5)) {
+    if (
+      sizes &&
+      !control.disabled &&
+      !isListRow &&
+      ![44, 36, 24].some((size) => Math.abs(drawn.height - size) <= 0.5)
+    ) {
       problems.push(`Rule 2 "${control.name}": drawn ${drawn.height}px high`);
     }
     /* Chromium serializes a computed `corner-shape: round` as `superellipse(1)`. */

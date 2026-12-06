@@ -139,6 +139,8 @@ export function ChatTitleBar({ closeButton }: { readonly closeButton?: ReactNode
         <FloatingPanelContentHeaderActions
           className={cn(
             !isRenaming && 'md:absolute md:inset-y-0 md:right-0',
+            // Under touch, Options stands 8 px further in, so its 44 px tap stays inside the lane (Rule 1).
+            !isRenaming && 'md:pointer-coarse:right-2',
             // A touch tablet keeps the desktop row but has no hover to reveal its menu (I2, D12).
             'pointer-coarse:opacity-100',
           )}

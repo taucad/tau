@@ -19,19 +19,41 @@ declare module 'vitest/internal/browser' {
  * with a coarse pointer; a desktop is 1440×900 with a fine pointer, where nothing changes.
  */
 
-/** The hit area a host's `::after` draws, as offsets from its own box; `undefined` when it draws none. */
+/**
+ * The hit area a host's `::after` draws, as offsets from its own border box, measured the way the mobile probe does
+ * (`elementsFromPoint` stepping out from the middle of each edge, up to 16px); `undefined` when it draws none. The page
+ * takes room around it while it measures, so a step past an edge stays inside the viewport.
+ */
 const hitArea = (element: Element): { top: number; right: number; bottom: number; left: number } | undefined => {
   const after = getComputedStyle(element, '::after');
   if (after.content === 'none' || after.content === 'normal') {
     return undefined;
   }
-  /* `+ 0` folds the -0 that a zero reach computes to. */
-  return {
-    top: Number.parseFloat(after.top) + 0,
-    right: Number.parseFloat(after.right) + 0,
-    bottom: Number.parseFloat(after.bottom) + 0,
-    left: Number.parseFloat(after.left) + 0,
+  const { padding } = document.body.style;
+  document.body.style.padding = '48px';
+  const box = element.getBoundingClientRect();
+  const midX = box.left + box.width / 2;
+  const midY = box.top + box.height / 2;
+  const outward = (from: (step: number) => readonly [number, number]): number => {
+    let reach = 0;
+    for (let step = 1; step <= 16; step += 1) {
+      const [top] = document.elementsFromPoint(...from(step));
+      if (top === undefined || (top !== element && !element.contains(top))) {
+        break;
+      }
+      reach = step;
+    }
+    /* `0 -` keeps a zero reach a positive zero. */
+    return 0 - reach;
   };
+  const area = {
+    top: outward((step) => [midX, box.top - step]),
+    right: outward((step) => [box.right - 1 + step, midY]),
+    bottom: outward((step) => [midX, box.bottom - 1 + step]),
+    left: outward((step) => [box.left - step, midY]),
+  };
+  document.body.style.padding = padding;
+  return area;
 };
 
 const phone = async (): Promise<void> => {

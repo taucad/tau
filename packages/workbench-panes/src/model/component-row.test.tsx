@@ -88,7 +88,7 @@ describe('Model component rows', () => {
     // The preview is fixed in px so enlarged text grows the name, not the picture.
     expect(row).toHaveClass('h-[calc(80px+--spacing(2))]');
     // Its actions sit 8 px apart and reach 4 px above and below: 44 px targets under a coarse pointer (Rule 1).
-    expect(row).toHaveClass('touch-gap-2', 'touch-reach-y-1');
+    expect(row).toHaveClass('touch-gap-2', 'touch-reach-y-1', 'pointer-coarse:pr-1');
     expect(preview).toHaveClass('size-[80px]', 'rounded-xs');
     expect(preview).toHaveAttribute('tabindex', '-1');
     // A refreshing preview keeps its last image, dimmed.
@@ -96,6 +96,8 @@ describe('Model component rows', () => {
     // The frame is a sibling of the selection button, never nested in it.
     // The refreshing preview's status describes the selection button; its name stays the part's.
     const selection = screen.getByRole('button', { name: 'planetary_housing' });
+    // Beside the preview the part button draws the 44 px touch row on a touch phone, not the preview's height (Rule 2).
+    expect(selection).toHaveClass('h-full', 'max-md:pointer-coarse:h-touch-row');
     expect(selection).toHaveAccessibleDescription('Preview loading');
     // Read once, as that description: the status text itself is not in the row's reading order.
     expect(screen.getByText('Preview loading')).not.toBeVisible();

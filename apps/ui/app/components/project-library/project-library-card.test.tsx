@@ -178,8 +178,16 @@ describe('ProjectLibraryCard', () => {
     expect(actions).toHaveAttribute('aria-haspopup', 'menu');
     expect(actions).toHaveAttribute('aria-expanded', 'false');
     expect(actions).toHaveClass('max-md:size-(--control-size)', 'max-md:shape-round', 'pointer-coarse:bg-muted');
-    expect(actions.parentElement).toHaveClass('*:touch-reach-1');
+    // 36px reaching 4px at phone width, 32px reaching 6px on a touch tablet: 44px either way (Rule 1).
+    expect(actions.parentElement).toHaveClass('*:touch-reach-1', 'md:pointer-coarse:*:touch-reach-1.5');
     expect(screen.getByRole('button', { name: mockProject.name })).not.toHaveClass('pointer-coarse:bg-muted');
+    // The 28px title of a touch tablet reaches 8px, inside a clip box grown to hold it without moving anything.
+    const title = screen.getByRole('button', { name: mockProject.name });
+    expect(title.closest('[class*="md:pointer-coarse:touch-reach-y-2"]')).not.toBeNull();
+    expect(title.closest('[class*="md:pointer-coarse:py-2"]')).toHaveClass(
+      'overflow-hidden',
+      'md:pointer-coarse:-my-1',
+    );
     expect(screen.getByRole('link', { name: 'Open Library Preview Demo' }).parentElement).not.toHaveClass(
       'ring-3',
       'ring-primary',

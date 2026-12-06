@@ -199,13 +199,13 @@ function StoreItemRow({
         <span className='block truncate text-xs text-muted-foreground'>{item.description}</span>
       </span>
       {/* A row control (Mobile UI Policy, Rules 2–4): 36px and filled under a coarse pointer, its hit area 44px within
-          the row's padding. */}
+          the row's padding; the 24px control of a touch tablet reaches the 10px it needs there. */}
       <Button
         size='icon-xs'
         shape='round'
         surface='card'
         variant={isInstalled ? 'ghost' : 'secondary'}
-        className='shrink-0 touch-reach-1'
+        className='shrink-0 touch-reach-2.5'
         aria-label={label}
         disabled={!canInstall || onInstall === undefined}
         title={label}
@@ -445,7 +445,8 @@ export function PluginStoreView({
           count={total}
           className='gap-x-4 gap-y-3'
           action={
-            <div className='ml-auto flex w-full flex-wrap items-center touch-gap-2 touch-gap-y-2 sm:w-auto'>
+            /* On a touch tablet the rows sit 12px apart, so a 32px control's block reach is 6px: 44 (Rule 1). */
+            <div className='ml-auto flex w-full flex-wrap items-center touch-gap-2 touch-gap-y-2 sm:w-auto md:pointer-coarse:touch-gap-y-3'>
               <p
                 role='status'
                 className={cn('text-sm text-muted-foreground tabular-nums', isFiltered ? undefined : 'sr-only')}
@@ -453,8 +454,8 @@ export function PluginStoreView({
                 {isFiltered ? `${matchCount} of ${total} match` : `${total} plugins and skills`}
               </p>
               {/* A bar inside the row's bar: the outer row gap's block reach stops at this wrapper, so it declares the
-                  same 4px for its two buttons (Rule 1). */}
-              <div className='flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2'>
+                  same 4px for its two buttons, 6px on a touch tablet (Rule 1). */}
+              <div className='flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2 md:pointer-coarse:touch-reach-y-1.5'>
                 <Button
                   size='sm'
                   variant={kind === 'plugins' ? 'secondary' : 'ghost'}

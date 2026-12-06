@@ -236,7 +236,8 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
    * rather than through a DOM-shape selector, so a wrapper around the header cannot drop the inset. The archive has
    * no header row, so it starts below the row the host's controls hold. */
   const chatLaneInsets = sidebarOpen
-    ? { header: 'pl-1', archive: undefined }
+    ? /* Under touch the lane's toggle stands 8 px clear of the boundary, room for its reach (Rule 1). */
+      { header: 'pl-1 pointer-coarse:pl-2', archive: undefined }
     : { header: 'pl-(--titlebar-controls-width) [app-region:no-drag]', archive: 'pt-9' };
 
   return (

@@ -35,6 +35,7 @@ vi.mock('dockview-react', () => ({
       headerComponent: string;
       isExpanded: boolean;
       minimumBodySize: number;
+      headerSize: number;
       size: number;
       params: Record<string, unknown>;
       api: Record<string, unknown>;
@@ -71,6 +72,7 @@ vi.mock('dockview-react', () => ({
               data-testid={`model-pane-${panel.id}`}
               data-expanded={String(panel.isExpanded)}
               data-minimum-body-size={panel.minimumBodySize}
+              data-header-size={panel.headerSize}
               data-size={panel.size}
             >
               <Header api={panel.api} params={panel.params} />
@@ -107,6 +109,34 @@ beforeEach(() => {
 });
 
 describe('ModelPane', () => {
+  it('allocates 44 px touch-row section headers under a coarse pointer and the 32 px headers under a fine one', () => {
+    const units = [
+      {
+        entryPath: 'src/main.ts',
+        graphicsRef: createGraphicsRefForUnit('src/main.ts', [createNode(firstComponentId, 'main_part')]),
+      },
+    ];
+    const fine = renderPane({ units });
+    // Dockview's header size counts the 8 px gap above the header.
+    expect(screen.getByTestId('model-pane-src/main.ts')).toHaveAttribute('data-header-size', '40');
+    expect(screen.getByTestId('model-pane-properties')).toHaveAttribute('data-header-size', '40');
+    fine.unmount();
+
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    try {
+      renderPane({ units });
+      expect(screen.getByTestId('model-pane-src/main.ts')).toHaveAttribute('data-header-size', '52');
+      expect(screen.getByTestId('model-pane-properties')).toHaveAttribute('data-header-size', '52');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('should render the empty state when the host lists no units', () => {
     renderPane({ units: [] });
 

@@ -14,7 +14,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/label`: Associate visible text with a form control.
   - Exports: `Label`
 - `@taucad/ui/components/input`: Render a native input with Tau focus, invalid, and disabled states.
-  - Exports: `Input`, `inputVariants`
+  - Exports: `Input`, `InputHost`, `inputVariants`, `fieldHostAttributes`, `fieldHostClass`, `focusHostField`
   - Variants (`inputVariants`): variant `default`, `inline` (default `default`)
 - `@taucad/ui/components/input-group`: Groups an input with inline or block addons and actions.
   - Exports: `InputGroup`, `InputGroupAddon`, `InputGroupButton`, `InputGroupText`, `InputGroupInput`, `InputGroupTextarea`

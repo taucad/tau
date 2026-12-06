@@ -72,6 +72,11 @@ describe('Parts route', () => {
     renderParts('/parts?category=brackets');
     expect(screen.getAllByRole('listitem')).toHaveLength(5);
     expect(screen.getByRole('button', { name: 'Category: Brackets' })).toBeInTheDocument();
+    // The picker's bar sets its block reach: 4px for the 36px phone picker, 6px for the 32px touch-tablet one.
+    expect(screen.getByRole('button', { name: 'Category: Brackets' }).parentElement).toHaveClass(
+      'touch-gap-y-2',
+      'md:pointer-coarse:touch-gap-y-3',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Category: Brackets' }));
     expect(screen.getByRole('menuitemradio', { name: 'Brackets' })).toHaveAttribute('aria-checked', 'true');
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Fasteners' }));

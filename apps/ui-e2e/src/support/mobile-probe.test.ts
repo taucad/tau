@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * The probe's Rules 1–3 on hand-built reports: a list row's 40px fill (Rule 11, OP25, OP40) and the push-reveal's
- * named page strip are the two shapes the sizes admit beyond 44, 36 and 24.
+ * named page strip are the two shapes the sizes admit beyond 44, 36 and 24, and a disabled control is not sized.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -60,5 +60,29 @@ describe('ruleViolations', () => {
       'Rule 2 "button": drawn 844px high',
       'Rule 1 "button": a tap inside its drawn box reaches another control',
     ]);
+  });
+
+  it('should not size a disabled control, which takes no tap, but should still check its shape', () => {
+    expect(
+      ruleViolations(
+        report(
+          control({
+            name: 'Search projects',
+            drawn: box(100, 32, 472),
+            hit: box(100, 32, 472),
+            edgesReach: [false, false, false, false],
+            radius: '16px',
+            cornerShape: 'none',
+            disabled: true,
+          }),
+        ),
+      ),
+    ).toEqual(['Rule 3 "Search projects": full radius without corner-shape: round']);
+  });
+
+  it('should hold the same control to Rules 1 and 2 once it is enabled', () => {
+    expect(
+      ruleViolations(report(control({ name: 'Search projects', drawn: box(100, 32, 472), hit: box(100, 32, 472) }))),
+    ).toEqual(['Rule 1 "Search projects": hit box 472×32', 'Rule 2 "Search projects": drawn 32px high']);
   });
 });

@@ -164,25 +164,27 @@ export function TelemetryPanelContent(): React.JSX.Element {
   const [query, setQuery] = useState('');
 
   return (
-    <div data-slot='telemetry-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
-      <PaneSearchRegion data-slot='telemetry-filter' className='shrink-0 bg-sidebar px-2 pt-2'>
-        <SearchInput
-          aria-label='Filter telemetry'
-          placeholder='Filter telemetry…'
-          value={query}
-          className='h-7 min-w-0 bg-background pointer-coarse:h-10'
-          onChange={(event) => {
-            setQuery(event.target.value);
-          }}
-          onClear={() => {
-            setQuery('');
-          }}
-        />
-      </PaneSearchRegion>
-      <div className='min-h-0 flex-1 overflow-hidden'>
-        <TelemetryPaneviewContent query={query} />
+    <PaneSurface>
+      <div data-slot='telemetry-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
+        <PaneSearchRegion data-slot='telemetry-filter' className='shrink-0 bg-sidebar px-2 pt-2'>
+          <SearchInput
+            aria-label='Filter telemetry'
+            placeholder='Filter telemetry…'
+            value={query}
+            className='h-7 min-w-0 bg-background md:pointer-coarse:h-10'
+            onChange={(event) => {
+              setQuery(event.target.value);
+            }}
+            onClear={() => {
+              setQuery('');
+            }}
+          />
+        </PaneSearchRegion>
+        <div className='min-h-0 flex-1 overflow-hidden'>
+          <TelemetryPaneviewContent query={query} />
+        </div>
       </div>
-    </div>
+    </PaneSurface>
   );
 }
 

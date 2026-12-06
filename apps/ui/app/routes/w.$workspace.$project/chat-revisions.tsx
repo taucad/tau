@@ -429,8 +429,9 @@ function BranchChip({
               variant='outline'
               size='xs'
               data-slot='branch-chip'
+              shape='round'
               aria-label={`Branch: ${branch}. Switch branch`}
-              className='max-w-full min-w-0 rounded-full pr-1.5 pl-2 text-sm'
+              className='max-w-full min-w-0 pr-1.5 pl-2 text-sm'
             >
               <GitBranch aria-hidden className='size-3.5 text-muted-foreground' />
               <span className='truncate'>{branch}</span>

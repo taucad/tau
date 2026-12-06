@@ -175,12 +175,7 @@ export function ParameterGroupSelector({
                   event.stopPropagation();
                 }}
               />
-              <Button
-                type='submit'
-                size='xs'
-                className='pointer-coarse:h-10'
-                disabled={!createValue.trim() || Boolean(groups[createValue.trim()])}
-              >
+              <Button type='submit' size='xs' disabled={!createValue.trim() || Boolean(groups[createValue.trim()])}>
                 Save
               </Button>
             </form>
@@ -230,12 +225,7 @@ export function ParameterGroupSelector({
                 event.stopPropagation();
               }}
             />
-            <Button
-              type='submit'
-              size='sm'
-              className='h-6 px-2 text-xs pointer-coarse:h-10'
-              disabled={!renameValue.trim() || renameValue === item.name}
-            >
+            <Button type='submit' size='xs' disabled={!renameValue.trim() || renameValue === item.name}>
               Save
             </Button>
           </form>

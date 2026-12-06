@@ -90,3 +90,19 @@ export const panesModelSurface: MobileSurface = {
   sweep: { selector: 'button, input', minSweep: 1 },
   intendedDesktopChanges: [],
 };
+
+/**
+ * D1 per migrated pane trigger (WP12a): each lost its local open tint or hand-sized class for the shared `Button` /
+ * `PaneButton`, so while its menu or picker is open it keeps the hover fill and draws the Rule 8 ring. The generic
+ * `openTriggerChanges` selector already covers them; naming each keeps the declaration reviewable per trigger. None
+ * is open in the seeded 1440px layout today; the final verification pass adds their open states.
+ */
+export const paneTriggerOpenChanges: readonly IntendedDesktopChange[] = [
+  /* Console: "Filter by log level" and "Console settings" (OP56 Funnel; the `bg-muted-foreground/15` open tint went). */
+  { id: 'D1', selector: '[data-slot="console-filter"] button[aria-expanded="true"]' },
+  /* Kernel timing's trace history picker and the trace condition pickers (`size='dense'`, no `h-7` override). */
+  { id: 'D1', selector: 'button[aria-label^="Selected trace:"][aria-expanded="true"]' },
+  { id: 'D1', selector: 'div:has(> button[aria-label="Remove filter"]) > button[aria-expanded="true"]' },
+  /* History's branch chip (`shape='round'` in place of `rounded-full`). */
+  { id: 'D1', selector: '[data-slot="branch-chip"][aria-expanded="true"]' },
+];

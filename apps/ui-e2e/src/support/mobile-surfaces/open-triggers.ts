@@ -8,7 +8,7 @@ import { projectControlsChange } from './home.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
 import { viewerSettingsChanges } from './viewer.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
-import { panePickerSearchChanges } from './panes.ts';
+import { panePickerSearchChanges, paneTriggerOpenChanges } from './panes.ts';
 
 /*
  * Rule 8's desktop states (WP2): a trigger opened, with the pointer moved off it, on the pages the other manifests
@@ -155,6 +155,8 @@ export const openTriggersPanesSurface: MobileSurface = {
     ...tabListSearchChanges,
     /* D25: the parameter group picker's search shows only above 8 entries (WP12a, OP91). */
     ...panePickerSearchChanges,
+    /* D1 per pane trigger WP12a migrated. */
+    ...paneTriggerOpenChanges,
   ],
 };
 

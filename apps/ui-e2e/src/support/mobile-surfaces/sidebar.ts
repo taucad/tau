@@ -49,13 +49,17 @@ const sidebarDesktopChangesUnderModal: readonly IntendedDesktopChange[] = [
 ];
 
 /**
- * A Recents row's context menu opens where the row was pressed, so it moves with the list (D3): its box is compared
- * after the move. Its shadow (36px below a popover's box) falls on whatever lies under it, the composer's frame beside
- * the sidebar included, which does not move, so the shadow's ring is exempt in both builds. The moved box comes first:
- * the first region holding a pixel decides it.
+ * A Recents row's context menu opens where the row was pressed, so it moves with the list (D3): its items are compared
+ * after the move. Its rounded corners and its shadow (36px below a popover's box) show whatever lies under them, the
+ * composer's frame and placeholder beside the sidebar included, which do not move, so the menu's box and its shadow's
+ * ring are exempt in both builds. The moved items come first: the first region holding a pixel decides it.
  */
 const recentsContextMenuChanges: readonly IntendedDesktopChange[] = [
-  { id: 'D3', selector: '[data-slot="context-menu-content"]', shift: { dx: 0, dy: -16 } },
+  {
+    id: 'D3',
+    selector: '[data-slot="context-menu-content"] :is([role="menuitem"], [role="separator"])',
+    shift: { dx: 0, dy: -16 },
+  },
   { id: 'D3', selector: '[data-slot="context-menu-content"]', outset: 36 },
 ];
 

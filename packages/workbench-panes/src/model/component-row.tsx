@@ -233,8 +233,11 @@ export const ComponentRow = memo(function ComponentRow({
         // preview is a picture, not text, so it stays 80 px under enlarged text while the name grows beside it.
         // Under a coarse pointer a compact row grows 4px so its 20px part button reaches the 24px floor (I3).
         // Its actions sit 8 px apart, so under a coarse pointer each 36 px phone circle reaches 4 px along the row and
-        // 4 px above and below: 44 px targets that meet edge to edge (Rule 1).
-        isPreviewRow ? 'h-[calc(80px+--spacing(2))] touch-gap-2 touch-reach-y-1' : 'h-7 pointer-coarse:h-8',
+        // 4 px above and below: 44 px targets that meet edge to edge (Rule 1); under a coarse pointer the row's `pr-1`
+        // leaves the last one its 4 px inside the list, which clips at the row's edge.
+        isPreviewRow
+          ? 'h-[calc(80px+--spacing(2))] touch-gap-2 touch-reach-y-1 pointer-coarse:pr-1'
+          : 'h-7 pointer-coarse:h-8',
         'focus-within:bg-sidebar-accent focus-within:text-sidebar-accent-foreground has-[[aria-haspopup=menu][data-state=open]]:bg-sidebar-accent',
         isSelected ? 'bg-primary/10 text-foreground' : 'text-sidebar-foreground',
         !isSelected && isFocused ? 'bg-sidebar-accent/70 text-foreground ring-1 ring-inset ring-primary/30' : undefined,
@@ -285,7 +288,12 @@ export const ComponentRow = memo(function ComponentRow({
         data-model-part-button=''
         data-model-component-id={node.id}
         tabIndex={activeRowId === undefined || activeRowId === node.id ? 0 : -1}
-        className='flex h-full min-w-0 flex-1 items-center gap-2 rounded-sm text-left'
+        /* Beside an 80 px preview the part button is a control, not the row: on a touch phone it draws the 44 px touch
+           row, centred on the preview, rather than the preview's height (Rule 2); a fine pointer keeps the full row. */
+        className={cn(
+          'flex h-full min-w-0 flex-1 items-center gap-2 rounded-sm text-left',
+          isPreviewRow && 'max-md:pointer-coarse:h-touch-row',
+        )}
         // The name stays the part's (and whether it is hidden) as its preview loads and fails; the preview status is
         // the button's description, so a row is found by its name whatever its preview is doing.
         aria-label={isHidden ? `${node.name}, hidden` : node.name}

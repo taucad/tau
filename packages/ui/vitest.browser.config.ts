@@ -9,6 +9,7 @@ const emulationSessions = new WeakMap<Page, CDPSession>();
 /** The suites that call `emulateCoarsePointer`. */
 const coarsePointerSuites = [
   'src/components/mobile-primitives.browser.test.tsx',
+  'src/components/segmented.browser.test.tsx',
   'src/components/touch-rows.browser.test.tsx',
 ];
 

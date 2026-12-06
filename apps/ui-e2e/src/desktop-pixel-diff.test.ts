@@ -49,6 +49,7 @@ import { communitySurface, newProjectSurface, notFoundSurface } from './support/
 import { projectsSurface } from './support/mobile-surfaces/projects.ts';
 import { settingsSurface } from './support/mobile-surfaces/settings.ts';
 import { sidebarSurface, withSidebarDesktopChanges } from './support/mobile-surfaces/sidebar.ts';
+import { segmentedDesktopSurface } from './support/mobile-surfaces/tab-bar.ts';
 import { viewerSurface } from './support/mobile-surfaces/viewer.ts';
 // oxlint-enable no-restricted-imports
 
@@ -69,6 +70,7 @@ const surfaces: readonly MobileSurface[] = [
   communitySurface,
   newProjectSurface,
   notFoundSurface,
+  segmentedDesktopSurface,
   viewerSurface,
 ].map((surface) => withSidebarDesktopChanges(surface));
 const viewports = [

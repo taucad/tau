@@ -217,34 +217,34 @@ describe('All surfaces', () => {
 });
 
 describe('mobile navigation height', () => {
-  it('should fit 40px targets in the bar and keep them above the home indicator', () => {
+  it('should draw 36px destinations with 44px targets in the 48px bar, above the home indicator (OP14)', () => {
     render(<ChatInterfaceNav activeTab='chat' onTabChange={vi.fn()} />);
     const navigation = screen.getByRole('navigation', { name: 'Workbench' });
 
-    // 1px top border + 1px + 40px + 2px is the 44px --nav-height; the inset is added below the buttons.
+    // The 48px --nav-height row holds the 36px items with room for their 4px block reach; the inset goes below.
     expect(navigation).toHaveClass(
-      '[--nav-height:calc(var(--spacing)*11)]',
+      '[--nav-height:calc(var(--spacing)*12)]',
       'h-(--nav-offset)',
       'border-t',
-      'pt-px',
-      'pb-[calc(var(--spacing)*0.5_+_env(safe-area-inset-bottom))]',
+      'touch-reach-y-1',
+      'pb-[env(safe-area-inset-bottom)]',
     );
     for (const button of within(navigation).getAllByRole('button')) {
-      expect(button).toHaveClass('h-10');
-      expect(button).not.toHaveClass('min-h-11');
+      expect(button).toHaveClass('h-(--control-size)', 'touch-target');
     }
   });
 });
 
-// Preserve the flat edge and single selected frame from current main after moving to the shared nav.
+// The flat edge from current main, and the selected destination filled rather than framed (Rule 4).
 describe('mobile navigation frame', () => {
-  it('should render a flat bar and one border around the active destination', () => {
+  it('should render a flat bar and fill the active destination with no border', () => {
     render(<ChatInterfaceNav activeTab='chat' onTabChange={vi.fn()} />);
     const navigation = screen.getByRole('navigation', { name: 'Workbench' });
     expect(navigation).toHaveClass('rounded-none', 'border-t', 'border-x-0', 'border-b-0');
     const selected = within(navigation).getByRole('button', { name: 'Chat' });
     expect(selected).toHaveAttribute('aria-current', 'page');
-    expect(selected).toHaveClass('border-border', 'bg-background');
+    expect(selected).toHaveClass('[&:is([aria-current=page],[data-state=active])]:bg-accent', 'border-0');
+    expect(selected).not.toHaveClass('border-border');
     expect(selected.querySelector('[data-slot=tabs-active-indicator]')).toBeNull();
   });
 });

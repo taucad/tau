@@ -38,6 +38,9 @@ import type { WatchEvent } from '@taucad/filesystem';
 import { createActor, createAsyncLogic, waitFor } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic } from 'xstate';
 import type { CadAgentExecution, Chat as ChatEntity, MyUIMessage, TauAgentHostId } from '@taucad/chat';
+import { admitMessage, createToolPartAdmissionCache } from '@taucad/chat/schemas/tool-part-admission';
+import type { ToolPartDemotion } from '@taucad/chat/schemas/tool-part-admission';
+import type { ToolPartUnreadableContext } from '#lib/chat-part-reporting.js';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
 import { chatRecordsPath } from '@taucad/revisions';
@@ -414,22 +417,87 @@ const noViews: ChatProjection['views'] = Object.freeze({});
 const noMessages: readonly MyUIMessage[] = Object.freeze([]);
 const invocationsByMessage = new WeakMap<MyUIMessage, ReadonlySet<string>>();
 
+/* Display admission (chat tool part isolation R3): each part and message object is admitted once (TPI-7). */
+const toolPartAdmission = { cache: createToolPartAdmissionCache() };
+/* Each demoted part, by the identity it was received with, is reported once. */
+const reportedDemotions = new WeakSet();
+
+/**
+ * Send one `chat.tool_part_unreadable` report. The reporter loads with the first demotion, off Home's critical path;
+ * a report that cannot be loaded or sent never disturbs the transcript.
+ */
+const sendDemotionReport = async (
+  received: ToolPartDemotion['received'],
+  context: Omit<ToolPartUnreadableContext, 'tool' | 'toolKind'>,
+): Promise<void> => {
+  try {
+    const { reportToolPartUnreadable, toolPartLabel } = await loadCode(
+      async () => import('#lib/chat-part-reporting.js'),
+      { optional: true },
+    );
+    await reportToolPartUnreadable({ ...toolPartLabel(received), ...context });
+  } catch {
+    // Reporting is best effort: the demoted part is already shown.
+  }
+};
+
+/**
+ * Report a demotion once per received part: its allowlisted tool, state, reason, ids and schema keys, never its
+ * content (TPI-5).
+ */
+const reportDemotion = (
+  chatId: string | undefined,
+  messageId: string,
+  demotion: ToolPartDemotion & Readonly<{ partIndex: number }>,
+): void => {
+  const identity: unknown = demotion.received;
+  if (typeof identity !== 'object' || identity === null || reportedDemotions.has(identity)) {
+    return;
+  }
+  reportedDemotions.add(identity);
+  void sendDemotionReport(demotion.received, {
+    partState: demotion.partState,
+    ...(chatId === undefined ? {} : { chatId }),
+    messageId,
+    ...(demotion.toolCallId === undefined ? {} : { toolCallId: demotion.toolCallId }),
+    partIndex: demotion.partIndex,
+    reason: demotion.reason,
+    issues: demotion.issues,
+  });
+};
+
+/**
+ * A message as the transcript shows it: each tool part invalid for its state demoted to the `output-error` form
+ * every card renders (TPI-2). Display only: the fold, the host log and the outgoing transcript keep the original.
+ */
+const admitForDisplay = (message: MyUIMessage, chatId: string | undefined): MyUIMessage => {
+  const admission = admitMessage(message, toolPartAdmission);
+  for (const demotion of admission.demotions) {
+    reportDemotion(chatId, message.id, demotion);
+  }
+  return admission.message;
+};
+
 /**
  * Index a displayed transcript for its renderers, keeping the previous index's order and invocations while they are
- * equal. Keyed on the transcript's identity: the fold returns a new transcript whenever a message changes.
+ * equal. Keyed on the transcript's identity: the fold returns a new transcript whenever a message changes. Every
+ * message passes the display admission gate here, the one place every displayed message passes.
  *
- * @param messages - The displayed transcript.
+ * @param received - The displayed transcript, as the fold holds it.
  * @param cached - The index of the previous transcript.
+ * @param chatId - The chat, for the reports of demoted parts.
  * @returns The index of this one.
  * @internal
  */
 export const presentMessages = (
-  messages: readonly MyUIMessage[],
+  received: readonly MyUIMessage[],
   cached?: CachedMessagePresentation,
+  chatId?: string,
 ): CachedMessagePresentation => {
-  if (cached?.messages === messages) {
+  if (cached?.messages === received) {
     return cached;
   }
+  const messages = received.map((message) => admitForDisplay(message, chatId));
   const order = messages.map((message) => message.id);
   const invocations = new Set<string>();
   for (const message of messages) {
@@ -444,7 +512,7 @@ export const presentMessages = (
   }
   const agentInvocations = [...invocations].join('\n');
   return {
-    messages,
+    messages: received,
     messagesById: new Map(messages.map((message) => [message.id, message])),
     order:
       cached !== undefined && cached.order.length === order.length && cached.order.every((id, at) => id === order[at])
@@ -2078,7 +2146,7 @@ export class ChatSessionStore {
       return emptyMessagePresentation;
     }
     const cached = this.#messagePresentations.get(chatId);
-    const next = presentMessages(messages, cached);
+    const next = presentMessages(messages, cached, chatId);
     this.#messagePresentations.set(chatId, next);
     return next;
   }

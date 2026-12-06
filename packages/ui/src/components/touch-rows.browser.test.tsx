@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { commands, page } from 'vitest/browser';
 import { Search } from 'lucide-react';
 import { Checkbox } from '#components/checkbox.js';
-import { Field, FieldLabel } from '#components/field.js';
+import { Field, FieldContent, FieldLabel } from '#components/field.js';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '#components/input-group.js';
 import { Label } from '#components/label.js';
 import { SearchInput } from '#components/search-input.js';
@@ -50,7 +50,8 @@ const pointsAcross = (row: Element): Array<readonly [number, number]> => {
 /** Taps a point and returns whether the control's checked state flipped. */
 const tapToggles = async (control: HTMLElement, [x, y]: readonly [number, number]): Promise<boolean> => {
   const before = control.getAttribute('aria-checked') ?? control.dataset['state'];
-  const target = document.elementFromPoint(x, y);
+  /* A checked box's centre lands on its check glyph's SVG: the tap goes to the nearest HTML element holding it. */
+  const target = document.elementFromPoint(x, y)?.closest('*:not(svg, svg *)');
   if (!(target instanceof HTMLElement)) {
     return false;
   }
@@ -157,6 +158,25 @@ describe('a field row under a coarse pointer', () => {
     expect(control.closest('[data-slot=field]')!.getBoundingClientRect().height).toBeLessThan(touchRow);
   });
 
+  it('should stretch a label inside FieldContent to the row, so its lower edge toggles the checkbox', async () => {
+    render(
+      <div className='w-80'>
+        <Field orientation='horizontal'>
+          <Checkbox id='terms' />
+          <FieldContent>
+            <FieldLabel htmlFor='terms'>Accept the terms</FieldLabel>
+          </FieldContent>
+        </Field>
+      </div>,
+    );
+    const control = screen.getByRole('checkbox', { name: 'Accept the terms' });
+    const row = control.closest('[data-slot=field]')!;
+    const label = row.querySelector('[data-slot=field-label]')!;
+    expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(touchRow);
+    expect(label.getBoundingClientRect().height).toBeGreaterThanOrEqual(touchRow);
+    expect(await tapsThatMiss(control, pointsAcross(label))).toEqual([]);
+  });
+
   it('should leave a field without a checkbox, radio or switch at its own height', () => {
     render(
       <div className='w-80'>
@@ -187,6 +207,21 @@ describe('a label wrapping its control under a coarse pointer', () => {
     await desktop();
     expect(box(control)).toEqual(coarse);
     expect(label.getBoundingClientRect().height).toBeLessThan(touchRow);
+  });
+
+  it('should be a 44px row for a native checkbox, whose role is implicit', () => {
+    render(
+      <Label>
+        <input type='checkbox' />
+        Consent
+      </Label>,
+    );
+    const control = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Consent' });
+    const label = control.closest('label')!;
+    expect(label.getBoundingClientRect().height).toBeGreaterThanOrEqual(touchRow);
+    const [x, y] = pointsAcross(label)[8]!;
+    (document.elementFromPoint(x, y) as HTMLElement).click();
+    expect(control.checked).toBe(true);
   });
 
   it('should keep a text label at its own height', () => {

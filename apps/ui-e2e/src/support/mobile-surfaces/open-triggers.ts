@@ -73,12 +73,14 @@ export const openTriggersHomeSurface: MobileSurface = {
   expectations: [],
   sweep: noSweep,
   masks: ['canvas'],
-  /* The composer's bar and its open pickers (WP3); the project list's Filter control and its popover (D10). */
+  /* The composer's bar and its open pickers (WP3); the project list's Filter control and its popover (D10); the
+     project cards (D11; a card's open ⋯ is D1). */
   intendedDesktopChanges: [
     ...openTriggerChanges,
     ...composerBarChanges,
     ...composerPickerChanges,
     projectControlsChange,
+    ...projectCardChanges,
     { id: 'D10', selector: '[data-radix-popper-content-wrapper]:has([data-slot="data-table-filter"])' },
   ],
 };
@@ -101,13 +103,8 @@ export const openTriggersProjectSurface: MobileSurface = {
   expectations: [],
   sweep: noSweep,
   masks: projectMasks,
-  /* The composer's bar and its open pickers (WP3), and the project cards (D11; a card's open ⋯ is D1). */
-  intendedDesktopChanges: [
-    ...openTriggerChanges,
-    ...composerBarChanges,
-    ...composerPickerChanges,
-    ...projectCardChanges,
-  ],
+  /* The composer's bar and its open pickers (WP3). */
+  intendedDesktopChanges: [...openTriggerChanges, ...composerBarChanges, ...composerPickerChanges],
 };
 
 /**

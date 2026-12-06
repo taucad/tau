@@ -620,6 +620,8 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     options.candidatePort === undefined
       ? undefined
       : (signal: AbortSignal): RevisionPort => guardCloudHold(options.candidatePort!(signal), cloudGuard);
+  /* A compare's tree reads may fetch a large object from the cloud, so they are held as the candidate transport is. */
+  const comparePort = guardCloudHold(options.port, cloudGuard);
   const candidateStorage = new IndexedDbStorageProvider();
   const candidateConsent = async (): Promise<boolean> => {
     /* W5 obligation: the library-state row is keyed by the copy's route key, which is its project id's migrated key. */
@@ -1973,7 +1975,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
        * revision they are looking at. One round trip, same viewer. */
       /* One path's objects, never two whole trees (S11): the store reads only the compared path. */
       if (compareOptions?.against === 'checkout') {
-        const tree = await options.port.readTree(revisionId(revision), { paths: [path] });
+        const tree = await comparePort.readTree(revisionId(revision), { paths: [path] });
         if (tree === undefined) {
           throw new Error('The selected revision is unavailable.');
         }
@@ -2001,8 +2003,8 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       }
       const base = compareOptions?.from ?? record.parents[0];
       const [before, after] = await Promise.all([
-        base === undefined ? undefined : options.port.readTree(revisionId(base), { paths: [path] }),
-        options.port.readTree(revisionId(revision), { paths: [path] }),
+        base === undefined ? undefined : comparePort.readTree(revisionId(base), { paths: [path] }),
+        comparePort.readTree(revisionId(revision), { paths: [path] }),
       ]);
       if (after === undefined || (base !== undefined && before === undefined)) {
         throw new Error('The selected revision tree is unavailable.');

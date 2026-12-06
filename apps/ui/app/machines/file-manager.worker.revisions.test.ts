@@ -2674,6 +2674,83 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     }
   });
 
+  /* Project identity W4 (I13): a compare reads trees that may fetch a large object from the cloud, so a held copy refuses it. */
+  it('should refuse a compare of a copy held after it connected, before any tree is read (I13)', async () => {
+    const projectId = 'proj_W4WorkerCompareAAAAAA';
+    const key = workingCopyIdSchema.parse('wc_W4WorkerCompareAAAAAA');
+    const registered: string[] = [];
+    const treeReads = vi.fn();
+    let store: RevisionPort | undefined;
+    const fixture: Harness = harness([key], (port) => {
+      store = port;
+      return {
+        ...port,
+        listRemoteRefs: async () => {
+          if (registered.length === 0) {
+            throw new RevisionPortError('REMOTE_NOT_FOUND', 'No repository here yet.');
+          }
+          return [];
+        },
+        readTree: async (...args: Parameters<RevisionPort['readTree']>) => {
+          treeReads(args[1]);
+          return port.readTree(...args);
+        },
+      };
+    });
+    await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', 'cube(1);');
+    const original = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        registered.push(input instanceof Request ? input.url : input.toString());
+      }
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof globalThis.fetch;
+    try {
+      const channel = new MessageChannel();
+      fixture.registry.connect(channel.port1, { workingCopyId: key, projectId });
+      channel.port2.start();
+      channel.port2.postMessage({ command: 'setActor', actor: { kind: 'user', id: 'usr_page', name: 'Page Person' } });
+      channel.port2.postMessage({ command: 'remoteCredential', apiBaseUrl: 'https://api.test' });
+      channel.port2.postMessage({ command: 'connectRemote', kind: 'tau' });
+      await settle();
+      const root = await fixture.root(key);
+      await vi.waitFor(() => {
+        expect(root.status().remote).toMatchObject({ phase: 'connected' });
+      });
+      const record = async (content: string, parents: readonly string[]) =>
+        store!.writeRevision({
+          tree: new ImmutableRevisionTree([['main.scad', new TextEncoder().encode(content)]]),
+          parents: parents.map((parent) => revisionId(parent)),
+          provenance: {
+            source: 'user',
+            actor: { kind: 'user', id: 'usr_page' },
+            capture: 'save',
+            via: 'browser',
+            createdAt: 1,
+          },
+          summary: { generated: 'Saved' },
+        });
+      const base = await record('cube(2);', []);
+      /* A revision with a parent: the compare reads both sides. */
+      const recorded = await record('cube(3);', [base.commitId]);
+      const head = recorded.commitId;
+      /* Another client on the folder found it a byte copy and recorded the hold. */
+      await fixture.service
+        .createRootedFileSystem(`/projects/${key}`)
+        .writeFile('.git/tau-cloud-hold.json', JSON.stringify({ version: 1 }));
+      await settle();
+      treeReads.mockClear();
+
+      await expect(root.compare(head, 'main.scad')).rejects.toMatchObject({ code: 'CLOUD_HELD' });
+      await expect(root.compare(head, 'main.scad', { against: 'checkout' })).rejects.toMatchObject({
+        code: 'CLOUD_HELD',
+      });
+      expect(treeReads).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   /*
    * A cold Tau Cloud open reads the checkout before the page attaches its remote: no remote, no head, so complete. The
    * attach makes its tree unknown again, so nothing that waits on the entry closure (the chats, and the chat the focused

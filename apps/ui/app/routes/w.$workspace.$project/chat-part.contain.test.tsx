@@ -265,12 +265,13 @@ describe('ChatPart containment in the chat (T-CONTAIN)', () => {
       expect.objectContaining({ name: 'ToolPartRenderError', message: 'Tool part failed to render: message/unknown' }),
       expect.objectContaining({
         fingerprint: ['chat.tool_part_failed', 'message', 'RangeError'],
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- Sentry tag keys are snake_case wire names.
         tags: expect.objectContaining({
           boundary: 'message',
           tool: 'message',
+          /* eslint-disable @typescript-eslint/naming-convention -- Sentry tag keys are snake_case wire names. */
           tool_kind: 'message',
           part_state: 'unknown',
+          /* eslint-enable @typescript-eslint/naming-convention */
         }) as unknown,
         dedupeKey: `chat.tool_part_failed:${chatId}:assistant-3:#:unknown`,
       }),

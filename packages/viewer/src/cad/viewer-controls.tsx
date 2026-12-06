@@ -384,11 +384,11 @@ function MoreToolsControl({ overflow }: { readonly overflow: ViewerToolOverflow 
         <TooltipContent>More tools</TooltipContent>
       </Tooltip>
       <DropdownMenuContent side='top' align='end' drawerTitle='More tools'>
-        {rows.map(({ id, row }) =>
+        {rows.map(({ tool, row }) =>
           row.isActive === undefined ? (
             <DropdownMenuItem
-              key={id}
-              data-tool-row={id}
+              key={tool}
+              data-tool-row={tool}
               disabled={row.isDisabled}
               onSelect={() => {
                 row.onSelect();
@@ -399,8 +399,8 @@ function MoreToolsControl({ overflow }: { readonly overflow: ViewerToolOverflow 
             </DropdownMenuItem>
           ) : (
             <DropdownMenuCheckboxItem
-              key={id}
-              data-tool-row={id}
+              key={tool}
+              data-tool-row={tool}
               checked={row.isActive}
               disabled={row.isDisabled}
               onCheckedChange={() => {
@@ -468,8 +468,8 @@ function ViewerControlsBody({
   const inLine = new Set(phoneToolPriority.filter((slot) => present[slot]).slice(0, phoneLineToolCount(frameWidth)));
   const slotProps = (
     slot: ToolSlot,
-  ): Readonly<{ id: ToolSlot; isOverflowed: boolean; overflow: ViewerToolOverflow }> => ({
-    id: slot,
+  ): Readonly<{ tool: ToolSlot; isOverflowed: boolean; overflow: ViewerToolOverflow }> => ({
+    tool: slot,
     isOverflowed: isMobile && (slot === 'actions' || !inLine.has(slot)),
     overflow,
   });

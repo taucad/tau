@@ -34,13 +34,13 @@ type OverflowListener = () => void;
  * @public
  */
 export type ViewerToolOverflow = Readonly<{
-  set: (id: string, row: ViewerToolRow) => void;
-  remove: (id: string) => void;
+  set: (tool: string, row: ViewerToolRow) => void;
+  remove: (tool: string) => void;
   subscribe: (listener: OverflowListener) => () => void;
-  /** The overflowed slots' ids, in line order; a new array only when the list or what a row shows changes. */
-  ids: () => readonly string[];
+  /** The overflowed slots' tools, in line order; a new array only when the list or what a row shows changes. */
+  tools: () => readonly string[];
   /** A row as it is now: its glyph and handler stay current without a re-render. */
-  get: (id: string) => ViewerToolRow | undefined;
+  get: (tool: string) => ViewerToolRow | undefined;
   /** The ⋯ trigger, which a tool's own popover (AR's failure) anchors to while the tool is overflowed. */
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
   anchorRef: React.RefObject<HTMLButtonElement | null>;
@@ -52,7 +52,7 @@ const sameRow = (a: ViewerToolRow | undefined, b: ViewerToolRow): boolean =>
 /**
  * Creates the store of overflowed tool rows. Rows are listed in the order of `order`.
  *
- * @param order - The slot ids in line order.
+ * @param order - The slot tools in line order.
  * @returns The store.
  * @public
  */
@@ -60,8 +60,8 @@ export const createViewerToolOverflow = (order: readonly string[]): ViewerToolOv
   const entries = new Map<string, ViewerToolRow>();
   const listeners = new Set<OverflowListener>();
   let snapshot: readonly string[] = [];
-  const rank = (id: string): number => {
-    const index = order.indexOf(id);
+  const rank = (tool: string): number => {
+    const index = order.indexOf(tool);
     return index === -1 ? order.length : index;
   };
   const publish = (): void => {
@@ -71,15 +71,15 @@ export const createViewerToolOverflow = (order: readonly string[]): ViewerToolOv
     }
   };
   return {
-    set(id, row) {
-      const changed = !sameRow(entries.get(id), row);
-      entries.set(id, row);
+    set(tool, row) {
+      const changed = !sameRow(entries.get(tool), row);
+      entries.set(tool, row);
       if (changed) {
         publish();
       }
     },
-    remove(id) {
-      if (entries.delete(id)) {
+    remove(tool) {
+      if (entries.delete(tool)) {
         publish();
       }
     },
@@ -89,8 +89,8 @@ export const createViewerToolOverflow = (order: readonly string[]): ViewerToolOv
         listeners.delete(listener);
       };
     },
-    ids: () => snapshot,
-    get: (id) => entries.get(id),
+    tools: () => snapshot,
+    get: (tool) => entries.get(tool),
     anchorRef: { current: null },
   };
 };
@@ -104,15 +104,15 @@ export const createViewerToolOverflow = (order: readonly string[]): ViewerToolOv
  */
 export const useViewerToolOverflowRows = (
   overflow: ViewerToolOverflow,
-): ReadonlyArray<Readonly<{ id: string; row: ViewerToolRow }>> => {
-  const ids = useSyncExternalStore(overflow.subscribe, overflow.ids, overflow.ids);
-  return ids.flatMap((id) => {
-    const row = overflow.get(id);
-    return row === undefined ? [] : [{ id, row }];
+): ReadonlyArray<Readonly<{ tool: string; row: ViewerToolRow }>> => {
+  const tools = useSyncExternalStore(overflow.subscribe, overflow.tools, overflow.tools);
+  return tools.flatMap((tool) => {
+    const row = overflow.get(tool);
+    return row === undefined ? [] : [{ tool, row }];
   });
 };
 
-type ViewerToolSlotState = Readonly<{ id: string; isOverflowed: boolean; overflow: ViewerToolOverflow }>;
+type ViewerToolSlotState = Readonly<{ tool: string; isOverflowed: boolean; overflow: ViewerToolOverflow }>;
 
 const viewerToolSlotContext = createContext<ViewerToolSlotState | undefined>(undefined);
 
@@ -120,22 +120,22 @@ const viewerToolSlotContext = createContext<ViewerToolSlotState | undefined>(und
  * One place in the viewer bar's line. A tool inside an overflowed slot lists itself in the ⋯ drawer instead of
  * drawing its button.
  *
- * @param props - The slot's id, whether it is overflowed, the bar's store and the tool.
+ * @param props - The slot's tool name, whether it is overflowed, the bar's store and the tool.
  * @returns The provider.
  * @public
  */
 export function ViewerToolSlot({
-  id,
+  tool,
   isOverflowed,
   overflow,
   children,
 }: Readonly<{
-  id: string;
+  tool: string;
   isOverflowed: boolean;
   overflow: ViewerToolOverflow;
   children?: React.ReactNode;
 }>): React.JSX.Element {
-  const state = useMemo(() => ({ id, isOverflowed, overflow }), [id, isOverflowed, overflow]);
+  const state = useMemo(() => ({ tool, isOverflowed, overflow }), [tool, isOverflowed, overflow]);
   return <viewerToolSlotContext.Provider value={state}>{children}</viewerToolSlotContext.Provider>;
 }
 
@@ -174,7 +174,7 @@ const useOverflowRow = (row: ViewerToolRow | undefined): boolean => {
     if (!slot || !isOverflowed || name === undefined) {
       return;
     }
-    slot.overflow.set(slot.id, {
+    slot.overflow.set(slot.tool, {
       name,
       icon,
       isActive,
@@ -188,9 +188,9 @@ const useOverflowRow = (row: ViewerToolRow | undefined): boolean => {
     if (!slot || !isOverflowed) {
       return;
     }
-    const { overflow, id } = slot;
+    const { overflow, tool } = slot;
     return () => {
-      overflow.remove(id);
+      overflow.remove(tool);
     };
   }, [slot, isOverflowed]);
   return isOverflowed;

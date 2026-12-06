@@ -1916,6 +1916,24 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
   const isMissingError = (error: unknown): boolean => (error as { code?: unknown } | undefined)?.code === 'ENOENT';
 
   /**
+   * The one spelling of a linked worktree's path that the port reports, compares and hands to git. A directory can be
+   * named more than one way (a Windows 8.3 name such as `RUNNER~1` beside `runneradmin`, a symlinked parent, or the `/`
+   * Git for Windows writes for `\`) and git records the resolved one, so a root kept in the host's spelling would
+   * miss its own administrative directory and differ between an add and a listing.
+   *
+   * @param path - A path, in any spelling.
+   * @returns Its resolved path on disk (`realpath` resolves short names on Windows), or its absolute spelling where it
+   *   cannot be resolved (a tree that is gone).
+   */
+  const pathOnDisk = async (path: string): Promise<string> => {
+    try {
+      return await realpath(path);
+    } catch {
+      return resolvePath(path);
+    }
+  };
+
+  /**
    * Whose a linked worktree's tree is, by git's own owner marker: the tree's `.git` file names an administrative
    * directory, whose `commondir` names the repository (resolved as `git rev-parse --git-common-dir` resolves it, so a
    * relative `gitdir` written under `worktree.useRelativePaths` reads the same).
@@ -1983,6 +2001,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     } catch {
       return undefined;
     }
+    const tree = await pathOnDisk(root);
     for (const name of names) {
       let gitdir: string | undefined;
       try {
@@ -1993,7 +2012,8 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       }
       if (
         gitdir !== undefined &&
-        normalize(dirname(resolvePath(administrative, name, gitdir.trim()))) === normalize(root)
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        (await pathOnDisk(dirname(resolvePath(administrative, name, gitdir.trim())))) === tree
       ) {
         return join(administrative, name);
       }
@@ -2390,7 +2410,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
   const listWorktrees = async (): Promise<readonly Checkout[]> => {
     const { projectId, directory, treesInRoot } = requireCheckouts();
     const zero = await zeroObjectId();
-    const checkoutsRoot = await realpath(directory).catch(() => directory);
+    const checkoutsRoot = await pathOnDisk(directory);
     const listing = await text(['worktree', 'list', '--porcelain']);
     const blocks = listing.split('\n\n');
     const collected: Checkout[] = [];
@@ -2407,16 +2427,18 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       }
       /* Git for Windows lists `C:/Users/…`: a checkout's root is a path of this
        * platform, the one its host opens and compares, so `C:\Users\…` there. */
-      const root = normalize(listed);
+      const listedRoot = normalize(listed);
+      const linked = collected.length > 0;
+      /* A linked tree's root in the one spelling an add reports too. */
+      // oxlint-disable-next-line no-await-in-loop -- one realpath per worktree, in Git's order.
+      const root = linked ? await pathOnDisk(listedRoot) : listedRoot;
       const head = lines.find((line) => line.startsWith('HEAD '))?.slice('HEAD '.length);
       const branch = lines.find((line) => line.startsWith('branch '))?.slice('branch '.length);
-      const linked = collected.length > 0;
       /* An adopted repository can have worktrees the person made. They are not
        * this project's checkouts: listing one watched it, cut it at close and
        * committed onto its branch. Only a worktree this port created, directly
        * under its checkouts directory, is a linked checkout. */
-      // oxlint-disable-next-line no-await-in-loop -- one realpath per worktree, in Git's order.
-      if (linked && dirname(await realpath(root).catch(() => root)) !== checkoutsRoot) {
+      if (linked && dirname(root) !== checkoutsRoot) {
         continue;
       }
       // oxlint-disable-next-line no-await-in-loop -- one worktree at a time: a claim is a write.
@@ -4032,7 +4054,8 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       while (taken(name)) {
         name = `${id}-${randomUUID().slice(0, 8)}`;
       }
-      const root = join(directory, name);
+      /* In the spelling a listing reports and git records (`pathOnDisk`), whatever the host's. */
+      const root = join(await pathOnDisk(directory), name);
       /* Large files are written as their pointers. Git-lfs's download filter
        * would fetch any object that has not arrived without this port's
        * credentials, and a refused download aborts the whole checkout; the

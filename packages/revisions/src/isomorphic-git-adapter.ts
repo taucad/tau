@@ -136,6 +136,15 @@ import type {
   WriteRevisionInput,
 } from '#revision-port.js';
 import { generatedIgnoreContent, generatedIgnorePath } from '#workspace-config.js';
+import {
+  currentRecordDevicesIn,
+  noOwnerMarker,
+  ownerMarkerPath,
+  ownerMarkerText,
+  parseOwnerMarker,
+  sharesRecordDevice,
+} from '#checkout-owner-marker.js';
+import type { CheckoutOwnerMarker } from '#checkout-owner-marker.js';
 
 /*
  * `isomorphic-git` reads the Node `Buffer` *global*, and a browser has none:
@@ -989,7 +998,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
   /* Where a record written before OQ6 has its tree: the path its id derives. */
   const derivedTree = (projectId: string, id: string): string => `.tau/checkouts/${projectId}/${id}`;
   const routeOf = (id: string): string => `${checkouts?.routePrefix ?? '/checkouts'}/${id}`;
-  const markerOf = (tree: string): string => `${tree}.owner.json`;
+  const markerOf = ownerMarkerPath;
 
   type CheckoutRecord = Readonly<{ id: string; branch: string; tree: string; path: string }>;
 
@@ -1057,52 +1066,21 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
   /* This copy's current record devices, as `.git/ops-devices.json` holds them: what an owner marker names (OQ6). */
   const currentRecordDevices = async (): Promise<readonly string[]> => {
     try {
-      const stored: unknown = JSON.parse(await gitFiles.readFile(`${gitdir}/ops-devices.json`, 'utf8'));
-      const devices: unknown =
-        typeof stored === 'object' && stored !== null ? Reflect.get(stored, 'devices') : undefined;
-      return typeof devices === 'object' && devices !== null
-        ? Object.values(devices)
-            .filter((device): device is string => typeof device === 'string')
-            .toSorted()
-        : [];
+      return currentRecordDevicesIn(await gitFiles.readFile(`${gitdir}/ops-devices.json`, 'utf8'));
     } catch {
       return [];
     }
   };
 
-  /*
-   * `claimedFrom`: the vacant owner this marker's owner took the tree from. Such a claim cannot tell a renamed owner from
-   * a byte copy that opened first, so it never voids another copy's record (project identity OQ6, review round 2).
-   */
-  type OwnerMarker = Readonly<{ owner: string | undefined; devices: readonly string[]; claimedFrom?: string }>;
   /* The marker; `undefined` when one is there but cannot be read, which is never taken for no marker. */
-  const readMarker = async (area: CheckoutTreeArea, tree: string): Promise<OwnerMarker | undefined> => {
+  const readMarker = async (area: CheckoutTreeArea, tree: string): Promise<CheckoutOwnerMarker | undefined> => {
     let text: string;
     try {
       text = await area.files.readFile(markerOf(tree), 'utf8');
     } catch (error) {
-      return isMissing(error) ? { owner: undefined, devices: [] } : undefined;
+      return isMissing(error) ? noOwnerMarker : undefined;
     }
-    try {
-      const marker: unknown = JSON.parse(text);
-      if (typeof marker !== 'object' || marker === null) {
-        return undefined;
-      }
-      const owner: unknown = Reflect.get(marker, 'owner');
-      const devices: unknown = Reflect.get(marker, 'devices');
-      const claimedFrom: unknown = Reflect.get(marker, 'claimedFrom');
-      if (typeof owner !== 'string') {
-        return undefined;
-      }
-      return {
-        /* A project at the storage root's own top is named `''`. */
-        owner,
-        devices: Array.isArray(devices) ? devices.filter((device): device is string => typeof device === 'string') : [],
-        ...(typeof claimedFrom === 'string' ? { claimedFrom } : {}),
-      };
-    } catch {
-      return undefined;
-    }
+    return parseOwnerMarker(text);
   };
 
   const claim = async (
@@ -1110,11 +1088,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     tree: string,
     marker: Readonly<{ devices: readonly string[]; claimedFrom?: string | undefined }>,
   ): Promise<void> => {
-    const { devices, claimedFrom } = marker;
-    await area.files.writeFile(
-      markerOf(tree),
-      `${JSON.stringify({ version: 1, owner: area.owner, devices, ...(claimedFrom === undefined ? {} : { claimedFrom }) })}\n`,
-    );
+    await area.files.writeFile(markerOf(tree), ownerMarkerText(area.owner, marker));
   };
 
   /*
@@ -1175,7 +1149,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
           return marker.claimedFrom === undefined ? 'void' : 'unavailable';
         }
         if (!ownerExists) {
-          if (!marker.devices.some((device) => devices.includes(device))) {
+          if (!sharesRecordDevice(marker, devices)) {
             return 'unavailable';
           }
           claimedFrom = marker.owner;

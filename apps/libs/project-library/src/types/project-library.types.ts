@@ -1,4 +1,4 @@
-import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { Project, ProjectManifest, ProjectManifestParseIssue } from '@taucad/types';
 import type { ProjectLocator } from '@taucad/filesystem';
@@ -100,22 +100,75 @@ export const projectLibraryEntryToListItem = (entry: ProjectLibraryEntry): Proje
 };
 
 /**
+ * A route's key that names no working copy this realm can resolve: a minted key whose row this realm has not read or
+ * that is gone, or a string that is neither key shape. A surface treats it as a copy that is missing here, never as a
+ * project id it could guess (project identity W7).
+ *
+ * @public
+ */
+export class UnknownWorkingCopyError extends Error {
+  public override readonly name = 'UnknownWorkingCopyError';
+
+  /** The key no working copy here has. */
+  public readonly routeKey: string;
+
+  public constructor(routeKey: string) {
+    super('No working copy on this device has this key.');
+    this.routeKey = routeKey;
+  }
+}
+
+/**
+ * Whether a failure is {@link UnknownWorkingCopyError}.
+ *
+ * @param error - The failure.
+ * @returns `true` for an unknown working copy.
+ * @public
+ */
+export const isUnknownWorkingCopy = (error: unknown): error is UnknownWorkingCopyError =>
+  error instanceof UnknownWorkingCopyError;
+
+/**
+ * The working-copy key a route's key is, with no store read: a minted key is its own row's key, and a project id is
+ * its migrated row's (OQ3). A surface that keeps device state by the copy's key needs nothing else.
+ *
+ * @param routeKey - A route's key.
+ * @returns The working copy's key.
+ * @throws {UnknownWorkingCopyError} When the key is neither shape.
+ * @public
+ */
+export const routeIdOf = (routeKey: string): WorkingCopyId => {
+  const minted = workingCopyIdSchema.safeParse(routeKey);
+  if (minted.success) {
+    return minted.data;
+  }
+  const migrated = projectIdSchema.safeParse(routeKey);
+  if (migrated.success) {
+    return migratedWorkingCopyId(migrated.data);
+  }
+  throw new UnknownWorkingCopyError(routeKey);
+};
+
+/**
  * The keys a route's key names (project identity blueprint W7): the row this realm read with that key, whose project id
  * is the one its directory is verified against. A key no row read here holds is read as a project id, which names that
- * id's migrated row (OQ13); a minted key whose row this realm has not read yet throws, so no surface acts on a project
+ * id's migrated row (OQ13); a minted key whose row this realm has not read is unknown, so no surface acts on a project
  * id it guessed.
  *
  * @param routeKey - A route's key: a row's working-copy key, or a migrated row's project id.
  * @returns The route id and the project id, each as its kind.
- * @throws {z.ZodError} When the key is neither a known row's key nor a project id.
+ * @throws {UnknownWorkingCopyError} When the key is neither a known row's key nor a project id.
  */
 export const routeKeysOf = (routeKey: string): Readonly<{ routeId: WorkingCopyId; projectId: ProjectId }> => {
   const known = knownWorkingCopy(routeKey);
   if (known !== undefined) {
     return { routeId: known.workingCopyId, projectId: known.projectId };
   }
-  const parsed = projectIdSchema.parse(routeKey);
-  return { routeId: migratedWorkingCopyId(parsed), projectId: parsed };
+  const parsed = projectIdSchema.safeParse(routeKey);
+  if (!parsed.success) {
+    throw new UnknownWorkingCopyError(routeKey);
+  }
+  return { routeId: migratedWorkingCopyId(parsed.data), projectId: parsed.data };
 };
 
 /**
@@ -124,7 +177,7 @@ export const routeKeysOf = (routeKey: string): Readonly<{ routeId: WorkingCopyId
  *
  * @param routeKey - The route's key.
  * @returns The working copy's key and the project it holds.
- * @throws {z.ZodError} When the key is neither a known row's key nor a project id.
+ * @throws {UnknownWorkingCopyError} When the key is neither a known row's key nor a project id.
  */
 export const routeChatWorkingCopy = (routeKey: string): ChatWorkingCopy => {
   const keys = routeKeysOf(routeKey);

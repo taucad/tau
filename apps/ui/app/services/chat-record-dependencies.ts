@@ -6,7 +6,7 @@
  * that names no project reads nothing: no chat is found by its id alone.
  */
 import type { ProjectLibraryChatPorts } from '@taucad/project-library/runtime/project-library';
-import { routeKeysOf } from '@taucad/project-library/types/project-library.types';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ChatSessionDeps } from '#services/chat-session-store.js';
 
@@ -37,9 +37,10 @@ export type ChatRecordDependencies = Pick<ChatSessionDeps, 'getChat' | 'adoptLeg
 export type RouteWorkingCopy = (route: string) => WorkingCopyId;
 
 /*
- * A session's project key is its route's: the working copy's key, which `routeKeysOf` resolves to its row's keys (W7).
+ * A session's project key is its route's: the working copy's key, read from the key alone, so a realm that never read
+ * the row still names it (W7).
  */
-const routeWorkingCopy: RouteWorkingCopy = (route) => routeKeysOf(route).routeId;
+const routeWorkingCopy: RouteWorkingCopy = (route) => routeIdOf(route);
 
 /**
  * Bind the chat session store's chat-record dependencies to the chat ports.

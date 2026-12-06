@@ -1203,6 +1203,40 @@ describe('useProjectManager.createProject', () => {
     expect(mockListProjectManifests).not.toHaveBeenCalled();
   });
 
+  it("should answer a verified minted route with the row's key as its id, as a listing does (W7)", async () => {
+    const copyKey = workingCopyIdSchema.parse('wc_verifiedcopyrow000000');
+    const copyRow: WorkingCopyRow = {
+      workingCopyId: copyKey,
+      projectId: fakeProjectId,
+      origin: 'discovered',
+      backend: 'opfs',
+      providerBasePath: 'test-project-copy',
+    };
+    registeredRows.set(copyKey, copyRow);
+    rememberWorkingCopies([copyRow]);
+    mockVerifyProjectRoute.mockResolvedValue({
+      status: 'verified',
+      project: { projectId: fakeProjectId, manifest: projectToManifest(fakeProject) },
+    });
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+    await expect(result.current.getProjectRouteAccess(copyKey)).resolves.toMatchObject({
+      status: 'ready',
+      project: { id: copyKey },
+    });
+    expect(mockVerifyProjectRoute).toHaveBeenCalledWith({ routeId: copyKey, projectId: fakeProjectId });
+  });
+
+  it('should answer a minted route whose row is gone as missing, never a parse failure (W7)', async () => {
+    mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+    await expect(result.current.getProjectRouteAccess('wc_rowgonefromstore00000')).resolves.toMatchObject({
+      status: 'missing',
+    });
+    expect(mockVerifyProjectRoute).not.toHaveBeenCalled();
+  });
+
   it('reports a recovery that starts while the routed project is still being read', async () => {
     const begun = Promise.withResolvers<string>();
     const libraryRead = Promise.withResolvers<ProjectLibraryState | undefined>();

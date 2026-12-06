@@ -1340,18 +1340,12 @@ export const applyDiscovery = async (
 /* Route access reads. */
 
 /**
- * Read the library row, re-minting it from disk when it is missing. A missing
- * row means the origin was evicted (or this profile has never seen the
- * project), so trash state and recency are recovered from
- * `<project>/.tau/library.json` and the manifest mtime rather than invented.
- */
-/**
  * The keys a route's key names, reading the route's row when this realm has not read it yet (W7): a minted key's
  * project id is the row's, never one guessed from the key.
  *
  * @param routeKey - The route's key.
  * @returns The route id and the project id.
- * @throws {z.ZodError} When no row holds the key and it is not a project id.
+ * @throws {UnknownWorkingCopyError} When no row holds a minted key, or the key is neither shape.
  */
 export const resolveRouteKeys = async (
   routeKey: string,
@@ -1362,6 +1356,12 @@ export const resolveRouteKeys = async (
   return routeKeysOf(routeKey);
 };
 
+/**
+ * Read the library row, re-minting it from disk when it is missing. A missing
+ * row means the origin was evicted (or this profile has never seen the
+ * project), so trash state and recency are recovered from
+ * `<project>/.tau/library.json` and the manifest mtime rather than invented.
+ */
 export const ensureProjectLibraryState = async (
   recordFiles: ProjectLibraryFileClient,
   worker: ProjectLibraryObjectStore,

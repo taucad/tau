@@ -6,7 +6,7 @@ import { cn } from '#utils/cn.js';
 import { Button } from '#components/button.js';
 import { useControlSize } from '#components/control-surface.js';
 import type { ControlSize } from '#components/control-surface.js';
-import { Input } from '#components/input.js';
+import { Input, fieldHostAttributes, fieldHostClass, focusHostField } from '#components/input.js';
 import { Textarea } from '#components/textarea.js';
 
 /*
@@ -38,6 +38,7 @@ const inputGroupControlSizeClass: Record<ControlSize, string> = {
 function InputGroup({
   className,
   controlSize,
+  onClick,
   ...props
 }: React.ComponentProps<'div'> & {
   /** Its drawn height at phone width: `chrome` (44px) or `control` (36px). Defaults to its container's, else unchanged. */
@@ -49,8 +50,11 @@ function InputGroup({
     <div
       data-slot='input-group'
       data-control-size={resolvedControlSize}
+      {...fieldHostAttributes}
       role='group'
       className={cn(
+        /* The field's tap host (Rule 1): a tap on the group or its reach focuses its control. */
+        fieldHostClass,
         'group/input-group relative flex w-full items-center rounded-md border border-input shadow-xs transition-[color,box-shadow] outline-none dark:bg-input/30',
         'h-9 min-w-0 has-[>textarea]:h-auto',
         'max-md:[&>[data-align=inline-start]:has(>svg)]:pl-[calc((--spacing(9)-1rem)/2-1px)]',
@@ -70,6 +74,10 @@ function InputGroup({
         resolvedControlSize && inputGroupControlSizeClass[resolvedControlSize],
         className,
       )}
+      onClick={(event) => {
+        onClick?.(event);
+        focusHostField(event);
+      }}
       {...props}
     />
   );

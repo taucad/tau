@@ -1,6 +1,6 @@
 import { Search, X } from 'lucide-react';
 import React from 'react';
-import { Input } from '#components/input.js';
+import { Input, InputHost } from '#components/input.js';
 import { Button } from '#components/button.js';
 import { useControlSize } from '#components/control-surface.js';
 import type { ControlSize } from '#components/control-surface.js';
@@ -34,7 +34,8 @@ export type SearchInputProperties = {
   readonly variant?: 'default' | 'transparent';
   /**
    * Its drawn height at phone width (Mobile UI Policy, Rule 2): `chrome` (44px, a page or sheet search, with the row
-   * text and a 20px glyph inset 12px) or `control` (36px, a pane search, 16px text and a 16px glyph inset 10px).
+   * text and a 20px glyph inset 12px; 44px under a coarse pointer at every width) or `control` (36px, a pane search,
+   * 16px text and a 16px glyph inset 10px).
    * Defaults to its container's control size, then to its density (`sheet` is chrome, `pane` control), else today's.
    */
   readonly controlSize?: ControlSize;
@@ -44,10 +45,12 @@ export type SearchInputProperties = {
    never under 16px, where iOS zooms on focus. The row text restates itself under a coarse pointer, because the
    field's own `pointer-coarse:text-base` sorts after a `max-md:` class. */
 const searchInputSizeClasses: Record<ControlSize, { readonly input: string; readonly glyph: string }> = {
+  /* A page or sheet search draws 44 with its 20px glyph inset 12 under a coarse pointer at every width too (OP33 on a
+     touch tablet): its text stays the field's 16px there, and a fine pointer from `md` up keeps today's field. */
   chrome: {
     input:
-      'max-md:h-(--chrome-size) max-md:pl-10 max-md:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row) max-md:placeholder:text-(length:--text-row)',
-    glyph: 'max-md:left-3 max-md:size-5',
+      'max-md:h-(--chrome-size) max-md:pl-10 max-md:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row) max-md:placeholder:text-(length:--text-row) pointer-coarse:h-(--chrome-size) pointer-coarse:pl-10',
+    glyph: 'max-md:left-3 max-md:size-5 pointer-coarse:left-3 pointer-coarse:size-5',
   },
   control: {
     input: 'max-md:h-(--control-size) max-md:pl-8.5 max-md:text-base max-md:placeholder:text-base',
@@ -90,7 +93,8 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
   };
 
   return (
-    <div className={cn('relative w-full', containerClassName)}>
+    /* The field's tap host (Rule 1): a tap on it or its reach focuses the field. */
+    <InputHost className={cn('relative w-full', containerClassName)}>
       <Input
         ref={inputReference}
         autoComplete='off'
@@ -135,6 +139,6 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
       >
         <X className='size-3.5' />
       </Button>
-    </div>
+    </InputHost>
   );
 });

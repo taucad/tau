@@ -37,9 +37,9 @@ export function TitleCapsule({
     <Button
       type='button'
       variant='outline'
-      size='sm'
+      size='default'
       data-title-capsule=''
-      className={cn('max-w-full min-w-0 gap-1.5 px-4 has-[>svg]:px-4', className)}
+      className={cn('max-w-full min-w-0 gap-1.5', className)}
       {...properties}
     >
       {leading}

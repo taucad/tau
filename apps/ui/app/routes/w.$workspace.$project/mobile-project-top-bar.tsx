@@ -463,7 +463,7 @@ export function MobileProjectTopBar(): React.JSX.Element {
   const { openPanel, registerRecordRecoveryFocus } = useProjectWorkspace();
   const projectName = useSelector(projectRef, (snapshot) => snapshot.context.project?.name) ?? 'Project';
   /* Share opens its phone surface; the trigger says whether it is open (Rule 8). */
-  const isShareOpen = useSelector(editorRef, (snapshot) => snapshot.context.panelState?.mobileActiveTab === 'share');
+  const isShareOpen = useSelector(editorRef, (snapshot) => snapshot.context.panelState.mobileActiveTab === 'share');
   const status = useProjectStatus();
   /* While the unavailable overlay covers the project, its actions stand down as the dock strip did under it; the
    * sidebar stays live so the person can leave. */

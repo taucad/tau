@@ -314,7 +314,7 @@ describe('ChatTitleBar', () => {
       render(<ChatTitleBar />);
 
       const capsule = title();
-      const parts = [...capsule.children].map((child) => child.getAttribute('data-slot'));
+      const parts = [...capsule.children].map((child) => (child as HTMLElement | SVGElement).dataset['slot']);
       expect(parts).toEqual(['task-glyph', 'capsule-title', 'capsule-status']);
       expect(within(capsule).getByText('Bracket design')).toHaveClass('truncate', 'min-w-0');
       expect(within(capsule).getByText('1/3')).toHaveClass('shrink-0', 'text-muted-foreground');

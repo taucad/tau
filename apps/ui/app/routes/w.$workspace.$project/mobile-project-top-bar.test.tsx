@@ -363,7 +363,7 @@ describe('MobileProjectTopBar', () => {
       const [title, share] = controls;
       expect(title).toBe(titleButton());
       expect(title).toHaveClass('h-8');
-      expect(title).toHaveTextContent(new RegExp(`^${projectName}$`, 'u'));
+      expect(title).toMatchTextContent(new RegExp(`^${projectName}$`, 'u'));
       expect(share).toHaveAccessibleName('Share');
       expect(share).toHaveClass('size-7');
       expect(topBar()).toHaveClass('h-9', 'pl-(--titlebar-controls-width)', '[app-region:drag]', 'md:hidden');
@@ -378,23 +378,34 @@ describe('MobileProjectTopBar', () => {
    * their owners test (`held-save-toast.test.ts`, `revision-outcomes.test.tsx`). One case per state. */
   it.each([
     { name: 'at rest', setup: () => undefined, words: 'Saved' },
-    { name: 'in flight', setup: () => (revisionStatusHarness.status = status({ minting: true })), words: 'Saving…' },
+    {
+      name: 'in flight',
+      setup: () => {
+        revisionStatusHarness.status = status({ minting: true });
+      },
+      words: 'Saving…',
+    },
     {
       name: 'an unconfirmed save',
-      setup: () => (revisionStatusHarness.status = status({ attention: 1 })),
+      setup: () => {
+        revisionStatusHarness.status = status({ attention: 1 });
+      },
       words: 'Couldn’t confirm the save',
     },
     {
       name: 'a conflict',
-      setup: () => (revisionStatusHarness.status = status({ attention: 1, conflicts: [conflict] })),
+      setup: () => {
+        revisionStatusHarness.status = status({ attention: 1, conflicts: [conflict] });
+      },
       words: 'Conflict',
     },
     {
       name: 'a failure or attention',
-      setup: () =>
-        (revisionStatusHarness.status = status({
-          sync: { ...revisionStatusHarness.status.sync, state: 'failed', reason: 'network' },
-        })),
+      setup: () => {
+        revisionStatusHarness.status = status({
+          sync: { ...revisionStatusHarness.status.sync, state: 'failed', reason: 'unauthorized' },
+        });
+      },
       words: undefined,
     },
     {
@@ -406,20 +417,31 @@ describe('MobileProjectTopBar', () => {
     },
     {
       name: 'a non-default branch',
-      setup: () =>
-        (revisionStatusHarness.status = status({ line: { kind: 'branch', name: 'planetary-carrier' } } as never)),
+      setup: () => {
+        revisionStatusHarness.status = status({ line: { kind: 'branch', name: 'planetary-carrier' } });
+      },
       words: 'on planetary-carrier',
     },
-    { name: 'view-only', setup: () => (revisionStatusHarness.role = 'read'), words: 'View only' },
+    {
+      name: 'view-only',
+      setup: () => {
+        revisionStatusHarness.role = 'read';
+      },
+      words: 'View only',
+    },
     {
       name: 'a cloud copy that is unavailable',
-      setup: () => (revisionStatusHarness.role = 'revoked'),
+      setup: () => {
+        revisionStatusHarness.role = 'revoked';
+      },
       words: undefined,
     },
     { name: 'Switch to ⟨branch⟩', setup: onBranch, words: 'Switch to planetary-carrier' },
     {
       name: 'modified files',
-      setup: () => (revisionStatusHarness.status = status({ dirty: true } as never)),
+      setup: () => {
+        revisionStatusHarness.status = status({ dirty: true });
+      },
       words: undefined,
     },
   ])('holds the title alone with $name, and the sheet carries the state (OP75)', async ({ setup, words }) => {
@@ -429,7 +451,7 @@ describe('MobileProjectTopBar', () => {
     render(<MobileProjectTopBar />, { wrapper });
 
     const title = titleButton();
-    expect(title).toHaveTextContent(new RegExp(`^${projectName}$`, 'u'));
+    expect(title).toMatchTextContent(new RegExp(`^${projectName}$`, 'u'));
     expect(title.querySelector('[data-slot=status-line]')).toBeNull();
     expect(title.querySelector('svg')).toBeNull();
     expect(within(title).queryByRole('img')).toBeNull();
@@ -465,7 +487,7 @@ describe('MobileProjectTopBar', () => {
       publishRecordIssue('p', 'layout', recordIssue({ retrySave }));
     });
 
-    expect(titleButton()).toHaveTextContent(new RegExp(`^${projectName}$`, 'u'));
+    expect(titleButton()).toMatchTextContent(new RegExp(`^${projectName}$`, 'u'));
     /* The bar announces the records as the desktop trigger does; no second trigger draws them. */
     expect(screen.getByRole('status')).toHaveTextContent('Couldn’t confirm the save · 1 record');
     expect(within(topBar()).getAllByRole('button')).toHaveLength(3);

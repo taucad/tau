@@ -1,12 +1,12 @@
-import { Component, Fragment } from 'react';
+import { Component, Fragment, createContext, useContext } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { RotateCcw, TriangleAlert } from 'lucide-react';
 import type { MyMessagePart, MyUIMessage } from '@taucad/chat';
 import { Button } from '@taucad/ui/components/button';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
-import { reportUiError } from '#lib/error-reporting.js';
-import { reactErrorDetails } from '#lib/react-root-errors.js';
-import { useChatSelector } from '#hooks/use-chat.js';
+import { reportToolPartFailure, toolPartLabel } from '#lib/chat-part-reporting.js';
+import type { ToolPartLabel } from '#lib/chat-part-reporting.js';
+import { useChatContext, useChatSelector } from '#hooks/use-chat.js';
 import type { ChatContextValue } from '#hooks/use-chat.js';
 
 /*
@@ -26,7 +26,11 @@ export type PartBoundaryFallbackProps = {
 type PartBoundaryProps = {
   /** The content's data: when it changes (a new part or message object) a failed boundary renders again unasked. */
   readonly resetKey: unknown;
-  /** Called once for the boundary's identity, never again for a retry or a later failure of the same identity. */
+  /**
+   * Called for every failure the boundary catches, its retries included: the reporter sends one event per part
+   * identity and state (`ErrorDetails.dedupeKey`), and recording that key on each thrown value is what drops the root
+   * hook's copy of it.
+   */
   readonly onError: (error: unknown, componentStack: string | undefined) => void;
   readonly fallback: (props: PartBoundaryFallbackProps) => ReactNode;
   readonly children: ReactNode;
@@ -46,8 +50,8 @@ const unsetResetKey = Symbol('unset reset key');
 
 /**
  * An error boundary for one chat part or message, in the shape of `CloudSurfaceBoundary` and the floating panel's
- * boundary. The parent keys it by the part's (or message's) identity, so one instance is one identity: it reports
- * that identity's first failure only (TPI-4) and offers one retry.
+ * boundary. The parent keys it by the part's (or message's) identity, so one instance is one identity: it hands every
+ * failure to `onError`, whose reporter sends one event per identity and state (TPI-4), and it offers one retry.
  */
 export class PartBoundary extends Component<PartBoundaryProps, PartBoundaryState> {
   public static getDerivedStateFromError(error: unknown): Partial<PartBoundaryState> {
@@ -74,13 +78,7 @@ export class PartBoundary extends Component<PartBoundaryProps, PartBoundaryState
     hasRetried: false,
   };
 
-  private hasReported = false;
-
   public override componentDidCatch(error: unknown, errorInfo: ErrorInfo): void {
-    if (this.hasReported) {
-      return;
-    }
-    this.hasReported = true;
     this.props.onError(error, errorInfo.componentStack ?? undefined);
   }
 
@@ -104,15 +102,31 @@ export class PartBoundary extends Component<PartBoundaryProps, PartBoundaryState
   };
 }
 
-/** Where a part identity lives: its chat, its message and its key within the message (the tool call id for a tool). */
+/** Where a part identity lives: its message, its key within the message (the tool call id for a tool) and its place. */
 export type ChatPartIdentity = {
+  /** The chat, where the surface knows it; within a transcript message ring 2 provides it. */
   readonly chatId?: ChatContextValue['activeChatId'];
   readonly messageId: MyUIMessage['id'];
   readonly partKey: string;
+  /** The part's index in its message's parts. */
+  readonly partIndex?: number;
 };
 
 /** The surface that mounts a part. */
 export type ChatPartSurface = 'transcript' | 'packages-panel';
+
+/** The chat of the message ring 2 holds, for the parts inside it: one context read per part, no store subscription. */
+const MessageChatIdContext = createContext<ChatContextValue['activeChatId'] | undefined>(undefined);
+
+/** A tool part's own state; any other part has none the reporter knows. */
+const isToolPart = (part: MyMessagePart): part is Extract<MyMessagePart, { toolCallId: string }> =>
+  part.type === 'dynamic-tool' || part.type.startsWith('tool-');
+
+/**
+ * The label a non-tool part (text, a thought, a source, data) reports under: `retired`, the allowlist's name for a
+ * part no registry entry describes. Never the part's type, so a report's labels stay the allowlist's.
+ */
+const nonToolLabel: ToolPartLabel = { tool: 'retired', toolKind: 'retired' };
 
 type PartFailure = {
   readonly error: unknown;
@@ -123,13 +137,25 @@ type PartFailure = {
 };
 
 /**
- * Report a part that failed to render. The one reporting seam of ring 1: the content-safe event, its fingerprint and
- * its deduplication key replace this body (blueprint WP2), with nothing else to change.
+ * Report a part that failed to render, content-safe (TPI-5): the allowlisted tool and state, random ids and the
+ * component stack, never the error's message. One event per part identity and state, across retries, re-renders and
+ * the root hook (TPI-4).
  *
  * @param failure - The error, React's component stack and the part's identity.
  */
-const reportPartFailure = ({ error, componentStack }: PartFailure): void => {
-  void reportUiError(error, { ...reactErrorDetails({ componentStack }), tags: { boundary: 'part' } });
+const reportPartFailure = ({ error, componentStack, part, identity, surface }: PartFailure): void => {
+  const isTool = isToolPart(part);
+  void reportToolPartFailure(error, {
+    ...(isTool ? toolPartLabel(part) : nonToolLabel),
+    partState: isTool ? part.state : 'unknown',
+    boundary: 'part',
+    surface,
+    ...(identity.chatId === undefined ? {} : { chatId: identity.chatId }),
+    messageId: identity.messageId,
+    ...(isTool ? { toolCallId: part.toolCallId } : {}),
+    ...(identity.partIndex === undefined ? {} : { partIndex: identity.partIndex }),
+    ...(componentStack ? { componentStack } : {}),
+  });
 };
 
 /**
@@ -199,17 +225,25 @@ type ChatPartProps = {
 
 /**
  * Ring 1: one rendered part of an assistant message, contained. A part that throws shows a compact failed step in its
- * own place (inside its activity row, so groups and folds keep working), is reported once, and offers one retry.
+ * own place (inside its activity row, so groups and folds keep working), is reported once per part and state, and offers one retry.
  *
  * @param props - The part, its identity and what renders it.
  * @returns The part's rendering, or its failed step.
  */
 export function ChatPart({ part, identity, surface = 'transcript', children }: ChatPartProps): React.JSX.Element {
+  const messageChatId = useContext(MessageChatIdContext);
+  const chatId = identity.chatId ?? messageChatId;
   return (
     <PartBoundary
       resetKey={part}
       onError={(error, componentStack) => {
-        reportPartFailure({ error, componentStack, part, identity, surface });
+        reportPartFailure({
+          error,
+          componentStack,
+          part,
+          identity: chatId === undefined ? identity : { ...identity, chatId },
+          surface,
+        });
       }}
       fallback={(props) => <FailedStep {...props} noun={partNoun(part)} text="Tau couldn't show this step." />}
     >
@@ -220,7 +254,9 @@ export function ChatPart({ part, identity, surface = 'transcript', children }: C
 
 /**
  * Ring 2: one message of a turn, contained. It catches the message's own work above its parts (grouping, activity
- * summaries, the fold line, the revision marker), keyed by the message object so new data renders again unasked.
+ * summaries, the fold line, the revision marker), keyed by the message object so new data renders again unasked. It
+ * reports with no part, under the fixed label `retired` (no registry entry describes a message) and the state
+ * `unknown`, so one message is one event. It also gives its parts their chat id.
  *
  * @param props - The message's id and the message's rendering.
  * @returns The message, or its failed step.
@@ -232,16 +268,27 @@ export function ChatMessageBoundary({
   readonly messageId: MyUIMessage['id'];
   readonly children: ReactNode;
 }): React.JSX.Element {
+  const { activeChatId } = useChatContext();
   const message = useChatSelector((state) => state.messagesById.get(messageId));
   return (
-    <PartBoundary
-      resetKey={message}
-      onError={(error, componentStack) => {
-        void reportUiError(error, { ...reactErrorDetails({ componentStack }), tags: { boundary: 'message' } });
-      }}
-      fallback={(props) => <FailedStep {...props} noun='message' text="Tau couldn't show this message." />}
-    >
-      {children}
-    </PartBoundary>
+    <MessageChatIdContext.Provider value={activeChatId}>
+      <PartBoundary
+        resetKey={message}
+        onError={(error, componentStack) => {
+          void reportToolPartFailure(error, {
+            ...nonToolLabel,
+            partState: 'unknown',
+            boundary: 'message',
+            surface: 'transcript',
+            chatId: activeChatId,
+            messageId,
+            ...(componentStack ? { componentStack } : {}),
+          });
+        }}
+        fallback={(props) => <FailedStep {...props} noun='message' text="Tau couldn't show this message." />}
+      >
+        {children}
+      </PartBoundary>
+    </MessageChatIdContext.Provider>
   );
 }

@@ -16,6 +16,7 @@ import {
   FloatingPanelErrorContent,
 } from '#components/ui/floating-panel.js';
 import { codeNotOnDeviceCopy } from '#lib/offline-copy.js';
+import type { ErrorDetails } from '#lib/error-details.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 
 // ── Mocks ──────────────────────────────────────────────────────────────
@@ -42,7 +43,9 @@ vi.mock('@taucad/ui/components/drawer', () => ({
   ),
 }));
 
-const reportUiError = vi.hoisted(() => vi.fn(async () => undefined));
+const reportUiError = vi.hoisted(() =>
+  vi.fn<(error: unknown, details?: ErrorDetails) => Promise<string | undefined>>(async () => undefined),
+);
 vi.mock('#lib/error-reporting.js', () => ({ reportUiError }));
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -506,6 +509,7 @@ describe('FloatingPanelContent error boundary', () => {
     expect(reportUiError).toHaveBeenCalledExactlyOnceWith(failure, {
       contexts: { react: { componentStack: expect.stringContaining('Failing') as unknown } },
       tags: { boundary: 'floating-panel' },
+      dedupeKey: expect.stringMatching(/^floating-panel:.+:Error$/u) as unknown,
     });
     consoleError.mockRestore();
   });
@@ -536,10 +540,16 @@ describe('FloatingPanelContent error boundary', () => {
       expect(mounts).toBeGreaterThan(mountsBeforeRetry);
       expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Reload Page' })).toBeInTheDocument();
-      expect(reportUiError).toHaveBeenCalledOnce();
+      // Each failure is a new error object; every one is handed over under the panel's one key, which
+      // `reportUiError` sends once (its dedupe tests), so the root hook's copies are dropped too.
+      expect(reportUiError.mock.calls.length).toBeGreaterThanOrEqual(2);
+      const keys = new Set(reportUiError.mock.calls.map(([, details]) => details?.dedupeKey));
+      expect(keys.size).toBe(1);
+      expect([...keys][0]).toMatch(/^floating-panel:.+:TypeError$/u);
       expect(reportUiError).toHaveBeenCalledWith(expect.objectContaining({ name: 'TypeError' }), {
         contexts: { react: { componentStack: expect.stringContaining('FailsEveryMount') as unknown } },
         tags: { boundary: 'floating-panel' },
+        dedupeKey: [...keys][0],
       });
     } finally {
       consoleError.mockRestore();

@@ -5,7 +5,7 @@
  * holds (index-contract review A1: unknown is never absent).
  */
 import { describe, expect, it, vi } from 'vitest';
-import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { projectToManifest } from '@taucad/types';
 import type { ProjectLocator, ProjectProbeLocation } from '@taucad/filesystem';
@@ -16,10 +16,14 @@ import type { ProjectLibraryObjectStore } from '#types/project-library-io.types.
 import type { DiscoveryUpsert as Upsert } from '#runtime/project-library-storage.js';
 
 const holdsSet = vi.fn(async () => undefined);
+const upgradeDropped = vi.fn(async (): Promise<WorkingCopyRow[]> => []);
+const dropsSettled = vi.fn(async () => undefined);
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   listWorkspaces: async () => [],
   setWorkingCopyHolds: holdsSet,
+  getUpgradeDroppedWorkingCopies: upgradeDropped,
+  settleUpgradeDroppedWorkingCopies: dropsSettled,
   registerWorkingCopies: async () => [],
   applyProjectFileSystemConfigChanges: async () => undefined,
 }));
@@ -255,6 +259,64 @@ describe('planDiscovery: byte-copy evidence (OQ18, OQ20)', () => {
       expect(registrationAt(upserts, 'fresh')?.recoveredKey).toBe(journaledKey);
       /* Another project's operation at a place names no key for this project's directory there. */
       expect(registrationAt(upserts, 'other')?.recoveredKey).toBeUndefined();
+    });
+  });
+
+  describe('a route row the store upgrade did not carry (OQ13)', () => {
+    /* `shared` was named by two configs; P's was carried, Q's was dropped with its device state under key Q. */
+    const carried = row(key('y'), projectP, 'shared', { origin: 'migrated' });
+    const droppedQ: WorkingCopyRow = {
+      ...row(key('q'), projectQ, 'shared'),
+      workingCopyId: migratedWorkingCopyId(projectQ),
+      origin: 'migrated',
+    };
+
+    const planned = async (entries: readonly LibraryDiscoveryEntry[], rows: readonly WorkingCopyRow[] = [carried]) => {
+      upgradeDropped.mockResolvedValueOnce([droppedQ]);
+      return planDiscovery({ result: pass(entries), rows, quarantinedLocators: new Map() }, ports({}));
+    };
+
+    it('should sweep its device state once its directory is read whole holding another project', async () => {
+      const { writes } = await planned([valid(projectP, 'shared')]);
+
+      expect(writes.deletes).toEqual([droppedQ.workingCopyId]);
+      expect(writes.upserts).toContainEqual({ kind: 'settle-dropped', workingCopyIds: [droppedQ.workingCopyId] });
+    });
+
+    it('should keep it for the directory that holds its project and takes its key back', async () => {
+      const { writes } = await planned([valid(projectQ, 'shared')]);
+
+      expect(writes.deletes).not.toContain(droppedQ.workingCopyId);
+      expect(registrationAt(writes.upserts as readonly Upsert[], 'shared')?.location.projectId).toBe(projectQ);
+    });
+
+    it('should wait while its directory cannot be read whole', async () => {
+      upgradeDropped.mockResolvedValueOnce([droppedQ]);
+      const { writes } = await planDiscovery(
+        {
+          result: { roots: [{ status: 'inaccessible', root: { backend: 'opfs' }, reason: 'busy' }], entries: [] },
+          rows: [carried],
+          quarantinedLocators: new Map(),
+        },
+        ports({}),
+      );
+
+      expect(writes.deletes).toEqual([]);
+      expect(writes.upserts).toEqual([]);
+    });
+
+    it('should settle the record once applied', async () => {
+      dropsSettled.mockClear();
+      const fileManager = { workspace: { syncProjectRoots: async () => undefined } } as unknown as Parameters<
+        typeof applyDiscovery
+      >[0];
+
+      await applyDiscovery(fileManager, async () => worker, {
+        writes: { upserts: [{ kind: 'settle-dropped', workingCopyIds: [droppedQ.workingCopyId] }], deletes: [] },
+        stopped: () => false,
+      });
+
+      expect(dropsSettled).toHaveBeenCalledExactlyOnceWith([droppedQ.workingCopyId]);
     });
   });
 });

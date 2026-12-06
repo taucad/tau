@@ -167,6 +167,18 @@ describe('fs-handles v5: the working-copies store', () => {
       expect(rows[0]).toMatchObject({ providerBasePath: 'shared', origin: 'migrated' });
     });
 
+    it('should record the route row it did not carry, so a pass can sweep its device state, until settled', async () => {
+      const store = await loadStore([home(projectA, 'shared'), home(projectB, 'shared')]);
+      const [kept] = await store.getAllProjectFileSystemConfigs();
+      const droppedId = kept!.projectId === projectA ? projectB : projectA;
+
+      const dropped = await store.getUpgradeDroppedWorkingCopies();
+
+      expect(dropped).toEqual([{ ...home(droppedId, 'shared'), workingCopyId: droppedId, origin: 'migrated' }]);
+      await store.settleUpgradeDroppedWorkingCopies([droppedId]);
+      expect(await store.getUpgradeDroppedWorkingCopies()).toEqual([]);
+    });
+
     it('should carry no route row whose project id does not parse', async () => {
       const store = await loadStore([{ projectId: 'not-a-project', backend: 'indexeddb', providerBasePath: 'x' }]);
 

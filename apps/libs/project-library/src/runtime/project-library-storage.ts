@@ -40,6 +40,7 @@ import {
   deleteProjectFileSystemConfig,
   getAllProjectFileSystemConfigs,
   getProjectFileSystemConfig,
+  getUpgradeDroppedWorkingCopies,
   getWorkingCopiesOfProject,
   getWorkspace,
   getWorkspaceMetadata,
@@ -48,6 +49,7 @@ import {
   registerWorkingCopies,
   requestHomeStoragePersistence,
   setWorkingCopyHolds,
+  settleUpgradeDroppedWorkingCopies,
 } from '@taucad/files-ui/filesystem/handle-store';
 import { knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { CloudHeld, OwnRecordDevices, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
@@ -908,7 +910,9 @@ export type DiscoveryUpsert =
   | Readonly<{ kind: 'repoint'; row: WorkingCopyRow }>
   | Readonly<{ kind: 'register'; registration: WorkingCopyRegistration }>
   /** A registered copy that has never opened, found a byte copy by a later pass: holds only ever add (OQ20). */
-  | Readonly<{ kind: 'hold'; workingCopyId: WorkingCopyId; cloudHeld: CloudHeld }>;
+  | Readonly<{ kind: 'hold'; workingCopyId: WorkingCopyId; cloudHeld: CloudHeld }>
+  /** Configs the store upgrade dropped, settled: their device state swept with the deletes, or their key kept. */
+  | Readonly<{ kind: 'settle-dropped'; workingCopyIds: readonly WorkingCopyId[] }>;
 
 /** What planning reads beyond the scan: the worker, storage's probe, and a directory's own evidence. */
 export type DiscoveryPlanPorts = Readonly<{
@@ -1069,6 +1073,15 @@ const listedRootKeys = (result: LibraryDiscoveryResult): ((root: string) => stri
   return (root) => aliasOf.get(root) ?? root;
 };
 
+/** The configs the store upgrade dropped; none when they cannot be read, which only defers their sweep. */
+const upgradeDroppedRows = async (): Promise<WorkingCopyRow[]> => {
+  try {
+    return await getUpgradeDroppedWorkingCopies();
+  } catch {
+    return [];
+  }
+};
+
 /**
  * Decide a pass's writes by the classification table (project identity blueprint, Discovery classification): rows
  * re-pointed to their copy's new place, directories registered by the key rule with their byte-copy hold, and rows
@@ -1109,6 +1122,9 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
   );
   const unnamed = valid.filter(
     (entry) => !rowPlaces.has(placeKey(entry.locator.storageRootKey, entry.locator.relativeDirectory)),
+  );
+  const entryAt = new Map(
+    result.entries.map((entry) => [placeKey(entry.locator.storageRootKey, entry.locator.relativeDirectory), entry]),
   );
   const copiesOf = (projectId: ProjectId): number =>
     scan.rows.filter((row) => row.projectId === projectId).length +
@@ -1257,6 +1273,37 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
       upserts.push({ kind: 'hold', workingCopyId: row.workingCopyId, cloudHeld });
     }
   }
+  /* Configs the store upgrade did not carry over, because another config named their directory (OQ13): their device
+   * state is swept once a pass reads their directory whole and finds no copy of their project there, or their
+   * workspace is gone. One whose key a row holds or this pass takes back is kept; one whose directory still holds its
+   * project, or that the pass could not read, waits for a later pass. */
+  const sweeps: WorkingCopyId[] = [];
+  const settled: WorkingCopyId[] = [];
+  const takenBack = new Set(
+    upserts.flatMap((upsert) =>
+      upsert.kind === 'register' && upsert.registration.recoveredKey !== undefined
+        ? [upsert.registration.recoveredKey]
+        : [],
+    ),
+  );
+  for (const row of await upgradeDroppedRows()) {
+    const root = base.rootKeyOf(row);
+    const entry = root === undefined ? undefined : entryAt.get(placeKey(root, row.providerBasePath));
+    if (scan.rows.some((other) => other.workingCopyId === row.workingCopyId) || takenBack.has(row.workingCopyId)) {
+      settled.push(row.workingCopyId);
+    } else if (row.backend === 'webaccess' && !base.knownWorkspaces.has(row.workspaceId)) {
+      sweeps.push(row.workingCopyId);
+    } else if (
+      root !== undefined &&
+      base.rootStatuses.get(root) === 'complete' &&
+      !(entry !== undefined && 'projectId' in entry && entry.projectId === row.projectId)
+    ) {
+      sweeps.push(row.workingCopyId);
+    }
+  }
+  if (sweeps.length + settled.length > 0) {
+    upserts.push({ kind: 'settle-dropped', workingCopyIds: [...settled, ...sweeps] });
+  }
   if (reconciliation.blocked.length > 0) {
     const blocked = new Set(reconciliation.blocked);
     result = {
@@ -1266,7 +1313,10 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
       ),
     };
   }
-  return { result, writes: { upserts, deletes: reconciliation.drops.map(({ row }) => row.workingCopyId) } };
+  return {
+    result,
+    writes: { upserts, deletes: [...reconciliation.drops.map(({ row }) => row.workingCopyId), ...sweeps] },
+  };
 };
 
 /**
@@ -1325,6 +1375,10 @@ export const applyDiscovery = async (
         `[ProjectLibrary] ${String(skipped.length)} directories were not registered: another row names them`,
       );
     }
+  }
+  const settledDrops = applied.flatMap((upsert) => (upsert.kind === 'settle-dropped' ? upsert.workingCopyIds : []));
+  if (settledDrops.length > 0) {
+    await settleUpgradeDroppedWorkingCopies(settledDrops);
   }
   const holds = applied.flatMap((upsert) => (upsert.kind === 'hold' ? [upsert] : []));
   if (holds.length > 0) {

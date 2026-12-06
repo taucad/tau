@@ -99,6 +99,8 @@ const projectCreationLocationMetaKey = 'project-creation-location';
 const persistentStorageRequestMetaKey = 'persistent-storage-request';
 /** Set in the upgrade that creates the database, cleared once the grant file's folders were adopted (R7). */
 const grantsAdoptionMetaKey = 'grants-adoption-pending';
+/** The configs the v5 upgrade did not carry over, because another config named their directory (OQ13). */
+const upgradeDroppedMetaKey = 'working-copies-upgrade-dropped';
 /**
  * `localStorage` mirror of Home's pin, read when the database cannot be opened or holds no pin (desktop resilient
  * startup blueprint D1, R7). @public
@@ -2250,7 +2252,8 @@ const toRow = (write: WorkingCopyWrite): WorkingCopyRow =>
  * stored entry keyed by that id moves. `configs` stays, unread. A config whose path the v4 step would normalise is
  * normalised here too, so the order of the two cursors does not matter. Of two configs naming one directory (a stale
  * route the next pass would drop as an identity change), the first is kept: a unique-index failure would abort the
- * whole upgrade.
+ * whole upgrade. The others are recorded in `meta`, so the first pass that can judge their directory sweeps their
+ * device state, or keeps it for the copy that takes their key back (`getUpgradeDroppedWorkingCopies`).
  *
  * @param db - The database being upgraded.
  * @param transaction - The version-change transaction.
@@ -2269,10 +2272,14 @@ function upgradeToWorkingCopies(db: IDBDatabase, transaction: IDBTransaction): v
     return;
   }
   const claimed = new Set<string>();
+  const dropped: WorkingCopyRow[] = [];
   const cursorRequest = transaction.objectStore(configsStoreName).openCursor();
   cursorRequest.addEventListener('success', () => {
     const cursor = cursorRequest.result;
     if (!cursor) {
+      if (dropped.length > 0) {
+        transaction.objectStore(metaStoreName).put({ key: upgradeDroppedMetaKey, rows: dropped });
+      }
       return;
     }
     const config = cursor.value as Record<string, unknown>;
@@ -2285,7 +2292,9 @@ function upgradeToWorkingCopies(db: IDBDatabase, transaction: IDBTransaction): v
         : config;
     if (isProjectFileSystemConfig(normalized) && projectIdSchema.safeParse(normalized.projectId).success) {
       const row = storedRow(migratedWorkingCopyRow(normalized));
-      if (!claimed.has(row.locator)) {
+      if (claimed.has(row.locator)) {
+        dropped.push(migratedWorkingCopyRow(normalized));
+      } else {
         claimed.add(row.locator);
         workingCopies.put(row);
       }
@@ -2416,6 +2425,51 @@ export async function deleteProjectFileSystemConfig(routeKey: string): Promise<v
  */
 export async function getAllProjectFileSystemConfigs(): Promise<WorkingCopyRow[]> {
   return withDb(readAllWorkingCopies);
+}
+
+/**
+ * The configs the v5 upgrade did not carry over because another config named the same directory, each as the migrated
+ * row it would have been: its device state is still stored under its key until a pass sweeps it (OQ13, OQ21).
+ *
+ * @returns The rows, none once every one is settled.
+ * @public
+ */
+export async function getUpgradeDroppedWorkingCopies(): Promise<WorkingCopyRow[]> {
+  const stored = await withDb<unknown>(async (db) =>
+    readRequest(db.transaction(metaStoreName, 'readonly').objectStore(metaStoreName).get(upgradeDroppedMetaKey)),
+  );
+  const rows: unknown = typeof stored === 'object' && stored !== null ? Reflect.get(stored, 'rows') : undefined;
+  return Array.isArray(rows) ? rows.flatMap((row) => readWorkingCopyRow(row) ?? []) : [];
+}
+
+/**
+ * Settle configs the upgrade dropped: a pass swept their device state, or a copy took their key back.
+ *
+ * @param workingCopyIds - Their keys.
+ * @public
+ */
+export async function settleUpgradeDroppedWorkingCopies(workingCopyIds: readonly string[]): Promise<void> {
+  if (workingCopyIds.length === 0) {
+    return;
+  }
+  const settled = new Set(workingCopyIds);
+  await withDb(async (db) => {
+    const tx = db.transaction(metaStoreName, 'readwrite');
+    const done = waitForTransaction(tx);
+    const store = tx.objectStore(metaStoreName);
+    const stored: unknown = await readRequest(store.get(upgradeDroppedMetaKey));
+    const rows: unknown = typeof stored === 'object' && stored !== null ? Reflect.get(stored, 'rows') : undefined;
+    const left = (Array.isArray(rows) ? rows : []).filter(
+      (row: unknown) =>
+        !(typeof row === 'object' && row !== null && settled.has(String(Reflect.get(row, 'workingCopyId')))),
+    );
+    if (left.length === 0) {
+      store.delete(upgradeDroppedMetaKey);
+    } else {
+      store.put({ key: upgradeDroppedMetaKey, rows: left });
+    }
+    await done;
+  });
 }
 
 /**

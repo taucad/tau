@@ -428,6 +428,12 @@ const FloatingPanelContentDepthContext = React.createContext(0);
  */
 const SheetHeaderStatusContext = React.createContext<ReactNode>(undefined);
 
+/**
+ * How the host draws a phone sheet's title as a control (the All switcher capsule, OP15): the outermost panel's string
+ * title is handed to it in place of the plain heading. Nothing elsewhere, and nothing from `md` up.
+ */
+const SheetTitleContext = React.createContext<((title: string) => ReactNode) | undefined>(undefined);
+
 function FloatingPanelContent({ children, className, errorFallback }: FloatingPanelContentProps): React.JSX.Element {
   const fallback = errorFallback ?? ((props) => <FloatingPanelErrorContent {...props} />);
   const depth = React.useContext(FloatingPanelContentDepthContext) + 1;
@@ -591,6 +597,22 @@ function FloatingPanelButtonGroup({ children, className }: FloatingPanelButtonGr
 }
 
 function FloatingPanelContentTitle({ children, className }: FloatingPanelContentTitleProps): React.JSX.Element {
+  const isMobile = useIsMobile();
+  const isInsideDrawer = useIsInsideDrawer();
+  const depth = React.useContext(FloatingPanelContentDepthContext);
+  const renderSheetTitle = React.useContext(SheetTitleContext);
+  if (isMobile && isInsideDrawer && depth <= 1 && renderSheetTitle !== undefined && typeof children === 'string') {
+    return (
+      <Heading
+        level={2}
+        variant='label'
+        className={cn('flex min-w-0', className)}
+        data-slot='floating-panel-content-title'
+      >
+        {renderSheetTitle(children)}
+      </Heading>
+    );
+  }
   return (
     <Heading
       level={2}
@@ -723,6 +745,7 @@ export {
   FloatingPanelContentBody,
   FloatingPanelErrorContent,
   SheetHeaderStatusContext,
+  SheetTitleContext,
   useFloatingPanel,
 };
 export type { Side, Align, FloatingPanelErrorFallbackProps };

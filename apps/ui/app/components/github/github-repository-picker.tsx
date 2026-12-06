@@ -869,6 +869,8 @@ function Picker<Item>({
         description={`Choose ${label.toLowerCase()}`}
         placeholder={`Select ${label.toLowerCase()}…`}
         searchPlaceHolder={`Search ${label.toLowerCase()}…`}
+        /* A paged list always searches, however few of its items have loaded (OP91). */
+        isSearchEnabled
         emptyListMessage={emptyListMessage ?? `No ${label.toLowerCase()} found`}
         withVirtualization={items.some((group) => group.items.length > 20)}
         className="data-[slot='popover-content']:w-[min(28rem,calc(100vw-2rem))]"

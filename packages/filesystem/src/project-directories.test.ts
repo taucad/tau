@@ -144,6 +144,40 @@ describe('WorkspaceFileService', () => {
       expect(discovery1.entries).toEqual(first.entries);
     });
 
+    /* W7: an identity write names its path under the route staged on its directory, a working copy's minted key, which
+     * the project id does not spell. */
+    it('should name an identity write by the minted route staged on its directory', async () => {
+      const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
+      await provider.writeFile(
+        'routed/tau.json',
+        serializeProjectManifest(projectToManifest(manifestProject('proj_bbbbbbbbbbbbbbbbbbbbb', 'Routed'))),
+      );
+      const routeId = workingCopyIdSchema.parse('wc_rrrrrrrrrrrrrrrrrrrrr');
+      await service.configureProjectRoots({
+        projects: [
+          {
+            routeId,
+            projectId: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'),
+            backend: 'indexeddb',
+            providerBasePath: 'routed',
+          },
+        ],
+        roots: [{ backend: 'indexeddb' }],
+      });
+      const changes: ChangeEvent[] = [];
+      const unsubscribe = eventBus.subscribe((event) => changes.push(event));
+      try {
+        await service.listProjectManifests();
+      } finally {
+        unsubscribe();
+      }
+
+      const written = changes.flatMap((event) =>
+        event.type === 'fileWritten' && event.path.endsWith(projectIdentityPath) ? [event.path] : [],
+      );
+      expect(written).toEqual([`/projects/${routeId}/${projectIdentityPath}`]);
+    });
+
     it('should converge concurrent discovery on one durable identity with one write', async () => {
       const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
       await provider.writeFile(
@@ -1245,6 +1279,36 @@ describe('WorkspaceFileService', () => {
         }
       },
     );
+
+    /* W7: the commit is told the route it mounts at, its row's minted key, read as one pair with the project id. */
+    it('commits under a minted route of its project and refuses a route that names another project', async () => {
+      const routeId = workingCopyIdSchema.parse('wc_ddddddddddddddddddddd');
+      const getProvider = vi.spyOn(providerRegistry, 'getProvider');
+
+      await expect(
+        service.commitPendingProjectDirectory({
+          projectId,
+          providerBasePath: directory,
+          scope,
+          files: defaultFiles,
+          manifest,
+          /* Another project's migrated key. */
+          routeId: 'proj_zzzzzzzzzzzzzzzzzzzzz' as typeof routeId,
+        }),
+      ).rejects.toThrow('route does not name the project');
+      expect(getProvider).not.toHaveBeenCalled();
+
+      await expect(
+        service.commitPendingProjectDirectory({
+          projectId,
+          providerBasePath: directory,
+          scope,
+          files: defaultFiles,
+          manifest,
+          routeId,
+        }),
+      ).resolves.toEqual({ status: 'committed' });
+    });
 
     it('rejects a memory scope before storage-key resolution or provider access', async () => {
       const resolveStorageRootKey = vi.spyOn(providerRegistry, 'resolveStorageRootKey');

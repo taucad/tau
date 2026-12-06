@@ -23,7 +23,7 @@ import {
 } from 'node:fs/promises';
 import type * as FileSystemPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve as resolvePath } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import { createNativeGitRevisionPort } from '#native-git-port.js';
@@ -223,9 +223,9 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
     await expect(featureOf(renamed)).resolves.toBeUndefined();
     /* The steal took nothing from the source: its record is still there, and still holds its branch. */
     await expect(readdir(join(root, 'renamed', '.git', 'worktrees'))).resolves.toStrictEqual(administrative);
-    await expect(
-      readFile(join(root, 'renamed', '.git', 'worktrees', administrative[0]!, 'gitdir'), 'utf8'),
-    ).resolves.toContain(created.root);
+    /* Git writes the tree's `.git` path in its own spelling (Git for Windows uses `/`), so it is read as a path. */
+    const gitdir = await readFile(join(root, 'renamed', '.git', 'worktrees', administrative[0]!, 'gitdir'), 'utf8');
+    expect(resolvePath(dirname(gitdir.trim()))).toBe(created.root);
     await expect(renamed.addCheckout!({ branch: 'feature' })).rejects.toThrow();
     await expect(readdir(join(root, '.tau', 'checkouts', projectId))).resolves.toHaveLength(2);
   }, 60_000);

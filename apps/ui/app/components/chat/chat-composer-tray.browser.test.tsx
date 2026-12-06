@@ -1,11 +1,15 @@
 import '#styles/global.css';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render as renderBare, screen, waitFor } from '@testing-library/react';
+import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import type { Ask } from '@taucad/chat';
 import { chatComposerTrayClassName } from '@taucad/chat-ui/components/chat-input-styles';
 import type { ChatMessageQueueProps } from '@taucad/chat-ui/components/chat-message-queue-view';
 import { ChatMessageQueueView } from '@taucad/chat-ui/components/chat-message-queue-view';
+
+/* Send now explains itself with a shared Tooltip, which needs the app's provider. */
+const render = (ui: React.ReactElement): ReturnType<typeof renderBare> => renderBare(ui, { wrapper: TooltipProvider });
 
 let hasTasks = true;
 let asks: Ask[] = [];

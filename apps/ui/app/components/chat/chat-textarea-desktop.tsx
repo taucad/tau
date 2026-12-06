@@ -37,7 +37,8 @@ import { ChatContextIndicator } from '#components/chat/chat-context-indicator.js
 import { ChatTextareaBorderBeam } from '@taucad/chat-ui/components/chat-textarea-border-beam';
 import { ChatTextareaAttachmentRail } from '#components/chat/chat-textarea-image-strip.js';
 import type { TileMarkupInput } from '#components/chat/chat-textarea-image-strip.js';
-import { ChatTextareaSubmitButton } from '#components/chat/chat-textarea-submit-button.js';
+import { ChatTextareaSubmitButton, sendNowKeyCombination } from '#components/chat/chat-textarea-submit-button.js';
+import { useKeybinding } from '@taucad/ui/components/keyboard';
 import type { ChatAttachmentAddOptions, ChatTextareaDragKind } from '#components/chat/chat-textarea-types.js';
 import { ChatDropOverlay, useChatDropZone } from '#components/chat/chat-drop-zone.js';
 import type { ChatDragEvent } from '#components/chat/chat-drop-zone.js';
@@ -149,8 +150,11 @@ type ChatTextareaDesktopProperties = {
   readonly handleSubmit: (
     finalizedText?: string,
     references?: readonly CadReference[],
-    /** `signal` aborts a send not yet handed to the chat (a replayed queued send the person cancels). */
-    options?: Readonly<{ signal?: AbortSignal }>,
+    /**
+     * `signal` aborts a send not yet handed to the chat (a replayed queued send the person cancels); `sendNow` marks a
+     * send made with the send-now chord.
+     */
+    options?: Readonly<{ signal?: AbortSignal; sendNow?: boolean }>,
   ) => Promise<void>;
   readonly handleCancelClick: () => void;
   readonly handleDragOver: (event: ChatDragEvent) => void;
@@ -476,34 +480,56 @@ export const ChatTextareaDesktop = memo(function ({
   const dictation = useDictation(insertTranscript, draftActorRef);
   /* The chips' structured references travel beside the text only when the draft has some. */
   const submitWithReferences = useCallback(
-    async (text: string | undefined, references: readonly CadReference[], signal?: AbortSignal): Promise<void> =>
-      signal === undefined
+    async (
+      text: string | undefined,
+      references: readonly CadReference[],
+      options?: Readonly<{ signal?: AbortSignal; sendNow?: boolean }>,
+    ): Promise<void> =>
+      options === undefined
         ? references.length === 0
           ? handleSubmit(text)
           : handleSubmit(text, references)
-        : handleSubmit(text, references.length === 0 ? undefined : references, { signal }),
+        : handleSubmit(text, references.length === 0 ? undefined : references, options),
     [handleSubmit],
   );
-  const submitWithDictation = useCallback(async (): Promise<void> => {
-    if (dictation.phase !== 'idle') {
-      if (dictation.phase !== 'recording' || !(await dictation.stop())) {
+  const submitWithDictation = useCallback(
+    async (options?: Readonly<{ sendNow?: boolean }>): Promise<void> => {
+      if (dictation.phase !== 'idle') {
+        if (dictation.phase !== 'recording' || !(await dictation.stop())) {
+          return;
+        }
+        const currentEditor = editorRef.current;
+        if (currentEditor && !currentEditor.isDestroyed && latestDraftOwner.current === draftActorRef) {
+          const content = extractContent(currentEditor);
+          await submitWithReferences(content.text, cadReferencesOfChips(content.contextChips), options);
+        }
         return;
       }
       const currentEditor = editorRef.current;
-      if (currentEditor && !currentEditor.isDestroyed && latestDraftOwner.current === draftActorRef) {
-        const content = extractContent(currentEditor);
-        await submitWithReferences(content.text, cadReferencesOfChips(content.contextChips));
-      }
-      return;
-    }
-    const currentEditor = editorRef.current;
-    await submitWithReferences(
-      undefined,
-      currentEditor && !currentEditor.isDestroyed
-        ? cadReferencesOfChips(extractContent(currentEditor).contextChips)
-        : [],
-    );
-  }, [dictation.phase, dictation.stop, draftActorRef, submitWithReferences]);
+      await submitWithReferences(
+        undefined,
+        currentEditor && !currentEditor.isDestroyed
+          ? cadReferencesOfChips(extractContent(currentEditor).contextChips)
+          : [],
+        options,
+      );
+    },
+    [dictation.phase, dictation.stop, draftActorRef, submitWithReferences],
+  );
+  /* The send-now chord: while a turn runs, the focused main composer's draft stops the turn and is sent now, whatever
+   * Queue follow-ups says. Outside a turn the editor keeps the chord (a line break). */
+  useKeybinding(
+    sendNowKeyCombination,
+    () => {
+      void submitWithDictation({ sendNow: true });
+    },
+    {
+      enabled: () =>
+        mode === 'main' &&
+        canStop &&
+        containerReference.current?.contains(containerReference.current.ownerDocument.activeElement) === true,
+    },
+  );
   useEffect(() => {
     if (submitEditorRef === undefined) {
       return undefined;
@@ -815,7 +841,9 @@ export const ChatTextareaDesktop = memo(function ({
     setIsReplayingQueuedSend(true);
     const replay = async (): Promise<void> => {
       try {
-        await submitWithReferences(content.text, cadReferencesOfChips(content.contextChips), replaying.signal);
+        await submitWithReferences(content.text, cadReferencesOfChips(content.contextChips), {
+          signal: replaying.signal,
+        });
       } finally {
         if (replayingRef.current === replaying) {
           replayingRef.current = undefined;

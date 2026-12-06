@@ -90,6 +90,11 @@ const edgesReach = (control: Element): boolean[] => {
   ];
 };
 
+/** Waits for the open animation, so the dialog is measured at its resting size. */
+const settled = async (): Promise<void> => {
+  await Promise.all(document.getAnimations().map(async (animation) => animation.finished));
+};
+
 /** The desktop sidebar as the app draws it: the pinned rows, a project with one nested chat, and the resize rail. */
 const AppSidebar = (): React.JSX.Element => (
   <SidebarProvider>
@@ -176,7 +181,8 @@ describe('sidebar menu outside a sidebar on a touch tablet', () => {
   it('should give each navigation row a 44px tap that only reaches that row', () => {
     render(
       <SidebarProvider>
-        <SidebarMenu>
+        {/* The dialog's column pads the menu; at the viewport's edge a tap past the row could not be measured. */}
+        <SidebarMenu className='p-4'>
           {['General', 'Account', 'Security'].map((label) => (
             <SidebarMenuItem key={label}>
               <SidebarMenuButton>{label}</SidebarMenuButton>
@@ -205,8 +211,9 @@ describe('dialog close on a touch tablet', () => {
     </Dialog>
   );
 
-  it('should give the 28px close a 44px tap', () => {
+  it('should give the 28px close a 44px tap', async () => {
     render(<OpenDialog />);
+    await settled();
 
     const close = screen.getByRole('button', { name: 'Close' });
     expect(close.getBoundingClientRect().height).toBe(28);
@@ -219,6 +226,7 @@ describe('dialog close on a touch tablet', () => {
   it('should keep the close to its drawn box on a desktop', async () => {
     await desktop();
     render(<OpenDialog />);
+    await settled();
 
     expect(hitBox(screen.getByRole('button', { name: 'Close' }))).toEqual({ width: 28, height: 28 });
   });

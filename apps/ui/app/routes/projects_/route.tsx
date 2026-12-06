@@ -5,7 +5,8 @@
  */
 import { Outlet, useLocation } from 'react-router';
 import type { MetaFunction } from 'react-router';
-import { NewProjectLink, ProjectLibrary } from '#components/project-library/project-library.js';
+import { ProjectLibrary } from '#components/project-library/project-library.js';
+import { NewProjectLink } from '#components/project-library/new-project-link.js';
 import type { Handle } from '#types/matches.types.js';
 import { isServedPage } from '@taucad/files-ui/filesystem/node-host';
 import { ServedProjectLanding } from '#components/served-page/served-project-landing.js';
@@ -14,8 +15,8 @@ export const meta: MetaFunction = () => [{ title: 'Projects · Tau' }];
 
 export const handle: Handle = {
   title: 'Projects',
-  // D11 (PG-PROJ-1): New project in the phone top bar at 40px; from `md` up it stays in the title row.
-  actions: () => <NewProjectLink size='lg' />,
+  // Rule 7 (PG-PROJ-1): New project is the phone's bottom primary capsule; from `md` up it stays in the title row.
+  actions: () => <NewProjectLink />,
   actionsScope: 'phone',
 };
 

@@ -19,6 +19,8 @@
 import { randomUUID } from 'node:crypto';
 import {
   access,
+  constants,
+  copyFile,
   link,
   lstat,
   mkdir,
@@ -2015,11 +2017,12 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
 
   /*
    * A marker is never left absent once a tree has one (R3 m1): a copy taking a vacant owner's marker renames it aside
-   * (`<tree>.owner.json.<id>.taken`), and puts back either its claim or the marker as it was, each by a link that never
-   * replaces a marker already there. So a missing marker beside a taken one is a take under way, or one a crash cut
+   * (`<tree>.owner.json.<id>.taken`), and puts back either its claim or the marker as it was, each by a link (an
+   * exclusive copy where there are no links) that never replaces a marker already there. So a missing marker beside a taken one is a take under way, or one a crash cut
    * short: it is never no marker, and a take untouched for `takenMarkerStaleMilliseconds` is put back as it was.
    */
   const takenMarkerSuffix = '.taken';
+  const claimSuffix = '.claim';
 
   /**
    * Put a file in place as a tree's marker, never over a marker that is there, and remove it once it is.
@@ -2037,32 +2040,27 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       if (code === 'EEXIST' || code === 'ENOENT') {
         return false;
       }
-      /* A filesystem without hard links (FAT, some network shares): renamed, only while no marker is there. */
-      if (
-        await lstat(marker).then(
-          () => true,
-          () => false,
-        )
-      ) {
+      /* A filesystem without hard links (FAT, some network shares): copied, by a create that fails where a marker is. */
+      try {
+        await copyFile(from, marker, constants.COPYFILE_EXCL);
+      } catch {
         return false;
       }
-      return rename(from, marker).then(
-        () => true,
-        () => false,
-      );
     }
     await rm(from, { force: true });
     return true;
   };
 
   /**
-   * The markers taken aside from beside a tree, newest first.
+   * The markers taken aside from beside a tree, or the claims written beside it, newest first.
    *
    * @param root - The worktree's root.
+   * @param suffix - Which: taken markers by default, or claims.
    * @returns Each one's path and when it was last touched, or `undefined` when the directory cannot be read.
    */
   const takenMarkers = async (
     root: string,
+    suffix = takenMarkerSuffix,
   ): Promise<ReadonlyArray<Readonly<{ path: string; touched: number }>> | undefined> => {
     const marker = ownerMarkerPath(root);
     const prefix = `${basename(marker)}.`;
@@ -2072,7 +2070,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     } catch {
       return undefined;
     }
-    const taken = names.filter((name) => name.startsWith(prefix) && name.endsWith(takenMarkerSuffix));
+    const taken = names.filter((name) => name.startsWith(prefix) && name.endsWith(suffix));
     const touched = await Promise.all(
       taken.map(async (name) => {
         const path = join(dirname(marker), name);
@@ -2110,6 +2108,12 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       if (Date.now() - taken[0]!.touched < takenMarkerStaleMilliseconds || !(await placeMarker(root, taken[0]!.path))) {
         return undefined;
       }
+      /* The claims a stopped take wrote and never placed go with it. */
+      await Promise.all(
+        ((await takenMarkers(root, claimSuffix)) ?? [])
+          .filter((claim) => Date.now() - claim.touched >= takenMarkerStaleMilliseconds)
+          .map(async (claim) => rm(claim.path, { force: true })),
+      );
       try {
         text = await readFile(ownerMarkerPath(root), 'utf8');
       } catch {
@@ -2188,15 +2192,15 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     const id = randomUUID();
     const taken = `${marker}.${id}${takenMarkerSuffix}`;
     try {
+      /* Touched first, as the rename keeps it, so no other copy ever takes this take for one that stopped. */
+      const now = new Date();
+      await utimes(marker, now, now);
       await rename(marker, taken);
     } catch {
       return false;
     }
-    const claim = `${marker}.${id}.claim`;
+    const claim = `${marker}.${id}${claimSuffix}`;
     try {
-      /* Touched, so no other copy takes it for a take that stopped while this one is under way. */
-      const now = new Date();
-      await utimes(taken, now, now);
       const held = parseOwnerMarker(await readFile(taken, 'utf8'));
       if (held?.owner !== vacant) {
         throw new Error('The marker names a claim made since it was read.');
@@ -2309,8 +2313,13 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
   const recordHolds = async (branch: string): Promise<boolean> => {
     const administrative = join(storePath, 'worktrees');
     const names = await readdir(administrative).catch((): string[] => []);
+    /* A directory with no `gitdir` is no worktree to git, which lets a new one hold its branch. */
     const heads = await Promise.all(
-      names.map(async (name) => readFile(join(administrative, name, 'HEAD'), 'utf8').catch(() => '')),
+      names.map(async (name) =>
+        access(join(administrative, name, 'gitdir'))
+          .then(async () => readFile(join(administrative, name, 'HEAD'), 'utf8'))
+          .catch(() => ''),
+      ),
     );
     return heads.some((head) => head.trim() === `${symbolicRefPrefix}${branchRefPrefix}/${branch}`);
   };
@@ -3995,20 +4004,16 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       const id = await checkoutIdOf(input.branch);
       await mkdir(directory, { recursive: true });
       /* OQ6: another working copy of the project may already hold a tree of this branch in the shared directory, so a
-       * taken name gets a suffix; git's own registry records where the tree is. */
-      const taken = async (path: string): Promise<boolean> => {
-        try {
-          await access(path);
-          return true;
-        } catch {
-          return false;
-        }
-      };
-      let root = join(directory, id);
-      // oxlint-disable-next-line no-await-in-loop -- a collision is rare; asked again only then.
-      while (await taken(root)) {
-        root = join(directory, `${id}-${randomUUID().slice(0, 8)}`);
+       * taken name gets a suffix, as does one a marker or a take is still left beside; git's own registry records where
+       * the tree is. */
+      const names = await readdir(directory).catch((): string[] => []);
+      const taken = (name: string): boolean =>
+        names.some((entry) => entry === name || entry.startsWith(ownerMarkerPath(name)));
+      let name = id;
+      while (taken(name)) {
+        name = `${id}-${randomUUID().slice(0, 8)}`;
       }
+      const root = join(directory, name);
       /* Large files are written as their pointers. Git-lfs's download filter
        * would fetch any object that has not arrived without this port's
        * credentials, and a refused download aborts the whole checkout; the
@@ -4086,7 +4091,14 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       const targetPath = basename(existing.root);
       const remove = async (): Promise<void> => {
         await output(['worktree', 'remove', '--force', existing.root]);
-        await rm(ownerMarkerPath(existing.root), { force: true });
+        /* Its marker goes, and any take or claim beside it, so none is put back on a later tree at this path. */
+        const marker = basename(ownerMarkerPath(existing.root));
+        const names = await readdir(parentRoot).catch(() => [marker]);
+        await Promise.all(
+          names
+            .filter((name) => name.startsWith(marker))
+            .map(async (name) => rm(join(parentRoot, name), { force: true })),
+        );
       };
       await (withMutationAuthority?.(
         {

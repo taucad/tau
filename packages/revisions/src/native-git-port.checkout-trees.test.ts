@@ -30,13 +30,17 @@ import type { RevisionPort } from '#revision-port.js';
 import { gitToolchainOnPath, removalRetries } from '#test/native-git-harness.js';
 import { recordedBy, testPerson } from '#test/identity.js';
 
-/* Seams on the port's own file reads and writes: a write that fails, or reads held until two copies have made them. */
-const fileHooks = vi.hoisted(
-  (): {
-    beforeRead?: ((path: string) => Promise<void>) | undefined;
-    beforeWrite?: ((path: string) => Promise<void>) | undefined;
-  } => ({}),
-);
+/* Seams on the port's own file reads, writes, renames, links and copies: a write or a link that fails, or a step held
+ * while another copy goes on. */
+type FileHooks = {
+  beforeRead?: ((path: string) => Promise<void>) | undefined;
+  beforeWrite?: ((path: string) => Promise<void>) | undefined;
+  beforeRename?: ((from: string) => Promise<void>) | undefined;
+  afterRename?: ((from: string) => Promise<void>) | undefined;
+  beforeLink?: ((to: string) => Promise<void>) | undefined;
+  beforeCopyFile?: ((from: string) => Promise<void>) | undefined;
+};
+const fileHooks = vi.hoisted((): FileHooks => ({}));
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FileSystemPromises>();
   return {
@@ -49,6 +53,19 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       await fileHooks.beforeWrite?.(typeof args[0] === 'string' ? args[0] : '');
       return actual.writeFile(...args);
     },
+    rename: async (...args: Parameters<typeof actual.rename>) => {
+      await fileHooks.beforeRename?.(String(args[0]));
+      await actual.rename(...args);
+      await fileHooks.afterRename?.(String(args[0]));
+    },
+    link: async (...args: Parameters<typeof actual.link>) => {
+      await fileHooks.beforeLink?.(String(args[1]));
+      return actual.link(...args);
+    },
+    copyFile: async (...args: Parameters<typeof actual.copyFile>) => {
+      await fileHooks.beforeCopyFile?.(String(args[0]));
+      return actual.copyFile(...args);
+    },
   };
 });
 
@@ -58,8 +75,9 @@ const rotatedDevice = '00000000-0000-4000-8000-0000000000bb';
 
 const roots: string[] = [];
 afterEach(async () => {
-  fileHooks.beforeRead = undefined;
-  fileHooks.beforeWrite = undefined;
+  for (const hook of Object.keys(fileHooks) as Array<keyof FileHooks>) {
+    fileHooks[hook] = undefined;
+  }
   await Promise.all(roots.splice(0).map(async (root) => rm(root, { recursive: true, force: true, ...removalRetries })));
 });
 
@@ -567,5 +585,204 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
 
     await expect(featureOf(renamed)).resolves.toBeUndefined();
     await expect(renamed.addCheckout!({ branch: 'feature' })).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+  }, 60_000);
+
+  it('should claim a vacant tree on a filesystem without hard links, and leave nothing beside it', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-no-links-'));
+    roots.push(root);
+    const { created } = await sourceWithFeature(root);
+    const before = await realpath(join(root, 'first'));
+    await rename(join(root, 'first'), join(root, 'renamed'));
+    fileHooks.beforeLink = async () => {
+      throw Object.assign(new Error('Operation not supported.'), { code: 'ENOTSUP' });
+    };
+
+    await expect(featureOf(copyIn(root, 'renamed'))).resolves.toMatchObject({ root: created.root });
+    await expect(markerOf(created.root)).resolves.toStrictEqual({
+      version: 1,
+      owner: await realpath(join(root, 'renamed')),
+      devices: [sourceDevice],
+      claimedFrom: before,
+    });
+    await expect(readdir(join(root, '.tau', 'checkouts', projectId))).resolves.toHaveLength(2);
+  }, 60_000);
+
+  it('should never place a claim over a marker placed after its check, on a filesystem without hard links', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-no-links-race-'));
+    roots.push(root);
+    const { created } = await sourceWithFeature(root);
+    await rename(join(root, 'first'), join(root, 'renamed'));
+    const placed = JSON.stringify({ version: 1, owner: '/another/copy', devices: [sourceDevice], claimedFrom: '/x' });
+    fileHooks.beforeLink = async () => {
+      throw Object.assign(new Error('Operation not permitted.'), { code: 'EPERM' });
+    };
+    /* Another copy places its marker once this one has found none there, just before this one places its claim. */
+    let another = false;
+    const placeAnother = async (from: string): Promise<void> => {
+      if (from.endsWith('.claim') && !another) {
+        another = true;
+        await writeFile(`${created.root}.owner.json`, placed);
+      }
+    };
+    fileHooks.beforeRename = placeAnother;
+    fileHooks.beforeCopyFile = placeAnother;
+
+    await expect(featureOf(copyIn(root, 'renamed'))).resolves.toBeUndefined();
+    await expect(readFile(`${created.root}.owner.json`, 'utf8')).resolves.toBe(placed);
+    await expect(readdir(join(root, '.tau', 'checkouts', projectId))).resolves.toHaveLength(2);
+  }, 60_000);
+
+  it('should never place a claim over a marker that appeared after the take (R3 m1)', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-marker-after-take-'));
+    roots.push(root);
+    const { created } = await sourceWithFeature(root);
+    await rename(join(root, 'first'), join(root, 'renamed'));
+    const placed = JSON.stringify({ version: 1, owner: '/another/copy', devices: [sourceDevice], claimedFrom: '/x' });
+    fileHooks.beforeWrite = async (path) => {
+      if (path.endsWith('.claim')) {
+        fileHooks.beforeWrite = undefined;
+        await writeFile(`${created.root}.owner.json`, placed);
+      }
+    };
+
+    await expect(featureOf(copyIn(root, 'renamed'))).resolves.toBeUndefined();
+    await expect(readFile(`${created.root}.owner.json`, 'utf8')).resolves.toBe(placed);
+    await expect(readdir(join(root, '.tau', 'checkouts', projectId))).resolves.toHaveLength(2);
+  }, 60_000);
+
+  it('should put back a marker a copy took on a stale read when another copy claimed it first', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-stale-read-'));
+    roots.push(root);
+    const { created } = await sourceWithFeature(root);
+    await cp(join(root, 'first'), join(root, 'second'), { recursive: true });
+    await rename(join(root, 'first'), join(root, 'renamed'));
+    const [second, renamed] = [copyIn(root, 'second'), copyIn(root, 'renamed')];
+    /* `second` read the vacant marker and is about to take it: `renamed` lists, and claims, in between. */
+    let other: Awaited<ReturnType<typeof featureOf>> | 'unset' = 'unset';
+    fileHooks.beforeRename = async (from) => {
+      if (from === `${created.root}.owner.json` && other === 'unset') {
+        other = undefined;
+        other = await featureOf(renamed);
+      }
+    };
+
+    const own = await featureOf(second);
+    expect(other).toMatchObject({ root: created.root });
+    expect(own).toBeUndefined();
+    await expect(markerOf(created.root)).resolves.toMatchObject({ owner: await realpath(join(root, 'renamed')) });
+    await expect(readdir(join(root, '.tau', 'checkouts', projectId))).resolves.toHaveLength(2);
+  }, 60_000);
+
+  it('should never let a copy listing while a take is under way take it for one that stopped (R3 m1)', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-fresh-take-'));
+    roots.push(root);
+    const { created } = await sourceWithFeature(root);
+    await cp(join(root, 'first'), join(root, 'second'), { recursive: true });
+    await rename(join(root, 'first'), join(root, 'renamed'));
+    /* The marker was last written long ago; a rename keeps that time. */
+    const longAgo = new Date(Date.now() - 3_600_000);
+    await utimes(`${created.root}.owner.json`, longAgo, longAgo);
+    const [second, renamed] = [copyIn(root, 'second'), copyIn(root, 'renamed')];
+    let other: Awaited<ReturnType<typeof featureOf>> | 'unset' = 'unset';
+    fileHooks.afterRename = async (from) => {
+      if (from === `${created.root}.owner.json` && other === 'unset') {
+        other = undefined;
+        other = await featureOf(renamed);
+      }
+    };
+
+    await expect(featureOf(second)).resolves.toMatchObject({ root: created.root });
+    expect(other).toBeUndefined();
+    await expect(markerOf(created.root)).resolves.toMatchObject({ owner: await realpath(join(root, 'second')) });
+  }, 60_000);
+
+  it('should never mark an own tree over a marker that appeared since it found none', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-adopt-race-'));
+    roots.push(root);
+    const { created } = await sourceWithFeature(root);
+    await rm(`${created.root}.owner.json`);
+    const placed = JSON.stringify({ version: 1, owner: '/another/copy', devices: [sourceDevice] });
+    fileHooks.beforeWrite = async (path) => {
+      if (path === `${created.root}.owner.json`) {
+        fileHooks.beforeWrite = undefined;
+        await writeFile(path, placed);
+      }
+    };
+
+    await expect(featureOf(copyIn(root, 'first'))).resolves.toMatchObject({ root: created.root });
+    await expect(readFile(`${created.root}.owner.json`, 'utf8')).resolves.toBe(placed);
+  }, 60_000);
+
+  it('should remove a take left beside a worktree with its tree, so a new tree there is never claimed from it', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-remove-taken-'));
+    roots.push(root);
+    const { first, created } = await sourceWithFeature(root);
+    const left = `${created.root}.owner.json.0d1e2f3a.taken`;
+    await writeFile(
+      left,
+      JSON.stringify({ version: 1, owner: '/somewhere/else', devices: [sourceDevice], claimedFrom: '/old/vacant' }),
+    );
+    await writeFile(`${created.root}.owner.json.0d1e2f3a.claim`, '{}');
+    const longAgo = new Date(Date.now() - 3_600_000);
+    await utimes(left, longAgo, longAgo);
+
+    await first.removeCheckout!(created.id);
+    await expect(readdir(join(root, '.tau', 'checkouts', projectId))).resolves.toHaveLength(0);
+    const again = await first.addCheckout!({ branch: 'feature' });
+    expect(again.root).toBe(created.root);
+    await expect(markerOf(again.root)).resolves.toStrictEqual({
+      version: 1,
+      owner: await realpath(join(root, 'first')),
+      devices: [sourceDevice],
+    });
+  }, 60_000);
+
+  it('should put a new tree beside no take another copy left at its path', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-add-beside-taken-'));
+    roots.push(root);
+    const { first, created } = await sourceWithFeature(root);
+    await first.removeCheckout!(created.id);
+    const left = `${created.root}.owner.json.0d1e2f3a.taken`;
+    await writeFile(
+      left,
+      JSON.stringify({ version: 1, owner: '/somewhere/else', devices: [sourceDevice], claimedFrom: '/old/vacant' }),
+    );
+    const longAgo = new Date(Date.now() - 3_600_000);
+    await utimes(left, longAgo, longAgo);
+
+    const again = await first.addCheckout!({ branch: 'feature' });
+    expect(again.root).not.toBe(created.root);
+    await expect(markerOf(again.root)).resolves.toStrictEqual({
+      version: 1,
+      owner: await realpath(join(root, 'first')),
+      devices: [sourceDevice],
+    });
+    await expect(readFile(left, 'utf8')).resolves.toContain('/somewhere/else');
+  }, 60_000);
+
+  it('should remove a claim a stopped take left behind when it puts the marker back (R3 m1)', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-claim-left-'));
+    roots.push(root);
+    const { created } = await sourceWithFeature(root);
+    const left = `${created.root}.owner.json.0b6f3c1e`;
+    await rename(`${created.root}.owner.json`, `${left}.taken`);
+    await writeFile(`${left}.claim`, JSON.stringify({ version: 1, owner: '/x/dead', devices: [sourceDevice] }));
+    const longAgo = new Date(Date.now() - 3_600_000);
+    await utimes(`${left}.taken`, longAgo, longAgo);
+    await utimes(`${left}.claim`, longAgo, longAgo);
+    await rename(join(root, 'first'), join(root, 'renamed'));
+
+    await expect(featureOf(copyIn(root, 'renamed'))).resolves.toMatchObject({ root: created.root });
+    await expect(readdir(join(root, '.tau', 'checkouts', projectId))).resolves.toHaveLength(2);
+  }, 60_000);
+
+  it('should let a new checkout hold a branch an administrative directory with no gitdir names, as git does', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-ghost-record-'));
+    roots.push(root);
+    const { first, main } = await sourceWithFeature(root);
+    await mkdir(join(root, 'first', '.git', 'worktrees', 'ghost'));
+    await writeFile(join(root, 'first', '.git', 'worktrees', 'ghost', 'HEAD'), 'ref: refs/heads/other\n');
+
+    await expect(first.addCheckout!({ branch: 'other', from: main })).resolves.toMatchObject({ branch: 'other' });
   }, 60_000);
 });

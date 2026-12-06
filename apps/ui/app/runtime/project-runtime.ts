@@ -912,7 +912,7 @@ export const createLibraryEventsLogic = (
     const activity = project.on('projectActivity', () => {
       // async-iife: bootstrap -- an emitted-event handler cannot await the touch before the listing refresh.
       void (async () => {
-        /* The route's working copy: its project id's migrated key until W7 hands the runtime its row's key. */
+        /* The route's working copy, by the row the route's key names (W7). */
         await library.touchProject(routeKeysOf(projectId).routeId);
         await library.invalidateProjectListing();
       })();
@@ -1151,7 +1151,7 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
         if (profile === 'shared') {
           return { type: 'editorStateRetrieved', state: undefined };
         }
-        /* The route's working copy: its key is its project id's migrated key until W7 hands the runtime its row's key. */
+        /* The route's working copy, by the row the route's key names (W7). */
         const state = await library.getEditorState(routeKeysOf(input.projectId).routeId);
         return { type: 'editorStateRetrieved', state };
       }),

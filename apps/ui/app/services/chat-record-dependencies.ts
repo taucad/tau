@@ -37,8 +37,7 @@ export type ChatRecordDependencies = Pick<ChatSessionDeps, 'getChat' | 'adoptLeg
 export type RouteWorkingCopy = (route: string) => WorkingCopyId;
 
 /*
- * A session's project key is its route's: the working copy's key. Every key is still its project id's migrated key,
- * which `routeKeysOf` parses; W5 keys the sessions by working copy and this parse goes (W5/W7 obligation).
+ * A session's project key is its route's: the working copy's key, which `routeKeysOf` resolves to its row's keys (W7).
  */
 const routeWorkingCopy: RouteWorkingCopy = (route) => routeKeysOf(route).routeId;
 

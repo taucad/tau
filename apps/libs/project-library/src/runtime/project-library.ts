@@ -28,7 +28,6 @@
  * clearing and the commands' services. The app binds them once, in `apps/ui/app/runtime/project-library.ts`, and fixes
  * the worker, facade and projection types this class is generic over.
  */
-import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import { createActor, waitFor } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, AnyActorRef, SnapshotFrom } from 'xstate';
@@ -69,7 +68,7 @@ import type { LibraryRecoveryActor, ReplayOutcome } from '#machines/library-reco
 import { createLibraryAccess } from '#machines/library-access.machine.js';
 import type { AccessAnswer, LibraryAccessActor } from '#machines/library-access.machine.js';
 import type { ProjectLibraryState } from '#types/project-library.types.js';
-import { projectLibraryEntryToListItem, routeKeysOf } from '#types/project-library.types.js';
+import { projectLibraryEntryToListItem } from '#types/project-library.types.js';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ChatStorage, CommitCancelledDraftRestoreInput } from '#types/chat-storage.types.js';
 import type {
@@ -85,7 +84,9 @@ import {
   commitPendingProjectOperation,
   ensureProjectLibraryState,
   planDiscovery,
-  rememberedAbsenceProofs,
+  readLocatorEvidence,
+  resolveRouteKeys,
+  routeDiscoveryView,
   presentWorkspaceRows,
   readProjectLibraryStateFromDisk,
   recoveryRowOf,
@@ -416,12 +417,6 @@ export class ProjectLibrary<
   readonly #bound = Promise.withResolvers<void>();
   /** Counts record replacements, so a read can tell the records it ran on were replaced while it ran. */
   #replacements = 0;
-  /** The orphan sweep's proofs from storage, remembered while the listing does not change (review M4). */
-  readonly #absenceProofs = rememberedAbsenceProofs(async (projectId) => {
-    const fileManager = await this.#facade();
-    /* Nobody waits on the orphan sweep: its identity sweep runs in the background lane (FW4). */
-    return fileManager.client.verifyAbsent(projectIdSchema.parse(projectId), { lane: 'background' });
-  });
   /** The chat store and its read owner over the facade's record client. */
   #records: LibraryRecords<ChatStorage> | undefined;
   readonly #changed = new Topic<void>({ name: 'project-library' });
@@ -529,14 +524,21 @@ export class ProjectLibrary<
           this.#keepPassError(epoch, async () => {
             const scan = this.#scans.get(epoch);
             this.#scans.delete(epoch);
+            const fileManager = await this.#facade();
             const planned = await planDiscovery(
               {
                 result,
-                configs: scan?.configs ?? new Map(),
+                rows: scan?.rows ?? [],
                 quarantinedLocators: scan?.quarantinedLocators ?? new Map(),
               },
-              async () => this.getReadiedWorker(),
-              this.#absenceProofs,
+              {
+                readiedWorker: async () => this.getReadiedWorker(),
+                /* Each id's places are read under its lock, so a pass never judges a copy mid-write (FW3). */
+                probe: async (projectId, locators) =>
+                  fileManager.client.probeProjectDirectories({ projectId, locators }),
+                readEvidence: async (projectId, locator) =>
+                  readLocatorEvidence(fileManager.scopedStorage, projectId, locator),
+              },
             );
             this.#syncWriteStop();
             return planned;
@@ -550,6 +552,7 @@ export class ProjectLibrary<
                 this.#syncWriteStop();
                 return services.buildSkew.isSuperseded();
               },
+              releaseIntent: services.cloudIntent.clear,
             });
           }),
         discoveryObservation: createDiscoveryObservation(host),
@@ -596,7 +599,7 @@ export class ProjectLibrary<
       ports: {
         verifyProjectRoute: async ({ projectId }) => {
           const fileManager = await this.#facade();
-          const verification = await fileManager.client.verifyProjectRoute(routeKeysOf(projectId));
+          const verification = await fileManager.client.verifyProjectRoute(await resolveRouteKeys(projectId));
           return verification.status === 'verified'
             ? { status: 'verified', project: { ...verification.project.manifest, id: verification.project.projectId } }
             : { status: verification.status };
@@ -605,7 +608,10 @@ export class ProjectLibrary<
           const [fileManager, worker] = await Promise.all([this.#facade(), this.getReadiedWorker()]);
           return ensureProjectLibraryState(fileManager.recordFiles, worker, projectId);
         },
-        discoveryPass: async ({ signal }) => this.#requestPass({ reuse: true, signal }),
+        discoveryPass: async ({ projectId, signal }) => {
+          const pass = await this.#requestPass({ reuse: true, signal });
+          return { ...pass, result: await routeDiscoveryView(pass.result, projectId) };
+        },
         getProjectFileSystemConfig: async ({ projectId, discovery }) => classifyMissingProject(projectId, discovery),
         beginAccessSpan: () => readLocalProjectOpenPerformance()?.begin('access.check'),
       },
@@ -1588,7 +1594,14 @@ export class ProjectLibrary<
       this.#currentRecords(),
     ]);
     const committed = await commitPendingProjectOperation(
-      { fileManager, worker, chatStore, queryClient: this.queryClient, failedOperationIds: this.#failedDeletes() },
+      {
+        fileManager,
+        worker,
+        chatStore,
+        queryClient: this.queryClient,
+        failedOperationIds: this.#failedDeletes(),
+        releaseIntent: this.#services.cloudIntent.clear,
+      },
       operation,
     );
     await this.#passSettled();
@@ -1654,7 +1667,7 @@ export class ProjectLibrary<
    */
   async #routeAccessWithoutLibrary(projectId: string): Promise<ProjectRouteAccess> {
     const fileManager = await this.#facade();
-    const verification = await fileManager.client.verifyProjectRoute(routeKeysOf(projectId));
+    const verification = await fileManager.client.verifyProjectRoute(await resolveRouteKeys(projectId));
     if (verification.status !== 'verified') {
       return { status: 'unavailable' };
     }

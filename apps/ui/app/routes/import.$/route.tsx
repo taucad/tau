@@ -943,8 +943,7 @@ export default function ImportRoute(): React.JSX.Element {
               },
             }),
         });
-        /* Left for W7: bind the created row's key once `createProject` returns it; until then a created row's key is
-         * its project id's migrated key, which is this id. */
+        /* Bound to the created row's key, which `createProject` returns as `id` (W7). */
         githubProjectBinding.set(created.id, {
           connectionId: linkedSelection.connection.id,
           repositoryId: linkedSelection.repository.id,

@@ -29,6 +29,7 @@ import type {
 } from '@taucad/filesystem';
 import { parseProjectManifestBytes, projectToManifest, serializeProjectManifest } from '@taucad/types';
 import type { ProjectManifest } from '@taucad/types';
+import { knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { generatePrefixedId, idPrefix } from '@taucad/ids';
@@ -112,6 +113,11 @@ export const migratedLibraryState = (
   projectId: string,
   fields: Omit<ProjectLibraryState, 'workingCopyId' | 'projectId'>,
 ): ProjectLibraryState => {
+  /* A minted key a row this realm read holds names that row's copy (W7); any other key is a migrated row's id. */
+  const known = knownWorkingCopy(projectId);
+  if (known !== undefined) {
+    return { workingCopyId: known.workingCopyId, projectId: known.projectId, ...fields };
+  }
   const parsed = projectIdSchema.parse(projectId);
   return { workingCopyId: migratedWorkingCopyId(parsed), projectId: parsed, ...fields };
 };
@@ -168,9 +174,13 @@ export const libraryProfileWorkspaceId = (index: number): ProjectId =>
   projectIdSchema.parse(`proj_w${String(index).padStart(20, '0')}`);
 
 /** A route the library keeps for a project, as `handle-store` holds it. */
-export type LibraryProfileRoute =
+export type LibraryProfileRoute = (
   | Readonly<{ projectId: string; backend: 'opfs'; providerBasePath: string }>
-  | Readonly<{ projectId: string; backend: 'webaccess'; workspaceId: string; providerBasePath: string }>;
+  | Readonly<{ projectId: string; backend: 'webaccess'; workspaceId: string; providerBasePath: string }>
+) &
+  /* A working-copy row's key and origin (W7): absent on the profile's own routes, which are migrated rows keyed by
+   * their project id. */
+  Readonly<{ workingCopyId?: WorkingCopyId; origin?: string; cloudHeld?: unknown }>;
 
 /** What the library asked of the authority since the last reset. @public */
 export type LibraryProfileCounts = Readonly<{
@@ -322,15 +332,15 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
   let counts = noCounts;
   const rootOf = (storage: Readonly<{ backend: string }>): 'home' | 'workspace' =>
     storage.backend === 'webaccess' ? 'workspace' : 'home';
-  const routedDirectory = (projectId: string): ProfileDirectory | undefined => {
-    const route = routes.get(projectId);
+  const routedDirectory = (routeKey: string): ProfileDirectory | undefined => {
+    const route = routes.get(routeKey);
     return route === undefined
       ? undefined
       : directories.find(
           (directory) =>
             directory.root === rootOf(route) &&
             directory.relativeDirectory === route.providerBasePath &&
-            directory.projectId === projectId,
+            directory.projectId === route.projectId,
         );
   };
 
@@ -398,12 +408,12 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
   };
 
   /* The route is addressed by its route id and its directory checked against the project id (project identity W2); the
-   * fixture's routes are keyed by project id, whose migrated key every route id is until W7. */
+   * fixture's routes are keyed by their row's key, a profile route's its project id's migrated key (W7). */
   const verifyProjectRoute = async ({ routeId, projectId }: ProjectRouteKeys) => {
     counts = { ...counts, verifications: counts.verifications + 1 };
     beforeVerification?.(projectId);
-    const directory = routeId === migratedWorkingCopyId(projectId) ? routedDirectory(projectId) : undefined;
-    const route = routes.get(projectId);
+    const route = routes.get(routeId);
+    const directory = route?.projectId === projectId ? routedDirectory(routeId) : undefined;
     if (directory === undefined && route !== undefined) {
       /* A read that contradicts the index marks the directory, so the next pass re-reads it (A2 i). */
       const key = keyOf({ root: rootOf(route), relativeDirectory: route.providerBasePath });

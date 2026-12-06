@@ -32,7 +32,10 @@ import type {
 import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import type { Project } from '@taucad/types';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
-import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
+import type { ProjectFileSystemConfig, WorkingCopyRegistration } from '@taucad/files-ui/filesystem/handle-store';
+import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
+import { generateWorkingCopyId } from '@taucad/project-core/project-id';
 import type { FileManagerProxy } from '#machines/file-manager.machine.types.js';
 import type { PendingProjectOperation } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
@@ -229,11 +232,43 @@ const rootFiles = testRootFiles(mockFileManager);
 
 // ── Durable route configuration double ──────────────────────────────────────
 
-/** Route configs by project id: what the handle store holds. */
+/**
+ * Working-copy rows by key: what the handle store holds (W7). A config written with no key is a migrated row, keyed by
+ * its project id; every row read is remembered in this realm, as the store's reads remember it.
+ */
 const routeConfigs = new Map<string, ProjectFileSystemConfig>();
+const rowOf = (config: ProjectFileSystemConfig): WorkingCopyRow => {
+  const fields = { workingCopyId: config.projectId, origin: 'migrated', ...config };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a test row: the config and its key.
+  const row = fields as WorkingCopyRow;
+  rememberWorkingCopies([row]);
+  return row;
+};
+const keyOfConfig = (config: ProjectFileSystemConfig): string =>
+  (config as Partial<WorkingCopyRow>).workingCopyId ?? config.projectId;
 const mockSetProjectFileSystemConfig = vi.fn(async (config: ProjectFileSystemConfig) => {
-  routeConfigs.set(config.projectId, config);
+  routeConfigs.set(keyOfConfig(config), config);
 });
+const samePlaceAs = (left: ProjectFileSystemConfig, right: ProjectFileSystemConfig): boolean =>
+  left.backend === right.backend &&
+  left.providerBasePath === right.providerBasePath &&
+  (left.backend !== 'webaccess' || (right.backend === 'webaccess' && left.workspaceId === right.workspaceId));
+const mockRegisterWorkingCopies = vi.fn(
+  async (registrations: readonly WorkingCopyRegistration[]): Promise<WorkingCopyRow[]> =>
+    registrations.map(({ location, origin, recoveredKey }) => {
+      const there = [...routeConfigs.values()].find((config) => samePlaceAs(config, location));
+      if (there !== undefined) {
+        return rowOf(there);
+      }
+      const workingCopyId =
+        recoveredKey !== undefined && !routeConfigs.has(recoveredKey) ? recoveredKey : generateWorkingCopyId();
+      const fields = { ...location, workingCopyId, origin };
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one row of the location's arm.
+      const row = fields as WorkingCopyRow;
+      routeConfigs.set(workingCopyId, row);
+      return rowOf(row);
+    }),
+);
 const mockDeleteProjectFileSystemConfig = vi.fn(async (projectId: string) => {
   routeConfigs.delete(projectId);
 });
@@ -255,7 +290,14 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   isNodeWorkspace: (workspace: { path?: string }) => workspace.path !== undefined,
   listWorkspaces: mockListWorkspaces,
   setProjectFileSystemConfig: mockSetProjectFileSystemConfig,
-  getProjectFileSystemConfig: vi.fn(async (projectId: string) => routeConfigs.get(projectId)),
+  getProjectFileSystemConfig: vi.fn(async (key: string) => {
+    const config = routeConfigs.get(key);
+    return config === undefined ? undefined : rowOf(config);
+  }),
+  getWorkingCopiesOfProject: vi.fn(async (projectId: string) =>
+    [...routeConfigs.values()].filter((config) => config.projectId === projectId).map((config) => rowOf(config)),
+  ),
+  registerWorkingCopies: mockRegisterWorkingCopies,
   getHomeStorageBackend: vi.fn(async () => 'opfs'),
   getProjectCreationLocation: vi.fn(async () => ({ location: { kind: 'home' }, repaired: undefined })),
   setProjectCreationLocation: vi.fn(async () => undefined),
@@ -263,7 +305,7 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   checkHandlePermission: mockCheckHandlePermission,
   requestHandlePermission: vi.fn(async () => true),
   deleteProjectFileSystemConfig: mockDeleteProjectFileSystemConfig,
-  getAllProjectFileSystemConfigs: vi.fn(async () => [...routeConfigs.values()]),
+  getAllProjectFileSystemConfigs: vi.fn(async () => [...routeConfigs.values()].map((config) => rowOf(config))),
   pinHomeStorageBackend: vi.fn(async (backend: 'indexeddb' | 'opfs') => backend),
   subscribeProjectRootConfigurationChanges: (listener: () => void) => {
     projectRootConfigurationListener = listener;
@@ -341,8 +383,11 @@ vi.mock('xstate', async (importOriginal) => {
               lastActivityAt: 10,
             }),
           setProjectLibraryLocators: async (updates: readonly unknown[]) => updates.length,
-          getProjectLibraryStates: async (projectIds: readonly string[]) =>
-            projectIds.map((projectId): ProjectLibraryState => migratedLibraryState(projectId, { lastActivityAt: 10 })),
+          /* Every row's state for key recovery (W7, OQ21): none recorded here; otherwise the keys asked for. */
+          getProjectLibraryStates: async (projectIds?: readonly string[]) =>
+            (projectIds ?? []).map(
+              (projectId): ProjectLibraryState => migratedLibraryState(projectId, { lastActivityAt: 10 }),
+            ),
           createProjectLibraryState: async (state: ProjectLibraryState) => state,
           createProjectLibraryStates: async (states: readonly ProjectLibraryState[]) => [...states],
           deleteProjectResources: vi.fn(async () => undefined),

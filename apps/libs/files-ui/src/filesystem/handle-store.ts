@@ -18,10 +18,15 @@
  * cloning lets it survive sessions; the browser may revoke permission
  * between sessions, so callers must check permission after retrieval.
  *
- * **Configs store** (`configs`, keyPath `projectId`):
- * Discriminated by `backend`. Webaccess projects carry their bound
- * `workspaceId` so the FM machine can resolve the correct handle at
- * project-open time (closes Finding 15 of the audit).
+ * **Working copies store** (`workingCopies`, keyPath `workingCopyId`, v5):
+ * One row per project directory this device knows (project identity
+ * blueprint, Data model): its locator fields, discriminated by `backend`
+ * (webaccess rows carry their bound `workspaceId`), the project id last read
+ * there (non-unique index `projectId`), and the durable spelling of its
+ * directory (unique index `locator`), so any number of copies of one project
+ * coexist and two rows never name one directory (I2). It supersedes the v4
+ * `configs` store (keyPath `projectId`), which the upgrade copies from and
+ * then leaves in place, unread, for one release (OQ13).
  *
  * **Meta store** (`meta`, keyPath `key`):
  * Stores cross-cutting profile metadata, including Home's pinned engine and
@@ -35,7 +40,8 @@
 
 import { Topic } from '@taucad/events';
 import { idPrefix } from '@taucad/types/constants';
-import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import { generateWorkingCopyId } from '@taucad/project-core/project-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { assertRootedPath } from '@taucad/utils/path';
 import type {
@@ -70,13 +76,23 @@ import type { ProjectCreationLocation } from '@taucad/ui-core/types/project-crea
 import { homeProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
 import type { PersistentStorageStatus } from '@taucad/ui-core/types/persistent-storage.types';
 import { parseProjectCreationLocation } from '#utils/project-creation-location.utils.js';
+import {
+  forgetWorkingCopies,
+  rememberWorkingCopies,
+  workingCopyLocatorKey,
+  workingCopyRowFields,
+} from '#filesystem/working-copy-row.js';
+import type { CloudHeld, OwnRecordDevices, WorkingCopyOrigin, WorkingCopyRow } from '#filesystem/working-copy-row.js';
 
 const dbName = `${appMetaConfig.databasePrefix}fs-handles`;
 const handlesStoreName = 'handles';
+/* The v4 route store, keyed by project id: the v5 upgrade copies it into `workingCopies` and leaves it, unread, for one
+ * release as the source to repair from (OQ13); a later version drops it. Nothing reads or writes it after the upgrade. */
 const configsStoreName = 'configs';
+const workingCopiesStoreName = 'workingCopies';
 const workspacesStoreName = 'workspaces';
 const metaStoreName = 'meta';
-const dbVersion = 4;
+const dbVersion = 5;
 const projectRootConfigurationChannelName = `${appMetaConfig.databasePrefix}project-root-configuration`;
 const homeBackendMetaKey = 'home-storage-backend';
 const projectCreationLocationMetaKey = 'project-creation-location';
@@ -380,6 +396,13 @@ async function openHandleDbRaw(): Promise<IDBDatabase> {
           }
           cursor.continue();
         });
+      }
+      if (event.oldVersion < 5) {
+        const { transaction } = request;
+        if (!transaction) {
+          throw new Error('IndexedDB upgrade transaction is unavailable');
+        }
+        upgradeToWorkingCopies(db, transaction);
       }
     });
 
@@ -1286,36 +1309,51 @@ export type RelinkResult =
   | { readonly status: 'suggest-subfolder'; readonly name: string }
   | { readonly status: 'refused'; readonly reason: RelinkRefusalReason };
 
-/** A project binding Locate may move, and the directory it moves to. */
-type RelinkBinding = Extract<ProjectFileSystemConfig, { backend: 'node' | 'webaccess' }>;
+/** A working copy Locate may move, and the directory it moves to. */
+type RelinkBinding = Extract<WorkingCopyRow, { backend: 'node' | 'webaccess' }>;
 
 /**
- * Match each bound project to the folder's manifests by project id (D2 step 4). Two directories with one id resolve to
- * the one keeping the old directory name; with neither, the project stays unmatched for the person to choose.
+ * Match each bound working copy to the folder's manifests by project id (D2 step 4). A copy keeping its old directory
+ * name takes it first; a copy whose name is gone takes the one directory of its id left, if exactly one is. Each
+ * directory goes to one copy at most, since two rows never name one directory (I2); the rest stay unmatched for the
+ * person to choose.
  */
 function matchBoundProjects(
   bound: readonly RelinkBinding[],
   found: readonly FolderProject[],
 ): { matched: Array<{ readonly binding: RelinkBinding; readonly directory: string }>; unmatched: string[] } {
-  const matched: Array<{ readonly binding: RelinkBinding; readonly directory: string }> = [];
-  const unmatched: string[] = [];
+  const chosen = new Map<RelinkBinding, string>();
+  const taken = new Set<string>();
   for (const binding of bound) {
-    const candidates = found.filter((project) => project.projectId === binding.projectId);
-    const chosen =
-      candidates.length === 1
-        ? candidates[0]
-        : candidates.find((candidate) => candidate.directory === binding.providerBasePath);
-    if (chosen === undefined) {
-      unmatched.push(binding.projectId);
-    } else {
-      matched.push({ binding, directory: chosen.directory });
+    const same = found.find(
+      (project) => project.projectId === binding.projectId && project.directory === binding.providerBasePath,
+    );
+    if (same !== undefined) {
+      chosen.set(binding, same.directory);
+      taken.add(same.directory);
     }
   }
+  for (const binding of bound) {
+    if (chosen.has(binding)) {
+      continue;
+    }
+    const left = found.filter((project) => project.projectId === binding.projectId && !taken.has(project.directory));
+    const rivals = bound.filter((other) => other.projectId === binding.projectId && !chosen.has(other));
+    if (left.length === 1 && rivals.length === 1) {
+      chosen.set(binding, left[0]!.directory);
+      taken.add(left[0]!.directory);
+    }
+  }
+  const matched = bound.flatMap((binding) => {
+    const directory = chosen.get(binding);
+    return directory === undefined ? [] : [{ binding, directory }];
+  });
+  const unmatched = bound.filter((binding) => !chosen.has(binding)).map((binding) => binding.projectId);
   return { matched, unmatched };
 }
 
 /** The bindings that belong to a workspace: `node` rows on its path, or `webaccess` rows with its id. */
-const boundTo = (workspace: Workspace, configs: readonly ProjectFileSystemConfig[]): RelinkBinding[] => {
+const boundTo = (workspace: Workspace, configs: readonly WorkingCopyRow[]): RelinkBinding[] => {
   const path = workspace.path === undefined ? undefined : normalizeHostPath(workspace.path);
   return configs.filter(
     (config): config is RelinkBinding =>
@@ -1467,7 +1505,7 @@ async function decideRelink(
   if (evidence.marker !== undefined && evidence.marker.workspaceId !== workspaceId) {
     return { status: 'refused', reason: 'marker-owned-by-another-workspace' };
   }
-  const bound = boundTo(workspace, await readAllProjectFileSystemConfigs(db));
+  const bound = boundTo(workspace, await readAllWorkingCopies(db));
   const { matched, unmatched } = matchBoundProjects(bound, evidence.projects);
   const isMarked = evidence.marker?.workspaceId === workspaceId;
   if (!isMarked && options.confirmed !== true && matched.length < bound.length) {
@@ -1516,8 +1554,8 @@ async function commitRelink(
   const { workspace, matched, target } = change;
   const stores =
     target.backend === 'webaccess'
-      ? [workspacesStoreName, handlesStoreName, configsStoreName]
-      : [workspacesStoreName, configsStoreName];
+      ? [workspacesStoreName, handlesStoreName, workingCopiesStoreName]
+      : [workspacesStoreName, workingCopiesStoreName];
   const tx = db.transaction(stores, 'readwrite');
   const done = waitForTransaction(tx);
   try {
@@ -1525,12 +1563,14 @@ async function commitRelink(
     if (target.backend === 'webaccess') {
       tx.objectStore(handlesStoreName).put(target.handle, workspace.workspaceId);
     }
-    const configs = tx.objectStore(configsStoreName);
+    const configs = tx.objectStore(workingCopiesStoreName);
     for (const { binding, directory } of matched) {
       configs.put(
-        binding.backend === 'node'
-          ? { ...binding, path: workspace.path, providerBasePath: directory }
-          : { ...binding, providerBasePath: directory },
+        storedRow(
+          binding.backend === 'node'
+            ? { ...binding, path: workspace.path, providerBasePath: directory }
+            : { ...binding, providerBasePath: directory },
+        ),
       );
     }
   } catch (error) {
@@ -1986,9 +2026,9 @@ export async function removeWorkspace(workspaceId: string): Promise<boolean> {
     withDb(
       async (db) =>
         new Promise<boolean>((resolve, reject) => {
-          const tx = db.transaction([workspacesStoreName, handlesStoreName, configsStoreName], 'readwrite');
+          const tx = db.transaction([workspacesStoreName, handlesStoreName, workingCopiesStoreName], 'readwrite');
           const workspaces = tx.objectStore(workspacesStoreName);
-          const configs = tx.objectStore(configsStoreName);
+          const configs = tx.objectStore(workingCopiesStoreName);
           let didRemove = false;
           const workspaceRequest = workspaces.get(workspaceId);
           workspaceRequest.addEventListener('success', () => {
@@ -2002,8 +2042,9 @@ export async function removeWorkspace(workspaceId: string): Promise<boolean> {
             const path = workspace.path === undefined ? undefined : normalizeHostPath(workspace.path);
             const configsRequest = configs.getAll();
             configsRequest.addEventListener('success', () => {
-              for (const value of configsRequest.result as unknown[]) {
-                if (!isProjectFileSystemConfig(value)) {
+              for (const stored of configsRequest.result as unknown[]) {
+                const value = readWorkingCopyRow(stored);
+                if (value === undefined) {
                   continue;
                 }
                 const bound =
@@ -2013,7 +2054,8 @@ export async function removeWorkspace(workspaceId: string): Promise<boolean> {
                     value.path !== undefined &&
                     normalizeHostPath(value.path) === path);
                 if (bound) {
-                  configs.delete(value.projectId);
+                  configs.delete(value.workingCopyId);
+                  forgetWorkingCopies([value.workingCopyId]);
                 }
               }
             });
@@ -2122,111 +2164,426 @@ export async function requestHandlePermission(handle: FileSystemDirectoryHandle)
   return result === 'granted';
 }
 
-// ============ Project filesystem configs ============
+// ============ Working copies (project identity blueprint, Data model) ============
+
+/** The durable fields of a route row: where one project directory is, and the project id last read there. */
+type StoredLocation = ProjectFileSystemConfig;
+
+/** A row's locator fields alone, arm by arm. */
+type LocationFields = StoredLocation extends infer Arm ? (Arm extends unknown ? Omit<Arm, 'projectId'> : never) : never;
+
+/** A row as the store holds it: its fields and the spelling of its directory the unique `locator` index reads. */
+const storedRow = (row: WorkingCopyRow): WorkingCopyRow & { readonly locator: string } => ({
+  ...row,
+  locator: workingCopyLocatorKey(row),
+});
+
+/** Only the locator fields a backend has: a row read back carries no field it does not know. */
+const locationFields = (config: StoredLocation): LocationFields => {
+  switch (config.backend) {
+    case 'webaccess': {
+      return { backend: 'webaccess', workspaceId: config.workspaceId, providerBasePath: config.providerBasePath };
+    }
+    case 'node': {
+      return {
+        backend: 'node',
+        ...(config.path === undefined ? {} : { path: config.path }),
+        providerBasePath: config.providerBasePath,
+      };
+    }
+    case 'memory': {
+      return { backend: 'memory', storageRootKey: config.storageRootKey, providerBasePath: config.providerBasePath };
+    }
+    default: {
+      return { backend: config.backend, providerBasePath: config.providerBasePath };
+    }
+  }
+};
 
 /**
- * Persist the per-project filesystem configuration. Webaccess projects
- * MUST supply a `workspaceId`; non-webaccess projects MUST NOT (the
- * discriminated union enforces this at the type level).
+ * Read one stored `workingCopies` row back: its locator, its two keys together (I15) with a key shaped like a project id
+ * only on a `migrated` row (OQ3), and the optional facts it holds. Fields it does not know are ignored and never make it
+ * unreadable, so a later optional field needs no store version (FW7 review R1). A row that does not read is skipped:
+ * it routes nothing and is not deleted, so a newer build's row survives an older reader.
+ *
+ * @param value - The stored value.
+ * @returns The row, or `undefined` when it does not read.
  */
-export async function setProjectFileSystemConfig(config: ProjectFileSystemConfig): Promise<void> {
+function readWorkingCopyRow(value: unknown): WorkingCopyRow | undefined {
+  if (!isProjectFileSystemConfig(value)) {
+    return undefined;
+  }
+  try {
+    const fields = workingCopyRowFields(value as unknown as Readonly<Record<string, unknown>>);
+    const row: WorkingCopyRow = { ...locationFields(value), ...fields };
+    return row;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The row the store upgrade makes of a route config (OQ3): keyed by its project id, origin `migrated`. Only the
+ * upgrade, and fixtures standing in for a migrated profile, make one; every other row has a minted key.
+ *
+ * @param config - A route config keyed by its project id.
+ * @returns The migrated row.
+ * @throws {z.ZodError} When the config's project id is not one.
+ * @public
+ */
+export const migratedWorkingCopyRow = (config: ProjectFileSystemConfig): WorkingCopyRow => {
+  const projectId = projectIdSchema.parse(config.projectId);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a project id is a migrated key; read back as one (I15).
+  const row = { ...locationFields(config), projectId, workingCopyId: projectId, origin: 'migrated' } as const;
+  return readWorkingCopyRow(row) ?? (row as unknown as WorkingCopyRow);
+};
+
+/** A write that names a row by its fields, or a config the upgrade would have carried over as a migrated row. */
+type WorkingCopyWrite = WorkingCopyRow | ProjectFileSystemConfig;
+
+const toRow = (write: WorkingCopyWrite): WorkingCopyRow =>
+  'workingCopyId' in write && 'origin' in write ? write : migratedWorkingCopyRow(write);
+
+/**
+ * The v4 to v5 upgrade, in the version-change transaction (OQ13): create `workingCopies` with its two indexes and copy
+ * each readable `configs` row into it, keyed by its project id with origin `migrated`, so no database, lock name or
+ * stored entry keyed by that id moves. `configs` stays, unread. A config whose path the v4 step would normalise is
+ * normalised here too, so the order of the two cursors does not matter. Of two configs naming one directory (a stale
+ * route the next pass would drop as an identity change), the first is kept: a unique-index failure would abort the
+ * whole upgrade.
+ *
+ * @param db - The database being upgraded.
+ * @param transaction - The version-change transaction.
+ */
+function upgradeToWorkingCopies(db: IDBDatabase, transaction: IDBTransaction): void {
+  const workingCopies = db.objectStoreNames.contains(workingCopiesStoreName)
+    ? transaction.objectStore(workingCopiesStoreName)
+    : db.createObjectStore(workingCopiesStoreName, { keyPath: 'workingCopyId' });
+  if (!workingCopies.indexNames.contains('projectId')) {
+    workingCopies.createIndex('projectId', 'projectId', { unique: false });
+  }
+  if (!workingCopies.indexNames.contains('locator')) {
+    workingCopies.createIndex('locator', 'locator', { unique: true });
+  }
+  if (!db.objectStoreNames.contains(configsStoreName)) {
+    return;
+  }
+  const claimed = new Set<string>();
+  const cursorRequest = transaction.objectStore(configsStoreName).openCursor();
+  cursorRequest.addEventListener('success', () => {
+    const cursor = cursorRequest.result;
+    if (!cursor) {
+      return;
+    }
+    const config = cursor.value as Record<string, unknown>;
+    const { providerBasePath } = config;
+    const normalized =
+      typeof providerBasePath === 'string' &&
+      providerBasePath.startsWith('/') &&
+      isFlatProjectBasePath(providerBasePath.slice(1))
+        ? { ...config, providerBasePath: providerBasePath.slice(1) }
+        : config;
+    if (isProjectFileSystemConfig(normalized) && projectIdSchema.safeParse(normalized.projectId).success) {
+      const row = storedRow(migratedWorkingCopyRow(normalized));
+      if (!claimed.has(row.locator)) {
+        claimed.add(row.locator);
+        workingCopies.put(row);
+      }
+    }
+    cursor.continue();
+  });
+}
+
+/**
+ * Persist one working-copy row: its key, project id, origin and location. Webaccess rows MUST supply a `workspaceId`;
+ * other rows MUST NOT (the discriminated union enforces this at the type level).
+ *
+ * @param config - The row.
+ */
+export async function setProjectFileSystemConfig(config: WorkingCopyWrite): Promise<void> {
   return applyProjectFileSystemConfigChanges({ upserts: [config], deletes: [] });
 }
 
 export type ProjectFileSystemConfigChanges = {
-  readonly upserts: readonly ProjectFileSystemConfig[];
+  readonly upserts: readonly WorkingCopyWrite[];
+  /** Row keys. */
   readonly deletes: readonly string[];
 };
 
-/** Validate and commit one complete route-generation diff in a single transaction. */
+/**
+ * Write one complete route-generation diff to `workingCopies` in a single transaction: rows to put and keys to delete.
+ * A put whose directory another row names fails the whole diff (the unique `locator` index, I2).
+ *
+ * @param changes - The rows and keys.
+ */
 export async function applyProjectFileSystemConfigChanges(changes: ProjectFileSystemConfigChanges): Promise<void> {
-  const upsertIds = new Set<string>();
-  for (const config of changes.upserts) {
-    if (!isFlatProjectBasePath(config.providerBasePath)) {
-      throw new TypeError(
-        `Project provider path must be a canonical root-relative directory: ${config.providerBasePath}`,
-      );
+  const upserts = changes.upserts.map((write) => toRow(write));
+  const upsertKeys = new Set<string>();
+  for (const row of upserts) {
+    if (!isFlatProjectBasePath(row.providerBasePath)) {
+      throw new TypeError(`Project provider path must be a canonical root-relative directory: ${row.providerBasePath}`);
     }
-    if (upsertIds.has(config.projectId)) {
-      throw new TypeError(`Duplicate project filesystem config upsert: ${config.projectId}`);
+    if (upsertKeys.has(row.workingCopyId)) {
+      throw new TypeError(`Duplicate working-copy upsert: ${row.workingCopyId}`);
     }
-    upsertIds.add(config.projectId);
+    upsertKeys.add(row.workingCopyId);
   }
-  const deleteIds = new Set(changes.deletes);
-  if (deleteIds.size !== changes.deletes.length) {
-    throw new TypeError('Duplicate project filesystem config delete');
+  const deleteKeys = new Set(changes.deletes);
+  if (deleteKeys.size !== changes.deletes.length) {
+    throw new TypeError('Duplicate working-copy delete');
   }
-  for (const projectId of upsertIds) {
-    if (deleteIds.has(projectId)) {
-      throw new TypeError(`Project filesystem config cannot be upserted and deleted together: ${projectId}`);
+  for (const key of upsertKeys) {
+    if (deleteKeys.has(key)) {
+      throw new TypeError(`A working copy cannot be upserted and deleted together: ${key}`);
     }
   }
-  if (changes.upserts.length === 0 && changes.deletes.length === 0) {
+  if (upserts.length === 0 && changes.deletes.length === 0) {
     return;
   }
 
-  return withProjectRootConfigurationMutation(async () =>
-    withDb(
-      async (db) =>
-        new Promise<void>((resolve, reject) => {
-          const tx = db.transaction(configsStoreName, 'readwrite');
-          const store = tx.objectStore(configsStoreName);
-          for (const projectId of changes.deletes) {
-            store.delete(projectId);
-          }
-          for (const config of changes.upserts) {
-            store.put(config);
-          }
-          tx.addEventListener('complete', () => {
-            resolve();
-          });
-          tx.addEventListener('error', () => {
-            reject(tx.error ?? new Error('Failed to apply project filesystem config changes'));
-          });
-          tx.addEventListener('abort', () => {
-            reject(tx.error ?? new Error('Applying project filesystem config changes was aborted'));
-          });
-        }),
+  await withProjectRootConfigurationMutation(async () =>
+    withDb(async (db) => {
+      const tx = db.transaction(workingCopiesStoreName, 'readwrite');
+      const done = waitForTransaction(tx);
+      const store = tx.objectStore(workingCopiesStoreName);
+      try {
+        for (const key of changes.deletes) {
+          store.delete(key);
+        }
+        for (const row of upserts) {
+          store.put(storedRow(row));
+        }
+      } catch (error) {
+        abortActiveTransaction(tx);
+        await done.catch(() => undefined);
+        throw error;
+      }
+      await done;
+    }),
+  );
+  forgetWorkingCopies(changes.deletes);
+  rememberWorkingCopies(upserts);
+}
+
+/**
+ * The working-copy row a route's key names, or `undefined` when no row has it. A route is keyed by its row's key, so
+ * this is the route's directory and the project id it verifies the directory against.
+ *
+ * @param routeKey - The row's key: a route's key, as the route spells it.
+ * @returns The row.
+ */
+export async function getProjectFileSystemConfig(routeKey: string): Promise<WorkingCopyRow | undefined> {
+  const stored = await withDb<unknown>(async (db) =>
+    readRequest(db.transaction(workingCopiesStoreName, 'readonly').objectStore(workingCopiesStoreName).get(routeKey)),
+  );
+  const row = readWorkingCopyRow(stored);
+  if (row !== undefined) {
+    rememberWorkingCopies([row]);
+  }
+  return row;
+}
+
+/**
+ * Every working copy of a project on this device, its rows in roots that are away included: they still count as held
+ * (audit row 27, OQ5).
+ *
+ * @param projectId - The project.
+ * @returns Its rows, any number.
+ */
+export async function getWorkingCopiesOfProject(projectId: string): Promise<WorkingCopyRow[]> {
+  const values = await withDb(async (db) =>
+    readRequest(
+      db
+        .transaction(workingCopiesStoreName, 'readonly')
+        .objectStore(workingCopiesStoreName)
+        .index('projectId')
+        .getAll(projectId) as IDBRequest<unknown[]>,
     ),
   );
+  const rows = values.flatMap((value) => readWorkingCopyRow(value) ?? []);
+  rememberWorkingCopies(rows);
+  return rows;
+}
+
+/** Remove one working copy's row. */
+export async function deleteProjectFileSystemConfig(routeKey: string): Promise<void> {
+  return applyProjectFileSystemConfigChanges({ upserts: [], deletes: [routeKey] });
 }
 
 /**
- * Resolve the full filesystem config (including the webaccess workspace
- * binding) for `projectId`, or `undefined` for legacy/unknown projects.
+ * Enumerate every working-copy row across all backends. Used by discovery's reconciliation, the `/files` route and
+ * Settings, which counts how many projects reference each workspace.
  */
-export async function getProjectFileSystemConfig(projectId: string): Promise<ProjectFileSystemConfig | undefined> {
-  return withDb(
-    async (db) =>
-      new Promise<ProjectFileSystemConfig | undefined>((resolve, reject) => {
-        const tx = db.transaction(configsStoreName, 'readonly');
-        const request = tx.objectStore(configsStoreName).get(projectId);
-        request.addEventListener('success', () => {
-          const result = request.result as unknown;
-          resolve(isProjectFileSystemConfig(result) ? result : undefined);
-        });
-        request.addEventListener('error', () => {
-          reject(request.error ?? new Error('Failed to retrieve project filesystem config'));
-        });
-      }),
+export async function getAllProjectFileSystemConfigs(): Promise<WorkingCopyRow[]> {
+  return withDb(readAllWorkingCopies);
+}
+
+/**
+ * One directory a pass found that no row names, to register (classification table, the "register a row" row).
+ *
+ * @public
+ */
+export type WorkingCopyRegistration = Readonly<{
+  /** The directory and the project id it carries. */
+  location: ProjectFileSystemConfig;
+  origin: Exclude<WorkingCopyOrigin, 'migrated'>;
+  /**
+   * The key the copy's library-state row still holds for this project id and place (OQ21): taken back when no live row
+   * holds it, so a lost row costs no device state. A key shaped like a project id comes back as a migrated row's.
+   */
+  recoveredKey?: WorkingCopyId;
+  cloudHeld?: CloudHeld;
+}>;
+
+/**
+ * Register directories no row names, each by the key rule, in one transaction that reads the store by locator before it
+ * adds (OQ23): two tabs that find one new directory agree on its key, because the second finds the first's row and
+ * returns it. A key comes back from the library-state row before one is minted (OQ21), and only while no live row
+ * holds it; a key is never reassigned. Registration writes device rows only, never a project file (I4).
+ *
+ * @param registrations - The directories, at most one per locator.
+ * @returns For each, in order, the row that now names its directory: the one added, or the one already there.
+ * @public
+ */
+export async function registerWorkingCopies(
+  registrations: readonly WorkingCopyRegistration[],
+): Promise<WorkingCopyRow[]> {
+  if (registrations.length === 0) {
+    return [];
+  }
+  const rows = await withProjectRootConfigurationMutation(async () =>
+    withDb(async (db) => {
+      const tx = db.transaction(workingCopiesStoreName, 'readwrite');
+      const done = waitForTransaction(tx);
+      const store = tx.objectStore(workingCopiesStoreName);
+      const registered: WorkingCopyRow[] = [];
+      try {
+        for (const registration of registrations) {
+          const locator = workingCopyLocatorKey(registration.location);
+          // oxlint-disable-next-line no-await-in-loop -- one transaction: each read decides the add after it.
+          const existing = readWorkingCopyRow(await readRequest(store.index('locator').get(locator)));
+          if (existing !== undefined) {
+            registered.push(existing);
+            continue;
+          }
+          const { recoveredKey } = registration;
+          const recoverable =
+            recoveredKey !== undefined &&
+            // oxlint-disable-next-line no-await-in-loop -- the key is free only if no live row holds it now.
+            (await readRequest(store.getKey(recoveredKey))) === undefined;
+          const workingCopyId = recoverable ? recoveredKey : generateWorkingCopyId();
+          const origin =
+            (workingCopyId as string) === registration.location.projectId ? 'migrated' : registration.origin;
+          const row = readWorkingCopyRow({
+            ...locationFields(registration.location),
+            projectId: registration.location.projectId,
+            workingCopyId,
+            origin,
+            ...(registration.cloudHeld === undefined ? {} : { cloudHeld: registration.cloudHeld }),
+          });
+          if (row === undefined) {
+            throw new TypeError(`Not a working copy of a project: ${registration.location.projectId}`);
+          }
+          store.add(storedRow(row));
+          registered.push(row);
+        }
+      } catch (error) {
+        abortActiveTransaction(tx);
+        await done.catch(() => undefined);
+        throw error;
+      }
+      await done;
+      return registered;
+    }),
   );
-}
-
-/** Remove the filesystem config for a deleted project. */
-export async function deleteProjectFileSystemConfig(projectId: string): Promise<void> {
-  return applyProjectFileSystemConfigChanges({ upserts: [], deletes: [projectId] });
+  rememberWorkingCopies(rows);
+  return rows;
 }
 
 /**
- * Enumerate every project config across all backends. Used by the
- * `/files` route to group projects by backend and by Settings to count
- * how many projects reference each workspace.
+ * What one open of a working copy established (W4's `WorkingCopyOpened`), stored on its row: the copy's own record
+ * devices, so a sibling whose folder is away can still be compared with a new directory (OQ20). The open has run the
+ * copy's first-open step when one was owed, so the row's hold, which is all there is before that open, is dropped:
+ * from then on the hold record in the copy's own `.git` is the authority (OQ19).
+ *
+ * @param routeKey - The row's key, as the worker's open message spells it.
+ * @param opened - The copy's own record devices after the open.
+ * @returns Whether a row was there to update.
+ * @public
  */
-export async function getAllProjectFileSystemConfigs(): Promise<ProjectFileSystemConfig[]> {
-  return withDb(readAllProjectFileSystemConfigs);
+export async function recordWorkingCopyOpened(
+  routeKey: string,
+  opened: Readonly<{ recordDevices: OwnRecordDevices }>,
+): Promise<boolean> {
+  const updated = await withDb(async (db) => {
+    const tx = db.transaction(workingCopiesStoreName, 'readwrite');
+    const done = waitForTransaction(tx);
+    const store = tx.objectStore(workingCopiesStoreName);
+    const stored: unknown = await readRequest(store.get(routeKey));
+    const row = readWorkingCopyRow(stored);
+    if (row === undefined) {
+      await done;
+      return undefined;
+    }
+    /* The stored value is spread, not the row read back: a field this build does not know stays (FW7 review R1). */
+    const { cloudHeld: _held, ...kept } = stored as Record<string, unknown>;
+    const next = {
+      ...kept,
+      recordDevices: { current: [...opened.recordDevices.current], retired: [...opened.recordDevices.retired] },
+    };
+    store.put(next);
+    await done;
+    return readWorkingCopyRow(next);
+  });
+  if (updated !== undefined) {
+    rememberWorkingCopies([updated]);
+  }
+  return updated !== undefined;
+}
+
+/**
+ * Set or clear a registered row's hold (OQ20): a pass that compared a new copy's record devices with its siblings' marks
+ * a detected byte copy, and clears a provisional hold the comparison did not confirm. Only a copy that has never opened
+ * here is touched; after its first open the hold record in its own `.git` decides.
+ *
+ * @param changes - Each row's key and its hold, `undefined` to clear it.
+ * @public
+ */
+export async function setWorkingCopyHolds(
+  changes: ReadonlyArray<Readonly<{ workingCopyId: WorkingCopyId; cloudHeld: CloudHeld | undefined }>>,
+): Promise<void> {
+  if (changes.length === 0) {
+    return;
+  }
+  const updated = await withDb(async (db) => {
+    const tx = db.transaction(workingCopiesStoreName, 'readwrite');
+    const done = waitForTransaction(tx);
+    const store = tx.objectStore(workingCopiesStoreName);
+    const rows: WorkingCopyRow[] = [];
+    for (const { workingCopyId, cloudHeld } of changes) {
+      // oxlint-disable-next-line no-await-in-loop -- one transaction: each row is read before it is rewritten.
+      const stored: unknown = await readRequest(store.get(workingCopyId));
+      const row = readWorkingCopyRow(stored);
+      if (row === undefined || row.recordDevices !== undefined) {
+        continue;
+      }
+      const { cloudHeld: _previous, ...kept } = stored as Record<string, unknown>;
+      const next = cloudHeld === undefined ? kept : { ...kept, cloudHeld: { devices: [...cloudHeld.devices] } };
+      store.put(next);
+      const read = readWorkingCopyRow(next);
+      if (read !== undefined) {
+        rows.push(read);
+      }
+    }
+    await done;
+    return rows;
+  });
+  rememberWorkingCopies(updated);
 }
 
 export type WorkspaceBindingRepair = {
+  /** The row to re-point: a working copy in a workspace row that duplicated another (audit row 12). */
+  readonly workingCopyId: WorkingCopyId;
   readonly projectId: string;
   readonly sourceWorkspaceId: string;
   readonly providerBasePath: string;
@@ -2244,13 +2601,16 @@ export type WorkspaceBindingRepairResult = {
   readonly skipped: ReadonlyArray<{ readonly projectId: string; readonly reason: WorkspaceBindingRepairSkipReason }>;
 };
 
+const configByKeyOf = (rows: readonly WorkingCopyRow[]): ReadonlyMap<string, WorkingCopyRow> =>
+  new Map(rows.map((row) => [row.workingCopyId as string, row] as const));
+
 async function readRequest<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     request.addEventListener('success', () => {
       resolve(request.result);
     });
     request.addEventListener('error', () => {
-      reject(request.error ?? new Error('Workspace binding repair read failed'));
+      reject(request.error ?? new Error('A handle-store read failed'));
     });
   });
 }
@@ -2261,10 +2621,10 @@ async function waitForTransaction(tx: IDBTransaction): Promise<void> {
       resolve();
     });
     tx.addEventListener('abort', () => {
-      reject(tx.error ?? new Error('Workspace binding repair was aborted'));
+      reject(tx.error ?? new Error('A handle-store transaction was aborted'));
     });
     tx.addEventListener('error', () => {
-      reject(tx.error ?? new Error('Workspace binding repair failed'));
+      reject(tx.error ?? new Error('A handle-store transaction failed'));
     });
   });
 }
@@ -2291,20 +2651,20 @@ export async function repairWorkspaceBindings(options: {
   if (options.repairs.length === 0) {
     return { repairedProjectCount: 0, removedWorkspaceIds: [], skipped: [] };
   }
-  const projectIds = new Set(options.repairs.map(({ projectId }) => projectId));
-  if (projectIds.size !== options.repairs.length) {
-    throw new TypeError('Workspace binding repair contains a duplicate project id');
+  const keys = new Set(options.repairs.map(({ workingCopyId }) => workingCopyId));
+  if (keys.size !== options.repairs.length) {
+    throw new TypeError('Workspace binding repair contains a duplicate working copy');
   }
 
   const result = await withWorkspaceMintLock(async () =>
     withStorageWrite(async () =>
       withDb(async (db) => {
         const tx = db.transaction(
-          [configsStoreName, workspacesStoreName, handlesStoreName, metaStoreName],
+          [workingCopiesStoreName, workspacesStoreName, handlesStoreName, metaStoreName],
           'readwrite',
         );
         const completion = waitForTransaction(tx);
-        const configsStore = tx.objectStore(configsStoreName);
+        const configsStore = tx.objectStore(workingCopiesStoreName);
         const workspacesStore = tx.objectStore(workspacesStoreName);
         const handlesStore = tx.objectStore(handlesStoreName);
         const metaStore = tx.objectStore(metaStoreName);
@@ -2320,7 +2680,7 @@ export async function repairWorkspaceBindings(options: {
               >,
             ),
           ]);
-          const configs = rawConfigs.filter((config) => isProjectFileSystemConfig(config));
+          const configs = rawConfigs.flatMap((config) => readWorkingCopyRow(config) ?? []);
           const handleIds = new Set(rawHandleKeys.filter((key): key is string => typeof key === 'string'));
           const skipped: Array<{ projectId: string; reason: WorkspaceBindingRepairSkipReason }> = [];
           if (
@@ -2336,10 +2696,10 @@ export async function repairWorkspaceBindings(options: {
               ),
             );
           } else {
-            const configByProjectId = new Map(configs.map((config) => [config.projectId, config] as const));
+            const configByKey = new Map(configs.map((config) => [config.workingCopyId as string, config] as const));
             for (const repair of options.repairs) {
               const sourceExists = workspaces.some(({ workspaceId }) => workspaceId === repair.sourceWorkspaceId);
-              const current = configByProjectId.get(repair.projectId);
+              const current = configByKey.get(repair.workingCopyId);
               let reason: WorkspaceBindingRepairSkipReason | undefined;
               if (!sourceExists) {
                 reason = 'source-missing';
@@ -2347,6 +2707,7 @@ export async function repairWorkspaceBindings(options: {
                 reason = 'source-connected';
               } else if (
                 current?.backend !== 'webaccess' ||
+                current.projectId !== repair.projectId ||
                 current.workspaceId !== repair.sourceWorkspaceId ||
                 current.providerBasePath !== repair.providerBasePath
               ) {
@@ -2363,14 +2724,17 @@ export async function repairWorkspaceBindings(options: {
           }
 
           for (const repair of options.repairs) {
-            configsStore.put({
-              projectId: repair.projectId,
-              backend: 'webaccess',
-              workspaceId: options.canonicalWorkspaceId,
-              providerBasePath: repair.providerBasePath,
-            } satisfies ProjectFileSystemConfig);
+            const current = configByKeyOf(configs).get(repair.workingCopyId)!;
+            configsStore.put(
+              storedRow({
+                ...current,
+                backend: 'webaccess',
+                workspaceId: options.canonicalWorkspaceId,
+                providerBasePath: repair.providerBasePath,
+              } as WorkingCopyRow),
+            );
           }
-          const repairedIds = new Set(options.repairs.map(({ projectId }) => projectId));
+          const repairedIds = new Set<string>(options.repairs.map(({ workingCopyId }) => workingCopyId));
           const sourceIds = new Set(options.repairs.map(({ sourceWorkspaceId }) => sourceWorkspaceId));
           const removedWorkspaceIds = [...sourceIds].filter(
             (sourceWorkspaceId) =>
@@ -2378,7 +2742,7 @@ export async function repairWorkspaceBindings(options: {
                 (config) =>
                   config.backend === 'webaccess' &&
                   config.workspaceId === sourceWorkspaceId &&
-                  !repairedIds.has(config.projectId),
+                  !repairedIds.has(config.workingCopyId),
               ),
           );
           for (const sourceWorkspaceId of removedWorkspaceIds) {
@@ -2419,17 +2783,16 @@ export async function repairWorkspaceBindings(options: {
   return result;
 }
 
-async function readAllProjectFileSystemConfigs(db: IDBDatabase): Promise<ProjectFileSystemConfig[]> {
-  return new Promise<ProjectFileSystemConfig[]>((resolve, reject) => {
-    const tx = db.transaction(configsStoreName, 'readonly');
-    const request = tx.objectStore(configsStoreName).getAll();
-    request.addEventListener('success', () => {
-      resolve((request.result as unknown[]).filter((value) => isProjectFileSystemConfig(value)));
-    });
-    request.addEventListener('error', () => {
-      reject(request.error ?? new Error('Failed to retrieve all project filesystem configs'));
-    });
-  });
+/** Every readable `workingCopies` row; the keys this realm knows are replaced by theirs. */
+async function readAllWorkingCopies(db: IDBDatabase): Promise<WorkingCopyRow[]> {
+  const values = await readRequest(
+    db.transaction(workingCopiesStoreName, 'readonly').objectStore(workingCopiesStoreName).getAll() as IDBRequest<
+      unknown[]
+    >,
+  );
+  const rows = values.flatMap((value) => readWorkingCopyRow(value) ?? []);
+  rememberWorkingCopies(rows, true);
+  return rows;
 }
 
 async function readAllHandles(db: IDBDatabase): Promise<ReadonlyMap<string, FileSystemDirectoryHandle>> {
@@ -2589,18 +2952,6 @@ export function setCheckoutRootConfigs(routes: readonly CheckoutRootConfig[]): b
 }
 
 /**
- * A stored route row whose project id does not parse, sent as it is stored (blueprint B3): the authority checks every
- * row's keys and skips and reports this one, and the rows beside it still mount. The type cannot say that one row is
- * unparsed without widening every reader of a configuration, so the authority's check holds the brand, not this cast.
- *
- * @param config - The stored row.
- * @returns The row, its route id its stored project id.
- */
-const unparsedRoute = (config: Readonly<{ projectId: string }> & Record<string, unknown>): ProjectRootConfig =>
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- B3: an unparsed row the authority skips and reports.
-  ({ ...config, routeId: config.projectId }) as unknown as ProjectRootConfig;
-
-/**
  * Resolve the complete cloneable project-route set for the filesystem worker.
  *
  * @param onRootSkipped - Telemetry sink for workspaces left out of the topology (R13).
@@ -2610,7 +2961,7 @@ export async function getProjectRootConfigs(
 ): Promise<ProjectRootConfiguration> {
   const { configs, handles, workspaces } = await withDb(async (db) => {
     const [configs, handles, workspaces] = await Promise.all([
-      readAllProjectFileSystemConfigs(db),
+      readAllWorkingCopies(db),
       readAllHandles(db),
       readAllWorkspaces(db),
     ]);
@@ -2674,15 +3025,13 @@ export async function getProjectRootConfigs(
         config.path === homeNodePath ||
         nodeRoots.has(config.path),
     )
-    .map((config): ProjectRootConfig => {
-      /* Each route is addressed by its route id and verified against its project id (project identity blueprint W2).
-       * A row is keyed by its project id, so its route id is that id's migrated key until the working-copies store
-       * mints its own (W7). */
-      const located = config.backend === 'node' ? { ...config, path: config.path ?? nodeHomeRoot() } : config;
-      const projectId = projectIdSchema.safeParse(config.projectId);
-      return projectId.success
-        ? { ...located, routeId: migratedWorkingCopyId(projectId.data), projectId: projectId.data }
-        : unparsedRoute(located);
+    .map((row): ProjectRootConfig => {
+      /* Each route is addressed by its row's key and verified against the project id the row holds (project identity
+       * blueprint, Route resolution): `/projects/<workingCopyId>`, whatever shape the key has (OQ3). */
+      const location = locationFields(row);
+      const located = location.backend === 'node' ? { ...location, path: location.path ?? nodeHomeRoot() } : location;
+      const root: ProjectRootConfig = { ...located, routeId: row.workingCopyId, projectId: row.projectId };
+      return root;
     });
   // Nothing stops the dialog from picking `userData/home` itself; both roots
   // would carry the same storage-root key, so Home wins and the duplicate goes.

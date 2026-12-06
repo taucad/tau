@@ -4,7 +4,9 @@ import { IDBDatabase as FakeIDBDatabase, IDBFactory, IDBObjectStore as FakeIDBOb
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { projectIdSchema, workspaceMarkerPath, workspaceMarkerSchemaUrl } from '@taucad/types';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
+import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
 import type * as HandleStore from '#filesystem/handle-store.js';
+import type { WorkingCopyRow } from '#filesystem/working-copy-row.js';
 
 /** The build target the store resolves at module scope; a case sets it before {@link loadStore}. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -272,10 +274,18 @@ const stubLocks = (): void => {
   });
 };
 
+/** Route rows as the store held them before the working-copies store: the row's keys and origin left out. */
+/** A listed row without its working-copy fields; a listing is typed as locations, so rows are read as maybe rows. */
+const plainRows = (rows: ReadonlyArray<Readonly<Record<string, unknown>>>): unknown[] =>
+  rows.map((row) => {
+    const { workingCopyId: _key, origin: _origin, ...location } = row as Partial<WorkingCopyRow>;
+    return location;
+  });
+
 /** Direct database access, standing in for rows written by another tab or an older build. */
 const withRawDb = async <T>(operation: (db: IDBDatabase) => Promise<T>): Promise<T> => {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(`${appMetaConfig.databasePrefix}fs-handles`, 4);
+    const request = indexedDB.open(`${appMetaConfig.databasePrefix}fs-handles`, 5);
     request.addEventListener('success', () => {
       resolve(request.result);
     });
@@ -822,7 +832,7 @@ describe('Home storage backend', () => {
 
     // The store now holds the database open. A newer build in another tab must still be able to upgrade.
     const upgraded = await new Promise<IDBDatabase | 'blocked'>((resolve, reject) => {
-      const request = indexedDB.open(`${appMetaConfig.databasePrefix}fs-handles`, 5);
+      const request = indexedDB.open(`${appMetaConfig.databasePrefix}fs-handles`, 6);
       request.addEventListener('blocked', () => {
         resolve('blocked');
       });
@@ -881,10 +891,10 @@ describe('getProjectRootConfigs', () => {
     expect(configuration.projects.map((config) => config.providerBasePath)).toEqual(['flat-project']);
   });
 
-  /* Project identity blueprint W2 with B3: each row is routed by its route id, its project id's migrated key. A row
-   * whose id is not a project id is sent as it is stored, so the authority skips it and reports it, and the rows beside
-   * it still route. */
-  it('should route each row by its route id and send a row whose id does not parse as it is stored', async () => {
+  /* Project identity blueprint, Route resolution: each row is routed by its key, a migrated row by its project id. A
+   * v4 route whose id is not a project id is not carried into `workingCopies` (OQ13), so it routes nothing and the rows
+   * beside it still route. */
+  it('should route each row by its key and carry no row whose id does not parse into the working copies', async () => {
     const projectId = 'proj_000000000000000000001';
     const { getProjectRootConfigs } = await loadStore([
       { projectId: 'not-a-project-id', backend: 'indexeddb', providerBasePath: 'broken' },
@@ -893,10 +903,7 @@ describe('getProjectRootConfigs', () => {
 
     const { projects } = await getProjectRootConfigs();
 
-    expect(projects).toEqual([
-      { routeId: 'not-a-project-id', projectId: 'not-a-project-id', backend: 'indexeddb', providerBasePath: 'broken' },
-      { routeId: projectId, projectId, backend: 'indexeddb', providerBasePath: 'kept' },
-    ]);
+    expect(projects).toEqual([{ routeId: projectId, projectId, backend: 'indexeddb', providerBasePath: 'kept' }]);
   });
 
   it('re-admits the config once discovery re-points it at the flat directory', async () => {
@@ -1239,7 +1246,7 @@ describe('workspace disconnect and undo', () => {
 
     expect(reconnected).toMatchObject({ workspaceId: connected.workspaceId, minted: false });
     expect(await listWorkspaces()).toHaveLength(1);
-    expect(await listProjectsForWorkspace(connected.workspaceId)).toEqual(configs);
+    expect(plainRows(await listProjectsForWorkspace(connected.workspaceId))).toEqual(configs);
     expect(topology.projects.filter(({ backend }) => backend === 'webaccess')).toEqual(
       configs.map((config) => ({ ...config, routeId: config.projectId })),
     );
@@ -1379,6 +1386,7 @@ describe('workspace binding repair', () => {
     const result = await repairWorkspaceBindings({
       canonicalWorkspaceId: canonical.workspaceId,
       repairs: configs.map(({ projectId, workspaceId: sourceWorkspaceId, providerBasePath }) => ({
+        workingCopyId: migratedWorkingCopyId(projectIdSchema.parse(projectId)),
         projectId,
         sourceWorkspaceId,
         providerBasePath,
@@ -1390,7 +1398,7 @@ describe('workspace binding repair', () => {
       removedWorkspaceIds: [source.workspaceId],
       skipped: [],
     });
-    expect(await listProjectsForWorkspace(canonical.workspaceId)).toEqual(
+    expect(plainRows(await listProjectsForWorkspace(canonical.workspaceId))).toEqual(
       configs.map((config) => ({ ...config, workspaceId: canonical.workspaceId })),
     );
     expect(await listWorkspaces()).toEqual([expect.objectContaining({ workspaceId: canonical.workspaceId })]);
@@ -1433,14 +1441,24 @@ describe('workspace binding repair', () => {
     const result = await repairWorkspaceBindings({
       canonicalWorkspaceId: canonical.workspaceId,
       repairs: [
-        { projectId: configs[0].projectId, sourceWorkspaceId: source.workspaceId, providerBasePath: 'alpha' },
-        { projectId: configs[1].projectId, sourceWorkspaceId: source.workspaceId, providerBasePath: 'changed' },
+        {
+          workingCopyId: migratedWorkingCopyId(projectIdSchema.parse(configs[0].projectId)),
+          projectId: configs[0].projectId,
+          sourceWorkspaceId: source.workspaceId,
+          providerBasePath: 'alpha',
+        },
+        {
+          workingCopyId: migratedWorkingCopyId(projectIdSchema.parse(configs[1].projectId)),
+          projectId: configs[1].projectId,
+          sourceWorkspaceId: source.workspaceId,
+          providerBasePath: 'changed',
+        },
       ],
     });
 
     expect(result.repairedProjectCount).toBe(0);
     expect(result.skipped).toEqual([{ projectId: configs[1].projectId, reason: 'config-changed' }]);
-    expect(await getAllProjectFileSystemConfigs()).toEqual(configs);
+    expect(plainRows(await getAllProjectFileSystemConfigs())).toEqual(configs);
     const workspaces = await listWorkspaces();
     expect(workspaces.map(({ workspaceId }) => workspaceId)).toEqual(
       expect.arrayContaining([canonical.workspaceId, source.workspaceId]),
@@ -1759,11 +1777,15 @@ describe('removeWorkspace', () => {
     expect(writes).toHaveLength(1);
     const scope = writes[0]![0];
     const stores = typeof scope === 'string' ? [scope] : [...scope];
-    expect(stores.toSorted((left, right) => left.localeCompare(right))).toEqual(['configs', 'handles', 'workspaces']);
+    expect(stores.toSorted((left, right) => left.localeCompare(right))).toEqual([
+      'handles',
+      'workingCopies',
+      'workspaces',
+    ]);
     transaction.mockRestore();
     expect(await rawReadWorkspace(removed.workspaceId)).toBeUndefined();
     expect(await rawReadHandle(removed.workspaceId)).toBeUndefined();
-    expect(await getAllProjectFileSystemConfigs()).toEqual([keptBinding]);
+    expect(plainRows(await getAllProjectFileSystemConfigs())).toEqual([keptBinding]);
     expect(await rawReadWorkspace(kept.workspaceId)).toEqual(keptRow);
     expect(await rawReadHandle(kept.workspaceId)).toBeDefined();
     expect(removeEntry).not.toHaveBeenCalled();
@@ -1802,7 +1824,10 @@ describe('removeWorkspace', () => {
 
     expect(await rawReadWorkspace(removed.workspaceId)).toBeUndefined();
     const remaining = await getAllProjectFileSystemConfigs();
-    expect(remaining.toSorted((left, right) => left.projectId.localeCompare(right.projectId))).toEqual([kept, home]);
+    expect(plainRows(remaining.toSorted((left, right) => left.projectId.localeCompare(right.projectId)))).toEqual([
+      kept,
+      home,
+    ]);
   });
 
   it('should report an unknown workspace without writing', async () => {
@@ -2149,8 +2174,8 @@ describe('relinkWorkspace (Locate)', () => {
   };
 
   const nodeConfigs = async (store: Store): Promise<Array<Record<string, unknown>>> =>
-    ((await store.getAllProjectFileSystemConfigs()) as Array<Record<string, unknown>>).toSorted((left, right) =>
-      String(left['projectId']).localeCompare(String(right['projectId'])),
+    (plainRows(await store.getAllProjectFileSystemConfigs()) as Array<Record<string, unknown>>).toSorted(
+      (left, right) => String(left['projectId']).localeCompare(String(right['projectId'])),
     );
 
   beforeEach(() => {
@@ -2438,7 +2463,7 @@ describe('relinkWorkspace (Locate)', () => {
         ...args: Parameters<IDBObjectStore['put']>
       ) {
         puts += 1;
-        if (this.name === 'configs' && puts === 3) {
+        if (this.name === 'workingCopies' && puts === 3) {
           throw new DOMException('The disk is full', 'QuotaExceededError');
         }
         return put.apply(this, args);

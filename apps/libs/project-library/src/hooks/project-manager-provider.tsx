@@ -137,7 +137,6 @@ export function ProjectManagerProvider<
     retryWorkspaceConnection,
     refreshWorkspaceCatalog,
     repairWorkspaceBindings,
-    chooseProjectDirectory,
     assertWorkspaceMutationAllowed,
     readFolderEvidence,
   } = workspaceCommands;
@@ -370,7 +369,6 @@ export function ProjectManagerProvider<
       closeProjectSession,
       libraryRevision,
       adoptProject,
-      chooseProjectDirectory,
       recoveries,
       discardRecovery,
       cancelledDeletes,
@@ -433,7 +431,6 @@ export function ProjectManagerProvider<
     closeProjectSession,
     libraryRevision,
     adoptProject,
-    chooseProjectDirectory,
     recoveries,
     discardRecovery,
     cancelledDeletes,

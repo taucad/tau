@@ -1,0 +1,216 @@
+/**
+ * One working copy's device row (project identity blueprint, Data model): the `workingCopies` store's row, how it is
+ * read back, and the keys of the rows this realm has read.
+ *
+ * A project id names a project; a directory that carries one is a working copy of it, and the device names each copy by
+ * a row keyed by a `workingCopyId` it assigns and never writes into the directory. The row holds where the directory is
+ * and what is safe to lose (key review): its locator, the project id last read there, how the row came to be, and the
+ * byte-copy evidence registration compares (OQ20).
+ *
+ * @module
+ */
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectFileSystemConfig } from '#filesystem/handle-store.js';
+
+/**
+ * How a row came to be: carried over from the `configs` store by the upgrade (`migrated`), written by a create or a
+ * duplicate on this device (`created`), by an open of a cloud project (`cloned`), or registered by a discovery pass for a
+ * directory no row named (`discovered`).
+ *
+ * @public
+ */
+export type WorkingCopyOrigin = 'migrated' | 'created' | 'cloned' | 'discovered';
+
+const origins: readonly string[] = ['migrated', 'created', 'cloned', 'discovered'] satisfies WorkingCopyOrigin[];
+
+/** A copy's own record devices, current and retired, as its last open here reported them (OQ20). @public */
+export type OwnRecordDevices = Readonly<{ current: readonly string[]; retired: readonly string[] }>;
+
+/**
+ * A detected byte copy awaiting the step OQ1 rules, with the record devices current at detection: the first-open step
+ * runs only while one of them is still current, or both sets are empty (OQ20). From its first open the hold record in
+ * the copy's own `.git` is the authority, and this is a cache.
+ *
+ * @public
+ */
+export type CloudHeld = Readonly<{ devices: readonly string[] }>;
+
+/**
+ * One row of `fs-handles.workingCopies`: the locator fields of a route row, the copy's two keys and what the device
+ * knows about it. A row read ignores fields it does not know and never rejects a row for having them, so a later
+ * optional field (fast-path FW7's identity head) needs no store version.
+ *
+ * @public
+ */
+export type WorkingCopyRow = ProjectFileSystemConfig & {
+  /** The store's key: minted for every row after the upgrade, the project id only on a `migrated` row (OQ3). */
+  readonly workingCopyId: WorkingCopyId;
+  /** The identity last read at this locator. Indexed, not unique: a project may have any number of copies. */
+  readonly projectId: ProjectId;
+  readonly origin: WorkingCopyOrigin;
+  /** The copy's own record devices, stored at every open so a sibling whose folder is away can still be compared. */
+  readonly recordDevices?: OwnRecordDevices;
+  /** Whether the copy's own git config names a cloud repository (OQ7). */
+  readonly cloudRemote?: boolean;
+  /** Its last session ended with changes the cloud had not taken (OQ5). */
+  readonly unsyncedAtClose?: boolean;
+  readonly cloudHeld?: CloudHeld;
+};
+
+/**
+ * The durable spelling of a row's directory, which the store's unique `locator` index is built over: its backend, the
+ * root its backend names (the workspace, the node path, a memory root) and the directory under it. Two rows never name
+ * one directory (I2, I10). Home's node rows name no path (it is ambient), so their root part is empty.
+ *
+ * @param location - The row's locator fields.
+ * @returns The index key.
+ * @public
+ */
+export const workingCopyLocatorKey = (location: ProjectFileSystemConfig): string => {
+  const root =
+    location.backend === 'webaccess'
+      ? location.workspaceId
+      : location.backend === 'node'
+        ? (location.path ?? '')
+        : location.backend === 'memory'
+          ? location.storageRootKey
+          : '';
+  return `${location.backend}\u0000${root}\u0000${location.providerBasePath}`;
+};
+
+const isStringArray = (value: unknown): value is readonly string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+const ownRecordDevicesOf = (value: unknown): OwnRecordDevices | undefined => {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+  const current: unknown = Reflect.get(value, 'current');
+  const retired: unknown = Reflect.get(value, 'retired');
+  return isStringArray(current) && isStringArray(retired) ? { current, retired } : undefined;
+};
+
+/**
+ * A stored hold. One this build cannot read is still a hold, with no devices: reading it as none would let the copy
+ * join the cloud, which a wrong hold costs one click to undo and a wrong join cannot (OQ1).
+ */
+const cloudHeldOf = (value: unknown): CloudHeld | undefined => {
+  if (value === undefined) {
+    return undefined;
+  }
+  const devices: unknown = typeof value === 'object' && value !== null ? Reflect.get(value, 'devices') : undefined;
+  return { devices: isStringArray(devices) ? devices : [] };
+};
+
+/**
+ * The fields of a stored row past its locator, read back: its two keys together (`workingCopyKeysSchema`, I15), its
+ * origin, and the optional facts, each kept only when it reads as its type. A key shaped like a project id is accepted
+ * only on a `migrated` row (OQ3): every row added after the upgrade has a minted key. Unknown fields are ignored.
+ *
+ * @param value - The stored value, whose locator fields the caller has checked.
+ * @returns The fields.
+ * @throws {TypeError | z.ZodError} When the keys or the origin do not read; the store skips such a row.
+ * @public
+ */
+export const workingCopyRowFields = (
+  value: Readonly<Record<string, unknown>>,
+): Omit<WorkingCopyRow, keyof ProjectFileSystemConfig> & { readonly projectId: ProjectId } => {
+  const { origin } = value;
+  if (typeof origin !== 'string' || !origins.includes(origin)) {
+    throw new TypeError('A working-copy row names no origin it could have.');
+  }
+  const keys = workingCopyKeysSchema.parse({ workingCopyId: value['workingCopyId'], projectId: value['projectId'] });
+  if (origin !== 'migrated' && (keys.workingCopyId as string) === keys.projectId) {
+    throw new TypeError('Only a migrated working-copy row is keyed by its project id (OQ3).');
+  }
+  const recordDevices = ownRecordDevicesOf(value['recordDevices']);
+  const cloudHeld = cloudHeldOf(value['cloudHeld']);
+  return {
+    workingCopyId: keys.workingCopyId,
+    projectId: keys.projectId,
+    origin: origin as WorkingCopyOrigin,
+    ...(recordDevices === undefined ? {} : { recordDevices }),
+    ...(typeof value['cloudRemote'] === 'boolean' ? { cloudRemote: value['cloudRemote'] } : {}),
+    ...(typeof value['unsyncedAtClose'] === 'boolean' ? { unsyncedAtClose: value['unsyncedAtClose'] } : {}),
+    ...(cloudHeld === undefined ? {} : { cloudHeld }),
+  };
+};
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* The keys of the rows this realm has read. */
+
+/** A working copy's keys, as a route names them: the row's key and the project its directory holds. @public */
+export type WorkingCopyKeys = Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId; cloudHeld?: CloudHeld }>;
+
+const knownCopies = new Map<string, WorkingCopyKeys>();
+
+/**
+ * Remember the keys of rows this realm read or wrote, so a surface that holds only a route's key (the app's project
+ * route, its chat sessions) can name the project the copy holds without a store read. With `complete`, the rows are
+ * every row the store holds and replace what was remembered.
+ *
+ * @param rows - The rows.
+ * @param complete - Whether these are all of the store's rows.
+ * @public
+ */
+export const rememberWorkingCopies = (rows: Iterable<WorkingCopyRow>, complete = false): void => {
+  if (complete) {
+    knownCopies.clear();
+  }
+  for (const { workingCopyId, projectId, cloudHeld } of rows) {
+    knownCopies.set(workingCopyId, { workingCopyId, projectId, ...(cloudHeld === undefined ? {} : { cloudHeld }) });
+  }
+};
+
+/**
+ * Forget rows this realm deleted.
+ *
+ * @param workingCopyIds - Their keys.
+ * @public
+ */
+export const forgetWorkingCopies = (workingCopyIds: Iterable<string>): void => {
+  for (const key of workingCopyIds) {
+    knownCopies.delete(key);
+  }
+};
+
+/**
+ * The keys of a row this realm has read, by the row's key.
+ *
+ * @param routeKey - A route's key.
+ * @returns The row's keys, or `undefined` when no row read here has that key.
+ * @public
+ */
+export const knownWorkingCopy = (routeKey: string): WorkingCopyKeys | undefined => knownCopies.get(routeKey);
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* What an open established, told from the worker that ran it to the page that keeps the rows. */
+
+/** The message a file-manager worker posts once a working copy's opening step settled (OQ20). @public */
+export const workingCopyOpenedMessageType = 'workingCopyOpened';
+
+/** That message's body: the copy's route key and its own record devices after the open. @public */
+export type WorkingCopyOpenedMessage = Readonly<{
+  type: typeof workingCopyOpenedMessageType;
+  key: string;
+  recordDevices: OwnRecordDevices;
+}>;
+
+/**
+ * Read a worker message as a {@link WorkingCopyOpenedMessage}.
+ *
+ * @param data - The message's data.
+ * @returns The message, or `undefined` for any other message or one whose devices do not read.
+ * @public
+ */
+export const readWorkingCopyOpenedMessage = (data: unknown): WorkingCopyOpenedMessage | undefined => {
+  if (typeof data !== 'object' || data === null || Reflect.get(data, 'type') !== workingCopyOpenedMessageType) {
+    return undefined;
+  }
+  const key: unknown = Reflect.get(data, 'key');
+  const recordDevices = ownRecordDevicesOf(Reflect.get(data, 'recordDevices'));
+  return typeof key === 'string' && recordDevices !== undefined
+    ? { type: workingCopyOpenedMessageType, key, recordDevices }
+    : undefined;
+};

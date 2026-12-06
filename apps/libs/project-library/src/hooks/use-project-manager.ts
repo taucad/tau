@@ -109,8 +109,6 @@ export type ProjectManagerContextType = {
    * route last bound when no other directory claims it, otherwise a fresh one.
    */
   adoptProject: (locator: ProjectLocator) => Promise<Project>;
-  /** Bind a project id's route to one of the directories that claim it; writes no project file. */
-  chooseProjectDirectory: (locator: ProjectLocator, projectId: string) => Promise<void>;
   /** Pending operations this session is still settling, or has given up on (DF11). */
   recoveries: readonly PendingProjectRecovery[];
   /** Drop a pending operation the user has given up on (DF11). */

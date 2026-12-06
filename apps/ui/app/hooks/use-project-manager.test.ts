@@ -30,16 +30,18 @@ import { migratedWorkingCopyId, projectIdSchema, projectToManifest, serializePro
 import type { Project, ProjectManifest } from '@taucad/types';
 import { serializeStartRecord, startRecordPath } from '@taucad/revisions';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
-import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
+import type { ProjectFileSystemConfig, WorkingCopyRegistration } from '@taucad/files-ui/filesystem/handle-store';
+import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { FileManagerProxy } from '#machines/file-manager.machine.types.js';
 import type {
   PendingProjectOperation,
   PendingProjectStorage,
 } from '@taucad/project-library/types/pending-project-operation.types';
-import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
+import type { ProjectLibraryEntry, ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import { routeKeysOf } from '@taucad/project-library/types/project-library.types';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
-import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { generateWorkingCopyId, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
 import type { ConnectedWorkspace } from '@taucad/project-library/runtime/project-library-workspace';
 import type {
@@ -368,9 +370,21 @@ const mockApplyProjectFileSystemConfigChanges = vi.fn(
   async ({ upserts, deletes }: { upserts: readonly ProjectFileSystemConfig[]; deletes: readonly string[] }) => {
     await Promise.all(upserts.map(async (config) => mockSetProjectFileSystemConfig(config)));
     await Promise.all(deletes.map(async (projectId) => mockDeleteProjectFileSystemConfig(projectId)));
+    /* The rows a pass moved or deleted are read back so by the listing that follows it (W7). */
+    for (const upsert of upserts) {
+      const row = upsert as Partial<WorkingCopyRow>;
+      if (row.workingCopyId !== undefined) {
+        registeredRows.set(row.workingCopyId, row as WorkingCopyRow);
+        removedRows.delete(row.workingCopyId);
+      }
+    }
+    for (const key of deletes) {
+      registeredRows.delete(key);
+      removedRows.add(key);
+    }
   },
 );
-const mockGetProjectFileSystemConfig = vi.fn();
+const mockGetProjectFileSystemConfig = vi.fn<(key: string) => Promise<ProjectFileSystemConfig | undefined>>();
 const mockDeleteProjectFileSystemConfig = vi.fn(async (_projectId: string) => {
   phaseOrder.push('locator-cleanup');
 });
@@ -422,6 +436,113 @@ const mockRepairWorkspaceBindings = vi.fn(async () => ({
 }));
 
 const mockRequestHomeStoragePersistence = vi.fn(async () => undefined);
+/*
+ * W7: the store's reads answer working-copy rows. The doubles below hold configs as the tests write them: a config
+ * with no key is a migrated row keyed by its project id, as the store's upgrade makes it, and each row read is
+ * remembered in this realm, as the store's own reads remember it.
+ */
+const asRow = (config: ProjectFileSystemConfig | undefined): WorkingCopyRow | undefined => {
+  if (config === undefined) {
+    return undefined;
+  }
+  const fields = { workingCopyId: config.projectId, origin: 'migrated', ...config };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a test row: the config and its key.
+  const row = fields as WorkingCopyRow;
+  rememberWorkingCopies([row]);
+  return row;
+};
+/*
+ * The rows a registration added or a pass moved, read over the configs a test set, and the keys a pass deleted, read
+ * as gone: reset per test.
+ */
+const registeredRows = new Map<string, WorkingCopyRow>();
+const removedRows = new Set<string>();
+const samePlace = (left: ProjectFileSystemConfig, right: ProjectFileSystemConfig): boolean =>
+  left.backend === right.backend &&
+  left.providerBasePath === right.providerBasePath &&
+  (left.backend !== 'webaccess' || (right.backend === 'webaccess' && left.workspaceId === right.workspaceId));
+const allRows = async (counted = true): Promise<WorkingCopyRow[]> => {
+  /* A registration reads the locator index in its own transaction, not every row: the double reads uncounted. */
+  const read = counted
+    ? mockGetAllProjectFileSystemConfigs
+    : (mockGetAllProjectFileSystemConfigs.getMockImplementation() ?? (async () => []));
+  const stored = await read();
+  const configured = stored
+    .map((config) => asRow(config)!)
+    .filter((row) => !removedRows.has(row.workingCopyId))
+    .map((row) => registeredRows.get(row.workingCopyId) ?? row);
+  return [
+    ...configured,
+    ...[...registeredRows.values()].filter(
+      (row) => !configured.some((config) => config.workingCopyId === row.workingCopyId || samePlace(config, row)),
+    ),
+  ];
+};
+const mockRegisterWorkingCopies = vi.fn(
+  async (registrations: readonly WorkingCopyRegistration[]): Promise<WorkingCopyRow[]> => {
+    /* A commit's row write is the phase the creation tests order. */
+    if (registrations.some(({ origin }) => origin === 'created')) {
+      phaseOrder.push('locator');
+    }
+    const existing = await allRows(false);
+    return registrations.map(({ location, origin, recoveredKey, cloudHeld }) => {
+      const there = existing.find((row) => samePlace(row, location));
+      if (there !== undefined) {
+        return there;
+      }
+      const workingCopyId =
+        recoveredKey !== undefined && !existing.some((row) => row.workingCopyId === recoveredKey)
+          ? recoveredKey
+          : generateWorkingCopyId();
+      const fields = {
+        ...location,
+        workingCopyId,
+        origin: (workingCopyId as string) === location.projectId ? 'migrated' : origin,
+        ...(cloudHeld === undefined ? {} : { cloudHeld }),
+      };
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one row of the location's arm.
+      const row = fields as WorkingCopyRow;
+      registeredRows.set(workingCopyId, row);
+      existing.push(row);
+      rememberWorkingCopies([row]);
+      return row;
+    });
+  },
+);
+
+/*
+ * The route key a pass gave the copy it found (W7): a directory with no row before the pass gets a minted key, so a
+ * test opens the route by that key, as the library's own links do, not by the project id.
+ */
+const listedRoute = async (
+  manager: { readonly getProjectListing: () => Promise<{ readonly projects: readonly ProjectLibraryEntry[] }> },
+  projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa',
+): Promise<string> => {
+  const listing = await manager.getProjectListing();
+  const listed = listing.projects.find((entry) => entry.projectId === projectId);
+  if (listed === undefined) {
+    throw new Error(`No listed copy of ${projectId}`);
+  }
+  return listed.library.workingCopyId;
+};
+
+/*
+ * A device that upgraded with the project already routed: its row is the migrated one, keyed by the project id at the
+ * test project's directory, so `/projects/<project id>` still names that copy (W7, OQ13).
+ */
+const keepMigratedRow = (): ProjectFileSystemConfig => {
+  const config = {
+    projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
+    backend: 'opfs',
+    providerBasePath: 'test-project',
+  } as const;
+  mockGetAllProjectFileSystemConfigs.mockResolvedValue([config]);
+  mockGetProjectFileSystemConfig.mockImplementation(async (key: string) =>
+    key === config.projectId ? config : undefined,
+  );
+  return config;
+};
+
 vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   requestHomeStoragePersistence: mockRequestHomeStoragePersistence,
   createWorkspace: mockCreateWorkspaceConnection,
@@ -431,7 +552,27 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   isNodeWorkspace: (workspace: { path?: string }) => workspace.path !== undefined,
   listWorkspaces: mockListWorkspaces,
   setProjectFileSystemConfig: mockSetProjectFileSystemConfig,
-  getProjectFileSystemConfig: mockGetProjectFileSystemConfig,
+  getProjectFileSystemConfig: async (key: string) => {
+    /* A config the double answers is a migrated row: it is the row of its own project id's key only. */
+    const answered = asRow(await mockGetProjectFileSystemConfig(key));
+    const configured = answered?.workingCopyId === key ? answered : undefined;
+    if (removedRows.has(key)) {
+      return undefined;
+    }
+    /* One store: a key read alone finds the row the cursor reads hold, uncounted. */
+    const rows = await allRows(false);
+    return registeredRows.get(key) ?? configured ?? rows.find((row) => row.workingCopyId === key);
+  },
+  getWorkingCopiesOfProject: async (projectId: string) => {
+    const all = await allRows();
+    const rows = all.filter((row) => row.projectId === projectId);
+    /* A config a test answers for the project id alone is that project's migrated row (OQ13). */
+    const migrated = removedRows.has(projectId) ? undefined : asRow(await mockGetProjectFileSystemConfig(projectId));
+    return migrated?.projectId === projectId && !rows.some((row) => row.workingCopyId === migrated.workingCopyId)
+      ? [...rows, migrated]
+      : rows;
+  },
+  registerWorkingCopies: mockRegisterWorkingCopies,
   getHomeStorageBackend: mockGetHomeStorageBackend,
   getProjectCreationLocation: mockGetProjectCreationLocation,
   setProjectCreationLocation: mockSetProjectCreationLocation,
@@ -439,7 +580,7 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   checkHandlePermission: mockCheckHandlePermission,
   requestHandlePermission: mockRequestHandlePermission,
   deleteProjectFileSystemConfig: mockDeleteProjectFileSystemConfig,
-  getAllProjectFileSystemConfigs: mockGetAllProjectFileSystemConfigs,
+  getAllProjectFileSystemConfigs: async () => allRows(),
   pinHomeStorageBackend: mockPinHomeStorageBackend,
   subscribeProjectRootConfigurationChanges: mockSubscribeProjectRootConfigurationChanges,
   applyProjectFileSystemConfigChanges: mockApplyProjectFileSystemConfigChanges,
@@ -582,7 +723,11 @@ const mockGetProjectLibraryState = vi.fn<(projectId: string) => Promise<ProjectL
     }),
 );
 const mockCreateProjectLibraryState = vi.fn(async (state: ProjectLibraryState) => state);
-const mockGetProjectLibraryStates = vi.fn(async (projectIds: readonly string[]): Promise<ProjectLibraryState[]> => {
+const mockGetProjectLibraryStates = vi.fn(async (projectIds?: readonly string[]): Promise<ProjectLibraryState[]> => {
+  /* With no keys, every row: what key recovery reads before a registration (OQ21). The double holds none. */
+  if (projectIds === undefined) {
+    return [];
+  }
   const states = await Promise.all(projectIds.map(async (projectId) => mockGetProjectLibraryState(projectId)));
   return states.filter((state): state is ProjectLibraryState => state !== undefined);
 });
@@ -818,6 +963,8 @@ describe('useProjectManager.createProject', () => {
       },
     });
     attachmentFiles.clear();
+    registeredRows.clear();
+    removedRows.clear();
     phaseOrder.length = 0;
     manifestBytes = serializeProjectManifest(projectToManifest(createProjectFixture(fakeProject)));
     mockIsFileSystemAccessSupported = false;
@@ -985,9 +1132,9 @@ describe('useProjectManager.createProject', () => {
   it('reuses current discovery without verifying the selected target again', async () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await result.current.getProjectListing();
+    const route = await listedRoute(result.current);
     const scans = mockListProjectManifests.mock.calls.length;
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'ready' });
+    await expect(result.current.getProjectRouteAccess(route)).resolves.toMatchObject({ status: 'ready' });
     expect(mockVerifyProjectRoute).not.toHaveBeenCalled();
     expect(mockListProjectManifests).toHaveBeenCalledTimes(scans);
   });
@@ -1005,7 +1152,7 @@ describe('useProjectManager.createProject', () => {
     });
   });
 
-  it('preserves a current discovery conflict even when exact verification would succeed', async () => {
+  it('opens each of two copies of one project by its own key from current discovery (W7)', async () => {
     mockListProjectManifests.mockResolvedValue({
       roots: [],
       entries: [fakeLocator, { ...fakeLocator, relativeDirectory: 'test-project-copy' }].map((locator) => ({
@@ -1021,7 +1168,17 @@ describe('useProjectManager.createProject', () => {
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     await result.current.getProjectListing();
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'conflict' });
+    /* Each directory is its own working copy with its own key: neither answers for the other's route. */
+    const routes = [...registeredRows.values()].filter((row) => row.projectId === fakeProjectId);
+    expect(routes.map((row) => row.providerBasePath).toSorted()).toEqual(['test-project', 'test-project-copy']);
+    expect(new Set(routes.map((row) => row.workingCopyId)).size).toBe(2);
+    for (const row of routes) {
+      // oxlint-disable-next-line no-await-in-loop -- one route at a time, as a person opens them.
+      await expect(result.current.getProjectRouteAccess(row.workingCopyId)).resolves.toMatchObject({
+        status: 'ready',
+        project: { id: row.workingCopyId },
+      });
+    }
     expect(mockVerifyProjectRoute).not.toHaveBeenCalled();
   });
 
@@ -1196,19 +1353,18 @@ describe('useProjectManager.createProject', () => {
       minted: true,
     });
     expect(result.current.workspaceConnection).toMatchObject({ phase: 'ready', projectCount: 1 });
-    // The discovered project is routed at the picked root, not at Home.
-    expect(mockApplyProjectFileSystemConfigChanges).toHaveBeenCalledWith(
+    // The discovered project is registered as a working copy at the picked root, not at Home.
+    expect(mockRegisterWorkingCopies).toHaveBeenCalledWith([
       expect.objectContaining({
-        upserts: [
-          {
-            projectId: fakeProjectId,
-            backend: 'node',
-            path: nodeWorkspacePath,
-            providerBasePath: 'test-project',
-          },
-        ],
+        location: {
+          projectId: fakeProjectId,
+          backend: 'node',
+          path: nodeWorkspacePath,
+          providerBasePath: 'test-project',
+        },
+        origin: 'discovered',
       }),
-    );
+    ]);
   });
 
   it('reports catalog counts for the selected workspace instead of Home', async () => {
@@ -1313,6 +1469,7 @@ describe('useProjectManager.createProject', () => {
       repairs: [
         {
           projectId: fakeProjectId,
+          workingCopyId: migratedWorkingCopyId(fakeProjectId),
           sourceWorkspaceId: 'wsp_disconnected',
           providerBasePath: liveWorkspaceLocator.relativeDirectory,
         },
@@ -1478,7 +1635,7 @@ describe('useProjectManager.createProject', () => {
     mockGetProjectLibraryStates.mockImplementationOnce(async (projectIds) => {
       enrichmentStarted.resolve();
       await releaseEnrichment.promise;
-      return projectIds.map((projectId) => migratedLibraryState(projectId, { lastActivityAt: 10 }));
+      return (projectIds ?? []).map((projectId) => migratedLibraryState(projectId, { lastActivityAt: 10 }));
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
@@ -1511,6 +1668,7 @@ describe('useProjectManager.createProject', () => {
   });
 
   it('reuses bootstrap discovery for route access and refreshes after a manifest change', async () => {
+    keepMigratedRow();
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
@@ -1557,7 +1715,8 @@ describe('useProjectManager.createProject', () => {
     await expect(project).resolves.toEqual(fakeProject);
   });
 
-  it('classifies duplicate project identities as conflicts', async () => {
+  it('opens a route at its own copy when another directory holds the same project (W7)', async () => {
+    keepMigratedRow();
     const duplicateLocator: ProjectLocator = {
       ...fakeLocator,
       relativeDirectory: 'test-project-copy',
@@ -1581,7 +1740,16 @@ describe('useProjectManager.createProject', () => {
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'conflict' });
+    await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+      status: 'ready',
+      project: { id: fakeProject.id },
+    });
+    /* The other directory is a copy of its own, registered under a minted key. */
+    expect(mockRegisterWorkingCopies).toHaveBeenCalledWith([
+      expect.objectContaining({
+        location: expect.objectContaining({ providerBasePath: 'test-project-copy' }) as unknown,
+      }),
+    ]);
   });
 
   it('classifies a configured project on an inaccessible root as unavailable', async () => {
@@ -1605,7 +1773,7 @@ describe('useProjectManager.createProject', () => {
     await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'unavailable' });
   });
 
-  it('blocks an alternate occurrence when the configured root of a known workspace was omitted from discovery', async () => {
+  it('keeps the row on a known workspace omitted from discovery and registers another directory as a copy of its own (W7)', async () => {
     const configured = {
       projectId: fakeProjectId,
       backend: 'webaccess',
@@ -1618,22 +1786,15 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.getProjectListing()).resolves.toMatchObject({
-      projects: [],
-      conflicts: [
-        {
-          status: 'route-blocked',
-          projectId: fakeProjectId,
-          manifest: projectToManifest(fakeProject),
-          locator: fakeLocator,
-        },
-      ],
-    });
+    const listing = await result.current.getProjectListing();
+    expect(listing).toMatchObject({ projects: [{ projectId: fakeProjectId, locator: fakeLocator }], conflicts: [] });
+    /* Never re-pointed: the Home directory is a working copy of its own, under a key of its own. */
+    expect(listing.projects[0]?.library.workingCopyId).not.toBe(migratedWorkingCopyId(fakeProjectId));
     expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
     expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
   });
 
-  it('blocks re-pointing a project whose known workspace root is inaccessible', async () => {
+  it('never re-points a row whose known workspace root is inaccessible: another directory is a copy of its own (W7)', async () => {
     const configured = {
       projectId: fakeProjectId,
       backend: 'webaccess',
@@ -1652,10 +1813,9 @@ describe('useProjectManager.createProject', () => {
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.getProjectListing()).resolves.toMatchObject({
-      projects: [],
-      conflicts: [{ status: 'route-blocked', projectId: fakeProjectId, manifest: projectToManifest(fakeProject) }],
-    });
+    const listing = await result.current.getProjectListing();
+    expect(listing).toMatchObject({ projects: [{ projectId: fakeProjectId, locator: fakeLocator }], conflicts: [] });
+    expect(listing.projects[0]?.library.workingCopyId).not.toBe(migratedWorkingCopyId(fakeProjectId));
     expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
     expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
   });
@@ -1677,12 +1837,16 @@ describe('useProjectManager.createProject', () => {
       projects: [{ projectId: fakeProjectId, manifest: projectToManifest(fakeProject) }],
       conflicts: [],
     });
+    /* The dangling row is re-pointed and keeps its key (OQ23): no second row. */
     expect(mockSetProjectFileSystemConfig).toHaveBeenCalledWith({
       projectId: fakeProjectId,
+      workingCopyId: migratedWorkingCopyId(fakeProjectId),
+      origin: 'migrated',
       backend: 'webaccess',
       workspaceId: 'wsp_live',
       providerBasePath: liveWorkspaceLocator.relativeDirectory,
     });
+    expect(mockRegisterWorkingCopies).not.toHaveBeenCalled();
     expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
   });
 
@@ -1703,7 +1867,7 @@ describe('useProjectManager.createProject', () => {
     });
   });
 
-  it('keeps duplicate-id for genuinely duplicated identities while a blocked route stays route-blocked', async () => {
+  it('lists two directories of one id as two working copies, and an unrelated directory beside a kept row as its own (W7)', async () => {
     const configured = {
       projectId: unrelatedProjectId,
       backend: 'webaccess',
@@ -1736,11 +1900,15 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     const listing = await result.current.getProjectListing();
-    expect(listing.conflicts.map((conflict) => conflict.status)).toEqual([
-      'duplicate-id',
-      'duplicate-id',
-      'route-blocked',
+    /* Neither a duplicate id nor a row away blocks a directory now: each is a working copy under its own key. */
+    expect(listing.conflicts).toEqual([]);
+    expect(listing.projects.map((entry) => entry.locator.relativeDirectory).toSorted()).toEqual([
+      'copy',
+      'test-project',
+      'unrelated-project',
     ]);
+    expect(new Set(listing.projects.map((entry) => entry.library.workingCopyId)).size).toBe(3);
+    expect(listing.projects.map((entry) => entry.library.workingCopyId)).not.toContain(unrelatedProject.id);
   });
 
   describe('tau.json failure recovery', () => {
@@ -1774,93 +1942,20 @@ describe('useProjectManager.createProject', () => {
       });
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-      await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'ready' });
+      await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
+        status: 'ready',
+        project: { id: fakeProject.id },
+      });
       const listing = await result.current.getProjectListing();
-      expect(listing.conflicts).toEqual([
-        {
-          status: 'duplicate-id',
-          projectId: fakeProjectId,
-          manifest: projectToManifest(fakeProject),
-          locator: copyLocator,
-        },
-      ]);
-    });
-
-    it('rebinds a duplicated id to the folder a person chooses and writes no project file', async () => {
-      mockGetAllProjectFileSystemConfigs.mockResolvedValue([boundToOriginal]);
-      mockListProjectManifests.mockResolvedValue({
-        roots: [{ status: 'complete', root: { backend: 'opfs' } }],
-        entries: [
-          {
-            status: 'valid',
-            projectId: fakeProjectId,
-            manifest: projectToManifest(fakeProject),
-            locator: fakeLocator,
-          },
-          {
-            status: 'valid',
-            projectId: fakeProjectId,
-            manifest: projectToManifest(fakeProject),
-            locator: copyLocator,
-          },
-        ],
-      });
-      const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-
-      await result.current.chooseProjectDirectory(copyLocator, fakeProject.id);
-
-      expect(mockSetProjectFileSystemConfig).toHaveBeenCalledExactlyOnceWith({
-        projectId: fakeProjectId,
-        backend: 'opfs',
-        providerBasePath: copyLocator.relativeDirectory,
-      });
-      expect(mockSyncProjectRoots).toHaveBeenCalled();
-      expect(mockWriteFile).not.toHaveBeenCalled();
-      await expect(
-        result.current.chooseProjectDirectory({ ...fakeLocator, relativeDirectory: 'elsewhere' }, fakeProject.id),
-      ).rejects.toThrow('This folder no longer holds that project.');
-    });
-
-    /* PG-PROJ-5: a copy scanned before its identity file arrived was minted its own id and route; once the copy
-       finished it carries the original's id, so that route is stale and must go before this folder is chosen. */
-    it('retires a stale route to the chosen folder so choosing it cannot collide with its own route', async () => {
-      const staleId = 'proj_sssssssssssssssssssss';
-      const configs = new Map<string, ProjectFileSystemConfig>([
-        [fakeProject.id, boundToOriginal],
-        [staleId, { projectId: staleId, backend: 'opfs', providerBasePath: copyLocator.relativeDirectory }],
-      ]);
-      mockGetAllProjectFileSystemConfigs.mockImplementation(async () => [...configs.values()]);
-      mockSetProjectFileSystemConfig.mockImplementation(async (config: ProjectFileSystemConfig) => {
-        configs.set(config.projectId, config);
-      });
-      mockDeleteProjectFileSystemConfig.mockImplementationOnce(async (projectId: string) => {
-        configs.delete(projectId);
-      });
-      mockListProjectManifests.mockResolvedValue({
-        roots: [{ status: 'complete', root: { backend: 'opfs' } }],
-        entries: [
-          {
-            status: 'valid',
-            projectId: fakeProjectId,
-            manifest: projectToManifest(fakeProject),
-            locator: fakeLocator,
-          },
-          {
-            status: 'valid',
-            projectId: fakeProjectId,
-            manifest: projectToManifest(fakeProject),
-            locator: copyLocator,
-          },
-        ],
-      });
-      const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-
-      await result.current.chooseProjectDirectory(copyLocator, fakeProject.id);
-
-      expect(mockDeleteProjectResources).toHaveBeenCalledWith(staleId);
-      // One route per physical directory, which is what the workspace service admits.
-      expect([...configs.values()]).toEqual([
-        { projectId: fakeProjectId, backend: 'opfs', providerBasePath: copyLocator.relativeDirectory },
+      /* The copy is a working copy of its own, held from the cloud as a byte copy (OQ20), not a conflict. */
+      expect(listing.conflicts).toEqual([]);
+      const copy = listing.projects.find((entry) => entry.locator.relativeDirectory === copyLocator.relativeDirectory);
+      expect(copy?.library.workingCopyId).not.toBe(migratedWorkingCopyId(fakeProjectId));
+      expect(mockRegisterWorkingCopies).toHaveBeenCalledWith([
+        expect.objectContaining({
+          location: expect.objectContaining({ providerBasePath: copyLocator.relativeDirectory }) as unknown,
+          cloudHeld: expect.anything() as unknown,
+        }),
       ]);
     });
 
@@ -2024,8 +2119,11 @@ describe('useProjectManager.createProject', () => {
     expect(mockDeleteProjectResources).not.toHaveBeenCalled();
   });
 
-  /* Review M4: the orphan sweep's proof is storage's; a proof that fails waits, and never fails the pass. */
-  describe('the orphan sweep asks storage for every nominee', () => {
+  /*
+   * Review M4 and the fast-path W7 slot: a row the pass does not find is dropped only when storage's probe of its own
+   * place reads it vacant. A probe that fails or cannot decide keeps the row, and never fails the pass.
+   */
+  describe('the drop rows take their vacancy from a probe', () => {
     const orphanConfig = (projectId: string): ProjectFileSystemConfig => ({
       projectId,
       backend: 'opfs',
@@ -2035,14 +2133,18 @@ describe('useProjectManager.createProject', () => {
       roots: [{ status: 'complete', root: { backend: 'opfs' } }],
       entries: [],
     };
+    const probesOfRows = (): unknown[] =>
+      mockProbeProjectDirectories.mock.calls.filter(([request]) =>
+        (request.locators ?? []).some((locator: ProjectLocator) => locator.relativeDirectory.startsWith('gone-')),
+      );
     afterEach(() => {
-      mockVerifyAbsent.mockImplementation(verifyAbsentFromDiscovery);
+      mockProbeProjectDirectories.mockImplementation(probeFromDiscovery);
     });
 
-    it('should keep a nominee whose proof rejected and still publish the listing', async () => {
+    it('should keep a row whose probe rejected and still publish the listing', async () => {
       mockGetAllProjectFileSystemConfigs.mockResolvedValue([orphanConfig(fakeProject.id)]);
       mockListProjectManifests.mockResolvedValue(emptyDiscovery);
-      mockVerifyAbsent.mockRejectedValueOnce(new Error('The worker went away.'));
+      mockProbeProjectDirectories.mockRejectedValueOnce(new Error('The worker went away.'));
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
       await expect(result.current.getProjectListing()).resolves.toBeDefined();
@@ -2050,7 +2152,19 @@ describe('useProjectManager.createProject', () => {
       expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
     });
 
-    it('should sweep nominees one at a time', async () => {
+    it("should clear a dropped row's cloud intent with its device state", async () => {
+      mockGetAllProjectFileSystemConfigs.mockResolvedValue([orphanConfig(fakeProject.id)]);
+      mockListProjectManifests.mockResolvedValue(emptyDiscovery);
+      tauCloudIntent.set(fakeProject.id, 'noticed', fakeProjectId);
+      const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+      await result.current.getProjectListing();
+
+      expect(mockDeleteProjectResources).toHaveBeenCalledWith(fakeProject.id);
+      expect(tauCloudIntent.get(fakeProject.id)).toBeUndefined();
+    });
+
+    it('should probe one project id at a time', async () => {
       mockGetAllProjectFileSystemConfigs.mockResolvedValue([
         orphanConfig(fakeProject.id),
         orphanConfig(unrelatedProject.id),
@@ -2058,35 +2172,39 @@ describe('useProjectManager.createProject', () => {
       mockListProjectManifests.mockResolvedValue(emptyDiscovery);
       let inFlight = 0;
       let mostInFlight = 0;
-      mockVerifyAbsent.mockImplementation(async () => {
+      mockProbeProjectDirectories.mockImplementation(async (request) => {
         inFlight += 1;
         mostInFlight = Math.max(mostInFlight, inFlight);
         await new Promise((resolve) => {
           setTimeout(resolve, 1);
         });
         inFlight -= 1;
-        return { status: 'absent' };
+        return probeFromDiscovery(request);
       });
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
       await result.current.getProjectListing();
 
-      expect(mockVerifyAbsent).toHaveBeenCalledTimes(2);
+      expect(probesOfRows()).toHaveLength(2);
       expect(mostInFlight).toBe(1);
+      expect(mockDeleteProjectFileSystemConfig.mock.calls.map(([key]) => key).toSorted()).toEqual(
+        [fakeProject.id, unrelatedProject.id].toSorted(),
+      );
     });
 
-    it('should not sweep again a nominee storage could not decide while the listing is unchanged', async () => {
+    it('should keep a row its probe could not decide, unknown never being absent', async () => {
       mockGetAllProjectFileSystemConfigs.mockResolvedValue([orphanConfig(fakeProject.id)]);
       mockListProjectManifests.mockResolvedValue(emptyDiscovery);
-      mockVerifyAbsent.mockResolvedValue({ status: 'unknown', reason: 'root notFound' });
+      mockProbeProjectDirectories.mockImplementation(async (request) => ({
+        locations: (request.locators ?? []).map((locator: ProjectLocator) => ({ locator, status: 'unknown' })),
+      }));
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
       await result.current.getProjectListing();
-      await result.current.getProjectListing();
 
-      expect(mockListProjectManifests.mock.calls.length).toBeGreaterThan(1);
-      expect(mockVerifyAbsent).toHaveBeenCalledOnce();
+      expect(probesOfRows().length).toBeGreaterThan(0);
       expect(mockDeleteProjectResources).not.toHaveBeenCalled();
+      expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
     });
   });
 
@@ -2940,7 +3058,7 @@ describe('useProjectManager.createProject', () => {
     });
   });
 
-  it('reads every project route config with one cursor pass per discovery', async () => {
+  it('reads every project route config with two cursor passes per discovery', async () => {
     mockListProjectManifests.mockResolvedValue({
       roots: [{ status: 'complete', root: { backend: 'opfs' } }],
       entries: [
@@ -2958,11 +3076,12 @@ describe('useProjectManager.createProject', () => {
     await result.current.getProjectListing();
 
     expect(mockGetProjectFileSystemConfig).not.toHaveBeenCalled();
-    expect(mockGetAllProjectFileSystemConfigs.mock.calls.length).toBe(mockListProjectManifests.mock.calls.length);
+    /* Two cursor passes per discovery since W7: the scan's, which the pass reconciles, and the listing's, which names
+     * each directory by the row the pass's writes left at its place (OQ2). */
+    expect(mockGetAllProjectFileSystemConfigs.mock.calls.length).toBe(2 * mockListProjectManifests.mock.calls.length);
   });
 
-  it('reconciles 500 cold projects with one config transaction, topology sync, and library read', async () => {
-    const configs = new Map<string, ProjectFileSystemConfig>();
+  it('registers 500 cold projects with one row transaction, topology sync, and library read', async () => {
     const entries: Array<Extract<ProjectDiscoveryEntry, { status: 'valid' }>> = Array.from(
       { length: 500 },
       (_, index) => {
@@ -2983,27 +3102,22 @@ describe('useProjectManager.createProject', () => {
       roots: [{ status: 'complete', root: { backend: 'opfs' } }],
       entries,
     });
-    mockGetAllProjectFileSystemConfigs.mockImplementation(async () => [...configs.values()]);
-    mockApplyProjectFileSystemConfigChanges.mockImplementationOnce(async ({ upserts }) => {
-      for (const config of upserts) {
-        configs.set(config.projectId, config);
-      }
-    });
-    mockGetProjectLibraryStates.mockResolvedValueOnce(
-      entries.map(({ projectId }) => migratedLibraryState(projectId, { lastActivityAt: 10 })),
-    );
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     const listing = await result.current.getProjectListing();
 
     expect(listing.projects).toHaveLength(500);
-    expect(mockApplyProjectFileSystemConfigChanges).toHaveBeenCalledOnce();
-    const [changes] = mockApplyProjectFileSystemConfigChanges.mock.calls[0]!;
-    expect(changes.deletes).toEqual([]);
-    expect(changes.upserts.some(({ projectId }) => projectId === entries[0]!.projectId)).toBe(true);
+    /* Every new directory is registered in one transaction, each under a minted key (OQ3, OQ23). */
+    expect(mockRegisterWorkingCopies).toHaveBeenCalledOnce();
+    const [registrations] = mockRegisterWorkingCopies.mock.calls[0]!;
+    expect(registrations).toHaveLength(500);
+    expect(registrations.every(({ origin }) => origin === 'discovered')).toBe(true);
+    expect(new Set(listing.projects.map((entry) => entry.library.workingCopyId)).size).toBe(500);
+    expect(listing.projects.some((entry) => (entry.library.workingCopyId as string) === entry.projectId)).toBe(false);
+    expect(mockApplyProjectFileSystemConfigChanges).not.toHaveBeenCalled();
     expect(mockSyncProjectRoots).toHaveBeenCalledOnce();
-    expect(mockGetProjectLibraryStates).toHaveBeenCalledOnce();
-    expect(mockCreateProjectLibraryStates).not.toHaveBeenCalled();
+    /* One read recovers any key a library row kept for a directory before a key is minted (OQ21), one lists. */
+    expect(mockGetProjectLibraryStates).toHaveBeenCalledTimes(2);
   });
 
   it('collects orphans against the configs written earlier in the same pass', async () => {
@@ -3095,12 +3209,14 @@ describe('useProjectManager.createProject', () => {
       });
     });
     expect(mockListProjectManifests).toHaveBeenCalledTimes(2);
-    expect(mockGetAllProjectFileSystemConfigs).toHaveBeenCalledTimes(2);
+    /* The superseded pass's row read, then the next pass's and its listing's (W7: a listing reads the rows it lists). */
+    expect(mockGetAllProjectFileSystemConfigs).toHaveBeenCalledTimes(3);
     expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
     expect(mockDeleteProjectResources).not.toHaveBeenCalled();
   });
 
   it('classifies discovered projects using library trash state', async () => {
+    keepMigratedRow();
     mockGetProjectLibraryState.mockResolvedValue(
       migratedLibraryState(fakeProjectId, {
         lastActivityAt: 10,
@@ -3117,6 +3233,7 @@ describe('useProjectManager.createProject', () => {
   });
 
   it('keeps an evicted library row trashed by reading the disk tombstone (eviction resurrection repro)', async () => {
+    keepMigratedRow();
     mockGetProjectLibraryState.mockResolvedValue(undefined);
     libraryFileContent = JSON.stringify({ deletedAt: 55 });
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
@@ -3150,13 +3267,19 @@ describe('useProjectManager.createProject', () => {
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.getProjectListing()).resolves.toMatchObject({
-      projects: [{ library: migratedLibraryState(fakeProjectId, { lastActivityAt: 1_700_000_000_000 }) }],
+    const listing = await result.current.getProjectListing();
+    const key = listing.projects[0]!.library.workingCopyId;
+    expect(listing).toMatchObject({
+      projects: [{ library: { workingCopyId: key, projectId: fakeProjectId, lastActivityAt: 1_700_000_000_000 } }],
     });
-    expect(mockStat).toHaveBeenCalledWith(`/projects/${fakeProject.id}/tau.json`);
+    /* A new directory's row is minted (OQ3), and its manifest is read under that copy's route. */
+    expect(workingCopyIdSchema.safeParse(key).success).toBe(true);
+    expect(mockStat).toHaveBeenCalledWith(`/projects/${key}/tau.json`);
     expect(mockCreateProjectLibraryStates).toHaveBeenCalledWith([
       {
-        ...migratedLibraryState(fakeProjectId, { lastActivityAt: 1_700_000_000_000 }),
+        workingCopyId: key,
+        projectId: fakeProjectId,
+        lastActivityAt: 1_700_000_000_000,
         locator: { storageRootKey: fakeLocator.storageRootKey, relativeDirectory: fakeLocator.relativeDirectory },
       },
     ]);
@@ -3206,6 +3329,7 @@ describe('useProjectManager.createProject', () => {
   });
 
   it('uses one discovery authority for listings and route access', async () => {
+    keepMigratedRow();
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
@@ -3220,6 +3344,7 @@ describe('useProjectManager.createProject', () => {
   });
 
   it('uses an explicit listing refresh to revoke a formerly valid route', async () => {
+    keepMigratedRow();
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'ready' });
@@ -3231,6 +3356,7 @@ describe('useProjectManager.createProject', () => {
   });
 
   it('should refresh once for concurrent listings after bootstrap has settled', async () => {
+    keepMigratedRow();
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'ready' });
@@ -3247,28 +3373,23 @@ describe('useProjectManager.createProject', () => {
   it.each([
     { change: 'fileDeleted', path: '/test-project/tau.json', next: { roots: [], entries: [] }, status: 'missing' },
     {
+      /* A copy appearing elsewhere no longer changes this route's answer (W7): its own identity record does. */
       change: 'fileWritten',
-      path: '/test-project-copy/tau.json',
+      path: '/test-project/tau.json',
       next: {
         roots: validProjectDiscovery.roots,
         entries: [
           {
-            status: 'valid',
-            projectId: fakeProjectId,
-            manifest: projectToManifest(fakeProject),
+            status: 'invalid',
             locator: fakeLocator,
-          },
-          {
-            status: 'valid',
-            projectId: fakeProjectId,
-            manifest: projectToManifest(fakeProject),
-            locator: { ...fakeLocator, relativeDirectory: 'test-project-copy' },
+            issue: { code: 'identity-conflict', expectedProjectId: fakeProjectId, actualProjectId: unrelatedProjectId },
           },
         ],
       },
       status: 'conflict',
     },
   ] as const)('does not admit a stale in-flight route after $change', async ({ change, path, next, status }) => {
+    keepMigratedRow();
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({ status: 'ready' });
@@ -3345,14 +3466,16 @@ describe('useProjectManager.createProject', () => {
     );
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.getProjectListing()).resolves.toMatchObject({
+    const listing = await result.current.getProjectListing();
+    expect(listing).toMatchObject({
       projects: [{ projectId: unrelatedProjectId, manifest: projectToManifest(unrelatedProject) }],
       conflicts: [],
       recoveries: [{ projectId: fakeProjectId, status: 'recovering' }],
     });
-    await expect(result.current.getProjectRouteAccess(unrelatedProject.id)).resolves.toMatchObject({
+    const unrelatedRoute = listing.projects[0]!.library.workingCopyId;
+    await expect(result.current.getProjectRouteAccess(unrelatedRoute)).resolves.toMatchObject({
       status: 'ready',
-      project: unrelatedProject,
+      project: { ...unrelatedProject, id: unrelatedRoute },
     });
     await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toMatchObject({
       status: 'recovering',
@@ -3487,15 +3610,20 @@ describe('useProjectManager.createProject', () => {
       scope: { backend: 'opfs' },
       files: pendingCreate.files,
       projectId: fakeProjectId,
+      /* The commit names the route of the copy the operation journaled (W7). */
+      routeId: migratedWorkingCopyId(fakeProjectId),
       manifest: serializeProjectManifest(projectToManifest(fakeProject)),
       /* The attempt hands its bytes over: the bridge transfers them instead of copying the import. */
       [consumableBytes]: true,
     });
-    expect(mockSetProjectFileSystemConfig).toHaveBeenCalledWith({
-      projectId: fakeProjectId,
-      backend: 'opfs',
-      providerBasePath: pendingCreate.providerBasePath,
-    });
+    /* The committed directory's row, under the key the operation journaled (OQ3). */
+    expect(mockRegisterWorkingCopies).toHaveBeenCalledWith([
+      {
+        location: { projectId: fakeProjectId, backend: 'opfs', providerBasePath: pendingCreate.providerBasePath },
+        origin: 'created',
+        recoveredKey: pendingCreate.library.workingCopyId,
+      },
+    ]);
     expect(phaseOrder).toEqual(['pending', 'commit', 'locator', 'roots', 'resources', 'complete', 'preference']);
     expect(mockRequestHomeStoragePersistence).toHaveBeenCalledOnce();
     expect(mockRequestHomeStoragePersistence.mock.invocationCallOrder[0]).toBeGreaterThan(
@@ -4280,10 +4408,11 @@ describe('useProjectManager.createProject', () => {
     globalThis.localStorage.clear();
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await act(async () => result.current.createProject({ ...options, location: { kind: 'home' } }));
+    const created = await act(async () => result.current.createProject({ ...options, location: { kind: 'home' } }));
 
-    const createdId = mockPrepareProjectCreation.mock.calls.at(-1)?.[0].projectId ?? '';
-    expect(tauCloudIntent.get(createdId)).toBe('default');
+    /* The intent is the copy's, on its row key (W5, W7): never on the project id another copy shares. */
+    expect(tauCloudIntent.get(created.id)).toBe('default');
+    expect(tauCloudIntent.get(created.projectId)).toBeUndefined();
   });
 
   it('should not mark a project whose id the caller supplies (Tau Cloud open, linked GitHub import)', async () => {
@@ -4452,7 +4581,7 @@ describe('useProjectManager.createProject', () => {
      creation, never allocate `<slug>-1` beside it. */
   describe('an interrupted creation of a supplied id', () => {
     const interrupted = { ...pendingCreate, files: {} };
-    const configured = async (projectId: string) =>
+    const configured = async (projectId: string): Promise<ProjectFileSystemConfig | undefined> =>
       mockSetProjectFileSystemConfig.mock.calls.some(([config]) => config.projectId === projectId)
         ? { projectId, backend: 'opfs', providerBasePath: interrupted.providerBasePath }
         : undefined;
@@ -4725,9 +4854,12 @@ describe('useProjectManager.createProject', () => {
       path: nodeWorkspacePath,
     });
     expect(created.slugs).toMatchObject({ workspaceSlug: 'workshop' });
-    expect(mockSetProjectFileSystemConfig).toHaveBeenCalledWith(
-      expect.objectContaining({ backend: 'node', path: nodeWorkspacePath }),
-    );
+    expect(mockRegisterWorkingCopies).toHaveBeenCalledWith([
+      expect.objectContaining({
+        location: expect.objectContaining({ backend: 'node', path: nodeWorkspacePath }) as unknown,
+        origin: 'created',
+      }),
+    ]);
   });
 
   it('journals permanent deletion before deleting the exact observed directory and local records', async () => {
@@ -4775,26 +4907,45 @@ describe('useProjectManager.createProject', () => {
     const journaled = { ...pendingPermanentDelete, routeId: copyKey };
     composerFiles.set(`/.tau/composers/chats/${copyKey}/cht_copy.json`, 'record');
     composerFiles.set(`/.tau/composers/chats/${fakeProjectId}/cht_sibling.json`, 'record');
-    mockGetProjectLibraryState.mockResolvedValueOnce(
-      migratedLibraryState(fakeProjectId, {
-        lastActivityAt: 10,
-        deletedAt: 11,
-      }),
-    );
-    mockGetProjectFileSystemConfig.mockResolvedValue({
+    mockGetProjectLibraryState.mockResolvedValueOnce({
+      workingCopyId: copyKey,
       projectId: fakeProjectId,
+      lastActivityAt: 10,
+      deletedAt: 11,
+    });
+    /* The deleted copy has its own minted row at the deleted directory; the sibling is the migrated row elsewhere. */
+    const copyRow: WorkingCopyRow = {
+      workingCopyId: copyKey,
+      projectId: fakeProjectId,
+      origin: 'created',
       backend: 'opfs',
       providerBasePath: pendingPermanentDelete.storage.providerBasePath,
-    });
+    };
+    registeredRows.set(copyKey, copyRow);
+    rememberWorkingCopies([copyRow]);
+    mockGetAllProjectFileSystemConfigs.mockResolvedValue([
+      { projectId: fakeProjectId, backend: 'opfs', providerBasePath: 'test-project-copy' },
+    ]);
     mockGetPendingProjectOperations
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([journaled])
       .mockResolvedValueOnce([journaled]);
-    mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
+    mockListProjectManifests.mockResolvedValue({
+      roots: validProjectDiscovery.roots,
+      entries: [
+        ...validProjectDiscovery.entries,
+        {
+          status: 'valid',
+          projectId: fakeProjectId,
+          manifest: projectToManifest(fakeProject),
+          locator: { ...fakeLocator, relativeDirectory: 'test-project-copy' },
+        },
+      ],
+    });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await act(async () => result.current.permanentlyDeleteProject(fakeProject.id));
+    await act(async () => result.current.permanentlyDeleteProject(copyKey));
 
     expect(mockRmdir).toHaveBeenCalledWith(`/.tau/composers/chats/${copyKey}`, { recursive: true });
     expect([...composerFiles.keys()]).toEqual([`/.tau/composers/chats/${fakeProjectId}/cht_sibling.json`]);
@@ -5008,8 +5159,24 @@ describe('useProjectManager.createProject', () => {
       copy: true,
     });
 
-    /** Render with two copies listed and the route bound to `fakeLocator`, then forget the bootstrap's writes. */
-    const renderTwoCopies = async (pending: PendingProjectOperation) => {
+    /*
+     * W7: each directory is a working copy with a row of its own. The bound directory keeps the migrated row (its key
+     * the project id); the duplicate is registered under a minted key on the first pass. A delete names a copy by its
+     * key, and releases that copy's row and device state only.
+     */
+    const duplicateKey = (): WorkingCopyId => {
+      const row = [...registeredRows.values()].find((copy) => copy.providerBasePath === 'duplicate');
+      if (row === undefined) {
+        throw new Error('The duplicate was not registered');
+      }
+      return row.workingCopyId;
+    };
+
+    /** Render with two copies listed, then forget the bootstrap's writes; the journal row names `journaledRoute`. */
+    const renderTwoCopies = async (
+      pending: Extract<PendingProjectOperation, { kind: 'permanent-delete' }>,
+      journaledRoute: 'bound' | 'duplicate' = 'duplicate',
+    ) => {
       mockGetProjectFileSystemConfig.mockResolvedValue(boundConfig);
       mockGetAllProjectFileSystemConfigs.mockResolvedValue([boundConfig]);
       mockListProjectManifests.mockResolvedValue(twoCopies);
@@ -5020,11 +5187,14 @@ describe('useProjectManager.createProject', () => {
         storageRootKey: fakeLocator.storageRootKey,
         providerBasePath: fakeLocator.relativeDirectory,
       });
+      const journaled = async (): Promise<PendingProjectOperation[]> => [
+        journaledRoute === 'duplicate' ? { ...pending, routeId: duplicateKey() } : pending,
+      ];
       mockGetPendingProjectOperations
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([pending])
-        .mockResolvedValueOnce([pending]);
+        .mockImplementationOnce(journaled)
+        .mockImplementationOnce(journaled);
       const rendered = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
       await act(async () => rendered.result.current.getProjectListing());
       mockSetProjectFileSystemConfig.mockClear();
@@ -5035,39 +5205,45 @@ describe('useProjectManager.createProject', () => {
       return rendered;
     };
 
-    const expectSharedStateKept = (): void => {
-      expect(mockDeleteProjectResources).not.toHaveBeenCalled();
-      expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
-      expect(mockSetProjectDisclosure).not.toHaveBeenCalled();
-      expect(mockRmdir).not.toHaveBeenCalledWith(`/.tau/composers/chats/${fakeProject.id}`, { recursive: true });
+    /** The deleted copy's row and device state went, by its key; the other copy's are untouched. */
+    const expectOnlyCopyReleased = (deleted: string, kept: string): void => {
+      expect(mockDeleteProjectResources).toHaveBeenCalledExactlyOnceWith(deleted);
+      expect(mockDeleteProjectFileSystemConfig).toHaveBeenCalledExactlyOnceWith(deleted);
+      expect(mockSetProjectDisclosure).toHaveBeenCalledExactlyOnceWith(deleted, undefined);
+      expect(mockRmdir).not.toHaveBeenCalledWith(`/.tau/composers/chats/${kept}`, { recursive: true });
       expect(mockCompletePending).toHaveBeenCalledWith(pendingPermanentDelete.operationId);
     };
 
-    it('deletes only the chosen copy and keeps the device state the other copy still holds', async () => {
+    it('deletes only the chosen copy and keeps the device state the other copy holds', async () => {
       const { result } = await renderTwoCopies(copyPending(duplicateStorage));
+      const copy = duplicateKey();
 
-      await act(async () => result.current.permanentlyDeleteProject(fakeProject.id, duplicateLocator));
+      await act(async () => result.current.permanentlyDeleteProject(copy, duplicateLocator));
 
       // Not trashed: the project outlives the delete, so the journal row says so.
       expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(fakeProject.id, duplicateStorage, {
-        routeId: fakeProjectId,
+        routeId: copy,
         copy: true,
       });
       expect(mockPermanentlyDeleteProjectDirectory).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
-          routeId: fakeProjectId,
+          routeId: copy,
           projectId: fakeProjectId,
           providerBasePath: 'duplicate',
           scope: { backend: 'opfs' },
         }),
       );
-      expectSharedStateKept();
-      // The route still binds the copy that remains.
+      expectOnlyCopyReleased(copy, fakeProject.id);
+      // The other copy's row is not moved.
       expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
     });
 
-    it('moves the route to the remaining copy when the deleted copy was the bound one, and the next pass opens it', async () => {
-      const { result } = await renderTwoCopies(copyPending({ backend: 'opfs', providerBasePath: 'test-project' }));
+    it('deletes the migrated copy by its key, and the other copy keeps its own key and opens on the next pass', async () => {
+      const { result } = await renderTwoCopies(
+        copyPending({ backend: 'opfs', providerBasePath: 'test-project' }),
+        'bound',
+      );
+      const copy = duplicateKey();
 
       await act(async () => result.current.permanentlyDeleteProject(fakeProject.id, fakeLocator));
 
@@ -5079,19 +5255,22 @@ describe('useProjectManager.createProject', () => {
           scope: { backend: 'opfs' },
         }),
       );
-      expectSharedStateKept();
-      expect(mockSetProjectFileSystemConfig).toHaveBeenCalledWith({
-        projectId: fakeProjectId,
-        backend: 'opfs',
-        providerBasePath: 'duplicate',
-      });
+      expectOnlyCopyReleased(fakeProject.id, copy);
+      /* No route moves between copies now: each copy is its own route. */
+      expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
+      mockListProjectManifests.mockResolvedValue({ ...twoCopies, entries: [twoCopies.entries[1]!] });
       const listing = await act(async () => result.current.getProjectListing());
-      expect(listing.projects.map((project) => project.locator)).toEqual([duplicateLocator]);
+      expect(listing.projects.map((project) => [project.library.workingCopyId, project.locator])).toEqual([
+        [copy, duplicateLocator],
+      ]);
       expect(listing.conflicts).toEqual([]);
     });
 
-    it('deletes the copy the route binds when no copy is named, and keeps the shared state', async () => {
-      const { result } = await renderTwoCopies(copyPending({ backend: 'opfs', providerBasePath: 'test-project' }));
+    it("deletes the route's own copy when no copy is named, and only that copy's state", async () => {
+      const { result } = await renderTwoCopies(
+        copyPending({ backend: 'opfs', providerBasePath: 'test-project' }),
+        'bound',
+      );
 
       await act(async () => result.current.permanentlyDeleteProject(fakeProject.id));
 
@@ -5100,19 +5279,33 @@ describe('useProjectManager.createProject', () => {
         { backend: 'opfs', providerBasePath: 'test-project' },
         { routeId: fakeProjectId, copy: true },
       );
-      expectSharedStateKept();
+      expectOnlyCopyReleased(fakeProject.id, duplicateKey());
+    });
+
+    /* W5 obligation, W7: a minted key is never reused, so a deleted copy's cloud intent goes with its device state. */
+    it("clears the deleted copy's cloud intent and keeps the other copy's", async () => {
+      const { result } = await renderTwoCopies(copyPending(duplicateStorage));
+      const copy = duplicateKey();
+      tauCloudIntent.set(copy, 'default', fakeProjectId);
+      tauCloudIntent.set(fakeProject.id, 'default', fakeProjectId);
+
+      await act(async () => result.current.permanentlyDeleteProject(copy, duplicateLocator));
+
+      expect(tauCloudIntent.get(copy)).toBeUndefined();
+      expect(tauCloudIntent.get(fakeProject.id)).toBe('default');
     });
 
     it('finishes a copy whose directory is already gone while another copy holds the id', async () => {
       const { result } = await renderTwoCopies(copyPending(duplicateStorage));
+      const copy = duplicateKey();
       mockPermanentlyDeleteProjectDirectory.mockImplementationOnce(async () => {
         mockListProjectManifests.mockResolvedValue({ ...twoCopies, entries: [twoCopies.entries[0]!] });
         return { status: 'absent' };
       });
 
-      await act(async () => result.current.permanentlyDeleteProject(fakeProject.id, duplicateLocator));
+      await act(async () => result.current.permanentlyDeleteProject(copy, duplicateLocator));
 
-      expectSharedStateKept();
+      expectOnlyCopyReleased(copy, fakeProject.id);
     });
 
     it('refuses a folder that no longer holds the project', async () => {
@@ -5229,10 +5422,10 @@ describe('useProjectManager.createProject', () => {
     ]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await expect(result.current.getProjectListing()).resolves.toMatchObject({
-      projects: [{ projectId: fakeProjectId, manifest: projectToManifest(fakeProject) }],
-    });
+    /* W7: a directory with no row has no key to list or route by; it waits for the build that may write its row. */
+    await expect(result.current.getProjectListing()).resolves.toMatchObject({ projects: [] });
 
+    expect(mockRegisterWorkingCopies).not.toHaveBeenCalled();
     expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
     expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
   });
@@ -5344,7 +5537,9 @@ describe('useProjectManager.createProject', () => {
 
     await result.current.getProjectListing();
 
-    expect(mockSetProjectFileSystemConfig).toHaveBeenCalled();
+    expect(mockRegisterWorkingCopies).toHaveBeenCalledWith([
+      expect.objectContaining({ location: expect.objectContaining({ projectId: fakeProjectId }) as unknown }),
+    ]);
     expect(mockDeleteProjectFileSystemConfig).toHaveBeenCalledWith('proj_ccccccccccccccccccccc');
   });
 
@@ -5680,7 +5875,9 @@ describe('useProjectManager.createProject', () => {
       });
     });
 
-    it('L8: should answer conflict when discovery finds the project id in two directories', async () => {
+    /* W7: a route names a working copy. Two directories with no row are two new copies under minted keys, so a bare
+     * project id names neither; resolving a project id to one of its copies is W8's open-by-id. */
+    it('L8: should answer missing for a project id no row is keyed by, though two directories hold the project', async () => {
       mockListProjectManifests.mockResolvedValue({
         roots: [{ status: 'complete', root: { backend: 'opfs' } }],
         entries: [fakeLocator, { ...fakeLocator, relativeDirectory: 'test-project-copy' }].map((locator) => ({
@@ -5693,13 +5890,14 @@ describe('useProjectManager.createProject', () => {
       const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
       await act(async () => {
-        await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'conflict' });
+        await expect(result.current.getProjectRouteAccess(fakeProject.id)).resolves.toEqual({ status: 'missing' });
       });
       expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({
         routeId: fakeProjectId,
         projectId: fakeProjectId,
       });
       expect(mockGetProjectLibraryState).not.toHaveBeenCalled();
+      expect([...registeredRows.values()].filter((row) => row.projectId === fakeProjectId)).toHaveLength(2);
     });
 
     it('L8: should answer missing when no pass discovers the project and no route names it', async () => {

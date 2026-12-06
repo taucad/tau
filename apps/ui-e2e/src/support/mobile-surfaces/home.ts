@@ -13,9 +13,11 @@ export const projectControlsChange = { id: 'D10', selector: '[role="group"][aria
 
 /**
  * Controls other packages own and probe through their own manifests: the composer (WP3) and the project cards (WP10).
- * The desktop sweep still covers them.
+ * The example cards' cover link spans its card: it is the card's own target, not a control on the size ladder
+ * (`cards.ts`), so it is left out as there; the cards' other controls are probed. The desktop sweep still covers them.
  */
-export const homeProbeExclude = '[data-chat-composer], ul[aria-label="Projects"]';
+export const homeProbeExclude =
+  '[data-chat-composer], ul[aria-label="Projects"], [data-project-card] > :is(a[href], button):first-child';
 
 /**
  * Home: the phone bar (the sidebar toggle at the start, Rule 6), the composer and the project list with its search and

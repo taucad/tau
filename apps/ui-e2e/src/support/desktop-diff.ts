@@ -152,9 +152,23 @@ export type SurfaceTarget = Readonly<{ surface: MobileSurface; state: SurfaceSta
  * @param target - The surface and the state to reach.
  */
 export const openState = async (page: Page, origin: string, { surface, state }: SurfaceTarget): Promise<void> => {
+  /* The first-visit analytics banner stays out, as in every spec (`browser-command.ts`): Do Not Track suppresses it
+     and changes nothing else. On a phone it covers the bottom nav and capsule, so a step's tap would land on it. */
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+  });
+  if (surface.localStorage !== undefined) {
+    await page.addInitScript((entries) => {
+      for (const [key, value] of Object.entries(entries)) {
+        globalThis.localStorage.setItem(key, value);
+      }
+    }, surface.localStorage);
+  }
   if (surface.seed !== undefined) {
     await page.goto(`${origin}${surface.seed}`);
-    await page.waitForURL((url) => url.pathname !== surface.seed, { timeout: 120_000 });
+    /* A seed route may carry a query (`?main=…`): it has landed once the path differs from the seed's own. */
+    const seedPath = new URL(surface.seed, origin).pathname;
+    await page.waitForURL((url) => url.pathname !== seedPath, { timeout: 120_000 });
     await settle(page);
   }
   if (surface.path !== undefined) {

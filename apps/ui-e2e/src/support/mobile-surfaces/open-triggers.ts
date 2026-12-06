@@ -42,6 +42,19 @@ const opened = (
   ready,
 });
 
+/** A state that opens a workbench pane from the workbench's "Open workbench tab" menu, then a trigger inside it. */
+const inPane = (name: string, pane: string, trigger: string): SurfaceState => ({
+  name,
+  steps: [
+    { waitFor: '[aria-label="Open workbench tab"]' },
+    { click: '[aria-label="Open workbench tab"]' },
+    { click: `[role="menuitem"]:has-text("${pane}")` },
+    { waitFor: trigger },
+    { click: trigger },
+  ],
+  ready: '[data-radix-popper-content-wrapper], [role="dialog"]',
+});
+
 const sidebarRow = '[data-slot="sidebar"] [data-sidebar="menu-item"]:has(a[href*="chat-attachments-e2e"])';
 
 /** Home, seeded with one project: the sidebar's menus and row, the composer's pickers and the project list's menus. */
@@ -135,6 +148,21 @@ export const openTriggersPanesSurface: MobileSurface = {
     opened('pane-header-menu', '[aria-label="Compilation unit actions"]'),
     opened('parameter-groups', '[aria-label="Parameter groups"]'),
     opened('viewer-settings', '[aria-label="Viewer settings"]'),
+    /* WP12a's pane triggers that the seeded layout does not show: the pane is opened from the workbench's + first. */
+    inPane('console-level-filter', 'Console', '[aria-label="Filter by log level"]'),
+    inPane('console-settings', 'Console', '[aria-label="Console settings"]'),
+    inPane('telemetry-trace-picker', 'Telemetry', '[aria-label^="Selected trace"]'),
+    inPane('telemetry-span-filter', 'Telemetry', '[aria-label="Filter spans"]'),
+    {
+      name: 'history-branch-chip',
+      steps: [
+        { waitFor: '[aria-label^="Open History"]' },
+        { click: '[aria-label^="Open History"]' },
+        { waitFor: '[aria-label^="Branch: "]' },
+        { click: '[aria-label^="Branch: "]' },
+      ],
+      ready: '[data-radix-popper-content-wrapper], [role="dialog"]',
+    },
   ],
   expectations: [],
   sweep: noSweep,

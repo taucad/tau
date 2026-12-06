@@ -62,6 +62,8 @@ export const partsSurface: MobileSurface = {
   id: 'parts',
   status: 'migrated',
   path: '/parts',
+  /* The page is behind the local `partsWarehouse` flag, off by default: the override turns it on. */
+  localStorage: { 'tau:flags': JSON.stringify({ partsWarehouse: true }) },
   scope: inset,
   probeExclude: 'main ul[role="list"]',
   phoneOnlySizes: true,

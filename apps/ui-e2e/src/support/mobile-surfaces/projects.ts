@@ -45,7 +45,9 @@ export const projectsSurface: MobileSurface = {
   intendedDesktopChanges: [projectControlsChange, ...projectCardChanges],
 };
 
-const drawer = '[data-slot="drawer-content"]';
+/* `DataTable` names its picker `data-table-filter`, which on a phone lands on the drawer's content in place of its own
+   `drawer-content` slot. */
+const drawer = '[role="dialog"]:is([data-slot="drawer-content"], [data-slot="data-table-filter"])';
 
 /** The Filter control's sheet on a phone (OP90): a `ComboBoxResponsive` drawer, floating at its 50% snap. */
 export const projectsFilterSurface: MobileSurface = {

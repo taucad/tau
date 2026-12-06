@@ -232,6 +232,19 @@ describe('ChatPart', () => {
     expect(JSON.stringify(delivery.events)).not.toContain(quoted);
   });
 
+  it('should send no part content when a card throws a string (T-PRIVACY)', async () => {
+    function ThrowingTextCard({ part }: { readonly part: TodosPart }): React.JSX.Element {
+      // oxlint-disable-next-line no-throw-literal, typescript/only-throw-error -- a thrown primitive is the case under test.
+      throw inputOf(part).note;
+    }
+    await renderPart(ThrowingTextCard, todosPart('output-available', sentinel));
+    await flush();
+
+    expect(delivery.events.length).toBeGreaterThan(0);
+    expect(delivery.events[0]).toMatchObject({ fingerprint: ['chat.tool_part_failed', 'update_todos', 'NonError'] });
+    expect(JSON.stringify(delivery.events)).not.toContain(sentinel);
+  });
+
   it('should report a failing non-tool part under its part label, with no state and no call id', async () => {
     const text: MyMessagePart = { type: 'text', text: sentinel, state: 'done' };
     function TextCard({ part }: { readonly part: MyMessagePart }): React.JSX.Element {

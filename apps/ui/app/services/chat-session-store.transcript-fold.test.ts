@@ -664,7 +664,7 @@ describe('displayed transcript replay cases (T2)', () => {
         close: vi.fn(async () => undefined),
       }),
     );
-    const unpublishAdmission = publishChatTurnAdmission(chatId, async (admitted) => {
+    const unpublishAdmission = publishChatTurnAdmission({ routeKey: 'project', chatId }, async (admitted) => {
       const runId = 'run_gesture';
       const command: HostCommand = {
         type: 'start',

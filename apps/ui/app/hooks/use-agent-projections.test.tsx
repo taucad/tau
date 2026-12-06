@@ -358,7 +358,9 @@ describe('useAgentProjections', () => {
       session.stateActorRef.send({ type: 'runLifecycle', phase: 'running' });
     }
     const store = {
-      get: (chatId: string) => sessions.get(chatId),
+      /* Only the route's own working copy answers (project identity W8): a chat id alone names no copy here. */
+      get: (chat: string | Readonly<{ routeKey: string; chatId: string }>) =>
+        typeof chat === 'string' || chat.routeKey !== 'project-1' ? undefined : sessions.get(chat.chatId),
       subscribeChat: (_chatId: string, listener: () => void) => {
         listeners.add(listener);
         return () => listeners.delete(listener);

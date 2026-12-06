@@ -26,6 +26,7 @@ vi.mock('@taucad/files-ui/hooks/use-file-content', () => ({
   },
 }));
 vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: () => ({}) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'wc_packagescopy' }) }));
 // Install imports the handler stack on demand.
 vi.mock('#hooks/rpc-handlers.js', () => mocks.handlersModule());
 /* eslint-disable-next-line @typescript-eslint/naming-convention -- `window.ENV`'s keys are the deployment's own environment variable names. */

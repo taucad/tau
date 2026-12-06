@@ -89,7 +89,11 @@ vi.mock('#hooks/chat-session-store-provider.js', () => ({
     observedChatIdsOf: () => sessions.observed,
     subscribeMembership: () => () => undefined,
     subscribeProjection: () => () => undefined,
-    getProjection: (chatId: string) => ({ chatId, ledger: { position: { cursor: 0 }, runs: {} } }),
+    /* Read as the project's own working copy's chat (project identity W8). */
+    getProjection: ({ chatId }: Readonly<{ routeKey: string; chatId: string }>) => ({
+      chatId,
+      ledger: { position: { cursor: 0 }, runs: {} },
+    }),
   }),
 }));
 vi.mock('#machines/chat-projection.logic.js', async (importOriginal) => ({

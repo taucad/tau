@@ -1,9 +1,12 @@
 import { selectRunElsewhereRecheckDelay } from '#machines/chat-projection.logic.js';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
 
+/** One chat: its id alone, or a working copy's chat (project identity W8), which is read as that copy's. @internal */
+export type RunElsewhereChat = string | Readonly<{ routeKey: string; chatId: string }>;
+
 /** Where the clock reads a chat's projection and hears it change. @internal */
 export type RunElsewhereSource = Readonly<{
-  getProjection: (chatId: string) => ChatProjection | undefined;
+  getProjection: (chat: RunElsewhereChat) => ChatProjection | undefined;
   subscribeProjection: (chatId: string, listener: () => void) => () => void;
 }>;
 
@@ -14,22 +17,23 @@ export type RunElsewhereSource = Readonly<{
  * the chunks a live run streams.
  *
  * @param source - The chat session store.
- * @param chatId - The chat.
+ * @param chat - The chat, or a working copy's chat, which is read as that copy's.
  * @param listener - Told on every projection change and every armed moment.
  * @returns The unsubscribe.
  * @internal
  */
 export const subscribeRunElsewhere = (
   source: RunElsewhereSource,
-  chatId: string,
+  chat: RunElsewhereChat,
   listener: () => void,
 ): (() => void) => {
+  const chatId = typeof chat === 'string' ? chat : chat.chatId;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let armedFor: ChatProjection['remote'];
   const arm = (): void => {
     clearTimeout(timer);
     timer = undefined;
-    const projection = source.getProjection(chatId);
+    const projection = source.getProjection(chat);
     armedFor = projection?.remote;
     const recheckDelay = projection === undefined ? undefined : selectRunElsewhereRecheckDelay(projection, Date.now());
     if (recheckDelay !== undefined) {
@@ -42,7 +46,7 @@ export const subscribeRunElsewhere = (
   arm();
   const unsubscribe = source.subscribeProjection(chatId, () => {
     listener();
-    if (source.getProjection(chatId)?.remote !== armedFor) {
+    if (source.getProjection(chat)?.remote !== armedFor) {
       arm();
     }
   });

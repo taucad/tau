@@ -27,6 +27,7 @@ import { generatePrefixedId } from '@taucad/utils/id';
 import { metaConfig } from '#constants/meta.constants.js';
 import { formatExportDate } from '@taucad/ui-core/utils/date.utils';
 import { getRpcOutcome } from '@taucad/chat-ui/services/rpc-ledger';
+import type { RpcLedgerChat } from '@taucad/chat-ui/services/rpc-ledger';
 import { attachmentKind, attachmentUrl } from '@taucad/chat-ui/utils/attachment.utils';
 import type { AttachmentName, StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils';
 import type { RequestTerminationCause } from '@taucad/chat-ui/hooks/chat-persistence.machine';
@@ -746,12 +747,13 @@ function fallbackInterruptedToolError(cause: RequestTerminationCause): { errorCo
  * tool parts in `input-streaming` or `input-available` state.
  * Returns the original array if no changes are needed.
  * @param messages - Chat messages (last assistant tail is finalized)
- * @param chatId - When set, consults the RPC ledger so tools that already settled on the client stay `output-available`.
+ * @param chat - When set, consults that working copy's chat's RPC ledger (project identity W8), so tools that already
+ *   settled on the client stay `output-available`.
  * @param cause - Why the request ended (wires user stop vs transport vs stream failure into persisted error codes).
  */
 export function finalizeInterruptedToolParts(
   messages: MyUIMessage[],
-  chatId: string | undefined,
+  chat: RpcLedgerChat | undefined,
   cause: RequestTerminationCause,
 ): MyUIMessage[] {
   const lastMessage = messages.at(-1);
@@ -769,8 +771,8 @@ export function finalizeInterruptedToolParts(
 
   const updatedParts = lastMessage.parts.map((part) => {
     if (isAnyToolPart(part) && (part.state === 'input-streaming' || part.state === 'input-available')) {
-      if (chatId) {
-        const ledgered = getRpcOutcome(chatId, part.toolCallId);
+      if (chat) {
+        const ledgered = getRpcOutcome(chat, part.toolCallId);
         if (ledgered?.kind === 'success') {
           // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- ledger payloads mirror live RPC outputs; tool union is wider than TS can correlate here.
           return {

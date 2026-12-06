@@ -327,6 +327,7 @@ function buildDeps(overrides?: {
 
   createRpcHandlers({
     chatId: 'chat_rpc_handlers_test_deps',
+    routeKey: 'wc_rpcledgercopy',
     fileManager: mockFm as RpcHandlerDependencies['fileManager'],
     projectRef: (overrides?.projectRef ?? createMockProjectRef()) as unknown as RpcHandlerDependencies['projectRef'],
     headlessImageService: overrides?.headlessImageService,
@@ -1047,11 +1048,13 @@ describe('rpc-handlers', () => {
         mockFm.whenServicesReady.mockResolvedValue({ treeService });
         createRpcHandlers({
           chatId: 'chat_concurrent_edit_a',
+          routeKey: 'wc_rpcledgercopy',
           fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         });
         const firstAdapter = capturedDeps!.fileSystem;
         createRpcHandlers({
           chatId: 'chat_concurrent_edit_b',
+          routeKey: 'wc_rpcledgercopy',
           fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         });
         const secondAdapter = capturedDeps!.fileSystem;
@@ -1085,6 +1088,7 @@ describe('rpc-handlers', () => {
         mockFm.whenServicesReady.mockResolvedValue({ treeService: createMockTreeService() });
         createRpcHandlers({
           chatId: 'chat_parallel_edits',
+          routeKey: 'wc_rpcledgercopy',
           fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         });
         const adapter = capturedDeps!.fileSystem;
@@ -2235,6 +2239,7 @@ describe('rpc-handlers', () => {
 
       const handlers = createRpcHandlers({
         chatId: 'chat_ledger_ok',
+        routeKey: 'wc_rpcledgercopy',
         fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         projectRef: createMockProjectRef() as unknown as RpcHandlerDependencies['projectRef'],
       });
@@ -2245,10 +2250,14 @@ describe('rpc-handlers', () => {
         toolCallId: 'tool_call_cf_1',
       } as RpcCallInput);
 
-      expect(ledgerMocks.recordRpcOutcome).toHaveBeenCalledWith('chat_ledger_ok', 'tool_call_cf_1', {
-        kind: 'success',
-        output: out,
-      });
+      expect(ledgerMocks.recordRpcOutcome).toHaveBeenCalledWith(
+        { routeKey: 'wc_rpcledgercopy', chatId: 'chat_ledger_ok' },
+        'tool_call_cf_1',
+        {
+          kind: 'success',
+          output: out,
+        },
+      );
     });
 
     it('records failed side-effect RPC with valid code as-is before rethrowing', async () => {
@@ -2261,6 +2270,7 @@ describe('rpc-handlers', () => {
 
       const handlers = createRpcHandlers({
         chatId: 'chat_ledger_err',
+        routeKey: 'wc_rpcledgercopy',
         fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         projectRef: createMockProjectRef() as unknown as RpcHandlerDependencies['projectRef'],
       });
@@ -2273,11 +2283,15 @@ describe('rpc-handlers', () => {
         } as RpcCallInput),
       ).rejects.toThrow('boom');
 
-      expect(ledgerMocks.recordRpcOutcome).toHaveBeenCalledWith('chat_ledger_err', 'tool_call_ef_1', {
-        kind: 'error',
-        errorCode: 'IO_ERROR',
-        message: 'boom',
-      });
+      expect(ledgerMocks.recordRpcOutcome).toHaveBeenCalledWith(
+        { routeKey: 'wc_rpcledgercopy', chatId: 'chat_ledger_err' },
+        'tool_call_ef_1',
+        {
+          kind: 'error',
+          errorCode: 'IO_ERROR',
+          message: 'boom',
+        },
+      );
     });
 
     it('collapses non-string error codes to UNKNOWN before recording', async () => {
@@ -2292,6 +2306,7 @@ describe('rpc-handlers', () => {
 
       const handlers = createRpcHandlers({
         chatId: 'chat_ledger_numeric',
+        routeKey: 'wc_rpcledgercopy',
         fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         projectRef: createMockProjectRef() as unknown as RpcHandlerDependencies['projectRef'],
       });
@@ -2304,11 +2319,15 @@ describe('rpc-handlers', () => {
         } as RpcCallInput),
       ).rejects.toThrow('numeric');
 
-      expect(ledgerMocks.recordRpcOutcome).toHaveBeenCalledWith('chat_ledger_numeric', 'tool_call_num_1', {
-        kind: 'error',
-        errorCode: 'UNKNOWN',
-        message: 'numeric',
-      });
+      expect(ledgerMocks.recordRpcOutcome).toHaveBeenCalledWith(
+        { routeKey: 'wc_rpcledgercopy', chatId: 'chat_ledger_numeric' },
+        'tool_call_num_1',
+        {
+          kind: 'error',
+          errorCode: 'UNKNOWN',
+          message: 'numeric',
+        },
+      );
     });
 
     it('collapses missing error.code to UNKNOWN before recording', async () => {
@@ -2321,6 +2340,7 @@ describe('rpc-handlers', () => {
 
       const handlers = createRpcHandlers({
         chatId: 'chat_ledger_nocode',
+        routeKey: 'wc_rpcledgercopy',
         fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         projectRef: createMockProjectRef() as unknown as RpcHandlerDependencies['projectRef'],
       });
@@ -2333,11 +2353,15 @@ describe('rpc-handlers', () => {
         } as RpcCallInput),
       ).rejects.toThrow('plain');
 
-      expect(ledgerMocks.recordRpcOutcome).toHaveBeenCalledWith('chat_ledger_nocode', 'tool_call_plain_1', {
-        kind: 'error',
-        errorCode: 'UNKNOWN',
-        message: 'plain',
-      });
+      expect(ledgerMocks.recordRpcOutcome).toHaveBeenCalledWith(
+        { routeKey: 'wc_rpcledgercopy', chatId: 'chat_ledger_nocode' },
+        'tool_call_plain_1',
+        {
+          kind: 'error',
+          errorCode: 'UNKNOWN',
+          message: 'plain',
+        },
+      );
     });
 
     it('collapses unknown string error codes to UNKNOWN before recording', async () => {
@@ -2352,6 +2376,7 @@ describe('rpc-handlers', () => {
 
       const handlers = createRpcHandlers({
         chatId: 'chat_ledger_strcode',
+        routeKey: 'wc_rpcledgercopy',
         fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         projectRef: createMockProjectRef() as unknown as RpcHandlerDependencies['projectRef'],
       });
@@ -2364,11 +2389,15 @@ describe('rpc-handlers', () => {
         } as RpcCallInput),
       ).rejects.toThrow('unknown-str');
 
-      expect(ledgerMocks.recordRpcOutcome).toHaveBeenCalledWith('chat_ledger_strcode', 'tool_call_estr_1', {
-        kind: 'error',
-        errorCode: 'UNKNOWN',
-        message: 'unknown-str',
-      });
+      expect(ledgerMocks.recordRpcOutcome).toHaveBeenCalledWith(
+        { routeKey: 'wc_rpcledgercopy', chatId: 'chat_ledger_strcode' },
+        'tool_call_estr_1',
+        {
+          kind: 'error',
+          errorCode: 'UNKNOWN',
+          message: 'unknown-str',
+        },
+      );
 
       // Sanity: the canonical schema would have rejected this too.
       expect(rpcClientErrorCodeSchema.safeParse('E_RPC').success).toBe(false);
@@ -2383,6 +2412,7 @@ describe('rpc-handlers', () => {
 
       const handlers = createRpcHandlers({
         chatId: 'chat_ledger_readonly',
+        routeKey: 'wc_rpcledgercopy',
         fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         projectRef: createMockProjectRef() as unknown as RpcHandlerDependencies['projectRef'],
       });
@@ -2414,6 +2444,7 @@ describe('rpc-handlers', () => {
 
       const handlers = createRpcHandlers({
         chatId: 'chat_rpc_handlers_factory_test',
+        routeKey: 'wc_rpcledgercopy',
         fileManager: mockFm as RpcHandlerDependencies['fileManager'],
         projectRef: createMockProjectRef() as unknown as RpcHandlerDependencies['projectRef'],
       });

@@ -261,7 +261,8 @@ function PermissionRequest({
       data-decision={isSettled ? undefined : 'approval'}
       data-decision-id={`approval:${approval.interruptId}`}
       data-decision-state={isSettled ? 'settled' : 'open'}
-      className='mb-2 flex min-w-0 flex-col gap-2 rounded-lg border bg-background p-2'
+      // In a phone drawer it sits on the drawer's card fill, on the one drawer ground (OP12).
+      className='mb-2 flex min-w-0 flex-col gap-2 rounded-lg border bg-background p-2 in-data-[slot=drawer-content]:bg-(--drawer-card)'
     >
       {/* A permission card's actions are in-content: 24px filled capsules at phone width (F20). */}
       <ControlSurface surface='content'>

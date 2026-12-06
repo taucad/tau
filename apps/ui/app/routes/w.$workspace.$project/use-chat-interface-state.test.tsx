@@ -209,12 +209,15 @@ describe('useChatInterfaceState mobile drawer', () => {
     expect(mobileDrawerOpenSnapPoint).toBe(0.5);
   });
 
-  it('opens a file at full height and keeps the chosen height when switching between surfaces', () => {
-    state.activeTab = 'chat';
+  it('opens the editor at half like every surface and keeps the chosen height when switching between surfaces', () => {
+    state.activeTab = 'editor';
     const { result, rerender } = renderHook(() => useChatInterfaceState());
     expect(result.current.activeSnapPoint).toBe(mobileDrawerOpenSnapPoint);
 
-    state.activeTab = 'editor';
+    act(() => {
+      result.current.handleSnapChange(1);
+    });
+    state.activeTab = 'chat';
     rerender();
     expect(result.current.activeSnapPoint).toBe(1);
 
@@ -260,6 +263,10 @@ describe('useChatInterfaceState mobile drawer', () => {
       result.current.handleTabChange('editor');
     });
     rerender();
+    expect(result.current.activeSnapPoint).toBe(mobileDrawerOpenSnapPoint);
+    act(() => {
+      result.current.handleSnapChange(1);
+    });
     expect(result.current.activeSnapPoint).toBe(1);
     now.mockReturnValue(1300);
     // Reopened within vaul's transition: its reset to the first detent (half) still arrives, and is ignored.
@@ -295,6 +302,10 @@ describe('useChatInterfaceState mobile drawer', () => {
       result.current.handleTabChange('editor');
     });
     rerender();
+    expect(result.current.activeSnapPoint).toBe(mobileDrawerOpenSnapPoint);
+    act(() => {
+      result.current.handleSnapChange(1);
+    });
     expect(result.current.activeSnapPoint).toBe(1);
     now.mockReturnValue(1600);
     act(() => {

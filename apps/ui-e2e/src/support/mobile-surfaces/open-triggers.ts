@@ -165,12 +165,17 @@ export const openTriggersPanesSurface: MobileSurface = {
   expectations: [],
   sweep: noSweep,
   /* The console's log lines and History's revision rows name the time each was written, and Telemetry's metrics,
-     render pipeline bars and span durations measure the run, all of which differ between the two builds' runs. */
+     render pipeline bars and span durations measure the run, all of which differ between the two builds' runs. Only
+     those values are masked where an element holds them alone: the pipeline's heading and frame and the pane chrome
+     stay compared. A History version row's time is part of its composed description line, so the row is masked. */
   masks: [
     ...projectMasks,
     '[class~="group/log"] > span > span.shrink-0:first-child',
     '[aria-label*=" · "]',
-    '[data-slot="telemetry-unit-content"] :is(dd, .tabular-nums, section[aria-label="Render pipeline"])',
+    '[data-slot="telemetry-unit-content"] :is(dd, .tabular-nums)',
+    /* A compilation unit's latest trace duration beside its name. */
+    'span.shrink-0.font-mono.text-xs.text-muted-foreground',
+    'section[aria-label="Render pipeline"] :is(span.absolute, .font-mono)',
   ],
   /* D24: a switch row's description in a menu (Viewer settings) drops its 80% opacity (WP5, for WP12b). D13: the
    * Parameters entry menu loses its Quick export submenu (WP7, OP31); its Close renderer row names it. */

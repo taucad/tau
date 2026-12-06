@@ -1353,41 +1353,11 @@ const readSheetTransitions = async (): Promise<MotionRecord[]> =>
   );
 
 describe('the phone shell with reduced motion', () => {
-  test('stills the Saving glyph and moves the sheet without a slide at 390×844', async () => {
+  test('saves and moves the sheet without a slide at 390×844', async () => {
     const viewport = portraitViewports[2];
     await target.commands.uiOpenTarget({ hasTouch: true, isMobile: true });
     await target.emulateReducedMotion('reduce');
     await prepareComposerPage();
-    /* Every time the status glyph turns busy, what its computed animation is at that moment: the busy state lasts as
-     * long as the save, so it is caught as it happens rather than polled for. */
-    await target.addInitScript(() => {
-      const scope = globalThis as typeof globalThis & {
-        tauBusyGlyphs?: Array<{ animationName: string; running: number }>;
-      };
-      const seen: Array<{ animationName: string; running: number }> = [];
-      scope.tauBusyGlyphs = seen;
-      const inspect = (node: Node): void => {
-        if (!(node instanceof Element)) {
-          return;
-        }
-        for (const element of [node, ...node.querySelectorAll('[data-slot="status-line-icon"]')]) {
-          if (element.matches('[data-slot="status-line-icon"][class~="animate-spin"]')) {
-            seen.push({
-              animationName: getComputedStyle(element).animationName,
-              running: element.getAnimations().filter((animation) => animation.playState === 'running').length,
-            });
-          }
-        }
-      };
-      new MutationObserver((records) => {
-        for (const record of records) {
-          inspect(record.target);
-          for (const added of record.addedNodes) {
-            inspect(added);
-          }
-        }
-      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
-    });
     await target.setViewport(viewport);
     await target.navigate('/__e2e/project-file-tree?main=touch-parameters');
     await target.expectUrl(/\/w\/[^/]+\/[^/?]+/u, 120_000);
@@ -1410,16 +1380,9 @@ describe('the phone shell with reduced motion', () => {
       .getByRole('button', { name: 'Save', exact: true });
     await target.expectVisible(save, 60_000);
     await target.click(save, { touch: true });
-    await target.expectVisible(titleButton().getByText('Saved', { exact: true }), 120_000);
-    const glyphs = await target.evaluate(
-      () =>
-        (globalThis as typeof globalThis & { tauBusyGlyphs?: Array<{ animationName: string; running: number }> })
-          .tauBusyGlyphs ?? [],
-    );
-    expect(glyphs.length, 'the save should have shown the busy glyph').toBeGreaterThan(0);
-    for (const glyph of glyphs) {
-      expect(glyph).toEqual({ animationName: 'none', running: 0 });
-    }
+    /* OP75: the title holds the name alone; the Saving glyph and its reduced-motion stop live in the project sheet's
+     * status line (`mobile-project-top-bar.test.tsx`). */
+    await target.expectCount(titleButton().getByCss('[data-slot="status-line"]'), 0);
 
     // The sheet moves between detents in one step: every transition it starts is the reduced-motion 0.01ms.
     await recordSheetTransitions();

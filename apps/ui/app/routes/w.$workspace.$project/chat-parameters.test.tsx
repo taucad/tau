@@ -447,10 +447,6 @@ vi.mock('#routes/w.$workspace.$project/use-chat-interface-state.js', () => ({
   ) => defaults,
 }));
 
-vi.mock('@taucad/files-ui/components/files/export-selector', () => ({
-  ExportSelector: () => <div data-testid='export-selector'>ExportSelector</div>,
-}));
-
 vi.mock('@taucad/ui/components/context-menu', () => ({
   ContextMenu: ({ children }: { children: React.ReactNode }) => <div data-testid='context-menu'>{children}</div>,
   ContextMenuTrigger: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
@@ -927,7 +923,7 @@ describe('ParametersPanelHeader context menu', () => {
     ]);
   });
 
-  it('renders Quick Export and Close renderer items in dropdown menu', async () => {
+  it('renders Close renderer and no Quick export item in the dropdown menu', async () => {
     mockGeometryUnits.set('main.ts', mockCadRef);
     mockGeometryUnits.set('helper.ts', mockCadRef2);
 
@@ -939,8 +935,7 @@ describe('ParametersPanelHeader context menu', () => {
     const closeItems = screen.getAllByText('Close renderer');
     expect(closeItems.length).toBeGreaterThan(0);
 
-    const quickExportLabels = screen.getAllByText('Quick export');
-    expect(quickExportLabels.length).toBeGreaterThan(0);
+    expect(screen.queryByText('Quick export')).toBeNull();
   });
 
   it('renders the same items in the right-click context menu', async () => {
@@ -949,8 +944,9 @@ describe('ParametersPanelHeader context menu', () => {
 
     render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
 
-    expect(screen.getAllByTestId('context-menu-content').length).toBeGreaterThan(0);
-    expect(screen.getAllByTestId('context-menu-sub-content').length).toBeGreaterThan(0);
+    const contextItems = screen.getAllByTestId('context-menu-item').map((node) => node.textContent);
+    expect(contextItems).toEqual(expect.arrayContaining([expect.stringContaining('Close renderer')]));
+    expect(screen.queryByTestId('context-menu-sub-content')).toBeNull();
   });
 
   it('dispatches destroyGeometryUnit when "Close" is selected', async () => {

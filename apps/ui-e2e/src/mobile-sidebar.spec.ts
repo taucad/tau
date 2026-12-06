@@ -23,11 +23,10 @@ const sheetWidth = 288;
 
 const sidebarSheet = (): Locator => selectors.getByRole('dialog', { name: 'Sidebar' });
 const navigation = (): Locator => selectors.getByRole('navigation', { name: 'Workbench' });
-/** The phone chat title: named by the chat, then the switcher it opens. */
-const chatTitle = (): Locator =>
-  selectors.getByRole('button', { name: new RegExp(`, Chats in ${projectNames.a}$`, 'u') });
-const chatSwitcher = (): Locator => selectors.getByRole('dialog', { name: `Chats in ${projectNames.a}` });
-const switcherChats = (): Locator => chatSwitcher().getByRole('list', { name: 'Chats' });
+/** The phone chat header's title: the chat's name, a capsule only while the chat has tasks (OP36). */
+const chatTitle = (): Locator => selectors.getByCss('[data-slot="chat-header-bar"] [data-slot="header-bar-title"]');
+/** The chat header's ⋯ menu, a drawer on a phone (OP53). */
+const chatOptions = (): Locator => selectors.getByRole('button', { name: 'Options', exact: true });
 const composer = (): Locator => selectors.getByRole('textbox', { name: 'Ask Tau to build anything...', exact: true });
 /** Whether a located element holds focus. */
 const hasFocus = async (locator: Locator): Promise<boolean> =>
@@ -390,66 +389,27 @@ test('lists local projects signed out, with sign-in reachable from the footer', 
   expect(await target.getAttribute(signIn, 'href')).toMatch(/sign-in/u);
 });
 
-test('opens this project’s chats from the chat title, switches chat, and starts a new chat with the composer focused', async () => {
+test('starts a new chat with the composer focused and renames in place from the chat’s Options (OP53)', async () => {
   await openSeededProject({ width: 390, height: 844 });
   await target.click(navigation().getByRole('button', { name: 'Chat', exact: true }), { touch: true });
   await target.expectVisible(chatTitle(), 60_000);
   await target.expectVisible(composer(), 60_000);
+  // The chat header lists no chats: the sidebar has them (OP53).
+  expect(await target.textContent(chatTitle())).not.toContain(chatNames[1]);
 
-  await target.click(chatTitle(), { touch: true });
-  await target.expectVisible(chatSwitcher());
-  // New chat leads, then this project's chats, most recent first: each row is found by its name, in that order.
-  const rowNames = ['New chat', ...chatNames];
-  const rowTop = async (name: string): Promise<number> => {
-    const box = await target.boundingBox(switcherChats().getByRole('button', { name, exact: true }));
-    if (!box) {
-      throw new Error(`The ${name} row has no layout box.`);
-    }
-    return box.y;
-  };
-  await target.expectVisible(switcherChats().getByRole('button', { name: chatNames[1], exact: true }));
-  const tops = await Promise.all(rowNames.map(async (name) => rowTop(name)));
-  expect(tops).toEqual([...tops].sort((left, right) => left - right));
-  expect(new Set(tops).size).toBe(rowNames.length);
-  const currentFlags = await Promise.all(
-    chatNames.map(async (name) =>
-      target.getAttribute(switcherChats().getByRole('button', { name, exact: true }), 'aria-current'),
-    ),
-  );
-  // Exactly one chat is the open one.
-  expect(currentFlags.filter((flag) => flag === 'true')).toHaveLength(1);
-  const current = chatNames[currentFlags.indexOf('true')];
-  const other = chatNames.find((name) => name !== current);
-  if (!other) {
-    throw new Error('The seed has no second chat to switch to.');
-  }
   const urlBefore = await target.currentUrl();
-
-  await target.click(switcherChats().getByRole('button', { name: other, exact: true }), { touch: true });
-  await target.expectHidden(chatSwitcher());
-  await expect.poll(async () => target.textContent(chatTitle())).toContain(other);
-  await expect.poll(async () => target.currentUrl()).not.toBe(urlBefore);
-  expect(new URL(await target.currentUrl()).searchParams.get('chat')).toBeTruthy();
-  // The switcher hands focus back to the title it opened from.
-  await expect.poll(async () => hasFocus(chatTitle())).toBe(true);
-
-  await target.click(chatTitle(), { touch: true });
-  await target.expectVisible(chatSwitcher());
-  const switchedUrl = await target.currentUrl();
-  await target.click(switcherChats().getByRole('button', { name: 'New chat', exact: true }), { touch: true });
-  await target.expectHidden(chatSwitcher());
+  await target.click(chatOptions(), { touch: true });
+  await target.click(menuDrawer('Options').getByRole('menuitem', { name: 'New chat', exact: true }), { touch: true });
   await expect.poll(async () => target.textContent(chatTitle())).toContain('New chat');
-  await expect.poll(async () => target.currentUrl()).not.toBe(switchedUrl);
+  await expect.poll(async () => target.currentUrl()).not.toBe(urlBefore);
   // PN-CHAT-3: the new chat's composer takes focus.
   await expect.poll(async () => hasFocus(composer())).toBe(true);
 
-  // Rename from the switcher: the editor starts once the sheet has gone, and the page is left scrollable.
-  await target.click(chatTitle(), { touch: true });
-  await target.expectVisible(chatSwitcher());
-  await target.click(chatSwitcher().getByRole('button', { name: 'Rename this chat', exact: true }), { touch: true });
+  // Rename: the editor starts once the menu has gone, and the page is left scrollable.
+  await target.click(chatOptions(), { touch: true });
+  await target.click(menuDrawer('Options').getByRole('menuitem', { name: 'Rename', exact: true }), { touch: true });
   const field = selectors.getByRole('textbox', { name: 'Chat name' });
   await target.expectVisible(field);
-  await target.expectHidden(chatSwitcher());
   await expect.poll(async () => hasFocus(field)).toBe(true);
   await target.fill(field, 'Renamed on a phone');
   await target.press(field, 'Enter');

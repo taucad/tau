@@ -37,7 +37,7 @@ test('carries the name in one header row and lists the meta in the chat menu', a
     ),
   ).toBe(true);
 
-  await target.click(selectors.getByRole('button', { name: 'Chat options' }));
+  await target.click(selectors.getByRole('button', { name: 'Options', exact: true }));
   await target.expectVisible(selectors.getByRole('menuitem', { name: 'Rename' }));
   await target.expectVisible(selectors.getByRole('menuitem', { name: 'Export transcript' }));
   const menuText = (await target.textContent(selectors.getByRole('menu'))) ?? '';
@@ -52,7 +52,7 @@ test('carries the name in one header row and lists the meta in the chat menu', a
 test('renames in place from the menu and by double-click, and the sidebar row follows', async () => {
   await openSeededChat();
 
-  await target.click(selectors.getByRole('button', { name: 'Chat options' }));
+  await target.click(selectors.getByRole('button', { name: 'Options', exact: true }));
   await target.click(selectors.getByRole('menuitem', { name: 'Rename' }));
   await target.expectVisible(nameField());
   await target.fill(nameField(), 'Renamed from the menu');

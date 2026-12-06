@@ -180,6 +180,24 @@ describe('SidebarTrigger', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('wraps Shift+Tab from the phone sidebar panel, focused on open, to its last control', async () => {
+    mobile.value = true;
+    // JSDOM lays nothing out: every element reports one client rect, so the focus wrap counts it as tabbable.
+    const getClientRects = vi
+      .spyOn(Element.prototype, 'getClientRects')
+      .mockReturnValue([new DOMRect(0, 0, 10, 10)] as unknown as DOMRectList);
+    renderPhoneSidebar();
+    const { sheet } = await openByKeyboard();
+    const panel = sheet.querySelector<HTMLElement>('[data-slot=sidebar-panel]')!;
+    expect(document.activeElement).toBe(panel);
+
+    fireEvent.keyDown(panel, { key: 'Tab', shiftKey: true });
+
+    // The strip over the page's edge is the layer's last control.
+    expect(document.activeElement).toBe(sheet.querySelector('[data-slot=sidebar-strip]'));
+    getClientRects.mockRestore();
+  });
+
   it('leaves focus where the route put it when a row closes the phone sidebar sheet', async () => {
     mobile.value = true;
     renderPhoneSidebar(() => {

@@ -97,6 +97,7 @@ function useSidebarRevealController(setOpen: (open: boolean) => void): SidebarRe
       const startX = event.clientX;
       const startY = event.clientY;
       const origin = from === 'open' ? 1 : 0;
+      const startState = from === 'open' ? 'open' : 'closed';
       let isDragging = false;
       let progress = origin;
       let last = { x: startX, t: event.timeStamp };
@@ -145,6 +146,10 @@ function useSidebarRevealController(setOpen: (open: boolean) => void): SidebarRe
         const isOpen = Math.abs(velocity) >= flickVelocity ? velocity > 0 : progress >= 0.5;
         /* The inline frames give way to the state's styles, whose transition runs on from where the pointer let go. */
         clear();
+        /* An explicit close during the drag (Escape) wins: the release does not reopen what it closed. */
+        if (layer.dataset['state'] !== startState) {
+          return;
+        }
         setOpen(isOpen);
       };
       view.addEventListener('pointermove', move, true);
@@ -184,6 +189,34 @@ function useEdgeSwipe(reveal: SidebarRevealValue, isEnabled: boolean): void {
 }
 
 /**
+ * Wraps Tab inside the open layer, as a dialog's focus scope does. The panel, focused on open, is a reverse boundary
+ * too: Shift+Tab from it goes to the last control.
+ *
+ * @param event - The Tab key press.
+ * @param layer - The open sidebar layer.
+ */
+function wrapTab(event: KeyboardEvent, layer: HTMLElement): void {
+  const tabbable = [...layer.querySelectorAll<HTMLElement>(tabbableSelector)].filter(
+    (element) => element.getClientRects().length > 0,
+  );
+  const first = tabbable[0];
+  const last = tabbable.at(-1);
+  if (!first || !last) {
+    return;
+  }
+  const active = document.activeElement;
+  const isOutside = !layer.contains(active);
+  const isPanel = active instanceof HTMLElement && active.dataset['slot'] === 'sidebar-panel';
+  if (event.shiftKey && (active === first || isOutside || isPanel)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || isOutside)) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+/**
  * The phone sidebar layer: the sidebar's panel under the page with its scrim, and the strip over the page's visible
  * edge. It is one modal region named "Sidebar": the page behind is inert while it is open.
  *
@@ -205,7 +238,8 @@ function SidebarRevealLayer({
 }): React.JSX.Element {
   const layer = React.useRef<HTMLDivElement>(null);
   const opener = React.useRef<HTMLElement | undefined>(undefined);
-  const wasOpen = React.useRef(isOpen);
+  /* Starts closed, so a layer that mounts open (the viewport narrowing below `md` with the sidebar open) takes focus. */
+  const wasOpen = React.useRef(false);
 
   /* Focus moves into the sidebar on open and back to what opened it (the page's ☰) on close, unless something on the
      page has taken focus since (a link's route may focus its own field, such as a new chat's composer). */
@@ -249,19 +283,7 @@ function SidebarRevealLayer({
       }
       /* A modal region: Tab wraps inside it, as a dialog's focus scope does. */
       if (event.key === 'Tab' && !event.defaultPrevented && isInside && layer.current) {
-        const tabbable = [...layer.current.querySelectorAll<HTMLElement>(tabbableSelector)].filter(
-          (element) => element.getClientRects().length > 0,
-        );
-        const first = tabbable[0];
-        const last = tabbable.at(-1);
-        const active = document.activeElement;
-        if (first && last && event.shiftKey && (active === first || !layer.current.contains(active))) {
-          event.preventDefault();
-          last.focus();
-        } else if (first && last && !event.shiftKey && (active === last || !layer.current.contains(active))) {
-          event.preventDefault();
-          first.focus();
-        }
+        wrapTab(event, layer.current);
       }
     };
     document.addEventListener('keydown', onKeyDown);
@@ -328,7 +350,8 @@ function SidebarRevealLayer({
         aria-label='Close sidebar'
         data-slot='sidebar-strip'
         className={cn(
-          'pointer-events-auto absolute inset-y-0 left-0 w-full cursor-default shadow-[0_0_28px_rgb(0_0_0/0.1)] outline-none focus-visible:focus-outline',
+          /* `pan-y`: a horizontal drag stays the controller's, so the browser does not cancel it as a pan. */
+          'pointer-events-auto absolute inset-y-0 left-0 w-full cursor-default touch-pan-y shadow-[0_0_28px_rgb(0_0_0/0.1)] outline-none focus-visible:focus-outline',
           'transition-transform group-data-[state=open]/sidebar-reveal:[transform:translate3d(var(--sidebar-reveal-distance),0,0)]',
           revealMotion,
         )}

@@ -4,8 +4,7 @@ import { RotateCcw, TriangleAlert } from 'lucide-react';
 import type { MyMessagePart, MyUIMessage } from '@taucad/chat';
 import { Button } from '@taucad/ui/components/button';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
-import { reportToolPartFailure, toolPartLabel } from '#lib/chat-part-reporting.js';
-import type { ToolPartLabel } from '#lib/chat-part-reporting.js';
+import { messageLabel, reportToolPartFailure, toolPartLabel } from '#lib/chat-part-reporting.js';
 import { useChatContext, useChatSelector } from '#hooks/use-chat.js';
 import type { ChatContextValue } from '#hooks/use-chat.js';
 
@@ -122,12 +121,6 @@ const MessageChatIdContext = createContext<ChatContextValue['activeChatId'] | un
 const isToolPart = (part: MyMessagePart): part is Extract<MyMessagePart, { toolCallId: string }> =>
   part.type === 'dynamic-tool' || part.type.startsWith('tool-');
 
-/**
- * The label a non-tool part (text, a thought, a source, data) reports under: `retired`, the allowlist's name for a
- * part no registry entry describes. Never the part's type, so a report's labels stay the allowlist's.
- */
-const nonToolLabel: ToolPartLabel = { tool: 'retired', toolKind: 'retired' };
-
 type PartFailure = {
   readonly error: unknown;
   readonly componentStack: string | undefined;
@@ -146,7 +139,8 @@ type PartFailure = {
 const reportPartFailure = ({ error, componentStack, part, identity, surface }: PartFailure): void => {
   const isTool = isToolPart(part);
   void reportToolPartFailure(error, {
-    ...(isTool ? toolPartLabel(part) : nonToolLabel),
+    /* A tool part's registered (or dynamic, external, retired) label; any other part's `part:<type>`. */
+    ...toolPartLabel(part),
     partState: isTool ? part.state : 'unknown',
     boundary: 'part',
     surface,
@@ -255,8 +249,8 @@ export function ChatPart({ part, identity, surface = 'transcript', children }: C
 /**
  * Ring 2: one message of a turn, contained. It catches the message's own work above its parts (grouping, activity
  * summaries, the fold line, the revision marker), keyed by the message object so new data renders again unasked. It
- * reports with no part, under the fixed label `retired` (no registry entry describes a message) and the state
- * `unknown`, so one message is one event. It also gives its parts their chat id.
+ * reports with no part, under the fixed label `message` and the state `unknown`, so one message is one event, and
+ * never groups with a part's or a retired tool's. It also gives its parts their chat id.
  *
  * @param props - The message's id and the message's rendering.
  * @returns The message, or its failed step.
@@ -276,7 +270,7 @@ export function ChatMessageBoundary({
         resetKey={message}
         onError={(error, componentStack) => {
           void reportToolPartFailure(error, {
-            ...nonToolLabel,
+            ...messageLabel,
             partState: 'unknown',
             boundary: 'message',
             surface: 'transcript',

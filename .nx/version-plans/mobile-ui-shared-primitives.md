@@ -16,7 +16,7 @@ New:
 - `Button` and `buttonVariants`: `variant` `muted` and `inverse`, `size` `dense`, `shape` (`default` | `round`), `surface` (`none` | `chrome` | `floating` | `card` | `toolbar` | `content`) and `controlSize` (`chrome` | `control`); `ControlSurface`, `useControlSurface` and `useControlSize` (`@taucad/ui/components/control-surface`, with the `Surface` and `ControlSize` types) give a container's surface and size to the controls inside it, and dialogs, sheets, drawers and popovers reset them. `size` `touch` and `icon-touch` are deprecated.
 - `ButtonGroup` `appearance` (`joined` | `capsule`); `TabsList` and `ToggleGroup` `surface` and `controlSize` (segmented at phone width, from `@taucad/ui/components/segmented.variants`).
 - `HeaderBar` (`@taucad/ui/components/header-bar`): start, title and end slots that give their controls the chrome surface and size. `DrawerBar` takes `start` and `end` and renders one.
-- `DrawerContent` `placement` (`edge`, the default and today's geometry, | `docked` | `floating`), with `--drawer-top-radius`; `DrawerGroup` and `DrawerGroupLabel`.
+- `DrawerContent` `placement` (`docked` | `floating`), with `--drawer-top-radius`; `DrawerGroup` and `DrawerGroupLabel`.
 - `DensityProvider` and `useDensity` (`@taucad/ui/components/density-context`): the `sheet` or `pane` type tier a container sets. `Badge` reads it.
 - `Badge` `variant` `muted`, `emphasis` and `warning` at one badge size, and `density`; `SelectValue` and `SelectItem` take a `badge`.
 - `InputGroup` and `SearchInput` take `controlSize`; `SearchInput` also follows its container's control size or density at phone width.

@@ -77,7 +77,7 @@ test.each([{ pan: true }, { pan: false }])(
           const viewport = globalThis.visualViewport;
           const keyboardTop = (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight);
           const composer = sheet.querySelector('[data-slot="drawer-pinned-bottom"]');
-          const bottom = (composer ?? sheet).getBoundingClientRect().bottom;
+          const { bottom } = (composer ?? sheet).getBoundingClientRect();
           return Math.abs(bottom - keyboardTop) <= 1;
         }),
       )

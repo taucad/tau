@@ -299,14 +299,16 @@ describe('the primitive owns a bottom drawer snaps', () => {
     readonly initialSnap: number;
     readonly slotRelease?: Promise<void>;
   }) => {
-    const [snap, setSnap] = React.useState<number | string | null>(initialSnap);
+    const [snap, setSnap] = React.useState<number | string | undefined>(initialSnap);
     return (
       <Drawer
         open
         modal={false}
         snapPoints={paneSnapPoints}
         activeSnapPoint={snap}
-        setActiveSnapPoint={setSnap}
+        setActiveSnapPoint={(next) => {
+          setSnap(next ?? undefined);
+        }}
         onOpenChange={onOpenChange}
       >
         <DrawerContent
@@ -352,8 +354,8 @@ describe('the primitive owns a bottom drawer snaps', () => {
     const { promise, resolve } = Promise.withResolvers<void>();
     render(<DockedPane initialSnap={0.5} slotRelease={promise} />);
     await settle();
-    await new Promise((done) => {
-      setTimeout(done, 300);
+    await new Promise((_resolve) => {
+      setTimeout(_resolve, 300);
     });
 
     /* Mounted with no press or transition to start the drawer's motion loop, as a composer behind a lazy gate is. */

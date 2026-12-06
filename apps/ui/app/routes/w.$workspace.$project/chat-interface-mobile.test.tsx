@@ -1133,7 +1133,9 @@ describe('ChatInterfaceMobile', () => {
     // The open drawer hides the nav (OP50); the cue is there for when it closes to the Model view.
     const chat = document.querySelector<HTMLElement>('nav[aria-label="Workbench"] [data-destination="chat"]')!;
     expect(chat.closest('nav')).toHaveAttribute('hidden');
-    expect(document.getElementById(chat.getAttribute('aria-describedby')!)).toHaveTextContent(description);
+    expect(document.querySelector(`#${CSS.escape(chat.getAttribute('aria-describedby')!)}`)).toHaveTextContent(
+      description,
+    );
   });
 
   it('should not cue Chat for a checkout conflict or settings issue alone, which the status line owns (I4)', () => {

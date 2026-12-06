@@ -73,6 +73,18 @@ export type MobileSurface = Readonly<{
   path?: string;
   /** The element whose controls are probed and swept. */
   scope: string;
+  /**
+   * Controls inside `scope` whose rule checks the probe skips because another package owns them and its own manifest
+   * probes them (a migrated page that holds a legacy card). They still count for expectations, and the desktop sweep
+   * still covers them.
+   */
+  probeExclude?: string;
+  /**
+   * Rules 2 and 3 (the drawn size and the round shape) are checked under `md` only. Rule 10's device table keeps a
+   * touch tablet at desktop width (`md` up, coarse pointer) at desktop sizes and shapes, the composer's controls
+   * aside (OP23), so a surface whose controls follow that row sets it; Rule 1 still holds at every touch viewport.
+   */
+  phoneOnlySizes?: boolean;
   /** The viewport widths the surface is drawn at as described, where it is not every width (the desktop sidebar). */
   widths?: Readonly<{ min?: number; max?: number }>;
   states: readonly SurfaceState[];
@@ -123,6 +135,11 @@ export type ProbedControl = Readonly<{
   ring: string;
   /** Disabled: it takes no tap, so Rule 1's checks of where a tap lands skip it. */
   disabled: boolean;
+  /**
+   * Inside the surface's `probeExclude`: another package's manifest holds it to the rules, so this surface's rule
+   * checks skip it, while its expectations still count it.
+   */
+  excluded: boolean;
 }>;
 
 export type ProbeReport = Readonly<{
@@ -136,11 +153,13 @@ export type ProbeReport = Readonly<{
  * @param argument - The scope selector and the expectation selectors to tag matches with.
  * @param argument.scope - The element whose controls are probed.
  * @param argument.selectors - The expectation selectors each control is checked against.
+ * @param argument.exclude - Controls the rule checks skip (`MobileSurface.probeExclude`); they are still reported.
  * @returns The report.
  */
 export const probeControls = (argument: {
   readonly scope: string;
   readonly selectors: readonly string[];
+  readonly exclude?: string;
 }): ProbeReport => {
   const actionSelector = [
     'button',
@@ -213,6 +232,7 @@ export const probeControls = (argument: {
       return {
         name: control.getAttribute('aria-label') ?? (text === '' ? control.tagName.toLowerCase() : text),
         matches: argument.selectors.filter((selector) => control.matches(selector)),
+        excluded: argument.exclude !== undefined && control.closest(argument.exclude) !== null,
         drawn: { left: box.left, top: box.top, width: box.width, height: box.height },
         hit: {
           left: box.left - left,
@@ -273,11 +293,17 @@ export const unmetExpectations = (
  * control draws a full radius with `corner-shape: round`. Rule 4 and Rule 8 read the fill, border and ring the report
  * records against the surface's tokens, which the surface's package names when it migrates.
  *
+ * @param report - The probe's report.
+ * @param options - `sizes: false` leaves out Rules 2 and 3, for a touch tablet a surface draws at desktop sizes.
+ * @param options.sizes - Whether Rules 2 and 3 apply at this viewport.
  * @returns One line per control that breaks a rule.
  */
-export const ruleViolations = (report: ProbeReport): string[] => {
+export const ruleViolations = (report: ProbeReport, { sizes = true }: { readonly sizes?: boolean } = {}): string[] => {
   const problems: string[] = [];
   for (const control of report.controls) {
+    if (control.excluded) {
+      continue;
+    }
     const { drawn, hit } = control;
     if (hit.width < 44 - 0.5 || hit.height < 44 - 0.5) {
       const tiled = report.controls.some(
@@ -290,12 +316,12 @@ export const ruleViolations = (report: ProbeReport): string[] => {
         problems.push(`Rule 1 "${control.name}": hit box ${hit.width}×${hit.height}`);
       }
     }
-    if (![44, 36, 24].some((size) => Math.abs(drawn.height - size) <= 0.5)) {
+    if (sizes && ![44, 36, 24].some((size) => Math.abs(drawn.height - size) <= 0.5)) {
       problems.push(`Rule 2 "${control.name}": drawn ${drawn.height}px high`);
     }
     /* Chromium serializes a computed `corner-shape: round` as `superellipse(1)`. */
     const isRound = control.cornerShape === 'round' || control.cornerShape === 'superellipse(1)';
-    if (Number.parseFloat(control.radius) >= drawn.height / 2 - 0.5 && !isRound) {
+    if (sizes && Number.parseFloat(control.radius) >= drawn.height / 2 - 0.5 && !isRound) {
       problems.push(`Rule 3 "${control.name}": full radius without corner-shape: round`);
     }
     if (!control.disabled && !control.edgesReach.every(Boolean)) {

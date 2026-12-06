@@ -46,6 +46,10 @@ describe('no-local-hit-area', () => {
           code: "<div className='flex touch-gap-2'><span className='truncate'>Title</span><Button /></div>",
         },
         { name: 'isTouch outside a component prop type', code: 'type Press = { isTouch: boolean };' },
+        {
+          name: 'a gap and a reach at disjoint widths',
+          code: "<div className='flex md:touch-gap-2'><Button className='max-md:touch-reach-2' /></div>",
+        },
         { name: 'a dynamic className', code: '<Button className={className} />' },
       ],
       invalid: [
@@ -93,6 +97,21 @@ describe('no-local-hit-area', () => {
           name: 'an arbitrary-width rounded-full',
           code: "<div className='min-[480px]:rounded-full' />",
           errors: [{ messageId: 'widthRoundedFull' }],
+        },
+        {
+          name: 'block-axis reach along a column bar',
+          code: "<div className='flex flex-col touch-gap-y-2'><Button className='touch-reach-y-3' /></div>",
+          errors: [{ messageId: 'reachBesideGap', data: { found: 'touch-reach-y-3' } }],
+        },
+        {
+          name: 'an outset inside a template-literal conditional',
+          code: `<Button className={\`relative \${isActive ? 'after:-inset-2' : ''}\`} />`,
+          errors: [{ messageId: 'afterOutset', data: { found: 'after:-inset-2' } }],
+        },
+        {
+          name: 'a control under a structural role, wrapped in a touch-gap bar',
+          code: "<div className='flex touch-gap-2'><div role='group'><Button /></div></div>",
+          errors: [{ messageId: 'wrappedInBar', data: { name: 'div' } }],
         },
         {
           name: 'a control wrapped inside a plain element in a touch-gap bar',

@@ -38,7 +38,6 @@ const renderClosure = (
   activeBinding = binding,
   onReviewPayment: () => void = vi.fn(),
   initialOfflineCopy: string | undefined = undefined,
-  presentation: 'setting' | 'account' = 'setting',
 ) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   let state = { binding: activeBinding as PaymentActionBinding, offline: initialOfflineCopy };
@@ -51,7 +50,6 @@ const renderClosure = (
             services={services}
             onReviewPayment={onReviewPayment}
             offlineCopy={state.offline}
-            presentation={presentation}
           />
         </FinancialSessionScope>
       </FinancialSessionProvider>
@@ -71,6 +69,22 @@ const renderClosure = (
     },
   };
 };
+/** The Account page's closure row (OP97), online. */
+const renderAccountRow = () =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <FinancialSessionProvider>
+        <FinancialSessionScope identity={binding}>
+          <AccountClosureSettings
+            binding={binding}
+            services={services}
+            onReviewPayment={vi.fn()}
+            presentation='account'
+          />
+        </FinancialSessionScope>
+      </FinancialSessionProvider>
+    </QueryClientProvider>,
+  );
 /** Makes the next prepare refuse closure for this pending payment. */
 const refuseFor = (action: PendingAction): void => {
   prepare.mockRejectedValue(Object.assign(new PaymentPending(), { action }));
@@ -90,7 +104,7 @@ describe('AccountClosureSettings', () => {
   });
 
   it('starts closure from the Account page as a Delete account row with the same confirmation (OP97)', async () => {
-    renderClosure(binding, vi.fn(), undefined, 'account');
+    renderAccountRow();
     const row = await screen.findByRole('button', { name: 'Delete account' });
     expect(screen.queryByRole('button', { name: 'Close account' })).not.toBeInTheDocument();
     await userEvent.click(row);
@@ -106,7 +120,7 @@ describe('AccountClosureSettings', () => {
 
   it('shows a started closure on the Account page as the setting row does', async () => {
     current.mockResolvedValue({ state: 'cancellation_pending', closureId: 'closure-a' });
-    renderClosure(binding, vi.fn(), undefined, 'account');
+    renderAccountRow();
     expect(await screen.findByRole('button', { name: 'Check again' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Delete account' })).not.toBeInTheDocument();
   });

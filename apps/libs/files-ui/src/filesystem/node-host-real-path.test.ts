@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { serveNodeFsProvider } from '@taucad/filesystem/backend/node';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { resolveHostRealPaths } from '#filesystem/node-host-real-path.js';
@@ -84,5 +84,29 @@ describe('resolveHostRealPaths', () => {
     await expect(resolveHostRealPaths(silent, ['/Users/tester/Workshop'], 20)).resolves.toEqual(new Map());
     await expect(resolveHostRealPaths(unreachable, ['/Users/tester/Workshop'], 20)).resolves.toEqual(new Map());
     await expect(resolveHostRealPaths(silent, [], 20)).resolves.toEqual(new Map());
+  });
+
+  /* Review round 2, m-a: a port that arrives after the deadline is closed at once, never left open waiting. */
+  it('should close a connection that opens only after the deadline passed', async () => {
+    const { port1, port2 } = new MessageChannel();
+    onTestFinished(() => {
+      port2.close();
+    });
+    const closed = vi.spyOn(port1, 'close');
+    let opened: (() => void) | undefined;
+    const late = async (): Promise<MessagePort> =>
+      new Promise((resolve) => {
+        opened = () => {
+          resolve(port1);
+        };
+      });
+
+    await expect(resolveHostRealPaths(late, ['/Users/tester/Workshop'], 5)).resolves.toEqual(new Map());
+    expect(closed).not.toHaveBeenCalled();
+    opened?.();
+
+    await vi.waitFor(() => {
+      expect(closed).toHaveBeenCalled();
+    });
   });
 });

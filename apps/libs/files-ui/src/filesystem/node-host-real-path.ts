@@ -39,12 +39,18 @@ export async function resolveHostRealPaths(
     return new Map();
   }
   let close: (() => void) | undefined;
+  /* Set once the caller has its answer: a port that opens later is closed at once, never left open (review m-a). */
+  const abandoned = new AbortController();
   const answered = (async (): Promise<ReadonlyMap<string, string>> => {
     const port = await connect();
     const channel = new NodeFsChannel(watchNodeHostGone(port));
     close = () => {
       channel.close();
     };
+    if (abandoned.signal.aborted) {
+      close();
+      return new Map();
+    }
     const answers = await Promise.allSettled(
       unique.map(async (path) => new NodeFsProviderClient(channel, path).realPath('')),
     );
@@ -74,6 +80,7 @@ export async function resolveHostRealPaths(
   try {
     return await Promise.race([settled, deadline]);
   } finally {
+    abandoned.abort();
     clearTimeout(timer);
     close?.();
   }

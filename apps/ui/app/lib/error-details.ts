@@ -30,6 +30,12 @@ export type ErrorDetails = Readonly<{
    * promises that such data is not stored against an account (crash capture blueprint, overturning D1 for it alone).
    */
   anonymous?: boolean;
+  /**
+   * The identity of what failed, where one failure can surface as many errors: a chat tool part that throws on every
+   * render and retry is `<event>:<chatId>:<messageId>:<toolCallId>:<state>`. `reportUiError` sends the first error
+   * recorded with a key and skips every other, on both delivery paths. Never sent: only the reporter reads it.
+   */
+  dedupeKey?: string;
 }>;
 
 const recorded = new WeakMap<WeakKey, ErrorDetails>();
@@ -46,18 +52,20 @@ export const recordErrorDetails = <Failure>(error: Failure, details: ErrorDetail
     return error;
   }
   const previous = recorded.get(error);
-  recorded.set(error, {
+  const merged = {
     tags: { ...previous?.tags, ...details.tags },
     contexts: { ...previous?.contexts, ...details.contexts },
-    ...((details.fingerprint ?? previous?.fingerprint) === undefined
-      ? {}
-      : { fingerprint: details.fingerprint ?? previous?.fingerprint }),
-    ...((details.level ?? previous?.level) === undefined ? {} : { level: details.level ?? previous?.level }),
-    ...((details.breadcrumbs ?? previous?.breadcrumbs) === undefined
-      ? {}
-      : { breadcrumbs: details.breadcrumbs ?? previous?.breadcrumbs }),
-    ...(details.anonymous === true || previous?.anonymous === true ? { anonymous: true } : {}),
-  });
+    fingerprint: details.fingerprint ?? previous?.fingerprint,
+    level: details.level ?? previous?.level,
+    breadcrumbs: details.breadcrumbs ?? previous?.breadcrumbs,
+    anonymous: details.anonymous === true || previous?.anonymous === true ? true : undefined,
+    dedupeKey: details.dedupeKey ?? previous?.dedupeKey,
+  };
+  // Absent stays absent: a field no reporter recorded is not a field set to `undefined`.
+  // SAFETY: only the `undefined` entries of an `ErrorDetails` are removed.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- `Object.fromEntries` loses the record's keys.
+  const present = Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== undefined)) as ErrorDetails;
+  recorded.set(error, present);
   return error;
 };
 
@@ -65,7 +73,7 @@ export const recordErrorDetails = <Failure>(error: Failure, details: ErrorDetail
  * The details of a reported value: what reporters recorded on it, and the `api_request_id` along its `cause` chain.
  *
  * @param error - The reported value.
- * @returns Its tags, contexts, fingerprint, level, trail and anonymity (each possibly absent or empty).
+ * @returns Its tags, contexts, fingerprint, level, trail, anonymity and dedupe key (each possibly absent or empty).
  */
 export const readErrorDetails = (error: unknown): ErrorDetails => {
   const own = isWeakKey(error) ? recorded.get(error) : undefined;
@@ -76,6 +84,7 @@ export const readErrorDetails = (error: unknown): ErrorDetails => {
     ...(own?.level === undefined ? {} : { level: own.level }),
     ...(own?.breadcrumbs === undefined ? {} : { breadcrumbs: own.breadcrumbs }),
     ...(own?.anonymous === true ? { anonymous: true } : {}),
+    ...(own?.dedupeKey === undefined ? {} : { dedupeKey: own.dedupeKey }),
   };
 };
 

@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import type * as ReactRouter from 'react-router';
 import userEvent from '@testing-library/user-event';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceSelector } from '#components/filesystem/workspace-selector.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
@@ -69,6 +69,13 @@ beforeAll(() => {
 });
 
 describe('WorkspaceSelector', () => {
+  /* The chip remembers what it showed (R8) in localStorage behind the preference store's in-memory cache. Clear
+   * both, the cache as another tab's `clear()` would, so no test reads another's location in any order. */
+  beforeEach(() => {
+    globalThis.localStorage.clear();
+    globalThis.dispatchEvent(new StorageEvent('storage', { key: null }));
+  });
+
   it('mounts no interactive location UI without capability', () => {
     const { container } = render(<WorkspaceSelector state={homeOnly} variant='toolbar' />);
     expect(container).toBeEmptyDOMElement();

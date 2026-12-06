@@ -2650,6 +2650,15 @@
       }
     },
     {
+      // Mobile UI Policy gates (docs/policy/mobile-ui-policy.md, Enforcement): every component that renders a control.
+      "files": ["apps/ui/app/**/*.tsx", "apps/libs/*/src/**/*.tsx", "packages/*/src/**/*.tsx"],
+      "excludeFiles": ["**/*.{test,spec}.tsx", "**/*.stories.tsx", "apps/ui/app/routes/?__e2e?.*/**"],
+      "rules": {
+        "tau-lint/no-local-hit-area": "error",
+        "tau-lint/no-open-state-data-attribute": "error"
+      }
+    },
+    {
       // Static `new URL(literal, import.meta.url)` invariant for the runtime.
       // Computed first arguments silently opt out of
       // bundler asset emission and break downstream consumers.

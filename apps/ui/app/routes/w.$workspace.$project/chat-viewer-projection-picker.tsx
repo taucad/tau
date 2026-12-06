@@ -30,7 +30,7 @@ const Hairline = (): React.JSX.Element => (
 );
 
 /** A labelled menu trigger in the bar: the bottom bar's ToolToggle at its labelled width. */
-const menuTriggerClassName = 'w-auto max-w-40 min-w-0 gap-1 px-2 text-xs data-[state=open]:bg-accent';
+const menuTriggerClassName = 'w-auto max-w-40 min-w-0 gap-1 px-2 text-xs';
 
 /**
  * The view menus at the start of the viewer bar: the view menu (two or more views, or a pinned view the model no

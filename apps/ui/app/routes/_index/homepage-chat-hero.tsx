@@ -34,7 +34,8 @@ export function HomepageChatHero({ composer }: { readonly composer?: React.React
             <div className='mx-4 text-sm text-muted-foreground'>or</div>
             <Separator />
           </div>
-          <div className='flex justify-center max-md:hidden'>
+          {/* It stands alone under the "or" line: 8 px of block reach gives it a 44 px tap on a touch tablet (Rule 1). */}
+          <div className='flex justify-center touch-reach-y-2 max-md:hidden'>
             {/* A plain secondary action beside the composer, not a second call to action (R15). */}
             <NavLink to='/projects/new' className={buttonVariants({ variant: 'outline' })}>
               {({ isPending }) => (

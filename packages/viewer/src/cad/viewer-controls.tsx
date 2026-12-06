@@ -266,7 +266,8 @@ export function ViewerControls(props: ViewerControlsProps): React.JSX.Element {
 function barLayout(isMobile: boolean): { bar: string; toolRows: string; controls: string } {
   return {
     bar: cn(
-      'pointer-events-auto flex max-w-full flex-col gap-1 rounded-lg border bg-sidebar p-1 shadow-xs',
+      // A touch tablet's line reaches 8 px above its tools, so the tool rows above it sit 8 px away (Rule 1).
+      'pointer-events-auto flex max-w-full flex-col gap-1 rounded-lg border bg-sidebar p-1 shadow-xs md:pointer-coarse:gap-2',
       // `max-h-full` is the fallback for a phone bar outside a viewer frame, in a parent of bounded height; inside a
       // frame the measured max height replaces it. Every section may shrink, so the issues list scrolls beside the tool
       // rows instead of squeezing them out; the controls line holds its height (`shrink-0`).
@@ -281,9 +282,11 @@ function barLayout(isMobile: boolean): { bar: string; toolRows: string; controls
       isMobile && 'min-h-0 overflow-y-auto',
     ),
     // The tools sit 4 px apart on desktop and 8 px on a phone; the gap gives each its hit area along the line, and
-    // `touch-reach-y-1` the 4 px above and below a phone's 36 px tool, inside the bar's padding (44 px, Rule 1).
+    // `touch-reach-y-1` the 4 px above and below a phone's 36 px tool, inside the bar's padding (44 px, Rule 1). A touch
+    // tablet keeps the 28 px tools and widens the gap to 16 px, with 8 px above and below over the bar's padding and the
+    // viewer, so each tool takes a 44 px tap (Rule 1, Rule 10: a bar widens its gap under a coarse pointer).
     controls: cn(
-      'flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2',
+      'flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2 md:pointer-coarse:touch-gap-4 md:pointer-coarse:touch-reach-y-2',
       isMobile && 'max-w-full flex-wrap justify-center',
       !isMobile &&
         'h-7 @max-[20rem]/viewer:h-auto @max-[20rem]/viewer:max-w-full @max-[20rem]/viewer:flex-wrap @max-[20rem]/viewer:justify-center',

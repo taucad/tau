@@ -75,7 +75,14 @@ export const notFoundSurface: MobileSurface = {
   states: [rest],
   expectations: [
     startCircle('[data-slot="sidebar-trigger"]', 'Phone bar sidebar toggle (Rule 6)'),
-    { name: 'Ways forward', selector: 'main :is(a[href="/"], button)', at: 'phone', height: 44, minCount: 2 },
+    /* Go Back and Go Home; "start over" is an inline text link to the same place, not a capsule. */
+    {
+      name: 'Ways forward',
+      selector: 'main :is(a[data-slot="button"][href="/"], button)',
+      at: 'phone',
+      height: 44,
+      minCount: 2,
+    },
   ],
   sweep: { selector: 'button, a[href]', minSweep: 2 },
   intendedDesktopChanges: [],

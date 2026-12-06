@@ -169,6 +169,8 @@ const buttonClassVariants = cva(
         surface: ['chrome', 'floating', 'card', 'toolbar', 'content'],
         className: 'max-md:shape-round',
       },
+      // Rule 3: a text action draws its 24 px touch floor as a capsule at phone width, so its corner is round.
+      { size: ['text', 'inline'], className: 'max-md:shape-round' },
       // Rule 7: the primary capsule, 16 px at its glyph end and 20 px at its label end.
       {
         variant: 'default',

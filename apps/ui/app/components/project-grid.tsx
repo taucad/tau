@@ -107,7 +107,9 @@ function CommunityProjectCard({ project, isFeatured, titleLevel }: CommunityProj
             {resolveKernel(kernel).name}
           </p>
         </div>
-        <div className='relative z-20 sm:shrink-0'>
+        {/* Remix stands alone in the card's padding, 8px below the text above it: 6px of block reach takes the 36px phone
+            capsule and the 32px button of a touch tablet to a 44px tap (Rule 1). */}
+        <div className='relative z-20 touch-reach-y-1.5 sm:shrink-0'>
           <Button
             variant='outline'
             size='sm'

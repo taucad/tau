@@ -58,6 +58,8 @@ export function FullscreenViewControl(): React.JSX.Element {
             size='icon-sm'
             surface='toolbar'
             aria-label={label}
+            /* The wrapper holds the error note, so it is the line's child: the button takes the reach the line gives it. */
+            className='[--touch-reach-block:inherit] [--touch-reach-inline:inherit]'
             aria-pressed={isFullscreen}
             aria-busy={isPending}
             aria-disabled={isPending}

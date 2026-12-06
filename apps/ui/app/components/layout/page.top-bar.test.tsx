@@ -191,10 +191,10 @@ describe('Page phone top bar', () => {
     expect(exposedTitles).toEqual([heading]);
   });
 
-  it('keeps the collection count visible on phones beside the hidden heading', () => {
+  it('hides the collection count on phones with the heading the bar repeats, never from md up', () => {
     renderAt('/community');
 
-    // No ancestor hides it at any width: no `hidden` or `sr-only` utility, prefixed or not.
+    // Only a phone-prefixed `sr-only` hides it: a count alone on its line names nothing, and the outline keeps it.
     const hidingClasses: string[] = [];
     for (
       let element: Element | undefined = screen.getByText('20');
@@ -203,7 +203,7 @@ describe('Page phone top bar', () => {
     ) {
       hidingClasses.push(...[...element.classList].filter((token) => /(?:^|:)(?:hidden|sr-only)$/u.test(token)));
     }
-    expect(hidingClasses).toEqual([]);
+    expect(hidingClasses).toEqual(['max-md:sr-only']);
   });
 
   it('renders one action, from the deepest route that declares one: in the header from md up, as the capsule below', () => {

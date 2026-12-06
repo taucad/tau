@@ -42,6 +42,8 @@ describe('MobileWorkbenchNavigation', () => {
     const nav = screen.getByRole('navigation', { name: 'Workbench' });
     expect(nav).toBeVisible();
     expect(nav).toHaveAttribute('data-state', 'shown');
+    // The slot the root's analytics banner keys on to stand above the bar.
+    expect(nav).toHaveAttribute('data-slot', 'workbench-tab-bar');
 
     rerender(<MobileWorkbenchNavigation isHidden active='chat' onSelect={vi.fn()} />);
     expect(screen.queryByRole('navigation', { name: 'Workbench' })).toBeNull();

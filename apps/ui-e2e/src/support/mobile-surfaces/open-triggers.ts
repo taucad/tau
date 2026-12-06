@@ -85,7 +85,7 @@ export const openTriggersHomeSurface: MobileSurface = {
     ...composerPickerChanges,
     projectControlsChange,
     ...projectCardChanges,
-    { id: 'D10', selector: '[data-radix-popper-content-wrapper]:has([data-slot="data-table-filter"])' },
+    { id: 'D10', selector: '[data-radix-popper-content-wrapper]:has([data-picker="data-table-filter"])' },
   ],
 };
 

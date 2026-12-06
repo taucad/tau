@@ -4,7 +4,9 @@ import { Button } from '@taucad/ui/components/button';
 import { PageActions } from '#components/layout/page-content.js';
 import { useCookieConsent } from '#hooks/use-privacy-choices.js';
 import { legalUrl } from '#lib/legal-url.js';
+import { tabBarHeight } from '@taucad/ui/components/tab-bar.variants';
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import { cn } from '@taucad/ui/utils/cn';
 
 /**
  * While the banner is mounted, a focused control scrolls clear of it (WCAG 2.4.11). Scroll margin on the focused
@@ -12,6 +14,19 @@ import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
  * `<body>` carries no React-owned class, so toggling it here cannot race the root's theme classes.
  */
 const bannerFocusClearanceClass = '[&_:focus]:scroll-mb-48';
+
+/**
+ * Below `md` the banner stands 8px above whatever the page pins to the screen's bottom edge, so it never covers a
+ * control there (Rule 1): the safe-area inset alone, the workbench tab bar (`--nav-offset`, which the banner defines
+ * for itself from the bar's own contract, `tabBarHeight`) or a page's bottom primary capsule (16px above the inset).
+ * The banner mounts in the root, outside the shells that set those variables, so it keys on what the page shows.
+ */
+const bannerBottomClass = cn(
+  tabBarHeight,
+  'max-md:bottom-[calc(var(--spacing)*2+env(safe-area-inset-bottom))]',
+  'max-md:[body:has([data-slot=page-action-bar])_&]:bottom-[calc(var(--chrome-size)+var(--spacing)*6+env(safe-area-inset-bottom))]',
+  'max-md:[body:has([data-slot=workbench-tab-bar]:not([hidden]))_&]:bottom-[calc(var(--nav-offset)+var(--spacing)*2)]',
+);
 
 const subscribeNever = (): (() => void) => () => undefined;
 /** Do Not Track suppresses the offer, as on the website; it is read in the browser only, after hydration. */
@@ -55,7 +70,10 @@ export function CookieConsentBanner(): React.JSX.Element | undefined {
   return (
     <aside
       aria-label='Optional analytics'
-      className='fixed right-2 bottom-2 z-50 flex max-w-sm flex-col gap-3 rounded-lg border bg-card p-4 text-card-foreground shadow-md duration-300 fade-in slide-in-from-bottom-4 motion-safe:animate-in max-sm:left-2'
+      className={cn(
+        'fixed right-2 bottom-2 z-50 flex max-w-sm flex-col gap-3 rounded-lg border bg-card p-4 text-card-foreground shadow-md duration-300 fade-in slide-in-from-bottom-4 motion-safe:animate-in max-sm:left-2',
+        bannerBottomClass,
+      )}
     >
       <p className='text-sm'>
         <strong className='font-semibold'>Help us improve Tau?</strong>

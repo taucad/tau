@@ -17,8 +17,22 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { access, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, normalize, resolve as resolvePath } from 'node:path';
+import {
+  access,
+  link,
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, normalize, resolve as resolvePath } from 'node:path';
 import { ResourceQueue } from '@taucad/filesystem';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import type { FileMode } from '@taucad/filesystem';
@@ -239,6 +253,9 @@ const tagRefPrefix = 'refs/tags';
 
 /* How many times one `tag` call chooses its number again after another writer claimed the ref first (B6). */
 const tagWriteAttempts = 8;
+
+/* How long a linked tree's marker taken aside stays a take under way: past it, the take stopped, and it is put back. */
+const takenMarkerStaleMilliseconds = 30_000;
 
 const symbolicRefPrefix = 'ref: ';
 /** A rebase todo line Git runs as a command: `exec` or `x`, after blanks, with an argument (git's `parse_insn_line`). */
@@ -1996,28 +2013,137 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     }
   };
 
+  /*
+   * A marker is never left absent once a tree has one (R3 m1): a copy taking a vacant owner's marker renames it aside
+   * (`<tree>.owner.json.<id>.taken`), and puts back either its claim or the marker as it was, each by a link that never
+   * replaces a marker already there. So a missing marker beside a taken one is a take under way, or one a crash cut
+   * short: it is never no marker, and a take untouched for `takenMarkerStaleMilliseconds` is put back as it was.
+   */
+  const takenMarkerSuffix = '.taken';
+
+  /**
+   * Put a file in place as a tree's marker, never over a marker that is there, and remove it once it is.
+   *
+   * @param root - The worktree's root.
+   * @param from - The file to put in place.
+   * @returns Whether it is the tree's marker now.
+   */
+  const placeMarker = async (root: string, from: string): Promise<boolean> => {
+    const marker = ownerMarkerPath(root);
+    try {
+      await link(from, marker);
+    } catch (error) {
+      const { code } = (error ?? {}) as { code?: unknown };
+      if (code === 'EEXIST' || code === 'ENOENT') {
+        return false;
+      }
+      /* A filesystem without hard links (FAT, some network shares): renamed, only while no marker is there. */
+      if (
+        await lstat(marker).then(
+          () => true,
+          () => false,
+        )
+      ) {
+        return false;
+      }
+      return rename(from, marker).then(
+        () => true,
+        () => false,
+      );
+    }
+    await rm(from, { force: true });
+    return true;
+  };
+
+  /**
+   * The markers taken aside from beside a tree, newest first.
+   *
+   * @param root - The worktree's root.
+   * @returns Each one's path and when it was last touched, or `undefined` when the directory cannot be read.
+   */
+  const takenMarkers = async (
+    root: string,
+  ): Promise<ReadonlyArray<Readonly<{ path: string; touched: number }>> | undefined> => {
+    const marker = ownerMarkerPath(root);
+    const prefix = `${basename(marker)}.`;
+    let names: string[];
+    try {
+      names = await readdir(dirname(marker));
+    } catch {
+      return undefined;
+    }
+    const taken = names.filter((name) => name.startsWith(prefix) && name.endsWith(takenMarkerSuffix));
+    const touched = await Promise.all(
+      taken.map(async (name) => {
+        const path = join(dirname(marker), name);
+        return {
+          path,
+          touched: await stat(path).then(
+            (status) => status.mtimeMs,
+            () => undefined,
+          ),
+        };
+      }),
+    );
+    return touched
+      .filter((entry): entry is { path: string; touched: number } => entry.touched !== undefined)
+      .toSorted((left, right) => right.touched - left.touched);
+  };
+
   /* A tree's marker; `undefined` when one is there but cannot be read, which is never taken for no marker. */
   const readOwnerMarker = async (root: string): Promise<CheckoutOwnerMarker | undefined> => {
     let text: string;
     try {
       text = await readFile(ownerMarkerPath(root), 'utf8');
     } catch (error) {
-      return isMissingError(error) ? noOwnerMarker : undefined;
+      if (!isMissingError(error)) {
+        return undefined;
+      }
+      const taken = await takenMarkers(root);
+      if (taken === undefined) {
+        return undefined;
+      }
+      if (taken.length === 0) {
+        return noOwnerMarker;
+      }
+      /* Taken aside: under way, so unknown until it is put back, or left by a take that stopped, put back as it was. */
+      if (Date.now() - taken[0]!.touched < takenMarkerStaleMilliseconds || !(await placeMarker(root, taken[0]!.path))) {
+        return undefined;
+      }
+      try {
+        text = await readFile(ownerMarkerPath(root), 'utf8');
+      } catch {
+        return undefined;
+      }
     }
-    return parseOwnerMarker(text);
+    const marker = parseOwnerMarker(text);
+    /* An owner on this leg is a repository's canonical path: anything else names no directory, so it is unreadable. */
+    return marker?.owner === undefined || !isAbsolute(marker.owner) ? undefined : marker;
   };
 
+  /**
+   * Write a marker naming this copy.
+   *
+   * @param root - The worktree's root.
+   * @param marker - This copy's current record devices, and the vacant owner the tree was claimed from, if any.
+   * @param where - Where to write it, the marker itself by default, and whether only where no file is.
+   */
   const writeOwnerMarker = async (
     root: string,
     marker: Readonly<{ devices: readonly string[]; claimedFrom?: string | undefined }>,
+    where: Readonly<{ path?: string; exclusive?: boolean }> = {},
   ): Promise<void> => {
-    await writeFile(ownerMarkerPath(root), ownerMarkerText(await canonicalPath(), marker));
+    await writeFile(where.path ?? ownerMarkerPath(root), ownerMarkerText(await canonicalPath(), marker), {
+      flag: where.exclusive === true ? 'wx' : 'w',
+    });
   };
 
   /**
    * Keep an own tree's marker on this copy's name and current devices, and record in this copy's administrative
-   * directory that it confirmed the tree. A marker that cannot be read is never replaced, and a write that fails
-   * leaves the listing as it is: the tree is this copy's by git's own pointer either way.
+   * directory that it confirmed the tree. A marker that cannot be read, or is taken aside, is never replaced; one that
+   * is wrong keeps the vacant owner it names the tree as claimed from, and a tree with none (new, or written before
+   * markers) gets one only where none has appeared since. A write that fails leaves the listing as it is: the tree is
+   * this copy's by git's own pointer either way.
    *
    * @param root - The worktree's root.
    * @param devices - This copy's current record devices.
@@ -2026,8 +2152,12 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     const self = await canonicalPath();
     try {
       const marker = await readOwnerMarker(root);
-      if (marker !== undefined && (marker.owner !== self || marker.devices.join(' ') !== devices.join(' '))) {
-        await writeOwnerMarker(root, { devices, claimedFrom: marker.owner === self ? marker.claimedFrom : undefined });
+      if (marker?.owner === undefined) {
+        if (marker !== undefined) {
+          await writeOwnerMarker(root, { devices }, { exclusive: true });
+        }
+      } else if (marker.owner !== self || marker.devices.join(' ') !== devices.join(' ')) {
+        await writeOwnerMarker(root, { devices, claimedFrom: marker.claimedFrom });
       }
       const administrative = await administrativeDirectoryOf(root);
       const recorded = administrative === undefined ? undefined : join(administrative, recordedOwnerFile);
@@ -2041,25 +2171,52 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
   };
 
   /**
-   * Take a vacant owner's marker out of the way, so exactly one copy claims its tree: a rename succeeds for one
-   * renamer only, and a copy that finds it took a marker naming anyone else (another copy's claim, written since it
-   * read) puts it back. This is the native stand-in for the browser leg's tree lock, between processes as well.
+   * Claim a vacant owner's tree for this copy, so exactly one copy claims it: the marker is renamed aside, which
+   * succeeds for one renamer only, and the claim is put in its place by a link that never replaces a marker. A copy
+   * that finds it took a marker naming anyone else (another copy's claim, written since it read), or cannot write its
+   * claim, puts the marker back as it was. This is the native stand-in for the browser leg's tree lock, between
+   * processes as well, and the marker is never left absent but for a take a crash cut short, which a later read puts
+   * back.
    *
    * @param root - The worktree's root.
    * @param vacant - The vacant owner the marker named when it was read.
-   * @returns Whether this copy took it and may write its own.
+   * @param devices - This copy's current record devices.
+   * @returns Whether the marker names this copy now, claimed from the vacant owner.
    */
-  const takeVacantMarker = async (root: string, vacant: string): Promise<boolean> => {
+  const claimVacantMarker = async (root: string, vacant: string, devices: readonly string[]): Promise<boolean> => {
     const marker = ownerMarkerPath(root);
-    const taken = `${marker}.${randomUUID()}.taken`;
+    const id = randomUUID();
+    const taken = `${marker}.${id}${takenMarkerSuffix}`;
     try {
       await rename(marker, taken);
     } catch {
       return false;
     }
-    const held = parseOwnerMarker(await readFile(taken, 'utf8').catch(() => ''));
-    if (held?.owner !== vacant) {
-      await rename(taken, marker);
+    const claim = `${marker}.${id}.claim`;
+    try {
+      /* Touched, so no other copy takes it for a take that stopped while this one is under way. */
+      const now = new Date();
+      await utimes(taken, now, now);
+      const held = parseOwnerMarker(await readFile(taken, 'utf8'));
+      if (held?.owner !== vacant) {
+        throw new Error('The marker names a claim made since it was read.');
+      }
+      await writeOwnerMarker(root, { devices, claimedFrom: vacant }, { path: claim, exclusive: true });
+      if (!(await placeMarker(root, claim))) {
+        throw new Error('A marker is in place again.');
+      }
+    } catch {
+      await rm(claim, { force: true });
+      /* Put back as it was; dropped only beside a marker in place again, so a marker is never lost. */
+      if (
+        !(await placeMarker(root, taken)) &&
+        (await lstat(marker).then(
+          () => true,
+          () => false,
+        ))
+      ) {
+        await rm(taken, { force: true });
+      }
       return false;
     }
     await rm(taken, { force: true });
@@ -2070,7 +2227,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
    * Take back a worktree whose administrative directory is gone, under the browser leg's rule: only a copy holding one
    * of the record devices the tree's marker names, while the marked owner is itself gone, claims it, and the marker
    * then names the vacant owner it was claimed from (`claimedFrom`), so the claim never costs another copy its record.
-   * One copy takes the marker (`takeVacantMarker`), and git repairs the tree only for the copy whose name is there.
+   * One copy takes the marker (`claimVacantMarker`), and git repairs the tree only for the copy whose name is there.
    *
    * @param root - The worktree's root.
    * @param devices - This copy's current record devices.
@@ -2097,10 +2254,9 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
         if (!sharesRecordDevice(marker, devices)) {
           return false;
         }
-        if (!(await takeVacantMarker(root, marker.owner))) {
+        if (!(await claimVacantMarker(root, marker.owner, devices))) {
           return false;
         }
-        await writeOwnerMarker(root, { devices, claimedFrom: marker.owner });
       }
       /* This copy's name is on the marker: a claim just made, or one whose repair failed before. */
       const repaired = await run(['worktree', 'repair', root]);
@@ -2144,6 +2300,22 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
   };
 
   /**
+   * Whether any linked worktree this repository records has a branch checked out, listed or not: git refuses a second
+   * worktree of it, so the port refuses first, in its own words.
+   *
+   * @param branch - The branch's short name.
+   * @returns Whether an administrative directory's `HEAD` names it.
+   */
+  const recordHolds = async (branch: string): Promise<boolean> => {
+    const administrative = join(storePath, 'worktrees');
+    const names = await readdir(administrative).catch((): string[] => []);
+    const heads = await Promise.all(
+      names.map(async (name) => readFile(join(administrative, name, 'HEAD'), 'utf8').catch(() => '')),
+    );
+    return heads.some((head) => head.trim() === `${symbolicRefPrefix}${branchRefPrefix}/${branch}`);
+  };
+
+  /**
    * What a listing does with one linked worktree (OQ6, I14).
    *
    * A worktree whose tree is missing, or whose tree names another repository that exists (a byte copy inherited its
@@ -2157,7 +2329,8 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
    * second tree is made for it.
    *
    * Owed (W7, W9): reconnect an unavailable record on the person's action, or once W7 tells a renamed owner from a byte
-   * copy.
+   * copy. A tree written before markers whose owner was renamed before a newer client listed it has no marker to claim
+   * it by, so it stays unavailable until that Reconnect.
    *
    * @param root - The worktree's root, as Git listed it.
    * @param devices - This copy's current record devices, read once per listing.
@@ -3801,7 +3974,8 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     addCheckout: async (input: AddCheckoutInput): Promise<Checkout> => {
       const { projectId, directory, withMutationAuthority } = requireCheckouts();
       const existing = await listWorktrees();
-      if (existing.some((checkout) => checkout.branch === input.branch)) {
+      /* Every record git keeps holds its branch, a listed one or one kept unavailable (OQ6), as the browser leg's does. */
+      if (existing.some((checkout) => checkout.branch === input.branch) || (await recordHolds(input.branch))) {
         throw new RevisionPortError('CHECKOUT_CONFLICT', `Branch ${input.branch} already has a checkout.`);
       }
       const head = await port.readRef(input.branch);

@@ -207,6 +207,15 @@ const switchRowClassName = cn(
   'pointer-coarse:has-[[data-slot=switch]]:[&_button:not([data-slot=switch])]:z-10',
 );
 
+/*
+ * The line also takes in the row's own 14 px padding above it, and below it when nothing follows, with a negative
+ * margin its padding cancels: the switch's target spans the row's full height and nothing moves.
+ */
+const switchRowReachClassName = {
+  alone: 'pointer-coarse:has-[[data-slot=switch]]:-my-3.5 pointer-coarse:has-[[data-slot=switch]]:py-3.5',
+  followed: 'pointer-coarse:has-[[data-slot=switch]]:-mt-3.5 pointer-coarse:has-[[data-slot=switch]]:pt-3.5',
+} as const;
+
 type SettingsRowProps = {
   /** Registers the row as a search destination. */
   readonly settingId?: SettingId;
@@ -264,7 +273,11 @@ export function SettingsRow({
           Rule 1), and every other link and button on it stays above that target. */}
       <div
         data-switch-row=''
-        className={cn('flex flex-wrap items-center justify-between gap-x-4 gap-y-2', switchRowClassName)}
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-x-4 gap-y-2',
+          switchRowClassName,
+          switchRowReachClassName[children === undefined ? 'alone' : 'followed'],
+        )}
       >
         {/* A 12 rem basis keeps a long description beside its control until the row is too narrow for both. */}
         <div className='flex min-w-0 flex-1 basis-48 flex-col gap-0.5'>

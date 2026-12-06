@@ -86,6 +86,9 @@ describe('SettingsRow switch target', () => {
       'pointer-coarse:has-[[data-slot=switch]]:relative',
       'pointer-coarse:has-[[data-slot=switch]]:[&_a]:z-10',
       'pointer-coarse:has-[[data-slot=switch]]:[&_button:not([data-slot=switch])]:z-10',
+      // The row's own padding above and below joins the target, with nothing moved.
+      'pointer-coarse:has-[[data-slot=switch]]:-my-3.5',
+      'pointer-coarse:has-[[data-slot=switch]]:py-3.5',
     );
     expect(line).toContainElement(screen.getByRole('link', { name: 'Learn more' }));
     expect(line).toContainElement(screen.getByRole('button', { name: 'About share usage' }));

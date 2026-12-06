@@ -443,7 +443,8 @@ function SettingsNavigationPane({
         'flex shrink-0 flex-col bg-sidebar',
         isMobile
           ? 'min-h-0 flex-1 gap-2 pb-4'
-          : 'gap-4 border-b p-4 max-md:max-h-[45%] md:w-64 md:border-r md:border-b-0',
+          : /* The column's 16 px gap gives Close settings 8 px of reach above and below (Rule 1, a touch tablet). */
+            'touch-gap-y-4 border-b p-4 max-md:max-h-[45%] md:w-64 md:border-r md:border-b-0',
       )}
     >
       {isMobile ? (

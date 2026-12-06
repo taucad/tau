@@ -1550,7 +1550,9 @@ function UnifiedProjectList({
           controlSize='chrome'
           isDisabled={isEmpty}
         />
-        <div className='flex flex-wrap items-center touch-gap-2 touch-reach-y-1'>
+        {/* A touch tablet keeps the 32 px outlined Filter and widens its reach to 8 px (7 past its border), so it takes a
+            44 px tap beside the search field's 8 px gap (Rule 1, Rule 10). */}
+        <div className='flex flex-wrap items-center touch-gap-2 touch-reach-y-1 md:pointer-coarse:touch-gap-4 md:pointer-coarse:touch-reach-y-2'>
           {viewMode === 'table' && selectedCount > 0 ? (
             <BulkActions table={table} deleteProject={actions.handleDelete} />
           ) : null}

@@ -352,6 +352,10 @@ function SidebarRail({ className, ...properties }: React.ComponentProps<'button'
       className={cn(
         'absolute inset-y-0 z-20 my-5 hidden w-4 -translate-x-1/2 opacity-0 transition-[width] ease-linear group-data-[side=left]:-right-3 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:rounded-full after:bg-neutral/50 after:transition-[width] after:duration-200 after:ease-in-out hover:opacity-100 hover:after:w-0.75 hover:after:transition-all active:after:w-0.75 active:after:bg-neutral/50 sm:flex',
         'in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize',
+        /* A hover-revealed resize handle: under a coarse pointer it shows nothing and toggles the sidebar on a tap that
+           meant a row's or a footer control's trailing edge, so it is not drawn there (Rule 1). The header's trigger
+           toggles the sidebar. */
+        'pointer-coarse:hidden!',
         '[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize',
         'group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-transparent',
         '[[data-side=left][data-collapsible=offcanvas]_&]:-right-1',
@@ -681,9 +685,10 @@ function SidebarMenu({ className, ...properties }: React.ComponentProps<'ul'>): 
       data-sidebar='menu'
       className={cn(
         'flex w-full min-w-0 flex-col gap-0.5',
-        /* Rule 11 (OP25, OP40): rows sit on a 44 px pitch under touch: a phone row's 40 px fill 4 px apart, and from
-           `md` up under a coarse pointer a 36 px fill 8 px apart. */
-        'in-data-[slot=sidebar]:max-md:gap-1 in-data-[slot=sidebar]:md:pointer-coarse:gap-2',
+        /* Rule 11 (OP25, OP40): rows sit on a 44 px pitch under touch: a phone sidebar row's 40 px fill 4 px apart, and
+           from `md` up under a coarse pointer a 36 px fill 8 px apart, in a sidebar or not (the Settings dialog's
+           navigation), so each row's 4 px reach meets its neighbour's and never covers it (Rule 1). */
+        'in-data-[slot=sidebar]:max-md:gap-1 md:pointer-coarse:gap-2',
         className,
       )}
       {...properties}
@@ -718,14 +723,14 @@ function SidebarMenuItem({ className, ...properties }: React.ComponentProps<'li'
 /*
  * Rule 11 (OP25, OP37, OP40): a sidebar row's metrics under touch and at phone width, inside a sidebar only. Phone: a
  * 40 px fill with a 12 px radius, its 18 px icon (stroke 1.75) 10 px in and its label after a 10 px gap in the `sheet`
- * tier's row text; wide under a coarse pointer: a 36 px fill, the 16 px icon 8 px in. Either way the row reaches half the
- * gap past its fill (2 px on a phone, 4 px wide), so its target is the 44 px pitch. The fine-pointer desktop row is
- * unchanged.
+ * tier's row text; wide under a coarse pointer, in a sidebar or not: a 36 px fill, the 16 px icon 8 px in. Either way the
+ * row reaches half the gap past its fill (2 px on a phone, 4 px wide), so its target is the 44 px pitch. The
+ * fine-pointer desktop row is unchanged.
  */
 const sidebarRowTouchClass = cn(
   'touch-target [--touch-reach-block:calc(var(--spacing)*0.5)] pointer-coarse:overflow-visible',
   'in-data-[slot=sidebar]:max-md:h-10 in-data-[slot=sidebar]:max-md:gap-2.5 in-data-[slot=sidebar]:max-md:rounded-[calc(var(--spacing)*3)] in-data-[slot=sidebar]:max-md:px-2.5 in-data-[slot=sidebar]:max-md:text-(length:--text-row) in-data-[slot=sidebar]:max-md:leading-(--text-row--line-height) in-data-[slot=sidebar]:max-md:font-normal in-data-[slot=sidebar]:max-md:[&>svg]:size-4.5 in-data-[slot=sidebar]:max-md:[&>svg]:stroke-[1.75]',
-  'in-data-[slot=sidebar]:md:pointer-coarse:h-9 in-data-[slot=sidebar]:md:pointer-coarse:rounded-[calc(var(--spacing)*3)] in-data-[slot=sidebar]:md:pointer-coarse:pl-2 in-data-[slot=sidebar]:md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1)]',
+  'md:pointer-coarse:h-9 md:pointer-coarse:rounded-[calc(var(--spacing)*3)] md:pointer-coarse:pl-2 md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1)]',
 );
 
 const sidebarMenuButtonVariants = cva(
@@ -939,6 +944,9 @@ function SidebarMenuSub({ className, ...properties }: React.ComponentProps<'ul'>
       data-sidebar='menu-sub'
       className={cn(
         'mx-3.5 flex min-w-0 translate-x-px flex-col gap-1 border-l border-sidebar-border px-2.5 py-0.5',
+        /* Rule 11 (OP25, OP40): the nested rows keep the list's 44 px pitch under touch, and the first sits one gap below
+           its parent row, so neither row's reach covers the other (Rule 1). */
+        'in-data-[slot=sidebar]:max-md:mt-1 in-data-[slot=sidebar]:max-md:gap-1 md:pointer-coarse:mt-2 md:pointer-coarse:gap-2',
         'group-data-[collapsible=icon]:hidden',
         className,
       )}

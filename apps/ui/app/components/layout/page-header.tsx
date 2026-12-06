@@ -54,7 +54,12 @@ function HeaderRow({
   ...properties
 }: HeaderRowProps & { readonly heading: React.ReactNode }): React.JSX.Element {
   return (
-    <div className={cn('flex shrink-0 flex-wrap items-center justify-between gap-4', className)} {...properties}>
+    /* The row's action stands alone with free room above and below it: 10 px of block reach takes a 24 px text action
+       ("View all") or a 32 px button to a 44 px tap under a coarse pointer (Rule 1). */
+    <div
+      className={cn('flex shrink-0 flex-wrap items-center justify-between gap-4 touch-reach-y-2.5', className)}
+      {...properties}
+    >
       <div data-slot='page-header-title' className='flex items-baseline gap-3'>
         {heading}
         {count === undefined ? null : <span className='text-muted-foreground tabular-nums'>{count}</span>}

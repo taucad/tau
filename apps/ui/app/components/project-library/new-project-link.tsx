@@ -24,7 +24,14 @@ export function NewProjectLink({
   const navigation = useNavigation();
   const isPending = navigation.state !== 'idle' && navigation.location.pathname === '/';
   return (
-    <Button asChild size={size} className={cn(isInPhoneBar && 'max-md:hidden')} data-slot='new-project-link'>
+    /* It stands at the end of a title row with free room above and below: 8 px of block reach gives the 32 px link a
+       44 px tap on a touch tablet (Rule 1). */
+    <Button
+      asChild
+      size={size}
+      className={cn('touch-reach-y-2', isInPhoneBar && 'max-md:hidden')}
+      data-slot='new-project-link'
+    >
       <NavLink to='/' aria-busy={isPending || undefined}>
         New project
         {isPending ? <Loader /> : null}

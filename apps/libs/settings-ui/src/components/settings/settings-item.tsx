@@ -309,7 +309,9 @@ export function SettingsRow({
           {isAboutLine && typeof title === 'string' ? <SettingsAbout label={title}>{info}</SettingsAbout> : undefined}
         </div>
         {control === undefined ? undefined : (
-          <div className='flex max-w-full min-w-0 items-center gap-2'>{control}</div>
+          /* The row's 14 px padding is free room above and below its controls: 8 px of it is their block reach, so a 32 px
+             select or button takes a 44 px tap on a touch tablet (Rule 1); the gap gives each its reach along the row. */
+          <div className='flex max-w-full min-w-0 items-center touch-gap-2 touch-reach-y-2'>{control}</div>
         )}
       </div>
       {children}

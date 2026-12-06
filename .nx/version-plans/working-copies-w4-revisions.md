@@ -2,7 +2,7 @@
 revisions: minor
 filesystem: minor
 host: minor
-agent-host: patch
+agent-host: minor
 ---
 
 A project's revisions run per working copy (project identity working copies W4): the device's key for a directory names its routes, liveness marks and lease sections, and the project id names it to the cloud. Every key is still its project id's migrated key, so no route, lock or stored entry moves for an existing profile.

@@ -274,7 +274,7 @@ export type ProjectLibrarySessions = Readonly<{
  * @public
  */
 export type ProjectLibraryChatSessions<Projection = unknown> = Readonly<{
-  noteCreatedEmpty: (chatId: string) => void;
+  noteCreatedEmpty: (routeKey: string, chatId: string) => void;
   observedChatIdsOf: (projectId: string) => readonly string[];
   getProjection: (chatId: string) => Projection | undefined;
   getProjectClosePlan: (projectId: string) => Promise<Readonly<{ liveChatIds: readonly string[] }>>;
@@ -318,8 +318,11 @@ export type ProjectCommandsServices<Projection = unknown> = Readonly<{
   buildUserMessage: (
     input: Readonly<{ text: string; attachments?: readonly InitialMessageAttachment[] }>,
   ) => MyUIMessage;
-  /** Tau Cloud's per-project backup intent: a project born with no remote backs up by default (D19). */
-  cloudIntent: Readonly<{ set: (projectId: string, intent: 'default') => void }>;
+  /**
+   * Tau Cloud's backup intent, kept per working copy (project identity W5, audit row 19) and cleared with its project's
+   * cloud deletion: a project born with no remote backs up by default (D19).
+   */
+  cloudIntent: Readonly<{ set: (workingCopyId: WorkingCopyId, intent: 'default', projectId: string) => void }>;
   isCaughtUp: (projection: Projection) => boolean;
 }>;
 
@@ -699,7 +702,10 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     const operation = await worker
       .prepareProjectDuplicate({
         sourceProjectId: projectId,
+        /* The source's layout and the copy's rows, by each route's key: the migrated key of its id until W7 mints. */
+        sourceWorkingCopyId: routeKeysOf(projectId).routeId,
         targetProjectId: targetId,
+        targetWorkingCopyId: routeKeysOf(targetId).routeId,
         targetManifest,
         files: sourceFiles,
         storage,
@@ -712,7 +718,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     mutation.journaled(operation);
     await mutation.apply(operation, worker);
     /* D19: a copy has no remote of its own, so it backs up by default too. */
-    this.#host.services.cloudIntent.set(targetId, 'default');
+    this.#host.services.cloudIntent.set(routeKeysOf(targetId).routeId, 'default', targetId);
     /* The settled row moved the epoch and owes the pass that lists the copy (fast-path blueprint FW1). */
     return {
       ...operation.manifest,
@@ -730,7 +736,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   public readonly trashProject = async (projectId: string): Promise<boolean> => {
     await this.#host.whenDiscoveryReady();
     const worker = await this.#host.readiedWorker();
-    const trashed = await worker.trashProject(projectId);
+    /* The route's own library row (audit row 14): its project id's migrated key until W7 keys commands by row. */
+    const trashed = await worker.trashProject(routeKeysOf(projectId).routeId);
     if (trashed?.deletedAt === undefined) {
       this.#rowChanged(projectId);
       return false;
@@ -751,7 +758,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   public readonly restoreProject = async (projectId: string): Promise<boolean> => {
     await this.#host.whenDiscoveryReady();
     const worker = await this.#host.readiedWorker();
-    const restored = await worker.restoreProject(projectId);
+    /* The route's own library row (audit row 14): its project id's migrated key until W7 keys commands by row. */
+    const restored = await worker.restoreProject(routeKeysOf(projectId).routeId);
     if (!restored) {
       this.#rowChanged(projectId);
       return false;
@@ -1112,7 +1120,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (absence.status !== 'absent') {
       return;
     }
-    await worker.deleteProjectResources(projectId);
+    /* The released route's device state, by its key: its project id's migrated key until W7. */
+    await worker.deleteProjectResources(routeKeysOf(projectId).routeId);
     await deleteProjectFileSystemConfig(projectId);
     await fileManager.workspace.syncProjectRoots();
   }
@@ -1274,6 +1283,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       .prepareProjectCreation({
         manifest,
         projectId,
+        /* The created route's key, which its library row and layout are stored under: the migrated key of its id
+         * until W7 mints a key for every new row (and `createProject` returns it). */
+        workingCopyId: routeKeysOf(projectId).routeId,
         ...(options.chat === false
           ? {}
           : {
@@ -1314,7 +1326,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       });
       if (chatMessages.length === 0) {
         // Created empty here: its lane shows the empty state at once, not after its log answers (A12, I21).
-        this.#host.chatSessions()?.noteCreatedEmpty(operation.chat.id);
+        this.#host.chatSessions()?.noteCreatedEmpty(operation.projectId, operation.chat.id);
       }
     }
     /* D19: a project born with no remote backs up to Tau Cloud from its first
@@ -1322,7 +1334,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
        supplies the id is adopting an identity that has a remote of its own (a
        Tau Cloud open, a linked GitHub import), so it is left alone. The session decides once it knows the account (W11). */
     if (options.id === undefined) {
-      this.#host.services.cloudIntent.set(projectId, 'default');
+      this.#host.services.cloudIntent.set(routeKeysOf(projectId).routeId, 'default', projectId);
     }
     /* Route callers navigate with the returned slugs immediately. Publish
      * the completed filesystem commit to every active project-list query

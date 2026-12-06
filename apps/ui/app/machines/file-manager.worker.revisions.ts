@@ -99,6 +99,7 @@ import type {
   WorkspaceFileService,
 } from '@taucad/filesystem';
 import { workerTimings } from '@taucad/filesystem';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ActorOptions, AnyActorLogic } from 'xstate';
 import type { ChangeEvent } from '@taucad/types';
@@ -624,8 +625,11 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
   const comparePort = guardCloudHold(options.port, cloudGuard);
   const candidateStorage = new IndexedDbStorageProvider();
   const candidateConsent = async (): Promise<boolean> => {
-    /* W5 obligation: the library-state row is keyed by the copy's route key, which is its project id's migrated key. */
-    const state = await candidateStorage.getProjectLibraryState(routeKey);
+    /* The copy's own library row (audit row 14): its key, or, for a tree started without one, the migrated key of its
+     * project id. A tree whose key names no row has given no consent. */
+    const parsed = options.workingCopyId === undefined ? projectIdSchema.safeParse(projectId) : undefined;
+    const key = options.workingCopyId ?? (parsed?.success === true ? migratedWorkingCopyId(parsed.data) : undefined);
+    const state = key === undefined ? undefined : await candidateStorage.getProjectLibraryState(key);
     return state?.syncGeoSpecCandidates === true;
   };
   const candidateRemote = async (publishing: boolean): Promise<string> => {

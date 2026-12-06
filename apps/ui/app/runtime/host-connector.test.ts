@@ -188,7 +188,13 @@ const createChatStore = (settings: Map<string, Awaited<ReturnType<HostConnectorC
         withdrawn.push(index);
       };
     },
-    getChatHostSettings: async (chatId) => settings.get(chatId),
+    getChatHostSettings: async (chat) => {
+      /* The connector's own copy's chat (audit row 22): a bare chat id reads whichever copy was opened last. */
+      if (typeof chat === 'string' || chat.routeKey !== projectId) {
+        throw new Error(`Expected a chat of copy ${projectId}, got ${JSON.stringify(chat)}`);
+      }
+      return settings.get(chat.chatId);
+    },
   };
   return { store, published, withdrawn, deliveries };
 };

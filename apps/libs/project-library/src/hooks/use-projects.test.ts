@@ -278,7 +278,7 @@ describe('useProjects reference stability (U2)', () => {
         {
           projectId: oneId,
           manifest: { name: 'One' },
-          library: { lastActivityAt: 1 },
+          library: { workingCopyId: oneId, projectId: oneId, lastActivityAt: 1 },
           locator: { backend: 'opfs' },
         },
       ],
@@ -437,7 +437,12 @@ describe('useProjects listing query', () => {
     const entry = (id: string, deletedAt?: number) => ({
       projectId: id,
       manifest: { name: id },
-      library: { lastActivityAt: 1, ...(deletedAt === undefined ? {} : { deletedAt }) },
+      library: {
+        workingCopyId: id,
+        projectId: id,
+        lastActivityAt: 1,
+        ...(deletedAt === undefined ? {} : { deletedAt }),
+      },
       locator: { backend: 'indexeddb' },
     });
     query.data = {

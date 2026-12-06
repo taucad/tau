@@ -1,3 +1,4 @@
+import { migratedLibraryState } from '@taucad/project-library/runtime/project-library.fixture';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import polyfills IndexedDB for the library-row tests
 import 'fake-indexeddb/auto';
@@ -544,7 +545,7 @@ async function freshChat(store: ChatStorage): Promise<Chat> {
 }
 
 async function freshProject(provider: IndexedDbStorageProvider): Promise<ProjectLibraryState> {
-  return provider.createProjectLibraryState({ projectId: nextProjectId(), lastActivityAt: 1 });
+  return provider.createProjectLibraryState(migratedLibraryState(nextProjectId(), { lastActivityAt: 1 }));
 }
 
 const sleep = async (ms: number): Promise<void> => {
@@ -919,7 +920,7 @@ describe('chat file store', () => {
     await store.patchChat(copyOf(chat.resourceId), chat.id, 'error', sampleError('Refused'));
     await store.softDeleteChat(copyOf(chat.resourceId), chat.id);
 
-    expect(await provider.getProjectLibraryState(state.projectId)).toEqual(state);
+    expect(await provider.getProjectLibraryState(state.workingCopyId)).toEqual(state);
   });
 
   it('preserves activity when applying a generated navigation chat name', async () => {
@@ -932,7 +933,7 @@ describe('chat file store', () => {
 
     expect(result?.name).toBe('Generated Bracket');
     expect(result?.updatedAt).toBe(chat.updatedAt);
-    expect(await provider.getProjectLibraryState(state.projectId)).toEqual(state);
+    expect(await provider.getProjectLibraryState(state.workingCopyId)).toEqual(state);
   });
 
   describe('patchChat field-scoped writer', () => {

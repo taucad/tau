@@ -1504,7 +1504,8 @@ describe('ActiveChatProvider', () => {
     }
     const view = render(<Surface chatId='chat_current' />);
     await act(async () => {
-      publishLogRows(stores[0]!, 'chat_history', [
+      /* Read for the route's own copy of the chat, before the chat is opened there (audit row 22). */
+      publishLogRows(stores[0]!, { routeKey: 'home', chatId: 'chat_history' }, [
         lifecycleRow(0, 'admitted'),
         logRow(1, {
           type: 'message.appended',

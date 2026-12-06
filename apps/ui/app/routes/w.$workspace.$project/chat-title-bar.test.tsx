@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 const editorRef = { kind: 'editor' };
 const projectRef = { kind: 'project' };
 const createChat = vi.fn();
-const mockNoteCreatedEmpty = vi.fn<(chatId: string) => void>();
+const mockNoteCreatedEmpty = vi.fn<(routeKey: string, chatId: string) => void>();
 const updateChatName = vi.fn();
 const navigate = vi.fn();
 const exportTranscript = vi.fn();
@@ -249,7 +249,7 @@ describe('ChatTitleBar', () => {
       await keybindingHandler?.();
       expect(createChat).toHaveBeenCalledWith({ name: 'New chat', messages: [] });
       // Created empty, so the chat store shows it empty at once (A12, I21).
-      expect(mockNoteCreatedEmpty).toHaveBeenCalledWith('chat_new');
+      expect(mockNoteCreatedEmpty).toHaveBeenCalledWith('proj_one', 'chat_new');
       expect(navigate).toHaveBeenCalledWith('/w/home/bracket?chat=chat_new', {
         state: { focusChatComposer: true },
       });

@@ -887,8 +887,10 @@ export default function ImportRoute(): React.JSX.Element {
     try {
       await withNamedLock(`tau:github-import:${String(linkedSelection.repository.id)}`, async () => {
         const held = await projectManager.getProjects({ includeDeleted: true });
+        /* A binding is its working copy's, kept under the row's key (project identity W5, audit row 19). */
         const existing = held.find(
-          (project) => githubProjectBinding.get(project.projectId)?.repositoryId === linkedSelection.repository.id,
+          (project) =>
+            githubProjectBinding.get(project.library.workingCopyId)?.repositoryId === linkedSelection.repository.id,
         );
         if (existing !== undefined) {
           if (existing.library.deletedAt !== undefined) {
@@ -941,6 +943,8 @@ export default function ImportRoute(): React.JSX.Element {
               },
             }),
         });
+        /* Left for W7: bind the created row's key once `createProject` returns it; until then a created row's key is
+         * its project id's migrated key, which is this id. */
         githubProjectBinding.set(created.id, {
           connectionId: linkedSelection.connection.id,
           repositoryId: linkedSelection.repository.id,

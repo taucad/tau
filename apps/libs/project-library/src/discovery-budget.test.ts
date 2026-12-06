@@ -411,7 +411,7 @@ describe('listing rows refreshed with no scan', () => {
     const harness = await startLibrary();
     const projectId = homeId(12);
     const { worker } = harness.profile;
-    await worker.trashProject(projectId);
+    await worker.trashProject(migratedWorkingCopyId(projectId));
     /* The first refresh reads the rows while the project is in the Trash, and its read answers only once released. */
     const released = Promise.withResolvers<void>();
     const readStates = worker.getProjectLibraryStates.bind(worker);
@@ -426,7 +426,7 @@ describe('listing rows refreshed with no scan', () => {
     });
 
     /* Restore, and a second refresh of the same pass reads and publishes the restored row first. */
-    await worker.restoreProject(projectId);
+    await worker.restoreProject(migratedWorkingCopyId(projectId));
     await harness.library.refreshListingRows();
     const deletedAtOf = (): number | undefined =>
       harness.queryClient
@@ -565,7 +565,7 @@ describe('a copy delete proves the other copy from disk', () => {
     });
     await expect(worker.getPendingProjectOperations()).resolves.toEqual([]);
     expect(listedProjectIds(harness)).toContain(projectId);
-    await expect(worker.getProjectLibraryState(projectId)).resolves.toBeDefined();
+    await expect(worker.getProjectLibraryState(migratedWorkingCopyId(projectId))).resolves.toBeDefined();
     expect(routeAfter).toEqual(route);
     await expect(harness.profile.rootFiles.get().client.verifyAbsent(projectId)).resolves.toEqual({
       status: 'present',
@@ -818,7 +818,7 @@ describe('a copy delete proves the other copy from disk', () => {
     });
 
     await expect(profile.worker.getPendingProjectOperations()).resolves.toEqual([]);
-    await expect(profile.worker.getProjectLibraryState(projectId)).resolves.toBeUndefined();
+    await expect(profile.worker.getProjectLibraryState(migratedWorkingCopyId(projectId))).resolves.toBeUndefined();
   });
 
   /* Review M1 at the page: a remaining copy that is the deleted directory under another spelling is a conflict. */
@@ -839,7 +839,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    await expect(profile.worker.getProjectLibraryState(projectId)).resolves.toBeDefined();
+    await expect(profile.worker.getProjectLibraryState(migratedWorkingCopyId(projectId))).resolves.toBeDefined();
   });
 
   it('should not bind a folder whose copy is under a pending delete', async () => {
@@ -878,7 +878,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    await expect(worker.getProjectLibraryState(projectId)).resolves.toBeDefined();
+    await expect(worker.getProjectLibraryState(migratedWorkingCopyId(projectId))).resolves.toBeDefined();
     expect(harness.profile.routes.has(projectId)).toBe(true);
   });
 });
@@ -1040,7 +1040,7 @@ describe('a permanent delete across a reload after each row of the crash table (
 
     await expect(profile.worker.getPendingProjectOperations()).resolves.toEqual([]);
     expect(listedProjectIds(second)).toContain(projectId);
-    await expect(profile.worker.getProjectLibraryState(projectId)).resolves.toBeDefined();
+    await expect(profile.worker.getProjectLibraryState(migratedWorkingCopyId(projectId))).resolves.toBeDefined();
     expect(second.library.getSnapshot().cancelledDeletes).toEqual([
       expect.objectContaining({ projectId, unavailable: [] }),
     ]);
@@ -1072,9 +1072,9 @@ describe('a permanent delete across a reload after each row of the crash table (
     );
     /* S3: the route binds a copy that is there, or is gone with the project. */
     expect(profile.routes.get(projectId)?.providerBasePath).toBe(expected.route);
-    await expect(profile.worker.getProjectLibraryState(projectId).then((state) => state !== undefined)).resolves.toBe(
-      expected.state,
-    );
+    await expect(
+      profile.worker.getProjectLibraryState(migratedWorkingCopyId(projectId)).then((state) => state !== undefined),
+    ).resolves.toBe(expected.state);
   });
 });
 
@@ -1127,5 +1127,57 @@ describe('the background lane in the library (FW4)', () => {
     expect(listedProjectIds(harness)).toContain(recovered);
     expect(backgroundReads).toContain(`/projects/${recovered}/.tau/library.json`);
     expect(interactiveReads.filter((path) => path.startsWith(`/projects/${recovered}/`))).toEqual([]);
+  });
+});
+
+/* Project identity W5 (OQ21): each library row carries where its copy is, so a copy whose device row is lost can take
+ * its key back from the row with the same project id and place. */
+describe('library rows record where each copy is', () => {
+  it("should record each listed copy's place on its row once, and write nothing while no copy moved", async () => {
+    const profile = createLibraryProfile();
+    const recorded = vi.spyOn(profile.worker, 'setProjectLibraryLocators');
+    const harness = await startLibrary(profile);
+    const { storageRootKey, relativeDirectory } = profile.locatorOf('home', 'home-012');
+
+    await expect(profile.worker.getProjectLibraryState(migratedWorkingCopyId(homeId(12)))).resolves.toMatchObject({
+      locator: { storageRootKey, relativeDirectory },
+    });
+    const folder = profile.locatorOf('workspace', 'folder-000');
+    await expect(
+      profile.worker.getProjectLibraryState(migratedWorkingCopyId(libraryProfileWorkspaceId(0))),
+    ).resolves.toMatchObject({
+      locator: { storageRootKey: folder.storageRootKey, relativeDirectory: folder.relativeDirectory },
+    });
+    const writes = recorded.mock.calls.length;
+    expect(writes).toBeGreaterThan(0);
+
+    await harness.library.refreshListingRows();
+    await settle(harness);
+
+    expect(recorded.mock.calls.length).toBe(writes);
+  });
+
+  it('should still list every copy when recording places fails, and record them on the next pass', async () => {
+    const profile = createLibraryProfile();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const recorded = vi
+      .spyOn(profile.worker, 'setProjectLibraryLocators')
+      .mockRejectedValueOnce(new Error('locator write failed'));
+    const harness = await startLibrary(profile);
+
+    expect(listedProjectIds(harness)).toContain(homeId(12));
+    expect(warn).toHaveBeenCalled();
+    await expect(profile.worker.getProjectLibraryState(migratedWorkingCopyId(homeId(12)))).resolves.not.toHaveProperty(
+      'locator',
+    );
+
+    await harness.library.refreshListingRows();
+    await settle(harness);
+
+    expect(recorded.mock.calls.length).toBeGreaterThan(1);
+    const { storageRootKey, relativeDirectory } = profile.locatorOf('home', 'home-012');
+    await expect(profile.worker.getProjectLibraryState(migratedWorkingCopyId(homeId(12)))).resolves.toMatchObject({
+      locator: { storageRootKey, relativeDirectory },
+    });
   });
 });

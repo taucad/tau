@@ -10,6 +10,7 @@
  * continuation through the fake clock, which fires nothing: none of these
  * paths owns a timer.
  */
+import { migratedLibraryState } from '@taucad/project-library/runtime/project-library.fixture';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { renderHook, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -35,6 +36,7 @@ import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle
 import type { FileManagerProxy } from '#machines/file-manager.machine.types.js';
 import type { PendingProjectOperation } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
+import { routeKeysOf } from '@taucad/project-library/types/project-library.types';
 
 /* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
 const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
@@ -68,10 +70,10 @@ const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
   providerBasePath: fakeLocator.relativeDirectory,
   projectId: fakeProjectId,
   manifest: projectToManifest(fakeProject),
-  library: { projectId: fakeProjectId, lastActivityAt: 10 },
+  library: migratedLibraryState(fakeProjectId, { lastActivityAt: 10 }),
   files: {},
   editorState: {
-    projectId: fakeProjectId,
+    workingCopyId: routeKeysOf(fakeProjectId).routeId,
     openFiles: [],
     activePaneId: undefined,
     focusedChatId: undefined,
@@ -334,12 +336,13 @@ vi.mock('xstate', async (importOriginal) => {
           completePendingProjectOperation: mockCompletePending,
           beginPermanentDeleteProject: mockBeginPermanentDeleteProject,
           prepareProjectCreation: mockPrepareProjectCreation,
-          getProjectLibraryState: async (projectId: string): Promise<ProjectLibraryState> => ({
-            projectId,
-            lastActivityAt: 10,
-          }),
+          getProjectLibraryState: async (projectId: string): Promise<ProjectLibraryState> =>
+            migratedLibraryState(projectId, {
+              lastActivityAt: 10,
+            }),
+          setProjectLibraryLocators: async (updates: readonly unknown[]) => updates.length,
           getProjectLibraryStates: async (projectIds: readonly string[]) =>
-            projectIds.map((projectId): ProjectLibraryState => ({ projectId, lastActivityAt: 10 })),
+            projectIds.map((projectId): ProjectLibraryState => migratedLibraryState(projectId, { lastActivityAt: 10 })),
           createProjectLibraryState: async (state: ProjectLibraryState) => state,
           createProjectLibraryStates: async (states: readonly ProjectLibraryState[]) => [...states],
           deleteProjectResources: vi.fn(async () => undefined),

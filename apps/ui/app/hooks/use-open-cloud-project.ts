@@ -152,6 +152,8 @@ export const useOpenCloudProject = (): ((entry: CloudProject) => Promise<void>) 
         if (getRevisionSessionUser()?.id !== account) {
           throw new Error('You’re signed in to a different account now. Open the project again.');
         }
+        /* Left for W7 (audit row 19): `open` moves into the create, onto the created row's key, once a create mints
+         * one; until then the row's key is the migrated key of this id, so setting it here keys the same entry. */
         const previous = tauCloudIntent.get(entry.id);
         tauCloudIntent.set(entry.id, 'open');
         let hasCreated = false;

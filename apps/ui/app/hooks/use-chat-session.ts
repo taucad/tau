@@ -46,7 +46,8 @@ export function useChatSession(chatId: string | undefined, projectId: string): C
     // The displayed view outlives a pending candidate, including rapid A → B → C switches.
     acquired.store.acquire(acquired.session.chatId, acquired.projectId);
     return () => {
-      acquired.store.release(acquired.session.chatId);
+      /* By the session's key: another working copy may hold the same chat id (audit row 22). */
+      acquired.store.release(acquired.session.key);
     };
   }, [acquired]);
 
@@ -70,10 +71,10 @@ export function useChatSession(chatId: string | undefined, projectId: string): C
       previous?.store === store &&
       previous.projectId === projectId &&
       previous.session.chatId !== chatId &&
-      store.get(previous.session.chatId) === previous.session;
+      store.get(previous.session.key) === previous.session;
     if (isHandOff) {
       const prepare = async (): Promise<void> => {
-        await store.preparePresentation(chatId, controller.signal);
+        await store.preparePresentation(session.key, controller.signal);
         publish();
       };
       // async-iife: bootstrap -- the layout effect cannot await; cleanup aborts the pending handoff.
@@ -84,7 +85,7 @@ export function useChatSession(chatId: string | undefined, projectId: string): C
     }
     return () => {
       controller.abort();
-      store.release(chatId);
+      store.release(session.key);
     };
   }, [store, chatId, projectId]);
 
@@ -95,7 +96,7 @@ export function useChatSession(chatId: string | undefined, projectId: string): C
     if (!import.meta.env.DEV || acquired === undefined || publishing.current) {
       return;
     }
-    if (acquired.store.get(acquired.session.chatId) !== acquired.session) {
+    if (acquired.store.get(acquired.session.key) !== acquired.session) {
       throw new Error(`useChatSession served chat ${acquired.session.chatId}'s disposed session.`);
     }
   }, [acquired]);

@@ -27,17 +27,22 @@ const composersRoot = '/.tau/composers';
 export const composerRecordPaths = {
   /** The sole Home pre-project composer record. */
   newProject: `${composersRoot}/new-project.json`,
-  /** One record per project chat: draft, message edits, tool choice and mode. */
-  chat: (projectId: string, chatId: string): string => `${composersRoot}/chats/${projectId}/${chatId}.json`,
-  /** One record per project holding each chat's read receipt, so the sidebar reads them in one call. */
-  unread: (projectId: string): string => `${composersRoot}/chats/${projectId}/unread.json`,
+  /*
+   * Every per-chat record is its working copy's, under the copy's route key (project identity W5, audit row 16), which a
+   * migrated copy shares with its project id, so no record moves. Left for W7: the key is the route's string until a
+   * route resolves a minted `WorkingCopyId`.
+   */
+  /** One record per working-copy chat: draft, message edits, tool choice and mode. */
+  chat: (routeKey: string, chatId: string): string => `${composersRoot}/chats/${routeKey}/${chatId}.json`,
+  /** One record per working copy holding each chat's read receipt, so the sidebar reads them in one call. */
+  unread: (routeKey: string): string => `${composersRoot}/chats/${routeKey}/unread.json`,
   /**
-   * One record per project holding this device's placement for each chat that has one (XD2). Its own path, not a
+   * One record per working copy holding this device's placement for each chat that has one (XD2). Its own path, not a
    * field of the chat record: a build that predates placement reads its chat records strictly and never reads this.
    */
-  placements: (projectId: string): string => `${composersRoot}/chats/${projectId}/placements.json`,
-  /** The directory removed when a project is deleted. */
-  project: (projectId: string): string => `${composersRoot}/chats/${projectId}`,
+  placements: (routeKey: string): string => `${composersRoot}/chats/${routeKey}/placements.json`,
+  /** The directory removed when a working copy is deleted. */
+  project: (routeKey: string): string => `${composersRoot}/chats/${routeKey}`,
   /**
    * Draft-stage bytes of a pre-project composer that keeps no record. One
    * directory per surface, so releasing one surface's copies never touches

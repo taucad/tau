@@ -229,7 +229,7 @@ export function useChats(project: string | ChatWorkingCopy, options?: { includeD
   const deleteChat = useCallback(
     async (chatId: string): Promise<void> => {
       // A live composer must stop writing before its record is removed, or it writes the record back (D11).
-      await chatSessions.removeChat(chatId);
+      await chatSessions.removeChat(chatWorkingCopyOf(project).workingCopyId, chatId);
       await deleteChatInManager(chatWorkingCopyOf(project).workingCopyId, chatId);
       void queryClient.invalidateQueries({ queryKey: ['chats', resourceId] });
       void queryClient.invalidateQueries({ queryKey: ['all-chats'] });
@@ -240,7 +240,7 @@ export function useChats(project: string | ChatWorkingCopy, options?: { includeD
 
   const purgeChat = useCallback(
     async (chatId: string): Promise<void> => {
-      await chatSessions.removeChat(chatId);
+      await chatSessions.removeChat(chatWorkingCopyOf(project).workingCopyId, chatId);
       await purgeChatInManager(chatWorkingCopyOf(project).workingCopyId, chatId);
       void queryClient.invalidateQueries({ queryKey: ['chats', resourceId] });
       void queryClient.invalidateQueries({ queryKey: ['all-chats'] });
@@ -295,7 +295,7 @@ export function useChats(project: string | ChatWorkingCopy, options?: { includeD
 
   const softDeleteChat = useCallback(
     async (chatId: string): Promise<Chat | undefined> => {
-      await chatSessions.removeChat(chatId);
+      await chatSessions.removeChat(chatWorkingCopyOf(project).workingCopyId, chatId);
       const updatedChat = await softDeleteChatInManager(chatWorkingCopyOf(project).workingCopyId, chatId);
       void queryClient.invalidateQueries({ queryKey: ['chats', resourceId] });
       void queryClient.invalidateQueries({ queryKey: ['all-chats'] });

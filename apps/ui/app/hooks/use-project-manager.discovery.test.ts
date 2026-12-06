@@ -10,6 +10,7 @@
  * continuation through the fake clock, which fires nothing: none of these
  * paths owns a timer.
  */
+import { migratedLibraryState } from '@taucad/project-library/runtime/project-library.fixture';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { renderHook, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
@@ -245,8 +246,11 @@ vi.mock('xstate', async (importOriginal) => {
           wrappedWorker: {
             getPendingProjectOperations: mockGetPendingProjectOperations,
             getProjectLibraryState: mockGetProjectLibraryState,
+            setProjectLibraryLocators: async (updates: readonly unknown[]) => updates.length,
             getProjectLibraryStates: async (projectIds: readonly string[]) =>
-              projectIds.map((projectId): ProjectLibraryState => ({ projectId, lastActivityAt: 10 })),
+              projectIds.map(
+                (projectId): ProjectLibraryState => migratedLibraryState(projectId, { lastActivityAt: 10 }),
+              ),
             createProjectLibraryState: async (state: ProjectLibraryState) => state,
             createProjectLibraryStates: async (states: readonly ProjectLibraryState[]) => [...states],
             deleteProjectResources: mockDeleteProjectResources,
@@ -346,7 +350,9 @@ describe('useProjectManager discovery (I7, I9)', () => {
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([]);
     mockGetProjectFileSystemConfig.mockResolvedValue(undefined);
     mockGetPendingProjectOperations.mockResolvedValue([]);
-    mockGetProjectLibraryState.mockImplementation(async (projectId) => ({ projectId, lastActivityAt: 10 }));
+    mockGetProjectLibraryState.mockImplementation(async (projectId) =>
+      migratedLibraryState(projectId, { lastActivityAt: 10 }),
+    );
     mockSyncProjectRoots.mockResolvedValue(undefined);
     mockListWorkspaces.mockResolvedValue([]);
     mockDeleteProjectResources.mockResolvedValue(undefined);

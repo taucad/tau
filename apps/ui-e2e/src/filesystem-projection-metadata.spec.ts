@@ -446,10 +446,11 @@ test('recovers one project metadata watch while a healthy sibling keeps convergi
   const siblingChat = chatRecord(sibling.tree, 'Metadata B retained');
   expect(healthyChat.record['resourceId']).toBe(healthy.config.projectId);
   expect(siblingChat.record['resourceId']).toBe(sibling.config.projectId);
-  const healthyRoot = `/projects/${healthy.config.projectId}/.tau/chats`;
-  const siblingRoot = `/projects/${sibling.config.projectId}/.tau/chats`;
-  const healthyList = selectors.getByCss(`[id="project-chats-${healthy.config.projectId}"]`);
-  const siblingList = selectors.getByCss(`[id="project-chats-${sibling.config.projectId}"]`);
+  /* A copy's route and its listing entry are named by its row's key (W7), which a minted row's project id is not. */
+  const healthyRoot = `/projects/${healthy.config.workingCopyId}/.tau/chats`;
+  const siblingRoot = `/projects/${sibling.config.workingCopyId}/.tau/chats`;
+  const healthyList = selectors.getByCss(`[id="project-chats-${healthy.config.workingCopyId}"]`);
+  const siblingList = selectors.getByCss(`[id="project-chats-${sibling.config.workingCopyId}"]`);
   try {
     await target.expectVisible(selectors.getByRole('button', { name: 'Collapse Metadata healthy A', exact: true }));
     const expandSibling = selectors.getByRole('button', { name: 'Expand Metadata sibling B', exact: true });

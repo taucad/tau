@@ -397,6 +397,7 @@ describe('large workspace connection', () => {
       canonicalWorkspaceId,
       aliasWorkspaceIds: aliases,
       retainedConfig: {
+        workingCopyId: 'proj_000000000000000000000',
         projectId: 'proj_000000000000000000000',
         backend: 'webaccess',
         workspaceId: aliases[0],

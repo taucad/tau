@@ -27,6 +27,18 @@ const states = [
   'output-denied',
 ] as const;
 
+/** The states whose part carries an approval (`ai` `UIToolInvocation`). */
+const approvalStates: ReadonlySet<string> = new Set(['approval-requested', 'approval-responded', 'output-denied']);
+const approvalFor = (state: string): Readonly<Record<string, unknown>> =>
+  approvalStates.has(state)
+    ? {
+        approval: {
+          id: 'approval_1',
+          ...(state === 'approval-requested' ? {} : { approved: state !== 'output-denied' }),
+        },
+      }
+    : {};
+
 const validTodos = {
   input: { chatId: 'chat_01', items: [{ id: 'slice-pyramid', title: 'Slice the pyramid', status: 'pending' }] },
   output: { path: '.tau/chats/chat_01/todos.json', counts: { pending: 1, in_progress: 0, done: 0 } },
@@ -44,6 +56,12 @@ const passesForState = (name: keyof typeof uiMessageTools, part: MyMessagePart):
   const tool = uiMessageTools[name];
   const state = fieldOf(part, 'state');
   const input = fieldOf(part, 'input');
+  const approval = fieldOf(part, 'approval');
+  const hasApproval =
+    typeof approval === 'object' && approval !== null && typeof Reflect.get(approval, 'id') === 'string';
+  if ((approvalStates.has(String(state)) || approval !== undefined) && !hasApproval) {
+    return false;
+  }
   if (state === 'output-error') {
     return (
       typeof fieldOf(part, 'errorText') === 'string' &&
@@ -93,6 +111,7 @@ describe('admitToolPart', () => {
             toolCallId: 'call_1',
             state,
             ...(state === 'output-error' ? { errorText: 'The file was not found.' } : {}),
+            ...approvalFor(state),
             ...malformation,
           });
           const { part, demotion } = admitToolPart(received);
@@ -130,6 +149,7 @@ describe('admitToolPart', () => {
         toolCallId: 'call_1',
         state,
         errorText: 'x',
+        ...approvalFor(state),
         ...validTodos,
       });
       expect(admitToolPart(received).part, state).toBe(received);
@@ -243,6 +263,39 @@ describe('admitToolPart', () => {
     expect(input).toStrictEqual({ targ: 1 });
     // The shown part is admitted again as the same admission.
     expect(admitToolPart(admission.part)).toBe(admission);
+  });
+
+  /* TPI-3: the approval banner and the cards answer an approval by `approval.id`. */
+  it('demotes a part whose state carries an approval when the approval is missing or has no string id', () => {
+    for (const state of approvalStates) {
+      const valid = asPart({ type: 'tool-read_file', toolCallId: 'c', state, ...approvalFor(state), ...validReadFile });
+      expect(admitToolPart(valid).part, state).toBe(valid);
+      for (const approval of [undefined, null, 'approval_1', {}, { id: 7 }]) {
+        const received = asPart({ ...valid, approval });
+        expect(admitToolPart(received).demotion, `${state} ${JSON.stringify(approval)}`).toMatchObject({
+          outcome: 'demoted',
+          reason: 'shape',
+          issues: [{ code: 'invalid_type', path: ['approval'] }],
+        });
+        expect(fieldOf(admitToolPart(received).part, 'approval')).toBeUndefined();
+      }
+    }
+    const dynamic = asPart({
+      type: 'dynamic-tool',
+      toolName: 'tau_agent_approval',
+      toolCallId: 'c',
+      state: 'approval-requested',
+      input: {},
+    });
+    expect(admitToolPart(dynamic).demotion?.issues).toEqual([{ code: 'invalid_type', path: ['approval'] }]);
+  });
+
+  it('demotes an approval an output state carries when it has no string id, and keeps an output state without one', () => {
+    const settled = asPart({ type: 'tool-read_file', toolCallId: 'c', state: 'output-available', ...validReadFile });
+    expect(admitToolPart(settled).part).toBe(settled);
+    const approved = asPart({ ...settled, approval: { id: 'approval_1', approved: true } });
+    expect(admitToolPart(approved).part).toBe(approved);
+    expect(admitToolPart(asPart({ ...settled, approval: { approved: true } })).demotion?.reason).toBe('shape');
   });
 
   it('demotes a static part without a call id or with an unknown state', () => {

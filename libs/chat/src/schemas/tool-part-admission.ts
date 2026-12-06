@@ -162,6 +162,9 @@ const completeInputStates: ReadonlySet<unknown> = new Set([
   'output-denied',
 ]);
 
+/** States whose part carries an approval the person answers by its id (`ai` `UIToolInvocation`). */
+const approvalStates: ReadonlySet<unknown> = new Set(['approval-requested', 'approval-responded', 'output-denied']);
+
 const issueLimit = 10;
 const pathDepthLimit = 8;
 const unwrapDepthLimit = 16;
@@ -362,7 +365,13 @@ const tauMcpTool = (
   return tool === undefined ? undefined : { name: tau['nativeName'], tool };
 };
 
-/** The structure every tool part shares: a call id, a known state, and an error text when it failed. */
+/** Whether an approval is one a part may carry: an object with a string id. */
+const isApproval = (approval: unknown): boolean => isRecord(approval) && typeof approval['id'] === 'string';
+
+/**
+ * The structure every tool part shares: a call id, a known state, an error text when it failed, and an approval with
+ * an id when its state carries one (or when it carries one at all, as a settled call that was approved does).
+ */
 const judgeStructure = (part: Readonly<Record<string, unknown>>): Verdict | undefined => {
   if (typeof part['toolCallId'] !== 'string') {
     return shapeVerdict('toolCallId');
@@ -370,17 +379,25 @@ const judgeStructure = (part: Readonly<Record<string, unknown>>): Verdict | unde
   if (!toolPartStates.has(part['state'])) {
     return shapeVerdict('state');
   }
-  return part['state'] === 'output-error' && typeof part['errorText'] !== 'string'
-    ? shapeVerdict('errorText')
+  if (part['state'] === 'output-error' && typeof part['errorText'] !== 'string') {
+    return shapeVerdict('errorText');
+  }
+  return (approvalStates.has(part['state']) || part['approval'] !== undefined) && !isApproval(part['approval'])
+    ? shapeVerdict('approval')
     : undefined;
 };
 
-/** The terminal `output-error` form. A preliminary flag is dropped: a demoted part is never shown as still running. */
+/**
+ * The terminal `output-error` form. A preliminary flag is dropped: a demoted part is never shown as still running. An
+ * approval without an id is dropped too: nothing can answer it.
+ */
 const demotedPart = ({
   preliminary: _preliminary,
+  approval,
   ...part
 }: Readonly<Record<string, unknown>>): Record<string, unknown> => ({
   ...part,
+  ...(isApproval(approval) ? { approval } : {}),
   state: 'output-error',
   input: undefined,
   rawInput: part['input'] === undefined ? part['rawInput'] : part['input'],

@@ -126,3 +126,56 @@ export const matchesProtectedMountScope = (config: MountConfig, previewInstance:
     !('storageRootKey' in expected) || ('storageRootKey' in config && config.storageRootKey === expected.storageRootKey)
   );
 };
+
+/**
+ * What tells one root's folder apart from another's (project identity OQ10): a picked web folder's handle, compared
+ * with `isSameEntry`, or a disk folder's real path; `undefined` for a root that is the only one of its kind (Home's
+ * engines, memory) or whose real path could not be read, which is never taken for another root's.
+ */
+export type RootFolder = Readonly<{ handle: FileSystemDirectoryHandle }> | Readonly<{ realPath: string }> | undefined;
+
+/**
+ * Read a root's folder identity for the alias guard: no I/O for a web folder, one real-path call for a disk folder.
+ *
+ * @param scope - The root's scope.
+ * @param provider - The root's provider, whose `realPath` a disk host declares.
+ * @param provider.realPath - The real path of a path under the root, where the provider has one.
+ * @returns The folder identity, or `undefined`.
+ */
+export const rootFolderOf = async (
+  scope: WorkspaceScope,
+  provider: Readonly<{ realPath?: (path: string) => Promise<string> }>,
+): Promise<RootFolder> => {
+  if (scope.backend === 'webaccess') {
+    return { handle: scope.directoryHandle };
+  }
+  if (provider.realPath === undefined) {
+    return undefined;
+  }
+  try {
+    return { realPath: await provider.realPath('') };
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Whether two roots are one folder. A comparison that fails is not a match: both roots are then scanned, as before.
+ *
+ * @param left - One root's folder identity.
+ * @param right - The other's.
+ * @returns Whether they are one folder.
+ */
+export const isSameRootFolder = async (left: RootFolder, right: RootFolder): Promise<boolean> => {
+  if (left === undefined || right === undefined) {
+    return false;
+  }
+  if ('realPath' in left || 'realPath' in right) {
+    return 'realPath' in left && 'realPath' in right && left.realPath === right.realPath;
+  }
+  try {
+    return await left.handle.isSameEntry(right.handle);
+  } catch {
+    return false;
+  }
+};

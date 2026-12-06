@@ -80,7 +80,9 @@ import type { MutationPipeline } from '#mutation-pipeline.js';
 import { isProjectDirectoryPath } from '#mutation-pipeline.js';
 import type { ProjectIndexes } from '#project-index/project-indexes.js';
 import { readDirectoryEntries } from '#backend/directory-entries.js';
-import { isDurableScope, projectLocatorFor } from '#backend/scope.js';
+import { isDurableScope, isSameRootFolder, projectLocatorFor, rootFolderOf } from '#backend/scope.js';
+import type { RootFolder } from '#backend/scope.js';
+import { remoteUrlsOf } from '#git-config-remotes.js';
 import { isNotFoundError } from '#workspace-errors.js';
 import { projectRoute } from '#project-routes.js';
 import {
@@ -164,6 +166,15 @@ type HostImportCopier = Readonly<{ copyFromImportGrant: NonNullable<ImportStagin
 
 /** What the sweep answers for a directory it could not read. */
 const unknownIdentity = '\0unknown';
+
+/**
+ * Whether a declaration with no identity record is listed as invalid rather than given one.
+ *
+ * @param code - The declaration's issue code, if it has one.
+ * @returns Whether discovery gives it no identity.
+ */
+const isUnidentifiableDeclaration = (code: string | undefined): boolean =>
+  code === 'manifest-invalid-json' || code === 'manifest-unknown-schema';
 
 /**
  * Directories one walk reads at once, two files each. A full read, the audit, a sweep and a pass's re-reads of
@@ -575,6 +586,8 @@ export class ProjectDirectories {
   private readonly _auditCycles = new Map<string, number>();
   /** When each root's audit last completed a whole cycle. */
   private readonly _auditCompleted = new Map<string, number>();
+  /** The project id a remote URL names when it is this deployment's repository URL (OQ11); none restores nothing. */
+  private readonly _repositoryProjectId: ((remoteUrl: string) => string | undefined) | undefined;
 
   /**
    * Create the project-directory lifecycle over the authority's collaborators.
@@ -596,6 +609,8 @@ export class ProjectDirectories {
     validateRoot?: (storageRootKey: string) => Promise<boolean>;
     channelsArmed?: (storageRootKey: string) => Promise<void>;
     onAuditChange?: (storageRootKey: string) => void;
+    /** The project id a git remote URL names when it is this deployment's own repository URL (project identity OQ11). */
+    repositoryProjectId?: (remoteUrl: string) => string | undefined;
   }) {
     this._observedIdentityResolver = createProjectIdentityResolver({
       capacity: 0,
@@ -631,6 +646,7 @@ export class ProjectDirectories {
     this._validateRoot = options.validateRoot ?? (async () => false);
     this._channelsArmed = options.channelsArmed ?? (async () => undefined);
     this._onAuditChange = options.onAuditChange ?? (() => undefined);
+    this._repositoryProjectId = options.repositoryProjectId;
   }
 
   /** Stop the bounded owner when its filesystem authority is disposed. */
@@ -644,6 +660,14 @@ export class ProjectDirectories {
    * directory of a configured root carrying `tau.json`; dot-prefixed children
    * hold app state and are never scanned.
    *
+   * One directory is never listed twice (project identity OQ10, I10). Since only immediate children are read, it can be
+   * reached twice only through two roots that are one folder, or, on a disk host, through a link to a directory another
+   * name reaches. So each available root is compared once with every root before it (`isSameEntry` for a picked web
+   * folder, the real path on disk) and a root that is one folder with an earlier one is not scanned: it is reported
+   * `inaccessible` with the reason `alias`, never as empty. Then copies of one id on a disk host are compared by real
+   * path, and a directory reached by a second name is listed once, under its own name. Both cost roots and copies,
+   * never a read per project.
+   *
    * @returns Manifests and per-root completeness from the configured physical roots.
    */
   public async listProjectManifests(): Promise<ProjectDiscoveryResult> {
@@ -651,6 +675,9 @@ export class ProjectDirectories {
     const roots: ProjectRootDiscoveryStatus[] = [];
     /** The provider of each root this pass completed, for the copies told apart by time. */
     const providers = new Map<string, FileSystemProvider>();
+    /** Each available root's folder identity so far, for the alias guard; and each disk root's real path. */
+    const folders: RootFolder[] = [];
+    const realRoots = new Map<string, string>();
     /* oxlint-disable eslint/no-await-in-loop -- Root passes are deliberately serialized to bound filesystem-handle and IndexedDB pressure. */
     for (const resolvedRoot of this._discoveryRoots()) {
       const { root, storageRootKey } = resolvedRoot;
@@ -669,6 +696,15 @@ export class ProjectDirectories {
         roots.push({ status: 'inaccessible', root, reason: errorMessage(error) });
         continue;
       }
+      const folder = await rootFolderOf(resolvedRoot.scope, provider);
+      if (await this._isAliasRoot(folder, folders)) {
+        roots.push({ status: 'inaccessible', root, reason: 'alias' });
+        continue;
+      }
+      folders.push(folder);
+      if (folder !== undefined && 'realPath' in folder) {
+        realRoots.set(storageRootKey, folder.realPath);
+      }
       const readings = await this._passRoot(resolvedRoot, provider);
       if (readings.status === 'inaccessible') {
         roots.push({ status: 'inaccessible', root, reason: readings.reason });
@@ -684,6 +720,10 @@ export class ProjectDirectories {
       roots.push({ status: 'complete', root });
     }
     /* oxlint-enable eslint/no-await-in-loop -- End bounded serial root scan. */
+    const linked = await this._linkedCopies(discovered, providers, realRoots);
+    if (linked.size > 0) {
+      discovered.splice(0, discovered.length, ...discovered.filter((entry) => !linked.has(entry)));
+    }
 
     const priority: Record<Exclude<FileSystemBackend, 'memory'>, number> = {
       indexeddb: 0,
@@ -736,9 +776,9 @@ export class ProjectDirectories {
    * question that needs every directory, and the one the index is never asked. Under `project:<id>`, which every Tau
    * writer of the id holds; every configured root must be available, each root's names are listed afresh, and each
    * directory's identity record is read through handles resolved for the sweep. A directory with no identity record
-   * counts by the id discovery would give it from `tau.json` (a legacy manifest's), writing nothing: a modern
-   * declaration with no record would be minted a new id, which is never this one. Any failure but a not-found answers
-   * `unknown`. What the sweep reads is evidence: a directory or a name the index has otherwise is read again by the
+   * counts by the id discovery would give it from `tau.json` (a legacy manifest's) or from its repository's own remote
+   * (OQ11), writing nothing: a modern declaration with neither would be minted a new id, which is never this one. Any
+   * failure but a not-found answers `unknown`. What the sweep reads is evidence: a directory or a name the index has otherwise is read again by the
    * next pass.
    *
    * The sweep's reads run in `lane` (FW4): `sweep`, its own bounded window, for a person waiting on it (a delete, an
@@ -1473,6 +1513,119 @@ export class ProjectDirectories {
   }
 
   /**
+   * Whether a root is one folder with a root before it in this pass (OQ10): one comparison per pair.
+   *
+   * @param folder - The root's folder identity.
+   * @param earlier - The folder identities of the available roots before it.
+   * @returns Whether it is an alias of one of them.
+   */
+  private async _isAliasRoot(folder: RootFolder, earlier: readonly RootFolder[]): Promise<boolean> {
+    /* oxlint-disable eslint/no-await-in-loop -- Stops at the first earlier root that is the same folder. */
+    for (const other of earlier) {
+      if (await isSameRootFolder(other, folder)) {
+        return true;
+      }
+    }
+    /* oxlint-enable eslint/no-await-in-loop -- End pairwise comparison. */
+    return false;
+  }
+
+  /**
+   * The disk entries that reach a directory another entry already reaches (OQ10): only copies of one id are compared,
+   * by one real-path call each, and of each group the directory listed under its own name is kept (else the first). A
+   * real path that cannot be read keeps its entry: unknown is never taken for the same.
+   *
+   * @param entries - The pass's entries, in root order.
+   * @param providers - Each completed root's provider.
+   * @param realRoots - Each disk root's real path.
+   * @returns The entries to leave out.
+   */
+  private async _linkedCopies(
+    entries: readonly ProjectDiscoveryEntry[],
+    providers: ReadonlyMap<string, FileSystemProvider>,
+    realRoots: ReadonlyMap<string, string>,
+  ): Promise<Set<ProjectDiscoveryEntry>> {
+    const onDisk = entries.filter(
+      (entry): entry is Extract<ProjectDiscoveryEntry, { status: 'valid' }> =>
+        entry.status === 'valid' && realRoots.has(entry.locator.storageRootKey),
+    );
+    const counts = new Map<string, number>();
+    for (const entry of onDisk) {
+      counts.set(entry.projectId, (counts.get(entry.projectId) ?? 0) + 1);
+    }
+    const copies = onDisk.filter((entry) => (counts.get(entry.projectId) ?? 0) > 1);
+    const linked = new Set<ProjectDiscoveryEntry>();
+    if (copies.length === 0) {
+      return linked;
+    }
+    const located = await Promise.all(
+      copies.map(async (entry) => {
+        const { storageRootKey, relativeDirectory } = entry.locator;
+        try {
+          return { entry, real: await providers.get(storageRootKey)?.realPath?.(relativeDirectory) };
+        } catch {
+          return { entry, real: undefined };
+        }
+      }),
+    );
+    const groups = new Map<string, Array<(typeof located)[number]>>();
+    for (const copy of located) {
+      if (copy.real !== undefined) {
+        const key = `${copy.entry.projectId}\0${copy.real}`;
+        groups.set(key, [...(groups.get(key) ?? []), copy]);
+      }
+    }
+    /* Listed under its own name: its real path is its root's real path, one separator and its name. */
+    const isDirect = ({ entry, real }: (typeof located)[number]): boolean => {
+      const root = realRoots.get(entry.locator.storageRootKey) ?? '';
+      const separator = real?.charAt(root.length);
+      return (
+        (separator === '/' || separator === '\\') && real === `${root}${separator}${entry.locator.relativeDirectory}`
+      );
+    };
+    for (const group of groups.values()) {
+      if (group.length > 1) {
+        const kept = group.find((copy) => isDirect(copy)) ?? group[0];
+        for (const copy of group) {
+          if (copy !== kept) {
+            linked.add(copy.entry);
+          }
+        }
+      }
+    }
+    return linked;
+  }
+
+  /**
+   * The id a directory's repository's own remote names (OQ11): the remote whose URL is this deployment's repository
+   * URL, whatever it is called. `undefined` when no remote names one, when two name different ids, or when the host
+   * gave no URL test; {@link unknownIdentity} when the git config could not be read for any reason but not-found.
+   *
+   * @param provider - The directory's root provider.
+   * @param directory - The project directory, relative to its root, whose `.git/config` is read.
+   * @returns The id, nothing, or unknown.
+   */
+  private async _remoteIdentity(provider: FileSystemProvider, directory: string): Promise<string | undefined> {
+    const projectIdOf = this._repositoryProjectId;
+    if (projectIdOf === undefined) {
+      return undefined;
+    }
+    let config: string;
+    try {
+      config = new TextDecoder().decode(await provider.readFile(`${directory}/.git/config`));
+    } catch (error) {
+      return isNotFoundError(error) ? undefined : unknownIdentity;
+    }
+    const named = new Set(
+      remoteUrlsOf(config).flatMap((url) => {
+        const parsed = projectIdSchema.safeParse(projectIdOf(url));
+        return parsed.success ? [parsed.data] : [];
+      }),
+    );
+    return named.size === 1 ? [...named][0] : undefined;
+  }
+
+  /**
    * One root's share of the audit.
    *
    * @param root - The root, its scope and its index view.
@@ -1724,7 +1877,14 @@ export class ProjectDirectories {
       return isNotFoundError(error) ? undefined : unknownIdentity;
     }
     const legacy = convertLegacyProjectManifestBytes(manifestBytes);
-    return legacy.success ? legacy.data.projectId : undefined;
+    if (legacy.success) {
+      return legacy.data.projectId;
+    }
+    /* A declaration discovery would give an identity to takes back its remote's id, as discovery would restore it. */
+    const read = readProjectManifestBytes(manifestBytes);
+    return read.success && !isUnidentifiableDeclaration(read.issue?.code)
+      ? this._remoteIdentity(provider, name)
+      : undefined;
   }
 
   /**
@@ -2596,10 +2756,23 @@ export class ProjectDirectories {
     ) {
       return { reading: { kind: 'invalid', issue: read.issue }, determined: true };
     }
+    /* A missing identity record takes back the id the repository's own remote names (OQ11), through the same write
+     * that would otherwise record a fresh one. A config that cannot be read decides nothing: no id is written. */
+    const restored = identityResult.value === undefined ? await this._remoteIdentity(provider, directory) : undefined;
+    if (restored === unknownIdentity) {
+      return {
+        reading: {
+          kind: 'invalid',
+          issue: { code: 'identity-unavailable', message: 'The repository configuration could not be read.' },
+        },
+        determined: false,
+      };
+    }
     const identity = await this._resolveIdentity({
       ...exact,
       initialIdentity: { record: identityResult.value },
       manifestBytes: bytes,
+      ...(restored === undefined ? {} : { preferredProjectId: projectIdSchema.parse(restored) }),
     });
     switch (identity.status) {
       case 'resolved': {

@@ -27,6 +27,18 @@ const states = [
   'output-denied',
 ] as const;
 
+/** The states whose part carries an approval (`ai` `UIToolInvocation`). */
+const approvalStates: ReadonlySet<string> = new Set(['approval-requested', 'approval-responded', 'output-denied']);
+const approvalFor = (state: string): Readonly<Record<string, unknown>> =>
+  approvalStates.has(state)
+    ? {
+        approval: {
+          id: 'approval_1',
+          ...(state === 'approval-requested' ? {} : { approved: state !== 'output-denied' }),
+        },
+      }
+    : {};
+
 const validTodos = {
   input: { chatId: 'chat_01', items: [{ id: 'slice-pyramid', title: 'Slice the pyramid', status: 'pending' }] },
   output: { path: '.tau/chats/chat_01/todos.json', counts: { pending: 1, in_progress: 0, done: 0 } },
@@ -44,8 +56,17 @@ const passesForState = (name: keyof typeof uiMessageTools, part: MyMessagePart):
   const tool = uiMessageTools[name];
   const state = fieldOf(part, 'state');
   const input = fieldOf(part, 'input');
+  const approval = fieldOf(part, 'approval');
+  const hasApproval =
+    typeof approval === 'object' && approval !== null && typeof Reflect.get(approval, 'id') === 'string';
+  if ((approvalStates.has(String(state)) || approval !== undefined) && !hasApproval) {
+    return false;
+  }
   if (state === 'output-error') {
-    return typeof fieldOf(part, 'errorText') === 'string';
+    return (
+      typeof fieldOf(part, 'errorText') === 'string' &&
+      (input === undefined || tool.inputSchema.safeParse(input).success)
+    );
   }
   if (state === 'input-streaming') {
     return input === undefined || isPlainObject(input);
@@ -90,6 +111,7 @@ describe('admitToolPart', () => {
             toolCallId: 'call_1',
             state,
             ...(state === 'output-error' ? { errorText: 'The file was not found.' } : {}),
+            ...approvalFor(state),
             ...malformation,
           });
           const { part, demotion } = admitToolPart(received);
@@ -97,6 +119,12 @@ describe('admitToolPart', () => {
             admittedCount += 1;
             expect(demotion).toBeUndefined();
             expect(passesForState(name, part), `${name}/${state} admitted`).toBe(true);
+          } else if (demotion === undefined) {
+            // A failed call with invalid input: shown with its input cleared into rawInput, its error kept.
+            admittedCount += 1;
+            expect(state).toBe('output-error');
+            expect(part).toStrictEqual({ ...received, input: undefined, rawInput: malformation.input });
+            expect(passesForState(name, part), `${name}/${state} shown`).toBe(true);
           } else {
             demotedCount += 1;
             expect(fieldOf(part, 'state')).toBe('output-error');
@@ -121,6 +149,7 @@ describe('admitToolPart', () => {
         toolCallId: 'call_1',
         state,
         errorText: 'x',
+        ...approvalFor(state),
         ...validTodos,
       });
       expect(admitToolPart(received).part, state).toBe(received);
@@ -193,17 +222,80 @@ describe('admitToolPart', () => {
     expect(admitToolPart(noInput).demotion?.reason).toBe('input');
   });
 
-  it('demotes an output-error whose errorText is not a string, and keeps a failed call with partial input', () => {
+  it('demotes an output-error whose errorText is not a string, and keeps a failed call with valid input', () => {
     const interrupted = asPart({
       type: 'tool-read_file',
       toolCallId: 'c',
       state: 'output-error',
-      input: { targ: 1 },
+      input: validReadFile.input,
       errorText: 'Interrupted by user.',
     });
     expect(admitToolPart(interrupted).part).toBe(interrupted);
     const broken = asPart({ ...interrupted, errorText: { message: 'x' } });
     expect(admitToolPart(broken).demotion).toMatchObject({ reason: 'shape', issues: [{ path: ['errorText'] }] });
+  });
+
+  /* A call the host rejected for invalid input (TOOL_INPUT_VALIDATION_FAILED) settles in `output-error` with the input
+   * the model sent: the card reads `input` as typed, so the shown part clears it into `rawInput` (contract rule:
+   * `output-error` may preserve malformed input in `rawInput` while clearing canonical `input`). */
+  it('shows a failed call with invalid input with its input cleared into rawInput, its error kept', () => {
+    const input = { targ: 1 };
+    const rejected = asPart({
+      type: 'tool-read_file',
+      toolCallId: 'c',
+      state: 'output-error',
+      input,
+      errorText: 'TOOL_INPUT_VALIDATION_FAILED',
+    });
+    const admission = admitToolPart(rejected);
+
+    expect(admission.demotion).toBeUndefined();
+    expect(admission.part).toStrictEqual({
+      type: 'tool-read_file',
+      toolCallId: 'c',
+      state: 'output-error',
+      input: undefined,
+      rawInput: input,
+      errorText: 'TOOL_INPUT_VALIDATION_FAILED',
+    });
+    expect(admission.rendering).toMatchObject({ kind: 'tool', name: 'read_file', part: admission.part });
+    expect(fieldOf(rejected, 'input')).toBe(input);
+    expect(input).toStrictEqual({ targ: 1 });
+    // The shown part is admitted again as the same admission.
+    expect(admitToolPart(admission.part)).toBe(admission);
+  });
+
+  /* TPI-3: the approval banner and the cards answer an approval by `approval.id`. */
+  it('demotes a part whose state carries an approval when the approval is missing or has no string id', () => {
+    for (const state of approvalStates) {
+      const valid = asPart({ type: 'tool-read_file', toolCallId: 'c', state, ...approvalFor(state), ...validReadFile });
+      expect(admitToolPart(valid).part, state).toBe(valid);
+      for (const approval of [undefined, null, 'approval_1', {}, { id: 7 }]) {
+        const received = asPart({ ...valid, approval });
+        expect(admitToolPart(received).demotion, `${state} ${JSON.stringify(approval)}`).toMatchObject({
+          outcome: 'demoted',
+          reason: 'shape',
+          issues: [{ code: 'invalid_type', path: ['approval'] }],
+        });
+        expect(fieldOf(admitToolPart(received).part, 'approval')).toBeUndefined();
+      }
+    }
+    const dynamic = asPart({
+      type: 'dynamic-tool',
+      toolName: 'tau_agent_approval',
+      toolCallId: 'c',
+      state: 'approval-requested',
+      input: {},
+    });
+    expect(admitToolPart(dynamic).demotion?.issues).toEqual([{ code: 'invalid_type', path: ['approval'] }]);
+  });
+
+  it('demotes an approval an output state carries when it has no string id, and keeps an output state without one', () => {
+    const settled = asPart({ type: 'tool-read_file', toolCallId: 'c', state: 'output-available', ...validReadFile });
+    expect(admitToolPart(settled).part).toBe(settled);
+    const approved = asPart({ ...settled, approval: { id: 'approval_1', approved: true } });
+    expect(admitToolPart(approved).part).toBe(approved);
+    expect(admitToolPart(asPart({ ...settled, approval: { approved: true } })).demotion?.reason).toBe('shape');
   });
 
   it('demotes a static part without a call id or with an unknown state', () => {

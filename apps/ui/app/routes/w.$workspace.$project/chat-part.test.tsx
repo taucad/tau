@@ -8,7 +8,7 @@
 import type * as SentryReact from '@sentry/react';
 import type { BrowserOptions } from '@sentry/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { MyMessagePart } from '@taucad/chat';
 import type * as ChatPartModule from '#routes/w.$workspace.$project/chat-part.js';
@@ -76,15 +76,33 @@ function ParsingCard({ part }: { readonly part: TodosPart }): React.JSX.Element 
 
 let chatPart: typeof ChatPartModule;
 
+/*
+ * React logs every caught render error; the assertions are on what the boundary and the reporter do with it. The
+ * console is silenced for the whole file, not spied per test: the SDK wraps `console.error` once per process, and a
+ * restored spy would take its wrapper, and the console breadcrumbs T-PRIVACY checks, with it.
+ */
+const consoleError = console.error;
+beforeAll(() => {
+  console.error = () => undefined;
+});
+afterAll(() => {
+  console.error = consoleError;
+});
+
+/*
+ * Each test re-imports the part and the reporter after `resetModules`. The first import in a cold worker transforms
+ * the Sentry SDK and the chat modules, which burn-in observed past the 10 s default (1 of 10 shuffled runs); later
+ * ones take milliseconds.
+ */
+const coldImportTimeout = 30_000;
+
 beforeEach(async () => {
   vi.resetModules();
-  // React logs every caught render error; the assertions are on what the boundary and the reporter do with it.
-  vi.spyOn(console, 'error').mockImplementation(() => undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   chatPart = await import('#routes/w.$workspace.$project/chat-part.js');
   const { startErrorReporting } = await import('#lib/error-reporting.js');
   await startErrorReporting();
-});
+}, coldImportTimeout);
 
 afterEach(async () => {
   cleanup();
@@ -198,7 +216,15 @@ describe('ChatPart', () => {
   });
 
   it('should send no part content when a card throws JSON.parse on its input (T-PRIVACY)', async () => {
-    await renderPart(ParsingCard, todosPart('output-available', `${sentinel} {"items": ["private"]}`));
+    // V8 quotes about ten characters of the text it failed to parse: a short sentinel is quoted whole.
+    const quoted = 'Zq7xK3';
+    const sentry = await import('@sentry/react');
+    const breadcrumbs: unknown[] = [];
+    sentry.addEventProcessor((event) => {
+      breadcrumbs.push(...(event.breadcrumbs ?? []));
+      return event;
+    });
+    await renderPart(ParsingCard, todosPart('output-available', `${quoted} {"items": ["private"]}`));
     await flush();
 
     expect(delivery.events).toHaveLength(1);
@@ -206,6 +232,23 @@ describe('ChatPart', () => {
       fingerprint: ['chat.tool_part_failed', 'update_todos', 'SyntaxError'],
       tags: { error_name: 'SyntaxError' },
     });
+    // The console breadcrumbs the logged error left ride on the event, scrubbed to the error's name.
+    expect(breadcrumbs).toContainEqual(expect.objectContaining({ category: 'console', level: 'error' }));
+    expect(JSON.stringify(breadcrumbs)).toContain('SyntaxError');
+    expect(JSON.stringify(breadcrumbs)).not.toContain(quoted);
+    expect(JSON.stringify(delivery.events)).not.toContain(quoted);
+  });
+
+  it('should send no part content when a card throws a string (T-PRIVACY)', async () => {
+    function ThrowingTextCard({ part }: { readonly part: TodosPart }): React.JSX.Element {
+      // oxlint-disable-next-line no-throw-literal, typescript/only-throw-error -- a thrown primitive is the case under test.
+      throw inputOf(part).note;
+    }
+    await renderPart(ThrowingTextCard, todosPart('output-available', sentinel));
+    await flush();
+
+    expect(delivery.events.length).toBeGreaterThan(0);
+    expect(delivery.events[0]).toMatchObject({ fingerprint: ['chat.tool_part_failed', 'update_todos', 'NonError'] });
     expect(JSON.stringify(delivery.events)).not.toContain(sentinel);
   });
 

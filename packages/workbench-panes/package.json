@@ -45,6 +45,7 @@
     "./components/format-badge": "./src/components/format-badge.tsx",
     "./components/pane-action": "./src/components/pane-action.tsx",
     "./components/pane-button": "./src/components/pane-button.tsx",
+    "./components/pane-surface": "./src/components/pane-surface.tsx",
     "./components/workbench-tab": "./src/components/workbench-tab.tsx",
     "./components/workbench-toggle": "./src/components/workbench-toggle.tsx",
     "./export/export-pane": "./src/export/export-pane.tsx",
@@ -136,6 +137,11 @@
         "types": "./dist/components/pane-button.d.mts",
         "import": "./dist/components/pane-button.mjs",
         "default": "./dist/components/pane-button.mjs"
+      },
+      "./components/pane-surface": {
+        "types": "./dist/components/pane-surface.d.mts",
+        "import": "./dist/components/pane-surface.mjs",
+        "default": "./dist/components/pane-surface.mjs"
       },
       "./components/workbench-tab": {
         "types": "./dist/components/workbench-tab.d.mts",

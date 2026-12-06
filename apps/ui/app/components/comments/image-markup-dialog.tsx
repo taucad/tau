@@ -184,7 +184,7 @@ function ToolButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant='ghost' size='icon-sm' className='rounded-full' aria-label={label} {...props} />
+        <Button variant='ghost' size='icon-sm' shape='round' aria-label={label} {...props} />
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
@@ -914,7 +914,8 @@ export function ImageMarkup({
                 <Button
                   variant='outline'
                   size='xs'
-                  className='absolute top-1/2 left-1/2 -translate-1/2 rounded-full shadow-md not-focus-visible:sr-only'
+                  shape='round'
+                  className='absolute top-1/2 left-1/2 -translate-1/2 shadow-md not-focus-visible:sr-only'
                   onClick={() => {
                     placePin([0.5, 0.5]);
                   }}
@@ -1028,7 +1029,7 @@ export function ImageMarkup({
               <Button
                 variant='ghost'
                 size='xs'
-                className='rounded-full'
+                shape='round'
                 onClick={() => {
                   setRelocating(undefined);
                 }}
@@ -1098,7 +1099,7 @@ export function ImageMarkup({
             <Separator orientation='vertical' className='mx-1 data-[orientation=vertical]:h-4 max-sm:hidden' />
             <ToolButton
               label='Zoom out'
-              className='rounded-full max-sm:hidden'
+              className='max-sm:hidden'
               disabled={zoom <= 1}
               onClick={() => {
                 setZoom(clampZoom(zoom / 1.5));
@@ -1108,7 +1109,7 @@ export function ImageMarkup({
             </ToolButton>
             <ToolButton
               label='Zoom in'
-              className='rounded-full max-sm:hidden'
+              className='max-sm:hidden'
               disabled={zoom >= 4}
               onClick={() => {
                 setZoom(clampZoom(zoom * 1.5));
@@ -1117,7 +1118,7 @@ export function ImageMarkup({
               <ZoomIn />
             </ToolButton>
             <Separator orientation='vertical' className='mx-1 data-[orientation=vertical]:h-4' />
-            <Button variant='secondary' size='sm' className='rounded-full' onClick={onDone}>
+            <Button variant='secondary' size='sm' shape='round' onClick={onDone}>
               {finishLabel}
             </Button>
           </div>

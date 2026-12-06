@@ -27,6 +27,7 @@ import {
   FloatingPanelContentHeaderActions,
   FloatingPanelContentTitle,
 } from '#components/ui/floating-panel.js';
+import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
 
 type AgentsPanelBodyProps = {
   readonly metadataByChatId?: Readonly<Record<string, AgentProjectionMetadata>>;
@@ -133,43 +134,45 @@ const AgentsPanelBodyContent = ({
   });
 
   return (
-    <div data-slot='agents-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
-      <AgentsOverview agents={agents} />
-      <div className='min-h-0 flex-1 scroll-shadows-y overflow-y-auto p-2 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]'>
-        {isLoading && agents.length === 0 ? <AgentsLoading /> : null}
-        {error && agents.length === 0 ? (
-          <PanelEmptyState
-            icon={CircleAlert}
-            iconClassName='text-feature'
-            title='Agents unavailable'
-            description={error}
-            role='alert'
-            aria-label='Agents unavailable'
-            className='m-0 min-h-full rounded-xl border bg-card'
-          >
-            <Button
-              type='button'
-              size='sm'
-              variant='outline'
-              onClick={() => {
-                void retry();
-              }}
+    <PaneSurface>
+      <div data-slot='agents-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
+        <AgentsOverview agents={agents} />
+        <div className='min-h-0 flex-1 scroll-shadows-y overflow-y-auto p-2 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]'>
+          {isLoading && agents.length === 0 ? <AgentsLoading /> : null}
+          {error && agents.length === 0 ? (
+            <PanelEmptyState
+              icon={CircleAlert}
+              iconClassName='text-feature'
+              title='Agents unavailable'
+              description={error}
+              role='alert'
+              aria-label='Agents unavailable'
+              className='m-0 min-h-full rounded-xl border bg-card'
             >
-              Retry
-            </Button>
-          </PanelEmptyState>
-        ) : null}
-        {!isLoading && !error && agents.length === 0 ? (
-          <PanelEmptyState
-            icon={Bot}
-            title='No agents yet'
-            description='Project chats will appear here.'
-            className='m-0 min-h-full rounded-xl border bg-card'
-          />
-        ) : null}
-        {agents.length > 0 ? <AgentList agents={agents} projectSlugs={projectSlugs} /> : null}
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                onClick={() => {
+                  void retry();
+                }}
+              >
+                Retry
+              </Button>
+            </PanelEmptyState>
+          ) : null}
+          {!isLoading && !error && agents.length === 0 ? (
+            <PanelEmptyState
+              icon={Bot}
+              title='No agents yet'
+              description='Project chats will appear here.'
+              className='m-0 min-h-full rounded-xl border bg-card'
+            />
+          ) : null}
+          {agents.length > 0 ? <AgentList agents={agents} projectSlugs={projectSlugs} /> : null}
+        </div>
       </div>
-    </div>
+    </PaneSurface>
   );
 };
 

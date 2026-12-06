@@ -101,7 +101,7 @@ function ConditionRow({
     <div className='flex items-center gap-1'>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type='button' variant='outline' size='xs' className='h-7 gap-1.5 px-2 font-normal'>
+          <Button type='button' variant='outline' size='dense' className='font-normal'>
             <config.icon className='size-3 text-muted-foreground' />
             <span>{config.label}</span>
             <ChevronDown className='size-3 text-muted-foreground' />
@@ -124,7 +124,7 @@ function ConditionRow({
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type='button' variant='outline' size='xs' className='h-7 gap-1 px-2 font-normal'>
+          <Button type='button' variant='outline' size='dense' className='gap-1 font-normal'>
             <span>{condition.operator}</span>
             <ChevronDown className='size-3 text-muted-foreground' />
           </Button>
@@ -146,7 +146,7 @@ function ConditionRow({
       {config.enumValues ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type='button' variant='outline' size='xs' className='h-7 min-w-20 gap-1 px-2 font-normal'>
+            <Button type='button' variant='outline' size='dense' className='min-w-20 gap-1 font-normal'>
               <span className='flex-1 text-left'>{condition.value || 'Select…'}</span>
               <ChevronDown className='size-3 text-muted-foreground' />
             </Button>

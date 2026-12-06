@@ -361,7 +361,8 @@ function CollapseButton({
   return (
     <Button
       variant='ghost'
-      className='absolute right-2 bottom-1 h-7 w-fit p-1'
+      size='dense'
+      className='absolute right-2 bottom-1 w-fit p-1'
       onClick={
         expandedItems && expandedItems.length > 0
           ? closeAll

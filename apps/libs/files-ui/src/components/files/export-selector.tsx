@@ -156,7 +156,6 @@ function GeometryUnitPicker({
         searchPlaceHolder='Filter files…'
         title='Select geometry unit'
         description='Choose which file to export geometry from.'
-        isSearchEnabled={entries.length > 5}
         popoverProperties={{ className: 'w-[min(100vw-2rem,280px)]' }}
         onSelect={onSelect}
       >

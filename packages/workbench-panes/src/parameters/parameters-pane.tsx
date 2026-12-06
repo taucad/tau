@@ -32,6 +32,7 @@ import { Parameters } from '@taucad/viewer/parameters/parameters';
 import type { ParameterCommit, ParameterEdit } from '@taucad/viewer/parameters/rjsf-context';
 import { useWorkbenchPanesHost } from '#host/workbench-host.jsx';
 import type { GraphicsRef, WorkbenchUnit } from '#host/workbench-host.jsx';
+import { PaneSurface } from '#components/pane-surface.jsx';
 import { Paneview } from '#paneview/paneview.jsx';
 import {
   PaneviewHeader,
@@ -311,6 +312,8 @@ function EntryParameters({
       className={cn(
         paneviewAttachedBodyClassName,
         '[&_[data-slot=parameter-catalog]]:m-0 [&_[data-slot=parameter-catalog]]:rounded-none [&_[data-slot=parameter-catalog]]:border-0 [&_[data-slot=parameter-catalog]]:bg-transparent [&_[data-slot=parameter-catalog]]:p-2',
+        /* OP15: at phone width the groups are cards on the pane's ground, so the entry's own card steps aside. */
+        'max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:[&_[data-slot=parameter-catalog]]:px-0',
       )}
       enableSearch={false}
       filterTerm={filterTerm}
@@ -495,60 +498,62 @@ function ParametersPanelHeader({
   const hasMenu = entryMenuGroups(items).length > 0;
 
   const header = (
-    <PaneviewHeader api={api} title={entryPath}>
-      {hasModifiedParameters ? (
-        /* Status sits beside the file name, as a parameter's mark sits beside its label. */
-        <PaneviewHeaderControls className='ml-0'>
-          <ModifiedIndicator
-            tooltip='Reset parameters'
-            className='size-6 group-hover/paneview-header:**:data-[slot=dot]:opacity-0 group-hover/paneview-header:**:data-[slot=icon]:opacity-100'
-            onReset={handleReset}
-          />
-        </PaneviewHeaderControls>
-      ) : null}
-      <PaneviewHeaderControls data-testid='paneview-header-controls'>
-        <PaneviewHeaderActionGroup
-          data-testid='paneview-header-actions'
-          className='opacity-0 transition-opacity duration-150 group-focus-within/paneview-header:opacity-100 group-hover/paneview-header:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100 [&:has([data-state=open])]:opacity-100 [@media(hover:none)]:opacity-100'
-        >
-          {/* Choosing a group is an action, not status: it is revealed with the others. */}
-          {groups === undefined ? null : (
-            <ParameterGroupSelector
-              filePath={entryPath}
-              manifest={parameterManifest}
-              groups={displayEntry.groups}
-              activeGroup={displayEntry.activeGroup}
-              operations={groups}
-              run={run}
+    <PaneSurface surface='content'>
+      <PaneviewHeader api={api} title={entryPath}>
+        {hasModifiedParameters ? (
+          /* Status sits beside the file name, as a parameter's mark sits beside its label. */
+          <PaneviewHeaderControls className='ml-0'>
+            <ModifiedIndicator
+              tooltip='Reset parameters'
+              className='size-6 group-hover/paneview-header:**:data-[slot=dot]:opacity-0 group-hover/paneview-header:**:data-[slot=icon]:opacity-100'
+              onReset={handleReset}
             />
-          )}
-          <PaneviewHeaderContentActions>
-            {showCollapseToggle ? (
-              <PaneviewHeaderAction
-                aria-expanded={params.isAllExpanded}
-                aria-label={params.isAllExpanded ? 'Collapse all' : 'Expand all'}
-                tooltip={params.isAllExpanded ? 'Collapse all' : 'Expand all'}
-                onClick={handleToggleAllExpanded}
-              >
-                {params.isAllExpanded ? <CopyMinus /> : <CopyPlus />}
-              </PaneviewHeaderAction>
-            ) : null}
-          </PaneviewHeaderContentActions>
-          {hasMenu ? (
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <PaneviewHeaderAction aria-label='Compilation unit actions' tooltip='More actions'>
-                  <MoreIcon />
+          </PaneviewHeaderControls>
+        ) : null}
+        <PaneviewHeaderControls data-testid='paneview-header-controls'>
+          <PaneviewHeaderActionGroup
+            data-testid='paneview-header-actions'
+            className='opacity-0 transition-opacity duration-150 group-focus-within/paneview-header:opacity-100 group-hover/paneview-header:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100 [&:has([data-state=open])]:opacity-100 [@media(hover:none)]:opacity-100'
+          >
+            {/* Choosing a group is an action, not status: it is revealed with the others. */}
+            {groups === undefined ? null : (
+              <ParameterGroupSelector
+                filePath={entryPath}
+                manifest={parameterManifest}
+                groups={displayEntry.groups}
+                activeGroup={displayEntry.activeGroup}
+                operations={groups}
+                run={run}
+              />
+            )}
+            <PaneviewHeaderContentActions>
+              {showCollapseToggle ? (
+                <PaneviewHeaderAction
+                  aria-expanded={params.isAllExpanded}
+                  aria-label={params.isAllExpanded ? 'Collapse all' : 'Expand all'}
+                  tooltip={params.isAllExpanded ? 'Collapse all' : 'Expand all'}
+                  onClick={handleToggleAllExpanded}
+                >
+                  {params.isAllExpanded ? <CopyMinus /> : <CopyPlus />}
                 </PaneviewHeaderAction>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align='end' side='bottom'>
-                <EntryDropdownMenuItems items={items} />
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
-        </PaneviewHeaderActionGroup>
-      </PaneviewHeaderControls>
-    </PaneviewHeader>
+              ) : null}
+            </PaneviewHeaderContentActions>
+            {hasMenu ? (
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <PaneviewHeaderAction aria-label='Compilation unit actions' tooltip='More actions'>
+                    <MoreIcon />
+                  </PaneviewHeaderAction>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align='end' side='bottom'>
+                  <EntryDropdownMenuItems items={items} />
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+          </PaneviewHeaderActionGroup>
+        </PaneviewHeaderControls>
+      </PaneviewHeader>
+    </PaneSurface>
   );
 
   if (!hasMenu) {
@@ -696,31 +701,40 @@ export function ParametersPane(): React.JSX.Element | undefined {
   }
 
   return (
-    <ParametersPaneContext.Provider value={context}>
-      <div data-slot='parameters-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
-        <PaneSearchRegion data-slot='parameters-filter' className='shrink-0 bg-sidebar px-2 pt-2'>
-          <SearchInput
-            aria-label='Filter parameters'
-            placeholder='Filter parameters…'
-            value={filterTerm}
-            className='h-7 min-w-0 bg-background pointer-coarse:h-10'
-            onChange={(event) => {
-              setFilterTerm(event.target.value);
-            }}
-            onClear={() => {
-              setFilterTerm('');
-            }}
-          />
-        </PaneSearchRegion>
-        {operationError === undefined ? null : (
-          <p role='alert' className='shrink-0 px-3 pt-2 text-xs text-destructive'>
-            {operationError}
-          </p>
-        )}
-        <div className='min-h-0 flex-1 overflow-hidden'>
-          <ParametersContent filterTerm={filterTerm} />
+    <PaneSurface>
+      <ParametersPaneContext.Provider value={context}>
+        <div
+          data-slot='parameters-panel-body'
+          /* OP15: at phone width the groups' cards sit on the darker ground, as a drawer's do. */
+          className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar max-md:bg-(--drawer-ground)'
+        >
+          <PaneSearchRegion
+            data-slot='parameters-filter'
+            className='shrink-0 bg-sidebar px-2 pt-2 max-md:bg-transparent max-md:px-4'
+          >
+            <SearchInput
+              aria-label='Filter parameters'
+              placeholder='Filter parameters…'
+              value={filterTerm}
+              className='h-7 min-w-0 bg-background md:pointer-coarse:h-10'
+              onChange={(event) => {
+                setFilterTerm(event.target.value);
+              }}
+              onClear={() => {
+                setFilterTerm('');
+              }}
+            />
+          </PaneSearchRegion>
+          {operationError === undefined ? null : (
+            <p role='alert' className='shrink-0 px-3 pt-2 text-xs text-destructive'>
+              {operationError}
+            </p>
+          )}
+          <div className='min-h-0 flex-1 overflow-hidden'>
+            <ParametersContent filterTerm={filterTerm} />
+          </div>
         </div>
-      </div>
-    </ParametersPaneContext.Provider>
+      </ParametersPaneContext.Provider>
+    </PaneSurface>
   );
 }

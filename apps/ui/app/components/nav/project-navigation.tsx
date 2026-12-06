@@ -545,6 +545,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
             size='icon'
             /* On a phone the toggle draws the row's 40 px height, so it shares the name's top, and its target stops 1 px
                past its box, where the name's link starts (OP25, Rule 1). */
+            // eslint-disable-next-line tau-lint/no-phone-control-height -- a list-row control draws the row's 40 px pitch (OP25; the probe's Rule 2 list-row case).
             className={cn(sidebarRowButtonClass, 'max-md:h-10 max-md:[--touch-reach-inline:1px]')}
             aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${project.name}`}
             aria-expanded={isExpanded}

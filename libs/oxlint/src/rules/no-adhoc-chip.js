@@ -101,7 +101,7 @@ export const noAdhocChipRule = {
           return;
         }
         /* `cn(badgeVariants(…), '…')` restyles it as surely as `className` does. */
-        const parent = node.parent;
+        const { parent } = node;
         if (parent?.type !== 'CallExpression' || parent.callee.type !== 'Identifier' || parent.callee.name !== 'cn') {
           return;
         }

@@ -2655,7 +2655,9 @@
       "excludeFiles": ["**/*.{test,spec}.tsx", "**/*.stories.tsx", "apps/ui/app/routes/?__e2e?.*/**"],
       "rules": {
         "tau-lint/no-local-hit-area": "error",
-        "tau-lint/no-open-state-data-attribute": "error"
+        "tau-lint/no-open-state-data-attribute": "error",
+        "tau-lint/no-phone-control-height": "error",
+        "tau-lint/no-raw-text-size-in-density": "error"
       }
     },
     {

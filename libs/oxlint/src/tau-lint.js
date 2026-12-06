@@ -56,6 +56,8 @@ import { noButtonSizeOverrideRule } from './rules/no-button-size-override.js';
 import { noAdhocChipRule } from './rules/no-adhoc-chip.js';
 import { noDrawerCustomHeightRule } from './rules/no-drawer-custom-height.js';
 import { noLocalHitAreaRule } from './rules/no-local-hit-area.js';
+import { noPhoneControlHeightRule } from './rules/no-phone-control-height.js';
+import { noRawTextSizeInDensityRule } from './rules/no-raw-text-size-in-density.js';
 import { noOpenStateDataAttributeRule } from './rules/no-open-state-data-attribute.js';
 import { noRawTextFieldRule } from './rules/no-raw-text-field.js';
 import { noRawUiElementRule } from './rules/no-raw-ui-element.js';
@@ -128,6 +130,8 @@ const plugin = {
     'no-adhoc-chip': noAdhocChipRule,
     'no-drawer-custom-height': noDrawerCustomHeightRule,
     'no-local-hit-area': noLocalHitAreaRule,
+    'no-phone-control-height': noPhoneControlHeightRule,
+    'no-raw-text-size-in-density': noRawTextSizeInDensityRule,
     'no-open-state-data-attribute': noOpenStateDataAttributeRule,
     'require-coarse-pointer-field-text': requireCoarsePointerFieldTextRule,
     'no-raw-text-field': noRawTextFieldRule,

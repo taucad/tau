@@ -1217,6 +1217,7 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
   };
   const taken = new Set<string>(scan.rows.map((row) => row.workingCopyId));
   const registered: Array<{ projectId: ProjectId; devices: OwnRecordDevices | undefined }> = [];
+  const registeredPlaces: Array<{ place: string; projectId: ProjectId; recoveredKey?: WorkingCopyId }> = [];
   const upserts: DiscoveryUpsert[] = reconciliation.repoints.map(({ row, entry }) => ({
     kind: 'repoint',
     row: repointedRow(row, entry.locator),
@@ -1237,6 +1238,7 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
     if (recoverable) {
       taken.add(recoveredKey);
     }
+    registeredPlaces.push({ place, projectId: entry.projectId, ...(recoverable ? { recoveredKey } : {}) });
     upserts.push({
       kind: 'register',
       registration: {
@@ -1273,10 +1275,12 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
       upserts.push({ kind: 'hold', workingCopyId: row.workingCopyId, cloudHeld });
     }
   }
-  /* Configs the store upgrade did not carry over, because another config named their directory (OQ13): their device
-   * state is swept once a pass reads their directory whole and finds no copy of their project there, or their
-   * workspace is gone. One whose key a row holds or this pass takes back is kept; one whose directory still holds its
-   * project, or that the pass could not read, waits for a later pass. */
+  /* Configs the store upgrade did not carry over, because another config named their directory (OQ13). One whose key a
+   * row holds or this pass takes back is settled. Its device state is swept when its workspace is gone; when another
+   * key now holds its project at its place, so nothing can take its key back; or when a probe of its place reads its
+   * project vacant, which is asked only where the pass read the root whole and the place shows no copy of the project
+   * (absent, or a valid directory of another project). An unreadable or unproven place, or one an unfinished operation
+   * claims, waits for a later pass (index-contract A1: unknown is never absent, a failure is never vacant). */
   const sweeps: WorkingCopyId[] = [];
   const settled: WorkingCopyId[] = [];
   const takenBack = new Set(
@@ -1286,20 +1290,46 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
         : [],
     ),
   );
+  /* Each place another row now holds for its project: a known row, a re-pointed one, or a registration. */
+  const heldBy = new Map<string, Array<{ projectId: ProjectId; workingCopyId?: WorkingCopyId }>>();
+  const holdAt = (place: string, holder: { projectId: ProjectId; workingCopyId?: WorkingCopyId }): void => {
+    heldBy.set(place, [...(heldBy.get(place) ?? []), holder]);
+  };
+  for (const { row, entry } of [...reconciliation.known, ...reconciliation.repoints]) {
+    holdAt(placeKey(entry.locator.storageRootKey, entry.locator.relativeDirectory), row);
+  }
+  for (const { place, projectId, recoveredKey } of registeredPlaces) {
+    holdAt(place, { projectId, ...(recoveredKey === undefined ? {} : { workingCopyId: recoveredKey }) });
+  }
+  const unproven: WorkingCopyRow[] = [];
   for (const row of await upgradeDroppedRows()) {
     const root = base.rootKeyOf(row);
-    const entry = root === undefined ? undefined : entryAt.get(placeKey(root, row.providerBasePath));
+    const place = root === undefined ? undefined : placeKey(root, row.providerBasePath);
+    const entry = place === undefined ? undefined : entryAt.get(place);
     if (scan.rows.some((other) => other.workingCopyId === row.workingCopyId) || takenBack.has(row.workingCopyId)) {
       settled.push(row.workingCopyId);
     } else if (row.backend === 'webaccess' && !base.knownWorkspaces.has(row.workspaceId)) {
       sweeps.push(row.workingCopyId);
+    } else if (root === undefined || place === undefined || base.quarantined.has(place)) {
+      continue;
     } else if (
-      root !== undefined &&
-      base.rootStatuses.get(root) === 'complete' &&
-      !(entry !== undefined && 'projectId' in entry && entry.projectId === row.projectId)
+      (heldBy.get(place) ?? []).some(
+        (holder) => holder.projectId === row.projectId && holder.workingCopyId !== row.workingCopyId,
+      )
     ) {
       sweeps.push(row.workingCopyId);
+    } else if (
+      base.rootStatuses.get(root) === 'complete' &&
+      (entry === undefined || (entry.status === 'valid' && entry.projectId !== row.projectId))
+    ) {
+      unproven.push(row);
     }
+  }
+  if (unproven.length > 0) {
+    const vacancies = await probeRows(unproven, ports.probe);
+    sweeps.push(
+      ...unproven.flatMap((row) => (vacancies.get(row.workingCopyId) === 'vacant' ? [row.workingCopyId] : [])),
+    );
   }
   if (sweeps.length + settled.length > 0) {
     upserts.push({ kind: 'settle-dropped', workingCopyIds: [...settled, ...sweeps] });

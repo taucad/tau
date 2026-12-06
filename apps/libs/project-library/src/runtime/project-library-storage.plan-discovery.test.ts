@@ -284,10 +284,112 @@ describe('planDiscovery: byte-copy evidence (OQ18, OQ20)', () => {
     });
 
     it('should keep it for the directory that holds its project and takes its key back', async () => {
-      const { writes } = await planned([valid(projectQ, 'shared')]);
+      upgradeDropped.mockResolvedValueOnce([droppedQ]);
+      const recovering = {
+        ...ports({}),
+        readiedWorker: async () =>
+          ({
+            ...worker,
+            getProjectLibraryStates: async () => [
+              { workingCopyId: droppedQ.workingCopyId, projectId: projectQ, lastActivityAt: 1 },
+            ],
+          }) as unknown as ProjectLibraryObjectStore,
+      };
+      const { writes } = await planDiscovery(
+        { result: pass([valid(projectQ, 'shared')]), rows: [carried], quarantinedLocators: new Map() },
+        recovering,
+      );
 
       expect(writes.deletes).not.toContain(droppedQ.workingCopyId);
-      expect(registrationAt(writes.upserts as readonly Upsert[], 'shared')?.location.projectId).toBe(projectQ);
+      expect(registrationAt(writes.upserts as readonly Upsert[], 'shared')).toMatchObject({
+        location: { projectId: projectQ },
+        recoveredKey: droppedQ.workingCopyId,
+      });
+      expect(writes.upserts).toContainEqual({ kind: 'settle-dropped', workingCopyIds: [droppedQ.workingCopyId] });
+    });
+
+    it('should sweep it once its project is held at its place under another key, which nothing can take back', async () => {
+      /* No library-state row recovers key Q, so this pass registers Q's directory under a minted key. */
+      const registering = await planned([valid(projectQ, 'shared')]);
+      expect(registrationAt(registering.writes.upserts as readonly Upsert[], 'shared')?.recoveredKey).toBeUndefined();
+      expect(registering.writes.deletes).toContain(droppedQ.workingCopyId);
+      expect(registering.writes.upserts).toContainEqual({
+        kind: 'settle-dropped',
+        workingCopyIds: [droppedQ.workingCopyId],
+      });
+
+      /* A later pass that finds the minted row there settles a record the earlier pass did not. */
+      const minted = row(key('m'), projectQ, 'shared');
+      const later = await planned([valid(projectQ, 'shared')], [minted]);
+      expect(later.writes.deletes).toEqual([droppedQ.workingCopyId]);
+    });
+
+    it('should wait while its directory is unreadable or awaits adoption, never reading it as absent', async () => {
+      const unreadable: LibraryDiscoveryEntry = {
+        status: 'invalid',
+        locator: at('shared'),
+        issue: { code: 'identity-unavailable', message: 'busy' },
+      };
+      const adoption: LibraryDiscoveryEntry = {
+        status: 'adoption-required',
+        manifest,
+        locator: at('shared'),
+        issue: { code: 'manifest-invalid-json', message: 'bad' },
+      };
+      for (const entry of [unreadable, adoption]) {
+        // oxlint-disable-next-line no-await-in-loop -- one plan per case.
+        const { writes } = await planned([entry]);
+        expect(writes.deletes).toEqual([]);
+        expect(writes.upserts).toEqual([]);
+      }
+    });
+
+    it('should wait while an unfinished operation claims its place', async () => {
+      upgradeDropped.mockResolvedValueOnce([droppedQ]);
+      const { writes } = await planDiscovery(
+        {
+          result: pass([valid(projectP, 'shared')]),
+          rows: [carried],
+          quarantinedLocators: new Map([[`${homeKey}\u0000shared`, projectQ]]),
+        },
+        ports({}),
+      );
+
+      expect(writes.deletes).toEqual([]);
+      expect(writes.upserts).toEqual([]);
+    });
+
+    it('should sweep a place the pass read empty only once a probe reads its project vacant there', async () => {
+      const probing = (status: ProjectProbeLocation['status'] | 'fails'): Ports & { probed: ProjectId[] } => {
+        const probed: ProjectId[] = [];
+        return {
+          ...ports({}),
+          probed,
+          probe: async (projectId, locators) => {
+            probed.push(projectId);
+            if (status === 'fails') {
+              throw new Error('busy');
+            }
+            return { locations: locators.map((locator) => ({ locator, status })) };
+          },
+        };
+      };
+      for (const status of ['held', 'unknown', 'fails'] as const) {
+        upgradeDropped.mockResolvedValueOnce([droppedQ]);
+        const given = probing(status);
+        // oxlint-disable-next-line no-await-in-loop -- one plan per case.
+        const { writes } = await planDiscovery({ result: pass([]), rows: [], quarantinedLocators: new Map() }, given);
+        expect(given.probed).toEqual([projectQ]);
+        expect(writes.deletes).toEqual([]);
+        expect(writes.upserts).toEqual([]);
+      }
+
+      upgradeDropped.mockResolvedValueOnce([droppedQ]);
+      const { writes } = await planDiscovery(
+        { result: pass([]), rows: [], quarantinedLocators: new Map() },
+        probing('vacant'),
+      );
+      expect(writes.deletes).toEqual([droppedQ.workingCopyId]);
     });
 
     it('should wait while its directory cannot be read whole', async () => {

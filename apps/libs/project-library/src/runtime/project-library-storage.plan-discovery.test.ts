@@ -167,7 +167,10 @@ describe('planDiscovery: byte-copy evidence (OQ18, OQ20)', () => {
     const entries = [valid(projectP, 'gearbox'), valid(projectP, 'copy')];
 
     it('should hold a registered copy that has never opened once a sibling’s devices show it is a byte copy', async () => {
-      const given = ports({ copy: { devices: { current: [d1], retired: [] }, cloudRepository: false, held: false } });
+      const given = ports({
+        gearbox: { devices: { current: [d1], retired: [] }, cloudRepository: false, held: false },
+        copy: { devices: { current: [d1], retired: [] }, cloudRepository: false, held: false },
+      });
 
       const upserts = await plan([live, earlier], entries, given);
 
@@ -205,6 +208,50 @@ describe('planDiscovery: byte-copy evidence (OQ18, OQ20)', () => {
 
       const upserts = await plan([heldSibling, earlier], entries, given);
 
+      expect(upserts.filter((upsert) => upsert.kind === 'hold')).toEqual([]);
+    });
+
+    describe('when the source is the copy compared again', () => {
+      /* A, the source, was registered with no hold; B, its byte copy, was held, released and opened, rotating the
+       * device it shared with A into its retired set. */
+      const source = row(key('a'), projectP, 'gearbox');
+      const opened = row(key('b'), projectP, 'copy', { recordDevices: { current: [d2], retired: [d1] } });
+      const sourceEvidence: CopyEvidence = {
+        devices: { current: [d1], retired: [] },
+        cloudRepository: false,
+        held: false,
+      };
+
+      it('should not hold the source by the device its opened copy retired', async () => {
+        const given = ports({
+          gearbox: sourceEvidence,
+          copy: { devices: { current: [d2], retired: [d1] }, cloudRepository: false, held: false },
+        });
+
+        const upserts = await plan([source, opened], entries, given);
+
+        expect(upserts.filter((upsert) => upsert.kind === 'hold')).toEqual([]);
+      });
+
+      it('should not hold the source by a copy whose evidence could not be read, never reading it as unheld', async () => {
+        const given = ports({ gearbox: sourceEvidence, copy: undefined });
+
+        const upserts = await plan([source, opened], entries, given);
+
+        expect(given.read).toContain('copy');
+        expect(upserts.filter((upsert) => upsert.kind === 'hold')).toEqual([]);
+      });
+    });
+
+    it('should wait for a later pass when the copy’s own evidence could not be read, taking no hold with no devices', async () => {
+      const given = ports({
+        gearbox: { devices: { current: [d1], retired: [] }, cloudRepository: false, held: false },
+        copy: undefined,
+      });
+
+      const upserts = await plan([live, earlier], entries, given);
+
+      expect(given.read).toContain('copy');
       expect(upserts.filter((upsert) => upsert.kind === 'hold')).toEqual([]);
     });
 

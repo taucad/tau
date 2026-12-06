@@ -1251,26 +1251,41 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
   }
   /* A copy compared again is compared with the earlier copies only: not with another copy compared again, nor with one
    * held from the cloud, whose devices it rotated away from its source; and only with one whose devices are known, so
-   * a sibling whose folder went away holds nothing it did not hold before. */
+   * a sibling whose folder went away holds nothing it did not hold before. Its current devices are compared with each
+   * sibling's current devices only: a sibling that opened rotated the device it shared with its source into its
+   * retired set, and matching that would hold the source (retired devices are matched at registration only). A sibling
+   * whose evidence could not be read is left out, never read as unheld; a copy whose own evidence could not be read
+   * waits for a later pass instead of taking a hold with no devices (unknown is never absent). */
   const comparedRows = new Set(compared.map(({ row }) => row));
+  const placeOf = (row: WorkingCopyRow): string | undefined => {
+    const root = base.rootKeyOf(row);
+    return root === undefined ? undefined : placeKey(root, row.providerBasePath);
+  };
+  const currentOf = (row: WorkingCopyRow): OwnRecordDevices | undefined => {
+    const place = placeOf(row);
+    const read = place === undefined ? undefined : evidence.get(place);
+    const current = read === undefined ? row.recordDevices?.current : read.devices?.current;
+    return current === undefined || current.length === 0 ? undefined : { current, retired: [] };
+  };
   for (const { row, entry } of compared) {
+    const own = evidence.get(placeKey(entry.locator.storageRootKey, entry.locator.relativeDirectory));
+    if (own === undefined) {
+      continue;
+    }
     const siblings = kept
-      .filter(
-        (other) =>
+      .filter((other) => {
+        const place = placeOf(other);
+        return (
           other !== row &&
           other.projectId === row.projectId &&
           !comparedRows.has(other) &&
           other.cloudHeld === undefined &&
-          evidenceAt(other)?.held !== true,
-      )
-      .flatMap((other) => siblingDevices(other) ?? []);
-    const cloudHeld =
-      siblings.length === 0
-        ? undefined
-        : detectByteCopy(
-            evidence.get(placeKey(entry.locator.storageRootKey, entry.locator.relativeDirectory)),
-            siblings,
-          );
+          !(place !== undefined && unreadable.has(place)) &&
+          evidenceAt(other)?.held !== true
+        );
+      })
+      .flatMap((other) => currentOf(other) ?? []);
+    const cloudHeld = siblings.length === 0 ? undefined : detectByteCopy(own, siblings);
     if (cloudHeld !== undefined) {
       upserts.push({ kind: 'hold', workingCopyId: row.workingCopyId, cloudHeld });
     }

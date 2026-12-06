@@ -765,7 +765,9 @@ export const commitPendingProjectOperation = async (
     /* The committed directory's row, under the key the operation was journaled with (OQ3: minted at the create); a
      * row a replay already registered at this place under that key is the one kept. A stale row of another project at
      * the place is replaced and its device state released; any other row there fails the commit, because the chats
-     * below, the library row and the create's answer all name the journaled key. */
+     * below, the library row and the create's answer all name the journaled key. That includes a row of this project
+     * another tab's pass registered under a minted key first: that tab may have it open already (OQ23), so the commit
+     * fails as a local-state error the person can discard, and the copy stays listed under the other tab's key. */
     const [outcome] = await registerWorkingCopies([
       {
         location: pendingStorageToConfig(operation.projectId, operation),

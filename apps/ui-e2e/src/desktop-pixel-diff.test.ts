@@ -33,6 +33,7 @@ import {
 } from './support/desktop-diff.ts';
 import type { BuildServer, DiffRegion, ShotDiff, ShotPair } from './support/desktop-diff.ts';
 import type { IntendedDesktopChange, MobileSurface, SurfaceState } from './support/mobile-probe.ts';
+import { projectCardsSurface } from './support/mobile-surfaces/cards.ts';
 import { commandPaletteSurface } from './support/mobile-surfaces/command-palette.ts';
 import { composerSurface } from './support/mobile-surfaces/composer.ts';
 import { dialogSurface } from './support/mobile-surfaces/dialog.ts';
@@ -54,6 +55,7 @@ const surfaces: readonly MobileSurface[] = [
   homeSurface,
   sidebarSurface,
   projectsSurface,
+  projectCardsSurface,
   settingsSurface,
   commandPaletteSurface,
   composerSurface,

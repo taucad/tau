@@ -1,4 +1,6 @@
 import type { MobileSurface } from '#support/mobile-probe.js';
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
+import { projectCardChanges } from './cards.ts';
 
 /*
  * WP6's other shell pages: Community, New project and Page not found. Each is migrated with its phone bar (Rule 6),
@@ -44,7 +46,8 @@ export const communitySurface: MobileSurface = {
   ],
   sweep: { selector: 'button, a[href], input, [role="radio"]', minSweep: 5 },
   masks: ['canvas', 'img'],
-  intendedDesktopChanges: [],
+  /* The examples are project cards (D11). */
+  intendedDesktopChanges: projectCardChanges,
 };
 
 /** New project: Back to Projects, the form's fields and its actions; the kernel picker's rows are rows (Rule 2). */

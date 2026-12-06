@@ -1,6 +1,8 @@
 import type { IntendedDesktopChange, MobileSurface, SurfaceState } from '#support/mobile-probe.js';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
 import { composerBarChanges, composerPickerChanges, tabListSearchChanges } from './composer.ts';
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
+import { projectCardChanges } from './cards.ts';
 // oxlint-disable-next-line no-restricted-imports -- The Node-only suites load the manifests without browser aliases.
 import { projectControlsChange } from './home.ts';
 
@@ -99,8 +101,13 @@ export const openTriggersProjectSurface: MobileSurface = {
   expectations: [],
   sweep: noSweep,
   masks: projectMasks,
-  /* The composer's bar and its open pickers (WP3). */
-  intendedDesktopChanges: [...openTriggerChanges, ...composerBarChanges, ...composerPickerChanges],
+  /* The composer's bar and its open pickers (WP3), and the project cards (D11; a card's open ⋯ is D1). */
+  intendedDesktopChanges: [
+    ...openTriggerChanges,
+    ...composerBarChanges,
+    ...composerPickerChanges,
+    ...projectCardChanges,
+  ],
 };
 
 /**

@@ -2659,7 +2659,8 @@
       }
     },
     {
-      // Mobile UI Policy Rule 5 (OP48, OP49): the drawer primitive owns its snaps and height.
+      // Mobile UI Policy Rule 5 outside the primitives: the drawer owns its snaps and height (OP48, OP49), and the one
+      // `Badge` owns every chip (OP46, OP47).
       "files": ["apps/ui/app/**/*.tsx", "apps/libs/*/src/**/*.tsx", "packages/*/src/**/*.tsx"],
       "excludeFiles": [
         "packages/ui/src/**",
@@ -2668,7 +2669,8 @@
         "apps/ui/app/routes/?__e2e?.*/**"
       ],
       "rules": {
-        "tau-lint/no-drawer-custom-height": "error"
+        "tau-lint/no-drawer-custom-height": "error",
+        "tau-lint/no-adhoc-chip": "error"
       }
     },
     {
@@ -2686,6 +2688,50 @@
       "rules": {
         "tau-lint/no-drawer-custom-height": "off"
       }
+    },
+    {
+      // OP46 debt, burned down in the final verification pass: label badges of the badge inventory's section A (A5,
+      // A9, A14–A16, A18, A20, A23) that still restyle `Badge`; each migration is a named desktop change (D18).
+      "files": [
+        "apps/ui/app/components/chat/chat-kernel-selector.tsx",
+        "apps/ui/app/components/chat/chat-model-selector.funded.tsx",
+        "apps/ui/app/components/chat/question-card.tsx",
+        "apps/ui/app/components/machines/machine-controls.tsx",
+        "apps/ui/app/routes/projects_.new/route.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-editor-breadcrumbs.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-editor-file-tree.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-message-tool-use-skill.tsx"
+      ],
+      "rules": { "tau-lint/no-adhoc-chip": "off" }
+    },
+    {
+      // Not label badges (the badge inventory's sections B–D and chips it does not list): counts, status and tone pills,
+      // code and key tokens, numbered markers and overlay labels over media. OP44–OP47 do not apply to them.
+      "files": [
+        "apps/libs/chat-ui/src/components/chat-tool-inline.tsx",
+        "apps/libs/chat-ui/src/components/context-chip.tsx",
+        "apps/libs/ui-kit/src/components/image-preview.tsx",
+        "apps/libs/ui-kit/src/components/input-tags.tsx",
+        "apps/ui/app/components/chat/chat-textarea-image-strip.tsx",
+        "apps/ui/app/components/comments/comment-heads.tsx",
+        "apps/ui/app/components/comments/comment-number.tsx",
+        "apps/ui/app/components/comments/image-markup-dialog.tsx",
+        "apps/ui/app/components/machines/machine-monitor.tsx",
+        "apps/ui/app/components/onboarding/how-tau-works.tsx",
+        "apps/ui/app/components/print/machine-profiles.tsx",
+        "apps/ui/app/components/project-library/project-library.tsx",
+        "apps/ui/app/components/ui/image-carousel-dialog.tsx",
+        "apps/ui/app/routes/plugins/route.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-agents.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-console.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-jobs.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-kernel-traces.tsx",
+        "packages/viewer/src/cad/viewer-settings.tsx",
+        "packages/workbench-panes/src/kinematics/kinematics-relation.tsx",
+        "packages/workbench-panes/src/model/part-gallery.tsx",
+        "packages/workbench-panes/src/shell/viewer-status.tsx"
+      ],
+      "rules": { "tau-lint/no-adhoc-chip": "off" }
     },
     {
       // Static `new URL(literal, import.meta.url)` invariant for the runtime.

@@ -53,6 +53,7 @@ import { noArbitraryPixelSizeRule } from './rules/no-arbitrary-pixel-size.js';
 import { noAccentHoverRule } from './rules/no-accent-hover.js';
 import { noRawTextLinkRule } from './rules/no-raw-text-link.js';
 import { noButtonSizeOverrideRule } from './rules/no-button-size-override.js';
+import { noAdhocChipRule } from './rules/no-adhoc-chip.js';
 import { noDrawerCustomHeightRule } from './rules/no-drawer-custom-height.js';
 import { noLocalHitAreaRule } from './rules/no-local-hit-area.js';
 import { noOpenStateDataAttributeRule } from './rules/no-open-state-data-attribute.js';
@@ -124,6 +125,7 @@ const plugin = {
     'no-accent-hover': noAccentHoverRule,
     'no-raw-text-link': noRawTextLinkRule,
     'no-button-size-override': noButtonSizeOverrideRule,
+    'no-adhoc-chip': noAdhocChipRule,
     'no-drawer-custom-height': noDrawerCustomHeightRule,
     'no-local-hit-area': noLocalHitAreaRule,
     'no-open-state-data-attribute': noOpenStateDataAttributeRule,

@@ -89,14 +89,16 @@ const fieldVariants = cva('group/field flex w-full gap-3 data-[invalid=true]:tex
   variants: {
     orientation: {
       vertical: ['flex-col [&>*]:w-full [&>.sr-only]:w-auto'],
+      /* Under a coarse pointer a row of a checkbox, radio or switch is 44px tall, and its label fills that height,
+         so a tap above or below the text still reaches the control (Mobile UI Policy, Rule 1). */
       horizontal: [
-        'flex-row items-center',
-        '[&>[data-slot=field-label]]:flex-auto',
+        'flex-row items-center pointer-coarse:has-[[role=checkbox],[role=radio],[role=switch]]:min-h-touch-row',
+        '[&>[data-slot=field-label]]:flex-auto pointer-coarse:[&>[data-slot=field-label]]:self-stretch',
         'has-[>[data-slot=field-content]]:items-start has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px',
       ],
       responsive: [
         'flex-col @md/field-group:flex-row @md/field-group:items-center [&>*]:w-full @md/field-group:[&>*]:w-auto [&>.sr-only]:w-auto',
-        '@md/field-group:[&>[data-slot=field-label]]:flex-auto',
+        '@md/field-group:[&>[data-slot=field-label]]:flex-auto @md/field-group:pointer-coarse:has-[[role=checkbox],[role=radio],[role=switch]]:min-h-touch-row @md/field-group:pointer-coarse:[&>[data-slot=field-label]]:self-stretch',
         '@md/field-group:has-[>[data-slot=field-content]]:items-start @md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px',
       ],
     },

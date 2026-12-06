@@ -1,8 +1,5 @@
-import { useViewerControlSize } from '#cad/viewer-control-size.js';
 import { Check, Focus } from 'lucide-react';
-import { Button } from '@taucad/ui/components/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
-import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
+import { ViewerToolButton } from '#cad/section-view-control.jsx';
 import { useSelector } from '@xstate/react';
 import { useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
 import type { SnapshotFrom } from 'xstate';
@@ -25,8 +22,7 @@ const selectHasModel = (state: GraphicsSnapshot): boolean => state.context.geome
  * Uses the per-view graphics actor from GraphicsProvider.
  * @public
  */
-export function FitViewControl({ shortcut }: FitViewControlProps): React.JSX.Element {
-  const controlSize = useViewerControlSize();
+export function FitViewControl({ shortcut }: FitViewControlProps): React.JSX.Element | undefined {
   const graphicsRef = useGraphics();
   const is2d = useGraphicsSelector(selectIs2d);
   const hasModel = useGraphicsSelector(selectHasModel);
@@ -43,26 +39,13 @@ export function FitViewControl({ shortcut }: FitViewControlProps): React.JSX.Ele
   };
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant='ghost'
-          size={controlSize}
-          aria-label='Fit view'
-          aria-disabled={!canFit}
-          onClick={canFit ? handleFit : undefined}
-        >
-          {ticked ? <Check className='size-4 text-success' /> : <Focus className='size-4' />}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>
-        {canFit ? (ticked ? 'View fitted' : 'Fit view') : 'Available when a model is displayed'}
-        {shortcut ? (
-          <KeyShortcut variant='tooltip' className='ml-1'>
-            {shortcut}
-          </KeyShortcut>
-        ) : null}
-      </TooltipContent>
-    </Tooltip>
+    <ViewerToolButton
+      name='Fit view'
+      icon={ticked ? <Check className='size-4 text-success' /> : <Focus className='size-4' />}
+      tooltip={canFit ? (ticked ? 'View fitted' : 'Fit view') : 'Available when a model is displayed'}
+      shortcut={shortcut}
+      isDisabled={!canFit}
+      onSelect={handleFit}
+    />
   );
 }

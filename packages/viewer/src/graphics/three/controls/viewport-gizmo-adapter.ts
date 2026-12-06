@@ -81,7 +81,9 @@ export const viewportGizmoRenderPriority = 3;
  * The view cube element's classes: `viewport-gizmo-cube`, which hosts place it by, and its look in each state the
  * library marks on it (styling guide revision 3): the action cursor over a target (`data-hovered`), the grabbing cursor
  * while a drag turns the view (`data-dragging`), no pointer input while display-only (`data-disabled`, the Axes style,
- * so a press reaches the canvas below), and Tau's foreground and focus ring on the navigation buttons.
+ * so a press reaches the canvas below), and Tau's foreground and focus ring on the navigation buttons. Under a coarse
+ * pointer the 24 px Home view button takes a 44 px hit area from an invisible `::after` (T43, Mobile UI Policy Rule 1);
+ * its drawn circle is unchanged.
  *
  * @public
  */
@@ -92,6 +94,7 @@ export const viewportGizmoClassName = [
   'data-disabled:pointer-events-none',
   '[--viewport-gizmo-button-color:var(--foreground)]',
   '[--viewport-gizmo-button-focus-ring:var(--focus-outline-color)]',
+  "pointer-coarse:[&_[data-navigation=home]]:after:absolute pointer-coarse:[&_[data-navigation=home]]:after:-inset-2.5 pointer-coarse:[&_[data-navigation=home]]:after:content-['']",
 ].join(' ');
 
 /**

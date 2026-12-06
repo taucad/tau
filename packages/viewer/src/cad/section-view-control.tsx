@@ -1,12 +1,289 @@
-import { useViewerControlSize } from '#cad/viewer-control-size.js';
-import { useCallback } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { FlipHorizontal } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
+import { cn } from '@taucad/ui/utils/cn';
 import { selectCameraViewDirection } from '#graphics/graphics-camera.js';
 import { useCameraRig, useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
+
+/**
+ * A tool the viewer bar moved into its ⋯ "More tools" drawer, as the drawer lists it.
+ *
+ * @public
+ */
+export type ViewerToolRow = Readonly<{
+  /** The tool's name, the row's label. */
+  name: string;
+  icon: React.ReactNode;
+  /** A toggle's state; `undefined` for an action. */
+  isActive?: boolean;
+  /** The tool cannot run now (no model yet, or busy). */
+  isDisabled?: boolean;
+  /** Runs the tool, as a press on its button does. */
+  onSelect: () => void;
+}>;
+
+type OverflowListener = () => void;
+
+/**
+ * The rows of the tools the bar moved into its ⋯ drawer. A tool in an overflowed slot stays mounted, so its own state
+ * (a capture in flight, an AR session) lives on; it renders no button and lists its row here instead.
+ *
+ * @internal
+ */
+export type ViewerToolOverflow = Readonly<{
+  set: (id: string, row: ViewerToolRow) => void;
+  remove: (id: string) => void;
+  subscribe: (listener: OverflowListener) => () => void;
+  /** The overflowed slots' ids, in line order; a new array only when the list or what a row shows changes. */
+  ids: () => readonly string[];
+  /** A row as it is now: its glyph and handler stay current without a re-render. */
+  get: (id: string) => ViewerToolRow | undefined;
+  /** The ⋯ trigger, which a tool's own popover (AR's failure) anchors to while the tool is overflowed. */
+  anchorRef: React.RefObject<HTMLButtonElement | null>;
+}>;
+
+const sameRow = (a: ViewerToolRow | undefined, b: ViewerToolRow): boolean =>
+  a !== undefined && a.name === b.name && a.isActive === b.isActive && a.isDisabled === b.isDisabled;
+
+/**
+ * Creates the store of overflowed tool rows. Rows are listed in the order of `order`.
+ *
+ * @param order - The slot ids in line order.
+ * @returns The store.
+ * @internal
+ */
+export const createViewerToolOverflow = (order: readonly string[]): ViewerToolOverflow => {
+  const entries = new Map<string, ViewerToolRow>();
+  const listeners = new Set<OverflowListener>();
+  let snapshot: readonly string[] = [];
+  const rank = (id: string): number => {
+    const index = order.indexOf(id);
+    return index === -1 ? order.length : index;
+  };
+  const publish = (): void => {
+    snapshot = [...entries.keys()].toSorted((a, b) => rank(a) - rank(b));
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+  return {
+    set(id, row) {
+      const changed = !sameRow(entries.get(id), row);
+      entries.set(id, row);
+      if (changed) {
+        publish();
+      }
+    },
+    remove(id) {
+      if (entries.delete(id)) {
+        publish();
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    ids: () => snapshot,
+    get: (id) => entries.get(id),
+    anchorRef: { current: null },
+  };
+};
+
+/**
+ * Reads the overflowed rows of a store, re-rendering when the list or what a row shows changes.
+ *
+ * @param overflow - The bar's store.
+ * @returns The rows, in line order.
+ * @internal
+ */
+export const useViewerToolOverflowRows = (
+  overflow: ViewerToolOverflow,
+): ReadonlyArray<Readonly<{ id: string; row: ViewerToolRow }>> => {
+  const ids = useSyncExternalStore(overflow.subscribe, overflow.ids, overflow.ids);
+  return ids.flatMap((id) => {
+    const row = overflow.get(id);
+    return row === undefined ? [] : [{ id, row }];
+  });
+};
+
+type ViewerToolSlotState = Readonly<{ id: string; isOverflowed: boolean; overflow: ViewerToolOverflow }>;
+
+const viewerToolSlotContext = createContext<ViewerToolSlotState | undefined>(undefined);
+
+/**
+ * One place in the viewer bar's line. A tool inside an overflowed slot lists itself in the ⋯ drawer instead of
+ * drawing its button.
+ *
+ * @param props - The slot's id, whether it is overflowed, the bar's store and the tool.
+ * @returns The provider.
+ * @internal
+ */
+export function ViewerToolSlot({
+  id,
+  isOverflowed,
+  overflow,
+  children,
+}: Readonly<{
+  id: string;
+  isOverflowed: boolean;
+  overflow: ViewerToolOverflow;
+  children?: React.ReactNode;
+}>): React.JSX.Element {
+  const state = useMemo(() => ({ id, isOverflowed, overflow }), [id, isOverflowed, overflow]);
+  return <viewerToolSlotContext.Provider value={state}>{children}</viewerToolSlotContext.Provider>;
+}
+
+/**
+ * Where a viewer tool is drawn: in the bar's line, or as a row of its ⋯ "More tools" drawer.
+ *
+ * @returns Whether the tool is overflowed, and the ⋯ trigger its own popovers anchor to then.
+ * @public
+ */
+export const useViewerToolPlacement = (): Readonly<{
+  isOverflowed: boolean;
+  anchorRef: React.RefObject<HTMLButtonElement | null> | undefined;
+}> => {
+  const slot = useContext(viewerToolSlotContext);
+  return { isOverflowed: slot?.isOverflowed === true, anchorRef: slot?.overflow.anchorRef };
+};
+
+/**
+ * Lists a tool in the ⋯ drawer while its slot is overflowed.
+ *
+ * @param row - What the row shows and does; `undefined` to list nothing.
+ */
+const useOverflowRow = (row: ViewerToolRow | undefined): boolean => {
+  const slot = useContext(viewerToolSlotContext);
+  const isOverflowed = slot?.isOverflowed === true && row !== undefined;
+  const onSelectRef = useRef(row?.onSelect);
+  useLayoutEffect(() => {
+    onSelectRef.current = row?.onSelect;
+  });
+  const name = row?.name;
+  const isActive = row?.isActive;
+  const isDisabled = row?.isDisabled;
+  const icon = row?.icon;
+  useLayoutEffect(() => {
+    if (!slot || !isOverflowed || name === undefined) {
+      return;
+    }
+    slot.overflow.set(slot.id, {
+      name,
+      icon,
+      isActive,
+      isDisabled,
+      onSelect: () => {
+        onSelectRef.current?.();
+      },
+    });
+  });
+  useLayoutEffect(() => {
+    if (!slot || !isOverflowed) {
+      return;
+    }
+    const { overflow, id } = slot;
+    return () => {
+      overflow.remove(id);
+    };
+  }, [slot, isOverflowed]);
+  return isOverflowed;
+};
+
+/**
+ * Props for {@link ViewerToolButton}.
+ *
+ * @public
+ */
+export type ViewerToolButtonProps = Readonly<{
+  /** The fixed accessible name, and the row's label in the ⋯ drawer. */
+  name: string;
+  icon: React.ReactNode;
+  /** The tooltip; defaults to `name`. */
+  tooltip?: React.ReactNode;
+  /** The formatted shortcut the tooltip shows. */
+  shortcut?: string;
+  /** A toggle's state (`aria-pressed`); leave it out for an action. */
+  isActive?: boolean;
+  /** Unavailable: announced with `aria-disabled`, and the press does nothing. */
+  isDisabled?: boolean;
+  isBusy?: boolean;
+  onSelect: () => void;
+  ref?: React.Ref<HTMLButtonElement>;
+  className?: string;
+  /** Shown beside the glyph in a wide desktop pane. */
+  label?: string;
+  /** The tool's name for its running row (`data-tool`). */
+  tool?: string;
+}>;
+
+/**
+ * One tool of the viewer bar (WP8): a ghost icon button on the `toolbar` surface, 36 px at phone width with a 44 px hit
+ * area from the bar's gap, filled while active. In a slot the bar has moved into its ⋯ drawer it draws nothing and
+ * lists itself as a row there, so the tool stays mounted. Hosts use it for their own bar tools (Capture, AR).
+ *
+ * @param props - The tool's name, glyph, state and action.
+ * @returns The button, or nothing while overflowed.
+ * @public
+ */
+export function ViewerToolButton({
+  name,
+  icon,
+  tooltip,
+  shortcut,
+  isActive,
+  isDisabled = false,
+  isBusy,
+  onSelect,
+  ref,
+  className,
+  label,
+  tool,
+}: ViewerToolButtonProps): React.JSX.Element | undefined {
+  const isOverflowed = useOverflowRow({ name, icon, isActive, isDisabled, onSelect });
+  if (isOverflowed) {
+    return undefined;
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          ref={ref}
+          variant='ghost'
+          size='icon-sm'
+          surface='toolbar'
+          aria-label={name}
+          aria-pressed={isActive}
+          aria-busy={isBusy}
+          aria-disabled={isDisabled}
+          data-active={isActive}
+          data-tool={tool}
+          className={cn(
+            'data-[active=true]:bg-accent data-[active=true]:[&_svg]:text-viewer-tool-active',
+            label !== undefined && 'gap-1 text-xs md:@min-[520px]/viewer:w-auto md:@min-[520px]/viewer:px-2',
+            className,
+          )}
+          onClick={isDisabled ? undefined : onSelect}
+        >
+          {icon}
+          {label === undefined ? null : <span className='hidden md:@min-[520px]/viewer:inline'>{label}</span>}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {tooltip ?? name}
+        {shortcut ? (
+          <KeyShortcut variant='tooltip' className='ml-1'>
+            {shortcut}
+          </KeyShortcut>
+        ) : null}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 type ToolToggleProps = Readonly<{
   /** Names this toggle (`data-tool`) after the tool whose row it opens (`data-tool-bar`). */
@@ -25,8 +302,8 @@ type ToolToggleProps = Readonly<{
 }>;
 
 /**
- * A tool's toggle in the viewer bar: a glyph, a label that gives way to the glyph below 520 px of viewer width, a
- * fixed name and `aria-pressed`. While the tool runs, its glyph turns teal on the accent surface.
+ * A tool's toggle in the viewer bar: a glyph, a label that gives way to the glyph below 520 px of viewer width (and on
+ * a phone), a fixed name and `aria-pressed`. While the tool runs, its glyph turns teal on the accent surface.
  * @public
  */
 export function ToolToggle({
@@ -38,38 +315,22 @@ export function ToolToggle({
   isBusy,
   shortcut,
   onToggle,
-}: ToolToggleProps): React.JSX.Element {
-  const controlSize = useViewerControlSize();
+}: ToolToggleProps): React.JSX.Element | undefined {
   const hasGeometry = useGraphicsSelector((state) => state.context.geometryRadius > 0);
   const unavailable = !hasGeometry && !isActive;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant='ghost'
-          size={controlSize}
-          aria-label={name}
-          aria-pressed={isActive}
-          aria-busy={isBusy}
-          data-active={isActive}
-          data-tool={tool}
-          className='gap-1 text-xs data-[active=true]:bg-accent @min-[520px]/viewer:w-auto @min-[520px]/viewer:px-2 data-[active=true]:[&_svg]:text-viewer-tool-active'
-          aria-disabled={unavailable}
-          onClick={unavailable ? undefined : onToggle}
-        >
-          {icon}
-          <span className='hidden @min-[520px]/viewer:inline'>{label}</span>
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>
-        {unavailable ? 'Available when a model is displayed' : isActive ? `Stop ${label.toLowerCase()}` : name}
-        {shortcut ? (
-          <KeyShortcut variant='tooltip' className='ml-1'>
-            {shortcut}
-          </KeyShortcut>
-        ) : null}
-      </TooltipContent>
-    </Tooltip>
+    <ViewerToolButton
+      tool={tool}
+      name={name}
+      label={label}
+      icon={icon}
+      isActive={isActive}
+      isBusy={isBusy}
+      isDisabled={unavailable}
+      shortcut={shortcut}
+      tooltip={unavailable ? 'Available when a model is displayed' : isActive ? `Stop ${label.toLowerCase()}` : name}
+      onSelect={onToggle}
+    />
   );
 }
 

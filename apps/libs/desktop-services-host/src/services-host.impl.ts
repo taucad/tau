@@ -1353,8 +1353,10 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       },
       systemPrompt: config.systemPrompt,
       /* The channel's API answers whether a run is funded (D1), never the build. The bearer is resolved per
-       * request, never captured: main refreshes it. The project id is the renderer's, which `GET /v1/projects`
-       * lists, so every receipt attributes to a project the usage page can name. */
+       * request, never captured: main refreshes it. The project id is the one the renderer's frame names, meant to be
+       * the id `GET /v1/projects` lists. Left for W8: since W7 the frame carries the working copy's route key there,
+       * which is the project id only for a migrated copy, so a minted copy's receipts name its `wc_` key; W8 makes the
+       * frame carry the project id beside the route key. */
       modelTransport: createGatewayModelTransport({
         baseUrl: config.gatewayBaseUrl,
         projectId,
@@ -1385,14 +1387,16 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
                 apiBaseUrl: config.tauApiUrl,
                 projectId,
                 /* One queue per working copy, by its route key: the key the renderer's frame names this host's
-                 * project by, which a rename or move of the folder keeps (project identity W7). */
+                 * project by, which a rename or move of the folder keeps (project identity W7). The frame carries no
+                 * other id, so `projectId` above is that route key too until W8 (see `DesktopEvidenceOptions`). */
                 routeKey: projectId,
                 principal: () => sessionPrincipal,
                 token: () => authToken,
               })(read);
-              /* The project's open host is the one a rating from the renderer reaches (LW8). Left for W8: the
-               * rating frame names the project only, so with two copies of one project open the last opened takes
-               * the ratings; the frame must carry the copy's route key, and this map be keyed by it. */
+              /* The copy's open host is the one a rating from the renderer reaches (LW8). The rating frame and this
+               * map name the copy by the route key the frame carries as its project id, a `wc_` key for a minted
+               * copy. Left for W8: the frame carries the project id beside the route key, and the map keeps the
+               * route key. */
               chatEvidence.set(projectId, evidence);
               return {
                 onChatQuiescent: evidence.onChatQuiescent,

@@ -36,7 +36,11 @@ export type DesktopEvidenceOptions = Readonly<{
   /** `<userData>/agent-evidence`: where each project's queue file lives. */
   directory: string;
   apiBaseUrl: string;
-  /** The renderer's project id, which the API lists. */
+  /**
+   * The project the evidence reports name, meant to be the id the API lists. Left for W8: the desktop frame carries the
+   * working copy's route key in this field since W7, which is the project id only for a migrated copy, so a minted
+   * copy's reports name its `wc_` key until W8 makes the frame carry the project id beside the route key.
+   */
   projectId: string;
   /**
    * The route key of the working copy this host serves (project identity W7): two copies of one project are two hosts,
@@ -86,6 +90,7 @@ export const desktopChatObserver =
     return createHostEvidence({
       apiBaseUrl: options.apiBaseUrl.replace(/\/+$/u, ''),
       principal: options.principal,
+      /* The frame's project id: a minted copy's route key until W8 (see `projectId`). */
       project: options.projectId,
       uploader: `desktop-${randomUUID()}`,
       hostBuild: desktopHostBuild(),

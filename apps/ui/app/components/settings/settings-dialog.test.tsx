@@ -436,8 +436,10 @@ describe('SettingsDialog', () => {
 
       const navigation = screen.getByRole('navigation', { name: 'Settings navigation' });
       expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+      // No always-on field: the header's magnifier is the first control (OP92).
+      expect(screen.queryByRole('searchbox', { name: 'Search settings' })).not.toBeInTheDocument();
       await waitFor(() => {
-        expect(screen.getByRole('searchbox', { name: 'Search settings' })).toHaveFocus();
+        expect(screen.getByRole('button', { name: 'Search settings' })).toHaveFocus();
       });
       expect(screen.queryByRole('region', { name: 'General settings' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Back to Settings' })).not.toBeInTheDocument();
@@ -491,10 +493,12 @@ describe('SettingsDialog', () => {
       });
     });
 
-    it('should find a setting from the list search, open it, and return to the result', async () => {
+    it('should find a setting from the header search, open it, and return to the result', async () => {
       const user = userEvent.setup();
       render(<SettingsTestSurface />);
+      await user.click(screen.getByRole('button', { name: 'Search settings' }));
       const searchbox = screen.getByRole('searchbox', { name: 'Search settings' });
+      expect(searchbox).toHaveFocus();
 
       await user.type(searchbox, 'theme');
       await user.click(screen.getByRole('button', { name: 'Theme' }));
@@ -511,6 +515,30 @@ describe('SettingsDialog', () => {
       await waitFor(() => {
         expect(screen.getByRole('button', { name: 'Theme' })).toHaveFocus();
       });
+    });
+
+    it('should close the header search with Cancel and return focus to the magnifier (OP92)', async () => {
+      const user = userEvent.setup();
+      render(<SettingsTestSurface />);
+      await user.click(screen.getByRole('button', { name: 'Search settings' }));
+      await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'theme');
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      expect(screen.queryByRole('searchbox', { name: 'Search settings' })).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Search settings' })).toHaveFocus();
+      });
+      expect(screen.getByRole('button', { name: 'Security' })).toBeInTheDocument();
+    });
+
+    it('should name the option a search matched under its row (OP94)', async () => {
+      const user = userEvent.setup();
+      render(<SettingsTestSurface />);
+      await user.click(screen.getByRole('button', { name: 'Search settings' }));
+      await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'high contrast');
+
+      expect(screen.getByRole('button', { name: 'Theme › High contrast' })).toBeInTheDocument();
     });
 
     it('should land a link to a section on its detail with a way back to the list', async () => {

@@ -10,6 +10,8 @@ import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { ColorPicker } from '@taucad/ui-kit/components/color-picker';
 import { Switch } from '@taucad/ui/components/switch';
 import { Button } from '@taucad/ui/components/button';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
+import { SettingsChoice } from '@taucad/settings-ui/components/settings/settings-choice';
 
 function getThemeIcon(themeId: ThemeWithSystem): React.JSX.Element {
   switch (themeId) {
@@ -43,6 +45,7 @@ export function GeneralSettings(): React.JSX.Element {
   const { hue, setHue, resetHue } = useColor();
   const [areCodeInlayHintsEnabled, setCodeInlayHintsEnabled] = useCookie(cookieName.codeInlayHints, false);
   const usePointerCursors = useClientFact('pointerCursors') === true;
+  const isMobile = useIsMobile();
 
   const handleThemeChange = (value: string): void => {
     const newTheme = value === 'null' ? null : (value as Theme);
@@ -57,35 +60,51 @@ export function GeneralSettings(): React.JSX.Element {
           title='Theme'
           description='Choose light, dark or match your system'
           control={
-            <ComboBoxResponsive
-              title='Theme'
-              description='Select your preferred color scheme'
-              groupedItems={[{ name: 'Theme', items: themeOptions }]}
-              getValue={(item) => String(item.id)}
-              value={currentOption}
-              isSearchEnabled={false}
-              renderLabel={(item, selectedItem) => (
-                <span className='flex w-full items-center justify-between gap-4'>
-                  <div className='flex items-center gap-2'>
-                    {getThemeIcon(item.id)}
-                    <div className='flex flex-col gap-0.5'>
-                      <span className='font-medium'>{item.name}</span>
-                      <span className='text-xs text-muted-foreground'>{item.description}</span>
+            isMobile ? (
+              // A phone pushes the Theme page with the same rows as every other Settings choice (OP93).
+              <SettingsChoice
+                label='Theme'
+                description='Select your preferred color scheme'
+                options={themeOptions.map((option) => ({
+                  value: String(option.id),
+                  name: option.name,
+                  description: option.description,
+                  icon: getThemeIcon(option.id),
+                }))}
+                value={String(currentOption.id)}
+                onValueChange={handleThemeChange}
+              />
+            ) : (
+              <ComboBoxResponsive
+                title='Theme'
+                description='Select your preferred color scheme'
+                groupedItems={[{ name: 'Theme', items: themeOptions }]}
+                getValue={(item) => String(item.id)}
+                value={currentOption}
+                isSearchEnabled={false}
+                renderLabel={(item, selectedItem) => (
+                  <span className='flex w-full items-center justify-between gap-4'>
+                    <div className='flex items-center gap-2'>
+                      {getThemeIcon(item.id)}
+                      <div className='flex flex-col gap-0.5'>
+                        <span className='font-medium'>{item.name}</span>
+                        <span className='text-xs text-muted-foreground'>{item.description}</span>
+                      </div>
                     </div>
-                  </div>
-                  {selectedItem?.id === item.id ? <Check className='size-4 shrink-0' /> : null}
-                </span>
-              )}
-              onSelect={handleThemeChange}
-            >
-              <Button variant='outline' className='w-36 justify-between font-normal'>
-                <span className='flex items-center gap-2'>
-                  {getThemeIcon(themeWithSystem)}
-                  <span className='truncate'>{currentOption.name}</span>
-                </span>
-                <ChevronDown className='size-4 shrink-0 text-muted-foreground' />
-              </Button>
-            </ComboBoxResponsive>
+                    {selectedItem?.id === item.id ? <Check className='size-4 shrink-0' /> : null}
+                  </span>
+                )}
+                onSelect={handleThemeChange}
+              >
+                <Button variant='outline' className='w-36 justify-between font-normal'>
+                  <span className='flex items-center gap-2'>
+                    {getThemeIcon(themeWithSystem)}
+                    <span className='truncate'>{currentOption.name}</span>
+                  </span>
+                  <ChevronDown className='size-4 shrink-0 text-muted-foreground' />
+                </Button>
+              </ComboBoxResponsive>
+            )
           }
         />
         <SettingsRow

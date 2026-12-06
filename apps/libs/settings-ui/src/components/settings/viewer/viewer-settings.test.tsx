@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { personProfileSection, viewerPreferencesSection } from '@taucad/preferences';
 import type { LeafPatch, PersonProfile, ViewerPreferences } from '@taucad/preferences';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { PushPageHostProvider, usePushPageHostState } from '@taucad/ui/components/view-stack';
+import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
 import { PersonSettingsProvider } from '#components/settings/person-settings.js';
 import type { PersonSettings, PersonSettingsWriteResult } from '#components/settings/person-settings.js';
 import { ViewerSettings } from '#components/settings/viewer/viewer-settings.js';
@@ -339,5 +341,94 @@ describe('Navigation and Gizmo (V2, V3, M2)', () => {
     await userEvent.click(within(row('Gizmo style')).getByRole('button', { name: 'Reset to the suggestion' }));
     expect(record.viewer.gizmo).toEqual({});
     expect(viewDefaults()).toEqual({ 'display.gizmo': true });
+  });
+});
+
+/** The page a phone choice pushed: the region of that name in the host's layer, not the row's own region. */
+const pushedPage = async (label: string): Promise<HTMLElement> => {
+  const regions = await screen.findAllByRole('region', { name: label });
+  const page = regions.find((region) => region.closest('[data-slot=push-page-layer]') !== null);
+  if (page === undefined) {
+    throw new Error(`No pushed page named ${label}`);
+  }
+  return page;
+};
+
+/** The Settings page host a phone section sits in, as `SettingsSurface` provides it (OP93). */
+function PhoneSettingsHost({ children }: { readonly children: ReactNode }): React.JSX.Element {
+  const { host: pageHost, layerRef } = usePushPageHostState({ close: () => undefined, isKeptOnSelect: true });
+  return (
+    <ResponsiveSurfaceProvider isMobile container={undefined}>
+      <PushPageHostProvider value={pageHost}>
+        {children}
+        <div ref={layerRef} data-slot='push-page-layer' />
+      </PushPageHostProvider>
+    </ResponsiveSurfaceProvider>
+  );
+}
+
+describe('Settings choices (OP77, OP93, R3-7)', () => {
+  it('keeps Suggested off the closed desktop control and shows it after the option name in the open list', async () => {
+    writeProfile({ tool: 'blender' });
+    renderSection();
+    const trigger = screen.getByRole('combobox', { name: 'Mouse controls' });
+    expect(trigger).not.toHaveTextContent('Suggested');
+    expect(within(trigger).queryByText('Suggested')).toBeNull();
+
+    trigger.focus();
+    await userEvent.keyboard('{Enter}');
+    const options = await screen.findAllByRole('option');
+    const suggested = options.find((option) => option.textContent.includes('Suggested'));
+    expect(suggested).toBeDefined();
+    expect(suggested?.querySelector('[data-slot=select-item-label]')?.lastElementChild).toHaveTextContent('Suggested');
+  });
+
+  it.each([
+    ['Mouse controls', 'Right-drag orbit'],
+    ['Orbit style', 'Free orbit'],
+    ['Gizmo style', 'Axis balls'],
+    ['Grid unit', 'Inch'],
+  ])('pushes %s as a nested page on a phone, never a drawer, and keeps it open on a choice', async (label, option) => {
+    render(
+      <TooltipProvider>
+        <PhoneSettingsHost>
+          <Host>
+            <ViewerSettings />
+          </Host>
+        </PhoneSettingsHost>
+      </TooltipProvider>,
+    );
+    expect(screen.queryByRole('combobox', { name: label })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: label }));
+
+    const page = await pushedPage(label);
+    expect(document.querySelector('[data-slot=drawer-content]')).toBeNull();
+    expect(within(page).getByRole('button', { name: 'Back' })).toBeInTheDocument();
+    expect(within(page).getByRole('button', { name: 'Close' })).toBeInTheDocument();
+
+    await userEvent.click(within(page).getByRole('option', { name: new RegExp(`^${option}`, 'u') }));
+    expect(page).toBeInTheDocument();
+    expect(within(page).getByRole('option', { name: new RegExp(`^${option}`, 'u') })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
+
+  it('marks the suggestion after the option name on the phone page and never on the row', async () => {
+    writeProfile({ tool: 'blender' });
+    render(
+      <TooltipProvider>
+        <PhoneSettingsHost>
+          <Host>
+            <ViewerSettings />
+          </Host>
+        </PhoneSettingsHost>
+      </TooltipProvider>,
+    );
+    expect(within(row('Mouse controls')).queryByText('Suggested')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Mouse controls' }));
+    const page = await pushedPage('Mouse controls');
+    const badge = within(page).getByText('Suggested');
+    expect(badge.closest('[data-slot=combobox-row]')?.querySelector('[data-slot=combobox-row-title]')).not.toBeNull();
   });
 });

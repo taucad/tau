@@ -7,12 +7,14 @@ import { SwitchRow } from '@taucad/ui/components/switch';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
 import { useModels } from '#hooks/use-models.js';
 import { SearchInput } from '@taucad/ui/components/search-input';
+import { comboBoxSearchThreshold } from '@taucad/ui/components/combobox-search';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { Skeleton } from '@taucad/ui/components/skeleton';
 import { cn } from '@taucad/ui/utils/cn';
 import { ModelPinButton } from '@taucad/chat-ui/components/model-pin-button';
 import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
 import { SettingsOfflineRegion } from '#components/settings/settings-offline-notice.js';
+import { SettingsHeaderEnd, SettingsHeaderSearch, useHasSettingsHeader } from '#components/settings/settings-header.js';
 
 export function ModelSettings(): React.JSX.Element {
   const {
@@ -30,6 +32,8 @@ export function ModelSettings(): React.JSX.Element {
   const hasOverrides = Object.keys(overrides).length > 0;
   const [search, setSearch] = useState('');
   const [showAll, setShowAll] = useState(false);
+  const [isHeaderSearchOpen, setIsHeaderSearchOpen] = useState(false);
+  const hasHeader = useHasSettingsHeader();
 
   const visibleModels = useMemo(() => {
     const base: Model[] = showAll ? data : recommendedModels;
@@ -43,6 +47,12 @@ export function ModelSettings(): React.JSX.Element {
     );
   }, [data, recommendedModels, search, showAll]);
   const isOnline = useNetworkConnectivity();
+  /*
+   * On a phone the page searches from the Settings header, as the root does (OP92): its model switches and Show all
+   * models count, and the magnifier shows only above 8 of them. Desktop keeps its field.
+   */
+  const searchableCount = (showAll ? data : recommendedModels).length + (data.length > 0 ? 1 : 0);
+  const isHeaderSearchShown = hasHeader && searchableCount > comboBoxSearchThreshold;
 
   /*
    * The shell carries the build's catalog and a failed offline refetch keeps it, and every control here saves to this
@@ -51,17 +61,32 @@ export function ModelSettings(): React.JSX.Element {
   return (
     <SettingsOfflineRegion isOffline={!isOnline && data.length === 0}>
       <div className='flex flex-col gap-4 pb-6'>
-        <SearchInput
-          aria-label='Search models'
-          value={search}
-          onClear={() => {
-            setSearch('');
-          }}
-          onChange={(event) => {
-            setSearch(event.target.value);
-          }}
-          placeholder='Search models…'
-        />
+        {hasHeader ? (
+          isHeaderSearchShown ? (
+            <SettingsHeaderEnd>
+              <SettingsHeaderSearch
+                label='Search models'
+                placeholder='Search models…'
+                value={search}
+                isOpen={isHeaderSearchOpen}
+                onValueChange={setSearch}
+                onOpenChange={setIsHeaderSearchOpen}
+              />
+            </SettingsHeaderEnd>
+          ) : null
+        ) : (
+          <SearchInput
+            aria-label='Search models'
+            value={search}
+            onClear={() => {
+              setSearch('');
+            }}
+            onChange={(event) => {
+              setSearch(event.target.value);
+            }}
+            placeholder='Search models…'
+          />
+        )}
 
         <div className='flex flex-col gap-3'>
           <div className='flex min-h-8 items-center justify-between gap-4'>

@@ -16,13 +16,23 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { SettingsSection } from '#components/settings/settings-section.js';
+import { gizmoStyleCopy, mousePresetCopy, orbitStyleCopy } from '#components/settings/viewer/viewer-settings-copy.js';
 
 export type SettingDefinition = {
   readonly id: string;
   readonly label: string;
   readonly description: string;
   readonly keywords?: readonly string[];
+  /** A choice row's options, so a search reaches them under their row (OP94): "high contrast" finds Theme. */
+  readonly options?: readonly string[];
 };
+
+/** A search result: the entry, and the option of its choice that matched when the entry itself did not. */
+export type SettingSearchEntry = SettingDefinition & { readonly matchedOption?: string };
+
+/** The option names of a choice's copy, in its order. */
+const optionNames = (copy: Readonly<Record<string, Readonly<{ name: string }>>>): readonly string[] =>
+  Object.values(copy).map((option) => option.name);
 
 export type SettingsSectionDefinition = {
   readonly id: SettingsSection;
@@ -52,6 +62,7 @@ const baseSections = [
         label: 'Theme',
         description: 'Choose light, dark or match your system',
         keywords: ['appearance', 'dark mode', 'light mode', 'black', 'system', 'contrast', 'colour'],
+        options: ['Light', 'Dark', 'Black', 'High contrast', 'System'],
       },
       {
         id: 'code-inlay-hints',
@@ -244,6 +255,7 @@ const baseSections = [
           'solidworks',
           'blender',
         ],
+        options: optionNames(mousePresetCopy),
       },
       {
         id: 'viewer-orbit-style',
@@ -262,6 +274,7 @@ const baseSections = [
           'upright',
           'navigation',
         ],
+        options: optionNames(orbitStyleCopy),
       },
       {
         id: 'viewer-zoom-to-cursor',
@@ -287,6 +300,7 @@ const baseSections = [
         label: 'Gizmo style',
         description: 'The orientation control you click to snap views',
         keywords: ['view cube', 'cube', 'axis balls', 'axes', 'triad', 'orientation'],
+        options: optionNames(gizmoStyleCopy),
       },
       /* View defaults: one entry per row of the group. */
       {
@@ -324,6 +338,7 @@ const baseSections = [
         label: 'Grid unit',
         description: 'The length unit the grid shows',
         keywords: ['millimetre', 'inch', 'units', 'metric', 'imperial', 'view defaults'],
+        options: ['Millimeter', 'Centimeter', 'Meter', 'Inch', 'Foot', 'Yard'],
       },
     ],
   },
@@ -338,6 +353,7 @@ const baseSections = [
         label: 'Compute reuse',
         description: 'Choose how local CAD work reuses expensive results',
         keywords: ['cache', 'durable', 'memory', 'off', 'inspect', 'clear', 'collect', 'check size', 'free space'],
+        options: ['On this device', 'This session', 'Off'],
       },
       {
         id: 'tau-host',
@@ -553,21 +569,26 @@ function normalizeSearch(value: string): string {
 export function searchSettings(
   query: string,
   sections: readonly SettingsSectionDefinition[],
-): Array<{ section: SettingsSectionDefinition; entries: SettingDefinition[] }> {
+): Array<{ section: SettingsSectionDefinition; entries: SettingSearchEntry[] }> {
   const normalized = normalizeSearch(query);
   if (!normalized) {
     return [];
   }
   const tokens = normalized.split(/\s+/);
+  const matches = (text: string): boolean => tokens.every((token) => text.includes(token));
   const groups = sections.map((section) => {
     const ranked = section.entries
-      .flatMap((entry) => {
+      .flatMap((entry): Array<{ entry: SettingSearchEntry; rank: number }> => {
         const label = normalizeSearch(entry.label);
         const text = normalizeSearch(
           [section.label, entry.label, entry.description, ...(entry.keywords ?? [])].join(' '),
         );
-        if (!tokens.every((token) => text.includes(token))) {
-          return [];
+        if (!matches(text)) {
+          // A choice's option, under its row: "high contrast" is General › Theme › High contrast (OP94).
+          const option = entry.options?.find((name) =>
+            matches(normalizeSearch([section.label, entry.label, name].join(' '))),
+          );
+          return option === undefined ? [] : [{ entry: { ...entry, matchedOption: option }, rank: 3 }];
         }
         const rank =
           label === normalized

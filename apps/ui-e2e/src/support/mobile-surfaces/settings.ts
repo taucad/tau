@@ -41,6 +41,8 @@ export const settingsSurface: MobileSurface = {
   status: 'migrated',
   path: '/?settings=general',
   scope: dialog,
+  /* From md up the dialog keeps its desktop sizes (R3-7, Rule 10): sizes and shapes are checked under md only. */
+  phoneOnlySizes: true,
   states: [
     { name: 'general', steps: [], ready: dialog },
     inSection('models', `${dialog} [role="region"][aria-label="Models settings"]`),

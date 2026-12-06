@@ -9,7 +9,12 @@ import { projectCardChanges } from './cards.ts';
  * menus (D10): the controls group, which both builds draw, is the region. The group's width changes with it, so the
  * search field beside it may shift; it holds the field too.
  */
-export const projectControlsChange = { id: 'D10', selector: '[role="group"][aria-label="Project controls"]' } as const;
+export const projectControlsChange = {
+  id: 'D10',
+  selector: '[role="group"][aria-label="Project controls"]',
+  /* The Filter control's edge reaches 2px past the group's box. */
+  outset: 2,
+} as const;
 
 /**
  * Controls other packages own and probe through their own manifests: the composer (WP3) and the project cards (WP10).
@@ -53,3 +58,18 @@ export const homeSurface: MobileSurface = {
   /* The composer's bar (WP3), the project list's Filter control (D10) and its cards (D11). */
   intendedDesktopChanges: [...composerBarChanges, projectControlsChange, ...projectCardChanges],
 };
+
+/** Home's own intended changes, which every surface drawn over or beside Home also shows (a dialog, the palette). */
+const homeDesktopChanges = [...composerBarChanges, projectControlsChange, ...projectCardChanges];
+
+/**
+ * Adds Home's intended changes to a surface that draws Home behind or beside itself (path `/`, with or without a query
+ * such as `?settings=general`), as `withSidebarDesktopChanges` adds the sidebar's.
+ *
+ * @param surface - A surface the pixel diff shoots.
+ * @returns The surface, with Home's changes after its own when Home is its page.
+ */
+export const withHomeDesktopChanges = (surface: MobileSurface): MobileSurface =>
+  surface.id === 'home' || (surface.path !== '/' && surface.path?.startsWith('/?') !== true)
+    ? surface
+    : { ...surface, intendedDesktopChanges: [...surface.intendedDesktopChanges, ...homeDesktopChanges] };

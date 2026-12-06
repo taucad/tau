@@ -203,16 +203,26 @@ export const markSweep = async (page: Page, surface: MobileSurface): Promise<num
   const exempt = surface.intendedDesktopChanges
     .filter((change) => change.shift === undefined)
     .map((change) => change.selector);
+  /* A region selector may use Playwright's own pseudo-classes (`:text-matches`, `:has-text`), which `Element.closest`
+     cannot parse, so each region is resolved by a locator and marked first. */
+  for (const selector of exempt) {
+    // oxlint-disable-next-line no-await-in-loop -- each region is marked before the sweep reads the marks.
+    await page.locator(selector).evaluateAll((elements: HTMLElement[]) => {
+      for (const element of elements) {
+        element.dataset['diffExempt'] = '';
+      }
+    });
+  }
   return page
     .locator(`${surface.scope} :is(${surface.sweep.selector})`)
     .locator('visible=true')
-    .evaluateAll((elements: HTMLElement[], selectors: readonly string[]) => {
-      const swept = elements.filter((element) => !selectors.some((selector) => element.closest(selector) !== null));
+    .evaluateAll((elements: HTMLElement[]) => {
+      const swept = elements.filter((element) => element.closest('[data-diff-exempt]') === null);
       for (const [index, element] of swept.entries()) {
         element.dataset['diffSweep'] = String(index);
       }
       return swept.length;
-    }, exempt);
+    });
 };
 
 /** The control {@link markSweep} marked at an index; it matches nothing once a virtualized list has dropped it. */

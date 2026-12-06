@@ -166,7 +166,8 @@ export const openTriggersPanesSurface: MobileSurface = {
   ],
   expectations: [],
   sweep: noSweep,
-  masks: projectMasks,
+  /* The console's log lines name the time each was written, which differs between the two builds' runs. */
+  masks: [...projectMasks, '[class~="group/log"] > span > span.shrink-0:first-child'],
   /* D24: a switch row's description in a menu (Viewer settings) drops its 80% opacity (WP5, for WP12b). D13: the
    * Parameters entry menu loses its Quick export submenu (WP7, OP31); its Close renderer row names it. */
   intendedDesktopChanges: [

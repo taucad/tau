@@ -1,4 +1,6 @@
 import type { MobileSurface } from '#support/mobile-probe.js';
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
+import { projectCardChanges } from './cards.ts';
 
 /*
  * WP12c's routes: Plugins, Parts, Files, Convert and Import. Each page names the chrome surface once, so its controls
@@ -81,7 +83,8 @@ export const partsSurface: MobileSurface = {
   ],
   sweep: { selector: 'button, a[href], input', minSweep: 3 },
   masks: ['canvas', 'img'],
-  intendedDesktopChanges: [],
+  /* The part cards are project cards (D11). */
+  intendedDesktopChanges: projectCardChanges,
 };
 
 /** Files: each column is a card whose refresh and disconnect controls are 36px; a row's actions are 24px chips. */

@@ -56,6 +56,7 @@ const chatObservers = vi.hoisted(
     [] as Array<
       Readonly<{
         projectId: string;
+        routeKey: string | undefined;
         rate: ReturnType<typeof vi.fn>;
         close: ReturnType<typeof vi.fn>;
       }>
@@ -65,9 +66,10 @@ const chatObservers = vi.hoisted(
 vi.mock('#services-host-evidence.js', () => ({
   /* The build the release workflow stamps; this test bundle stamps none. */
   desktopHostBuild: () => 'f61685bf3496',
-  desktopChatObserver: (options: Readonly<{ projectId: string }>) => () => {
+  desktopChatObserver: (options: Readonly<{ projectId: string; routeKey?: string }>) => () => {
     const observer = {
       projectId: options.projectId,
+      routeKey: options.routeKey,
       onChatQuiescent: vi.fn(),
       onPresented: vi.fn(),
       rate: vi.fn(async () => 'held'),
@@ -1684,6 +1686,43 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     expect(observer!.rate).not.toHaveBeenCalled();
 
     host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_rated', ...rating }));
+    expect(observer!.rate).toHaveBeenCalledExactlyOnceWith(rating);
+  });
+
+  /* Project identity W8: the frame names a minted copy by its project id and its route key apart. Everything the API
+   * or the repository reads names the project id; the queue and the rating's address name the route key. */
+  it('should name a minted copy’s project by its project id and its queue and ratings by its route key', async () => {
+    const evidenceDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-evidence-'));
+    workspaces.push(evidenceDirectory);
+    const { host, workspaceRoot } = await configuredHost({}, { evidenceDirectory });
+    const channel = new MessageChannel();
+    channels.push(channel);
+    host.handleMessage(
+      frame(
+        {
+          type: 'concern',
+          concern: 'agentHost',
+          context: { workspaceRoot, nativeTrustFile: '/trust/widget', projectId: 'proj_copied', routeKey: 'wc_copy' },
+        },
+        [channel.port1 as unknown as UtilityPort],
+      ),
+    );
+    const client = createAgentChannelClient({ connect: () => channel.port2 as unknown as AgentChannelEndpoint });
+    clients.push(client);
+    await attachUnwritten(client, 'chat-1');
+
+    const options = projectHostCalls.at(-1)!.host();
+    expect(options.projectId).toBe('proj_copied');
+    expect(options.checkoutsDirectory).toBe(join(dirname(workspaceRoot), '.tau', 'checkouts', 'proj_copied'));
+    expect(transportCalls.at(-1)).toMatchObject({ projectId: 'proj_copied' });
+    const observer = chatObservers.findLast(({ routeKey }) => routeKey === 'wc_copy');
+    expect(observer).toMatchObject({ projectId: 'proj_copied', routeKey: 'wc_copy' });
+
+    const rating = { chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1_700_000_000_000 } as const;
+    /* The project id alone addresses no copy: another copy of the project may be open beside this one. */
+    host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_copied', ...rating }));
+    expect(observer!.rate).not.toHaveBeenCalled();
+    host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_copied', routeKey: 'wc_copy', ...rating }));
     expect(observer!.rate).toHaveBeenCalledExactlyOnceWith(rating);
   });
 

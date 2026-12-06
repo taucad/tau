@@ -137,7 +137,7 @@ const recordingSocket =
 describe('openProjectAgentHostChannel (served-folder TS-4, N8)', () => {
   it('should name the project root and id on the origin upgrade, as desktop names them to its launcher', async () => {
     const urls: string[] = [];
-    const client = await openProjectAgentHostChannel('origin', 'proj_1', {
+    const client = await openProjectAgentHostChannel('origin', 'prj_1', {
       origin: 'http://127.0.0.1:7777',
       createSocket: recordingSocket(urls),
       readConfig: config(diskProject('/Users/x/parts', 'lamp')),
@@ -147,7 +147,36 @@ describe('openProjectAgentHostChannel (served-folder TS-4, N8)', () => {
     const url = new URL(urls[0]!);
     expect(url.origin + url.pathname).toBe('ws://127.0.0.1:7777/agent');
     expect(url.searchParams.get('root')).toBe(served);
-    expect(url.searchParams.get('project')).toBe('proj_1');
+    expect(url.searchParams.get('project')).toBe('prj_1');
+    client.close();
+  });
+
+  /* Project identity W8: a minted copy's route key is never a project id the daemon could compare. */
+  it('should name the row’s project id on the origin upgrade for a working copy dialled by its minted key', async () => {
+    const urls: string[] = [];
+    const readConfig = config(diskProject('/Users/x/parts', 'lamp'));
+    const client = await openProjectAgentHostChannel('origin', 'wc_copy', {
+      origin: 'http://127.0.0.1:7777',
+      createSocket: recordingSocket(urls),
+      readConfig,
+    });
+
+    expect(readConfig).toHaveBeenCalledWith('wc_copy');
+    expect(new URL(urls[0]!).searchParams.get('project')).toBe('prj_1');
+    client.close();
+  });
+
+  it('should tell the desktop launcher the row’s project id and the working copy’s route key apart', async () => {
+    const connect = vi.fn(async () => new MessageChannel().port1 as unknown as MessagePort);
+    const client = await openProjectAgentHostChannel('desktop', 'wc_copy', {
+      bridge: () => ({ agentHost: { connect } }),
+      machinesSetting: async () => false,
+      readConfig: config(diskProject('/Users/x/parts', 'lamp')),
+    });
+
+    expect(connect).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ workspaceRoot: served, projectId: 'prj_1', routeKey: 'wc_copy' }),
+    );
     client.close();
   });
 

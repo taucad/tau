@@ -78,13 +78,22 @@ vi.mock('#chat-clients/_internal/turn-body.js', async (importOriginal) => ({
     return { close: () => undefined };
   },
 }));
+/** The project id each route key's row holds (a migrated row's is its key), and the desktop shell a test installs. */
+const rows = vi.hoisted(() => ({
+  projectIdOf: (routeKey: string): string => routeKey,
+  desktop: undefined as undefined | { agentHost: { rated: (rating: unknown) => Promise<'held' | 'pending'> } },
+}));
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  getProjectFileSystemConfig: async (projectId: string) => ({
-    projectId,
+  getProjectFileSystemConfig: async (routeKey: string) => ({
+    projectId: rows.projectIdOf(routeKey),
     backend: 'opfs',
-    providerBasePath: projectId,
+    providerBasePath: routeKey,
   }),
+}));
+vi.mock('@taucad/files-ui/filesystem/desktop-bridge', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  desktopBridge: () => rows.desktop,
 }));
 vi.mock('#providers/chat-workspace-authority-provider.js', () => ({
   readRootedBridgeCapabilities: async () => ({ writable: true, durability: 'exclusive-append' }),
@@ -268,6 +277,8 @@ describe('host connector', () => {
     agentHost.presented.length = 0;
     agentHost.rated.length = 0;
     agentHost.ratedAnswer = 'held';
+    rows.projectIdOf = (routeKey) => routeKey;
+    rows.desktop = undefined;
     agentHost.hostOpened.clear();
     agentHost.dialed.length = 0;
     agentHost.dialFails = false;
@@ -622,6 +633,30 @@ describe('host connector', () => {
     expect(agentHost.hostOpened.size).toBe(0);
     expect(guard.take()).toEqual([]);
   });
+  /* Project identity W8: the desktop host is told the rated copy's route key, which addresses its open host, beside the
+   * project id its row holds, which the rating's report names. */
+  it('should tell the desktop host a rating’s project id and its working copy’s route key apart', async () => {
+    const guard = guardActors();
+    const chat = createChatStore(new Map());
+    const fileManager = createFileManager(readyContext());
+    const rated = vi.fn(async (_rating: unknown) => 'held' as const);
+    rows.projectIdOf = () => 'prj_held';
+    rows.desktop = { agentHost: { rated } };
+    const session = createSession(
+      { store: chat.store, choices: () => baseChoices, fileManagerRef: fileManager.ref },
+      guard,
+    );
+    session.start();
+    const [delivery] = chat.deliveries;
+    const rating = { chatId: 'browser-chat', runId: 'run-rated', value: 'positive', at: 3 } as const;
+
+    await expect(delivery!.deliver(rating)).resolves.toEqual(['held', 'held']);
+    expect(rated).toHaveBeenCalledExactlyOnceWith({ projectId: 'prj_held', routeKey: projectId, ...rating });
+
+    session.stop();
+    expect(guard.take()).toEqual([]);
+  });
+
   it('should answer `pending` for a host that does not answer in time, and ignore its late answer', async () => {
     const guard = guardActors();
     const chat = createChatStore(new Map());

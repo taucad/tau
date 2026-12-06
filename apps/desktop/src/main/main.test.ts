@@ -1271,7 +1271,14 @@ describe('desktop main compute owner', () => {
       await expect(rated(trusted, { ...rating, value: 'great' })).rejects.toThrow();
       await expect(rated(trusted, { ...rating, at: Number.NaN })).rejects.toThrow();
       await expect(rated(trusted, { ...rating, projectId: '' })).rejects.toThrow();
+      await expect(rated(trusted, { ...rating, routeKey: '' })).rejects.toThrow();
+      await expect(rated(trusted, { ...rating, routeKey: 7 })).rejects.toThrow();
       expect(state.servicesSend).toHaveBeenCalledOnce();
+
+      /* Project identity W8: a minted copy's rating names its route key beside the project id, and main keeps both. */
+      await rated(trusted, { ...rating, routeKey: 'wc_copy' });
+      expect(state.servicesSend).toHaveBeenLastCalledWith({ type: 'agent-host-rated', ...rating, routeKey: 'wc_copy' });
+      state.servicesSend.mockClear();
 
       /* A quiescing utility takes no request: the rating is only a missing feedback fact, never a renderer error. */
       state.servicesSend.mockImplementationOnce(() => {

@@ -170,6 +170,12 @@ type MachineHostServices = Readonly<{
   providers: CreateNodeMachineHostInput['providers'];
 }>;
 
+/**
+ * The project a renderer's agent frame names (project identity W8): the project id, which everything the API or the
+ * repository reads names, and the working copy's route key, which names the copy's queue and its rating address.
+ */
+type FramedProject = Readonly<{ projectId: string; routeKey: string }>;
+
 type RuntimeFileSystemDisposer = {
   drain(): Promise<void>;
   force(): void;
@@ -1284,11 +1290,15 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
    * One project's host options, read each time its actor opens a host.
    *
    * @param workspaceRoot - The project root, canonical.
-   * @param projectId - The renderer's project id.
+   * @param project - The renderer's project id and its working copy's route key.
    * @param route - The actor's MCP route.
    * @returns The options.
    */
-  const projectHostOptions = (workspaceRoot: string, projectId: string, route: string): ProjectHostOptions => {
+  const projectHostOptions = (
+    workspaceRoot: string,
+    { projectId, routeKey }: FramedProject,
+    route: string,
+  ): ProjectHostOptions => {
     const config = agentHostConfig;
     if (config === undefined || internalChannel === undefined || authority === undefined) {
       throw new Error('The desktop agent host has no configuration or filesystem authority.');
@@ -1353,10 +1363,8 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       },
       systemPrompt: config.systemPrompt,
       /* The channel's API answers whether a run is funded (D1), never the build. The bearer is resolved per
-       * request, never captured: main refreshes it. The project id is the one the renderer's frame names, meant to be
-       * the id `GET /v1/projects` lists. Left for W8: since W7 the frame carries the working copy's route key there,
-       * which is the project id only for a migrated copy, so a minted copy's receipts name its `wc_` key; W8 makes the
-       * frame carry the project id beside the route key. */
+       * request, never captured: main refreshes it. The project id is the one the renderer's frame names, the id
+       * `GET /v1/projects` lists, never the working copy's route key (project identity W8, I12). */
       modelTransport: createGatewayModelTransport({
         baseUrl: config.gatewayBaseUrl,
         projectId,
@@ -1386,23 +1394,20 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
                 directory: evidenceDirectory,
                 apiBaseUrl: config.tauApiUrl,
                 projectId,
-                /* One queue per working copy, by its route key: the key the renderer's frame names this host's
-                 * project by, which a rename or move of the folder keeps (project identity W7). The frame carries no
-                 * other id, so `projectId` above is that route key too until W8 (see `DesktopEvidenceOptions`). */
-                routeKey: projectId,
+                /* One queue per working copy, by its route key, which a rename or move of the folder keeps (project
+                 * identity W7); the reports name the project id above (W8). */
+                routeKey,
                 principal: () => sessionPrincipal,
                 token: () => authToken,
               })(read);
               /* The copy's open host is the one a rating from the renderer reaches (LW8). The rating frame and this
-               * map name the copy by the route key the frame carries as its project id, a `wc_` key for a minted
-               * copy. Left for W8: the frame carries the project id beside the route key, and the map keeps the
-               * route key. */
-              chatEvidence.set(projectId, evidence);
+               * map name the copy by its route key: two copies of one project are two hosts (project identity W8). */
+              chatEvidence.set(routeKey, evidence);
               return {
                 onChatQuiescent: evidence.onChatQuiescent,
                 close: () => {
-                  if (chatEvidence.get(projectId) === evidence) {
-                    chatEvidence.delete(projectId);
+                  if (chatEvidence.get(routeKey) === evidence) {
+                    chatEvidence.delete(routeKey);
                   }
                   evidence.close();
                 },
@@ -1498,7 +1503,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
    * The root's `projectHost` actor, started on the first connect.
    *
    * @param workspaceRoot - The project root, canonical.
-   * @param projectId - The renderer's project id.
+   * @param project - The renderer's project id and its working copy's route key.
    * @returns The running actor.
    */
   /**
@@ -1547,7 +1552,8 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     }) as unknown as ReturnType<typeof localMachineFacet>;
   };
 
-  const projectHostFor = (workspaceRoot: string, projectId: string): ProjectHostActor => {
+  const projectHostFor = (workspaceRoot: string, project: FramedProject): ProjectHostActor => {
+    const { projectId } = project;
     const existing = projectHosts.get(workspaceRoot);
     if (existing !== undefined) {
       return existing;
@@ -1562,7 +1568,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       root: workspaceRoot,
       /* The agent's machine tools exist only in a host opened while Machines was on. */
       host: () => ({
-        ...projectHostOptions(workspaceRoot, projectId, route),
+        ...projectHostOptions(workspaceRoot, project, route),
         ...(agentMachinesAdmitted ? { machines } : {}),
       }),
       serve: (connectionId, host) => {
@@ -1910,9 +1916,10 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         /* The account rated a run in the desktop app (LW8). Only the open host of that project holds the run's rows; it
          * reports the rating at once under the feedback grant (D11). Main relays no answer yet, so the page's entry
          * stays undelivered and is delivered again; the reporter counts it once. */
-        const { projectId: ratedProject, chatId, runId, value, at } = frame;
+        const { projectId: ratedProject, routeKey: ratedCopy, chatId, runId, value, at } = frame;
         if (
           typeof ratedProject !== 'string' ||
+          (ratedCopy !== undefined && typeof ratedCopy !== 'string') ||
           typeof chatId !== 'string' ||
           typeof runId !== 'string' ||
           (value !== 'positive' && value !== 'negative') ||
@@ -1920,7 +1927,8 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
         ) {
           return;
         }
-        void chatEvidence.get(ratedProject)?.rate({ chatId, runId, value, at });
+        /* By the copy's route key; a renderer that predates W8 names the copy by the one id it sends. */
+        void chatEvidence.get(ratedCopy ?? ratedProject)?.rate({ chatId, runId, value, at });
         return;
       }
       case 'agent-host-release': {
@@ -2006,6 +2014,10 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       port.close();
       return;
     }
+    /* The working copy's route key (project identity W8); a renderer that predates it sends the one id, which then
+     * names both. */
+    const framedRouteKey = context?.['routeKey'];
+    const routeKey = typeof framedRouteKey === 'string' && framedRouteKey !== '' ? framedRouteKey : projectId;
     if (internalChannel === undefined) {
       /* The agent's tools, revisions and parameter actors all read through the
        * utility's one authority; production always has it. */
@@ -2029,7 +2041,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     if (machinesRevision === machinesSettingRevision) {
       agentMachinesAdmitted = context?.['machines'] === 'on';
     }
-    projectHostFor(workspaceRoot, projectId).send({
+    projectHostFor(workspaceRoot, { projectId, routeKey }).send({
       type: 'connect',
       gen:
         context?.['attachmentGeneration'] !== undefined && Number.isSafeInteger(generation) && generation >= 0

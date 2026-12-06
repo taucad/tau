@@ -1634,11 +1634,12 @@ const bootstrapElectronApp = async (): Promise<void> => {
   /* LW8: the account rated a run in this app. Main checks its shape and relays it to the services utility, where the
    * project host that ran the turn reports it under the feedback grant once the run has ended. */
   ipcMain.handle(agentHostRatingChannel, async (event, payload) => {
-    const { projectId, chatId, runId, value, at } = (payload ?? {}) as Record<string, unknown>;
+    const { projectId, routeKey, chatId, runId, value, at } = (payload ?? {}) as Record<string, unknown>;
     if (
       !trusted(event.senderFrame) ||
       typeof projectId !== 'string' ||
       projectId === '' ||
+      (routeKey !== undefined && (typeof routeKey !== 'string' || routeKey === '')) ||
       typeof chatId !== 'string' ||
       chatId === '' ||
       typeof runId !== 'string' ||
@@ -1650,7 +1651,17 @@ const bootstrapElectronApp = async (): Promise<void> => {
       throw new Error('Desktop shell refused an invalid agent-host rating.');
     }
     try {
-      services.send({ type: 'agent-host-rated', projectId, chatId, runId, value, at });
+      /* The working copy's route key addresses the copy's open host (project identity W8); a renderer that predates it
+       * sends the project id alone. */
+      services.send({
+        type: 'agent-host-rated',
+        projectId,
+        ...(routeKey === undefined ? {} : { routeKey }),
+        chatId,
+        runId,
+        value,
+        at,
+      });
     } catch (error) {
       /* A quiescing utility takes no request: a lost rating is only a missing feedback fact. */
       log.log('warn', 'main.agent-host-rating', error);

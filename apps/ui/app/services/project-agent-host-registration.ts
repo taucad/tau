@@ -86,7 +86,10 @@ export const registerProjectAgentHost = async (
     throw new Error('The desktop agent-host bridge is unavailable.');
   }
   const workspaceRoot = await desktopWorkspaceRoot(projectId);
-  await bridge.agentHost.retain(workspaceRoot, projectId, attachmentId);
+  /* `projectId` is the working copy's route key; main files the launcher under the project id its row holds, as the
+   * channel names it (project identity W8). */
+  const heldProject = (await getProjectFileSystemConfig(projectId))?.projectId ?? projectId;
+  await bridge.agentHost.retain(workspaceRoot, heldProject, attachmentId);
   try {
     const client = await openProjectAgentHostChannel('desktop', projectId);
     try {
@@ -95,7 +98,7 @@ export const registerProjectAgentHost = async (
       client.close('project-session-ready');
     }
   } catch (error) {
-    await bridge.agentHost.release(workspaceRoot, projectId, attachmentId);
+    await bridge.agentHost.release(workspaceRoot, heldProject, attachmentId);
     throw error;
   }
 
@@ -105,7 +108,7 @@ export const registerProjectAgentHost = async (
       if (released) {
         return;
       }
-      await bridge.agentHost.release(workspaceRoot, projectId, attachmentId);
+      await bridge.agentHost.release(workspaceRoot, heldProject, attachmentId);
       released = true;
     },
   };

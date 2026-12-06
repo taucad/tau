@@ -462,7 +462,7 @@ const asRow = (config: ProjectFileSystemConfig | undefined): WorkingCopyRow | un
 const registeredRows = new Map<string, WorkingCopyRow>();
 const removedRows = new Set<string>();
 /* The rows the store no longer holds whose device state is still to release (`getUpgradeDroppedWorkingCopies`). */
-const droppedRows: WorkingCopyRow[] = [];
+const droppedRows: Array<WorkingCopyRow & { reason?: 'replaced' }> = [];
 const mockSettleDropped = vi.fn(async (workingCopyIds: readonly string[]) => {
   const settled = new Set(workingCopyIds);
   droppedRows.splice(0, droppedRows.length, ...droppedRows.filter((row) => !settled.has(row.workingCopyId)));
@@ -488,6 +488,11 @@ const allRows = async (counted = true): Promise<WorkingCopyRow[]> => {
     ),
   ];
 };
+/* The keys a row holds now, read from the same rows the cursor reads answer (`getHeldWorkingCopyKeys`). */
+const mockGetHeldKeys = vi.fn(async (workingCopyIds: readonly string[]) => {
+  const rows = await allRows(false);
+  return new Set(workingCopyIds.filter((key) => rows.some((row) => row.workingCopyId === key)));
+});
 const mockRegisterWorkingCopies = vi.fn(
   async (registrations: readonly WorkingCopyRegistration[]): Promise<WorkingCopyRegistered[]> => {
     /* A commit's row write is the phase the creation tests order. */
@@ -586,6 +591,7 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   },
   registerWorkingCopies: mockRegisterWorkingCopies,
   getUpgradeDroppedWorkingCopies: async () => [...droppedRows],
+  getHeldWorkingCopyKeys: mockGetHeldKeys,
   settleUpgradeDroppedWorkingCopies: mockSettleDropped,
   getHomeStorageBackend: mockGetHomeStorageBackend,
   getProjectCreationLocation: mockGetProjectCreationLocation,
@@ -4191,6 +4197,65 @@ describe('useProjectManager.createProject', () => {
       expect(mockDeleteProjectResources).toHaveBeenCalledWith(stale);
     });
 
+    it('should leave a config the upgrade dropped at its directory to a pass, never release it (W7)', async () => {
+      /* Q: a config the v5 upgrade did not carry over at the create's directory; its project's folder moved since. Only
+       * a pass's rules settle it (N1): the commit released nothing it did not replace. */
+      const droppedFields = {
+        backend: 'opfs',
+        providerBasePath: 'test-project',
+        projectId: projectIdSchema.parse('proj_qqqqqqqqqqqqqqqqqqqqq'),
+        workingCopyId: migratedWorkingCopyId(projectIdSchema.parse('proj_qqqqqqqqqqqqqqqqqqqqq')),
+        origin: 'migrated',
+      };
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one row of the opfs arm.
+      const dropped = droppedFields as WorkingCopyRow;
+      droppedRows.push(dropped);
+      const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+      await act(async () =>
+        result.current.createProject({
+          kernel: 'openscad',
+          initialMessage: { content: 'Build it', attachments: [] },
+          location: { kind: 'home' },
+        }),
+      );
+
+      expect(mockCompletePending).toHaveBeenCalledWith(operationId);
+      expect(mockDeleteProjectResources).not.toHaveBeenCalledWith(dropped.workingCopyId);
+      expect(mockSettleDropped).not.toHaveBeenCalled();
+      expect(droppedRows).toEqual([dropped]);
+    });
+
+    it('should settle, never release, a replaced row whose key a row holds again (W7)', async () => {
+      const taken = workingCopyIdSchema.parse('wc_takenbackkey000000000');
+      const replacedFields = {
+        backend: 'opfs',
+        providerBasePath: 'test-project',
+        projectId: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'),
+        workingCopyId: taken,
+        origin: 'discovered',
+      };
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one row of the opfs arm.
+      const replacedRow = replacedFields as WorkingCopyRow;
+      droppedRows.push({ ...replacedRow, reason: 'replaced' });
+      /* Its key came back to a live row of its project, now at another directory: the device state is that row's. */
+      registeredRows.set(taken, { ...replacedRow, providerBasePath: 'moved-project' });
+      const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+      await act(async () =>
+        result.current.createProject({
+          kernel: 'openscad',
+          initialMessage: { content: 'Build it', attachments: [] },
+          location: { kind: 'home' },
+        }),
+      );
+
+      expect(mockCompletePending).toHaveBeenCalledWith(operationId);
+      expect(mockDeleteProjectResources).not.toHaveBeenCalledWith(taken);
+      expect(mockSettleDropped).toHaveBeenCalledWith([taken]);
+      expect(droppedRows).toEqual([]);
+    });
+
     it('should release a replaced row at the retry when its release failed after the row was replaced (W7)', async () => {
       const stale = workingCopyIdSchema.parse('wc_stalerowatplace000000');
       const staleFields = {
@@ -4201,7 +4266,10 @@ describe('useProjectManager.createProject', () => {
         origin: 'discovered',
       };
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one row of the opfs arm.
-      const staleRow = staleFields as WorkingCopyRow;
+      const staleRow: WorkingCopyRow & { reason?: 'replaced' } = {
+        ...(staleFields as WorkingCopyRow),
+        reason: 'replaced',
+      };
       /* The store replaces the stale row and records it in the same transaction; the release after it then fails. */
       mockRegisterWorkingCopies.mockImplementationOnce(async (registrations) =>
         registrations.map(({ location, recoveredKey }): WorkingCopyRegistered => {

@@ -39,6 +39,7 @@ import {
   checkHandlePermission,
   deleteProjectFileSystemConfig,
   getAllProjectFileSystemConfigs,
+  getHeldWorkingCopyKeys,
   getProjectFileSystemConfig,
   getUpgradeDroppedWorkingCopies,
   getWorkingCopiesOfProject,
@@ -646,7 +647,7 @@ export type CommitIo = Readonly<{
  * The rows the store no longer holds whose device state is still to release (the configs the upgrade dropped, and rows
  * a create's commit replaced); none when they cannot be read, which only defers their release.
  */
-const upgradeDroppedRows = async (): Promise<WorkingCopyRow[]> => {
+const upgradeDroppedRows = async (): ReturnType<typeof getUpgradeDroppedWorkingCopies> => {
   try {
     return await getUpgradeDroppedWorkingCopies();
   } catch {
@@ -779,11 +780,15 @@ export const commitPendingProjectOperation = async (
       throw new Error('The committed directory is named by another working copy.');
     }
     /* The rows this directory replaced, now or at an earlier attempt whose release failed after its registration
-     * committed: the registration recorded each with the rows the upgrade dropped, so a retry releases it here. */
+     * committed: the registration recorded each, marked replaced, so a retry releases it here. A row the upgrade
+     * dropped at this place is not the commit's: only a pass's rules release it (N1). A key a row holds again is
+     * settled and never released, since its device state is that row's (unknown is never absent: the read failing
+     * fails the commit). */
     const place = pendingStorageLocatorKey(operation);
     const recorded = await upgradeDroppedRows();
-    const releases = new Set<WorkingCopyId>(
+    const replacedHere = new Set<WorkingCopyId>(
       recorded.flatMap((row) =>
+        row.reason === 'replaced' &&
         row.backend !== 'memory' &&
         row.workingCopyId !== routeId &&
         locatorKey(persistentStorageRootKey(row), row.providerBasePath) === place
@@ -792,15 +797,19 @@ export const commitPendingProjectOperation = async (
       ),
     );
     if (outcome.status === 'registered' && outcome.replaced !== undefined) {
-      releases.add(outcome.replaced);
+      replacedHere.add(outcome.replaced);
     }
-    for (const replaced of releases) {
+    const held = replacedHere.size === 0 ? new Set<WorkingCopyId>() : await getHeldWorkingCopyKeys([...replacedHere]);
+    for (const replaced of replacedHere) {
+      if (held.has(replaced)) {
+        continue;
+      }
       // oxlint-disable-next-line no-await-in-loop -- at most a row or two, each released before its record settles.
       await worker.deleteProjectResources(replaced);
       releaseIntent?.(replaced);
     }
-    if (releases.size > 0) {
-      await settleUpgradeDroppedWorkingCopies([...releases]);
+    if (replacedHere.size > 0) {
+      await settleUpgradeDroppedWorkingCopies([...replacedHere]);
     }
     await fileManager.workspace.syncProjectRoots();
     /* The project's root is mounted by the line above, so the chats this

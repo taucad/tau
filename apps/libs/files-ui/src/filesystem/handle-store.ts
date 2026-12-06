@@ -99,7 +99,10 @@ const projectCreationLocationMetaKey = 'project-creation-location';
 const persistentStorageRequestMetaKey = 'persistent-storage-request';
 /** Set in the upgrade that creates the database, cleared once the grant file's folders were adopted (R7). */
 const grantsAdoptionMetaKey = 'grants-adoption-pending';
-/** The configs the v5 upgrade did not carry over, because another config named their directory (OQ13). */
+/**
+ * The configs the v5 upgrade did not carry over, because another config named their directory (OQ13), and the rows a
+ * create's commit replaced, each of those marked `reason: 'replaced'`.
+ */
 const upgradeDroppedMetaKey = 'working-copies-upgrade-dropped';
 /**
  * `localStorage` mirror of Home's pin, read when the database cannot be opened or holds no pin (desktop resilient
@@ -2431,18 +2434,60 @@ export async function getAllProjectFileSystemConfigs(): Promise<WorkingCopyRow[]
  * The rows whose device state is still stored under their key though the store no longer holds them, until a pass
  * sweeps it or a create's commit releases it: the configs the v5 upgrade did not carry over because another config
  * named the same directory, each as the migrated row it would have been (OQ13, OQ21), and the rows a create's commit
- * replaced at its directory (`registerWorkingCopies`).
+ * replaced at its directory (`registerWorkingCopies`), each of those marked `reason: 'replaced'`. Only a replaced row
+ * is the commit's to release; an upgrade-dropped one goes only by a pass's rules (N1).
  *
  * @returns The rows, none once every one is settled.
  * @public
  */
-export async function getUpgradeDroppedWorkingCopies(): Promise<WorkingCopyRow[]> {
+export async function getUpgradeDroppedWorkingCopies(): Promise<UpgradeDroppedWorkingCopy[]> {
   const stored = await withDb<unknown>(async (db) =>
     readRequest(db.transaction(metaStoreName, 'readonly').objectStore(metaStoreName).get(upgradeDroppedMetaKey)),
   );
   const rows: unknown = typeof stored === 'object' && stored !== null ? Reflect.get(stored, 'rows') : undefined;
-  return Array.isArray(rows) ? rows.flatMap((row) => readWorkingCopyRow(row) ?? []) : [];
+  return Array.isArray(rows)
+    ? rows.flatMap((value: unknown): UpgradeDroppedWorkingCopy[] => {
+        const row = readWorkingCopyRow(value);
+        if (row === undefined) {
+          return [];
+        }
+        return typeof value === 'object' && value !== null && Reflect.get(value, 'reason') === 'replaced'
+          ? [{ ...row, reason: 'replaced' }]
+          : [row];
+      })
+    : [];
 }
+
+/**
+ * Which of these keys a working-copy row holds now: any stored value under the key counts, read or not, so a key is
+ * never released while a live row may hold it (unknown is never absent).
+ *
+ * @param workingCopyIds - The keys.
+ * @returns The keys a row holds.
+ * @public
+ */
+export async function getHeldWorkingCopyKeys(workingCopyIds: readonly WorkingCopyId[]): Promise<Set<WorkingCopyId>> {
+  if (workingCopyIds.length === 0) {
+    return new Set();
+  }
+  return withDb(async (db) => {
+    const store = db.transaction(workingCopiesStoreName, 'readonly').objectStore(workingCopiesStoreName);
+    const keys = await Promise.all(
+      workingCopyIds.map(async (workingCopyId) =>
+        (await readRequest(store.getKey(workingCopyId))) === undefined ? [] : [workingCopyId],
+      ),
+    );
+    return new Set(keys.flat());
+  });
+}
+
+/**
+ * A row `getUpgradeDroppedWorkingCopies` lists: `reason: 'replaced'` marks one a create's commit replaced, the only
+ * kind the commit releases.
+ *
+ * @public
+ */
+export type UpgradeDroppedWorkingCopy = WorkingCopyRow & Readonly<{ reason?: 'replaced' }>;
 
 /**
  * Settle rows `getUpgradeDroppedWorkingCopies` lists: a pass swept their device state, a copy took their key back, or a
@@ -2542,8 +2587,8 @@ export async function registerWorkingCopies(
       const done = waitForTransaction(tx);
       const store = tx.objectStore(workingCopiesStoreName);
       const registered: WorkingCopyRegistered[] = [];
-      /* A replaced row's device state is still stored under its key: recorded with the rows the upgrade dropped, in
-       * this transaction, so a release that fails after it commits is still reached by a retry or a later pass. */
+      /* A replaced row's device state is still stored under its key: recorded with the rows the upgrade dropped, marked
+       * replaced, in this transaction, so a release that fails after it commits is still reached by a retry. */
       const replacedRows: WorkingCopyRow[] = [];
       try {
         for (const registration of registrations) {
@@ -2604,7 +2649,10 @@ export async function registerWorkingCopies(
           const rows: unknown =
             typeof recorded === 'object' && recorded !== null ? Reflect.get(recorded, 'rows') : undefined;
           const earlier: unknown[] = Array.isArray(rows) ? rows : [];
-          meta.put({ key: upgradeDroppedMetaKey, rows: [...earlier, ...replacedRows] });
+          meta.put({
+            key: upgradeDroppedMetaKey,
+            rows: [...earlier, ...replacedRows.map((row) => ({ ...row, reason: 'replaced' }))],
+          });
         }
       } catch (error) {
         abortActiveTransaction(tx);

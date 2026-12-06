@@ -317,8 +317,10 @@ describe('fs-handles v5: the working-copies store', () => {
       const rows = await store.getAllProjectFileSystemConfigs();
       expect(rows.map(({ workingCopyId }) => workingCopyId)).toEqual([mintedKey]);
       expect(store.knownWorkingCopy(stale!.workingCopyId)).toBeUndefined();
-      /* Recorded in the same transaction, so a release that fails after it commits is reached by a retry. */
-      expect(await store.getUpgradeDroppedWorkingCopies()).toEqual([stale]);
+      /* Recorded in the same transaction, marked replaced, so a release that fails after it commits is reached by a
+       * retry; and while no row holds its key. */
+      expect(await store.getUpgradeDroppedWorkingCopies()).toEqual([{ ...stale, reason: 'replaced' }]);
+      expect(await store.getHeldWorkingCopyKeys([stale!.workingCopyId, mintedKey])).toEqual(new Set([mintedKey]));
     });
 
     it('should never give a create a directory another tab registered first under a minted key', async () => {

@@ -1,7 +1,6 @@
 import { ArrowLeft, Home, Search, MapPin } from 'lucide-react';
 import { useNavigate, Link, useLocation } from 'react-router';
 import { Button, buttonVariants } from '@taucad/ui/components/button';
-import { cn } from '@taucad/ui/utils/cn';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { InlineCode } from '@taucad/ui/components/inline-code';
 import { PageHeader } from '#components/layout/page-header.js';

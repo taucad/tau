@@ -44,6 +44,7 @@ import {
   openTriggersSettingsSurface,
 } from './support/mobile-surfaces/open-triggers.ts';
 import { projectSurface } from './support/mobile-surfaces/project.ts';
+import { communitySurface, newProjectSurface, notFoundSurface } from './support/mobile-surfaces/pages.ts';
 import { projectsSurface } from './support/mobile-surfaces/projects.ts';
 import { settingsSurface } from './support/mobile-surfaces/settings.ts';
 import { sidebarSurface } from './support/mobile-surfaces/sidebar.ts';
@@ -63,6 +64,9 @@ const surfaces: readonly MobileSurface[] = [
   openTriggersPanesSurface,
   openTriggersSettingsSurface,
   dialogSurface,
+  communitySurface,
+  newProjectSurface,
+  notFoundSurface,
   viewerSurface,
 ];
 const viewports = [

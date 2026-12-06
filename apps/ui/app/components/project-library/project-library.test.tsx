@@ -301,6 +301,17 @@ vi.mock('#components/cad-preview.js', () => ({
   CadPreviewViewer: () => <div data-testid='cad-preview-viewer' />,
 }));
 
+/** Opens the Filter control unless it is open, and picks one of its rows by its label, in a group when named. */
+const pickFilterOption = async (label: string, group?: string): Promise<void> => {
+  const filter = screen.getByRole('button', { name: 'Filter' });
+  if (filter.getAttribute('aria-expanded') !== 'true') {
+    fireEvent.click(filter);
+  }
+  const list = await screen.findByRole('listbox');
+  const scope = group === undefined ? list : within(list).getByRole('group', { name: group });
+  fireEvent.click(within(scope).getByRole('option', { name: new RegExp(`^${label}`, 'u') }));
+};
+
 describe('ProjectLibrary', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -875,8 +886,10 @@ describe('ProjectLibrary', () => {
     expect(screen.getByText('No projects yet. Your first project appears here.')).toBeInTheDocument();
     const controls = screen.getByRole('group', { name: 'Project controls' });
     expect(within(controls).getByRole('searchbox', { name: 'Search projects' })).toBeDisabled();
-    expect(within(controls).getByRole('button', { name: 'Sort' })).toBeEnabled();
-    expect(within(controls).getByRole('button', { name: 'View mode' })).toBeInTheDocument();
+    /* OP7: one Filter control holds Sort and View. */
+    expect(within(controls).getByRole('button', { name: 'Filter' })).toBeEnabled();
+    expect(within(controls).queryByRole('button', { name: 'Sort' })).not.toBeInTheDocument();
+    expect(within(controls).queryByRole('button', { name: 'View mode' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('new-project-chat-composer')).not.toBeInTheDocument();
     expect(screen.queryByText('Build from code')).not.toBeInTheDocument();
   });
@@ -2621,20 +2634,18 @@ describe('ProjectLibrary', () => {
       Element.prototype.scrollIntoView = vi.fn();
       const route = renderAt('/projects?q=Gearbox&sort=name:asc');
       expect(screen.getByRole('searchbox', { name: 'Search projects' })).toHaveValue('Gearbox');
-      expect(screen.queryByRole('button', { name: 'Toggle columns' })).not.toBeInTheDocument();
       const controls = screen.getByRole('group', { name: 'Project controls' });
-      expect(within(controls).getByRole('button', { name: 'Sort' })).toBeInTheDocument();
-      fireEvent.keyDown(screen.getByRole('button', { name: 'View mode' }), { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Table' }));
-      fireEvent.keyDown(screen.getByRole('button', { name: 'Toggle columns' }), { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Description' }));
-      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
-      fireEvent.keyDown(screen.getByRole('button', { name: 'View mode' }), { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Grid' }));
+      /* OP7, ruling 2: one Filter control; the table view's columns are a group in it, not a second button. */
+      expect(
+        within(controls).getAllByRole('button', { name: /^(Filter|Sort|View mode|Toggle columns)$/u }),
+      ).toHaveLength(1);
+      await pickFilterOption('Table');
+      expect(screen.queryByRole('button', { name: 'Toggle columns' })).not.toBeInTheDocument();
+      await pickFilterOption('Description', 'Columns');
+      await pickFilterOption('Grid');
       expect(screen.getByRole('searchbox', { name: 'Search projects' })).toHaveValue('Gearbox');
       expect(route.search()).toContain('sort=name:asc');
-      fireEvent.keyDown(screen.getByRole('button', { name: 'View mode' }), { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Table' }));
+      await pickFilterOption('Table');
       expect(screen.queryByRole('columnheader', { name: 'Description' })).not.toBeInTheDocument();
       fireEvent.change(screen.getByRole('searchbox', { name: 'Search projects' }), { target: { value: 'missing' } });
       expect(screen.getByRole('heading', { name: 'No matching projects' })).toBeInTheDocument();
@@ -2643,6 +2654,28 @@ describe('ProjectLibrary', () => {
       expect(screen.getByRole('table')).toBeInTheDocument();
     });
 
+    it('should list Sort and View groups in the Filter control, each checking the current choice', async () => {
+      Element.prototype.scrollIntoView = vi.fn();
+      renderAt('/projects?sort=name:asc');
+      const filter = screen.getByRole('button', { name: 'Filter' });
+      expect(filter).toHaveAttribute('aria-haspopup', 'dialog');
+      expect(filter).toHaveAttribute('aria-expanded', 'false');
+
+      fireEvent.click(filter);
+      const list = await screen.findByRole('listbox');
+      // The picker loads on the first press and takes over the trigger, now its popover's.
+      expect(screen.getByRole('button', { name: 'Filter' })).toHaveAttribute('aria-expanded', 'true');
+      const sort = within(list).getByRole('group', { name: 'Sort' });
+      const view = within(list).getByRole('group', { name: 'View' });
+      expect(within(within(sort).getByRole('option', { name: /^Name/u })).getByLabelText('Ascending')).toBeVisible();
+      expect(within(within(view).getByRole('option', { name: /^Grid/u })).getByLabelText('Selected')).toBeVisible();
+      expect(within(view).getByRole('option', { name: /^Table/u })).not.toHaveTextContent('Selected');
+      expect(within(list).queryByRole('group', { name: 'Columns' })).not.toBeInTheDocument();
+
+      /* A second pick of the sorted field reverses it, and the list stays open for it. */
+      fireEvent.click(within(sort).getByRole('option', { name: /^Name/u }));
+      expect(await within(sort).findByLabelText('Descending')).toBeVisible();
+    });
     it('should use busy table rows for table loading without claiming an empty library', () => {
       mockUseProjectsResult = { ...createUseProjectsResult(), projects: [], isLoading: true };
       mockCookieValues[cookieName.projectViewMode] = 'table';
@@ -2684,15 +2717,14 @@ describe('ProjectLibrary', () => {
       expect(useProjectsOptions.at(-1)).toEqual({ scope: 'live' });
     });
 
-    /* R15: the Trash toggle is a filter, so it lives in the sort menu rather than behind a gear. */
-    it('writes and clears the parameter from the sort menu checkbox', async () => {
+    /* R15, OP7: the Trash toggle is a filter, so it lives in the Filter control rather than behind a gear. */
+    it('writes and clears the parameter from the Filter control', async () => {
       Element.prototype.hasPointerCapture = vi.fn(() => false);
       Element.prototype.scrollIntoView = vi.fn();
       useProjectsOptions.length = 0;
       const route = renderAt('/projects?page=2');
 
-      fireEvent.keyDown(screen.getByRole('button', { name: 'Sort' }), { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Show trashed projects' }));
+      await pickFilterOption('Show trashed projects');
 
       await waitFor(() => {
         expect(useProjectsOptions.at(-1)).toEqual({ scope: 'trash' });
@@ -2701,8 +2733,7 @@ describe('ProjectLibrary', () => {
       expect(route.search()).toContain('trash=1');
       expect(route.search()).toContain('page=2');
 
-      fireEvent.keyDown(screen.getByRole('button', { name: 'Sort' }), { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Show trashed projects' }));
+      await pickFilterOption('Show trashed projects');
 
       await waitFor(() => {
         expect(useProjectsOptions.at(-1)).toEqual({ scope: 'live' });

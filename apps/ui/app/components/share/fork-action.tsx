@@ -117,7 +117,8 @@ export function ForkAction({ publication, files }: ForkActionProps): React.JSX.E
       variant='secondary'
       aria-label='Remix'
       aria-busy={isBusy}
-      className='max-md:size-8 max-md:px-0'
+      /* A glyph-only circle at the chrome height the publication bar gives it on a phone (Rule 6). */
+      className='max-md:aspect-square max-md:px-0'
       disabled={isBusy || files.size === 0}
       onClick={() => {
         void remix();

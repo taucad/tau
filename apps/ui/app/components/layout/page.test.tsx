@@ -317,7 +317,7 @@ describe('Page header contract', () => {
     // The bar is placed by CSS, so the server paints it on a phone and a wide page leaves it out.
     expect(container.querySelector('header')).toHaveClass('md:hidden');
     expect(container.querySelector('main')).toHaveClass(
-      '[--header-height:calc(var(--spacing)*12)]',
+      '[--header-height:calc(var(--spacing)*13)]',
       'md:[--header-height:0px]',
     );
     expect(container.querySelector('section')).toHaveClass('max-md:mt-(--header-height)');

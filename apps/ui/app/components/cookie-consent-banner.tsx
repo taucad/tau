@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { writeConsent } from '@taucad/consent';
 import { Button } from '@taucad/ui/components/button';
+import { PageActions } from '#components/layout/page-content.js';
 import { useCookieConsent } from '#hooks/use-privacy-choices.js';
 import { legalUrl } from '#lib/legal-url.js';
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
@@ -71,7 +72,8 @@ export function CookieConsentBanner(): React.JSX.Element | undefined {
           </a>
         </span>
       </p>
-      <div className='flex justify-end gap-2'>
+      {/* T23: over the page, so the floating chrome; 36px capsules 8px apart at phone width. */}
+      <PageActions surface='floating' className='justify-end'>
         <Button
           variant='outline'
           size='sm'
@@ -89,7 +91,7 @@ export function CookieConsentBanner(): React.JSX.Element | undefined {
         >
           Allow analytics
         </Button>
-      </div>
+      </PageActions>
     </aside>
   );
 }

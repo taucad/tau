@@ -8,7 +8,7 @@ import { Loader } from '@taucad/ui/components/loader';
 
 /**
  * The homepage chat hero: "What do you want to build?" over the real chat
- * composer (kernel selector + textarea) with a "Build from code" escape hatch.
+ * composer (kernel selector + textarea) with a "Build from code" escape hatch from `md` up.
  * Shared by the legacy landing (flag off) and the signed-in home view (flag on),
  * both of which start new projects from the same persistent homepage draft, and
  * by the web and desktop homes, so Home's hero is the same on both.
@@ -27,12 +27,14 @@ export function HomepageChatHero({ composer }: { readonly composer?: React.React
           </div>
 
           <HomeNewProjectComposerProvider>{composer ?? <HomeChatComposer />}</HomeNewProjectComposerProvider>
-          <div className='mx-auto my-6 flex w-20 items-center justify-center'>
+          {/* OP54: below `md` the composer is followed directly by Projects or the Community examples. CSS, not a
+              width check, so the served page does not shift; `/projects/new` stays reachable from the palette. */}
+          <div className='mx-auto my-6 flex w-20 items-center justify-center max-md:hidden'>
             <Separator />
             <div className='mx-4 text-sm text-muted-foreground'>or</div>
             <Separator />
           </div>
-          <div className='flex justify-center'>
+          <div className='flex justify-center max-md:hidden'>
             {/* A plain secondary action beside the composer, not a second call to action (R15). */}
             <NavLink to='/projects/new' className={buttonVariants({ variant: 'outline' })}>
               {({ isPending }) => (

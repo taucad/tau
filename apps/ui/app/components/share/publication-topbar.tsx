@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { Download, LayoutGrid, Link2 } from 'lucide-react';
 import { TauWordmark } from '@taucad/ui-kit/icons/tau-wordmark';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { ForkAction } from '#components/share/fork-action.js';
 import type { ParsedPublication } from '@taucad/publish-ui/components/share/parsed-publication';
@@ -27,6 +28,9 @@ type PublicationTopbarProps = {
 
 const builtinSlugPrefix = 'builtin~';
 
+/** A labelled bar action that folds to its glyph below `md`: square at the chrome height the bar's surface gives it. */
+const phoneCircleClassName = 'max-md:aspect-square max-md:px-0';
+
 /** Slim top bar for the canonical shared-project workbench. */
 export function PublicationTopbar({
   publication,
@@ -39,8 +43,9 @@ export function PublicationTopbar({
   managementActions,
 }: PublicationTopbarProps): React.JSX.Element {
   const desktopTarget = isDesktopTarget();
-  // Native window controls consume the space that web action labels use below lg.
-  const actionButtonClassName = desktopTarget ? 'max-lg:size-8 max-lg:px-0' : 'max-md:size-8 max-md:px-0';
+  /* Native window controls consume the space that web action labels use below lg. On the web a phone draws each
+     action as a 44px chrome circle (Rule 6): the bar's surface sizes it, and the label folds away. */
+  const actionButtonClassName = desktopTarget ? 'max-lg:size-8 max-lg:px-0' : phoneCircleClassName;
   const actionLabelClassName = desktopTarget ? 'hidden lg:inline' : 'hidden md:inline';
   const actionIconClassName = cn('size-3.5', desktopTarget ? 'lg:mr-1.5' : 'md:mr-1.5');
   const downloadArchive = useCallback(() => {
@@ -94,105 +99,108 @@ export function PublicationTopbar({
         className,
       )}
     >
-      <div className='flex shrink-0 items-center gap-1 sm:gap-2'>
-        <Tooltip>
-          <TooltipTrigger asChild className='flex items-center gap-2 font-medium'>
-            <Link to='/' aria-label='Go home' className={cn(desktopTarget && 'h-7')}>
-              <TauWordmark className={cn('h-6 text-primary', desktopTarget && 'h-5')} />
-            </Link>
-          </TooltipTrigger>
-          <TooltipContent side='right'>Go home</TooltipContent>
-        </Tooltip>
-        {examplesHref ? (
-          <Button asChild size='sm' variant='ghost' className='max-md:size-8 max-md:px-0'>
-            <Link to={examplesHref} aria-label={galleryLabel}>
-              <LayoutGrid className='size-3.5 md:mr-1.5' aria-hidden />
-              <span className='hidden md:inline'>{galleryLabel}</span>
-            </Link>
-          </Button>
-        ) : null}
-      </div>
-      <div className='order-last flex w-full min-w-0 items-center justify-center gap-2 text-center sm:order-none sm:w-auto sm:flex-1'>
-        <p className='truncate text-sm font-medium'>{publication.title}</p>
-        <p className='hidden max-w-1/2 shrink-0 truncate text-xs text-muted-foreground sm:block'>
-          {sourceLabel ??
-            (publication.visibility === 'private'
-              ? 'Cloud link · Invited people only'
-              : 'Cloud link · Anyone with the link')}
-        </p>
-      </div>
-      {/* At phone widths the workbench trigger shares this row; desktop also reserves native window controls. */}
-      <div className='flex shrink-0 items-center gap-1 sm:gap-2'>
-        {shareUrl ? (
-          <Popover open={isCopyRefused} onOpenChange={setIsCopyRefused}>
-            <PopoverAnchor asChild>
-              <Button
-                ref={copyLinkRef}
-                type='button'
-                size='sm'
-                variant='ghost'
-                aria-label='Copy link'
-                className={actionButtonClassName}
-                onClick={() => {
-                  void copyShareUrl();
+      {/* Rule 6: the bar's controls are chrome, 44px circles on a phone; from `md` up they keep their desktop size. */}
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        <div className='flex shrink-0 items-center touch-gap-2'>
+          <Tooltip>
+            <TooltipTrigger asChild className='flex items-center gap-2 font-medium'>
+              <Link to='/' aria-label='Go home' className={cn(desktopTarget && 'h-7')}>
+                <TauWordmark className={cn('h-6 text-primary', desktopTarget && 'h-5')} />
+              </Link>
+            </TooltipTrigger>
+            <TooltipContent side='right'>Go home</TooltipContent>
+          </Tooltip>
+          {examplesHref ? (
+            <Button asChild size='sm' variant='ghost' className={phoneCircleClassName}>
+              <Link to={examplesHref} aria-label={galleryLabel}>
+                <LayoutGrid className='size-3.5 md:mr-1.5' aria-hidden />
+                <span className='hidden md:inline'>{galleryLabel}</span>
+              </Link>
+            </Button>
+          ) : null}
+        </div>
+        <div className='order-last flex w-full min-w-0 items-center justify-center gap-2 text-center sm:order-none sm:w-auto sm:flex-1'>
+          <p className='truncate text-sm font-medium'>{publication.title}</p>
+          <p className='hidden max-w-1/2 shrink-0 truncate text-xs text-muted-foreground sm:block'>
+            {sourceLabel ??
+              (publication.visibility === 'private'
+                ? 'Cloud link · Invited people only'
+                : 'Cloud link · Anyone with the link')}
+          </p>
+        </div>
+        {/* At phone widths the workbench trigger shares this row; desktop also reserves native window controls. */}
+        <div className='flex shrink-0 items-center touch-gap-2'>
+          {shareUrl ? (
+            <Popover open={isCopyRefused} onOpenChange={setIsCopyRefused}>
+              <PopoverAnchor asChild>
+                <Button
+                  ref={copyLinkRef}
+                  type='button'
+                  size='sm'
+                  variant='ghost'
+                  aria-label='Copy link'
+                  className={actionButtonClassName}
+                  onClick={() => {
+                    void copyShareUrl();
+                  }}
+                >
+                  <Link2 className={actionIconClassName} aria-hidden />
+                  <span className={actionLabelClassName}>Copy link</span>
+                </Button>
+              </PopoverAnchor>
+              <PopoverContent
+                align='end'
+                className='flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2'
+                onOpenAutoFocus={(event) => {
+                  event.preventDefault();
+                  refusedLinkRef.current?.focus();
+                  refusedLinkRef.current?.select();
+                }}
+                onEscapeKeyDown={() => {
+                  closedByKeyboardRef.current = true;
+                }}
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  if (closedByKeyboardRef.current) {
+                    closedByKeyboardRef.current = false;
+                    copyLinkRef.current?.focus();
+                  }
                 }}
               >
-                <Link2 className={actionIconClassName} aria-hidden />
-                <span className={actionLabelClassName}>Copy link</span>
-              </Button>
-            </PopoverAnchor>
-            <PopoverContent
-              align='end'
-              className='flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2'
-              onOpenAutoFocus={(event) => {
-                event.preventDefault();
-                refusedLinkRef.current?.focus();
-                refusedLinkRef.current?.select();
-              }}
-              onEscapeKeyDown={() => {
-                closedByKeyboardRef.current = true;
-              }}
-              onCloseAutoFocus={(event) => {
-                event.preventDefault();
-                if (closedByKeyboardRef.current) {
-                  closedByKeyboardRef.current = false;
-                  copyLinkRef.current?.focus();
-                }
-              }}
+                <Input
+                  ref={refusedLinkRef}
+                  aria-label='Share link'
+                  readOnly
+                  value={shareUrl}
+                  onFocus={(event) => {
+                    event.target.select();
+                  }}
+                />
+                <p className='text-xs text-muted-foreground'>Select the link and copy it.</p>
+              </PopoverContent>
+            </Popover>
+          ) : null}
+          {managementActions}
+          {archive ? (
+            <Button
+              type='button'
+              size='sm'
+              variant='ghost'
+              aria-label='Download source'
+              className={actionButtonClassName}
+              onClick={downloadArchive}
             >
-              <Input
-                ref={refusedLinkRef}
-                aria-label='Share link'
-                readOnly
-                value={shareUrl}
-                onFocus={(event) => {
-                  event.target.select();
-                }}
-              />
-              <p className='text-xs text-muted-foreground'>Select the link and copy it.</p>
-            </PopoverContent>
-          </Popover>
-        ) : null}
-        {managementActions}
-        {archive ? (
-          <Button
-            type='button'
-            size='sm'
-            variant='ghost'
-            aria-label='Download source'
-            className={actionButtonClassName}
-            onClick={downloadArchive}
-          >
-            <Download className={actionIconClassName} aria-hidden />
-            <span className={actionLabelClassName}>Download source</span>
-          </Button>
-        ) : null}
-        <ProjectExportAction
-          className={cn('h-8 px-2.5 text-xs', actionButtonClassName)}
-          labelClassName={actionLabelClassName}
-        />
-        <ForkAction publication={publication} files={files} parameters={parameters} />
-      </div>
+              <Download className={actionIconClassName} aria-hidden />
+              <span className={actionLabelClassName}>Download source</span>
+            </Button>
+          ) : null}
+          <ProjectExportAction
+            className={cn('h-8 px-2.5 text-xs', actionButtonClassName)}
+            labelClassName={actionLabelClassName}
+          />
+          <ForkAction publication={publication} files={files} parameters={parameters} />
+        </div>
+      </ControlSurface>
     </header>
   );
 }

@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { page } from 'vitest/browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SettingsRow } from '@taucad/settings-ui/components/settings/settings-item';
+import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { Switch, SwitchRow } from '@taucad/ui/components/switch';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { GeneralSettings } from '#components/settings/general-settings.js';
@@ -23,11 +24,13 @@ function General(): React.JSX.Element {
   return (
     <MemoryRouter>
       <ColorProvider>
-        <TooltipProvider>
-          <div role='region' aria-label='General settings' className='bg-muted/40 p-4 text-foreground'>
-            <GeneralSettings />
-          </div>
-        </TooltipProvider>
+        <KeyboardProvider>
+          <TooltipProvider>
+            <div role='region' aria-label='General settings' className='bg-muted/40 p-4 text-foreground'>
+              <GeneralSettings />
+            </div>
+          </TooltipProvider>
+        </KeyboardProvider>
       </ColorProvider>
     </MemoryRouter>
   );

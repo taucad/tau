@@ -81,7 +81,8 @@ export function InfoTooltip({
             data-slot='info-tooltip'
             aria-label={label}
             className={cn(
-              'inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground',
+              /* A 24px glyph control: under a coarse pointer its tap reaches 10px past each edge, 44px (Rule 1). */
+              'inline-flex size-6 shrink-0 touch-target touch-reach-2.5 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground',
               className,
             )}
           >

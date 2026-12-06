@@ -2049,6 +2049,28 @@ describe('web workspace overlap (project identity OQ10)', () => {
     },
   );
 
+  /* Review round 3: Undo of a disconnect is a reconnect too. A folder connected meanwhile around (or inside) the
+   * disconnected one leaves the undo refused, never a nested pair. */
+  it.each(['around', 'inside'] as const)(
+    'should refuse undoing a disconnect once a folder %s it is connected',
+    async (placement) => {
+      const store = await loadStore();
+      const outer = makeHandle('Designs');
+      const inner = await nested(outer, 'Parts');
+      const [restoredFolder, connectedFolder] = placement === 'around' ? [inner, outer] : [outer, inner];
+      const workspace = await store.createWorkspace(restoredFolder);
+      const disconnected = await store.disconnectWorkspace(workspace.workspaceId);
+      if (!disconnected) {
+        throw new Error('Expected workspace to disconnect');
+      }
+      const other = await store.createWorkspace(connectedFolder);
+
+      await expect(store.restoreWorkspaceHandle(workspace.workspaceId, disconnected.handle)).resolves.toBe(false);
+      expect(await store.getWorkspace(workspace.workspaceId)).toBeUndefined();
+      expect(await store.getWorkspace(other.workspaceId)).toMatchObject({ handle: connectedFolder });
+    },
+  );
+
   it('should refuse reconnecting a workspace to a folder inside another', async () => {
     const store = await loadStore();
     const outer = makeHandle('Designs');

@@ -1932,6 +1932,15 @@ export async function restoreWorkspaceHandle(workspaceId: string, handle: FileSy
         if (await findSameEntryWorkspaceId(handles, handle, workspaceId)) {
           return false;
         }
+        /* Undo is a reconnect (OQ10, review round 3): a folder connected meanwhile around or inside this one refuses it. */
+        try {
+          await assertNoNestedWorkspace(handles, handle, workspaceId);
+        } catch (error) {
+          if (error instanceof WorkspaceOverlapError) {
+            return false;
+          }
+          throw error;
+        }
         return new Promise<boolean>((resolve, reject) => {
           const tx = db.transaction([workspacesStoreName, handlesStoreName], 'readwrite');
           const workspaceRequest = tx.objectStore(workspacesStoreName).get(workspaceId);

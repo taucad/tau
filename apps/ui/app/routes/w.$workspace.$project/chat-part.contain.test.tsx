@@ -230,8 +230,19 @@ describe('ChatPart containment in the chat (T-CONTAIN)', () => {
 
     expect(reportUiError).toHaveBeenCalledOnce();
     expect(reportUiError).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'TypeError' }),
-      expect.objectContaining({ tags: { boundary: 'part' } }),
+      expect.objectContaining({
+        name: 'ToolPartRenderError',
+        message: 'Tool part failed to render: update_todos/output-available',
+      }),
+      expect.objectContaining({
+        fingerprint: ['chat.tool_part_failed', 'update_todos', 'TypeError'],
+        tags: expect.objectContaining({ boundary: 'part', tool: 'update_todos', surface: 'transcript' }) as unknown,
+        contexts: expect.objectContaining({
+          // eslint-disable-next-line @typescript-eslint/naming-convention -- Sentry context keys are snake_case wire names.
+          tau_chat_part: { message_id: 'assistant-2', tool_call_id: 'call-todos-1', part_index: 1 },
+        }) as unknown,
+        dedupeKey: `chat.tool_part_failed:${chatId}:assistant-2:call-todos-1:output-available`,
+      }),
     );
   });
 
@@ -251,8 +262,13 @@ describe('ChatPart containment in the chat (T-CONTAIN)', () => {
     expect(screen.queryByText('Chat Unavailable')).not.toBeInTheDocument();
     expect(reportUiError).toHaveBeenCalledOnce();
     expect(reportUiError).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'RangeError' }),
-      expect.objectContaining({ tags: { boundary: 'message' } }),
+      expect.objectContaining({ name: 'ToolPartRenderError', message: 'Tool part failed to render: retired/unknown' }),
+      expect.objectContaining({
+        fingerprint: ['chat.tool_part_failed', 'retired', 'RangeError'],
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- Sentry tag keys are snake_case wire names.
+        tags: expect.objectContaining({ boundary: 'message', tool: 'retired', part_state: 'unknown' }) as unknown,
+        dedupeKey: `chat.tool_part_failed:${chatId}:assistant-3:#:unknown`,
+      }),
     );
   });
 });

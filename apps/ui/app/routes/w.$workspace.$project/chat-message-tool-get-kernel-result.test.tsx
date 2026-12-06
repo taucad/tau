@@ -5,6 +5,7 @@ import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import type { KernelIssue } from '@taucad/runtime';
 import { ChatMessageToolGetKernelResult } from '#routes/w.$workspace.$project/chat-message-tool-get-kernel-result.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   ChatToolCard({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
@@ -120,7 +121,7 @@ describe('ChatMessageToolGetKernelResult — file-aware titles', () => {
   it('should render "Rendered <filename>" with a ViewerLink on success and an untoned leading icon', () => {
     const part = buildOutputPart('lib/skids.ts', { status: 'ready' });
 
-    render(<ChatMessageToolGetKernelResult part={part} />);
+    render(<ChatMessageToolGetKernelResult part={admittedForTest(admittedForTest(part))} />);
 
     const title = screen.getByTestId('chat-tool-card-title');
     expect(title.textContent).toContain('Rendered');
@@ -150,7 +151,7 @@ describe('ChatMessageToolGetKernelResult — file-aware titles', () => {
     ];
     const part = buildOutputPart('lib/skids.ts', { status: 'error', kernelIssues: issues });
 
-    render(<ChatMessageToolGetKernelResult part={part} />);
+    render(<ChatMessageToolGetKernelResult part={admittedForTest(admittedForTest(part))} />);
 
     const title = screen.getByTestId('chat-tool-card-title');
     expect(title.textContent).toContain('Failed to render');
@@ -180,7 +181,7 @@ describe('ChatMessageToolGetKernelResult — file-aware titles', () => {
     ];
     const part = buildOutputPart('lib/skids.ts', { status: 'ready', kernelIssues: issues });
 
-    render(<ChatMessageToolGetKernelResult part={part} />);
+    render(<ChatMessageToolGetKernelResult part={admittedForTest(admittedForTest(part))} />);
 
     const title = screen.getByTestId('chat-tool-card-title');
     expect(title.textContent).toContain('Rendered');
@@ -216,7 +217,7 @@ describe('ChatMessageToolGetKernelResult — file-aware titles', () => {
     ];
     const part = buildOutputPart('lib/skids.ts', { status: 'ready', kernelIssues: issues });
 
-    render(<ChatMessageToolGetKernelResult part={part} />);
+    render(<ChatMessageToolGetKernelResult part={admittedForTest(admittedForTest(part))} />);
 
     const title = screen.getByTestId('chat-tool-card-title');
     expect(title.textContent).toContain('with 2 warnings');
@@ -225,7 +226,7 @@ describe('ChatMessageToolGetKernelResult — file-aware titles', () => {
   it('should render "Rendering <filename>..." while loading when targetFile is known', () => {
     const part = buildInputPart('lib/skids.ts');
 
-    render(<ChatMessageToolGetKernelResult part={part} />);
+    render(<ChatMessageToolGetKernelResult part={admittedForTest(admittedForTest(part))} />);
 
     const title = screen.getByTestId('chat-tool-card-title');
     expect(title.textContent).toContain('Rendering');

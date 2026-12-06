@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolGlobSearch } from '#routes/w.$workspace.$project/chat-message-tool-glob-search.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   ChatToolCard({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
@@ -83,7 +84,7 @@ describe('ChatMessageToolGlobSearch metadata rendering', () => {
       { path: 'preview.glb', isDirectory: false, size: 1_363_149, contentKind: 'binary' },
     ]);
 
-    render(<ChatMessageToolGlobSearch part={part} />);
+    render(<ChatMessageToolGlobSearch part={admittedForTest(admittedForTest(part))} />);
 
     expect(screen.getByText(/src\/main\.ts/)).toBeInTheDocument();
     expect(screen.getByText(/142 lines, 4KB/)).toBeInTheDocument();
@@ -92,7 +93,7 @@ describe('ChatMessageToolGlobSearch metadata rendering', () => {
   });
 
   it('should render an empty state when no entries match', () => {
-    render(<ChatMessageToolGlobSearch part={buildOutputPart([])} />);
+    render(<ChatMessageToolGlobSearch part={admittedForTest(admittedForTest(buildOutputPart([])))} />);
 
     expect(screen.getByText('No files found')).toBeInTheDocument();
   });

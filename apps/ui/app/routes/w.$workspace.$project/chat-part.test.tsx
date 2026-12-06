@@ -209,7 +209,7 @@ describe('ChatPart', () => {
     expect(JSON.stringify(delivery.events)).not.toContain(sentinel);
   });
 
-  it('should report a failing non-tool part under the retired label, with no state and no call id', async () => {
+  it('should report a failing non-tool part under its part label, with no state and no call id', async () => {
     const text: MyMessagePart = { type: 'text', text: sentinel, state: 'done' };
     function TextCard({ part }: { readonly part: MyMessagePart }): React.JSX.Element {
       throw new RangeError(part.type === 'text' ? part.text : 'no text');
@@ -219,8 +219,8 @@ describe('ChatPart', () => {
 
     expect(delivery.events).toHaveLength(1);
     expect(delivery.events[0]).toMatchObject({
-      fingerprint: ['chat.tool_part_failed', 'retired', 'RangeError'],
-      tags: { tool: 'retired', tool_kind: 'retired', part_state: 'unknown', boundary: 'part' },
+      fingerprint: ['chat.tool_part_failed', 'part:text', 'RangeError'],
+      tags: { tool: 'part:text', tool_kind: 'part', part_state: 'unknown', boundary: 'part' },
       contexts: { tau_chat_part: { message_id: 'msg_1', part_index: 0 } },
     });
     expect(JSON.stringify(delivery.events)).not.toContain('tool_call_id');

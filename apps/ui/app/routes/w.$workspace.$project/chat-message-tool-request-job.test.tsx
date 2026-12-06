@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import type { RequestJobOutput, ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolRequestJob } from '#routes/w.$workspace.$project/chat-message-tool-request-job.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
   ChatToolError: ({ errorText, noun }: { readonly errorText: string; readonly noun: string }) => (
@@ -40,7 +41,9 @@ describe('ChatMessageToolRequestJob', () => {
   it('should name the file and machine of a print the person accepted', () => {
     render(
       <ChatMessageToolRequestJob
-        part={settled({ state: 'started' }, { machineName: 'Workshop X1C', approval: 'approved' })}
+        part={admittedForTest(
+          admittedForTest(settled({ state: 'started' }, { machineName: 'Workshop X1C', approval: 'approved' })),
+        )}
       />,
     );
 
@@ -52,9 +55,11 @@ describe('ChatMessageToolRequestJob', () => {
   it('should say Running for a started job on a machine that does not print', () => {
     render(
       <ChatMessageToolRequestJob
-        part={settled(
-          { state: 'started', program: { name: 'sign.nc', facts: { process: 'milling' } } },
-          { machineName: 'Garage LongMill' },
+        part={admittedForTest(
+          settled(
+            { state: 'started', program: { name: 'sign.nc', facts: { process: 'milling' } } },
+            { machineName: 'Garage LongMill' },
+          ),
         )}
       />,
     );
@@ -65,21 +70,29 @@ describe('ChatMessageToolRequestJob', () => {
   it('should say a simulated job ran on a simulator, and a real one nothing of the kind', () => {
     const { rerender } = render(
       <ChatMessageToolRequestJob
-        part={settled({ state: 'started' }, { machineName: 'Workshop X1C', simulated: true })}
+        part={admittedForTest(
+          admittedForTest(settled({ state: 'started' }, { machineName: 'Workshop X1C', simulated: true })),
+        )}
       />,
     );
     expect(phraseOf('Printing')).toBe('Printing pyramid.gcode.3mf on Workshop X1C (simulated)');
 
     rerender(
       <ChatMessageToolRequestJob
-        part={settled({ state: 'started' }, { machineName: 'Workshop X1C', simulated: false })}
+        part={admittedForTest(
+          admittedForTest(settled({ state: 'started' }, { machineName: 'Workshop X1C', simulated: false })),
+        )}
       />,
     );
     expect(phraseOf('Printing')).toBe('Printing pyramid.gcode.3mf on Workshop X1C');
   });
 
   it('should record a declined job as a decision, naming the machine by id when no name came back', () => {
-    render(<ChatMessageToolRequestJob part={settled({ state: 'denied' }, { approval: 'denied' })} />);
+    render(
+      <ChatMessageToolRequestJob
+        part={admittedForTest(admittedForTest(settled({ state: 'denied' }, { approval: 'denied' })))}
+      />,
+    );
 
     expect(phraseOf('Job declined')).toBe('Job declined · pyramid.gcode.3mf on workshop-x1c');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -87,7 +100,11 @@ describe('ChatMessageToolRequestJob', () => {
 
   it('should say where a job waits when the host returned it for the Print pane', () => {
     render(
-      <ChatMessageToolRequestJob part={settled({ state: 'awaiting-approval' }, { machineName: 'Workshop X1C' })} />,
+      <ChatMessageToolRequestJob
+        part={admittedForTest(
+          admittedForTest(settled({ state: 'awaiting-approval' }, { machineName: 'Workshop X1C' })),
+        )}
+      />,
     );
 
     expect(phraseOf('Job requested')).toBe(
@@ -96,7 +113,11 @@ describe('ChatMessageToolRequestJob', () => {
   });
 
   it('should keep an unconfirmed start open on what to do next', () => {
-    render(<ChatMessageToolRequestJob part={settled({ state: 'unknown' }, { machineName: 'Workshop X1C' })} />);
+    render(
+      <ChatMessageToolRequestJob
+        part={admittedForTest(admittedForTest(settled({ state: 'unknown' }, { machineName: 'Workshop X1C' })))}
+      />,
+    );
 
     expect(
       screen.getByRole('button', { name: 'Start not confirmed · pyramid.gcode.3mf on Workshop X1C' }),
@@ -137,7 +158,11 @@ describe('ChatMessageToolRequestJob', () => {
       reason: 'The printer refused the command. Turn on Developer Mode.',
     },
   ])('should $scenario', ({ state, failure, reason }) => {
-    render(<ChatMessageToolRequestJob part={settled({ state, failure }, { machineName: 'Workshop X1C' })} />);
+    render(
+      <ChatMessageToolRequestJob
+        part={admittedForTest(admittedForTest(settled({ state, failure }, { machineName: 'Workshop X1C' })))}
+      />,
+    );
 
     expect(screen.getByText(reason)).toBeVisible();
   });
@@ -145,9 +170,11 @@ describe('ChatMessageToolRequestJob', () => {
   it('should show the reason the ledger gives when a job failed', () => {
     render(
       <ChatMessageToolRequestJob
-        part={settled(
-          { state: 'failed', failure: { code: 'MACHINE_BUSY', message: 'The printer is already printing.' } },
-          { machineName: 'Workshop X1C' },
+        part={admittedForTest(
+          settled(
+            { state: 'failed', failure: { code: 'MACHINE_BUSY', message: 'The printer is already printing.' } },
+            { machineName: 'Workshop X1C' },
+          ),
         )}
       />,
     );
@@ -162,11 +189,11 @@ describe('ChatMessageToolRequestJob', () => {
   it('should show the file being requested while it slices and waits', () => {
     render(
       <ChatMessageToolRequestJob
-        part={{
+        part={admittedForTest({
           toolCallId: 'job-1',
           state: 'input-available',
           input: { machineId: 'workshop-x1c', targetFile: 'main.scad' },
-        }}
+        })}
       />,
     );
 
@@ -176,7 +203,9 @@ describe('ChatMessageToolRequestJob', () => {
   it('should name a finished program the agent sends as is', () => {
     render(
       <ChatMessageToolRequestJob
-        part={{ toolCallId: 'job-1', state: 'input-available', input: { artifact: 'out/bracket.gcode' } }}
+        part={admittedForTest(
+          admittedForTest({ toolCallId: 'job-1', state: 'input-available', input: { artifact: 'out/bracket.gcode' } }),
+        )}
       />,
     );
 
@@ -186,12 +215,12 @@ describe('ChatMessageToolRequestJob', () => {
   it('should hand a failure to the shared tool error with its noun', () => {
     render(
       <ChatMessageToolRequestJob
-        part={{
+        part={admittedForTest({
           toolCallId: 'job-1',
           state: 'output-error',
           input: { machineId: 'workshop-x1c', targetFile: 'main.scad' },
           errorText: 'No machine is bound to this workspace; the person binds one in the Print pane.',
-        }}
+        })}
       />,
     );
 

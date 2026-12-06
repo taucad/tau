@@ -14,6 +14,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolRevisions } from '#routes/w.$workspace.$project/chat-message-tool-revisions.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   ChatToolCard({
@@ -139,16 +140,18 @@ describe('ChatMessageToolRevisions', () => {
   it('says where the project is and lists entries by time and title, with no number', () => {
     render(
       <ChatMessageToolRevisions
-        part={answered(
-          { action: 'log' },
-          {
-            where: 'main',
-            branch: 'main',
-            revisions: [
-              revision(),
-              revision({ revisionId: '7cbef6c', summary: 'First change', createdAt: 1_789_225_000_000 }),
-            ],
-          },
+        part={admittedForTest(
+          answered(
+            { action: 'log' },
+            {
+              where: 'main',
+              branch: 'main',
+              revisions: [
+                revision(),
+                revision({ revisionId: '7cbef6c', summary: 'First change', createdAt: 1_789_225_000_000 }),
+              ],
+            },
+          ),
         )}
       />,
     );
@@ -165,12 +168,16 @@ describe('ChatMessageToolRevisions', () => {
   it('shows a version by its number and name where an entry shows its time (M11)', () => {
     render(
       <ChatMessageToolRevisions
-        part={answered(
-          { action: 'log', limit: 1 },
-          {
-            where: 'main',
-            revisions: [revision({ summary: 'Saved changes (save)', version: { number: 2, name: 'Ready for print' } })],
-          },
+        part={admittedForTest(
+          answered(
+            { action: 'log', limit: 1 },
+            {
+              where: 'main',
+              revisions: [
+                revision({ summary: 'Saved changes (save)', version: { number: 2, name: 'Ready for print' } }),
+              ],
+            },
+          ),
         )}
       />,
     );
@@ -188,19 +195,21 @@ describe('ChatMessageToolRevisions', () => {
     } as const;
     render(
       <ChatMessageToolRevisions
-        part={answered(
-          { action: 'log' },
-          {
-            where: 'main',
-            revisions: [
-              revision({ revisionId: 'a1', summary: 'Agent change', source: 'agent', who: agent }),
-              /* A turn's base cut: the person's own edits, saved before the agent started (A5). */
-              revision({ revisionId: 'a2', summary: 'Autosave', source: 'user' }),
-              revision({ revisionId: 'a3', summary: 'Saved changes (idle)' }),
-              revision({ revisionId: 'a4', summary: 'Saved changes (save)' }),
-              revision({ revisionId: 'a5', summary: 'Make the lid walls 2.4 mm', source: 'agent', who: agent }),
-            ],
-          },
+        part={admittedForTest(
+          answered(
+            { action: 'log' },
+            {
+              where: 'main',
+              revisions: [
+                revision({ revisionId: 'a1', summary: 'Agent change', source: 'agent', who: agent }),
+                /* A turn's base cut: the person's own edits, saved before the agent started (A5). */
+                revision({ revisionId: 'a2', summary: 'Autosave', source: 'user' }),
+                revision({ revisionId: 'a3', summary: 'Saved changes (idle)' }),
+                revision({ revisionId: 'a4', summary: 'Saved changes (save)' }),
+                revision({ revisionId: 'a5', summary: 'Make the lid walls 2.4 mm', source: 'agent', who: agent }),
+              ],
+            },
+          ),
         )}
       />,
     );
@@ -223,30 +232,32 @@ describe('ChatMessageToolRevisions', () => {
   it('names who made an entry as History does, never by a model or account id (HQ4)', () => {
     render(
       <ChatMessageToolRevisions
-        part={answered(
-          { action: 'log' },
-          {
-            where: 'main',
-            revisions: [
-              revision({
-                who: {
-                  kind: 'recorded',
-                  identity: {
-                    kind: 'agent',
-                    id: 'claude-opus-4',
-                    runId: 'run-1',
-                    onBehalfOf: { kind: 'user', id: 'user_2abc' },
+        part={admittedForTest(
+          answered(
+            { action: 'log' },
+            {
+              where: 'main',
+              revisions: [
+                revision({
+                  who: {
+                    kind: 'recorded',
+                    identity: {
+                      kind: 'agent',
+                      id: 'claude-opus-4',
+                      runId: 'run-1',
+                      onBehalfOf: { kind: 'user', id: 'user_2abc' },
+                    },
                   },
-                },
-                source: 'agent',
-              }),
-              revision({
-                revisionId: '7cbef6c',
-                who: { kind: 'recorded', identity: { kind: 'user', id: 'user_2abc' } },
-                source: 'user',
-              }),
-            ],
-          },
+                  source: 'agent',
+                }),
+                revision({
+                  revisionId: '7cbef6c',
+                  who: { kind: 'recorded', identity: { kind: 'user', id: 'user_2abc' } },
+                  source: 'user',
+                }),
+              ],
+            },
+          ),
         )}
       />,
     );
@@ -261,25 +272,27 @@ describe('ChatMessageToolRevisions', () => {
     const fallbacks = ['prj_x', 'tau-host', 'richard', 'maker@example.com'];
     render(
       <ChatMessageToolRevisions
-        part={answered(
-          { action: 'log' },
-          {
-            where: 'main',
-            revisions: [
-              revision({
-                revisionId: 'r5',
-                who: { kind: 'recorded', identity: { kind: 'user', id: 'anon:3fa9c1', anonymous: true } },
-                summary: 'Hidden',
-              }),
-              ...fallbacks.map((actor, index) =>
+        part={admittedForTest(
+          answered(
+            { action: 'log' },
+            {
+              where: 'main',
+              revisions: [
                 revision({
-                  revisionId: `r${String(4 - index)}`,
-                  who: { kind: 'recorded', identity: { kind: 'user', id: actor } },
-                  summary: 'Saved',
+                  revisionId: 'r5',
+                  who: { kind: 'recorded', identity: { kind: 'user', id: 'anon:3fa9c1', anonymous: true } },
+                  summary: 'Hidden',
                 }),
-              ),
-            ],
-          },
+                ...fallbacks.map((actor, index) =>
+                  revision({
+                    revisionId: `r${String(4 - index)}`,
+                    who: { kind: 'recorded', identity: { kind: 'user', id: actor } },
+                    summary: 'Saved',
+                  }),
+                ),
+              ],
+            },
+          ),
         )}
       />,
     );
@@ -291,7 +304,9 @@ describe('ChatMessageToolRevisions', () => {
   it('marks an entry that needs your decision', () => {
     render(
       <ChatMessageToolRevisions
-        part={answered({ action: 'log' }, { where: 'main', revisions: [revision({ conflicted: true })] })}
+        part={admittedForTest(
+          admittedForTest(answered({ action: 'log' }, { where: 'main', revisions: [revision({ conflicted: true })] })),
+        )}
       />,
     );
 
@@ -301,16 +316,18 @@ describe('ChatMessageToolRevisions', () => {
   it('counts the files a diff changed and names each one with how it changed', () => {
     render(
       <ChatMessageToolRevisions
-        part={answered(
-          { action: 'diff', from: 'a', to: 'b' },
-          {
-            where: 'main',
-            changes: [
-              { path: 'src/bracket.ts', kind: 'modified' },
-              { path: 'models/plate.step', kind: 'added' },
-              { path: 'notes.md', kind: 'deleted' },
-            ],
-          },
+        part={admittedForTest(
+          answered(
+            { action: 'diff', from: 'a', to: 'b' },
+            {
+              where: 'main',
+              changes: [
+                { path: 'src/bracket.ts', kind: 'modified' },
+                { path: 'models/plate.step', kind: 'added' },
+                { path: 'notes.md', kind: 'deleted' },
+              ],
+            },
+          ),
         )}
       />,
     );
@@ -321,7 +338,11 @@ describe('ChatMessageToolRevisions', () => {
   });
 
   it('says No changes for a diff that changed nothing', () => {
-    render(<ChatMessageToolRevisions part={answered({ action: 'diff', to: 'b' }, { where: 'main', changes: [] })} />);
+    render(
+      <ChatMessageToolRevisions
+        part={admittedForTest(admittedForTest(answered({ action: 'diff', to: 'b' }, { where: 'main', changes: [] })))}
+      />,
+    );
 
     expect(rows()).toEqual(['No changes']);
   });
@@ -329,16 +350,18 @@ describe('ChatMessageToolRevisions', () => {
   it('marks which branch a describe is on with no number, and counts the rest', () => {
     render(
       <ChatMessageToolRevisions
-        part={answered(
-          { action: 'describe' },
-          {
-            where: 'main',
-            branch: 'main',
-            branches: [
-              { name: 'main', revisionId: 'aaa' },
-              { name: 'sketch', revisionId: 'bbb' },
-            ],
-          },
+        part={admittedForTest(
+          answered(
+            { action: 'describe' },
+            {
+              where: 'main',
+              branch: 'main',
+              branches: [
+                { name: 'main', revisionId: 'aaa' },
+                { name: 'sketch', revisionId: 'bbb' },
+              ],
+            },
+          ),
         )}
       />,
     );
@@ -350,7 +373,11 @@ describe('ChatMessageToolRevisions', () => {
   });
 
   it('carries the where line with no rows to disclose, and stays uncollapsible', () => {
-    render(<ChatMessageToolRevisions part={answered({ action: 'describe' }, { where: 'No history yet' })} />);
+    render(
+      <ChatMessageToolRevisions
+        part={admittedForTest(admittedForTest(answered({ action: 'describe' }, { where: 'No history yet' })))}
+      />,
+    );
 
     expect(description()).toBe('No history yet');
     expect(screen.queryByRole('list', { name: 'history rows' })).toBeNull();
@@ -359,7 +386,11 @@ describe('ChatMessageToolRevisions', () => {
 
   it('reads as pending while the call streams, in the verb of the action it named', () => {
     render(
-      <ChatMessageToolRevisions part={{ toolCallId: 'tc_1', state: 'input-streaming', input: { action: 'diff' } }} />,
+      <ChatMessageToolRevisions
+        part={admittedForTest(
+          admittedForTest({ toolCallId: 'tc_1', state: 'input-streaming', input: { action: 'diff' } }),
+        )}
+      />,
     );
 
     expect(verb()).toBe('Comparing');
@@ -368,7 +399,11 @@ describe('ChatMessageToolRevisions', () => {
   });
 
   it('offers nothing to press: reading history is the whole card (I10)', () => {
-    render(<ChatMessageToolRevisions part={answered({ action: 'log' }, { where: 'main', revisions: [revision()] })} />);
+    render(
+      <ChatMessageToolRevisions
+        part={admittedForTest(admittedForTest(answered({ action: 'log' }, { where: 'main', revisions: [revision()] })))}
+      />,
+    );
 
     expect(screen.queryAllByRole('button')).toEqual([]);
     expect(screen.queryAllByRole('link')).toEqual([]);
@@ -380,12 +415,12 @@ describe('ChatMessageToolRevisions', () => {
   it('reports a refusal as an error on the history, not as an empty one', () => {
     render(
       <ChatMessageToolRevisions
-        part={{
+        part={admittedForTest({
           toolCallId: 'tc_1',
           state: 'output-error',
           input: { action: 'log' },
           errorText: 'This project has no history available here.',
-        }}
+        })}
       />,
     );
 
@@ -395,7 +430,11 @@ describe('ChatMessageToolRevisions', () => {
   });
 
   it('shows an empty history as empty rather than as no answer', () => {
-    render(<ChatMessageToolRevisions part={answered({ action: 'log' }, { where: 'main', revisions: [] })} />);
+    render(
+      <ChatMessageToolRevisions
+        part={admittedForTest(admittedForTest(answered({ action: 'log' }, { where: 'main', revisions: [] })))}
+      />,
+    );
 
     expect(rows()).toEqual(['No history yet']);
     expectNoSaveNumber();

@@ -23,7 +23,12 @@ import type { AgentHostLiveBlocks } from '@taucad/chat-ui/services/agent-host-ev
 import { projectAgentHostEvent } from '@taucad/chat-ui/services/agent-host-event-projection';
 import { ChatAttachmentDirectoriesContext } from '#components/chat/attachment-preview.js';
 import { classifyActivityPart } from '@taucad/chat-ui/utils/assistant-message-activity';
-import chatMessageSource from '#routes/w.$workspace.$project/chat-message.tsx?raw';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
+import {
+  dynamicToolPartRenderer,
+  toolPartRenderers,
+} from '#routes/w.$workspace.$project/chat-message-tool-renderers.js';
+import { ChatMessageToolExternalOrQuestion } from '#routes/w.$workspace.$project/chat-message-tool-ask-questions.js';
 
 vi.mock('#hooks/use-cookie.js', () => ({ useCookie: () => [false, vi.fn(), vi.fn()] }));
 vi.mock('@taucad/files-ui/components/files/file-link', () => ({
@@ -142,7 +147,7 @@ const renderExternal = (part: DynamicToolUIPart) =>
   render(
     <ChatAttachmentDirectoriesContext.Provider value={directories}>
       <TooltipProvider>
-        <ChatMessageToolExternal part={part} />
+        <ChatMessageToolExternal part={admittedForTest(part)} />
       </TooltipProvider>
     </ChatAttachmentDirectoriesContext.Provider>,
   );
@@ -344,7 +349,7 @@ describe('the external tool-call renderer', () => {
 
   it('keeps a bespoke renderer and a durable kind for every Tau tool', () => {
     for (const name of toolNames) {
-      expect(chatMessageSource, `no renderer branch for ${name}`).toContain(`case 'tool-${name}':`);
+      expect(Object.hasOwn(toolPartRenderers, name), `no renderer for ${name}`).toBe(true);
       expect(tauToolKinds.has(name), `no durable kind for ${name}`).toBe(true);
     }
     /* And back the other way (3-review N5): a kind left behind for a tool that
@@ -355,7 +360,7 @@ describe('the external tool-call renderer', () => {
     }
     // The external card (or its question card, for an agent's own question tool), not the red
     // unknown-part fallback, owns every other call.
-    expect(chatMessageSource).toContain('<ChatMessageToolExternalOrQuestion key={part.toolCallId} part={part} />');
+    expect(dynamicToolPartRenderer).toBe(ChatMessageToolExternalOrQuestion);
   });
 
   it('renders the Codex "List files" pair as a titled card holding the files it found', async () => {

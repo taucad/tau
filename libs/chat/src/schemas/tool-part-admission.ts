@@ -1,3 +1,4 @@
+import type { DynamicToolUIPart } from 'ai';
 import type { z } from 'zod';
 import { isRecord } from '@taucad/utils/schema';
 import { uiMessageTools } from '#schemas/tool-input.registry.js';
@@ -6,14 +7,66 @@ import {
   normalizeProjectPathToolOutputAliases,
 } from '#schemas/tools/project-path-input-normalizer.js';
 import type { MyMessagePart, MyUIMessage } from '#types/message.types.js';
+import type { ToolInvocation, ToolName } from '#types/tool.types.js';
 
 /*
  * Display admission of tool parts (chat tool part isolation blueprint R3, "The gate"). A part reaches a card only
  * when it is valid for its state (`interrupted-tool-call-contract.md` rule 2); any other part is demoted to the
  * `output-error` form every card already renders. The gate demotes and never repairs: the fold, the host log and the
  * outgoing transcript are unchanged, and the received value is kept in `rawInput`. It is synchronous, total for any
- * JSON value (TPI-8) and pure; memoization is the caller's, through a cache it passes (TPI-7).
+ * JSON value (TPI-8) and pure; memoization is the caller's, through a cache it passes (TPI-7). The one memo it keeps
+ * itself is of its own results, by identity, so a part it already admitted is admitted again for free when a card is
+ * mounted (blueprint WP4, "The seam").
+ *
+ * The gate is also the only producer of an admitted part (TPI-2): a card takes an `AdmittedToolPart<K>`, which only
+ * `admitToolPart` returns, in its `rendering`. The rendering is the part as a card reads it: a preliminary result shown
+ * as still running, a retired tool's part as a dynamic one, and an MCP part that names a registered tool, and meets its
+ * schemas, as that tool's own part.
  */
+
+declare const admittedPartMark: unique symbol;
+
+/**
+ * The mark only the gate puts on a part: a part with it has been judged valid for its state. Type-only, nothing at
+ * runtime carries it.
+ * @public
+ */
+export type AdmittedPartMark = Readonly<{ [admittedPartMark]: true }>;
+
+/** A registered tool's part as a card reads it, admitted by the gate (TPI-2). @public */
+export type AdmittedToolPart<K extends ToolName> = ToolInvocation<K> & AdmittedPartMark;
+
+/** A dynamic (external, MCP or retired) tool part as the generic external card reads it, admitted by the gate. @public */
+export type AdmittedDynamicToolPart = DynamicToolUIPart & AdmittedPartMark;
+
+/** A registered tool's admitted part, with the name its card is found by. @public */
+export type AdmittedRegisteredToolRendering<K extends ToolName> = Readonly<{
+  kind: 'tool';
+  name: K;
+  part: AdmittedToolPart<K>;
+}>;
+
+/**
+ * What a tool part renders as: a registered tool's own card, by name, or the generic external card for a dynamic part
+ * (an external agent's tool, an MCP tool Tau does not present natively, or a retired tool).
+ * @public
+ */
+export type AdmittedToolRendering =
+  | { readonly [K in ToolName]: AdmittedRegisteredToolRendering<K> }[ToolName]
+  | Readonly<{ kind: 'dynamic'; part: AdmittedDynamicToolPart }>;
+
+/** A tool part of a message: a registered (or retired) static tool's, or a dynamic one. @public */
+export type ToolMessagePart = Extract<MyMessagePart, { toolCallId: unknown }>;
+
+/**
+ * Whether a message part is a tool part, the parts the gate judges and renders.
+ *
+ * @param part - A message part.
+ * @returns True for a `tool-*` or `dynamic-tool` part.
+ * @public
+ */
+export const isToolMessagePart = (part: MyMessagePart): part is ToolMessagePart =>
+  part.type === 'dynamic-tool' || part.type.startsWith('tool-');
 
 /** The text a demoted part shows in place of its error (OQ1). @public */
 export const unreadableToolPartText = "Tau couldn't read this step's record.";
@@ -44,8 +97,17 @@ export type ToolPartDemotion = Readonly<{
   received: MyMessagePart;
 }>;
 
-/** A part as the transcript may show it, and what the gate did to it when it was not admitted as it is. @public */
-export type ToolPartAdmission = Readonly<{ part: MyMessagePart; demotion: ToolPartDemotion | undefined }>;
+/**
+ * A part as the transcript may show it, what the gate did to it when it was not admitted as it is, and, for a tool
+ * part, what it renders as.
+ * @public
+ */
+export type ToolPartAdmission = Readonly<{
+  part: MyMessagePart;
+  demotion: ToolPartDemotion | undefined;
+  /** The admitted part a card reads, for a tool part the gate could name; `undefined` for any other part. */
+  rendering: AdmittedToolRendering | undefined;
+}>;
 
 /** A message as the transcript may show it, with each part the gate did not admit as it is. @public */
 export type MessageAdmission = Readonly<{
@@ -106,8 +168,11 @@ const unwrapDepthLimit = 16;
 
 const shapeVerdict = (key: string): Verdict => ({ reason: 'shape', issues: [{ code: 'invalid_type', path: [key] }] });
 
+const isRegisteredName = (name: string): name is ToolName & keyof typeof uiMessageTools =>
+  Object.hasOwn(uiMessageTools, name);
+
 const registeredTool = (name: string): ToolSchemas | undefined =>
-  Object.hasOwn(uiMessageTools, name) ? uiMessageTools[name as keyof typeof uiMessageTools] : undefined;
+  isRegisteredName(name) ? uiMessageTools[name] : undefined;
 
 const isPlainObject = (value: unknown): boolean => {
   if (!isRecord(value)) {
@@ -311,36 +376,101 @@ const genericPart = (part: Readonly<Record<string, unknown>>): Record<string, un
   return { ...part, toolMetadata: { ...metadata, tau: generic } };
 };
 
-const admitted = (part: MyMessagePart): ToolPartAdmission => ({ part, demotion: undefined });
+/* ---------------------------------------------------------------------------------------------------------------
+ * The rendering: the shown part as a card reads it (blueprint "The seam"). It changes no value the gate judged.
+ * ------------------------------------------------------------------------------------------------------------- */
+
+/** A preliminary result is progress, not output: the card shows the call as still running (`settledToolPart`). */
+const settledState = (part: Readonly<Record<string, unknown>>): unknown =>
+  part['state'] === 'output-available' && isPreliminary(part) ? 'input-available' : part['state'];
+
+const registeredRendering = <K extends ToolName>(
+  name: K,
+  part: Readonly<Record<string, unknown>>,
+): AdmittedToolRendering => {
+  const state = settledState(part);
+  const shown = state === part['state'] ? part : { ...part, state };
+  // SAFETY: the gate judged this part valid for its state against `name`'s registered schemas (or demoted it to the
+  // `output-error` form every tool part type has); the mark records exactly that. Only the gate produces it (TPI-2).
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- the brand is type-only: the gate is its producer.
+  return { kind: 'tool', name, part: shown as unknown as AdmittedToolPart<K> } as AdmittedToolRendering;
+};
+
+const dynamicRendering = (part: Readonly<Record<string, unknown>>): AdmittedToolRendering => ({
+  kind: 'dynamic',
+  // SAFETY: a structurally admitted dynamic part (string `toolName` and `toolCallId`, a known state); its input and
+  // output stay `unknown`, as the dynamic part type has them (rule 2).
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- the brand is type-only: the gate is its producer.
+  part: part as unknown as AdmittedDynamicToolPart,
+});
+
+/**
+ * What a shown part renders as. A registered static tool renders its own card; a retired tool (a static name the
+ * registry no longer holds) the generic card under its own name (`retiredToolPart`); an MCP part that names a
+ * registered tool, and kept that presentation through the gate, the tool's own card.
+ */
+const renderingOf = (shown: MyMessagePart): AdmittedToolRendering | undefined => {
+  const part: unknown = shown;
+  if (!isRecord(part) || typeof part['type'] !== 'string' || typeof part['toolCallId'] !== 'string') {
+    return undefined;
+  }
+  const { type } = part;
+  if (type === 'dynamic-tool') {
+    if (typeof part['toolName'] !== 'string') {
+      return undefined;
+    }
+    const native = tauMcpTool(part);
+    return native === undefined || !isRegisteredName(native.name)
+      ? dynamicRendering(part)
+      : registeredRendering(native.name, { ...part, type: `tool-${native.name}` });
+  }
+  if (!type.startsWith('tool-')) {
+    return undefined;
+  }
+  const name = type.slice('tool-'.length);
+  return isRegisteredName(name)
+    ? registeredRendering(name, part)
+    : dynamicRendering({ ...part, type: 'dynamic-tool', toolName: name });
+};
+
+const admitted = (part: MyMessagePart): ToolPartAdmission => ({
+  part,
+  demotion: undefined,
+  rendering: renderingOf(part),
+});
 
 const notAdmitted = (
   received: MyMessagePart,
   part: Readonly<Record<string, unknown>>,
   { reason, issues, outcome }: Verdict & Readonly<{ outcome: ToolPartDemotion['outcome'] }>,
-): ToolPartAdmission => ({
+): ToolPartAdmission => {
   // SAFETY: the result is the received tool part in the `output-error` form, which every tool part type has (input
   // undefined, `rawInput`, `errorText`), or the received dynamic part with one metadata key removed.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- a spread of a narrowed record loses its union member.
-  part: (outcome === 'generic' ? genericPart(part) : demotedPart(part)) as MyMessagePart,
-  demotion: {
-    outcome,
-    reason,
-    partState: typeof part['state'] === 'string' ? part['state'] : 'unknown',
-    toolCallId: typeof part['toolCallId'] === 'string' ? part['toolCallId'] : undefined,
-    issues,
-    received,
-  },
-});
+  const shown = (outcome === 'generic' ? genericPart(part) : demotedPart(part)) as MyMessagePart;
+  return {
+    part: shown,
+    demotion: {
+      outcome,
+      reason,
+      partState: typeof part['state'] === 'string' ? part['state'] : 'unknown',
+      toolCallId: typeof part['toolCallId'] === 'string' ? part['toolCallId'] : undefined,
+      issues,
+      received,
+    },
+    rendering: renderingOf(shown),
+  };
+};
 
 const judge = (received: MyMessagePart): ToolPartAdmission => {
   const part: unknown = received;
   if (!isRecord(part) || typeof part['type'] !== 'string') {
-    return admitted(received);
+    return { part: received, demotion: undefined, rendering: undefined };
   }
   const { type } = part;
   const dynamic = type === 'dynamic-tool';
   if (!dynamic && !type.startsWith('tool-')) {
-    return admitted(received);
+    return { part: received, demotion: undefined, rendering: undefined };
   }
   const structure =
     judgeStructure(part) ?? (dynamic && typeof part['toolName'] !== 'string' ? shapeVerdict('toolName') : undefined);
@@ -361,19 +491,36 @@ const judge = (received: MyMessagePart): ToolPartAdmission => {
 };
 
 /**
+ * The gate's own results, by the identity of the part it showed: a shown part admitted again (when its card mounts)
+ * is the same admission, with no schema parsed. The shown part is valid for its state by construction, so admitting
+ * it again would admit it as it is.
+ */
+const shownAdmissions = new WeakMap<WeakKey, ToolPartAdmission>();
+
+const rememberShown = (admission: ToolPartAdmission): void => {
+  const shown: unknown = admission.part;
+  if (typeof shown === 'object' && shown !== null && !shownAdmissions.has(shown)) {
+    shownAdmissions.set(shown, admission.demotion === undefined ? admission : { ...admission, demotion: undefined });
+  }
+};
+
+/**
  * Admit one message part for display. A tool part valid for its state is returned as it is (the same object); one
  * that is not becomes the fixed `output-error` form with the received input in `rawInput`, or, for an MCP part shown
  * as a registered tool, the generic external card's form. Any other part is returned as it is. Never throws.
  *
- * @param part - A message part, as the fold holds it.
+ * A tool part's `rendering` is the admitted part its card reads (TPI-2): this function is the only producer of an
+ * `AdmittedToolPart`. A part this function returned is admitted again as the same admission, with nothing parsed.
+ *
+ * @param part - A message part, as the fold holds it, or as a previous admission showed it.
  * @param context - The caller's memo, keyed by part identity.
- * @returns The part to show, and the demotion when the gate did not admit it as it is.
+ * @returns The part to show, the demotion when the gate did not admit it as it is, and what a tool part renders as.
  * @public
  */
 export const admitToolPart = (part: MyMessagePart, context?: ToolPartAdmissionContext): ToolPartAdmission => {
   const key: unknown = part;
   const cacheable = typeof key === 'object' && key !== null;
-  const cached = cacheable ? context?.cache?.parts.get(key) : undefined;
+  const cached = cacheable ? (shownAdmissions.get(key) ?? context?.cache?.parts.get(key)) : undefined;
   if (cached !== undefined) {
     return cached;
   }
@@ -381,8 +528,20 @@ export const admitToolPart = (part: MyMessagePart, context?: ToolPartAdmissionCo
   if (cacheable) {
     context?.cache?.parts.set(key, admission);
   }
+  rememberShown(admission);
   return admission;
 };
+
+/**
+ * Whether a shown part is one the gate demoted: the fixed `output-error` form (OQ1). A view that leaves a tool's
+ * failed record out (the task list's) still shows a demoted one, so a record Tau could not read never disappears.
+ *
+ * @param part - A message part, as the gate showed it.
+ * @returns True for a demoted tool part.
+ * @public
+ */
+export const isUnreadableToolPart = (part: MyMessagePart): boolean =>
+  'state' in part && part.state === 'output-error' && 'errorText' in part && part.errorText === unreadableToolPartText;
 
 /**
  * Admit every part of a message for display. An unchanged message, and a message whose parts are all admitted as

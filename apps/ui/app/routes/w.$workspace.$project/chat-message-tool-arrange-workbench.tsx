@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { LayoutPanelTop, RotateCcw, XCircle } from 'lucide-react';
 import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import type { toolName } from '@taucad/chat/constants';
 import { parseToolErrorEnvelope } from '@taucad/chat/utils';
 import { workbenchPaths } from '@taucad/workbench';
@@ -65,7 +66,11 @@ const isAdopted = (
 };
 
 /** The transcript states the requested arrangement and whether this page adopted it. */
-export function ChatMessageToolArrangeWorkbench({ part }: { readonly part: ArrangeInvocation }): React.JSX.Element {
+export function ChatMessageToolArrangeWorkbench({
+  part,
+}: {
+  readonly part: AdmittedToolPart<typeof toolName.arrangeWorkbench>;
+}): React.JSX.Element {
   const controller = useWorkbenchLayoutController();
   const project = useProject({ enableNoContext: true });
   const projectRef = useRef(project);

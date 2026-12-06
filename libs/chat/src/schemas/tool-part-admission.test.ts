@@ -1,10 +1,12 @@
 /* eslint-disable @typescript-eslint/naming-convention -- tool names and task statuses are snake_case wire values. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { uiMessageTools } from '#schemas/tool-input.registry.js';
 import {
   admitMessage,
   admitToolPart,
   createToolPartAdmissionCache,
+  isToolMessagePart,
+  isUnreadableToolPart,
   unreadableToolPartText,
 } from '#schemas/tool-part-admission.js';
 import type { MyMessagePart, MyUIMessage } from '#types/message.types.js';
@@ -402,5 +404,105 @@ describe('admitMessage', () => {
     const cache = createToolPartAdmissionCache();
     const message: MyUIMessage = { id: 'm', role: 'assistant', parts: [text, r1a] };
     expect(admitMessage(message, { cache })).toBe(admitMessage(message, { cache }));
+  });
+});
+
+/* WP4: the gate is the only producer of the part a card reads (TPI-2), and owns the states the UI used to re-derive. */
+describe('admitToolPart rendering', () => {
+  it('renders a registered static tool by its name, as the part it admitted', () => {
+    const received = asPart({ type: 'tool-read_file', toolCallId: 'c', state: 'output-available', ...validReadFile });
+    const { rendering } = admitToolPart(received);
+    expect(rendering).toEqual({ kind: 'tool', name: 'read_file', part: received });
+    expect(rendering?.part).toBe(received);
+  });
+
+  it('renders a preliminary result as still running (the former settledToolPart)', () => {
+    const received = asPart({
+      type: 'tool-update_todos',
+      toolCallId: 'c',
+      state: 'output-available',
+      preliminary: true,
+      input: validTodos.input,
+      output: { progress: 1 },
+    });
+    const { part, rendering } = admitToolPart(received);
+    expect(part).toBe(received);
+    expect(rendering).toMatchObject({ kind: 'tool', name: 'update_todos', part: { state: 'input-available' } });
+    expect(admitToolPart(received).rendering).toBe(rendering);
+  });
+
+  it('renders a retired static tool as a dynamic part under its own name (the former retiredToolPart)', () => {
+    const received = asPart({ type: 'tool-request_print', toolCallId: 'c', state: 'input-available', input: 1 });
+    expect(admitToolPart(received).rendering).toEqual({
+      kind: 'dynamic',
+      part: { type: 'dynamic-tool', toolName: 'request_print', toolCallId: 'c', state: 'input-available', input: 1 },
+    });
+  });
+
+  it('renders a demoted part as its own tool in the output-error form', () => {
+    const received = asPart({ type: 'tool-update_todos', toolCallId: 'c', state: 'output-available', input: {} });
+    const { part, rendering } = admitToolPart(received);
+    expect(isUnreadableToolPart(part)).toBe(true);
+    expect(rendering).toEqual({ kind: 'tool', name: 'update_todos', part });
+  });
+
+  it('renders an admitted MCP part that names a registered tool as that tool, and a failing one as dynamic', () => {
+    const toolMetadata = { tau: { presentation: 'tau-mcp', nativeName: 'update_todos' } };
+    const valid = asPart({
+      type: 'dynamic-tool',
+      toolName: 'mcp__tau__update_todos',
+      toolCallId: 'c',
+      state: 'output-available',
+      preliminary: true,
+      toolMetadata,
+      ...validTodos,
+    });
+    expect(admitToolPart(valid).rendering).toEqual({
+      kind: 'tool',
+      name: 'update_todos',
+      part: { ...valid, type: 'tool-update_todos', state: 'input-available' },
+    });
+
+    const invalid = asPart({ ...valid, preliminary: false, input: {} });
+    const { part, rendering } = admitToolPart(invalid);
+    expect(rendering).toEqual({ kind: 'dynamic', part });
+
+    const external = asPart({ type: 'dynamic-tool', toolName: 'Read', toolCallId: 'x', state: 'input-available' });
+    expect(admitToolPart(external).rendering).toEqual({ kind: 'dynamic', part: external });
+  });
+
+  it('gives no rendering to a part that is not a tool part, or to a tool part without a call id or name', () => {
+    expect(admitToolPart(asPart({ type: 'text', text: 'hi' })).rendering).toBeUndefined();
+    expect(admitToolPart(asPart({ type: 'dynamic-tool', toolCallId: 'c', state: 'input-available' })).rendering).toBe(
+      undefined,
+    );
+    expect(admitToolPart(asPart({ type: 'tool-grep', state: 'input-available' })).rendering).toBeUndefined();
+  });
+
+  it('admits a part it showed again as the same admission, parsing nothing', () => {
+    const received = asPart({ type: 'tool-read_file', toolCallId: 'c', state: 'output-available', ...validReadFile });
+    const demoted = asPart({ type: 'tool-read_file', toolCallId: 'd', state: 'output-available', input: {} });
+    const first = admitToolPart(received);
+    const shownDemoted = admitToolPart(demoted).part;
+    const parse = vi.spyOn(uiMessageTools.read_file.inputSchema, 'safeParse');
+    try {
+      expect(admitToolPart(first.part)).toBe(first);
+      const again = admitToolPart(shownDemoted);
+      expect(again.part).toBe(shownDemoted);
+      expect(again.demotion).toBeUndefined();
+      expect(again.rendering).toEqual({ kind: 'tool', name: 'read_file', part: shownDemoted });
+      expect(parse).not.toHaveBeenCalled();
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  it('tells a tool part from any other part', () => {
+    expect(isToolMessagePart(asPart({ type: 'tool-grep' }))).toBe(true);
+    expect(isToolMessagePart(asPart({ type: 'dynamic-tool' }))).toBe(true);
+    expect(isToolMessagePart(asPart({ type: 'text', text: '' }))).toBe(false);
+    expect(isUnreadableToolPart(asPart({ type: 'tool-grep', state: 'output-error', errorText: 'Not found.' }))).toBe(
+      false,
+    );
   });
 });

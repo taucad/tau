@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 const mocks = vi.hoisted(() => {
   const exportToDisk = vi.fn();
@@ -109,13 +110,13 @@ describe('chat export geometry download', () => {
 
   /* OP91: the format picker takes the picker's one search threshold, the `'auto'` default, not its own count. */
   it('leaves the format picker search on the default threshold', () => {
-    render(<ChatMessageToolExportGeometry part={part} />);
+    render(<ChatMessageToolExportGeometry part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByTestId('format-search')).toHaveTextContent('auto');
   });
 
   it('allows an alternate document export without requiring a successful view render', async () => {
     const user = userEvent.setup();
-    render(<ChatMessageToolExportGeometry part={part} />);
+    render(<ChatMessageToolExportGeometry part={admittedForTest(admittedForTest(part))} />);
     await user.click(screen.getByRole('button', { name: 'Choose STL' }));
     await user.click(screen.getByRole('button', { name: 'Download STL' }));
 

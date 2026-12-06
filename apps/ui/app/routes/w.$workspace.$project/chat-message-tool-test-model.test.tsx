@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolTestModel } from '#routes/w.$workspace.$project/chat-message-tool-test-model.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 const enabledFeatures = vi.hoisted(() => new Set<string>());
 
@@ -127,14 +128,14 @@ describe('ChatMessageToolTestModel — full report', () => {
   });
 
   it('should hide the report outside Tau Debug', () => {
-    render(<ChatMessageToolTestModel part={part} />);
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
     expect(screen.queryByText('Report')).toBeNull();
   });
 
   it('should reveal the report card with its summary and size when opened in Tau Debug', () => {
     enabledFeatures.add('tauDebug');
-    render(<ChatMessageToolTestModel part={part} />);
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
     expect(screen.queryByTestId('report-card')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Report' }));
@@ -200,7 +201,7 @@ describe('ChatMessageToolTestModel — undecided requirements', () => {
   });
 
   it('should count inconclusive rows as undecided, never as failed', () => {
-    render(<ChatMessageToolTestModel part={part} />);
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
     const indicator = screen.getByTestId('requirement-indicator');
     expect(indicator.dataset).toMatchObject({ passed: '5', failed: '0', undecided: '5' });
@@ -209,14 +210,14 @@ describe('ChatMessageToolTestModel — undecided requirements', () => {
   });
 
   it('should flag an undecided run with the warning tone, not the error tone', () => {
-    render(<ChatMessageToolTestModel part={part} />);
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
     expect(screen.getByTestId('chat-tool-card-icon').dataset['tone']).toBe('warning');
   });
 
   it('should name the inconclusive count in the report caption', () => {
     enabledFeatures.add('tauDebug');
-    render(<ChatMessageToolTestModel part={part} />);
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
     fireEvent.click(screen.getByRole('button', { name: 'Report' }));
 
     expect(screen.getByText(/All 10 requirements \(5 passed, 0 failed, 5 inconclusive\)/)).toBeTruthy();
@@ -240,7 +241,7 @@ describe('ChatMessageToolTestModel — multi-line failure reasons', () => {
       ],
     });
 
-    render(<ChatMessageToolTestModel part={part} />);
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
     const reasonElement = screen.getByText(/Cluster summary line/);
     expect(reasonElement.textContent).toContain('Second diagnostic line');
@@ -278,7 +279,7 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
       ],
     });
 
-    render(<ChatMessageToolTestModel part={part} />);
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
     // Both target file paths are rendered as section headings
     expect(screen.getByText('main.scad')).toBeTruthy();
@@ -302,7 +303,7 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
       failures: [],
     });
 
-    render(<ChatMessageToolTestModel part={part} />);
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
     // Both file headings appear
     expect(screen.getByText('main.scad')).toBeTruthy();
@@ -324,7 +325,7 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
       failures: [],
     });
 
-    render(<ChatMessageToolTestModel part={part} />);
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
     expect(screen.getByText('Tested')).toBeTruthy();
     expect(screen.getByText(/3 requirements/)).toBeTruthy();
@@ -358,7 +359,7 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
       ],
     });
 
-    render(<ChatMessageToolTestModel part={part} />);
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
     expect(screen.getByText('Tested')).toBeTruthy();
     expect(screen.getByText(/10 requirements/)).toBeTruthy();
@@ -393,7 +394,7 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
       failures: [],
     });
 
-    render(<ChatMessageToolTestModel part={part} />);
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
     const icon = screen.getByTestId('chat-tool-card-icon');
     expect(icon.dataset['tone']).toBe('');
@@ -407,7 +408,7 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
       failures: [],
     });
 
-    render(<ChatMessageToolTestModel part={part} />);
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
     expect(screen.getByText(/1 requirement(?!s)/)).toBeTruthy();
   });
@@ -435,7 +436,7 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
       ],
     });
 
-    const { container } = render(<ChatMessageToolTestModel part={part} />);
+    const { container } = render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
     const groupWrapper = container.querySelector(`[data-target-file="${longTargetFile}"]`);
     expect(groupWrapper).toBeTruthy();
@@ -480,7 +481,7 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
       ],
     });
 
-    const { container } = render(<ChatMessageToolTestModel part={part} />);
+    const { container } = render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
     // Locate per-file group sections by data attribute
     const mainSection = container.querySelector('[data-target-file="main.scad"]');

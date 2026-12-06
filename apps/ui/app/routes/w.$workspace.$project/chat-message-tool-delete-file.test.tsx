@@ -6,6 +6,7 @@ import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { ChatMessageToolDeleteFile } from '#routes/w.$workspace.$project/chat-message-tool-delete-file.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('#hooks/use-cookie.js', () => ({
   useCookie: () => [false, vi.fn(), vi.fn()],
@@ -30,7 +31,7 @@ const completed = (targetFile = 'lib/skids.ts'): DeleteOutputAvailable => ({
 const renderDelete = (part: DeleteInvocation) =>
   render(
     <TooltipProvider>
-      <ChatMessageToolDeleteFile part={part} />
+      <ChatMessageToolDeleteFile part={admittedForTest(admittedForTest(part))} />
     </TooltipProvider>,
   );
 afterEach(cleanup);
@@ -70,7 +71,7 @@ describe('ChatMessageToolDeleteFile', () => {
     part.output.diffStats = { linesAdded: 0, linesRemoved: 1, originalContent: 'old', modifiedContent: '' };
     rerender(
       <TooltipProvider>
-        <ChatMessageToolDeleteFile part={part} />
+        <ChatMessageToolDeleteFile part={admittedForTest(admittedForTest(part))} />
       </TooltipProvider>,
     );
     expect(trigger).toBe(screen.getByRole('button', { name: 'Deleted skids.ts -1' }));

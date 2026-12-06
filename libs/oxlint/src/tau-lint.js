@@ -53,7 +53,12 @@ import { noArbitraryPixelSizeRule } from './rules/no-arbitrary-pixel-size.js';
 import { noAccentHoverRule } from './rules/no-accent-hover.js';
 import { noRawTextLinkRule } from './rules/no-raw-text-link.js';
 import { noButtonSizeOverrideRule } from './rules/no-button-size-override.js';
+import { noAdhocChipRule } from './rules/no-adhoc-chip.js';
+import { noDrawerCustomHeightRule } from './rules/no-drawer-custom-height.js';
+import { noHoverOnlyRevealRule } from './rules/no-hover-only-reveal.js';
 import { noLocalHitAreaRule } from './rules/no-local-hit-area.js';
+import { noPhoneControlHeightRule } from './rules/no-phone-control-height.js';
+import { noRawTextSizeInDensityRule } from './rules/no-raw-text-size-in-density.js';
 import { noOpenStateDataAttributeRule } from './rules/no-open-state-data-attribute.js';
 import { noRawTextFieldRule } from './rules/no-raw-text-field.js';
 import { noRawUiElementRule } from './rules/no-raw-ui-element.js';
@@ -74,7 +79,7 @@ import { idDeclarationRule } from './rules/id-declaration.js';
 const plugin = {
   meta: {
     name: 'tau-lint',
-    version: '1.42.0',
+    version: '1.43.0',
   },
   rules: {
     'no-abusive-eslint-disable': noAbusiveEslintDisableRule,
@@ -123,7 +128,12 @@ const plugin = {
     'no-accent-hover': noAccentHoverRule,
     'no-raw-text-link': noRawTextLinkRule,
     'no-button-size-override': noButtonSizeOverrideRule,
+    'no-adhoc-chip': noAdhocChipRule,
+    'no-drawer-custom-height': noDrawerCustomHeightRule,
+    'no-hover-only-reveal': noHoverOnlyRevealRule,
     'no-local-hit-area': noLocalHitAreaRule,
+    'no-phone-control-height': noPhoneControlHeightRule,
+    'no-raw-text-size-in-density': noRawTextSizeInDensityRule,
     'no-open-state-data-attribute': noOpenStateDataAttributeRule,
     'require-coarse-pointer-field-text': requireCoarsePointerFieldTextRule,
     'no-raw-text-field': noRawTextFieldRule,

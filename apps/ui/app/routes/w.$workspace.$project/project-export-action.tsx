@@ -18,7 +18,7 @@ export function ProjectExportAction({
         <Button
           variant='ghost'
           size='xs'
-          // eslint-disable-next-line tau-lint/no-button-size-override -- the 28 px default for the project bar; callers pass their own size, which `size='dense'` would re-pad with a glyph.
+          // eslint-disable-next-line tau-lint/no-button-size-override, tau-lint/no-phone-control-height -- the 28 px default for the project bar (32 at phone width, a final-pass item); callers pass their own size, which `size='dense'` would re-pad with a glyph.
           className={className ?? 'h-7 max-md:size-8'}
           aria-label='Export'
           onClick={() => {

@@ -17,6 +17,7 @@ import {
   realpath,
   rename,
   rm,
+  symlink,
   utimes,
   writeFile,
 } from 'node:fs/promises';
@@ -775,6 +776,48 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
     await expect(featureOf(copyIn(root, 'renamed'))).resolves.toMatchObject({ root: created.root });
     await expect(readdir(join(root, '.tau', 'checkouts', projectId))).resolves.toHaveLength(2);
   }, 60_000);
+
+  /* Windows names one directory twice (`RUNNER~1` and `runneradmin`) and git records the long name; a symlinked root
+   * is the same alias on every platform. */
+  it.runIf(process.platform !== 'win32')(
+    'should report one root for a tree and keep a renamed source’s record when its directory is named through an alias',
+    async () => {
+      const canonical = await mkdtemp(join(tmpdir(), 'tau-native-trees-alias-'));
+      roots.push(canonical);
+      const root = `${canonical}-alias`;
+      roots.push(root);
+      await symlink(canonical, root);
+      const { created } = await sourceWithFeature(root);
+      const before = await realpath(join(root, 'first'));
+
+      await cp(join(root, 'first'), join(root, 'second'), { recursive: true });
+      await rename(join(root, 'first'), join(root, 'renamed'));
+      await expect(featureOf(copyIn(root, 'second'))).resolves.toMatchObject({ root: created.root });
+      await expect(markerOf(created.root)).resolves.toMatchObject({ claimedFrom: before });
+
+      await expect(featureOf(copyIn(root, 'renamed'))).resolves.toBeUndefined();
+      await expect(readdir(join(root, 'renamed', '.git', 'worktrees'))).resolves.toHaveLength(1);
+    },
+    60_000,
+  );
+
+  it.runIf(process.platform !== 'win32')(
+    'should record the owner it confirmed for a new tree whose directory is named through an alias',
+    async () => {
+      const canonical = await mkdtemp(join(tmpdir(), 'tau-native-trees-alias-owner-'));
+      roots.push(canonical);
+      const root = `${canonical}-alias`;
+      roots.push(root);
+      await symlink(canonical, root);
+      await sourceWithFeature(root);
+
+      const [administrative] = await readdir(join(root, 'first', '.git', 'worktrees'));
+      await expect(
+        readFile(join(root, 'first', '.git', 'worktrees', administrative!, 'tau-owner'), 'utf8'),
+      ).resolves.toBe(`${await realpath(join(root, 'first'))}\n`);
+    },
+    60_000,
+  );
 
   it('should let a new checkout hold a branch an administrative directory with no gitdir names, as git does', async () => {
     const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-ghost-record-'));

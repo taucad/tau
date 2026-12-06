@@ -23,7 +23,7 @@ import type { AgentHostLiveBlocks } from '#services/agent-host-event-projection.
 import { reduceChunks } from '#services/ui-message-reducer.js';
 
 const todoInput = { items: [{ id: 'todo-1', content: 'Sketch the base plate', status: 'pending' }] };
-const todoOutput = { counts: { pending: 1, in_progress: 0, done: 0 } };
+const todoOutput = { counts: { pending: 1, done: 0 } };
 
 let sequence = 0;
 const row = (fields: Record<string, unknown>, runId = 'run-1'): AgentLogEvent =>

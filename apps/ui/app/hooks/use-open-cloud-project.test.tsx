@@ -158,9 +158,9 @@ describe('useOpenCloudProject', () => {
   describe('the open table', () => {
     const projectId = projectIdSchema.parse('proj_ddddddddddddddddddddd');
     const entry: CloudProject = { id: projectId, name: 'Twin Shaft', role: 'owner' };
-    const copy = (key: string, projectSlug: string, lastActivityAt: number, deletedAt?: number): ProjectListItem =>
+    /* Each fixture row is minted its own key, as every row a create or a pass adds is (OQ3). */
+    const copy = (projectSlug: string, lastActivityAt: number, deletedAt?: number): ProjectListItem =>
       createProjectListItemFixture({
-        id: workingCopyIdSchema.parse(key),
         projectId,
         name: 'Twin Shaft',
         locator: held.locator,
@@ -179,11 +179,7 @@ describe('useOpenCloudProject', () => {
     });
 
     it('should open the most recently active copy that is not in Trash, and create nothing', async () => {
-      listing.extra = [
-        copy('wc_oldcopy00000000000000', 'twin-shaft', 1),
-        copy('wc_newcopy00000000000000', 'twin-shaft-2', 5),
-        copy('wc_trashcopy000000000000', 'twin-shaft-3', 9, 10),
-      ];
+      listing.extra = [copy('twin-shaft', 1), copy('twin-shaft-2', 5), copy('twin-shaft-3', 9, 10)];
       const { result } = renderOpen();
 
       await act(async () => result.current.open(entry));
@@ -264,7 +260,7 @@ describe('useOpenCloudProject', () => {
     it.each([
       ['no rows', 'clone', [], 0],
       ['only away rows', 'away', [], 1],
-      ['only copies in Trash', 'trash', [{ id: 'a', lastActivityAt: 1, deletedAt: 2 }], 1],
+      ['only copies in Trash', 'trash', [{ id: held.id, lastActivityAt: 1, deletedAt: 2 }], 1],
     ] as const)('should plan %s as %s', (_label, kind, listed, rowCount) => {
       expect(planCloudOpen(listed, rowCount).kind).toBe(kind);
     });

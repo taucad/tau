@@ -241,10 +241,14 @@ export const sweepExemptBoxes = async (page: Page, surface: MobileSurface): Prom
   for (const change of surface.intendedDesktopChanges.filter((candidate) => candidate.shift === undefined)) {
     // oxlint-disable-next-line no-await-in-loop -- one region's elements at a time.
     const found = await page.locator(change.selector).evaluateAll((elements) =>
-      elements.map((element) => {
-        const rect = element.getBoundingClientRect();
-        return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-      }),
+      elements
+        /* A region behind a modal dialog (hidden from assistive technology, or inert) owns no control in front of it:
+           the dialog's controls over its box stay in the sweep. */
+        .filter((element) => element.closest('[aria-hidden="true"], [inert]') === null)
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+        }),
     );
     boxes.push(...found);
   }

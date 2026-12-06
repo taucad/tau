@@ -372,6 +372,9 @@ export class WorkspaceFileService {
       },
       index: this._discoveryIndex,
       ...(options.repositoryProjectId === undefined ? {} : { repositoryProjectId: options.repositoryProjectId }),
+      /* The roots a configured project route names, admitted or not yet: of two roots that are one folder, the one that
+       * holds rows is the one read (project identity OQ10, review M2 c). */
+      routedRoots: () => new Set(this._stagedRoutes.projects.map((route) => route.storageRootKey)),
       rootChannels: (storageRootKey) => this._externalChanges.channels(storageRootKey),
       validateRoot: async (storageRootKey) => this._externalChanges.validate(storageRootKey),
       channelsArmed: async (storageRootKey) => this._externalChanges.armed(storageRootKey),

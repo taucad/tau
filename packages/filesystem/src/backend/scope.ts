@@ -149,6 +149,9 @@ export const rootFolderOf = async (
   if (scope.backend === 'webaccess') {
     return { handle: scope.directoryHandle };
   }
+  /* No real path for a browser engine or memory, which a link cannot reach twice. A disk root always has one: the node
+   * client declares `realPath`, and its wire admits only a host of exactly its own protocol version (`parseNodeFsFrame`),
+   * so a host that cannot answer `realPath` never connects. A real path that fails to read is unknown, never a match. */
   if (provider.realPath === undefined) {
     return undefined;
   }

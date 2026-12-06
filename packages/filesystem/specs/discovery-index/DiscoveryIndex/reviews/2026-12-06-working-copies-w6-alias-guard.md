@@ -5,9 +5,17 @@ id on a disk host are compared by real path and a directory reached by a second 
 pass lists from roots and copies already read; neither reads, installs or clears an index entry, so evidence, counters,
 `CleanIsCurrent` and `EventuallyCurrent` are untouched. A directory with no identity record now takes back the id its
 repository's own remote names through the existing identity write, and a git config that cannot be read leaves the
-directory undetermined (dirty), as any failed read does; the sweep counts such a directory by that id. No modelled
-action changes.
+directory undetermined (dirty), as any failed read does; the sweep counts such a directory by that id, and a clone
+whose declaration does not parse by the id its remote names, or as unknown.
+
+Review round 1. Of roots that are one folder the pass reads the one holding a registered route, else the first listed,
+and reports the others with `aliasOf`; the index entries of a root read are unaffected and an alias root's are left
+alone. Links to directories with no id are collapsed by real path as copies are. A copy delete and a probe with
+`except` leave out a held location that is the target reached by another name (real paths on disk, the root folder and
+folded name in the browser), and nominations skip a root the last pass found to be an alias. These decide what counts
+as a copy from readings already made; `_probeOne` installs and contradicts exactly as before, so no evidence counter,
+install or clear changes. No modelled action changes.
 
 ```sha256
-3344f1f7a0b8bb40ed0cf0add40f1fc68d9d574f3f95c5a596735523e2996b7a  project-directories.ts
+94df834a29d488beaa9d5fbbb19b46c03d435fa9681bd115f981125caac98ea8  project-directories.ts
 ```

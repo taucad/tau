@@ -8,7 +8,8 @@ import { RecordIssuesAction } from '#routes/w.$workspace.$project/record-issues-
 import { useProjectWorkspace, useWorkspaceLanes } from '#routes/w.$workspace.$project/project-workspace-context.js';
 
 export const WorkbenchToggleSlot = (): React.JSX.Element => (
-  <span aria-hidden className='size-7 shrink-0' data-testid='workbench-toggle-slot' />
+  /* Under a coarse pointer from `md` the floating toggle stands 4 px further in (`chat-interface-desktop.tsx`). */
+  <span aria-hidden className='size-7 shrink-0 md:pointer-coarse:mr-1' data-testid='workbench-toggle-slot' />
 );
 
 // The variant, not `h-4`: the separator's own `data-[orientation=vertical]:h-full` outranks a bare height.

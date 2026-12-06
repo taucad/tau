@@ -349,6 +349,17 @@ describe('Page header contract', () => {
     expect(container.querySelector('[data-slot=web-titlebar-controls]')).toBeInTheDocument();
   });
 
+  it('grows the web top row to 44 px above its hairline under a coarse pointer from md, and no other', () => {
+    state.hasBreadcrumb = true;
+    const { container } = render(<Page />);
+
+    expect(container.querySelector('main')).toHaveClass(
+      'md:[--header-height:calc(var(--spacing)*9)]',
+      'md:pointer-coarse:[--header-height:calc(var(--spacing)*11.25)]',
+    );
+    expect(container.querySelector('[data-slot=web-titlebar-controls]')).toHaveClass('h-9', 'md:pointer-coarse:h-11');
+  });
+
   it('keeps a continuous desktop header surface when a route supplies chrome', () => {
     state.hasBreadcrumb = true;
     vi.stubEnv('TAU_TARGET', 'desktop');

@@ -1367,10 +1367,11 @@ export class ChatSessionStore {
     lock: async (name, task) => (this.#deps.queueLock ?? withChatRatingLock)(name, task),
   });
   /*
-   * Keyed by chat id alone, device-wide: a chat is open or observed in one project route at a time, and that route names
-   * the working copy its records are read from. Two copies of one project hold the same chat ids, so W5 must key these
-   * by (workingCopyId, chatId) (project identity blueprint, audit row 22). Until then every lookup by chat id alone,
-   * `removeChat`'s included (the sidebar's delete stops a chat's session by its id), may reach another copy's session.
+   * Keyed by chat id, device-wide: a chat is open or observed under one working copy at a time (its route's key, which
+   * `acquire` and `observe` refuse to change), and every session and observation records that copy. Two copies of one
+   * project hold the same chat ids, so a command that names a copy checks it (`removeChat`, audit row 22). Left for W7:
+   * key these by (workingCopyId, chatId) when a route carries a minted key, so both copies' chats can be observed at
+   * once; until then both copies share their project id's migrated key and cannot be told apart here.
    */
   readonly #sessions = new Map<string, InternalSession>();
   readonly #observed = new Map<string, ObservedChat>();
@@ -3093,10 +3094,16 @@ export class ChatSessionStore {
    * unread entry is cleared with it. A chat with no live session has no actor to
    * stop; the chat store removes its record file either way.
    *
+   * @param routeKey - The working copy deleting it: the route key its sessions are opened under.
    * @param chatId - The chat being deleted.
    * @public
    */
-  public async removeChat(chatId: string): Promise<void> {
+  public async removeChat(routeKey: string, chatId: string): Promise<void> {
+    /* Another copy of the project holds the same chat ids: a delete in this copy leaves that copy's chat alone. */
+    const owner = this.#chatProjectId(chatId) ?? this.#inactiveProjections.get(chatId)?.projectId;
+    if (owner !== undefined && owner !== routeKey) {
+      return;
+    }
     this.#invalidateDeletedProjection(chatId);
     const deleting = this.#sessions.get(chatId);
     deleting?.messageQueueRef.stop();

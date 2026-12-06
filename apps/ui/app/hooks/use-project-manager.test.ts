@@ -39,6 +39,7 @@ import type {
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import { routeKeysOf } from '@taucad/project-library/types/project-library.types';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
 import type { ConnectedWorkspace } from '@taucad/project-library/runtime/project-library-workspace';
 import type {
@@ -4766,6 +4767,38 @@ describe('useProjectManager.createProject', () => {
     );
     expect(mockSetProjectDisclosure).toHaveBeenCalledWith(fakeProject.id, undefined);
     expect(phaseOrder).toEqual(['resources-cleanup', 'disclosure-cleanup', 'locator-cleanup', 'roots', 'complete']);
+  });
+
+  it("reclaims only the deleted working copy's composer records, by its route's key (project identity W5, audit row 16)", async () => {
+    composerFiles.clear();
+    const copyKey = workingCopyIdSchema.parse('wc_deletedcomposer000000');
+    const journaled = { ...pendingPermanentDelete, routeId: copyKey };
+    composerFiles.set(`/.tau/composers/chats/${copyKey}/cht_copy.json`, 'record');
+    composerFiles.set(`/.tau/composers/chats/${fakeProjectId}/cht_sibling.json`, 'record');
+    mockGetProjectLibraryState.mockResolvedValueOnce(
+      migratedLibraryState(fakeProjectId, {
+        lastActivityAt: 10,
+        deletedAt: 11,
+      }),
+    );
+    mockGetProjectFileSystemConfig.mockResolvedValue({
+      projectId: fakeProjectId,
+      backend: 'opfs',
+      providerBasePath: pendingPermanentDelete.storage.providerBasePath,
+    });
+    mockGetPendingProjectOperations
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([journaled])
+      .mockResolvedValueOnce([journaled]);
+    mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+    await act(async () => result.current.permanentlyDeleteProject(fakeProject.id));
+
+    expect(mockRmdir).toHaveBeenCalledWith(`/.tau/composers/chats/${copyKey}`, { recursive: true });
+    expect([...composerFiles.keys()]).toEqual([`/.tau/composers/chats/${fakeProjectId}/cht_sibling.json`]);
+    expect(mockSetProjectDisclosure).toHaveBeenCalledWith(copyKey, undefined);
   });
 
   it('reclaims the permanently deleted project’s composer records and leaves a sibling project untouched', async () => {

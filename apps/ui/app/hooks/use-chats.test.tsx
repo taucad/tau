@@ -67,7 +67,7 @@ it('stops a live writer before purging and invalidates collection and row caches
   );
   const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
   const purge = result.current.purgeChat('chat');
-  expect(store.removeChat).toHaveBeenCalledWith('chat');
+  expect(store.removeChat).toHaveBeenCalledWith(routeKey, 'chat');
   expect(manager.purgeChat).not.toHaveBeenCalled();
   stopped.resolve();
   await purge;

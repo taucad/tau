@@ -191,7 +191,7 @@ const recoverCloudDeletion = async (account: string, receipt: DeletionReceipt): 
       await saveDeletionReceipt(account, { ...receipt, state: status.state });
     }
     if (status.state === 'deleted' && getRevisionSessionUser()?.id === account) {
-      tauCloudIntent.set(receipt.id, undefined);
+      tauCloudIntent.clearProject(receipt.id);
     }
   } catch {
     // Unknown is retained and polled again; absence and network failure are never success.
@@ -249,7 +249,7 @@ export const useDeleteCloudProject = (): UseMutationResult<
               await saveDeletionReceipt(account, { id: project.id, name: project.name, state: status.state });
             }
             if (status.state === 'deleted' && getRevisionSessionUser()?.id === account) {
-              tauCloudIntent.set(project.id, undefined);
+              tauCloudIntent.clearProject(project.id);
             }
             return status.state;
           } catch (error) {

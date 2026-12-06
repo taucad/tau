@@ -3781,7 +3781,7 @@ describe('ChatSessionStore', () => {
         expect(hostCommand).toHaveBeenCalledExactlyOnceWith(command);
       });
       store.release(chatId);
-      await store.removeChat(chatId);
+      await store.removeChat(projectId, chatId);
       for (let index = 0; index < 8; index++) {
         retire(store, `background_pressure_${String(index)}`);
       }
@@ -3828,10 +3828,27 @@ describe('ChatSessionStore', () => {
       unsubscribe();
     });
 
+    it('removes a chat only from the working copy that deletes it (project identity W5, audit row 22)', async () => {
+      const store = createStore();
+      /* Two copies of one project hold the same chat ids: a delete in one never reaches the other's chat. */
+      const release = store.observe('shared_chat', 'copy_kept');
+      publishLogRows(store, 'shared_chat', completedRows());
+      await store.refreshRemoteSegments('shared_chat', 'copy_kept');
+      await store.removeChat('copy_deleting', 'shared_chat');
+      publishLogRows(store, 'shared_chat', [logRow(4, { type: 'unrecognized.future-event' })], 4);
+      expect(store.historicalUsageReady('shared_chat', 'copy_kept')).toBe(true);
+      release();
+      const kept = retire(store, 'retired_chat', { projectId: 'copy_kept' });
+      await store.removeChat('copy_deleting', 'retired_chat');
+      expect(store.getProjection('retired_chat')).toBe(kept);
+      await store.removeChat('copy_kept', 'retired_chat');
+      expect(store.getProjection('retired_chat')).toBeUndefined();
+    });
+
     it('purges deleted inactive chats and projects without removing another project', async () => {
       const store = createStore();
       retire(store, 'deleted_chat');
-      await store.removeChat('deleted_chat');
+      await store.removeChat('project_retention', 'deleted_chat');
       expect(store.getProjection('deleted_chat')).toBeUndefined();
       retire(store, 'deleted_project_chat', { projectId: 'deleted_project' });
       const kept = retire(store, 'kept_project_chat', { projectId: 'kept_project' });
@@ -3846,7 +3863,7 @@ describe('ChatSessionStore', () => {
       publishLogRows(store, 'deleted_owned', completedRows());
       await store.refreshRemoteSegments('deleted_owned', 'project_retention');
       expect(store.historicalUsageReady('deleted_owned', 'project_retention')).toBe(true);
-      await store.removeChat('deleted_owned');
+      await store.removeChat('project_retention', 'deleted_owned');
       publishLogRows(store, 'deleted_owned', [logRow(4, { type: 'unrecognized.future-event' })], 4);
       expect(store.historicalUsageReady('deleted_owned', 'project_retention')).toBe(false);
       await expect(store.getHistoricalUsage('deleted_owned')).rejects.toThrow(/superseded/iu);
@@ -3904,7 +3921,7 @@ describe('ChatSessionStore', () => {
       const release = store.observe(chatId, 'project_retention');
       try {
         await pageSent.promise;
-        await store.removeChat(chatId);
+        await store.removeChat('project_retention', chatId);
         validation.resolve();
         await vi.waitFor(() => {
           expect(subscribe).toHaveBeenCalledOnce();
@@ -3939,7 +3956,7 @@ describe('ChatSessionStore', () => {
       const release = store.observe('usage_deleted', 'project_retention');
       publishLogRows(store, 'usage_deleted', completedRows());
       await expect(store.getHistoricalUsage('usage_deleted')).resolves.toMatchObject({ parts: 0 });
-      await store.removeChat('usage_deleted');
+      await store.removeChat('project_retention', 'usage_deleted');
       await expect(store.getHistoricalUsage('usage_deleted')).rejects.toThrow(/superseded/iu);
       release();
       expect(store.getProjection('usage_deleted')).toBeUndefined();
@@ -5628,7 +5645,7 @@ describe('ChatSessionStore', () => {
               items: [{ command: { commandId: 'req_delete' } }],
             });
           });
-          await (deleted === 'chat' ? store.removeChat(chatId) : store.removeProject(projectId));
+          await (deleted === 'chat' ? store.removeChat(projectId, chatId) : store.removeProject(projectId));
           gate.resolve();
           await settle();
           expect(hostCommand).not.toHaveBeenCalled();
@@ -5650,7 +5667,7 @@ describe('ChatSessionStore', () => {
       const gate = Promise.withResolvers<ChatEntity | undefined>();
       deps.getChat.mockReturnValueOnce(gate.promise);
       const pending = store.requestTurn(chatId, queuedGesture('delete'));
-      await store.removeChat(chatId);
+      await store.removeChat(projectId, chatId);
       gate.resolve(chatRow(chatId, projectId));
       await expect(pending).rejects.toThrow('no longer open');
       expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toBeUndefined();
@@ -8444,7 +8461,7 @@ describe('ChatSessionStore', () => {
       store.setDependencies(deps);
       store.noteCreatedEmpty('chat_created_empty');
       // Deleted before it was ever opened, so no projection holds it.
-      await store.removeChat('chat_created_empty');
+      await store.removeChat(projectId, 'chat_created_empty');
 
       const reopened = store.acquire('chat_created_empty', projectId);
       try {
@@ -9485,7 +9502,7 @@ describe('ChatSessionStore — composer records (W7)', () => {
     store.acquire(chatId, projectId);
     await settle();
 
-    await expect(store.removeChat(chatId)).resolves.toBeUndefined();
+    await expect(store.removeChat(projectId, chatId)).resolves.toBeUndefined();
     store.release(chatId);
   });
 
@@ -9513,7 +9530,7 @@ describe('ChatSessionStore — composer records (W7)', () => {
     session.draftActorRef.send({ type: 'setDraftText', text: 'typed then deleted' });
 
     store.release(chatId);
-    await store.removeChat(chatId);
+    await store.removeChat(projectId, chatId);
     // What the chat store does once the live composer has let go.
     client.files.delete(composerPath(projectId, chatId));
     await settle();
@@ -9705,7 +9722,7 @@ describe('ChatSessionStore — unread restore and live-record deletion (W8)', ()
       expect(client.json(composerPath(projectId, chatId))).toMatchObject({ draft: { id: 'draft' } });
     });
 
-    await store.removeChat(chatId);
+    await store.removeChat(projectId, chatId);
     expect(client.json(composerPath(projectId, chatId))).toBeUndefined();
 
     session.composerRecordRef.send({ type: 'patch', fields: { draft: draft('after delete') } });

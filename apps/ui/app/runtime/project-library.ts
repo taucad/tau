@@ -62,8 +62,8 @@ const projectLibraryServices: ProjectLibraryServices<
   },
   buildUserMessage: (input) => buildUserMessage(input),
   cloudIntent: {
-    set: (projectId, intent) => {
-      tauCloudIntent.set(projectId, intent);
+    set: (workingCopyId, intent, projectId) => {
+      tauCloudIntent.set(workingCopyId, intent, projectId);
     },
   },
   isCaughtUp: (projection) => selectCaughtUp(projection),

@@ -46,6 +46,7 @@
     "@taucad/chat": "workspace:*",
     "@taucad/filesystem": "workspace:*",
     "@taucad/fs-client": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/revisions": "workspace:*",
     "@taucad/revisions-ui": "workspace:*",
     "@taucad/skills": "workspace:*",

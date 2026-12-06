@@ -448,20 +448,20 @@ const promoteDraftAttachments = async (
 };
 
 /**
- * Reclaim a permanently deleted project's composer records (blueprint D11).
+ * Reclaim a permanently deleted working copy's composer records (blueprint D11).
  *
- * Every per-chat record for the project, and the draft-stage attachments
- * beside them, live under the one Home-workspace directory, so the subtree
- * goes in a single recursive removal keyed on the project id — no other
- * project's records are under it. A project that never held a draft has no
- * directory at all, and that absence is not a failure.
+ * Every per-chat record for the copy, and the draft-stage attachments
+ * beside them, live under the one Home-workspace directory named by its key
+ * (project identity W5, audit row 16), so the subtree goes in a single
+ * recursive removal — no other copy's records are under it. A copy that
+ * never held a draft has no directory at all, and that absence is not a failure.
  */
 const removeProjectComposerRecords = async (
   recordFiles: ProjectLibraryFileManager['recordFiles'],
-  projectId: string,
+  workingCopyId: WorkingCopyId,
 ): Promise<void> => {
   try {
-    await recordFiles.rmdir(composerRecordPaths.project(projectId), { recursive: true });
+    await recordFiles.rmdir(composerRecordPaths.project(workingCopyId), { recursive: true });
   } catch (error) {
     if (!isNotFound(error)) {
       throw error;

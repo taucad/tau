@@ -318,8 +318,11 @@ export type ProjectCommandsServices<Projection = unknown> = Readonly<{
   buildUserMessage: (
     input: Readonly<{ text: string; attachments?: readonly InitialMessageAttachment[] }>,
   ) => MyUIMessage;
-  /** Tau Cloud's per-project backup intent: a project born with no remote backs up by default (D19). */
-  cloudIntent: Readonly<{ set: (projectId: string, intent: 'default') => void }>;
+  /**
+   * Tau Cloud's backup intent, kept per working copy (project identity W5, audit row 19) and cleared with its project's
+   * cloud deletion: a project born with no remote backs up by default (D19).
+   */
+  cloudIntent: Readonly<{ set: (workingCopyId: WorkingCopyId, intent: 'default', projectId: string) => void }>;
   isCaughtUp: (projection: Projection) => boolean;
 }>;
 
@@ -715,7 +718,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     mutation.journaled(operation);
     await mutation.apply(operation, worker);
     /* D19: a copy has no remote of its own, so it backs up by default too. */
-    this.#host.services.cloudIntent.set(targetId, 'default');
+    this.#host.services.cloudIntent.set(routeKeysOf(targetId).routeId, 'default', targetId);
     /* The settled row moved the epoch and owes the pass that lists the copy (fast-path blueprint FW1). */
     return {
       ...operation.manifest,
@@ -1331,7 +1334,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
        supplies the id is adopting an identity that has a remote of its own (a
        Tau Cloud open, a linked GitHub import), so it is left alone. The session decides once it knows the account (W11). */
     if (options.id === undefined) {
-      this.#host.services.cloudIntent.set(projectId, 'default');
+      this.#host.services.cloudIntent.set(routeKeysOf(projectId).routeId, 'default', projectId);
     }
     /* Route callers navigate with the returned slugs immediately. Publish
      * the completed filesystem commit to every active project-list query

@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Info, TriangleAlert } from 'lucide-react';
+import { Info, Trash2, TriangleAlert } from 'lucide-react';
 import type { WireAccountClosure, WirePaymentAction } from '@taucad/billing';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -13,7 +14,7 @@ import {
 } from '@taucad/ui/components/alert-dialog';
 import { Checkbox } from '@taucad/ui/components/checkbox';
 import { Label } from '@taucad/ui/components/label';
-import { SettingsRow } from '@taucad/settings-ui/components/settings/settings-item';
+import { SettingsItem, SettingsRow } from '@taucad/settings-ui/components/settings/settings-item';
 import { createPaymentRequestId } from '#lib/billing-payment-client.js';
 import type { PaymentActionBinding } from '#lib/billing-payment-client.js';
 import {
@@ -156,12 +157,20 @@ export type AccountClosureServices = {
   }) => Promise<unknown>;
 };
 
+/**
+ * How closure starts: `setting` is the Data controls row (title, description and a Close account button); `account` is
+ * the Account page's own row, a destructive "Delete account" with a trash glyph (OP97). Both open the same
+ * confirmation, and once a closure is under way both show its state as the setting row does.
+ */
+export type AccountClosurePresentation = 'setting' | 'account';
+
 /** Prepares the durable financial tombstone before invoking Better Auth deletion. */
 export function AccountClosureSettings({
   binding,
   services,
   onReviewPayment,
   offlineCopy,
+  presentation,
 }: {
   readonly binding: PaymentActionBinding | undefined;
   /** The host's auth calls; see {@link AccountClosureServices}. */
@@ -174,6 +183,8 @@ export function AccountClosureSettings({
    * request already sent still lands, since the flow stays mounted.
    */
   readonly offlineCopy?: string;
+  /** Where closure starts from; see {@link AccountClosurePresentation}. */
+  readonly presentation?: AccountClosurePresentation;
 }): React.JSX.Element {
   const isOffline = offlineCopy !== undefined;
   const financial = useFinancialSession();
@@ -275,6 +286,10 @@ export function AccountClosureSettings({
       }
     });
 
+  const startClosure = (): void => {
+    setConfirmed(false);
+    setIsConfirming(true);
+  };
   const shownNotice = noticeToShow(notice, isOffline);
   const rowCopy = closureRowCopy(closure);
   const control = closure ? (
@@ -328,33 +343,45 @@ export function AccountClosureSettings({
       variant='destructive'
       disabled={!binding || isOffline}
       aria-describedby={rowOfflineDescription}
-      onClick={() => {
-        setConfirmed(false);
-        setIsConfirming(true);
-      }}
+      onClick={startClosure}
     >
       Close account
     </Button>
   );
 
+  const notices = (
+    <RowNotices
+      hasControl={control !== undefined}
+      offlineLine={{ id: offlineLineId, copy: offlineCopy }}
+      notice={shownNotice}
+      isConfirming={isConfirming}
+      isOffline={isOffline}
+      offlineDescribedBy={rowOfflineDescription}
+      onReview={() => {
+        setNotice(undefined);
+        onReviewPayment();
+      }}
+    />
+  );
+
   return (
     <>
-      <SettingsRow settingId='close-account' title={rowCopy.title} description={rowCopy.description} control={control}>
-        {closure?.attention?.action === 'contact_support' ? <SupportLink /> : undefined}
-        {control === undefined ? undefined : <OfflineLine id={offlineLineId} copy={offlineCopy} />}
-        {shownNotice && !isConfirming ? (
-          <ClosureNotice
-            notice={shownNotice}
-            isOffline={isOffline}
-            // A closed account (no control, no line) has no step to disable; an id naming no element is ignored.
-            offlineDescribedBy={rowOfflineDescription}
-            onReview={() => {
-              setNotice(undefined);
-              onReviewPayment();
-            }}
-          />
-        ) : undefined}
-      </SettingsRow>
+      {presentation === 'account' && closure === undefined ? (
+        // The Account page's own row: the row is the verb (OP97). Its search destination stays Data controls' row.
+        <AccountDeleteRow isDisabled={!binding || isOffline} describedBy={rowOfflineDescription} onStart={startClosure}>
+          {notices}
+        </AccountDeleteRow>
+      ) : (
+        <SettingsRow
+          settingId='close-account'
+          title={rowCopy.title}
+          description={rowCopy.description}
+          control={control}
+        >
+          {closure?.attention?.action === 'contact_support' ? <SupportLink /> : undefined}
+          {notices}
+        </SettingsRow>
+      )}
       <AlertDialog open={isConfirming} onOpenChange={setIsConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -410,6 +437,75 @@ export function AccountClosureSettings({
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+}
+
+/** The closure row's offline line (while it has a step) and its notice (while the confirmation is closed). */
+function RowNotices({
+  hasControl,
+  offlineLine,
+  notice,
+  isConfirming,
+  isOffline,
+  offlineDescribedBy,
+  onReview,
+}: {
+  readonly hasControl: boolean;
+  readonly offlineLine: { readonly id: string; readonly copy: string | undefined };
+  readonly notice: Notice | undefined;
+  /** While the confirmation is open the notice shows there instead. */
+  readonly isConfirming: boolean;
+  readonly isOffline: boolean;
+  readonly offlineDescribedBy: string | undefined;
+  readonly onReview: () => void;
+}): React.JSX.Element {
+  return (
+    <>
+      {hasControl ? <OfflineLine id={offlineLine.id} copy={offlineLine.copy} /> : undefined}
+      {notice && !isConfirming ? (
+        <ClosureNotice
+          notice={notice}
+          isOffline={isOffline}
+          // A closed account (no control, no line) has no step to disable; an id naming no element is ignored.
+          offlineDescribedBy={offlineDescribedBy}
+          onReview={onReview}
+        />
+      ) : undefined}
+    </>
+  );
+}
+
+/**
+ * The Account page's Delete account row (OP97): the row is the verb, a trash glyph and destructive text. Its search
+ * destination stays Data controls' row, and it renders only where this deployment offers closure.
+ */
+function AccountDeleteRow({
+  isDisabled,
+  describedBy,
+  onStart,
+  children,
+}: {
+  readonly isDisabled: boolean;
+  readonly describedBy: string | undefined;
+  readonly onStart: () => void;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <SettingsItem settingId='close-account'>
+      <div data-slot='account-delete' className='flex flex-col gap-2 py-1.5'>
+        <ButtonBase
+          type='button'
+          disabled={isDisabled}
+          aria-describedby={describedBy}
+          className='-mx-4 flex min-h-11 items-center gap-3 px-4 text-left text-sm font-medium text-destructive hover:bg-destructive/10'
+          onClick={onStart}
+        >
+          <Trash2 aria-hidden data-slot='account-delete-glyph' className='size-4 shrink-0' />
+          Delete account
+        </ButtonBase>
+        {children}
+      </div>
+    </SettingsItem>
   );
 }
 

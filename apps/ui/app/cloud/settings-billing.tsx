@@ -71,14 +71,19 @@ export function CloudBillingSettings(): React.JSX.Element | undefined {
 }
 
 /** Close account: only while funded and the latest ask succeeded (I6, D5). */
-export function CloudAccountClosure(): React.JSX.Element | undefined {
+export function CloudAccountClosure({
+  presentation,
+}: {
+  /** Data controls' setting row (the default) or the Account page's Delete account row (OP97). */
+  readonly presentation?: 'setting' | 'account';
+} = {}): React.JSX.Element | undefined {
   const mode = useDeploymentMode();
   const confirmed = mode.state === 'funded' && mode.basis === 'confirmed';
   return (
     <FundedSurface
       enabled={confirmed}
       fallback={<SelfHostAccountClosure />}
-      render={(cloud) => <cloud.CloudAccountClosure />}
+      render={(cloud) => <cloud.CloudAccountClosure presentation={presentation} />}
     />
   );
 }

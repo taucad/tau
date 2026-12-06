@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { BillingSettings } from '@taucad/billing-ui/components/settings/billing-settings';
 import { AccountClosureSettings } from '@taucad/billing-ui/components/billing/account-closure-settings';
-import type { AccountClosureServices } from '@taucad/billing-ui/components/billing/account-closure-settings';
+import type {
+  AccountClosurePresentation,
+  AccountClosureServices,
+} from '@taucad/billing-ui/components/billing/account-closure-settings';
 import { TopupModal } from '@taucad/billing-ui/components/billing/topup-modal';
 import { useBillingBinding } from '@taucad/billing-ui/components/billing/use-billing-binding';
 import { SettingsGroup } from '@taucad/settings-ui/components/settings/settings-item';
@@ -35,8 +38,15 @@ export function CloudBillingSettings(): React.JSX.Element {
   );
 }
 
-/** Account closure for a signed-in owner; it waits on payments the Add credits dialog can finish. */
-export function CloudAccountClosure(): React.JSX.Element | undefined {
+/**
+ * Account closure for a signed-in owner; it waits on payments the Add credits dialog can finish. Data controls shows it
+ * as a setting row, the phone Account page as its own Delete account row (OP97).
+ */
+export function CloudAccountClosure({
+  presentation = 'setting',
+}: {
+  readonly presentation?: AccountClosurePresentation;
+} = {}): React.JSX.Element | undefined {
   const binding = useBillingBinding();
   const [isTopupOpen, setIsTopupOpen] = useState(false);
   const isOnline = useNetworkConnectivity();
@@ -62,6 +72,7 @@ export function CloudAccountClosure(): React.JSX.Element | undefined {
         <AccountClosureSettings
           binding={binding}
           services={accountClosureServices}
+          presentation={presentation}
           // Offline the flow stays mounted, so a request already sent still lands and an open dialog stays open; only
           // the actions that would start a request are disabled, and say so in place (as Improve Tau does).
           offlineCopy={isOnline ? undefined : settingNeedsConnectionCopy.join('. ')}

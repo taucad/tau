@@ -38,6 +38,7 @@ const renderClosure = (
   activeBinding = binding,
   onReviewPayment: () => void = vi.fn(),
   initialOfflineCopy: string | undefined = undefined,
+  presentation: 'setting' | 'account' = 'setting',
 ) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   let state = { binding: activeBinding as PaymentActionBinding, offline: initialOfflineCopy };
@@ -50,6 +51,7 @@ const renderClosure = (
             services={services}
             onReviewPayment={onReviewPayment}
             offlineCopy={state.offline}
+            presentation={presentation}
           />
         </FinancialSessionScope>
       </FinancialSessionProvider>
@@ -85,6 +87,28 @@ describe('AccountClosureSettings', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     current.mockResolvedValue(undefined);
+  });
+
+  it('starts closure from the Account page as a Delete account row with the same confirmation (OP97)', async () => {
+    renderClosure(binding, vi.fn(), undefined, 'account');
+    const row = await screen.findByRole('button', { name: 'Delete account' });
+    expect(screen.queryByRole('button', { name: 'Close account' })).not.toBeInTheDocument();
+    await userEvent.click(row);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Close your account?' });
+    const close = within(dialog).getByRole('button', { name: 'Close account' });
+    expect(close).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole('checkbox'));
+    expect(close).toBeEnabled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep account' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it('shows a started closure on the Account page as the setting row does', async () => {
+    current.mockResolvedValue({ state: 'cancellation_pending', closureId: 'closure-a' });
+    renderClosure(binding, vi.fn(), undefined, 'account');
+    expect(await screen.findByRole('button', { name: 'Check again' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Delete account' })).not.toBeInTheDocument();
   });
   it('frees its controls when the billing environment changes while a step is on its way', async () => {
     let failPrepare: (error: Error) => void = () => undefined;

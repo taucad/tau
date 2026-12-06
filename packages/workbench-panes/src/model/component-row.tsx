@@ -288,11 +288,11 @@ export const ComponentRow = memo(function ComponentRow({
         data-model-part-button=''
         data-model-component-id={node.id}
         tabIndex={activeRowId === undefined || activeRowId === node.id ? 0 : -1}
-        /* Beside an 80 px preview the part button is a control, not the row: at phone width it draws the 44 px touch
-           row, centred on the preview, rather than the preview's height (Rule 2). */
+        /* Beside an 80 px preview the part button is a control, not the row: on a touch phone it draws the 44 px touch
+           row, centred on the preview, rather than the preview's height (Rule 2); a fine pointer keeps the full row. */
         className={cn(
           'flex h-full min-w-0 flex-1 items-center gap-2 rounded-sm text-left',
-          isPreviewRow && 'max-md:h-touch-row',
+          isPreviewRow && 'max-md:pointer-coarse:h-touch-row',
         )}
         // The name stays the part's (and whether it is hidden) as its preview loads and fails; the preview status is
         // the button's description, so a row is found by its name whatever its preview is doing.

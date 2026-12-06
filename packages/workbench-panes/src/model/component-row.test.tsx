@@ -96,8 +96,8 @@ describe('Model component rows', () => {
     // The frame is a sibling of the selection button, never nested in it.
     // The refreshing preview's status describes the selection button; its name stays the part's.
     const selection = screen.getByRole('button', { name: 'planetary_housing' });
-    // Beside the preview the part button draws the 44 px touch row at phone width, not the preview's height (Rule 2).
-    expect(selection).toHaveClass('h-full', 'max-md:h-touch-row');
+    // Beside the preview the part button draws the 44 px touch row on a touch phone, not the preview's height (Rule 2).
+    expect(selection).toHaveClass('h-full', 'max-md:pointer-coarse:h-touch-row');
     expect(selection).toHaveAccessibleDescription('Preview loading');
     // Read once, as that description: the status text itself is not in the row's reading order.
     expect(screen.getByText('Preview loading')).not.toBeVisible();

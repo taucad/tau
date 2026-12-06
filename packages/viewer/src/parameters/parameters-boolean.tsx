@@ -51,7 +51,7 @@ export function ParametersBoolean({
   const isCoarse = useSyncExternalStore(subscribeCoarse, readCoarse, readServerCoarse);
   const isChecked = Boolean(value);
   if (isRowControl && isCoarse) {
-    const { className, disabled, size, checked, onCheckedChange, defaultChecked, ...button } = properties;
+    const { className, disabled, size, checked, onCheckedChange, defaultChecked, onClick, ...button } = properties;
     void size;
     void checked;
     void onCheckedChange;
@@ -67,8 +67,11 @@ export function ParametersBoolean({
         data-state={isChecked ? 'checked' : 'unchecked'}
         /* The row's whole box: the name and the reset and hint actions sit above it (`z-10`), the track at its end. */
         className={cn('absolute inset-0 flex cursor-action items-center justify-end', className)}
-        onClick={() => {
-          onChange(!isChecked);
+        onClick={(event) => {
+          onClick?.(event);
+          if (!event.defaultPrevented) {
+            onChange(!isChecked);
+          }
         }}
       >
         <SwitchIndicator isChecked={isChecked} />

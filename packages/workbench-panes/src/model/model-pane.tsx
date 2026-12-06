@@ -1,5 +1,5 @@
 import { cn } from '@taucad/ui/utils/cn';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { PaneviewPanel } from 'dockview-react';
 import type { PaneviewApi } from 'dockview-react';
 import type { GeometryComponentNode } from '@taucad/types';
@@ -55,6 +55,19 @@ function readRootFontSize(): number {
 function isCoarsePointer(): boolean {
   return typeof globalThis.matchMedia === 'function' ? globalThis.matchMedia('(pointer: coarse)').matches : false;
 }
+
+const subscribeCoarsePointer = (onChange: () => void): (() => void) => {
+  if (typeof globalThis.matchMedia !== 'function') {
+    return () => undefined;
+  }
+  const query = globalThis.matchMedia('(pointer: coarse)');
+  query.addEventListener('change', onChange);
+  return () => {
+    query.removeEventListener('change', onChange);
+  };
+};
+
+const readServerCoarsePointer = (): boolean => false;
 
 /**
  * The smallest body of an entry section, in px: one part row whole, with the weight footer under it.
@@ -257,7 +270,13 @@ function ModelPaneview({
   const source = useWorkbenchPanesHost().model;
   const usePanelLayout = source?.usePanelLayout ?? useDefaultLayout;
   const { savedState, connectApi } = usePanelLayout();
-  const paneviewKey = useMemo(() => units.map(({ entryPath }) => entryPath).join('\0'), [units]);
+  /* Dockview fixes a section's header size when the section is added, so a change of primary pointer remounts the
+     Paneview with the other header size (its saved layout restores the sections). */
+  const isCoarse = useSyncExternalStore(subscribeCoarsePointer, isCoarsePointer, readServerCoarsePointer);
+  const paneviewKey = useMemo(
+    () => [isCoarse ? 'coarse' : 'fine', ...units.map(({ entryPath }) => entryPath)].join('\0'),
+    [isCoarse, units],
+  );
   const [selected, setSelected] = useState<ModelPropertiesPanelParams['selected'] & { readonly unitId: string }>();
   const [preview, setPreview] = useState<{
     readonly unitId: string;

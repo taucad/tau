@@ -1,4 +1,5 @@
 import '#components/select.browser.css';
+import * as React from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -278,6 +279,89 @@ describe('the primitive owns a bottom drawer snaps', () => {
     expect(slot().bottom).toBeCloseTo(globalThis.innerHeight, 0);
     const body = document.querySelector('[data-slot=drawer-pinned-bottom]')!.previousElementSibling!;
     expect(body.getBoundingClientRect().bottom).toBeLessThanOrEqual(slot().top + 0.5);
+  });
+
+  const paneSnapPoints = [0.5, 1];
+
+  /** A slot that mounts on its own clock, after the drawer settled, rerendering nothing above it (a lazy gate's child). */
+  const LateSlot = ({ release }: { readonly release: Promise<void> }) => {
+    React.use(release);
+    return <DrawerPinnedBottom className='h-30'>Composer</DrawerPinnedBottom>;
+  };
+
+  /** A docked pane on its site's [0.5, 1] snaps, as the phone workbench drawer is: a full-screen box, closed its Model view. */
+  const DockedPane = ({
+    onOpenChange,
+    initialSnap,
+    slotRelease,
+  }: {
+    readonly onOpenChange?: (open: boolean) => void;
+    readonly initialSnap: number;
+    readonly slotRelease?: Promise<void>;
+  }) => {
+    const [snap, setSnap] = React.useState<number | string | null>(initialSnap);
+    return (
+      <Drawer
+        open
+        modal={false}
+        snapPoints={paneSnapPoints}
+        activeSnapPoint={snap}
+        setActiveSnapPoint={setSnap}
+        onOpenChange={onOpenChange}
+      >
+        <DrawerContent
+          placement='docked'
+          className='data-[vaul-drawer-direction=bottom]:mt-0'
+          style={{ height: '100%' }}
+        >
+          <DrawerTitle>Pane</DrawerTitle>
+          <DrawerDescription className='sr-only'>Rows</DrawerDescription>
+          <div className='min-h-0 flex-1 overflow-y-auto'>{rows(30)}</div>
+          {slotRelease ? (
+            <React.Suspense fallback={null}>
+              <LateSlot release={slotRelease} />
+            </React.Suspense>
+          ) : (
+            <DrawerPinnedBottom className='h-30'>Composer</DrawerPinnedBottom>
+          )}
+        </DrawerContent>
+      </Drawer>
+    );
+  };
+
+  it('should close a docked [0.5, 1] pane from full in one release past 75% of its height down (OP84)', async () => {
+    vi.spyOn(Element.prototype, 'setPointerCapture').mockImplementation(() => undefined);
+    const swallowPointerOut = (event: Event): void => {
+      event.stopPropagation();
+    };
+    globalThis.addEventListener('pointerout', swallowPointerOut, { capture: true });
+    onTestFinished(() => {
+      globalThis.removeEventListener('pointerout', swallowPointerOut, { capture: true });
+    });
+    const onOpenChange = vi.fn<(open: boolean) => void>();
+    render(<DockedPane initialSnap={1} onOpenChange={onOpenChange} />);
+    await settle();
+
+    /* 680px of 844 down leaves under a quarter of the screen showing. */
+    await dragDown(680);
+
+    await expect.poll(() => onOpenChange.mock.calls.at(-1)?.[0]).toBe(false);
+  });
+
+  it('should lift a pinned slot that mounts after the docked pane settled onto the visible bottom', async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    render(<DockedPane initialSnap={0.5} slotRelease={promise} />);
+    await settle();
+    await new Promise((done) => {
+      setTimeout(done, 300);
+    });
+
+    /* Mounted with no press or transition to start the drawer's motion loop, as a composer behind a lazy gate is. */
+    resolve();
+
+    await expect
+      .poll(() => document.querySelector('[data-slot=drawer-pinned-bottom]')?.getBoundingClientRect().bottom)
+      .toBeCloseTo(globalThis.innerHeight, 0);
   });
 
   it('should throw when a pinned slot renders outside a drawer', () => {

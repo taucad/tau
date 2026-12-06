@@ -17,6 +17,11 @@ type GraphicsActorRef = ActorRefFrom<typeof graphicsMachine>;
 /**
  * Receives the camera and driver snapshot each time a view's camera rig updates.
  *
+ * A retained consumer's handler runs inside the presented change, and the change owns its frame: the controls adapter
+ * asks for the frame that draws it, or the change is the pose the drawing frame's own controls step reached. A handler
+ * therefore asks for no frame. Asked from inside a frame, R3F's demand loop owes the next one as well, so every step of
+ * a held orbit would be drawn twice.
+ *
  * @public
  */
 export type CameraUpdateHandler = (camera: ThreeCamera, snapshot: CameraDriverSnapshot) => void;

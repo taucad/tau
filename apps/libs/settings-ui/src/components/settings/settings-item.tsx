@@ -262,7 +262,10 @@ export function SettingsRow({
       {/* The control wraps under the text and may shrink, so a 16 rem select fits a 320 px viewport (V12). Under a
           coarse pointer a switch takes this whole line as its target (the shared switch's row host, Mobile UI Policy
           Rule 1), and every other link and button on it stays above that target. */}
-      <div data-switch-row='' className={cn('flex flex-wrap items-center justify-between gap-x-4 gap-y-2', switchRowClassName)}>
+      <div
+        data-switch-row=''
+        className={cn('flex flex-wrap items-center justify-between gap-x-4 gap-y-2', switchRowClassName)}
+      >
         {/* A 12 rem basis keeps a long description beside its control until the row is too narrow for both. */}
         <div className='flex min-w-0 flex-1 basis-48 flex-col gap-0.5'>
           <div className='flex items-center gap-1.5 text-sm font-medium'>

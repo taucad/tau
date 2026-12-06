@@ -36,6 +36,7 @@ import { projectsFilterSurface, projectsSurface } from './support/mobile-surface
 import { settingsSurface } from './support/mobile-surfaces/settings.ts';
 import { sidebarPhoneSurface, sidebarSearchSurface, sidebarSurface } from './support/mobile-surfaces/sidebar.ts';
 import { tabBarSurface } from './support/mobile-surfaces/tab-bar.ts';
+import { routeSurfaces } from './support/mobile-surfaces/routes.ts';
 import { viewerSurface } from './support/mobile-surfaces/viewer.ts';
 // oxlint-enable no-restricted-imports
 
@@ -59,6 +60,7 @@ const surfaces: readonly MobileSurface[] = [
   notFoundSurface,
   tabBarSurface,
   viewerSurface,
+  ...routeSurfaces,
 ];
 const buildRoot = resolve(import.meta.dirname, '../../ui/build');
 const outputRoot = resolve(import.meta.dirname, '../../../out/test-results/mobile-ui/probe');

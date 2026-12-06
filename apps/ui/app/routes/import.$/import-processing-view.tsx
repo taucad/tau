@@ -1,6 +1,7 @@
 import { Heading } from '@taucad/ui/components/heading';
 import { Check } from 'lucide-react';
 import { PageContent } from '#components/layout/page-content.js';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { PageHeader } from '#components/layout/page-header.js';
 import { Loader } from '@taucad/ui/components/loader';
 import { formatFileSize } from '#components/geometry/converter/converter-utils.js';
@@ -95,48 +96,51 @@ export function ImportProcessingView({
   const fileStepLabel = fileStepLabels[isExtracting ? 'extract' : 'read'][fileStepState];
 
   return (
-    <PageContent className='space-y-6'>
-      <PageHeader title='Import' />
-      <section
-        role='status'
-        aria-label={isComplete ? 'Import complete' : 'Importing'}
-        aria-busy={!isComplete}
-        className='grid gap-4 border-y py-6 md:grid-cols-[12rem_minmax(0,1fr)]'
-      >
-        <Heading level={2} variant='label' className='flex items-center gap-2 self-start'>
-          {isComplete ? <Check aria-hidden className='size-4 shrink-0' /> : undefined}
-          {isComplete ? 'Import complete' : 'Importing'}
-        </Heading>
-        <div className='max-w-xl min-w-0 space-y-4'>
-          <p className='font-mono text-sm break-all'>{title}</p>
-          {isComplete ? (
-            <p className='text-sm'>{withEllipsis(projectOpenCopy.label)}</p>
-          ) : (
-            <>
-              <ol className='divide-y'>
-                {source === 'github' ? (
-                  <DownloadStep isDownloading={phase === 'download'} progress={downloadProgress} />
+    /* A form page: its controls take the chrome look and the 36px control size at phone width (Rule 4). */
+    <ControlSurface surface='chrome'>
+      <PageContent className='space-y-6'>
+        <PageHeader title='Import' />
+        <section
+          role='status'
+          aria-label={isComplete ? 'Import complete' : 'Importing'}
+          aria-busy={!isComplete}
+          className='grid gap-4 border-y py-6 md:grid-cols-[12rem_minmax(0,1fr)]'
+        >
+          <Heading level={2} variant='label' className='flex items-center gap-2 self-start'>
+            {isComplete ? <Check aria-hidden className='size-4 shrink-0' /> : undefined}
+            {isComplete ? 'Import complete' : 'Importing'}
+          </Heading>
+          <div className='max-w-xl min-w-0 space-y-4'>
+            <p className='font-mono text-sm break-all'>{title}</p>
+            {isComplete ? (
+              <p className='text-sm'>{withEllipsis(projectOpenCopy.label)}</p>
+            ) : (
+              <>
+                <ol className='divide-y'>
+                  {source === 'github' ? (
+                    <DownloadStep isDownloading={phase === 'download'} progress={downloadProgress} />
+                  ) : undefined}
+                  <ProgressStep
+                    state={fileStepState}
+                    label={fileStepLabel}
+                    detail={progress.total > 0 ? `${progress.processed} / ${progress.total} files` : undefined}
+                    value={progress.total > 0 ? (progress.processed / progress.total) * 100 : undefined}
+                  />
+                  <ProgressStep
+                    state={phase === 'create' ? 'active' : 'todo'}
+                    label={phase === 'create' ? 'Creating project…' : 'Create project'}
+                  />
+                </ol>
+                {onCancel ? (
+                  <Button variant='outline' onClick={onCancel}>
+                    Cancel import
+                  </Button>
                 ) : undefined}
-                <ProgressStep
-                  state={fileStepState}
-                  label={fileStepLabel}
-                  detail={progress.total > 0 ? `${progress.processed} / ${progress.total} files` : undefined}
-                  value={progress.total > 0 ? (progress.processed / progress.total) * 100 : undefined}
-                />
-                <ProgressStep
-                  state={phase === 'create' ? 'active' : 'todo'}
-                  label={phase === 'create' ? 'Creating project…' : 'Create project'}
-                />
-              </ol>
-              {onCancel ? (
-                <Button variant='outline' onClick={onCancel}>
-                  Cancel import
-                </Button>
-              ) : undefined}
-            </>
-          )}
-        </div>
-      </section>
-    </PageContent>
+              </>
+            )}
+          </div>
+        </section>
+      </PageContent>
+    </ControlSurface>
   );
 }

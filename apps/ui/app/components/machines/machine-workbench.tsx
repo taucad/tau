@@ -16,6 +16,7 @@ import { isSimulatedMachine } from '@taucad/runtime/machine';
 import type { MachineClient, MachineDirectoryEntry, MachineJob } from '@taucad/runtime/machine';
 import { Badge } from '@taucad/ui/components/badge';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { cn } from '@taucad/ui/utils/cn';
 import { ParameterSelect } from '@taucad/viewer/parameters/parameter-select';
@@ -226,7 +227,7 @@ export function PrintHeader({
   const isSimulated = selected !== undefined && isSimulatedMachine(selected.descriptor.capabilities);
   const Icon = presentation?.icon ?? Printer;
   return (
-    <div className='flex min-h-10 shrink-0 items-center gap-2 border-b border-border/70 px-3 text-xs text-muted-foreground'>
+    <div className='flex min-h-10 shrink-0 items-center touch-gap-2 border-b border-border/70 px-3 text-xs text-muted-foreground'>
       <Icon aria-hidden className={cn('size-3.5 shrink-0', presentation?.iconClassName)} />
       {entries.length > 0 ? (
         <div className='flex min-w-0 flex-1'>
@@ -320,7 +321,8 @@ export function MachineWorkbenchContent({
   readonly selectedJobId?: string | undefined;
 }): React.JSX.Element {
   return (
-    <>
+    /* A pane body (Mobile UI Policy, Rule 4): its controls are 36px at phone width and filled under a coarse pointer. */
+    <ControlSurface surface='card'>
       {header(hasSomethingToStop(control) ? <StopButton control={control} /> : undefined)}
       <div className='relative flex min-h-0 min-w-0 flex-1 scroll-shadows-y flex-col gap-3 overflow-y-auto p-3 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]'>
         {errors.map((error, index) =>
@@ -392,7 +394,7 @@ export function MachineWorkbenchContent({
         </div>
       ) : null}
       <PrintFooter entry={entry} />
-    </>
+    </ControlSurface>
   );
 }
 

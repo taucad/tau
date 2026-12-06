@@ -86,6 +86,8 @@ export function Dropzone({
         disabled={disabled}
         type='button'
         variant='outline'
+        /* A drop area is a surface of its own, never a ladder control: no container's surface resizes it (Rule 2). */
+        surface='none'
         {...getRootProps({ role: 'button' })}
       >
         {children}

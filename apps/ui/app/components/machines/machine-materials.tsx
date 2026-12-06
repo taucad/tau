@@ -167,7 +167,7 @@ function MaterialForm({
     <Input
       aria-label={name}
       type={type}
-      className='h-6 text-xs'
+      className='h-6 text-xs max-md:h-(--control-size) max-md:text-base'
       value={value}
       onChange={(event) => {
         set(event.target.value);
@@ -230,7 +230,7 @@ function MaterialForm({
           Choose a #RRGGBB colour, a profile and a nozzle range up to 500 °C.
         </p>
       )}
-      <div className='flex flex-wrap gap-2'>
+      <div className='flex flex-wrap touch-gap-2 touch-gap-y-2'>
         <Button type='submit' size='sm' disabled={!isValid || control.pending !== undefined}>
           {control.pending === `${systemId}:material.set` ? <Loader /> : null}
           Save
@@ -398,7 +398,7 @@ function SlotDetail({
             {isCurrent ? `Unload ${label}?` : `Load ${label} (${slotName(slot, isExternal)}) into the toolhead?`}{' '}
             {declaredAction(entry, system.id, verb)?.consequence ?? 'The nozzle heats so the filament can move.'}
           </p>
-          <div className='mt-2 flex flex-wrap gap-2'>
+          <div className='mt-2 flex flex-wrap touch-gap-2 touch-gap-y-2'>
             <ActionButton
               control={control}
               componentId={system.id}
@@ -425,7 +425,7 @@ function SlotDetail({
       ) : (
         <>
           <Blocked control={control} componentId={system.id} action={verb} />
-          <div className='flex flex-wrap gap-2'>
+          <div className='flex flex-wrap touch-gap-2 touch-gap-y-2'>
             {slot.state === 'loaded' && declaredAction(entry, system.id, verb) !== undefined ? (
               <Button
                 type='button'
@@ -600,7 +600,7 @@ export function MaterialSlots({
                       rows.current.delete(key);
                     }
                   }}
-                  className='-mx-1 flex min-h-8 w-[calc(100%+0.5rem)] min-w-0 cursor-action items-center gap-2 rounded-md px-1 text-left text-xs transition-colors hover:bg-accent/50 motion-reduce:transition-none'
+                  className='-mx-1 flex min-h-8 w-[calc(100%+0.5rem)] min-w-0 cursor-action items-center gap-2 rounded-md px-1 text-left text-xs transition-colors hover:bg-accent/50 motion-reduce:transition-none pointer-coarse:min-h-touch-row'
                   onClick={() => {
                     setOpened(candidate.slot);
                   }}
@@ -617,9 +617,7 @@ export function MaterialSlots({
                   {isChanging ? (
                     <Loader aria-label='Changing' className='size-3.5 shrink-0 text-information' />
                   ) : isCurrent ? (
-                    <Badge variant='outline' className='shrink-0'>
-                      In use
-                    </Badge>
+                    <Badge variant='muted'>In use</Badge>
                   ) : null}
                   <Remaining percent={candidate.remainingPercent} />
                   <ChevronRight aria-hidden className='size-3.5 shrink-0 text-muted-foreground' />
@@ -683,7 +681,7 @@ function ManualProfileForm({
           <PrintSetupRow key={label} label={label}>
             <Input
               aria-label={label}
-              className='h-6 text-xs'
+              className='h-6 text-xs max-md:h-(--control-size) max-md:text-base'
               value={value}
               maxLength={label === 'Name' ? 40 : undefined}
               inputMode={label === 'Pressure advance (K)' ? 'decimal' : undefined}

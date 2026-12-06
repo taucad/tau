@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -148,81 +149,85 @@ function PartsCatalog(): React.JSX.Element {
   };
 
   return (
-    <PageContent className='space-y-3'>
-      <PageHeader
-        title='Parts'
-        count={warehouseProjects.length}
-        action={
-          <SearchInput
-            ref={searchInput}
-            aria-label='Search parts'
-            placeholder='Search parts…'
-            value={query}
-            keyboardShortcut='/'
-            containerClassName='w-full sm:w-72'
-            onChange={(event) => {
-              setQuery(event.target.value);
-            }}
-            onClear={() => {
-              setQuery('');
-            }}
-          />
-        }
-      />
-      <div className='flex flex-wrap items-center gap-2'>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant='outline' aria-label={`Category: ${categoryLabel(category)}`}>
-              {categoryLabel(category)} <ChevronDown />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align='start'>
-            <DropdownMenuRadioGroup value={category} onValueChange={setCategory}>
-              {[allCategories, ...categories].map((value) => (
-                <DropdownMenuRadioItem key={value} value={value}>
-                  {categoryLabel(value)}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <div className='ml-auto flex items-center gap-2'>
-          <p role='status' className='text-sm text-muted-foreground tabular-nums'>
-            {isFiltered
-              ? `${filteredProjects.length} of ${warehouseProjects.length} match names, descriptions or tags`
-              : `${warehouseProjects.length} parts`}
-          </p>
-          {isFiltered ? (
-            <Button variant='ghost' size='sm' onClick={clearFilters}>
-              <X aria-hidden /> Clear
-            </Button>
-          ) : null}
+    /* The page's controls take the chrome look and the 36px control size at phone width (Mobile UI Policy, Rule 4). */
+    <ControlSurface surface='chrome'>
+      <PageContent className='space-y-3'>
+        <PageHeader
+          title='Parts'
+          count={warehouseProjects.length}
+          action={
+            <SearchInput
+              ref={searchInput}
+              aria-label='Search parts'
+              placeholder='Search parts…'
+              value={query}
+              keyboardShortcut='/'
+              controlSize='chrome'
+              containerClassName='w-full sm:w-72'
+              onChange={(event) => {
+                setQuery(event.target.value);
+              }}
+              onClear={() => {
+                setQuery('');
+              }}
+            />
+          }
+        />
+        <div className='flex flex-wrap items-center touch-gap-2 touch-gap-y-2'>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant='outline' aria-label={`Category: ${categoryLabel(category)}`}>
+                {categoryLabel(category)} <ChevronDown />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align='start'>
+              <DropdownMenuRadioGroup value={category} onValueChange={setCategory}>
+                {[allCategories, ...categories].map((value) => (
+                  <DropdownMenuRadioItem key={value} value={value}>
+                    {categoryLabel(value)}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div className='ml-auto flex items-center touch-gap-2'>
+            <p role='status' className='text-sm text-muted-foreground tabular-nums'>
+              {isFiltered
+                ? `${filteredProjects.length} of ${warehouseProjects.length} match names, descriptions or tags`
+                : `${warehouseProjects.length} parts`}
+            </p>
+            {isFiltered ? (
+              <Button variant='ghost' size='sm' onClick={clearFilters}>
+                <X aria-hidden /> Clear
+              </Button>
+            ) : null}
+          </div>
         </div>
-      </div>
-      {filteredProjects.length === 0 ? (
-        <div className='h-64'>
-          <PanelEmptyState
-            icon={SearchX}
-            titleLevel={2}
-            title={query.trim() ? `No parts match “${query.trim()}”` : 'No parts match this category'}
-            description='Try another name or category.'
-          >
-            <Button variant='outline' size='sm' onClick={clearFilters}>
-              Clear filters
-            </Button>
-          </PanelEmptyState>
-        </div>
-      ) : (
-        <>
-          <CommunityProjectGrid projects={table.getRowModel().rows.map((row) => row.original)} />
-          <DataTablePagination
-            table={table}
-            pageSizeOptions={pageSizeOptions}
-            withSelectedCount={false}
-            itemName='part'
-          />
-        </>
-      )}
-    </PageContent>
+        {filteredProjects.length === 0 ? (
+          <div className='h-64'>
+            <PanelEmptyState
+              icon={SearchX}
+              titleLevel={2}
+              title={query.trim() ? `No parts match “${query.trim()}”` : 'No parts match this category'}
+              description='Try another name or category.'
+            >
+              <Button variant='outline' size='sm' onClick={clearFilters}>
+                Clear filters
+              </Button>
+            </PanelEmptyState>
+          </div>
+        ) : (
+          <>
+            <CommunityProjectGrid projects={table.getRowModel().rows.map((row) => row.original)} />
+            <DataTablePagination
+              table={table}
+              pageSizeOptions={pageSizeOptions}
+              withSelectedCount={false}
+              itemName='part'
+            />
+          </>
+        )}
+      </PageContent>
+    </ControlSurface>
   );
 }

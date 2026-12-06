@@ -205,7 +205,7 @@ export function PrintStage({
           <h2 className='contents'>
             <CollapsibleTrigger
               data-print-stage={title}
-              className='col-span-2 col-start-1 row-start-1 grid min-h-9 min-w-0 cursor-action grid-cols-subgrid items-center gap-x-2 px-2.5 text-left text-xs focus-visible:focus-outline'
+              className='col-span-2 col-start-1 row-start-1 grid min-h-9 min-w-0 cursor-action grid-cols-subgrid items-center gap-x-2 px-2.5 text-left text-xs focus-visible:focus-outline pointer-coarse:min-h-touch-row'
             >
               <span className='flex items-center gap-2'>
                 <Icon aria-hidden className='size-3.5 shrink-0 text-muted-foreground' />
@@ -265,7 +265,7 @@ export function PrintDisclosure({
       className='-mb-2 border-t border-border/70 pt-1 first:border-t-0 first:pt-0'
     >
       <div className='flex min-w-0 items-center gap-1'>
-        <CollapsibleTrigger className='group/disclosure flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left hover:bg-accent/50'>
+        <CollapsibleTrigger className='group/disclosure flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left hover:bg-accent/50 pointer-coarse:min-h-touch-row'>
           <ChevronRight
             aria-hidden
             className='size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 ease-out group-data-[state=open]/disclosure:rotate-90 motion-reduce:transition-none'

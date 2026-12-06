@@ -342,7 +342,7 @@ function JobReview({
         </PrintNotice>
       )}
       {error ? <PrintNotice tone='error'>{error}</PrintNotice> : null}
-      <div className='flex flex-wrap items-center gap-2'>
+      <div className='flex flex-wrap items-center touch-gap-2 touch-gap-y-2'>
         <Button
           type='button'
           size='sm'
@@ -769,7 +769,7 @@ function ActionApproval({
         </PrintNotice>
       ) : null}
       {error ? <PrintNotice tone='error'>{error}</PrintNotice> : null}
-      <div className='flex flex-wrap gap-2'>
+      <div className='flex flex-wrap touch-gap-2 touch-gap-y-2'>
         <Button
           type='button'
           size='sm'

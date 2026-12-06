@@ -24,7 +24,10 @@ export type WorkbenchRecordCodec<Schema extends z.ZodType> = Readonly<{
 }>;
 
 const maxBytes = 64 * 1024;
-const projectIdSchema = z
+/* A key that names one file: a single path segment of letters, digits, `_` and `-`. A device record's key is its working
+ * copy's (project identity W5), which a migrated copy shares with its project id; this checks only that it is a safe
+ * file name, not what kind of id it is. */
+const recordKeySchema = z
   .string()
   .min(1)
   .max(128)
@@ -161,6 +164,11 @@ export const workbenchPaths = {
     `.tau/workbench/views/${workbenchIdSchema.parse(id)}.json`,
   namedLayout: (name: string): `.tau/workbench/layouts/${string}.json` =>
     `.tau/workbench/layouts/${workbenchIdSchema.parse(name)}.json`,
-  device: (projectId: string): `/.tau/workbench/${string}.json` =>
-    `/.tau/workbench/${projectIdSchema.parse(projectId)}.json`,
+  /**
+   * This device's record of one working copy.
+   *
+   * @param key - The copy's key.
+   * @returns The record's path on the Home filesystem.
+   */
+  device: (key: string): `/.tau/workbench/${string}.json` => `/.tau/workbench/${recordKeySchema.parse(key)}.json`,
 } as const;

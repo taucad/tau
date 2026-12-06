@@ -1117,8 +1117,7 @@
         "apps/libs/editor-ui/src/lib/kcl-language/lsp/codec/stream-demuxer.ts",
         "libs/fs-bridge/src/filesystem-bridge-protocol.ts",
         "packages/workbench-panes/src/lane/pane-lane.tsx",
-        "packages/workbench/src/records.schema.ts",
-        "packages/workbench/src/records.ts"
+        "packages/workbench/src/records.schema.ts"
       ],
       "rules": { "tau-lint/id-declaration": "warn" }
     },

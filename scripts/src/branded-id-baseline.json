@@ -1540,9 +1540,7 @@
       "branded-id-field:focusedChatId": 1,
       "branded-id-field:id": 2,
       "branded-id-signature:id": 1,
-      "branded-id-signature:projectId": 1,
       "id-declaration:componentIdSchema": 1,
-      "id-declaration:projectIdSchema": 1,
       "id-declaration:workbenchIdSchema": 1
     },
     "packages/workbench-panes": {

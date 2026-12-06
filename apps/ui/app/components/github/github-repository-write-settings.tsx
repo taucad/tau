@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Card, CardContent } from '@taucad/ui/components/card';
 import {
   AlertDialog,
@@ -71,43 +72,47 @@ export function GithubRepositoryWriteSettings({
         </p>
       ) : (
         <>
-          <Card className='gap-0 p-0'>
-            <CardContent className='p-0'>
-              <div className='flex flex-wrap items-center gap-3 p-4'>
-                <div className='min-w-0 flex-1 basis-52'>
-                  <p className='text-sm font-medium'>Read access</p>
-                  <p className='text-xs text-muted-foreground'>
-                    {access.data.canRead
-                      ? 'Read files and history; import branch designs.'
-                      : 'This repository is no longer available to Tau.'}
-                  </p>
+          {/* Settings rows (Mobile UI Policy, Rule 4): their controls are 36px at phone width and filled under a coarse
+              pointer. */}
+          <ControlSurface surface='card'>
+            <Card className='gap-0 p-0'>
+              <CardContent className='p-0'>
+                <div className='flex flex-wrap items-center gap-3 p-4'>
+                  <div className='min-w-0 flex-1 basis-52'>
+                    <p className='text-sm font-medium'>Read access</p>
+                    <p className='text-xs text-muted-foreground'>
+                      {access.data.canRead
+                        ? 'Read files and history; import branch designs.'
+                        : 'This repository is no longer available to Tau.'}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <div className='flex flex-wrap items-center gap-3 border-t p-4'>
-                <div className='min-w-0 flex-1 basis-52'>
-                  <p className='text-sm font-medium'>Backing up to this repository</p>
-                  <p className='text-xs text-muted-foreground'>
-                    {enabled
-                      ? 'On. Tau backs up to GitHub only when you choose to.'
-                      : 'Off. Tau can still read and import from this repository.'}
-                  </p>
+                <div className='flex flex-wrap items-center gap-3 border-t p-4'>
+                  <div className='min-w-0 flex-1 basis-52'>
+                    <p className='text-sm font-medium'>Backing up to this repository</p>
+                    <p className='text-xs text-muted-foreground'>
+                      {enabled
+                        ? 'On. Tau backs up to GitHub only when you choose to.'
+                        : 'Off. Tau can still read and import from this repository.'}
+                    </p>
+                  </div>
+                  <Button
+                    variant='outline'
+                    disabled={busy || (!enabled && !access.data.canWrite)}
+                    onClick={() => {
+                      if (enabled) {
+                        change.mutate(false);
+                      } else {
+                        setConfirm(true);
+                      }
+                    }}
+                  >
+                    {enabled ? 'Stop allowing backups' : 'Allow backups to this repository'}
+                  </Button>
                 </div>
-                <Button
-                  variant='outline'
-                  disabled={busy || (!enabled && !access.data.canWrite)}
-                  onClick={() => {
-                    if (enabled) {
-                      change.mutate(false);
-                    } else {
-                      setConfirm(true);
-                    }
-                  }}
-                >
-                  {enabled ? 'Stop allowing backups' : 'Allow backups to this repository'}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          </ControlSurface>
           <p className='text-xs text-muted-foreground'>
             {access.data.canWrite
               ? 'GitHub lets Tau read and change this repository. Turning this off stops Tau backing up to it. It doesn’t change what GitHub allows.'

@@ -281,7 +281,8 @@ export function GithubGistManagement({
             size='sm'
             variant='ghost'
             aria-label='Manage GitHub Gist'
-            className='h-8 px-2.5 text-xs max-md:size-8 max-md:px-0'
+            /* Icon-only at phone width: as wide as the surface's height makes it, so a circle (Rules 2 and 3). */
+            className='h-8 px-2.5 text-xs max-md:aspect-square max-md:px-0'
             disabled={status === undefined || busy}
           >
             {busy ? <Loader className='size-3.5' /> : <MoreIcon className='size-3.5' aria-hidden />}

@@ -323,7 +323,7 @@ export function PublicationAccessPanel({
               placeholder='teammate@example.com'
               onEmailsChange={setPendingEmails}
             />
-            <div className='flex flex-wrap justify-end gap-2'>
+            <div className='flex flex-wrap justify-end touch-gap-2 touch-gap-y-2'>
               <Button
                 type='button'
                 variant='outline'
@@ -371,7 +371,8 @@ export function PublicationAccessPanel({
                           type='button'
                           size='icon-sm'
                           variant='ghost'
-                          className='shrink-0'
+                          /* A row's 4px padding above and below is its free room (Mobile UI Policy, Rule 1). */
+                          className='shrink-0 touch-reach-y-1'
                           disabled={controlsDisabled}
                           aria-label={`Remove access for ${grant.recipientEmail}`}
                           onClick={() => {

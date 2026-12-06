@@ -13,6 +13,7 @@ import { cn } from '@taucad/ui/utils/cn';
 import { getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
 import type { MachineClient, MachineDirectoryEntry } from '@taucad/runtime/machine';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { SearchInput } from '@taucad/ui/components/search-input';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { PageHeader } from '#components/layout/page-header.js';
@@ -110,113 +111,120 @@ function ConnectedMachines({ client }: { readonly client: MachineClient }): Reac
     },
   });
   return (
-    <div className='container mx-auto space-y-3 px-4 pt-5 pb-8'>
-      <PageHeader
-        title='Machines'
-        count={snapshot?.entries.length}
-        action={
-          <Button
-            onClick={() => {
-              settings.open('machines');
+    /* The page's controls take the chrome look and the 36px control size at phone width (Mobile UI Policy, Rule 4). */
+    <ControlSurface surface='chrome'>
+      <div className='container mx-auto space-y-3 px-4 pt-5 pb-8'>
+        <PageHeader
+          title='Machines'
+          count={snapshot?.entries.length}
+          action={
+            <Button
+              onClick={() => {
+                settings.open('machines');
+              }}
+            >
+              Connect a machine
+            </Button>
+          }
+        />
+        <div className='flex flex-wrap items-center touch-gap-2 touch-gap-y-2'>
+          {/* A page search: 44px with the row text at phone width (OP33). */}
+          <SearchInput
+            controlSize='chrome'
+            aria-label='Search machines'
+            placeholder='Search machines…'
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+            }}
+            onClear={() => {
+              setQuery('');
+            }}
+          />
+          <Select
+            value={status || 'all'}
+            onValueChange={(value) => {
+              setStatus(statusCodec.parse(value));
             }}
           >
-            Connect a machine
+            <SelectTrigger aria-label='Filter machine status' className='w-40'>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='all'>All statuses</SelectItem>
+              <SelectItem value='ready'>Ready</SelectItem>
+              <SelectItem value='active'>Active</SelectItem>
+              <SelectItem value='attention'>Needs attention</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button variant='outline' onClick={refresh}>
+            <RefreshCw aria-hidden />
+            Refresh
           </Button>
-        }
-      />
-      <div className='flex flex-wrap items-center gap-2'>
-        <SearchInput
-          aria-label='Search machines'
-          placeholder='Search machines…'
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-          }}
-          onClear={() => {
-            setQuery('');
-          }}
-        />
-        <Select
-          value={status || 'all'}
-          onValueChange={(value) => {
-            setStatus(statusCodec.parse(value));
-          }}
-        >
-          <SelectTrigger aria-label='Filter machine status' className='w-40'>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value='all'>All statuses</SelectItem>
-            <SelectItem value='ready'>Ready</SelectItem>
-            <SelectItem value='active'>Active</SelectItem>
-            <SelectItem value='attention'>Needs attention</SelectItem>
-          </SelectContent>
-        </Select>
-        <Button variant='outline' onClick={refresh}>
-          <RefreshCw aria-hidden />
-          Refresh
-        </Button>
-      </div>
-      {error ? (
-        <p role='alert' className='text-sm'>
-          Machine updates are unavailable. Check the host connection and retry.{' '}
-          <Button size='sm' variant='outline' onClick={refresh}>
-            Retry
-          </Button>
-        </p>
-      ) : null}
-      {snapshot === undefined ? (
-        <p role='status' aria-busy='true'>
-          Loading machines…
-        </p>
-      ) : (
-        <>
-          <p role='status' className='text-xs text-muted-foreground'>
-            {rows.length} of {snapshot.entries.length} machines{query ? ' match' : ''}
+        </div>
+        {error ? (
+          <p role='alert' className='text-sm'>
+            Machine updates are unavailable. Check the host connection and retry.{' '}
+            <Button size='sm' variant='outline' onClick={refresh}>
+              Retry
+            </Button>
           </p>
-          {rows.length > 0 ? (
-            <ul aria-label='Machines' className='divide-border'>
-              {table.getRowModel().rows.map(({ original }) => (
-                <MachineRow key={original.machineId} entry={original} hostId={snapshot.cursor.hostId} />
-              ))}
-            </ul>
-          ) : (
-            <PanelEmptyState
-              icon={Printer}
-              titleLevel={2}
-              title={snapshot.entries.length === 0 ? 'No machines connected' : 'No matching machines'}
-              description={
-                snapshot.entries.length === 0
-                  ? 'Connect a machine to monitor it and send jobs from your projects.'
-                  : 'Try another name or clear the search.'
-              }
-            >
-              <Button
-                variant='outline'
-                onClick={() => {
-                  if (snapshot.entries.length === 0) {
-                    settings.open('machines');
-                  } else {
-                    setSearchParameters(
-                      (previous) => {
-                        const next = new URLSearchParams(previous);
-                        next.delete(searchParameterName.query);
-                        next.delete(searchParameterName.machineStatus);
-                        return next;
-                      },
-                      { replace: true },
-                    );
-                  }
-                }}
+        ) : null}
+        {snapshot === undefined ? (
+          <p role='status' aria-busy='true'>
+            Loading machines…
+          </p>
+        ) : (
+          <>
+            <p role='status' className='text-xs text-muted-foreground'>
+              {rows.length} of {snapshot.entries.length} machines{query ? ' match' : ''}
+            </p>
+            {rows.length > 0 ? (
+              <ul aria-label='Machines' className='divide-border'>
+                {table.getRowModel().rows.map(({ original }) => (
+                  <MachineRow key={original.machineId} entry={original} hostId={snapshot.cursor.hostId} />
+                ))}
+              </ul>
+            ) : (
+              <PanelEmptyState
+                icon={Printer}
+                titleLevel={2}
+                title={snapshot.entries.length === 0 ? 'No machines connected' : 'No matching machines'}
+                description={
+                  snapshot.entries.length === 0
+                    ? 'Connect a machine to monitor it and send jobs from your projects.'
+                    : 'Try another name or clear the search.'
+                }
               >
-                {snapshot.entries.length === 0 ? 'Connect a machine' : 'Clear search'}
-              </Button>
-            </PanelEmptyState>
-          )}
-          {rows.length > 0 ? <DataTablePagination table={table} itemName='machine' withSelectedCount={false} /> : null}
-        </>
-      )}
-    </div>
+                <Button
+                  variant='outline'
+                  onClick={() => {
+                    if (snapshot.entries.length === 0) {
+                      settings.open('machines');
+                    } else {
+                      setSearchParameters(
+                        (previous) => {
+                          const next = new URLSearchParams(previous);
+                          next.delete(searchParameterName.query);
+                          next.delete(searchParameterName.machineStatus);
+                          return next;
+                        },
+                        { replace: true },
+                      );
+                    }
+                  }}
+                >
+                  {snapshot.entries.length === 0 ? 'Connect a machine' : 'Clear search'}
+                </Button>
+              </PanelEmptyState>
+            )}
+            {rows.length > 0 ? (
+              <DataTablePagination table={table} itemName='machine' withSelectedCount={false} />
+            ) : null}
+          </>
+        )}
+      </div>
+    </ControlSurface>
   );
 }
 export default function MachinesRoute(): React.JSX.Element {

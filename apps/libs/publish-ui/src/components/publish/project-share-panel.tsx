@@ -15,6 +15,7 @@ import { isShareError } from '@taucad/share/provider';
 import type { ShareProtection, ShareProviderDescriptor } from '@taucad/share/provider';
 import type { ShareProjectSnapshot } from '@taucad/share/snapshot';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Input } from '@taucad/ui/components/input';
 import {
   AlertDialog,
@@ -1473,8 +1474,11 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
                   <RadioGroupItem value='private' id='share-vis-private' disabled={!isPrivateAllowed} />
                   <Label
                     htmlFor='share-vis-private'
-                    /* A 16px radio's label is its 24px target under a coarse pointer (I3). */
-                    className={cn('font-normal pointer-coarse:min-h-6', !isPrivateAllowed && 'text-muted-foreground')}
+                    /* A 16px radio's label is its row's 44px target under a coarse pointer (I3; Mobile UI Policy, Rule 1). */
+                    className={cn(
+                      'font-normal pointer-coarse:min-h-touch-row',
+                      !isPrivateAllowed && 'text-muted-foreground',
+                    )}
                   >
                     Only people you invite
                   </Label>
@@ -1493,7 +1497,7 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
                 </div>
                 <div className='flex items-center gap-2'>
                   <RadioGroupItem value='public' id='share-vis-public' />
-                  <Label htmlFor='share-vis-public' className='font-normal pointer-coarse:min-h-6'>
+                  <Label htmlFor='share-vis-public' className='font-normal pointer-coarse:min-h-touch-row'>
                     Anyone with the link
                   </Label>
                 </div>
@@ -1824,10 +1828,13 @@ function ProjectSharePanelBody({
 
 export function ProjectSharePanel(properties: ProjectSharePanelProps): React.JSX.Element {
   return (
-    <ProjectSharePanelBody
-      key={`${properties.projectId}\0${properties.projectName}\0${properties.projectDescription ?? ''}`}
-      {...properties}
-    />
+    /* A form (Mobile UI Policy, Rule 4): its controls are outlined 36px capsules at phone width. */
+    <ControlSurface surface='chrome'>
+      <ProjectSharePanelBody
+        key={`${properties.projectId}\0${properties.projectName}\0${properties.projectDescription ?? ''}`}
+        {...properties}
+      />
+    </ControlSurface>
   );
 }
 

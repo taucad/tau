@@ -127,3 +127,82 @@ describe('reduceChunks', () => {
     expect(reduceChunks([{ type: 'start-step' }, { type: 'finish-step' }]).message).toBeUndefined();
   });
 });
+
+describe('reduceChunks: an output for a call without its input', () => {
+  const streaming: UIMessageChunk[] = [
+    { type: 'start', messageId: 'm1' },
+    { type: 'start-step' },
+    { type: 'tool-input-start', toolCallId: 'c1', toolName: 'update_todos' },
+    { type: 'tool-input-delta', toolCallId: 'c1', inputTextDelta: '{"ite' },
+  ];
+  const output: UIMessageChunk = {
+    type: 'tool-output-available',
+    toolCallId: 'c1',
+    output: { counts: { pending: 1 } },
+  };
+
+  it('should settle the call as failed with its partial text in rawInput and count it', () => {
+    const reduction = reduceChunks([...streaming, output]);
+
+    expect(reduction.message?.parts[1]).toMatchObject({
+      type: 'tool-update_todos',
+      state: 'output-error',
+      input: undefined,
+      output: undefined,
+      rawInput: '{"ite',
+    });
+    expect(reduction.settledWithoutInput).toBe(1);
+    expect(reduction.skipped).toBe(0);
+  });
+
+  it('should keep a call settled without its input failed when a later output arrives, counting each', () => {
+    const reduction = reduceChunks([
+      ...streaming,
+      { type: 'tool-output-available', toolCallId: 'c1', output: { counts: { pending: 0 } }, preliminary: true },
+      output,
+    ]);
+
+    expect(reduction.message?.parts[1]).toMatchObject({ state: 'output-error', input: undefined });
+    expect(reduction.settledWithoutInput).toBe(2);
+  });
+
+  it('should settle a call whose input arrived as available and count nothing', () => {
+    const reduction = reduceChunks([
+      ...streaming,
+      { type: 'tool-input-available', toolCallId: 'c1', toolName: 'update_todos', input: { items: [] } },
+      output,
+    ]);
+
+    expect(reduction.message?.parts[1]).toMatchObject({ state: 'output-available', input: { items: [] } });
+    expect(reduction.settledWithoutInput).toBe(0);
+  });
+
+  it('should settle a dynamic call whose input arrived empty as available, uncounted', () => {
+    const reduction = reduceChunks([
+      { type: 'start', messageId: 'm1' },
+      { type: 'tool-input-available', toolCallId: 'd1', toolName: 'mcp_ping', dynamic: true, input: undefined },
+      { type: 'tool-output-available', toolCallId: 'd1', output: { ok: true } },
+    ]);
+
+    expect(reduction.message?.parts[0]).toMatchObject({ type: 'dynamic-tool', state: 'output-available' });
+    expect(reduction.settledWithoutInput).toBe(0);
+  });
+
+  it('should leave an error output for a call without its input as the error it states, uncounted', () => {
+    const reduction = reduceChunks([
+      ...streaming,
+      { type: 'tool-output-error', toolCallId: 'c1', errorText: 'failed' },
+    ]);
+
+    expect(reduction.message?.parts[1]).toMatchObject({ state: 'output-error', errorText: 'failed' });
+    expect(reduction.settledWithoutInput).toBe(0);
+  });
+
+  it('should carry the count through a reduction split anywhere', () => {
+    const chunks = [...streaming, output, { type: 'finish-step' } satisfies UIMessageChunk];
+
+    for (let cut = 0; cut <= chunks.length; cut++) {
+      expect(reduceChunks(chunks.slice(cut), reduceChunks(chunks.slice(0, cut))).settledWithoutInput).toBe(1);
+    }
+  });
+});

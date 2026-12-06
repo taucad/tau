@@ -1,6 +1,7 @@
 import { Check, FolderOpen } from 'lucide-react';
 import type { PersonProfile, ViewerPreferences } from '@taucad/preferences';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Heading } from '@taucad/ui/components/heading';
 import {
   goalCopy,
@@ -79,33 +80,36 @@ export function SetupFinish({
           </li>
         ))}
       </ul>
-      <div className='flex flex-wrap gap-2'>
-        <Button onClick={onStartBuilding}>{setupFinishCopy.startBuilding}</Button>
-        {isDesktop && onOpenFolder !== undefined ? (
-          <Button
-            variant='outline'
-            onClick={() => {
-              void onOpenFolder();
-            }}
-          >
-            <FolderOpen />
-            {setupFinishCopy.openFolder}
+      {/* The page's ways forward (Rule 4): outlined 36px capsules at phone width. */}
+      <ControlSurface surface='chrome'>
+        <div className='flex flex-wrap touch-gap-2 touch-gap-y-2'>
+          <Button onClick={onStartBuilding}>{setupFinishCopy.startBuilding}</Button>
+          {isDesktop && onOpenFolder !== undefined ? (
+            <Button
+              variant='outline'
+              onClick={() => {
+                void onOpenFolder();
+              }}
+            >
+              <FolderOpen />
+              {setupFinishCopy.openFolder}
+            </Button>
+          ) : null}
+          {isViewerControlsEnabled && onOpenViewerSettings !== undefined ? (
+            <Button variant='outline' onClick={onOpenViewerSettings}>
+              {setupFinishCopy.viewerSettings}
+            </Button>
+          ) : null}
+          {hasTakenTour && onReplayTour !== undefined ? (
+            <Button variant='outline' onClick={onReplayTour}>
+              {tourSwitchCopy.again}
+            </Button>
+          ) : null}
+          <Button variant='ghost' onClick={onChangeAnswers}>
+            {setupFinishCopy.changeAnswers}
           </Button>
-        ) : null}
-        {isViewerControlsEnabled && onOpenViewerSettings !== undefined ? (
-          <Button variant='outline' onClick={onOpenViewerSettings}>
-            {setupFinishCopy.viewerSettings}
-          </Button>
-        ) : null}
-        {hasTakenTour && onReplayTour !== undefined ? (
-          <Button variant='outline' onClick={onReplayTour}>
-            {tourSwitchCopy.again}
-          </Button>
-        ) : null}
-        <Button variant='ghost' onClick={onChangeAnswers}>
-          {setupFinishCopy.changeAnswers}
-        </Button>
-      </div>
+        </div>
+      </ControlSurface>
     </div>
   );
 }

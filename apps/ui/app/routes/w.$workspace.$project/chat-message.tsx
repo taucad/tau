@@ -310,7 +310,11 @@ function renderAssistantPart(
   }
   const partKey = partKeyOf(receivedPart, index);
   return (
-    <ChatPart key={rendered.key ?? partKey} part={receivedPart} identity={{ messageId: context.messageId, partKey }}>
+    <ChatPart
+      key={rendered.key ?? partKey}
+      part={receivedPart}
+      identity={{ messageId: context.messageId, partKey, partIndex: index }}
+    >
       {rendered}
     </ChatPart>
   );
@@ -664,7 +668,11 @@ function renderActivityGroup(
         <ChatPart
           key={`${context.messageId}-task-card`}
           part={group.part}
-          identity={{ messageId: context.messageId, partKey: partKeyOf(group.part, group.partIndex) }}
+          identity={{
+            messageId: context.messageId,
+            partKey: partKeyOf(group.part, group.partIndex),
+            partIndex: group.partIndex,
+          }}
         >
           <ChatTaskCard items={context.taskList.items} />
         </ChatPart>

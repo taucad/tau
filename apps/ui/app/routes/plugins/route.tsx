@@ -27,6 +27,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { Badge } from '@taucad/ui/components/badge';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Input } from '@taucad/ui/components/input';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { Separator } from '@taucad/ui/components/separator';
@@ -197,10 +198,14 @@ function StoreItemRow({
         <span className='block truncate text-sm font-medium'>{item.name}</span>
         <span className='block truncate text-xs text-muted-foreground'>{item.description}</span>
       </span>
+      {/* A row control (Mobile UI Policy, Rules 2–4): 36px and filled under a coarse pointer, its hit area 44px within
+          the row's padding. */}
       <Button
         size='icon-xs'
+        shape='round'
+        surface='card'
         variant={isInstalled ? 'ghost' : 'secondary'}
-        className='shrink-0 rounded-full'
+        className='shrink-0 touch-reach-1'
         aria-label={label}
         disabled={!canInstall || onInstall === undefined}
         title={label}
@@ -381,6 +386,10 @@ export default function PluginsRoute(): React.JSX.Element {
   );
 }
 
+/* The chrome look gives every resting control the same outlined fill at phone width, so a pressed filter keeps the
+   accent fill there (Rule 4). */
+const pressedOnChrome = 'max-md:aria-pressed:bg-accent max-md:dark:aria-pressed:bg-accent';
+
 /** Shared store composition; hosts supply installation state and its effect. */
 export function PluginStoreView({
   getSkillInstallStatus,
@@ -428,151 +437,161 @@ export function PluginStoreView({
    * filters share its row, and the first collection follows at once. The match line sits in that row too, and the
    * update notices sit with the Skills they describe, so neither pushes the first row past its budget (#2291). */
   return (
-    <PageContent className='space-y-3'>
-      <PageHeader
-        title='Plugins'
-        count={total}
-        className='gap-x-4 gap-y-3'
-        action={
-          <div className='ml-auto flex w-full flex-wrap items-center gap-2 sm:w-auto'>
-            <p
-              role='status'
-              className={cn('text-sm text-muted-foreground tabular-nums', isFiltered ? undefined : 'sr-only')}
-            >
-              {isFiltered ? `${matchCount} of ${total} match` : `${total} plugins and skills`}
-            </p>
-            <div className='flex items-center gap-1'>
+    /* The page's controls take the chrome look and the 36px control size at phone width (Mobile UI Policy, Rule 4). */
+    <ControlSurface surface='chrome'>
+      <PageContent className='space-y-3'>
+        <PageHeader
+          title='Plugins'
+          count={total}
+          className='gap-x-4 gap-y-3'
+          action={
+            <div className='ml-auto flex w-full flex-wrap items-center touch-gap-2 touch-gap-y-2 sm:w-auto'>
+              <p
+                role='status'
+                className={cn('text-sm text-muted-foreground tabular-nums', isFiltered ? undefined : 'sr-only')}
+              >
+                {isFiltered ? `${matchCount} of ${total} match` : `${total} plugins and skills`}
+              </p>
+              <div className='flex items-center touch-gap-1 max-md:touch-gap-2'>
+                <Button
+                  size='sm'
+                  variant={kind === 'plugins' ? 'secondary' : 'ghost'}
+                  aria-pressed={kind === 'plugins'}
+                  className={pressedOnChrome}
+                  onClick={() => {
+                    toggleKind('plugins');
+                  }}
+                >
+                  Plugins
+                </Button>
+                <Button
+                  size='sm'
+                  variant={kind === 'skills' ? 'secondary' : 'ghost'}
+                  aria-pressed={kind === 'skills'}
+                  className={pressedOnChrome}
+                  onClick={() => {
+                    toggleKind('skills');
+                  }}
+                >
+                  Skills
+                </Button>
+              </div>
+              <div className='relative min-w-0 grow sm:w-64'>
+                {/* A page search: 44px with the row text and a 20px glyph inset 12px at phone width (OP33). */}
+                <Search className='pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground max-md:left-3 max-md:size-5' />
+                <Input
+                  ref={adoptSearch}
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                  }}
+                  aria-label='Search plugins'
+                  className='pl-8 max-md:h-(--chrome-size) max-md:pl-10 max-md:text-(length:--text-row) max-md:placeholder:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row)'
+                  placeholder='Search plugins…'
+                />
+              </div>
               <Button
+                variant={builtByTau ? 'secondary' : 'ghost'}
                 size='sm'
-                variant={kind === 'plugins' ? 'secondary' : 'ghost'}
-                aria-pressed={kind === 'plugins'}
+                aria-pressed={builtByTau}
+                className={pressedOnChrome}
                 onClick={() => {
-                  toggleKind('plugins');
+                  setBuiltByTau(true);
                 }}
               >
-                Plugins
+                Built by Tau
               </Button>
               <Button
+                variant={builtByTau ? 'ghost' : 'secondary'}
                 size='sm'
-                variant={kind === 'skills' ? 'secondary' : 'ghost'}
-                aria-pressed={kind === 'skills'}
+                aria-pressed={!builtByTau}
+                className={pressedOnChrome}
                 onClick={() => {
-                  toggleKind('skills');
+                  setBuiltByTau(false);
                 }}
               >
-                Skills
+                All
               </Button>
             </div>
-            <div className='relative min-w-0 grow sm:w-64'>
-              <Search className='pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground' />
-              <Input
-                ref={adoptSearch}
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                }}
-                aria-label='Search plugins'
-                className='pl-8'
-                placeholder='Search plugins…'
-              />
-            </div>
-            <Button
-              variant={builtByTau ? 'secondary' : 'ghost'}
-              size='sm'
-              aria-pressed={builtByTau}
-              onClick={() => {
-                setBuiltByTau(true);
-              }}
-            >
-              Built by Tau
-            </Button>
-            <Button
-              variant={builtByTau ? 'ghost' : 'secondary'}
-              size='sm'
-              aria-pressed={!builtByTau}
-              onClick={() => {
-                setBuiltByTau(false);
-              }}
-            >
-              All
-            </Button>
-          </div>
-        }
-      />
-
-      {matchCount === 0 ? (
-        <div className='h-64'>
-          <PanelEmptyState
-            icon={SearchX}
-            titleLevel={2}
-            title={query.trim() ? `No plugins match “${query.trim()}”` : 'No plugins match these filters'}
-            description='Try another name or filter.'
-          >
-            <Button variant='outline' size='sm' onClick={clearFilters}>
-              Clear filters
-            </Button>
-          </PanelEmptyState>
-        </div>
-      ) : null}
-      {featuredMatches.length > 0 ? <StoreSection title='Featured' items={featuredMatches} /> : null}
-      {systemMatches.length > 0 ? <StoreSection title='System' items={systemMatches} /> : null}
-      {skillMatches.length > 0 ? (
-        <StoreSection
-          title='Skills'
-          items={skillMatches}
-          getStatus={getSkillInstallStatus}
-          onInstall={installSkill}
-          notice={statusContent}
+          }
         />
-      ) : (
-        statusContent
-      )}
 
-      {/* Below the collections: the first viewport belongs to the lists (page composition Rule 14). */}
-      <section className='flex h-40 items-center justify-center overflow-hidden rounded-md border bg-[linear-gradient(135deg,color-mix(in_oklab,var(--information)_18%,var(--background)),color-mix(in_oklab,var(--feature)_14%,var(--background)),color-mix(in_oklab,var(--warning)_12%,var(--background)))]'>
-        <div className='flex flex-col items-center gap-4'>
-          <Badge
-            variant='secondary'
-            className='h-8 gap-2 rounded-md border bg-background/80 px-3 font-normal shadow-xs'
-          >
-            <PackageCheck className='size-4 text-primary' />
-            Computer Use
-            <span className='text-muted-foreground'>Play a playlist to help me lock in</span>
-          </Badge>
-          <Button
-            size='xs'
-            className='h-7 rounded-md px-3 text-xs'
-            onClick={() => {
-              void navigate('/', { state: { focusChatComposer: true } });
-            }}
-          >
-            <Puzzle className='size-3.5' />
-            Try in chat
-          </Button>
-        </div>
-      </section>
+        {matchCount === 0 ? (
+          <div className='h-64'>
+            <PanelEmptyState
+              icon={SearchX}
+              titleLevel={2}
+              title={query.trim() ? `No plugins match “${query.trim()}”` : 'No plugins match these filters'}
+              description='Try another name or filter.'
+            >
+              <Button variant='outline' size='sm' onClick={clearFilters}>
+                Clear filters
+              </Button>
+            </PanelEmptyState>
+          </div>
+        ) : null}
+        {featuredMatches.length > 0 ? <StoreSection title='Featured' items={featuredMatches} /> : null}
+        {systemMatches.length > 0 ? <StoreSection title='System' items={systemMatches} /> : null}
+        {skillMatches.length > 0 ? (
+          <StoreSection
+            title='Skills'
+            items={skillMatches}
+            getStatus={getSkillInstallStatus}
+            onInstall={installSkill}
+            notice={statusContent}
+          />
+        ) : (
+          statusContent
+        )}
 
-      <section className='flex items-center gap-3 rounded-md border border-dashed px-4 py-3'>
-        <PackagePlus className='size-4 shrink-0 text-muted-foreground' />
-        <div className='min-w-0 flex-1'>
-          <p className='text-sm font-medium'>Install from the Tau Plugin Store</p>
-          <p className='truncate text-xs text-muted-foreground'>
-            Shared plugin and skill packs will install into the workspace filesystem.
-          </p>
-        </div>
-        <Button
-          variant='secondary'
-          size='xs'
-          className='h-7 rounded-md px-2 text-xs'
-          onClick={() => {
-            setKind('skills');
-            setQuery('');
-            searchRef.current?.focus();
-          }}
-        >
-          Add
-        </Button>
-      </section>
-    </PageContent>
+        {/* Below the collections: the first viewport belongs to the lists (page composition Rule 14). */}
+        <ControlSurface surface='card'>
+          <section className='flex h-40 items-center justify-center overflow-hidden rounded-md border bg-[linear-gradient(135deg,color-mix(in_oklab,var(--information)_18%,var(--background)),color-mix(in_oklab,var(--feature)_14%,var(--background)),color-mix(in_oklab,var(--warning)_12%,var(--background)))]'>
+            <div className='flex flex-col items-center gap-4'>
+              <Badge
+                variant='secondary'
+                className='h-8 gap-2 rounded-md border bg-background/80 px-3 font-normal shadow-xs'
+              >
+                <PackageCheck className='size-4 text-primary' />
+                Computer Use
+                <span className='text-muted-foreground'>Play a playlist to help me lock in</span>
+              </Badge>
+              <Button
+                size='xs'
+                className='h-7 rounded-md px-3 text-xs'
+                onClick={() => {
+                  void navigate('/', { state: { focusChatComposer: true } });
+                }}
+              >
+                <Puzzle className='size-3.5' />
+                Try in chat
+              </Button>
+            </div>
+          </section>
+
+          <section className='flex items-center gap-3 rounded-md border border-dashed px-4 py-3'>
+            <PackagePlus className='size-4 shrink-0 text-muted-foreground' />
+            <div className='min-w-0 flex-1'>
+              <p className='text-sm font-medium'>Install from the Tau Plugin Store</p>
+              <p className='truncate text-xs text-muted-foreground'>
+                Shared plugin and skill packs will install into the workspace filesystem.
+              </p>
+            </div>
+            <Button
+              variant='secondary'
+              size='xs'
+              className='h-7 rounded-md px-2 text-xs'
+              onClick={() => {
+                setKind('skills');
+                setQuery('');
+                searchRef.current?.focus();
+              }}
+            >
+              Add
+            </Button>
+          </section>
+        </ControlSurface>
+      </PageContent>
+    </ControlSurface>
   );
 }

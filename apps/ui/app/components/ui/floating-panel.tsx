@@ -365,6 +365,8 @@ type FloatingPanelErrorBoundaryState = {
 // Internal error boundary for FloatingPanelContent
 class FloatingPanelErrorBoundary extends React.Component<
   {
+    /** The panel's identity on this page, for its reports' dedupe key: one panel's loop is one event. */
+    readonly panelId: string;
     readonly children: ReactNode;
     readonly fallback: (props: FloatingPanelErrorFallbackProps) => ReactNode;
   },
@@ -381,20 +383,16 @@ class FloatingPanelErrorBoundary extends React.Component<
     hasRetried: false,
   };
 
-  /* One report for a failure and its retry, by error name: the content failing again after Try Again is the same
-   * failure, and each render throws a new error object, which `reportUiError` alone would report again. */
-  private readonly reportedNames = new Set<string>();
-
   public override componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     const name = error instanceof Error ? error.name : typeof error;
-    if (!this.reportedNames.has(name)) {
-      this.reportedNames.add(name);
-      // SB4: one Sentry event per error, with its component stack; `onCaughtError` reporting it too is a no-op.
-      void reportUiError(error, {
-        ...reactErrorDetails(errorInfo),
-        tags: { boundary: 'floating-panel' },
-      });
-    }
+    /* SB4, TPI-9: every failure is handed over with the key `floating-panel:<panel>:<error_name>`. The content failing
+     * again after Try Again throws a new error object; the key makes it, and the root hook's copy of each, the same
+     * failure, so `reportUiError` sends one event however often the panel loops. */
+    void reportUiError(error, {
+      ...reactErrorDetails(errorInfo),
+      tags: { boundary: 'floating-panel' },
+      dedupeKey: `floating-panel:${this.props.panelId}:${name}`,
+    });
     console.error('FloatingPanel content error:', error, errorInfo);
   }
 
@@ -439,13 +437,17 @@ function FloatingPanelContent({ children, className, errorFallback }: FloatingPa
   const depth = React.useContext(FloatingPanelContentDepthContext) + 1;
   const isMobile = useIsMobile();
   const isInsideDrawer = useIsInsideDrawer();
+  /* The panel's report identity. Its title is content inside the boundary, so the instance stands for it. */
+  const panelId = React.useId();
   return (
     <div className={cn('flex size-full flex-col bg-sidebar/50', className)} data-slot='floating-panel-content'>
       <FloatingPanelContentDepthContext.Provider value={depth}>
         {/* A phone sheet is short: the outermost pane folds its filter row behind a header toggle. Desktop keeps the
             row, and a nested panel scopes the fold out so its row never answers the outer pane's toggle. */}
         <PaneSearchProvider isEnabled={isMobile && isInsideDrawer && depth === 1}>
-          <FloatingPanelErrorBoundary fallback={fallback}>{children}</FloatingPanelErrorBoundary>
+          <FloatingPanelErrorBoundary panelId={panelId} fallback={fallback}>
+            {children}
+          </FloatingPanelErrorBoundary>
         </PaneSearchProvider>
       </FloatingPanelContentDepthContext.Provider>
     </div>

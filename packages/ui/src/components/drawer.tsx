@@ -1,11 +1,19 @@
 import { useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
 import * as React from 'react';
+import { createPortal } from 'react-dom';
+import { ChevronLeft, XIcon } from 'lucide-react';
 import { Drawer as DrawerPrimitive } from 'vaul';
 import { Button } from '#components/button.js';
 import { ControlSurface } from '#components/control-surface.js';
 import { HeaderBar } from '#components/header-bar.js';
 import { headingVariants } from '#components/heading.variants.js';
 import { cn } from '#utils/cn.js';
+import {
+  PushPageHostProvider,
+  usePushPageHost,
+  usePushPageHostState,
+  viewStackEnterClass,
+} from '#components/view-stack.js';
 
 const DrawerContext = React.createContext(false);
 
@@ -886,6 +894,7 @@ function DrawerContent({
   style,
   onFocus,
   onBlur,
+  onEscapeKeyDown,
   ref,
   ...properties
 }: React.ComponentProps<typeof DrawerPrimitive.Content> & {
@@ -918,6 +927,10 @@ function DrawerContent({
   const closeReference = React.useRef<HTMLButtonElement | undefined>(undefined);
   const pinnedReference = React.useRef<PinnedSlot | undefined>(undefined);
   const [hasPinned, setHasPinned] = React.useState(false);
+  /* A floating bottom sheet hosts pushed pages (OP19): a responsive picker or menu opened inside it replaces its content
+     instead of stacking a second drawer. A docked pane does not: what it opens is its own floating drawer (R3-2). */
+  const pushPages = usePushPageHostState();
+  const isPushHost = placement === 'floating' && snaps?.isBottom !== false;
 
   /* The primitive owns a bottom drawer's snaps unless its site passed them, keeps the `edge` geometry or fits it to
      its content. */
@@ -993,6 +1006,7 @@ function DrawerContent({
         data-fit={isContentFit ? 'content' : undefined}
         data-snap={reach === undefined ? undefined : isAtTop ? 'top' : 'below'}
         data-keyboard={keyboard ? 'open' : undefined}
+        data-pushed={isPushHost && pushPages.isPushed ? '' : undefined}
         style={frameStyle ? { ...style, ...frameStyle } : style}
         className={cn(
           /* One ground for every drawer (OP12): cards inside sit on `--drawer-card`. */
@@ -1036,6 +1050,8 @@ function DrawerContent({
                 '[&_[data-slot=command-list]]:max-h-none [&_[data-slot=command-list]]:overflow-visible',
                 '[&>[data-slot=drawer-bar]]:sticky [&>[data-slot=drawer-bar]]:top-(--drawer-handle-height) [&>[data-slot=drawer-bar]]:z-3 [&>[data-slot=drawer-bar]]:bg-(--drawer-ground)',
               ),
+          /* While a page is pushed, it alone shows under the grabber; the content it replaces stays mounted. */
+          '[&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:hidden',
           'data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=top]:rounded-b-(--drawer-radius) data-[vaul-drawer-direction=top]:border-x data-[vaul-drawer-direction=top]:border-b',
           'data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=right]:border-l data-[vaul-drawer-direction=right]:sm:max-w-sm',
           'data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=left]:border-r data-[vaul-drawer-direction=left]:sm:max-w-sm',
@@ -1048,6 +1064,13 @@ function DrawerContent({
         onBlur={(event) => {
           setIsEditing(false);
           onBlur?.(event);
+        }}
+        onEscapeKeyDown={(event) => {
+          /* A pushed page takes Escape first: it closes its search, steps back a view or closes itself. */
+          if (isPushHost && pushPages.handleEscape(event)) {
+            return;
+          }
+          onEscapeKeyDown?.(event);
         }}
         {...properties}
       >
@@ -1065,7 +1088,10 @@ function DrawerContent({
         ) : null}
         {/* What a drawer opens starts without a surface, so its opener's never reaches it. */}
         <DrawerPinnedContext.Provider value={pinnedRegistry}>
-          <ControlSurface surface={undefined}>{children}</ControlSurface>
+          <PushPageHostProvider value={isPushHost ? pushPages.host : undefined}>
+            <ControlSurface surface={undefined}>{children}</ControlSurface>
+            {isPushHost ? <div ref={pushPages.layerRef} data-slot='push-page-layer' className='contents' /> : null}
+          </PushPageHostProvider>
         </DrawerPinnedContext.Provider>
       </DrawerPrimitive.Content>
     </DrawerPortal>
@@ -1474,6 +1500,230 @@ function DrawerGroupLabel({ className, ...properties }: React.ComponentProps<'di
   );
 }
 
+/** The elements a pushed page's opening focus can land on, in document order. */
+const pushPageFocusSelector =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/*
+ * A header button keeps its own Enter: the page's body may be a list whose Enter chooses its highlighted row.
+ */
+const keepHeaderEnter = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
+  if (event.key === 'Enter') {
+    event.stopPropagation();
+  }
+};
+
+/**
+ * Properties of {@link DrawerPushPage}.
+ *
+ * @public
+ */
+type DrawerPushPageProperties = Omit<React.ComponentProps<'section'>, 'title'> & {
+  /** The page's heading, centred in its header, and its accessible name. */
+  readonly title: string;
+  /** Step back: close the page, or first step back a view inside it. */
+  readonly onBack: () => void;
+  /** The Back control's accessible name. */
+  readonly backLabel?: string;
+  /** The header's end control (a reset, ⋯); the host's Close by default where it offers one (Settings). */
+  readonly end?: React.ReactNode;
+  /**
+   * A header of the page's own in place of Back, title and end, such as a picker's search header (OP91); `false` when
+   * the body draws it (a list whose header holds its own search field).
+   */
+  readonly header?: React.ReactNode;
+  /**
+   * Take an Escape pressed while the page is on top. Steps back by default.
+   *
+   * @returns Whether the page used it.
+   */
+  readonly onEscape?: () => boolean;
+  /** Where focus lands when the page opens; the page's first tab stop by default, else the page itself. */
+  readonly initialFocus?: (page: HTMLElement) => HTMLElement | undefined;
+  /**
+   * Called after the page closes, before focus returns to what opened it.
+   *
+   * @returns Whether the caller moved focus itself.
+   */
+  readonly onClosed?: () => boolean;
+};
+
+/**
+ * A page pushed over its host's content (OP19, OP93): the drawer a responsive picker or menu opens in, or the Settings
+ * page. It slides in from the inline end in the same surface, with a chrome Back at its header's start and its title
+ * centred, and keeps the surface's height; reduced motion swaps it in one frame. Pages stack to any depth: one opened
+ * from a page pushes on top, and only the top page shows. Focus moves into the page on open and returns to what opened
+ * it on close. Outside a push host it renders nothing; use {@link usePushPageHost} to choose another form there.
+ *
+ * @param props - The title, the step back and the body.
+ * @returns The page, portalled into its host.
+ *
+ * @public
+ * @example <caption>Push a page from a row inside a drawer.</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { DrawerPushPage } from '@taucad/ui/components/drawer';
+ *
+ * createElement(DrawerPushPage, { title: 'Unit', onBack: () => undefined }, 'Millimetres');
+ * ```
+ */
+function DrawerPushPage({
+  title,
+  onBack,
+  backLabel = 'Back',
+  end,
+  header,
+  onEscape,
+  initialFocus,
+  onClosed,
+  className,
+  children,
+  ...properties
+}: DrawerPushPageProperties): React.JSX.Element | undefined {
+  const host = usePushPageHost();
+  const id = React.useId();
+  const titleId = `${id}-title`;
+  const pageReference = React.useRef<HTMLElement>(null);
+  const handlers = React.useRef({ onBack, onEscape, onClosed, initialFocus });
+  handlers.current = { onBack, onEscape, onClosed, initialFocus };
+  const { open: openPage, remove: removePage } = host ?? {};
+  const isTop = host?.pages.at(-1) === id;
+  const hasEntered = host?.pages.includes(id) ?? false;
+
+  React.useLayoutEffect(() => {
+    if (openPage === undefined || removePage === undefined) {
+      return undefined;
+    }
+    /* What opened the page takes focus back when it closes, unless focus has moved on outside the host. */
+    const { activeElement } = document;
+    const origin = activeElement instanceof HTMLElement ? activeElement : undefined;
+    openPage({
+      key: id,
+      onEscape() {
+        const { onEscape: escape, onBack: back } = handlers.current;
+        if (escape) {
+          return escape();
+        }
+        back();
+        return true;
+      },
+    });
+    return () => {
+      removePage(id, () => {
+        if (handlers.current.onClosed?.() === true) {
+          return;
+        }
+        const focused = document.activeElement;
+        /* Lost: on nothing, or on a container around the opener (a dialog's focus trap takes it when the page goes). */
+        const isFocusLost =
+          focused === null || !focused.isConnected || (origin !== undefined && focused.contains(origin));
+        if (isFocusLost && origin?.isConnected) {
+          origin.focus({ preventScroll: true });
+        }
+      });
+    };
+  }, [id, openPage, removePage]);
+
+  /* Focus moves into the page once it shows: the body's first stop, not the header's Back. */
+  React.useEffect(() => {
+    const page = pageReference.current;
+    if (!hasEntered || !page) {
+      return;
+    }
+    const body = page.querySelector<HTMLElement>('[data-slot=push-page-body]');
+    const target =
+      handlers.current.initialFocus?.(page) ?? body?.querySelector<HTMLElement>(pushPageFocusSelector) ?? page;
+    target.focus({ preventScroll: true });
+  }, [hasEntered]);
+
+  /* Back on top after the page above it closes: the mirror of its push, from the inline start. */
+  const wasCovered = React.useRef(false);
+  React.useEffect(() => {
+    const page = pageReference.current;
+    if (!hasEntered || !page) {
+      return;
+    }
+    if (!isTop) {
+      wasCovered.current = true;
+      return;
+    }
+    if (wasCovered.current) {
+      wasCovered.current = false;
+      const isReduced = globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (typeof page.animate === 'function' && !isReduced) {
+        page.animate(
+          [
+            { opacity: 0, transform: 'translateX(-0.5rem)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          {
+            duration: 150,
+            easing: 'ease-out',
+          },
+        );
+      }
+    }
+  }, [hasEntered, isTop]);
+
+  if (host?.layer === undefined) {
+    return undefined;
+  }
+  const { close } = host;
+  const endControl =
+    end ??
+    (close ? (
+      <DrawerAction type='button' aria-label='Close' onKeyDown={keepHeaderEnter} onClick={close}>
+        <XIcon aria-hidden className='size-5' strokeWidth={1.5} />
+      </DrawerAction>
+    ) : (
+      <span aria-hidden className='size-11' />
+    ));
+  return createPortal(
+    <section
+      ref={pageReference}
+      data-slot='push-page'
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      hidden={!isTop}
+      className={cn(
+        'flex min-h-0 flex-1 flex-col bg-(--drawer-ground) outline-none',
+        viewStackEnterClass('forward'),
+        className,
+      )}
+      {...properties}
+    >
+      {header ?? (
+        <>
+          <DrawerBar
+            data-slot='push-page-header'
+            className='sticky top-[var(--drawer-handle-height,0px)] z-3 bg-(--drawer-ground)'
+            start={
+              <DrawerAction type='button' aria-label={backLabel} onKeyDown={keepHeaderEnter} onClick={onBack}>
+                <ChevronLeft aria-hidden className='size-6 -translate-x-[0.5px]' strokeWidth={1.25} />
+              </DrawerAction>
+            }
+            end={endControl}
+          >
+            <h2 id={titleId} className={cn(drawerBarTitleClass, 'text-center')}>
+              {title}
+            </h2>
+          </DrawerBar>
+          <DrawerDivider />
+        </>
+      )}
+      {header === undefined ? null : (
+        <h2 id={titleId} className='sr-only'>
+          {title}
+        </h2>
+      )}
+      <div data-slot='push-page-body' className='flex min-h-0 flex-1 flex-col'>
+        {children}
+      </div>
+    </section>,
+    host.layer,
+  );
+}
+
 export {
   drawerActionClass,
   drawerBarTitleClass,
@@ -1482,6 +1732,7 @@ export {
   DrawerBar,
   Drawer,
   DrawerNestedRoot,
+  DrawerPushPage,
   DrawerPortal,
   DrawerOverlay,
   DrawerTrigger,
@@ -1502,4 +1753,4 @@ export {
   drawerRowClass,
   useIsInsideDrawer,
 };
-export type { DrawerFit, DrawerPlacement, DrawerReach };
+export type { DrawerFit, DrawerPlacement, DrawerPushPageProperties, DrawerReach };

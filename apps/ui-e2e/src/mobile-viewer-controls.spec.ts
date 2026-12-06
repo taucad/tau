@@ -5,8 +5,8 @@ import * as target from '#support/external-target.js';
 import { prepareComposerPage } from '#support/chat-attachments.js';
 
 /**
- * The phone viewer bar on the real project route (D6–D8, T5, T6, T9): one centred group of 28px controls with no
- * fullscreen, AR only where it can launch (never in Chromium, which has no Quick Look), nothing scrolling sideways, and
+ * The phone viewer bar on the real project route (D6–D8, T5, T6, T9; WP8): one centred line of 36px toolbar tools with
+ * no fullscreen, the tools a narrow frame cannot hold in a trailing More tools drawer, AR only where it can launch (never in Chromium, which has no Quick Look), nothing scrolling sideways, and
  * no control inside the model's image. Running tools keep their rows inside the stage and the controls line whole.
  */
 
@@ -93,7 +93,7 @@ async function openStage(viewport: { width: number; height: number }): Promise<v
 test.each([
   { width: 320, height: 640 },
   { width: 390, height: 844 },
-])('centres one group of 28px viewer controls with no fullscreen at $width×$height', async (viewport) => {
+])('centres one line of 36px viewer tools with no fullscreen at $width×$height', async (viewport) => {
   await openStage(viewport);
   const layout = await readLayout();
   const names = layout.buttons.map((button) => button.name);
@@ -106,12 +106,19 @@ test.each([
   expect(tools.indexOf('Section view')).toBeLessThan(tools.indexOf('Measure'));
   expect(tools.indexOf('Measure')).toBeLessThan(tools.indexOf('Fit view'));
   expect(tools.indexOf('Fit view')).toBeLessThan(tools.indexOf('Viewer settings'));
-  expect(tools.at(-1)).toBe('Viewer settings');
+  // A frame narrower than 384px lists Capture view to chat, when the chat offers it, in the trailing More tools drawer
+  // (WP8); a 390px frame keeps every tool in the line.
+  expect(tools.at(-1)).toBe(names.includes('More tools') ? 'More tools' : 'Viewer settings');
+  if (viewport.width >= 384) {
+    expect(names).not.toContain('More tools');
+  } else {
+    expect(names).not.toContain('Capture view to chat');
+  }
   expect(names).not.toContain('Enter fullscreen');
   expect(names).not.toContain('View in your space');
 
   for (const button of layout.buttons.filter(({ name }) => tools.includes(name))) {
-    expect([button.name, button.box.width, button.box.height]).toEqual([button.name, 28, 28]);
+    expect([button.name, button.box.width, button.box.height]).toEqual([button.name, 36, 36]);
   }
   for (const button of layout.buttons) {
     // I3 floor and no overlap between neighbours on the same line.
@@ -124,7 +131,8 @@ test.each([
   for (const [index, box] of toolBoxes.entries()) {
     const next = toolBoxes[index + 1];
     if (next && Math.abs(next.top - box.top) < 1) {
-      expect(next.left).toBeGreaterThanOrEqual(box.right - 0.5);
+      // 8px apart: each tool's 44px hit area reaches 4px toward its neighbour, and none overlaps (Rule 1).
+      expect(next.left - box.right).toBeGreaterThanOrEqual(8 - 0.5);
     }
   }
 
@@ -154,6 +162,12 @@ test.each([
   expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 0.5);
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 0.5);
+
+  // One reset for the whole sheet, disabled while every setting has its default, and no per-setting reset (OP17).
+  await target.expectCount(drawer.getByRole('button', { name: /^Reset /u }), 1);
+  await target.expectVisible(drawer.getByRole('button', { name: 'Reset viewer settings' }));
+  // The field of view takes the Parameters pane's number field (OP86).
+  await target.expectVisible(drawer.getByRole('spinbutton', { name: 'Field of view, 0° is orthographic' }));
 
   // Grid & units opens in the same drawer under a Back row, and Back returns to the settings.
   await target.click(drawer.getByRole('button', { name: /^Grid & units, /u }), { touch: true });
@@ -237,7 +251,7 @@ test.each([
     expect(layout.group.top, detent).toBeGreaterThanOrEqual(layout.frame.top);
     expect(layout.group.bottom, detent).toBeLessThanOrEqual(Math.min(layout.frame.bottom, handle.y) + 0.5);
     for (const button of layout.buttons.filter(({ name }) => name === 'Fit view' || name === 'Viewer settings')) {
-      expect([detent, button.name, button.box.height]).toEqual([detent, button.name, 28]);
+      expect([detent, button.name, button.box.height]).toEqual([detent, button.name, 36]);
     }
     expect(layout.rows, `the tool rows should render in the bar at ${detent}`).toBeDefined();
     expect(layout.rows!.box.top).toBeGreaterThanOrEqual(layout.frame.top);
@@ -252,6 +266,17 @@ test.each([
   await target.press(grabber, 'Home');
   await expect.poll(async () => target.getAttribute(grabber, 'aria-valuenow')).toBe('1');
   await expectBounded('Half again');
+});
+
+test('lists Capture view to chat in the More tools drawer at 320px and runs it from there', async () => {
+  await openStage({ width: 320, height: 640 });
+  await target.expectCount(controls().getByRole('button', { name: 'Capture view to chat' }), 0);
+  await target.click(controls().getByRole('button', { name: 'More tools' }), { touch: true });
+  const drawer = selectors.getByRole('dialog', { name: 'More tools' });
+  await target.expectVisible(drawer);
+  await target.expectVisible(drawer.getByRole('button', { name: 'Capture view to chat' }));
+  await target.click(drawer.getByRole('button', { name: 'Close' }), { touch: true });
+  await target.expectCount(drawer, 0);
 });
 
 test('keeps the real fullscreen and no AR on desktop', async () => {

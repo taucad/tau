@@ -38,9 +38,9 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui-kit/components/combobox`: _No doc comment._
   - Exports: `Combobox`, `ComboboxInput`, `ComboboxContent`, `ComboboxList`, `ComboboxItem`, `ComboboxGroup`, `ComboboxLabel`, `ComboboxCollection`, `ComboboxEmpty`, `ComboboxSeparator`, `ComboboxChips`, `ComboboxChip`, `ComboboxChipsInput`, `ComboboxTrigger`, `ComboboxValue`, `useComboboxAnchor`
   - No doc comment: `Combobox`, `ComboboxInput`, `ComboboxContent`, `ComboboxList`, `ComboboxItem`, `ComboboxGroup`, `ComboboxLabel`, `ComboboxCollection`, `ComboboxEmpty`, `ComboboxSeparator`, `ComboboxChips`, `ComboboxChip`, `ComboboxChipsInput`, `ComboboxTrigger`, `ComboboxValue`, `useComboboxAnchor`
-- `@taucad/ui/components/combobox-responsive`: A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile.
-  - Exports: `ComboBoxResponsive`
-  - Types: `ComboBoxSubView`
+- `@taucad/ui/components/combobox-responsive`: A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile, in either form.
+  - Exports: `ComboBoxResponsive`, `ComboBoxRowContent`
+  - Types: `ComboBoxSubView`, `ComboBoxResponsiveProperties`, `ComboBoxBadge`, `ComboBoxRowLeading`, `ComboBoxRowTrailing`, `ComboBoxRow`, `ComboBoxGroup`, `ComboBoxView`, `ComboBoxResponsiveRowsProperties`
 - `@taucad/ui/components/combobox-search`: A sheet's header with search per level (OP91): the title between Back and a 44 px magnifier circle in the end slot.
   - Exports: `comboBoxSearchThreshold`, `countSearchableItems`, `resolveSearchEnabled`, `ComboBoxSearchHeader`, `ComboBoxBackAction`
   - Types: `ComboBoxSearchSetting`, `ComboBoxSearchLevel`, `ComboBoxSearchHeaderProperties`
@@ -153,8 +153,8 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/sheet`: Owns the open state and focus lifecycle for a side sheet.
   - Exports: `Sheet`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription`
 - `@taucad/ui/components/drawer`: Owns the open state and gesture lifecycle for a drawer.
-  - Exports: `drawerActionClass`, `drawerBarTitleClass`, `drawerGrabStrip`, `DrawerAction`, `DrawerBar`, `Drawer`, `DrawerNestedRoot`, `DrawerPortal`, `DrawerOverlay`, `DrawerTrigger`, `DrawerClose`, `DrawerHandle`, `DrawerContent`, `DrawerHeader`, `DrawerFooter`, `DrawerTitle`, `DrawerDescription`, `DrawerList`, `DrawerDivider`, `DrawerGroup`, `DrawerGroupLabel`, `DrawerPinnedBottom`, `drawerListItemClass`, `drawerRowAttributes`, `drawerRowClass`, `useIsInsideDrawer`
-  - Types: `DrawerFit`, `DrawerPlacement`, `DrawerReach`
+  - Exports: `drawerActionClass`, `drawerBarTitleClass`, `drawerGrabStrip`, `DrawerAction`, `DrawerBar`, `Drawer`, `DrawerNestedRoot`, `DrawerPushPage`, `DrawerPortal`, `DrawerOverlay`, `DrawerTrigger`, `DrawerClose`, `DrawerHandle`, `DrawerContent`, `DrawerHeader`, `DrawerFooter`, `DrawerTitle`, `DrawerDescription`, `DrawerList`, `DrawerDivider`, `DrawerGroup`, `DrawerGroupLabel`, `DrawerPinnedBottom`, `drawerListItemClass`, `drawerRowAttributes`, `drawerRowClass`, `useIsInsideDrawer`
+  - Types: `DrawerFit`, `DrawerPlacement`, `DrawerPushPageProperties`, `DrawerReach`
 - `@taucad/ui/components/popover`: Coordinate an anchored non-modal surface.
   - Exports: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`
 - `@taucad/ui/components/popover.variants`: Build shared chrome for transient anchored and pointer-positioned surfaces.
@@ -207,8 +207,8 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Exports: `Carousel`, `CarouselContent`, `CarouselItem`, `CarouselPrevious`, `CarouselNext`
   - Types: `CarouselApi`
 - `@taucad/ui/components/view-stack`: A view stack's state and its two moves.
-  - Exports: `useViewStack`, `stepBackOnEmptySearch`, `viewStackBackRowClass`, `ViewStackBackContent`, `ViewStackBack`, `viewStackEnterClass`
-  - Types: `ViewStack`
+  - Exports: `useViewStack`, `stepBackOnEmptySearch`, `viewStackBackRowClass`, `ViewStackBackContent`, `ViewStackBack`, `viewStackEnterClass`, `usePushPageHost`, `PushPageHostProvider`, `usePushPageHostState`, `pushPageHostClass`
+  - Types: `ViewStack`, `PushPageHost`
 - `@taucad/ui/components/pane-spacing.variants`: Workbench spacing values.
   - Exports: `paneSpacingClassName`, `paneCollectionItemSpacing`, `paneFieldGroupSpacingClassName`
 - `@taucad/ui/components/pane-search`: Collapses a pane's filter row behind a header toggle.

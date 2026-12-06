@@ -35,7 +35,7 @@ import { ChatMessagePartUnknown } from '#routes/w.$workspace.$project/chat-messa
  * from. Every registered tool has exactly one entry (TPI-6): a new `uiMessageTools` key fails typecheck here until it
  * has one, and T-REGISTRY holds the keys equal to the registry's. A card takes only an `AdmittedToolPart`, which only the
  * gate (`admitToolPart`) produces, and `ChatMessage` mounts it inside `ChatPart`; T-SEAM fails a `chat-message-tool-*`
- * card imported anywhere else. See the `adding-tools` skill, steps 16 and 23.
+ * card imported anywhere else. See the `adding-tools` skill, steps 15 and 22.
  */
 
 /** A registered tool's card: it reads the part the gate admitted for that tool. */

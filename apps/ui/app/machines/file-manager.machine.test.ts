@@ -55,7 +55,7 @@ const workerTestState = vi.hoisted(() => {
     terminate: ReturnType<typeof vi.fn>;
     postMessage: ReturnType<typeof vi.fn>;
     dispatchEvent: (event: Event) => void;
-    options: { name?: string } | undefined;
+    options: { name?: string; apiBaseUrl?: string } | undefined;
   }> = [];
   const rootedProxyDisposals: Array<ReturnType<typeof vi.fn>> = [];
   /** One per constructed proxy, in construction order; index 0 is the machine's. */
@@ -75,9 +75,9 @@ vi.mock('#machines/file-manager-worker.js', () => {
     public removeEventListener = vi.fn((type: string, handler: (event: Event) => void) => {
       this.listeners.get(type)?.delete(handler);
     });
-    public readonly options: { name?: string } | undefined;
+    public readonly options: { name?: string; apiBaseUrl?: string } | undefined;
     private readonly listeners = new Map<string, Set<(event: Event) => void>>();
-    public constructor(options?: { name?: string }) {
+    public constructor(options?: { name?: string; apiBaseUrl?: string }) {
       this.options = options;
       workerTestState.instances.push(this);
     }
@@ -88,7 +88,9 @@ vi.mock('#machines/file-manager-worker.js', () => {
       return true;
     }
   }
-  return { createFileManagerWorker: (options: { name: string }) => new MockWorker(options) };
+  return {
+    createFileManagerWorker: (options: { name: string; apiBaseUrl?: string }) => new MockWorker(options),
+  };
 });
 
 const mockMount = vi.fn<(prefix: string, backend: string, options?: unknown) => Promise<void>>();
@@ -480,6 +482,8 @@ describe('fileManagerMachine', () => {
 
     expect(workerTestState.instances).toHaveLength(1);
     expect(workerTestState.instances[0]?.options?.name).toBe('fm-root:opfs');
+    /* Project identity OQ11: the deployment's API base URL rides with it, for the identity restore. */
+    expect(workerTestState.instances[0]?.options?.apiBaseUrl).toMatch(/^https?:\/\//u);
 
     actor.stop();
   });

@@ -276,6 +276,12 @@ export type FileSystemProvider = {
   /** Optional readdir carrying entry kinds. When present, tree walks skip the stat-per-child. */
   readdirEntries?(path: string): Promise<DirectoryEntry[]>;
   /**
+   * The host's real path of a path under this root, links followed, refused like any read where it would leave the
+   * root. Declared only by a backend whose folders a link can reach by two names (a disk host), so discovery can tell
+   * one folder reached twice (project identity OQ10).
+   */
+  realPath?(path: string): Promise<string>;
+  /**
    * Refresh provider projections after an out-of-band mutation. Pass the absolute
    * paths whose subtrees changed to scope the invalidation; omit them to drop everything.
    */

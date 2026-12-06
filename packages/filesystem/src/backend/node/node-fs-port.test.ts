@@ -198,6 +198,22 @@ describe('node filesystem client/host round trip', () => {
     }
   });
 
+  /* Project identity OQ10: discovery compares a disk root's real path, and a linked child's, to find one folder reached
+   * by two names; a link that leaves the root is refused as every read refuses it. */
+  it('should answer real paths across the port, following a link inside the root and refusing one out of it', async () => {
+    const { root, outside, provider } = connect();
+    mkdirSync(join(root, 'real'));
+    symlinkSync(join(root, 'real'), join(root, 'link'), 'dir');
+    symlinkSync(outside, join(root, 'away'), 'dir');
+    const realRoot = await fsPromises.realpath(root);
+
+    await expect(provider.realPath('')).resolves.toBe(realRoot);
+    await expect(provider.realPath('link')).resolves.toBe(join(realRoot, 'real'));
+    await expect(provider.realPath('real')).resolves.toBe(join(realRoot, 'real'));
+    await expect(provider.realPath('away')).rejects.toThrow();
+    expect(nodeFsResultSchemas.realPath.safeParse(42).success).toBe(false);
+  });
+
   it('accepts head metadata rows at the wire boundary (I3)', () => {
     const row = [{ name: 'file.txt', type: 'file', size: 1, mtimeMs: 0 }];
     expect(nodeFsResultSchemas.readdirWithStats.safeParse(row).success).toBe(true);

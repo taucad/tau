@@ -299,6 +299,13 @@ export class WorkspaceFileService {
      * construction: a change applies to the next session. @internal
      */
     trust?: TrustMode;
+    /**
+     * The project id a git remote URL names when it is this deployment's own repository URL (`/v1/git/<id>.git` on its
+     * API origin), injected by the host because the authority knows no origin. Given it, a project directory with no
+     * identity record takes back the id its repository's own remote names, whatever the remote is called, instead of a
+     * fresh one (project identity OQ11). Without it every such directory is minted an id, as before.
+     */
+    repositoryProjectId?: (remoteUrl: string) => string | undefined;
   }) {
     this._trust = options.trust ?? 'off';
     this._discoveryIndex = options.discoveryIndex ?? new ProjectDirectoryIndex<ProjectDirectoryReading>();
@@ -364,6 +371,10 @@ export class WorkspaceFileService {
         return this._externalChanges.isProbePending(storageRootKey) ? 'pending' : (state ?? 'pending');
       },
       index: this._discoveryIndex,
+      ...(options.repositoryProjectId === undefined ? {} : { repositoryProjectId: options.repositoryProjectId }),
+      /* The roots a configured project route names, admitted or not yet: of two roots that are one folder, the one that
+       * holds rows is the one read (project identity OQ10, review M2 c). */
+      routedRoots: () => new Set(this._stagedRoutes.projects.map((route) => route.storageRootKey)),
       rootChannels: (storageRootKey) => this._externalChanges.channels(storageRootKey),
       validateRoot: async (storageRootKey) => this._externalChanges.validate(storageRootKey),
       channelsArmed: async (storageRootKey) => this._externalChanges.armed(storageRootKey),

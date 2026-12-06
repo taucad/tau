@@ -55,6 +55,15 @@ import {
 } from '@taucad/files-ui/machines/file-manager-worker-error';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 
+/** This deployment's API base URL, or `undefined` on a page whose host injected none (a static shell, a test). */
+const deploymentApiUrl = (): string | undefined => {
+  try {
+    return ENV.TAU_API_URL;
+  } catch {
+    return undefined;
+  }
+};
+
 const fileCacheMaxEntries = 500;
 const fileCacheMaxTotalBytes = 128 * 1024 * 1024;
 const fileCacheMaxSingleFileBytes = 1024 * 1024;
@@ -442,7 +451,10 @@ const connectWorkerActor = fromSafeAsync<WorkerConnectedEvent, { context: FileMa
     if (!worker) {
       const homeBackend = await resolveHomeBackend();
       worker = reportWorkerFailures(
-        createFileManagerWorker({ name: fileManagerWorkerName(homeBackend, { safeMode: context.safeMode }) }),
+        createFileManagerWorker({
+          name: fileManagerWorkerName(homeBackend, { safeMode: context.safeMode }),
+          apiBaseUrl: deploymentApiUrl(),
+        }),
         'file-manager',
       );
       // Tau #2014: the worker posts the spans it records; the page writes them as `tau.worker.*` measures on its own

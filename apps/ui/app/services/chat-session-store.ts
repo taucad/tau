@@ -2191,11 +2191,11 @@ export class ChatSessionStore {
    * Note a chat this tab has just created with no messages, before it is opened: its transcript is `empty` at once
    * rather than `loading` until its log answers (I21, plan A12). A later log answer with turns still shows them.
    *
-   * @param chatId - The new chat.
    * @param routeKey - The working copy that created it: the route key its sessions open under (audit row 22).
+   * @param chatId - The new chat.
    * @public
    */
-  public noteCreatedEmpty(chatId: string, routeKey: string): void {
+  public noteCreatedEmpty(routeKey: string, chatId: string): void {
     const key = this.#keyOf(chatId, routeKey);
     const session = this.#sessions.get(key);
     if (session === undefined) {
@@ -2982,22 +2982,22 @@ export class ChatSessionStore {
    * a view of its chat, so a view is not attention: only the focused chat, in an
    * active document, is attended when a turn ends.
    *
-   * @param chatId - The focused chat.
    * @param routeKey - The working copy whose chat it is: the route key its session is open under (audit row 22).
+   * @param chatId - The focused chat.
    * @public
    */
-  public focusChat(chatId: string, routeKey: string): void {
+  public focusChat(routeKey: string, chatId: string): void {
     this.#focusedChat = this.#keyOf(chatId, routeKey);
   }
 
   /**
    * Stop treating a chat as focused, unless another chat has taken focus since.
    *
-   * @param chatId - The chat that lost focus.
    * @param routeKey - The working copy whose chat it is.
+   * @param chatId - The chat that lost focus.
    * @public
    */
-  public blurChat(chatId: string, routeKey: string): void {
+  public blurChat(routeKey: string, chatId: string): void {
     if (this.#focusedChat === this.#keyOf(chatId, routeKey)) {
       this.#focusedChat = undefined;
     }

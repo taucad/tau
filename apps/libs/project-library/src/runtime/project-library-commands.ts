@@ -274,7 +274,7 @@ export type ProjectLibrarySessions = Readonly<{
  * @public
  */
 export type ProjectLibraryChatSessions<Projection = unknown> = Readonly<{
-  noteCreatedEmpty: (chatId: string, routeKey: string) => void;
+  noteCreatedEmpty: (routeKey: string, chatId: string) => void;
   observedChatIdsOf: (projectId: string) => readonly string[];
   getProjection: (chatId: string) => Projection | undefined;
   getProjectClosePlan: (projectId: string) => Promise<Readonly<{ liveChatIds: readonly string[] }>>;
@@ -1326,7 +1326,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       });
       if (chatMessages.length === 0) {
         // Created empty here: its lane shows the empty state at once, not after its log answers (A12, I21).
-        this.#host.chatSessions()?.noteCreatedEmpty(operation.chat.id, operation.projectId);
+        this.#host.chatSessions()?.noteCreatedEmpty(operation.projectId, operation.chat.id);
       }
     }
     /* D19: a project born with no remote backs up to Tau Cloud from its first

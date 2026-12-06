@@ -35,7 +35,7 @@ vi.mock('#hooks/use-cloud-projects.js', async () => {
   return { useTauCloudIntent: () => useSyncExternalStore(cloudIntent.subscribe, cloudIntent.get) };
 });
 const mockCreateChat = vi.fn();
-const mockNoteCreatedEmpty = vi.fn<(chatId: string) => void>();
+const mockNoteCreatedEmpty = vi.fn<(routeKey: string, chatId: string) => void>();
 const mockIsProjectExpanded = vi.fn();
 const mockSetProjectDisclosure = vi.fn();
 const mockNavigate = vi.fn();
@@ -427,7 +427,7 @@ describe('ProjectNavigation', () => {
     await vi.waitFor(() => {
       expect(mockCreateChat).toHaveBeenCalledWith('proj_two', 'proj_two_project', { name: 'New chat', messages: [] });
       // Created empty, so the chat store shows it empty at once (A12, I21).
-      expect(mockNoteCreatedEmpty).toHaveBeenCalledWith('chat/two', 'proj_two');
+      expect(mockNoteCreatedEmpty).toHaveBeenCalledWith('proj_two', 'chat/two');
       expect(mockNavigate).toHaveBeenCalledWith('/w/home/Two%20space?chat=chat%2Ftwo', {
         state: { focusChatComposer: true },
       });

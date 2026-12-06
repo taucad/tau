@@ -44,9 +44,9 @@ export function useFocusedChatReadState(): void {
     if (focusedChatId === undefined) {
       return undefined;
     }
-    chatSessions.focusChat(focusedChatId, projectId);
+    chatSessions.focusChat(projectId, focusedChatId);
     return () => {
-      chatSessions.blurChat(focusedChatId, projectId);
+      chatSessions.blurChat(projectId, focusedChatId);
     };
   }, [chatSessions, focusedChatId, projectId]);
 

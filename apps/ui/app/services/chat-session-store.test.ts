@@ -3908,7 +3908,7 @@ describe('ChatSessionStore', () => {
       /* Copy B's chat is still open: its admission, its settled RPCs and its listeners are its own to lose. */
       expect(chatTurnAdmit('shared_chat')).toBe(admit);
       expect(getRpcOutcome('shared_chat', 'call_shared')).toEqual({ kind: 'success', output: 'kept' });
-      store.noteCreatedEmpty('shared_chat', copyB);
+      store.noteCreatedEmpty(copyB, 'shared_chat');
       expect(listener).toHaveBeenCalledOnce();
 
       store.release(sessionB.key);
@@ -3930,7 +3930,7 @@ describe('ChatSessionStore', () => {
       /* Copy B's sidebar row still reads the chat; once B opens it, its change reaches the same listener. */
       const sessionB = store.acquire('shared_chat', copyB);
       listener.mockClear();
-      store.noteCreatedEmpty('shared_chat', copyB);
+      store.noteCreatedEmpty(copyB, 'shared_chat');
       expect(listener).toHaveBeenCalledOnce();
       store.release(sessionB.key);
       releaseB();
@@ -4535,11 +4535,11 @@ describe('ChatSessionStore', () => {
     it('never marks unread for an empty resume', async () => {
       const { store } = storeInProject();
       store.acquire('chat_opened', projectId);
-      store.focusChat('chat_opened', projectId);
+      store.focusChat(projectId, 'chat_opened');
       ended(store, 'chat_opened', 'completed');
       expect(store.isUnread('chat_opened')).toBe(false);
-      store.focusChat('chat_next', projectId);
-      store.blurChat('chat_opened', projectId);
+      store.focusChat(projectId, 'chat_next');
+      store.blurChat(projectId, 'chat_opened');
 
       /* The resume replays the rows the projection already holds. */
       ended(store, 'chat_opened', 'completed');
@@ -4551,7 +4551,7 @@ describe('ChatSessionStore', () => {
     it('reads a chat the person is looking at through each new attention row, writing that row as its receipt', async () => {
       const { store, deps } = storeInProject();
       store.acquire('chat_active', projectId);
-      store.focusChat('chat_active', projectId);
+      store.focusChat(projectId, 'chat_active');
 
       publishLogRows(store, 'chat_active', [...runningRows(), requested]);
       publishLogRows(store, 'chat_active', [lifecycleRow(3, 'completed')], 3);
@@ -4572,7 +4572,7 @@ describe('ChatSessionStore', () => {
       const inB = { routeKey: copyB, chatId: 'chat_shared' };
       const sessionA = store.acquire('chat_shared', projectId);
       const sessionB = store.acquire('chat_shared', copyB);
-      store.focusChat('chat_shared', projectId);
+      store.focusChat(projectId, 'chat_shared');
 
       publishLogRows(store, inB, [...runningRows(), requested]);
       publishLogRows(store, inB, [lifecycleRow(3, 'completed')], 3);
@@ -4589,7 +4589,7 @@ describe('ChatSessionStore', () => {
       const { store } = storeInProject();
       store.acquire('chat_listed', projectId);
       store.acquire('chat_focused', projectId);
-      store.focusChat('chat_focused', projectId);
+      store.focusChat(projectId, 'chat_focused');
 
       ended(store, 'chat_listed', 'completed');
 
@@ -4624,7 +4624,7 @@ describe('ChatSessionStore', () => {
       vi.stubGlobal('document', { visibilityState: 'hidden', hasFocus: () => false });
       const { store, deps } = storeInProject();
       store.acquire('chat_hidden', projectId);
-      store.focusChat('chat_hidden', projectId);
+      store.focusChat(projectId, 'chat_hidden');
 
       ended(store, 'chat_hidden', 'completed');
       expect(store.isUnread('chat_hidden')).toBe(true);
@@ -4911,7 +4911,7 @@ describe('ChatSessionStore', () => {
       const listener = vi.fn();
       store.subscribeChat('chat_a', listener);
 
-      store.noteCreatedEmpty('chat_a', 'project_test');
+      store.noteCreatedEmpty('project_test', 'chat_a');
       expect(listener).toHaveBeenCalledTimes(1);
     });
 
@@ -4945,7 +4945,7 @@ describe('ChatSessionStore', () => {
       store.subscribeChat('chat_a', listenerA);
       store.subscribeChat('chat_b', listenerB);
 
-      store.noteCreatedEmpty('chat_a', 'project_test');
+      store.noteCreatedEmpty('project_test', 'chat_a');
       expect(listenerA).toHaveBeenCalledTimes(1);
       expect(listenerB).not.toHaveBeenCalled();
     });
@@ -4956,7 +4956,7 @@ describe('ChatSessionStore', () => {
       store.subscribeChat('chat_a', listener);
 
       store.acquire('chat_a', 'project_test');
-      store.noteCreatedEmpty('chat_a', 'project_test');
+      store.noteCreatedEmpty('project_test', 'chat_a');
 
       expect(listener).toHaveBeenCalledTimes(1);
     });
@@ -4968,7 +4968,7 @@ describe('ChatSessionStore', () => {
       const unsubscribe = store.subscribeChat('chat_a', listener);
       unsubscribe();
 
-      store.noteCreatedEmpty('chat_a', 'project_test');
+      store.noteCreatedEmpty('project_test', 'chat_a');
       expect(listener).not.toHaveBeenCalled();
     });
   });
@@ -5006,7 +5006,7 @@ describe('ChatSessionStore', () => {
       expect(b.persistenceActorRef.getSnapshot().status).toBe('active');
       expect(b.draftActorRef.getSnapshot().status).toBe('active');
 
-      store.noteCreatedEmpty('chat_b', 'project_test');
+      store.noteCreatedEmpty('project_test', 'chat_b');
       expect(listenerB).toHaveBeenCalledTimes(1);
       expect(listenerA).not.toHaveBeenCalled();
 
@@ -5023,7 +5023,7 @@ describe('ChatSessionStore', () => {
         store.subscribeChat('chat_a', listener);
       }
 
-      store.noteCreatedEmpty('chat_a', 'project_test');
+      store.noteCreatedEmpty('project_test', 'chat_a');
       for (const listener of listeners) {
         expect(listener).toHaveBeenCalledTimes(1);
       }
@@ -5043,7 +5043,7 @@ describe('ChatSessionStore', () => {
       const fresh = vi.fn();
       store.subscribeChat('chat_a', fresh);
 
-      store.noteCreatedEmpty('chat_a', 'project_test');
+      store.noteCreatedEmpty('project_test', 'chat_a');
 
       expect(fresh).toHaveBeenCalledTimes(1);
       expect(stale).not.toHaveBeenCalled();
@@ -5066,7 +5066,7 @@ describe('ChatSessionStore', () => {
       try {
         unsubscribeStale();
         unsubscribeStaleProjection();
-        store.noteCreatedEmpty('chat_a', 'project_test');
+        store.noteCreatedEmpty('project_test', 'chat_a');
         expect(fresh).toHaveBeenCalledTimes(1);
         publishLogRows(store, 'chat_a', runningRows());
         expect(freshProjection).toHaveBeenCalledTimes(1);
@@ -8542,7 +8542,7 @@ describe('ChatSessionStore', () => {
       const deps = createStubDeps();
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
       store.setDependencies(deps);
-      store.noteCreatedEmpty('chat_created_empty', projectId);
+      store.noteCreatedEmpty(projectId, 'chat_created_empty');
       const session = store.acquire('chat_created_empty', projectId);
       // A chat acquired without the note still waits for its log.
       const other = store.acquire('chat_not_noted', projectId);
@@ -8575,7 +8575,7 @@ describe('ChatSessionStore', () => {
       const deps = createStubDeps();
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
       store.setDependencies(deps);
-      store.noteCreatedEmpty('chat_created_empty', projectId);
+      store.noteCreatedEmpty(projectId, 'chat_created_empty');
       expect(store.acquire('chat_created_empty', projectId).transcript).toBe('empty');
       store.release('chat_created_empty');
 
@@ -8593,7 +8593,7 @@ describe('ChatSessionStore', () => {
       const deps = createStubDeps();
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
       store.setDependencies(deps);
-      store.noteCreatedEmpty('chat_created_empty', projectId);
+      store.noteCreatedEmpty(projectId, 'chat_created_empty');
       // Deleted before it was ever opened, so no projection holds it.
       await store.removeChat(projectId, 'chat_created_empty');
 
@@ -8610,7 +8610,7 @@ describe('ChatSessionStore', () => {
       const deps = createStubDeps();
       deps.getChat.mockImplementation(async (id) => chatRow(id, 'copy_created'));
       store.setDependencies(deps);
-      store.noteCreatedEmpty('chat_created_empty', 'copy_created');
+      store.noteCreatedEmpty('copy_created', 'chat_created_empty');
       /* A delete in another copy leaves the creating copy's fact alone. */
       await store.removeChat('copy_other', 'chat_created_empty');
       const other = store.acquire('chat_created_empty', 'copy_other');

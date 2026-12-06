@@ -21,6 +21,7 @@ import {
   recordLastPush,
   sendKeepalivePush,
   tauCatalogueUrl,
+  tauRemoteProjectId,
 } from '@taucad/revisions';
 import type { PushRecorder } from '@taucad/revisions';
 import { serveTurnPlacementChannel } from '@taucad/agent-host/channel-client';
@@ -53,6 +54,7 @@ import { ensureBundledTypesMount } from '@taucad/editor-ui/lib/bundled-types-sen
 import { createLazyBundledTypesReads } from '@taucad/editor-ui/lib/bundled-types-lazy';
 import { homeBackendFromWorkerName, isSafeModeWorkerName } from '@taucad/files-ui/machines/file-manager-worker-name';
 import { trustFromWorkerName } from '#machines/file-manager-worker-trust.js';
+import { repositoryApiUrlFromWorkerName } from '#machines/file-manager-worker-repository.js';
 import { listWorkspaceDirectories } from '@taucad/files-ui/machines/file-manager-sync-fs-adapter';
 import {
   createCheckoutRoutes,
@@ -263,12 +265,19 @@ const buildBundledTypesPayload = (
     ),
   );
 
+/* Project identity OQ11: this deployment's API base URL, from the name the page started this worker with. */
+const repositoryApiUrl = repositoryApiUrlFromWorkerName(self.name);
+
 const fileService = new WorkspaceFileService({
   providerRegistry,
   resourceQueue,
   eventBus,
   mountTable,
   policy: tauPathPolicy,
+  /* A project directory with no identity record takes back the id its repository's own remote names. */
+  ...(repositoryApiUrl === undefined
+    ? {}
+    : { repositoryProjectId: (remoteUrl: string) => tauRemoteProjectId(repositoryApiUrl, remoteUrl) }),
   /* The `trust` option (STO-25 E1b), on the worker's name like Home's engine: a change applies at the next session. */
   trust: trustFromWorkerName(self.name),
 });

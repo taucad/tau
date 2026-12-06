@@ -144,6 +144,7 @@ export {
   remoteTransportError,
   tauCatalogueUrl,
   tauRemoteName,
+  tauRemoteProjectId,
   tauRemoteUrl,
 } from '#remotes.js';
 export type { GitRemoteCredential, Remote, RemoteKind, RemoteReauthorizationCode } from '#remotes.js';

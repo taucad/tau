@@ -126,3 +126,105 @@ export const matchesProtectedMountScope = (config: MountConfig, previewInstance:
     !('storageRootKey' in expected) || ('storageRootKey' in config && config.storageRootKey === expected.storageRootKey)
   );
 };
+
+/**
+ * What tells one root's folder apart from another's (project identity OQ10): a picked web folder's handle, compared
+ * with `isSameEntry`, or a disk folder's real path; `undefined` for a root that is the only one of its kind (Home's
+ * engines, memory) or whose real path could not be read, which is never taken for another root's.
+ */
+export type RootFolder = Readonly<{ handle: FileSystemDirectoryHandle }> | Readonly<{ realPath: string }> | undefined;
+
+/**
+ * Read a root's folder identity for the alias guard: no I/O for a web folder, one real-path call for a disk folder.
+ *
+ * @param scope - The root's scope.
+ * @param provider - The root's provider, whose `realPath` a disk host declares.
+ * @param provider.realPath - The real path of a path under the root, where the provider has one.
+ * @returns The folder identity, or `undefined`.
+ */
+export const rootFolderOf = async (
+  scope: WorkspaceScope,
+  provider: Readonly<{ realPath?: (path: string) => Promise<string> }>,
+): Promise<RootFolder> => {
+  if (scope.backend === 'webaccess') {
+    return { handle: scope.directoryHandle };
+  }
+  /* No real path for a browser engine or memory, which a link cannot reach twice. A disk root always has one: the node
+   * client declares `realPath`, and its wire admits only a host of exactly its own protocol version (`parseNodeFsFrame`),
+   * so a host that cannot answer `realPath` never connects. A real path that fails to read is unknown, never a match. */
+  if (provider.realPath === undefined) {
+    return undefined;
+  }
+  try {
+    return { realPath: await provider.realPath('') };
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Whether two roots are one folder. A comparison that fails is not a match: both roots are then scanned, as before.
+ *
+ * @param left - One root's folder identity.
+ * @param right - The other's.
+ * @returns Whether they are one folder.
+ */
+export const isSameRootFolder = async (left: RootFolder, right: RootFolder): Promise<boolean> => {
+  if (left === undefined || right === undefined) {
+    return false;
+  }
+  if ('realPath' in left || 'realPath' in right) {
+    return 'realPath' in left && 'realPath' in right && left.realPath === right.realPath;
+  }
+  try {
+    return await left.handle.isSameEntry(right.handle);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Whether a disk real path lies strictly inside another (review round 2, B1-nested): `/` always separates; a backslash
+ * separates only in a Windows path (a drive letter or a UNC share), since on POSIX it is a character of a name (review
+ * round 3). An ancestor that already ends in a separator (a volume's root) is matched as it is.
+ *
+ * @param path - The real path to place.
+ * @param ancestor - The real path that may hold it.
+ * @returns Whether `path` is a descendant of `ancestor`.
+ */
+export const isInsideRealPath = (path: string, ancestor: string): boolean => {
+  const separators = /^(?:[a-z]:|\\\\)/iu.test(ancestor) ? ['/', '\\'] : ['/'];
+  return separators.includes(ancestor.at(-1) ?? '')
+    ? path.length > ancestor.length && path.startsWith(ancestor)
+    : separators.some((separator) => path.startsWith(`${ancestor}${separator}`));
+};
+
+/**
+ * The names from one picked web folder down to another (`FileSystemDirectoryHandle.resolve`): `[]` when they are one
+ * folder, `outside` when `descendant` is not inside `ancestor`, and `unknown` when the browser cannot say (no
+ * `resolve`, it threw, or either is not a picked folder), which is never taken for apart (review round 2, B1-nested).
+ *
+ * @param ancestor - The folder that may hold the other.
+ * @param descendant - The folder to place.
+ * @returns The path of names, `outside`, or `unknown`.
+ */
+export const resolveRootFolder = async (
+  ancestor: RootFolder,
+  descendant: RootFolder,
+): Promise<readonly string[] | 'outside' | 'unknown'> => {
+  if (ancestor === undefined || descendant === undefined || !('handle' in ancestor) || !('handle' in descendant)) {
+    return 'unknown';
+  }
+  /* Older engines have no `resolve`; the DOM types declare it always. */
+  const resolve = (ancestor.handle as Partial<Pick<FileSystemDirectoryHandle, 'resolve'>>).resolve?.bind(
+    ancestor.handle,
+  );
+  if (resolve === undefined) {
+    return 'unknown';
+  }
+  try {
+    return (await resolve(descendant.handle)) ?? 'outside';
+  } catch {
+    return 'unknown';
+  }
+};

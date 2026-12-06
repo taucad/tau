@@ -77,6 +77,7 @@ export type MockBrowserCall =
   | 'entries'
   | 'keys'
   | 'isSameEntry'
+  | 'resolve'
   | 'getFile'
   | 'createWritable'
   | 'createSyncAccessHandle'
@@ -443,6 +444,37 @@ class MockDirectoryHandle {
   public async isSameEntry(other: FileSystemHandle): Promise<boolean> {
     this._options.onBrowserCall?.('isSameEntry');
     return other instanceof MockDirectoryHandle && other._identity === this._identity;
+  }
+
+  /**
+   * The names from this directory down to `possibleDescendant`, as the browser's `resolve` answers: `[]` for this
+   * directory itself, `null` for an entry outside it.
+   *
+   * @param possibleDescendant - The handle to place.
+   * @returns The path of names, or `null`.
+   */
+  public async resolve(
+    possibleDescendant: FileSystemHandle,
+  ): Promise<Awaited<ReturnType<FileSystemDirectoryHandle['resolve']>>> {
+    this._options.onBrowserCall?.('resolve');
+    if (!(possibleDescendant instanceof MockDirectoryHandle)) {
+      return null;
+    }
+    const search = (children: Map<string, Entry>, path: readonly string[]): string[] | undefined => {
+      for (const [name, entry] of children) {
+        if (entry.kind === 'directory') {
+          const found =
+            entry.handle._identity === possibleDescendant._identity
+              ? [...path, name]
+              : search(entry.handle._children, [...path, name]);
+          if (found !== undefined) {
+            return found;
+          }
+        }
+      }
+      return undefined;
+    };
+    return possibleDescendant._identity === this._identity ? [] : (search(this._children, []) ?? null);
   }
 
   /**

@@ -146,11 +146,26 @@ vi.mock('#routes/w.$workspace.$project/chat-message-text.js', () => ({
   },
 }));
 
-vi.mock('#routes/w.$workspace.$project/chat-message-file.js', () => ({
-  ChatMessageFileAttachments() {
-    return <div data-testid='chat-message-file-attachments' />;
-  },
-}));
+vi.mock('#routes/w.$workspace.$project/chat-message-file.js', async () => {
+  const { createPortal } = await import('react-dom');
+  return {
+    // The real strip opens its images in a viewer portalled to the document body: outside the bubble in the page,
+    // inside it in React's tree, which is the path a press on the viewer's backdrop or picture bubbles along.
+    ChatMessageFileAttachments() {
+      return (
+        <div data-testid='chat-message-file-attachments'>
+          {createPortal(
+            <div data-testid='portalled-image-viewer'>
+              <div data-testid='portalled-image-viewer-backdrop' />
+              <img data-testid='portalled-image-viewer-picture' alt='Uploaded' />
+            </div>,
+            document.body,
+          )}
+        </div>
+      );
+    },
+  };
+});
 
 vi.mock('#routes/w.$workspace.$project/chat-message-tool-web-search.js', () => ({
   ChatMessageToolWebSearch: () => <div data-testid='tool-web-search' />,
@@ -447,6 +462,30 @@ describe('ChatMessage column wrapper layout', () => {
     expect([...bubble.querySelectorAll('p')].map((paragraph) => paragraph.textContent).join('\n')).toBe(text);
     fireEvent.click(bubble);
     expect(mockStartEditingMessage).toHaveBeenCalledWith('msg-1');
+  });
+
+  it.each([
+    ['backdrop', 'portalled-image-viewer-backdrop'],
+    ['picture', 'portalled-image-viewer-picture'],
+  ])("keeps a request as it is when a press lands on its image viewer's %s, outside the bubble", (_label, testId) => {
+    mockStartEditingMessage.mockClear();
+    setMessages([
+      {
+        id: 'msg-user-file',
+        role: 'user',
+        parts: [
+          { type: 'file', mediaType: 'image/png', url: 'data:image/png;base64,iVBORw0K' },
+          { type: 'text', text: 'Render this' },
+        ],
+      },
+    ]);
+    render(<ChatMessage messageId='msg-user-file' />);
+
+    fireEvent.click(screen.getByTestId(testId));
+
+    expect(mockStartEditingMessage).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('chat-textarea')).not.toBeInTheDocument();
+    expect(screen.getByTestId('chat-message-file-attachments')).toBeInTheDocument();
   });
 
   it.each([

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { FileCode } from 'lucide-react';
 import { Loader } from '@taucad/ui/components/loader';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Tabs, TabsContent } from '@taucad/ui/components/tabs';
 import { Drawer, DrawerContent, DrawerTitle, DrawerDescription } from '@taucad/ui/components/drawer';
 import { tabBarHeight } from '@taucad/ui/components/tab-bar.variants';
@@ -66,22 +67,25 @@ export const PreviewMobile = memo(function (): React.JSX.Element {
         {/* Status Overlay */}
         <CadPreviewStatus className='top-[calc(var(--header-height)+var(--spacing)*4)] right-auto left-1/2 -translate-x-1/2' />
 
-        {/* Floating Action Button */}
+        {/* Rule 7: the page's one primary action is the bottom trailing capsule, 16px from the inline end and above
+            the panel tabs. */}
         <div
           className={cn(
-            'absolute bottom-[calc(var(--nav-offset)+var(--spacing)*4)] left-4 z-10',
+            'absolute right-4 bottom-[calc(var(--nav-offset)+var(--spacing)*4)] z-10',
             !isModelTab && 'hidden',
           )}
         >
-          <Button variant='default' size='lg' className='rounded-full shadow-lg' onClick={handleEdit}>
-            <FileCode className='mr-2 size-4' />
-            Edit
-          </Button>
+          <ControlSurface surface='chrome' controlSize='chrome'>
+            <Button variant='default' className='shadow-lg' onClick={handleEdit}>
+              <FileCode aria-hidden className='size-4' />
+              Edit
+            </Button>
+          </ControlSurface>
         </div>
       </TabsContent>
 
+      {/* OP61: the drawer drags from its content while scrolled to the top, as every WP5 drawer does. */}
       <Drawer
-        handleOnly
         open={drawerOpen}
         snapPoints={snapPoints}
         activeSnapPoint={activeSnapPoint}
@@ -96,8 +100,8 @@ export const PreviewMobile = memo(function (): React.JSX.Element {
           Preview content - use navigation tabs to switch between panels
         </DrawerDescription>
 
+        {/* No placement: the floating default insets the sheet at 50% and runs it edge to edge at full. */}
         <DrawerContent
-          placement='edge'
           aria-labelledby='drawer-title'
           aria-describedby='drawer-description'
           className={cn(

@@ -30,16 +30,18 @@ export type Handle = {
    */
   title?: string | ((match: UIMatch) => string | undefined);
   /**
-   * The route's one header action, at the inline end of the shell header and of the phone top bar
-   * (D11). Only the deepest match's actions render, and they must be a single control of at least
-   * 40px: a page with more actions keeps them in its own content or behind one overflow menu. A page
-   * whose primary action lives in its `PageHeader` hides that copy below `md` while the bar carries it
-   * (`usePhoneTopBar().hasAction`), so a phone has one control for it (I4).
+   * The route's one primary action. From `md` up it sits at the inline end of the shell header; below
+   * `md` the shell carries it as the bottom trailing capsule, 16px from the inline end and above the
+   * safe area (Mobile UI Policy, Rule 7). Only the deepest match's actions render, and they must be a
+   * single control: a page with more actions keeps them in its own content or behind one overflow
+   * menu. A page whose primary action lives in its `PageHeader` hides that copy below `md` while the
+   * capsule carries it (`usePhoneTopBar().hasAction`), so a phone has one control for it (I4).
    */
   actions?: (match: UIMatch) => ReactNode;
   /**
-   * Where `actions` render: `'all'` (default) in the shell header at every width, `'phone'` only in
-   * the phone top bar, for a page whose `PageHeader` already holds that action from `md` up.
+   * Where `actions` render: `'all'` (default) in the shell header from `md` up and as the bottom
+   * capsule below it, `'phone'` only as the capsule, for a page whose `PageHeader` already holds that
+   * action from `md` up.
    */
   actionsScope?: 'all' | 'phone';
   /**

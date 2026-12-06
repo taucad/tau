@@ -231,7 +231,8 @@ describe('production Electron Terminal keyboard qualification', () => {
     await page.keyboard.type('printf stale > project-replay.txt');
     /* Leaving the project the session belongs to stops it without asking (T15), on the route a person takes. */
     await page.getByRole('link', { name: 'Projects', exact: true }).click();
-    /* New project starts at Home, where "Build from code" opens the creation form. */
+    /* New project starts at Home, where "Build from code" opens the creation form from `md` up (OP54). */
+    expect(await page.evaluate(() => innerWidth)).toBeGreaterThanOrEqual(768);
     await page.locator('[data-slot="new-project-link"]').first().click();
     await page.getByRole('link', { name: 'Build from code' }).click();
     await page.getByLabel('Project Name *').fill('Other shell project');

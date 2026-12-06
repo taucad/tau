@@ -431,6 +431,12 @@ const baseSections = [
         keywords: ['metadata', 'cost'],
       },
       {
+        id: 'queue-follow-ups',
+        label: 'Queue follow-ups',
+        description: 'Hold messages sent while the agent works until it finishes',
+        keywords: ['queue', 'interrupt', 'steer', 'send now', 'follow up', 'message'],
+      },
+      {
         id: 'filesystem-context',
         label: 'Project files',
         description: 'Include the project file tree',

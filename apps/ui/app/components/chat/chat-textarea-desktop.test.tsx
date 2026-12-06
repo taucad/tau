@@ -385,10 +385,12 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       handleSubmit?: (
         text?: string,
         references?: readonly CadReference[],
-        options?: Readonly<{ signal?: AbortSignal }>,
+        options?: Readonly<{ signal?: AbortSignal; sendNow?: boolean }>,
       ) => Promise<void>;
       useTauSkills?: boolean;
       status?: 'ready' | 'submitted' | 'streaming';
+      /** A turn holds the chat, so Stop replaces Send. */
+      canStop?: boolean;
       isSubmitting?: boolean;
       /** Read at each render, as the composer's submit hook would flip it while its submit is in flight. */
       submitting?: { current: boolean };
@@ -431,6 +433,7 @@ describe('ChatTextareaDesktop draft rehydration', () => {
           attachmentAccept='image/png'
           attachmentInputSupported
           status={options.status ?? 'ready'}
+          canStop={options.canStop ?? false}
           formattedCancelKeyCombination='⇧⌘⌫'
           treeService={undefined}
           chats={[]}
@@ -952,6 +955,46 @@ describe('ChatTextareaDesktop draft rehydration', () => {
   });
 
   /* A15d (C10, H-f, F7): Enter pressed before this composer was here is replayed once, through the submit Enter calls. */
+  /* Mod+Enter during a turn sends the draft now (stopping the turn) even while Queue follow-ups holds Enter's sends. */
+  it.each([
+    { canStop: true, mode: 'main', isFocused: true, enabled: true },
+    { canStop: false, mode: 'main', isFocused: true, enabled: false },
+    { canStop: true, mode: 'edit', isFocused: true, enabled: false },
+    { canStop: true, mode: 'main', isFocused: false, enabled: false },
+  ] as const)(
+    'should offer the send-now chord ($enabled) with a turn $canStop in a $mode composer focused $isFocused',
+    async ({ canStop, mode, isFocused, enabled }) => {
+      /* Focus lets ProseMirror scroll the selection into view on a later tick, which measures a range jsdom lacks. */
+      const createRange = document.createRange.bind(document);
+      vi.spyOn(document, 'createRange').mockImplementation(() =>
+        Object.assign(createRange(), {
+          getClientRects: () => [],
+          getBoundingClientRect: () => new DOMRect(),
+        }),
+      );
+      const handleSubmit = vi.fn(asyncNoop);
+      renderComposer('Make it hyper realistic', codexSession, { handleSubmit, canStop, mode, status: 'streaming' });
+      const editor = await screen.findByRole('textbox');
+      if (isFocused) {
+        act(() => {
+          editor.focus();
+        });
+      }
+      const chord = keybindings.get('Enter');
+      expect(chord?.enabled()).toBe(enabled);
+      if (!enabled) {
+        return;
+      }
+      act(() => {
+        chord?.callback();
+      });
+      await waitFor(() => {
+        expect(handleSubmit).toHaveBeenCalledOnce();
+      });
+      expect(handleSubmit.mock.calls[0]).toEqual([undefined, undefined, { sendNow: true }]);
+    },
+  );
+
   it('should replay a queued send once, through the submit Enter calls', async () => {
     const handleSubmit = vi.fn(asyncNoop);
     const earlyInput: EarlyChatInput = {

@@ -338,6 +338,29 @@ describe('admitToolPart', () => {
       ).not.toThrow();
     }
   });
+  it('admits a recorded result that carries a key its schema does not declare', () => {
+    const received = asPart({
+      type: 'tool-screenshot',
+      toolCallId: 'call_extra_key',
+      state: 'output-available',
+      input: { targetFile: 'main.ts' },
+      output: {
+        success: true,
+        images: [
+          {
+            view: 'model',
+            angle: 'front',
+            path: `attachments/${'a'.repeat(64)}.webp`,
+            mimeType: 'image/webp',
+            byteLength: 21_268,
+            sha256: 'a'.repeat(64),
+          },
+        ],
+      },
+    });
+    expect(admitToolPart(received).part).toBe(received);
+  });
+
   it('drops the preliminary flag when it demotes a part, so it is never shown as still running', () => {
     const received = asPart({
       type: 'tool-update_todos',

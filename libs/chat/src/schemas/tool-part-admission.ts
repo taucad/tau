@@ -216,9 +216,12 @@ const check = (
 ): readonly ToolPartAdmissionIssue[] | undefined => {
   try {
     const result = schema.safeParse(value);
-    return result.success
+    /* A key the schema does not declare is extra, not unreadable: a card reads only declared keys, and recorded
+     * results carry such keys (a host's `success` flag on a screenshot result). Only the declared shape decides. */
+    const issues = result.success ? [] : result.error.issues.filter((issue) => issue.code !== 'unrecognized_keys');
+    return issues.length === 0
       ? undefined
-      : result.error.issues
+      : issues
           .slice(0, issueLimit)
           .map((issue) => ({ code: issue.code, path: [field, ...schemaPath(schema, issue.path)] }));
   } catch {

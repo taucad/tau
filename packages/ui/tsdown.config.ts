@@ -90,6 +90,7 @@ const baseConfig: UserConfig = {
     'src/components/tooltip.tsx',
     'src/components/view-stack.tsx',
     'src/components/wait-indicator.tsx',
+    'src/hooks/dropdown-menu-drawer.ts',
     'src/hooks/use-mobile.ts',
     'src/hooks/use-platform.ts',
     'src/hooks/use-tick-animation.ts',

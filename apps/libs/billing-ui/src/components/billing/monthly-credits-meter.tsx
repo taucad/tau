@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Info } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { DropdownMenuItem } from '@taucad/ui/components/dropdown-menu';
+import { useIsDropdownMenuDrawer } from '@taucad/ui/hooks/dropdown-menu-drawer';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { formatCredits } from '#utils/credits.utils.js';
 import type { ReactNode } from 'react';
@@ -43,6 +44,8 @@ export function MonthlyCreditsMeter({
   className,
 }: MonthlyCreditsMeterProps): React.JSX.Element {
   const labelId = useId();
+  // A phone menu's drawer turns a menu item into a full-width touch row; the info button stays a small button there.
+  const isInDrawer = useIsDropdownMenuDrawer();
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const monthly = state.status === 'ready' ? state.monthly : undefined;
   // Covers "gone" too: no credits left reads as fraction 0.
@@ -81,7 +84,7 @@ export function MonthlyCreditsMeter({
           </span>
           <Tooltip open={isInfoOpen} onOpenChange={setIsInfoOpen}>
             <TooltipTrigger asChild>
-              {isInMenu ? (
+              {isInMenu && !isInDrawer ? (
                 <DropdownMenuItem
                   asChild
                   onSelect={(event) => {

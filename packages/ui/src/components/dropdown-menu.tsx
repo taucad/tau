@@ -132,9 +132,12 @@ type DropdownMenuPageState = { readonly open: boolean; readonly setOpen: (open: 
 
 const DropdownMenuPageContext = React.createContext<DropdownMenuPageState | undefined>(undefined);
 
-/** The first item a menu's opening focus lands on, so the keys reach the items at once. */
+/**
+ * The first item a menu's opening focus lands on, so the keys reach the items at once. Never a tooltip's trigger: focus
+ * opens its tooltip, which must wait for the person's own tap, hover or keyboard focus.
+ */
 const firstDrawerItemSelector =
-  '[data-slot=dropdown-menu-drawer-items] :is(button, a[href]):not(:disabled, [aria-disabled=true], [tabindex="-1"])';
+  '[data-slot=dropdown-menu-drawer-items] :is(button, a[href]):not(:disabled, [aria-disabled=true], [tabindex="-1"], [data-tooltip-trigger])';
 
 /**
  * A responsive menu on a phone: the same open state, held by a drawer. One opened from inside a floating drawer or the

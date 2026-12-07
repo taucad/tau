@@ -715,6 +715,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
    * observer so only real attempts are reported, and 5 min of it becomes one state rather than a log loop. */
   let engineUnavailable = false;
   let republishStatus: () => void = () => undefined;
+  let cloudHeld = false;
   let recutFailedCheckouts: () => void = () => undefined;
   const engineGate = gateRevisionEngine(observedPort, {
     onUnavailable: () => {
@@ -783,6 +784,11 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     port: withCommitAuthor(port, (person) => (person.id === session?.id ? sessionCommitAuthor : undefined)),
     projectId,
     ...(options.workingCopyId === undefined ? {} : { workingCopyId: options.workingCopyId }),
+    /* Whether the copy is held from the cloud until the person chooses (OQ1, W9), as each open and choice reports. */
+    onOpened: ({ held }) => {
+      cloudHeld = held;
+      republishStatus();
+    },
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.inspect === undefined ? {} : { inspect: options.inspect }),
     ...(options.onRejectedEvent === undefined ? {} : { onRejectedEvent: options.onRejectedEvent }),
@@ -1021,6 +1027,11 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     engineUnavailable
       ? { ...status, sync: { ...status.sync, state: 'failed', reason: 'engineUnavailable', error: undefined } }
       : status;
+  /* Whether the copy is held (OQ1, W9) is the host's too, from the root's open report: merged beside the gate's. */
+  const hostStatus = (status: RevisionStatusProjection): RevisionStatusProjection => ({
+    ...engineStatus(status),
+    ...(cloudHeld ? { held: true } : {}),
+  });
   const channelStatus = (snapshot: Parameters<typeof selectRevisionStatus>[0]): RevisionStatusProjection => {
     const status = selectRevisionStatus(snapshot);
     const route = (checkoutId: string | undefined): string | undefined => {
@@ -1036,7 +1047,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
           : undefined;
     };
     return {
-      ...engineStatus(status),
+      ...hostStatus(status),
       checkoutRoot: route(status.checkoutId),
       branches: status.branches.map((branch) => ({ ...branch, checkoutRoot: route(branch.checkoutId) })),
     };
@@ -1919,6 +1930,16 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         actor.send({ type: 'remote', event: { type: 'sessionChanged' } });
         actor.send({ type: 'sync', event: { type: 'sessionChanged' } });
         break;
+      /* Project identity W9: the person's choice for a copy made outside Tau, and their Reconnect of unlisted trees. */
+      case 'keepInSync':
+        await tree.keepInSync();
+        return null;
+      case 'separateCopy':
+        await tree.separateCopy(text('projectId'));
+        return null;
+      case 'reconnectCheckouts':
+        await tree.reconnectCheckouts();
+        return null;
       /* XD3, rounds 18 and 19: another device's run has been quiet here a while; pulls show whether it stayed quiet.
        * Round 27: through the placement's pull, so the page hears where this device cannot pull the chat at all. */
       case 'pullRemote': {
@@ -2124,7 +2145,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         throw openRefusal ?? new RevisionPortError('ENGINE_FAILED', 'This project has no live checkout.');
       }
     },
-    status: () => engineStatus(selectRevisionStatus(actor.getSnapshot())),
+    status: () => hostStatus(selectRevisionStatus(actor.getSnapshot())),
     chatDevice: async () => tree.chatDevice(),
     channel: {
       request: async (input) => ({

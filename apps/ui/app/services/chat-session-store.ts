@@ -1429,9 +1429,11 @@ export class ChatSessionStore {
    * chat the person most recently opened. Listeners (`subscribeChat`, `subscribeProjection`, `subscribeDraftReturned`),
    * the published turn admission and the RPC ledger stay per chat id: listeners hear every copy's change, as a reader
    * re-reads its snapshot, and go with the last copy that opens or observes the chat; the admission and the ledger go
-   * with the last copy's session. Left for W7, when two copies get distinct keys: the views that read by chat id only
-   * (`active-chat-provider`, `use-chat`, `use-agent-projections`, the turn host) pass their session's `key`, so a view
-   * of the copy opened first never reads the other copy's chat, and the turn admission and RPC ledger are keyed by it.
+   * with the last copy's session. Two copies have distinct keys since W7, and share chat ids only when one is a byte copy
+   * of the other (held from the cloud until the person chooses). Left for W8, whose per-copy rows open two copies side by
+   * side on purpose: the views that read by chat id only (`active-chat-provider`, `use-chat`, `use-agent-projections`,
+   * the turn host) pass their session's `key`, so a view of the copy opened first never reads the other copy's chat, and
+   * the turn admission and RPC ledger are keyed by it.
    */
   readonly #chatKeys = new ChatKeys();
   readonly #sessions = new ChatKeyed<InternalSession>();

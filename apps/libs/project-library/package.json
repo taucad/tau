@@ -40,6 +40,7 @@
     "./runtime/project-library-workspace": "./src/runtime/project-library-workspace.ts",
     "./runtime/project-library.fixture": "./src/runtime/project-library.fixture.ts",
     "./runtime/project-library": "./src/runtime/project-library.ts",
+    "./runtime/working-copy-reconciliation": "./src/runtime/working-copy-reconciliation.ts",
     "./types/chat-storage.types": "./src/types/chat-storage.types.ts",
     "./types/library-discovery.types": "./src/types/library-discovery.types.ts",
     "./types/pending-project-operation.types": "./src/types/pending-project-operation.types.ts",

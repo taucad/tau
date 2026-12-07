@@ -331,6 +331,9 @@ export const pendingProjectCommitInputSchema: z.ZodType<CommitPendingProjectDire
     scope: pendingProjectScopeSchema,
     files: z.record(z.string(), pendingProjectFileDescriptorSchema),
     manifest: z.instanceof(Uint8Array),
+    /* Read as a string: which kind of key it is depends on the project id beside it (I15). */
+    // oxlint-disable-next-line tau-lint/branded-id-field -- the transform below parses the key into its kind.
+    routeId: z.string().optional(),
     staging: z.object({ operationId: z.string().regex(/^[\w-]{1,128}$/u) }).optional(),
   })
   .superRefine((input, context) => {
@@ -397,6 +400,22 @@ export const pendingProjectCommitInputSchema: z.ZodType<CommitPendingProjectDire
         parent = parent.slice(0, parent.lastIndexOf('/'));
       }
     }
+  })
+  .transform(({ routeId, ...input }, context) => {
+    if (routeId === undefined) {
+      return input;
+    }
+    /* The route and the project are one pair (I15): a minted key, or the project id's own migrated key. */
+    const keys = workingCopyKeysSchema.safeParse({ workingCopyId: routeId, projectId: input.projectId });
+    if (!keys.success) {
+      context.addIssue({
+        code: 'custom',
+        path: ['routeId'],
+        message: 'Pending project route does not name the project',
+      });
+      return z.NEVER;
+    }
+    return { ...input, routeId: keys.data.workingCopyId };
   });
 
 /** The last segment of a root-relative directory, clamped to the manifest's name bound. */
@@ -603,6 +622,7 @@ export class ProjectDirectories {
   private readonly _repositoryProjectId: ((remoteUrl: string) => string | undefined) | undefined;
   /** The roots that hold a registered route, preferred when two roots are one folder (OQ10, review M2 c). */
   private readonly _routedRoots: () => ReadonlySet<string>;
+  private readonly _routesAt: ((storageRootKey: string, directory: string) => readonly string[]) | undefined;
   /** The roots the last pass found to be one folder with a root it read, each to that root's key (OQ10). */
   private _aliasRoots: ReadonlyMap<string, string> = new Map();
 
@@ -630,6 +650,8 @@ export class ProjectDirectories {
     repositoryProjectId?: (remoteUrl: string) => string | undefined;
     /** The storage roots a registered project route names: of two roots that are one folder, the one read (OQ10). */
     routedRoots?: () => ReadonlySet<string>;
+    /** The project routes staged on one physical directory (W7): what an identity write there names. */
+    routesAt?: (storageRootKey: string, directory: string) => readonly string[];
   }) {
     this._observedIdentityResolver = createProjectIdentityResolver({
       capacity: 0,
@@ -667,6 +689,7 @@ export class ProjectDirectories {
     this._onAuditChange = options.onAuditChange ?? (() => undefined);
     this._repositoryProjectId = options.repositoryProjectId;
     this._routedRoots = options.routedRoots ?? (() => new Set());
+    this._routesAt = options.routesAt;
   }
 
   /** Stop the bounded owner when its filesystem authority is disposed. */
@@ -1279,12 +1302,11 @@ export class ProjectDirectories {
     input: CommitPendingProjectDirectoryInput,
     _context?: WorkspaceMutationContext,
   ): Promise<CommitPendingProjectDirectoryResult> {
-    const { path, files, manifest, scope, storageRootKey, projectId, staging } =
+    const { path, files, manifest, scope, storageRootKey, projectId, routeId, staging } =
       this._validatePendingProjectCommit(input);
     const provider = await this._registry.getProvider(scope);
-    /* W7 obligation: the route the committed directory will mount at is its project id's migrated key while every
-     * route id is one. Once the working-copies store mints keys, the commit must be told the new row's route id. */
-    const logicalRoot = projectRoute(migratedWorkingCopyId(projectId));
+    /* The route the committed directory will mount at: its row's key (W7), or a pre-W7 journal's migrated key. */
+    const logicalRoot = projectRoute(routeId ?? migratedWorkingCopyId(projectId));
     const physicalLock = `${storageRootKey}:${path}`;
     const locks = [`project:${projectId}`, physicalLock];
 
@@ -2828,12 +2850,19 @@ export class ProjectDirectories {
         : await locked();
     if (result.status === 'applied') {
       const relativePath = input.path.slice(input.directory.length + 1);
-      /* W4/W7 obligation: an identity write names the path of the route its project id's migrated key gives, which is
-       * the directory's route while every route id is one. A minted route must reach this write to name its own path. */
-      const logicalPath = `${projectRoute(migratedWorkingCopyId(input.projectId))}/${relativePath}`;
-      this._projectIndexes.invalidate(logicalPath);
+      /* An identity write names the path under each route staged on its directory (W7): a working copy's route is its
+       * row's key, which the project id does not spell. A directory no route binds yet names its migrated route. */
+      const routes = this._routesAt?.(input.storageRootKey, input.directory) ?? [];
+      const logicalPaths = (routes.length === 0 ? [projectRoute(migratedWorkingCopyId(input.projectId))] : routes).map(
+        (route) => `${route}/${relativePath}`,
+      );
+      for (const logicalPath of logicalPaths) {
+        this._projectIndexes.invalidate(logicalPath);
+      }
       if (input.alreadyLocked !== true) {
-        this._pipeline.emitChangeEvent({ type: 'fileWritten', path: logicalPath, backend: input.scope.backend });
+        for (const logicalPath of logicalPaths) {
+          this._pipeline.emitChangeEvent({ type: 'fileWritten', path: logicalPath, backend: input.scope.backend });
+        }
         this._crossTabCoordinator.notifyChanges([
           { type: 'directory-change', path: '/', authority: this._scopedPhysicalAuthority(input.scope, '') },
           namedDirectoryFact(input.storageRootKey, input.path),
@@ -3091,6 +3120,7 @@ export class ProjectDirectories {
     scope: StorageRootConfig;
     storageRootKey: string;
     projectId: ProjectId;
+    routeId: WorkingCopyId | undefined;
     staging: { readonly operationId: string } | undefined;
   } {
     const parsedInput = pendingProjectCommitInputSchema.safeParse(input);
@@ -3121,6 +3151,7 @@ export class ProjectDirectories {
       scope,
       storageRootKey,
       projectId,
+      routeId: parsedInput.data.routeId,
       staging: parsedInput.data.staging,
     };
   }

@@ -23,8 +23,9 @@ function useNewProjectShortcut(): void {
 
 /**
  * The sidebar's New row (Rule 11): a plain row with a plus, the visible label "New" and the accessible name "New
- * project". It is an action, not a destination, so it never takes the current-page fill, on Home included. Its
- * shortcut hint shows on hover and keyboard focus (Rule 9); the row carries the shortcut for assistive technology.
+ * project". Home is where a project starts, so the row takes the current-page fill there, as Projects does on its
+ * page. Its shortcut hint shows on hover and keyboard focus (Rule 9); the row carries the shortcut for assistive
+ * technology.
  *
  * @returns The row.
  */
@@ -32,17 +33,9 @@ export function NavChat(): React.JSX.Element {
   useNewProjectShortcut();
   return (
     <SidebarMenuItem>
-      {/* An action, not a page: `aria-current` stays off on Home, where NavLink would otherwise mark it current. */}
-      <NavLink
-        end
-        to='/'
-        state={newProjectState}
-        aria-label='New project'
-        aria-keyshortcuts='Control+N'
-        aria-current={false}
-      >
-        {({ isPending }) => (
-          <SidebarMenuButton asChild>
+      <NavLink end to='/' state={newProjectState} aria-label='New project' aria-keyshortcuts='Control+N'>
+        {({ isActive, isPending }) => (
+          <SidebarMenuButton asChild isActive={isActive}>
             <span>
               {isPending ? <Loader /> : <Plus aria-hidden className='size-4 shrink-0' />}
               <span className='flex-1 whitespace-nowrap'>New</span>

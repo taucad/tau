@@ -480,8 +480,9 @@ export function PluginStoreView({
                 </Button>
               </div>
               <div className='relative min-w-0 grow sm:w-64'>
-                {/* A page search: 44px with the row text and a 20px glyph inset 12px at phone width (OP33). */}
-                <Search className='pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground max-md:left-3 max-md:size-5' />
+                {/* A page search: 44px with the row text and a 20px glyph inset 12px at phone width, and 44px under a
+                    coarse pointer at every width (OP33). */}
+                <Search className='pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground max-md:left-3 max-md:size-5 pointer-coarse:left-3 pointer-coarse:size-5' />
                 <Input
                   ref={adoptSearch}
                   value={query}
@@ -489,7 +490,7 @@ export function PluginStoreView({
                     setQuery(event.target.value);
                   }}
                   aria-label='Search plugins'
-                  className='pl-8 max-md:h-(--chrome-size) max-md:pl-10 max-md:text-(length:--text-row) max-md:placeholder:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row)'
+                  className='pl-8 max-md:h-(--chrome-size) max-md:pl-10 max-md:text-(length:--text-row) max-md:placeholder:text-(length:--text-row) pointer-coarse:h-(--chrome-size) pointer-coarse:pl-10 max-md:pointer-coarse:text-(length:--text-row)'
                   placeholder='Search plugins…'
                 />
               </div>

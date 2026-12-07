@@ -36,7 +36,10 @@ export const projectSurface: MobileSurface = {
   status: 'migrated',
   seed: '/__e2e/chat-attachments',
   scope: 'body',
-  probeExclude: '[data-slot="viewer-controls"], [data-slot="composer-bar"], .dv-dockview',
+  /* The composer's editor takes a tap anywhere in its area (`handleEditorAreaClick`), as on Home, where the composer is
+     held by its own manifest. */
+  probeExclude:
+    '[data-slot="viewer-controls"], [data-slot="composer-bar"], [data-chat-composer] [contenteditable="true"], .dv-dockview',
   phoneOnlySizes: true,
   states: [{ name: 'rest', steps: [], ready: '[data-slot="viewer-controls"], [data-slot="mobile-project-top-bar"]' }],
   expectations: [

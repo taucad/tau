@@ -2373,8 +2373,8 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
    * never dropped, and not listed: it is unavailable until it is reconnected, and its branch keeps the record, so no
    * second tree is made for it.
    *
-   * Owed (W7, W9): reconnect an unavailable record on the person's action, or once W7 tells a renamed owner from a byte
-   * copy. A tree written before markers whose owner was renamed before a newer client listed it has no marker to claim
+   * Owed (W9): a Reconnect of an unavailable record on the person's action, now that W7's rows tell a renamed owner from
+   * a byte copy. A tree written before markers whose owner was renamed before a newer client listed it has no marker to claim
    * it by, so it stays unavailable until that Reconnect.
    *
    * @param root - The worktree's root, as Git listed it.

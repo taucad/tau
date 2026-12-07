@@ -10,7 +10,7 @@ import { availableKernelConfigurations } from '#constants/available-kernel-confi
 import { Button } from '@taucad/ui/components/button';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@taucad/ui/components/card';
-import { Input } from '@taucad/ui/components/input';
+import { Input, InputHost } from '@taucad/ui/components/input';
 import { Label } from '@taucad/ui/components/label';
 import { Badge } from '@taucad/ui/components/badge';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
@@ -247,19 +247,22 @@ export default function ProjectsNew(): React.JSX.Element {
               <div className='flex flex-col gap-4'>
                 <div className='flex-1 space-y-2'>
                   <Label htmlFor='project-name'>Project Name *</Label>
-                  <Input
-                    autoFocus
-                    autoComplete='off'
-                    id='project-name'
-                    ref={adoptProjectName}
-                    value={projectName}
-                    placeholder='Enter your project name…'
-                    className={formFieldClass}
-                    maxLength={100}
-                    onChange={(event) => {
-                      setProjectName(event.target.value);
-                    }}
-                  />
+                  {/* The field's tap host: under a coarse pointer it reaches 6px above and below, to 44 (Rule 1). */}
+                  <InputHost className='touch-reach-y-1.5'>
+                    <Input
+                      autoFocus
+                      autoComplete='off'
+                      id='project-name'
+                      ref={adoptProjectName}
+                      value={projectName}
+                      placeholder='Enter your project name…'
+                      className={formFieldClass}
+                      maxLength={100}
+                      onChange={(event) => {
+                        setProjectName(event.target.value);
+                      }}
+                    />
+                  </InputHost>
                 </div>
                 <script
                   // oxlint-disable-next-line react/no-danger -- Fixed source with no interpolated input; focuses the name field as soon as it is parsed.
@@ -267,17 +270,20 @@ export default function ProjectsNew(): React.JSX.Element {
                 />
                 <div className='flex-1 space-y-2'>
                   <Label htmlFor='project-description'>Description (optional)</Label>
-                  <Input
-                    id='project-description'
-                    ref={adoptProjectDescription}
-                    value={projectDescription}
-                    placeholder="Describe what you're building…"
-                    className={formFieldClass}
-                    maxLength={500}
-                    onChange={(event) => {
-                      setProjectDescription(event.target.value);
-                    }}
-                  />
+                  {/* The field's tap host: under a coarse pointer it reaches 6px above and below, to 44 (Rule 1). */}
+                  <InputHost className='touch-reach-y-1.5'>
+                    <Input
+                      id='project-description'
+                      ref={adoptProjectDescription}
+                      value={projectDescription}
+                      placeholder="Describe what you're building…"
+                      className={formFieldClass}
+                      maxLength={500}
+                      onChange={(event) => {
+                        setProjectDescription(event.target.value);
+                      }}
+                    />
+                  </InputHost>
                 </div>
               </div>
               <div className='space-y-2'>

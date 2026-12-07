@@ -24,7 +24,7 @@ import { Checkbox } from '@taucad/ui/components/checkbox';
 import { Label } from '@taucad/ui/components/label';
 import { Button } from '@taucad/ui/components/button';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
-import { Input } from '@taucad/ui/components/input';
+import { Input, InputHost } from '@taucad/ui/components/input';
 import { useProjects } from '#hooks/use-projects.js';
 import { withNamedLock } from '@taucad/ui-core/lib/named-lock';
 import { useProjectManager } from '#hooks/use-project-manager.js';
@@ -943,8 +943,7 @@ export default function ImportRoute(): React.JSX.Element {
               },
             }),
         });
-        /* Left for W7: bind the created row's key once `createProject` returns it; until then a created row's key is
-         * its project id's migrated key, which is this id. */
+        /* Bound to the created row's key, which `createProject` returns as `id` (W7). */
         githubProjectBinding.set(created.id, {
           connectionId: linkedSelection.connection.id,
           repositoryId: linkedSelection.repository.id,
@@ -1311,7 +1310,8 @@ export default function ImportRoute(): React.JSX.Element {
                       <Label htmlFor='repo-url' className='block'>
                         Public repository URL
                       </Label>
-                      <div className='relative'>
+                      {/* The field's tap host: under a coarse pointer it reaches 6px above and below, to 44 (Rule 1). */}
+                      <InputHost className='relative touch-reach-y-1.5'>
                         <Input
                           ref={repoUrlInput}
                           id='repo-url'
@@ -1347,7 +1347,7 @@ export default function ImportRoute(): React.JSX.Element {
                             <X className='size-3.5' />
                           </Button>
                         ) : undefined}
-                      </div>
+                      </InputHost>
                       <p id={repoUrlHintId} className='text-xs text-muted-foreground'>
                         {isRepoUrlRejected
                           ? 'Enter a github.com repository address, like https://github.com/owner/repo.'

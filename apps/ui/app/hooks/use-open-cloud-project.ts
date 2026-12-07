@@ -6,7 +6,6 @@
  * predicate as a value — a heavy import here would be a heavy import there.
  */
 
-import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router';
 import { useProjectManager } from '#hooks/use-project-manager.js';
@@ -36,6 +35,8 @@ import type { CreateProjectOptions } from '@taucad/project-library/runtime/proje
 export const cloudProjectStub = (entry: CloudProject): CreateProjectOptions => ({
   /* The remote's id, because the id is the repository path there. */
   id: entry.id,
+  /* Owes its first download from Tau Cloud. */
+  cloudIntent: 'open',
   /* The chats come with the pull (W17), so creating one here would be an empty
      chat nobody asked for that the pull cannot remove and the next push offers
      to the account (review R5). */
@@ -146,48 +147,36 @@ export const useOpenCloudProject = (): ((entry: CloudProject) => Promise<void>) 
           throw new Error('Restore this project from Trash before opening it.');
         }
         if (current?.slugs !== undefined) {
-          return { slugs: current.slugs, asserted: false };
+          return { id: current.library.workingCopyId, slugs: current.slugs, asserted: false };
         }
         await assertCloudProjectActive(entry.id);
         if (getRevisionSessionUser()?.id !== account) {
           throw new Error('You’re signed in to a different account now. Open the project again.');
         }
-        /* Left for W7 (audit row 19): `open` moves into the create, onto the created row's key, once a create mints
-         * one; until then the row's key is the migrated key of this id, so setting it here keys the same entry. */
-        const previous = tauCloudIntent.get(entry.id);
-        tauCloudIntent.set(entry.id, 'open');
-        let hasCreated = false;
+        /* `open` is set by the create, on the created row's minted key, once it is journaled and before its directory
+         * is committed (audit row 19): a commit that fails part way leaves it with the stub its replay commits. */
+        let createdKey: string | undefined;
         try {
           const created = await createProject(cloudProjectStub(entry));
-          hasCreated = true;
+          createdKey = created.id;
           await assertCloudProjectActive(entry.id);
           if (getRevisionSessionUser()?.id !== account) {
             throw new Error('You’re signed in to a different account now. Open the project again.');
           }
           /* Asserted active just now, after its stub was created: the early open need not ask again. */
-          return { slugs: created.slugs, asserted: true };
+          return { id: created.id, slugs: created.slugs, asserted: true };
         } catch (error) {
-          if (error instanceof CloudProjectUnavailableError) {
-            if (getRevisionSessionUser()?.id === account && tauCloudIntent.get(entry.id) === 'open') {
-              tauCloudIntent.set(entry.id, undefined);
-            }
-            throw error;
+          if (
+            error instanceof CloudProjectUnavailableError &&
+            createdKey !== undefined &&
+            getRevisionSessionUser()?.id === account &&
+            tauCloudIntent.get(createdKey) === 'open'
+          ) {
+            tauCloudIntent.set(createdKey, undefined, entry.id);
           }
-          if (hasCreated) {
-            // A network failure after creation still owes the first download.
-            throw error;
-          }
-          // Creation can fail after persisting its root. Preserve the pending marker
-          // so the next open never treats that partial stub as a usable checkout.
-          // Left for W7: read the route by the created row's key once `createProject` returns it; until then a
-          // created row is keyed by its project id.
-          const mayBeMaterialized = await getProjectFileSystemConfig(entry.id).then(
-            (config) => config !== undefined,
-            () => true,
-          );
-          if (getRevisionSessionUser()?.id === account && tauCloudIntent.get(entry.id) === 'open') {
-            tauCloudIntent.set(entry.id, mayBeMaterialized ? 'open' : previous);
-          }
+          // A failure after creation still owes the first download; a create that failed after persisting its root
+          // keeps the marker on the key it was journaled with, so the next open never treats that partial stub as a
+          // usable checkout.
           throw error;
         }
       });
@@ -195,11 +184,10 @@ export const useOpenCloudProject = (): ((entry: CloudProject) => Promise<void>) 
          open starts the project's client and its Tau remote on the shared
          worker its session uses, so the session takes the same connection
          (STO-25 SP6) instead of a second root. */
-      // Left for W7: open ahead by the created row's key, as the held path does with `held.id`, once
-      // `createProject` returns it.
+      /* Open ahead by the row's key, as the held path does with `held.id`. */
       await navigateWithOpenAhead({
         runtime,
-        projectId: entry.id,
+        projectId: created.id,
         slugs: created.slugs,
         asserted: created.asserted,
         navigate: async () => navigate(projectUrl(created.slugs)),

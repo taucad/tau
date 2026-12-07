@@ -163,10 +163,11 @@ describe.each(phoneViewports)('phone pages at $width×$height', (viewport) => {
     await expectShellBar('Projects', viewport.width);
   });
 
-  test('PG-PROJ-5: a copied project folder shows as needing attention, and Use this folder opens it', async () => {
+  test('PG-PROJ-5: a copied project folder lists as a working copy of its own, and opens its own folder', async () => {
     await openTouchPhone(viewport);
     await seedProjects();
-    // A copy of a project folder keeps its identity: the library's duplicate-folder conflict, on this device's OPFS.
+    // A copy of a project folder keeps its identity, on this device's OPFS. Since working copies (W7) it is a second
+    // working copy under a key of its own, held from Tau Cloud as a byte copy, never a conflict.
     await target.evaluate(async () => {
       const copy = async (from: FileSystemDirectoryHandle, to: FileSystemDirectoryHandle): Promise<void> => {
         for await (const [name, handle] of from.entries()) {
@@ -198,37 +199,19 @@ describe.each(phoneViewports)('phone pages at $width×$height', (viewport) => {
       await copiedWriter.close();
     });
     await target.navigate('/projects');
-    const conflicts = selectors.getByRole('group', { name: 'Project conflicts' });
-    await target.expectVisible(conflicts, 60_000);
-    // The folder the library already opens stays a project; the copy is the one that needs a choice.
-    const useThisFolder = conflicts.getByRole('button', { name: 'Use this folder', exact: true });
-    await target.expectCount(useThisFolder, 1, 30_000);
-    await target.expectVisible(
-      conflicts.getByText(
-        'This copied project shares an identity with another directory. Choose which folder Tau opens.',
-        { exact: true },
-      ),
-    );
-    await target.expectVisible(selectors.getByRole('link', { name: `Open ${seededProjects[0]}`, exact: true }));
+    const copies = selectors.getByRole('link', { name: `Open ${seededProjects[0]}`, exact: true });
+    await target.expectCount(copies, 2, 60_000);
+    await target.expectCount(selectors.getByRole('group', { name: 'Project conflicts' }), 0);
 
     const audit = await auditPhonePage(`projects-attention-${size(viewport)}`);
     expectPageRules(audit, 'projects needing attention');
     await expectShellBar('Projects', viewport.width);
-    const action = await box(useThisFolder);
-    expect(action.height).toBeGreaterThanOrEqual(24);
-    expect(action.x + action.width).toBeLessThanOrEqual(viewport.width);
 
-    // Choosing the copy rebinds the project to it; no other route may still claim that folder.
-    await target.click(useThisFolder, { touch: true });
-    await target.expectVisible(
-      selectors.getByText(`Tau now opens ${seededProjects[0]} from this folder`, { exact: true }),
-      30_000,
-    );
-    await target.expectCount(selectors.getByText(/^(?:Could not|Couldn’t) open /u), 0);
-    await target.expectVisible(selectors.getByRole('link', { name: `Open ${seededProjects[0]}`, exact: true }));
-    await target.click(selectors.getByRole('link', { name: `Open ${seededProjects[0]}`, exact: true }), {
-      touch: true,
-    });
+    // Each copy's card opens its own folder: the copy's opens the copy, not the folder the library opened before.
+    const hrefs = await Promise.all([0, 1].map(async (index) => target.getAttribute(copies.nth(index), 'href')));
+    const copyIndex = hrefs.findIndex((href) => href?.includes('project-navigation-a-copy') === true);
+    expect(copyIndex, 'one card links to the copied folder').toBeGreaterThanOrEqual(0);
+    await target.click(copies.nth(copyIndex), { touch: true });
     await target.expectUrl(/\/w\/[^/]+\/project-navigation-a-copy(?:[/?#]|$)/u, 60_000);
     await waitForStageReady();
     await openFromAll('Files');

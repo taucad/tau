@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { projectIdSchema } from '@taucad/types';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -40,23 +41,19 @@ const trashed: ProjectListItem = createProjectListItemFixture({
   deletedAt: 5,
 });
 
-const { mockCreateProject, mockToastInfo, useProjectsOptions, mockGetConfig, mockOpenAhead, mockRelease } = vi.hoisted(
-  () => {
-    const release = vi.fn<() => void>();
-    return {
-      mockRelease: release,
-      mockOpenAhead: vi.fn((_gesture: unknown) => release),
-      mockCreateProject: vi.fn(),
-      mockGetConfig: vi.fn(),
-      mockToastInfo: vi.fn<(message: string, options: { action: { label: string; onClick: () => void } }) => void>(),
-      useProjectsOptions: [] as unknown[],
-    };
-  },
-);
+const { mockCreateProject, mockToastInfo, useProjectsOptions, mockOpenAhead, mockRelease } = vi.hoisted(() => {
+  const release = vi.fn<() => void>();
+  return {
+    mockRelease: release,
+    mockOpenAhead: vi.fn((_gesture: unknown) => release),
+    mockCreateProject: vi.fn(),
+    mockToastInfo: vi.fn<(message: string, options: { action: { label: string; onClick: () => void } }) => void>(),
+    useProjectsOptions: [] as unknown[],
+  };
+});
 /* STO-25 SP6: the registry's early open, as the runtime hands it to the gesture. */
 vi.mock('#runtime/app-runtime-provider.js', () => ({ useOptionalAppRuntime: () => ({ runtime: true }) }));
 vi.mock('#runtime/app-runtime.js', () => ({ selectRuntimeOpenAhead: () => mockOpenAhead }));
-vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({ getProjectFileSystemConfig: mockGetConfig }));
 vi.mock('#hooks/use-projects.js', () => ({
   useProjects: (options: unknown) => {
     useProjectsOptions.push(options);
@@ -75,8 +72,19 @@ const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Elem
 );
 
 const renderOpen = () => renderHook(() => ({ open: useOpenCloudProject(), location: useLocation() }), { wrapper });
-/* Opened here before the working-copies store, its row keeps the project id as its key (OQ3). */
 const shared: CloudProject = { id: migratedProjectListItem.projectId, name: 'Shared bracket', role: 'write' };
+/* The key a create mints for the copy it makes (W7, OQ3): never the project id. */
+const createdKey = 'wc_bbbbbbbbbbbbbbbbbbbbb';
+const createdSlugs = (projectSlug: string) => ({ workspaceSlug: 'home', projectSlug });
+/**
+ * The create as the library runs it: the stub's `open` intent is set on the minted key once the create is journaled,
+ * before anything else can fail (audit row 19).
+ */
+const journalCreate = (options: { readonly id: string; readonly cloudIntent?: 'open' }): void => {
+  if (options.cloudIntent !== undefined) {
+    tauCloudIntent.set(createdKey, options.cloudIntent, options.id);
+  }
+};
 const fetchMock = vi.fn<typeof fetch>();
 
 describe('useOpenCloudProject', () => {
@@ -93,18 +101,18 @@ describe('useOpenCloudProject', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
     mockCreateProject.mockReset();
-    mockGetConfig.mockReset();
     mockToastInfo.mockReset();
     mockOpenAhead.mockClear();
     mockRelease.mockClear();
-    mockCreateProject.mockResolvedValue({
-      id: 'proj_bbbbbbbbbbbbbbbbbbbbb',
-      slugs: { workspaceSlug: 'home', projectSlug: 'bracket-beta' },
+    mockCreateProject.mockImplementation(async (options: { id: string; cloudIntent?: 'open' }) => {
+      journalCreate(options);
+      return { id: createdKey, slugs: createdSlugs('bracket-beta') };
     });
   });
 
   afterEach(() => {
     cleanup();
+    tauCloudIntent.set(createdKey, undefined, 'proj_bbbbbbbbbbbbbbbbbbbbb');
     setRevisionSessionUser(undefined);
     vi.unstubAllGlobals();
   });
@@ -118,7 +126,10 @@ describe('useOpenCloudProject', () => {
     expect(mockCreateProject).toHaveBeenCalledWith(cloudProjectStub(entry));
     expect(result.current.location.pathname).toBe('/w/home/bracket-beta');
     expect(result.current.location.search).toBe('');
-    expect(tauCloudIntent.get(entry.id)).toBe('open');
+    /* The intent is the copy's own, on the key the create minted, and names the project it opens. */
+    expect(tauCloudIntent.get(createdKey)).toBe('open');
+    expect(tauCloudIntent.get(entry.id)).toBeUndefined();
+    expect(localStorage.getItem(`tau:tau-cloud-intent:${createdKey}:project`)).toBe(entry.id);
     expect(result.current.location.state).toBeNull();
   });
 
@@ -129,7 +140,7 @@ describe('useOpenCloudProject', () => {
     await act(async () => result.current.open(entry));
 
     expect(mockOpenAhead).toHaveBeenCalledExactlyOnceWith({
-      projectId: entry.id,
+      projectId: createdKey,
       slugs: { workspaceSlug: 'home', projectSlug: 'bracket-beta' },
       asserted: true,
     });
@@ -163,21 +174,31 @@ describe('useOpenCloudProject', () => {
     expect(mockOpenAhead).toHaveBeenCalledExactlyOnceWith({ projectId: held.id, slugs: held.slugs });
   });
 
-  it.each(['present', 'unreadable'])('keeps a %s partial stub pending after creation fails', async (state) => {
+  it('keeps a journaled partial stub pending on its minted key after creation fails', async () => {
     const entry: CloudProject = { id: 'partial-project', name: 'Partial', role: 'owner' };
-    if (state === 'present') {
-      mockGetConfig.mockResolvedValue({ backend: 'indexeddb' });
-    } else {
-      mockGetConfig.mockRejectedValue(new Error('storage unavailable'));
-    }
+    mockCreateProject.mockImplementation(async (options: { id: string; cloudIntent?: 'open' }) => {
+      journalCreate(options);
+      throw new Error('quota');
+    });
+    const { result } = renderOpen();
+    await act(async () => {
+      await expect(result.current.open(entry)).rejects.toThrow('quota');
+    });
+    /* Its replay commits the stub: the next open must never treat that partial copy as a usable checkout. */
+    expect(tauCloudIntent.get(createdKey)).toBe('open');
+    expect(tauCloudIntent.get(entry.id)).toBeUndefined();
+    expect(result.current.location.pathname).toBe('/projects');
+  });
+
+  it('leaves no intent behind a create that failed before it was journaled', async () => {
+    const entry: CloudProject = { id: 'proj_bbbbbbbbbbbbbbbbbbbbb', name: 'Bracket Beta', role: 'owner' };
     mockCreateProject.mockRejectedValue(new Error('quota'));
     const { result } = renderOpen();
     await act(async () => {
       await expect(result.current.open(entry)).rejects.toThrow('quota');
     });
-    expect(tauCloudIntent.get(entry.id)).toBe('open');
-    expect(result.current.location.pathname).toBe('/projects');
-    tauCloudIntent.set(entry.id, undefined);
+    expect(tauCloudIntent.get(createdKey)).toBeUndefined();
+    expect(tauCloudIntent.get(entry.id)).toBeUndefined();
   });
 
   it('should refuse a stale invitation before creating a local shell', async () => {
@@ -192,9 +213,16 @@ describe('useOpenCloudProject', () => {
   });
 
   it('should retain the local shell but settle a deletion during creation across library remount', async () => {
-    const creation = Promise.withResolvers<{ slugs: { workspaceSlug: string; projectSlug: string } }>();
-    mockCreateProject.mockReturnValue(creation.promise);
-    const local = { ...migratedProjectListItem, name: shared.name };
+    const creation = Promise.withResolvers<{ id: string; slugs: { workspaceSlug: string; projectSlug: string } }>();
+    mockCreateProject.mockImplementation(async (options: { id: string; cloudIntent?: 'open' }) => {
+      journalCreate(options);
+      return creation.promise;
+    });
+    const local: ProjectListItem = {
+      ...migratedProjectListItem,
+      id: workingCopyIdSchema.parse(createdKey),
+      name: shared.name,
+    };
     const view = renderOpen();
     let opened: Promise<void> | undefined;
     act(() => {
@@ -203,7 +231,7 @@ describe('useOpenCloudProject', () => {
     await waitFor(() => {
       expect(mockCreateProject).toHaveBeenCalledOnce();
     });
-    expect(tauCloudIntent.get(shared.id)).toBe('open');
+    expect(tauCloudIntent.get(createdKey)).toBe('open');
     expect(toLibraryRows({ projects: [local], held: [local], cloud: [], includeCloudOnly: true })[0]).toHaveProperty(
       'cloudOnly',
       true,
@@ -211,57 +239,59 @@ describe('useOpenCloudProject', () => {
     fetchMock.mockResolvedValue(Response.json([]));
     await act(async () => {
       const refusal = expect(opened).rejects.toThrow(CloudProjectUnavailableError);
-      creation.resolve({ slugs: { workspaceSlug: 'home', projectSlug: 'shared-bracket' } });
+      creation.resolve({ id: createdKey, slugs: createdSlugs('shared-bracket') });
       await refusal;
     });
     expect(view.result.current.location.pathname).toBe('/projects');
     view.unmount();
     const reloaded = renderHook(() => ({
-      intent: useTauCloudIntent(shared.id),
+      intent: useTauCloudIntent(createdKey),
       rows: toLibraryRows({ projects: [local], held: [local], cloud: [], includeCloudOnly: true }),
     }));
     expect(reloaded.result.current.intent).toBeUndefined();
     expect(reloaded.result.current.rows).toEqual([local]);
-    expect(localStorage.getItem(`tau:tau-cloud-intent:${shared.id}`)).toBeNull();
-    expect(localStorage.getItem(`tau:tau-cloud-intent:${shared.id}:account`)).toBeNull();
+    expect(localStorage.getItem(`tau:tau-cloud-intent:${createdKey}`)).toBeNull();
+    expect(localStorage.getItem(`tau:tau-cloud-intent:${createdKey}:account`)).toBeNull();
   });
 
   it('should retain the persisted open intent when the post-creation check is offline', async () => {
-    mockCreateProject.mockImplementation(async () => {
+    mockCreateProject.mockImplementation(async (options: { id: string; cloudIntent?: 'open' }) => {
+      journalCreate(options);
       fetchMock.mockRejectedValue(new TypeError('offline'));
-      return { slugs: { workspaceSlug: 'home', projectSlug: 'shared-bracket' } };
+      return { id: createdKey, slugs: createdSlugs('shared-bracket') };
     });
     const view = renderOpen();
     await act(async () => {
       await expect(view.result.current.open(shared)).rejects.toThrow('offline');
     });
     expect(mockCreateProject).toHaveBeenCalledOnce();
-    expect(tauCloudIntent.get(shared.id)).toBe('open');
-    expect(localStorage.getItem(`tau:tau-cloud-intent:${shared.id}`)).toBe('open');
+    expect(tauCloudIntent.get(createdKey)).toBe('open');
+    expect(localStorage.getItem(`tau:tau-cloud-intent:${createdKey}`)).toBe('open');
     view.unmount();
-    const reloaded = renderHook(() => useTauCloudIntent(shared.id));
+    const reloaded = renderHook(() => useTauCloudIntent(createdKey));
     expect(reloaded.result.current).toBe('open');
   });
 
   it.each(['account', 'intent'])(
     'should preserve a newer %s intent after creation loses cloud access',
     async (change) => {
-      mockCreateProject.mockImplementation(async () => {
+      mockCreateProject.mockImplementation(async (options: { id: string; cloudIntent?: 'open' }) => {
+        journalCreate(options);
         if (change === 'account') {
           setRevisionSessionUser({ id: 'account-b', name: 'B' });
         }
-        tauCloudIntent.set(shared.id, change === 'account' ? 'open' : 'connected');
+        tauCloudIntent.set(createdKey, change === 'account' ? 'open' : 'connected', shared.id);
         fetchMock.mockResolvedValue(Response.json([]));
-        return { slugs: { workspaceSlug: 'home', projectSlug: 'shared-bracket' } };
+        return { id: createdKey, slugs: createdSlugs('shared-bracket') };
       });
       const view = renderOpen();
       await act(async () => {
         await expect(view.result.current.open(shared)).rejects.toThrow(CloudProjectUnavailableError);
       });
-      expect(tauCloudIntent.get(shared.id)).toBe(change === 'account' ? 'open' : 'connected');
+      expect(tauCloudIntent.get(createdKey)).toBe(change === 'account' ? 'open' : 'connected');
       expect(view.result.current.location.pathname).toBe('/projects');
       if (change === 'account') {
-        expect(localStorage.getItem(`tau:tau-cloud-intent:${shared.id}:account`)).toBe('account-b');
+        expect(localStorage.getItem(`tau:tau-cloud-intent:${createdKey}:account`)).toBe('account-b');
       }
     },
   );
@@ -299,6 +329,7 @@ describe('cloudProjectStub', () => {
   it('should carry the remote’s id and name, no chat and no files', () => {
     expect(cloudProjectStub({ id: 'proj_bbbbbbbbbbbbbbbbbbbbb', name: 'Bracket Beta', role: 'owner' })).toEqual({
       id: 'proj_bbbbbbbbbbbbbbbbbbbbb',
+      cloudIntent: 'open',
       chat: false,
       deferInitialView: true,
       project: { name: 'Bracket Beta', description: '', tags: [], assets: { main: { entryPath: 'main.scad' } } },

@@ -1792,7 +1792,7 @@ test.skipIf(!multichatDiagnostic)(
           { timeout: 120_000 },
         )
         .toBe(true);
-      const list = selectors.getByCss(`#project-chats-${project.projectId}`);
+      const list = selectors.getByCss(`#project-chats-${project.workingCopyId}`);
       await target.expectCount(list.getByRole('link'), 5);
       await target.workerCatchUpFlow(true);
       const hidden = histories[0]!;

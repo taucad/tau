@@ -274,9 +274,11 @@ export function SettingsSurface({
         submitSearch();
       }}
     >
+      {/* A sheet search: 44px under a coarse pointer at every width (OP33); a fine pointer keeps today's field. */}
       <SearchInput
         ref={searchRef}
         aria-label='Search settings'
+        controlSize='chrome'
         placeholder='Search settings…'
         value={query}
         onClear={clearSearch}

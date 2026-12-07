@@ -112,7 +112,7 @@ const services: ProjectLibraryServices<ProjectLibraryWorker, ProjectLibraryRootF
     getKernelProjectTemplate: notCalled,
   },
   buildUserMessage: notCalled,
-  cloudIntent: { set: notCalled },
+  cloudIntent: { set: notCalled, clear: () => undefined },
   isCaughtUp: (projection) => projection.caughtUp,
 };
 

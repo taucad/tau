@@ -77,6 +77,9 @@ const separation = vi.hoisted(() => ({
   dropped: [] as Array<{ workingCopyId: string; projectId: string; reason: 'separated'; successor: string }>,
   minted: [] as string[],
   crashAt: undefined as string | undefined,
+  /* W9: the workspace rows, and each copy's `.git` hold evidence by its directory. */
+  workspaces: [] as Array<{ workspaceId: string; name: string; path?: string }>,
+  holds: new Map<string, boolean>(),
   crash(step: string): void {
     if (separation.crashAt === step) {
       separation.crashAt = undefined;
@@ -97,6 +100,27 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
     return 'opfs';
   },
   getProjectFileSystemConfig: async (key: string) => separation.rows.get(key),
+  listWorkspaces: async () => separation.workspaces,
+  recordHeldChoices: async (keys: readonly string[], choice: string) => {
+    separation.crash('choice');
+    const recorded = keys.filter(
+      (key) => separation.rows.get(key)?.separating === undefined && separation.rows.has(key),
+    );
+    for (const key of recorded) {
+      separation.rows.set(key, {
+        ...separation.rows.get(key)!,
+        heldChoice: choice,
+      });
+    }
+    return recorded;
+  },
+  settleHeldChoice: async (key: string, choice: string) => {
+    const row = separation.rows.get(key);
+    if (row?.['heldChoice'] === choice) {
+      const { heldChoice: _choice, ...kept } = row;
+      separation.rows.set(key, kept as ModelRow);
+    }
+  },
   getAllProjectFileSystemConfigs: async () => [...separation.rows.values()],
   getHeldWorkingCopyKeys: async (keys: readonly string[]) => new Set(keys.filter((key) => separation.rows.has(key))),
   getUpgradeDroppedWorkingCopies: async () => [...separation.dropped],
@@ -150,6 +174,10 @@ vi.mock('#runtime/project-library-storage.js', async (importOriginal) => {
     },
     resolveRouteKeys: async (routeKey: string) =>
       separation.routeId === '' ? original.resolveRouteKeys(routeKey) : { routeId: separation.routeId },
+    readLocatorEvidence: async (_storage: unknown, _projectId: string, locator: { relativeDirectory: string }) => {
+      const held = separation.holds.get(locator.relativeDirectory);
+      return held === undefined ? undefined : { cloudRepository: !held, held };
+    },
   };
 });
 
@@ -693,5 +721,106 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
 
     expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
     expect(copy.released).toEqual([]);
+  });
+});
+
+/*
+ * W9, OQ1 option B: a whole copied folder is asked once. The line reads the folder's held copies and the choice
+ * recorded for this copy; the choice is recorded on every held copy of the folder and on no other row.
+ */
+describe('ProjectCommands held copies of a copied folder (project identity W9, OQ1)', () => {
+  type Host = ProjectCommandsHost<ProjectLibraryWorker, Projection>;
+  const keyOf = (letter: string): string => examplePrefixedId(idPrefix.workingCopy, letter);
+  const [a, b, c, outside, unheld] = ['ca', 'cb', 'cc', 'co', 'cu'].map((letter) => keyOf(letter)) as [
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  /** A copy in the connected folder `workspaceId`, its directory named for its project. */
+  const copyRow = (
+    workingCopyId: string,
+    placed: Readonly<{ directory: string; workspaceId: string }>,
+    extra: Record<string, unknown> = {},
+  ): ModelRow => ({
+    workingCopyId,
+    projectId: examplePrefixedId(idPrefix.project, placed.directory),
+    origin: 'discovered',
+    backend: 'webaccess',
+    workspaceId: placed.workspaceId,
+    providerBasePath: placed.directory,
+    ...extra,
+  });
+
+  /** Three held copies in the copied folder `w-copy`, a held copy in another folder, and a copy there not held. */
+  const copiedFolder = () => {
+    separation.routeId = a;
+    separation.workspaces = [
+      { workspaceId: 'w-copy', name: 'Projects (copy)' },
+      { workspaceId: 'w-other', name: 'Projects' },
+    ];
+    separation.rows = new Map(
+      [
+        copyRow(a, { directory: 'pa', workspaceId: 'w-copy' }, { recordDevices: { current: ['d1'], retired: ['d0'] } }),
+        copyRow(b, { directory: 'pb', workspaceId: 'w-copy' }, { cloudHeld: { devices: ['d0'] } }),
+        copyRow(c, { directory: 'pc', workspaceId: 'w-copy' }, { recordDevices: { current: ['d2'], retired: ['d0'] } }),
+        copyRow(
+          unheld,
+          { directory: 'pu', workspaceId: 'w-copy' },
+          { recordDevices: { current: ['d3'], retired: [] } },
+        ),
+        copyRow(outside, { directory: 'po', workspaceId: 'w-other' }, { cloudHeld: { devices: ['d0'] } }),
+      ].map((row) => [row.workingCopyId, row]),
+    );
+    separation.holds = new Map([
+      ['pa', true],
+      ['pc', true],
+      ['pu', false],
+    ]);
+    const host = mock<Host>({
+      services,
+      whenDiscoveryReady: async () => undefined,
+      facade: async () => ({ scopedStorage: {} }) as unknown as ProjectLibraryRootFacade,
+    });
+    return new ProjectCommands(host);
+  };
+
+  it('should offer one choice for the three held copies of a copied folder, and record it on each', async () => {
+    const commands = copiedFolder();
+
+    const offered = await commands.heldCopyChoice(a);
+    expect(offered).toEqual({
+      folder: { name: 'Projects (copy)', copies: [a, b, c] },
+    });
+    await expect(commands.recordHeldChoice(offered.folder!.copies as never, 'separate')).resolves.toEqual([a, b, c]);
+
+    for (const key of [a, b, c]) {
+      expect(separation.rows.get(key)?.['heldChoice']).toBe('separate');
+    }
+    /* A copy outside the folder and a copy in it that is not held are unaffected. */
+    expect(separation.rows.get(outside)?.['heldChoice']).toBeUndefined();
+    expect(separation.rows.get(unheld)?.['heldChoice']).toBeUndefined();
+    await expect(commands.heldCopyChoice(a)).resolves.toMatchObject({
+      choice: 'separate',
+    });
+  });
+
+  it('should offer no folder choice for a copy that is the only held copy of its folder', async () => {
+    const commands = copiedFolder();
+    separation.routeId = outside;
+
+    await expect(commands.heldCopyChoice(outside)).resolves.toEqual({});
+  });
+
+  it('should clear only the choice that was applied', async () => {
+    const commands = copiedFolder();
+    await commands.recordHeldChoice([a, b] as never, 'keep');
+
+    await commands.settleHeldChoice(a, 'separate');
+    expect(separation.rows.get(a)?.['heldChoice']).toBe('keep');
+    await commands.settleHeldChoice(a, 'keep');
+    expect(separation.rows.get(a)?.['heldChoice']).toBeUndefined();
+    expect(separation.rows.get(b)?.['heldChoice']).toBe('keep');
   });
 });

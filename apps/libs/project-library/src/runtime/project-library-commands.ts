@@ -40,13 +40,16 @@ import {
   isNodeWorkspaceConnected,
   getHeldWorkingCopyKeys,
   getUpgradeDroppedWorkingCopies,
+  listWorkspaces,
   markWorkingCopySeparating,
+  recordHeldChoices,
   separateWorkingCopy,
+  settleHeldChoice,
   setProjectCreationLocation,
   settleUpgradeDroppedWorkingCopies,
 } from '@taucad/files-ui/filesystem/handle-store';
 import { isOrphanedProjectRoute } from '@taucad/files-ui/filesystem/orphaned-project-route';
-import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { HeldChoice, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import { directoryPicker } from '@taucad/files-ui/constants/browser.constants';
 import { fitProjectName, maxProjectNameLength, projectNameFromReply } from '@taucad/files-ui/utils/project-name.utils';
 import { directorySlug, homeWorkspaceSlug } from '@taucad/files-ui/utils/project-url.utils';
@@ -72,9 +75,11 @@ import {
   routeBindsLocator,
   isProbeNotServed,
   pendingDeleteExclusions,
+  readLocatorEvidence,
   routeLocatorOf,
   writeProjectLibraryFile,
 } from '#runtime/project-library-storage.js';
+import { heldCopiesInFolder } from '#runtime/working-copy-reconciliation.js';
 import type { CommitOutcome, PersistentStorageRoot, ProjectOccurrence } from '#runtime/project-library-storage.js';
 import type {
   InitialEditorState,
@@ -412,6 +417,15 @@ export type ProjectCommandsHost<
    * (`releaseWorkingCopyState`): **Make a separate project** releases the key a migrated row leaves (W9, OQ22).
    */
   releaseCopyState: (workingCopyId: WorkingCopyId) => Promise<void>;
+}>;
+
+/**
+ * What a held copy's line offers beyond its own two choices (project identity W9): the choice recorded for it, and its
+ * copied folder's name and held copies when the folder holds at least two.
+ */
+export type HeldCopyChoice = Readonly<{
+  choice?: HeldChoice;
+  folder?: Readonly<{ name: string; copies: readonly WorkingCopyId[] }>;
 }>;
 
 /** The operation field naming where a created chat's attachments are copied from, when not Home. */
@@ -857,6 +871,68 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     await fileManager.workspace.syncProjectRoots();
     this.#host.noteLibraryChanged();
     this.#host.invalidateListing();
+  };
+
+  /**
+   * What the line of a held copy offers beyond its own two choices (project identity W9, OQ1 option B): the choice the
+   * person recorded for the copy's folder, which the copy applies now that it opened held, and the copied folder it is
+   * in when that folder holds at least two held copies, so the line can offer the choice once for all of them. A folder
+   * is a connected workspace or a picked desktop folder (`heldCopiesInFolder`): the workspace layer keeps no durable
+   * record that a workspace is a copy.
+   *
+   * @param routeKey - The held copy's route key; the caller has read that the copy is held.
+   * @returns The recorded choice, and the folder's name with its held copies' keys, this copy first.
+   */
+  public readonly heldCopyChoice = async (routeKey: string): Promise<HeldCopyChoice> => {
+    await this.#host.whenDiscoveryReady();
+    const { routeId } = await resolveRouteKeys(routeKey);
+    const rows = await getAllProjectFileSystemConfigs();
+    const own = rows.find((row) => row.workingCopyId === routeId);
+    if (own === undefined) {
+      return {};
+    }
+    const choice = own.heldChoice === undefined ? {} : { choice: own.heldChoice };
+    const fileManager = await this.#host.facade();
+    const copies = await heldCopiesInFolder(rows, routeId, async (row) =>
+      row.backend === 'memory'
+        ? undefined
+        : readLocatorEvidence(fileManager.scopedStorage, row.projectId, routeLocatorOf(row)),
+    );
+    if (copies.length < 2) {
+      return choice;
+    }
+    /* A copied folder is a connected workspace or a picked desktop folder (`copiedFolderKey`). */
+    const path = own.backend === 'node' ? own.path : undefined;
+    const workspaces = await listWorkspaces();
+    const workspace = workspaces.find((candidate) =>
+      own.backend === 'webaccess' ? candidate.workspaceId === own.workspaceId : candidate.path === path,
+    );
+    const name = workspace?.name ?? path?.split(/[/\\]/u).at(-1);
+    return { ...choice, folder: { name: name ?? 'this folder', copies } };
+  };
+
+  /**
+   * Record the person's choice on every held copy of a copied folder, in one transaction (W9): each applies it at its
+   * next open, under its own revision lock, and only while that open finds it held.
+   *
+   * @param copies - The held copies' keys, as `heldCopyChoice` answered them.
+   * @param choice - **Keep in sync** or **Make a separate project**.
+   * @returns The keys it was recorded on.
+   */
+  public readonly recordHeldChoice = async (
+    copies: readonly WorkingCopyId[],
+    choice: HeldChoice,
+  ): Promise<WorkingCopyId[]> => recordHeldChoices(copies, choice);
+
+  /**
+   * Clear a held copy's recorded choice once applied (W9); a choice recorded since stays.
+   *
+   * @param routeKey - The copy's route key.
+   * @param choice - The choice that was applied.
+   */
+  public readonly settleHeldChoice = async (routeKey: string, choice: HeldChoice): Promise<void> => {
+    const { routeId } = await resolveRouteKeys(routeKey);
+    await settleHeldChoice(routeId, choice);
   };
 
   /** Steps 3 to 6 of a separation, from a marked row; see `makeSeparateProject`. */

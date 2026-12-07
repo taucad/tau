@@ -16,7 +16,7 @@ import {
 
 /**
  * What a send does while a turn runs, from the Queue follow-ups setting: `steer` stops the turn and sends now (the
- * setting is off), `queue` holds the message until the turn finishes (the setting is on).
+ * setting is off; its button reads Send now), `queue` holds the message until the turn finishes (the setting is on).
  */
 export type ChatFollowUpMode = 'steer' | 'queue';
 
@@ -45,9 +45,9 @@ const sendActions = {
     props: chatComposerResumeProps,
     Icon: ArrowUp,
     iconClassName: undefined,
-    label: 'Steer',
+    label: 'Send now',
     isLabelled: true,
-    description: 'Stop the turn and send now',
+    description: 'Stop the current turn and send this now. Work so far is kept.',
   },
   queue: {
     props: chatComposerResumeProps,
@@ -55,7 +55,7 @@ const sendActions = {
     iconClassName: undefined,
     label: 'Queue',
     isLabelled: true,
-    description: 'Send when the turn finishes',
+    description: 'Send this when the current turn finishes',
   },
 } as const;
 
@@ -146,6 +146,7 @@ function ChatSendAction({
   onSubmit,
 }: ChatSendActionProperties): React.JSX.Element {
   const { props, Icon, iconClassName, label, isLabelled, description } = sendActions[kind];
+  const platform = usePlatform();
   const isFollowUp = kind === 'steer' || kind === 'queue';
   return (
     <Tooltip>
@@ -181,10 +182,19 @@ function ChatSendAction({
           {isLabelled ? label : undefined}
         </Button>
       </TooltipTrigger>
-      <TooltipContent className='flex items-center gap-2 align-baseline'>
+      <TooltipContent className='flex flex-col items-start gap-1'>
         {refusal ?? (
           <>
-            {description} <KeyShortcut variant='tooltip'>{formatKeyCombination({ key: 'Enter' })}</KeyShortcut>
+            <span className='flex items-center gap-2 align-baseline'>
+              {description} <KeyShortcut variant='tooltip'>{formatKeyCombination({ key: 'Enter' })}</KeyShortcut>
+            </span>
+            {/* Queue follow-ups is on: the send-now chord still hands the turn over at once. */}
+            {kind === 'queue' ? (
+              <span className='flex items-center gap-2 align-baseline'>
+                Send now instead{' '}
+                <KeyShortcut variant='tooltip'>{formatKeyCombination(sendNowKeyCombination, platform)}</KeyShortcut>
+              </span>
+            ) : null}
           </>
         )}
       </TooltipContent>
@@ -221,7 +231,7 @@ type ChatTextareaSubmitButtonProperties = {
 
 /**
  * Send a draft, Resume interrupted work, or Stop while a turn runs. While a turn runs and the draft holds something
- * to send, the primary action becomes the follow-up the Queue follow-ups setting chooses, Steer or Queue, with Stop
+ * to send, the primary action becomes the follow-up the Queue follow-ups setting chooses, Send now or Queue, with Stop
  * kept beside it. While dictating, a running turn offers the follow-up alone, so the dictation pill's stop square
  * never sits beside a second Stop.
  *

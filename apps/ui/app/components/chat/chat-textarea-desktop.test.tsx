@@ -2017,10 +2017,10 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       });
       await userEvent.click(await screen.findByRole('button', { name: 'Dictate' }));
       await screen.findByRole('button', { name: 'Stop dictation' });
-      // The pill's stop square is the only stop: the turn's Stop yields to the follow-up (Steer, Queue follow-ups
+      // The pill's stop square is the only stop: the turn's Stop yields to the follow-up (Send now, Queue follow-ups
       // being off) while dictating.
       expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
-      const send = screen.getByRole('button', { name: 'Steer' });
+      const send = screen.getByRole('button', { name: 'Send now' });
       if (status === 'submitted') {
         // A send still in flight refuses the next one until it lands.
         expect(send).toHaveAttribute('aria-disabled', 'true');
@@ -2039,7 +2039,7 @@ describe('ChatTextareaDesktop draft rehydration', () => {
 
   it('should name the follow-up a send makes during a turn from the Queue follow-ups setting', async () => {
     renderComposer('Then fillet the edges', codexSession, { status: 'streaming', canStop: true });
-    expect(await screen.findByRole('button', { name: 'Steer' })).toHaveAttribute('data-follow-up', 'steer');
+    expect(await screen.findByRole('button', { name: 'Send now' })).toHaveAttribute('data-follow-up', 'steer');
     expect(screen.getByRole('button', { name: 'Stop' })).toBeVisible();
     cleanup();
 
@@ -2048,7 +2048,7 @@ describe('ChatTextareaDesktop draft rehydration', () => {
     try {
       renderComposer('Then fillet the edges', codexSession, { status: 'streaming', canStop: true });
       expect(await screen.findByRole('button', { name: 'Queue' })).toHaveAttribute('data-follow-up', 'queue');
-      expect(screen.queryByRole('button', { name: 'Steer' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
     } finally {
       preferences.remove(preferenceName);
     }

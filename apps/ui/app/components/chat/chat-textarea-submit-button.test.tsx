@@ -72,16 +72,16 @@ describe('ChatTextareaSubmitButton', () => {
 
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Queue' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Steer' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send now' })).not.toBeInTheDocument();
   });
 
-  it('should offer Steer beside Stop while a turn runs with a draft and Queue follow-ups is off', async () => {
+  it('should offer Send now beside Stop while a turn runs with a draft and Queue follow-ups is off', async () => {
     const onSubmit = vi.fn();
     const onCancel = vi.fn();
     renderButton({ status: 'streaming', hasDraft: true, followUpMode: 'steer', onSubmit, onCancel });
 
-    const steer = screen.getByRole('button', { name: 'Steer' });
-    expect(steer).toHaveTextContent('Steer');
+    const steer = screen.getByRole('button', { name: 'Send now' });
+    expect(steer).toHaveTextContent('Send now');
     expect(steer).toHaveAttribute('data-follow-up', 'steer');
     await userEvent.click(steer);
     expect(onSubmit).toHaveBeenCalledOnce();
@@ -98,6 +98,25 @@ describe('ChatTextareaSubmitButton', () => {
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
     await userEvent.click(queue);
     expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
+  it('should explain in its tooltip that Send now stops the turn and keeps the work', async () => {
+    renderButton({ status: 'streaming', hasDraft: true, followUpMode: 'steer' });
+
+    await userEvent.hover(screen.getByRole('button', { name: 'Send now' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Stop the current turn and send this now. Work so far is kept.',
+    );
+  });
+
+  it('should explain in its tooltip that Queue waits for the turn, and name the send-now chord', async () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    renderButton({ status: 'streaming', hasDraft: true, followUpMode: 'queue' });
+
+    await userEvent.hover(screen.getByRole('button', { name: 'Queue' }));
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Send this when the current turn finishes');
+    expect(tooltip).toHaveTextContent('Send now instead');
   });
 
   it('should offer the follow-up alone while dictating, never a second Stop', () => {

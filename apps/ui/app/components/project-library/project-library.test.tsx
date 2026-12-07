@@ -23,7 +23,6 @@ import {
   projectLocationDescriptor,
   projectLocationFullLabel,
 } from '@taucad/files-ui/utils/project-creation-location.utils';
-import { formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
 import type {
   AwayCopyEntry,
   ProjectDiscoveryConflict,

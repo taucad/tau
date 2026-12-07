@@ -52,7 +52,8 @@ type ConnectionOperation = 'connect' | 'status' | 'open' | 'subscribe' | 'stream
 /**
  * A status frame shared against the one stored (U2): a frame is a structured clone, so every facet is a new object
  * whether it changed or not; this keeps each unchanged facet, and the whole projection when nothing changed, so a
- * reader that selects a facet re-renders only when that facet does.
+ * reader that selects a facet re-renders only when that facet does. A client tells its listeners only when the shared
+ * projection is a new one: an equal frame keeps the stored identity and says nothing.
  */
 const shareStatus = (
   stored: RevisionStatusProjection | undefined,
@@ -388,9 +389,9 @@ export type RevisionStatusServices = Readonly<{
    */
   copyOf?: (key: string) => RevisionClientCopy | undefined;
   /**
-   * Every status frame a client receives, by the client's key, from the worker's root and a native host's alike: the
-   * one place the page observes a copy's revision status, so the app keeps what it says about the copy on its row
-   * (project identity OQ5, OQ7).
+   * Every new status a client receives, by the client's key, from the worker's root and a native host's alike (a frame
+   * equal to the one held was already told): the one place the page observes a copy's revision status, so the app keeps
+   * what it says about the copy on its row (project identity OQ5, OQ7).
    */
   onStatus?: (key: string, status: RevisionStatusProjection) => void;
   /** The Tau API origin this page is signed in to (`TAU_API_URL`). */
@@ -506,10 +507,15 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
           code: 'INVALID_REVISION_RESPONSE',
         });
       }
-      status = shareStatus(
+      const shared = shareStatus(
         status,
         copyRoutedStatus(value as unknown as RevisionStatusProjection, projectId, input.projectId),
       );
+      /* Every answer carries the projection, and the stream replays it on subscribing: most repeat the stored one. */
+      if (shared === status) {
+        return;
+      }
+      status = shared;
       listeners.emit();
       services.onStatus?.(input.projectId, status);
     };
@@ -1437,9 +1443,13 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
         return;
       }
       if (data.type === 'status') {
-        status = shareStatus(status, data.status);
-        listeners.emit();
-        services.onStatus?.(input.projectId, status);
+        const shared = shareStatus(status, data.status);
+        /* A port that connects is sent the projection it may already hold. */
+        if (shared !== status) {
+          status = shared;
+          listeners.emit();
+          services.onStatus?.(input.projectId, status);
+        }
         return;
       }
       if (data.type === 'event') {

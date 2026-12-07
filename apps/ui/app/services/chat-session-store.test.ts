@@ -2806,6 +2806,27 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
     }
   });
 
+  it('tells a project’s chats its revision facts only when they change', () => {
+    const store = createStore();
+    const root = store.acquire('chat_facts_equal', 'proj_facts_equal').stateActorRef;
+    store.setRevisionFacts('proj_facts_equal', { dirty: true, sync: 'pending', branch: 'main' });
+    const announced = vi.fn();
+    const subscription = root.on('statusChanged', announced);
+
+    /* The route reports again with the same facts, as a new object. */
+    store.setRevisionFacts('proj_facts_equal', { dirty: true, sync: 'pending', branch: 'main' });
+    expect(announced).not.toHaveBeenCalled();
+
+    store.setRevisionFacts('proj_facts_equal', { dirty: false, sync: 'pending', branch: 'main' });
+    expect(announced).toHaveBeenCalled();
+    expect((root.getSnapshot().value as { revision: Record<string, string> }).revision).toMatchObject({
+      tree: 'clean',
+      sync: 'pending',
+    });
+    subscription.unsubscribe();
+    store.release('chat_facts_equal');
+  });
+
   it('should ignore a delayed hydration after the session is released', async () => {
     const focus = focusedProjectStandIn();
     const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession, focusedProject: focus });

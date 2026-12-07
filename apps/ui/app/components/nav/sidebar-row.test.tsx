@@ -76,33 +76,6 @@ describe('SidebarRowMenuButton on a phone', () => {
     expect(screen.getByTestId('row')).toHaveClass('has-trigger-open:bg-sidebar-accent');
   });
 
-  it('should light a right-clicked row and draw the open ring on it, a selected row included (Rule 8)', async () => {
-    render(
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <div data-testid='row' data-active='true' className={sidebarRowClass(false)}>
-            Bracket
-          </div>
-        </ContextMenuTrigger>
-        <ContextMenuContent>
-          <ContextMenuItem>Rename</ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>,
-    );
-    const row = screen.getByTestId('row');
-
-    fireEvent.contextMenu(row);
-    await screen.findByRole('menu');
-
-    // The row is the context menu's trigger: it carries the open marker the shared variant keys on.
-    expect(row).toHaveAttribute('data-context-menu-open');
-    expect(row).toHaveClass(
-      'trigger-open:bg-sidebar-accent',
-      'trigger-open:inset-ring-[1.5px]',
-      'trigger-open:inset-ring-(--trigger-open-ring)',
-    );
-  });
-
   it('should keep the dropdown for a row that does not opt in, as the file tree inside the workbench sheet', async () => {
     render(
       <ResponsiveSurfaceProvider isMobile container={undefined}>
@@ -156,5 +129,34 @@ describe('SidebarRowActions', () => {
     expect(actions).not.toBe(slot);
     expect(actions).toHaveClass('hidden', 'group-hover/row:flex', 'group-focus-within/row:flex', 'pointer-coarse:flex');
     expect(status.compareDocumentPosition(actions!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+});
+
+describe('sidebarRowClass', () => {
+  it('should light a right-clicked row and draw the open ring on it, a selected row included (Rule 8)', async () => {
+    render(
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div data-testid='row' data-active='true' className={sidebarRowClass(false)}>
+            Bracket
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem>Rename</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>,
+    );
+    const row = screen.getByTestId('row');
+
+    fireEvent.contextMenu(row);
+    await screen.findByRole('menu');
+
+    // The row is the context menu's trigger: it carries the open marker the shared variant keys on.
+    expect(row).toHaveAttribute('data-context-menu-open');
+    expect(row).toHaveClass(
+      'trigger-open:bg-sidebar-accent',
+      'trigger-open:inset-ring-[1.5px]',
+      'trigger-open:inset-ring-(--trigger-open-ring)',
+    );
   });
 });

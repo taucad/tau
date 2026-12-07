@@ -554,9 +554,16 @@ describe('search field', () => {
 
   it('should keep the field corner on a desktop', async () => {
     await desktop();
-    render(<SearchInput readOnly controlSize='chrome' aria-label='Search' onClear={() => undefined} />);
+    render(
+      <>
+        <SearchInput readOnly controlSize='chrome' aria-label='Search' onClear={() => undefined} />
+        <Input readOnly aria-label='Field' />
+      </>,
+    );
 
-    expect(getComputedStyle(screen.getByRole('searchbox', { name: 'Search' })).borderTopLeftRadius).toBe('6px');
+    expect(getComputedStyle(screen.getByRole('searchbox', { name: 'Search' })).borderTopLeftRadius).toBe(
+      getComputedStyle(screen.getByRole('textbox', { name: 'Field' })).borderTopLeftRadius,
+    );
   });
 
   it('should draw a page search 44px high with a 20px glyph inset 12px on a touch tablet, and 16px text', async () => {

@@ -864,6 +864,93 @@ function useCloseOnLowRelease({
   }, [element, close, isEnabled, isFloating]);
 }
 
+/** The resistance curve vaul gives a drag past a drawer's top detent: the lift for a drag of `distance` px. */
+const dampenLift = (distance: number): number => Math.max(0, 8 * (Math.log(distance + 1) - 2));
+
+/** The snap curve vaul moves with, so the spring back reads as the drawer's other motion. */
+const liftReturnTransition = 'transform 0.5s cubic-bezier(0.32, 0.72, 0, 1)';
+
+/** Whether a press starts on something that takes its own drag: a slider, a field, or content that scrolls. */
+const isOwnDragTarget = (target: EventTarget | undefined, drawer: HTMLElement): boolean => {
+  if (!(target instanceof Element)) {
+    return true;
+  }
+  if (target.closest('[data-vaul-no-drag],input,textarea,select,[role=slider],[contenteditable=true]')) {
+    return true;
+  }
+  for (let node: Element | undefined = target; node && node !== drawer; node = node.parentElement ?? undefined) {
+    if (node.scrollHeight > node.clientHeight + 1 && getComputedStyle(node).overflowY !== 'visible') {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * A drawer that stops at 50% (its content fits) follows an upward drag with vaul's damped resistance and springs back
+ * on release (OP69). vaul gives that lift only to a drag that first went down: from rest it hands an upward drag to the
+ * content's scroll, which a fitting drawer does not have. Downward drags stay vaul's.
+ */
+function useHalfReachLift({
+  element,
+  isEnabled,
+  wake,
+}: {
+  readonly element: HTMLDivElement | undefined;
+  readonly isEnabled: boolean;
+  readonly wake: () => void;
+}): void {
+  React.useEffect(() => {
+    if (!isEnabled || !element) {
+      return undefined;
+    }
+    let start: { readonly y: number; readonly pointerId: number } | undefined;
+    let isLifted = false;
+    const press = (event: PointerEvent): void => {
+      start =
+        event.isPrimary && event.button === 0 && !isOwnDragTarget(event.target ?? undefined, element)
+          ? { y: event.clientY, pointerId: event.pointerId }
+          : undefined;
+    };
+    const move = (event: PointerEvent): void => {
+      if (start?.pointerId !== event.pointerId || element.classList.contains('vaul-dragging')) {
+        return;
+      }
+      const lift = dampenLift(start.y - event.clientY);
+      if (lift <= 0 && !isLifted) {
+        return;
+      }
+      isLifted = lift > 0;
+      element.style.transition = 'none';
+      element.style.transform = `translate3d(0, ${-lift}px, 0)`;
+      wake();
+    };
+    const release = (event: PointerEvent): void => {
+      if (start?.pointerId !== event.pointerId) {
+        return;
+      }
+      start = undefined;
+      if (!isLifted) {
+        return;
+      }
+      isLifted = false;
+      element.style.transition = liftReturnTransition;
+      element.style.transform = 'translate3d(0, 0, 0)';
+      wake();
+    };
+    element.addEventListener('pointerdown', press, { capture: true });
+    globalThis.addEventListener('pointermove', move);
+    globalThis.addEventListener('pointerup', release);
+    globalThis.addEventListener('pointercancel', release);
+    return () => {
+      element.removeEventListener('pointerdown', press, { capture: true });
+      globalThis.removeEventListener('pointermove', move);
+      globalThis.removeEventListener('pointerup', release);
+      globalThis.removeEventListener('pointercancel', release);
+    };
+  }, [element, isEnabled, wake]);
+}
+
 type DrawerPinnedRegistry = {
   readonly register: (slot: PinnedSlot) => void;
   readonly unregister: (slot: PinnedSlot) => void;
@@ -962,6 +1049,9 @@ function DrawerContent({
     const translate = readTranslateY(contentElement) + height * openingSnapPoint;
     contentElement.style.transition = 'none';
     contentElement.style.transform = `translate3d(0, ${translate}px, 0)`;
+    /* Commit that translate now: vaul sets its snap transition in the same task, and without a style flush between
+       the browser would animate from the old translate (none) to this one, the jump this effect is here to stop. */
+    contentElement.getBoundingClientRect();
     motion.current?.wake();
   }, [reach, contentElement, surfaceContainer]);
   /* Called with the node and then with null (React 18 and 19 alike), so the loop's lifetime is the element's. */
@@ -994,6 +1084,10 @@ function DrawerContent({
     snaps.points[1] === 1;
   const hasReleaseClose = reach === 'full' || isDockedHalfFull;
   useCloseOnLowRelease({ element: contentElement, close: closeReference, isEnabled: hasReleaseClose, isFloating });
+  const wakeMotion = React.useCallback(() => {
+    motion.current?.wake();
+  }, []);
+  useHalfReachLift({ element: contentElement, isEnabled: reach === 'half' && !isHandleOnly, wake: wakeMotion });
 
   const pinnedRegistry = React.useMemo<DrawerPinnedRegistry>(
     () => ({

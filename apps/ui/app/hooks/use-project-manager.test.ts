@@ -4799,13 +4799,34 @@ describe('useProjectManager.createProject', () => {
     await result.current
       .createProject({
         id: 'proj_ccccccccccccccccccccc',
-        anotherCopy: true,
+        anotherCopy: { besides: [migratedWorkingCopyId(projectIdSchema.parse('proj_ccccccccccccccccccccc'))] },
         project: fakeProject,
         files: {},
         location: { kind: 'home' },
       })
       .catch(() => undefined);
     expect(mockPrepareProjectCreation).toHaveBeenCalled();
+  });
+
+  /* I11: another tab downloaded or found a copy after the prompt read the rows. The create re-reads them and refuses. */
+  it('should refuse another copy when the project’s rows are not the ones the prompt read', async () => {
+    mockGetProjectFileSystemConfig.mockResolvedValue({
+      projectId: 'proj_ccccccccccccccccccccc',
+      backend: 'opfs',
+      providerBasePath: 'already-here',
+    });
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+    await expect(
+      result.current.createProject({
+        id: 'proj_ccccccccccccccccccccc',
+        anotherCopy: { besides: [workingCopyIdSchema.parse('wc_promptedcopy000000000')] },
+        project: fakeProject,
+        files: {},
+        location: { kind: 'home' },
+      }),
+    ).rejects.toThrow(/changed while it was opening/iu);
+    expect(mockPrepareProjectCreation).not.toHaveBeenCalled();
   });
 
   /* R14: a browser that clears its storage drops every file of a Home project

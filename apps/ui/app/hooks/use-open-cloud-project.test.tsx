@@ -44,45 +44,53 @@ const trashed: ProjectListItem = createProjectListItemFixture({
 const {
   mockCreateProject,
   mockToastInfo,
-  useProjectsOptions,
   mockOpenAhead,
   mockRelease,
-  listing,
-  awayRows,
+  device,
   mockAskAwayCopy,
   mockRequestPermission,
   mockRefreshCatalog,
-  freshListing,
 } = vi.hoisted(() => {
   const release = vi.fn<() => void>();
   return {
-    listing: { extra: [] as unknown[] },
-    awayRows: [] as unknown[],
-    freshListing: [] as unknown[],
+    /* This device as the open reads it: the listing's copies (the Trash included), the rows the listing names away,
+     * the rows it does not list for a reason it does not know, and each copy's recency. */
+    device: {
+      listed: [] as ProjectListItem[],
+      awayRows: [] as Array<Record<string, unknown>>,
+      unknownRows: [] as Array<Record<string, unknown>>,
+      activity: new Map<string, number>(),
+    },
     mockAskAwayCopy: vi.fn<(prompt: unknown) => Promise<'reconnect' | 'download' | undefined>>(),
-    mockRequestPermission: vi.fn(async () => false),
+    mockRequestPermission: vi.fn(async (_handle: unknown) => false),
     mockRefreshCatalog: vi.fn(async () => undefined),
     mockRelease: release,
     mockOpenAhead: vi.fn((_gesture: unknown) => release),
     mockCreateProject: vi.fn(),
     mockToastInfo: vi.fn<(message: string, options: { action: { label: string; onClick: () => void } }) => void>(),
-    useProjectsOptions: [] as unknown[],
   };
 });
 /* STO-25 SP6: the registry's early open, as the runtime hands it to the gesture. */
 vi.mock('#runtime/app-runtime-provider.js', () => ({ useOptionalAppRuntime: () => ({ runtime: true }) }));
 vi.mock('#runtime/app-runtime.js', () => ({ selectRuntimeOpenAhead: () => mockOpenAhead }));
-vi.mock('#hooks/use-projects.js', () => ({
-  useProjects: (options: unknown) => {
-    useProjectsOptions.push(options);
-    return { projects: [held, trashed, ...listing.extra] };
-  },
-}));
-/* The working-copy rows of a project: rows the listing lacks are copies whose folder is away (OQ5). */
+/* The page's own listing is still loading: empty, which is never "no copy here". The open reads a fresh listing. */
+vi.mock('#hooks/use-projects.js', () => ({ useProjects: () => ({ projects: [], isLoading: true }) }));
+/* A listed copy's row, as the store holds it beside the listing. */
+const rowOf = (copy: ProjectListItem): Record<string, unknown> => ({
+  workingCopyId: copy.id,
+  projectId: copy.projectId,
+  origin: 'discovered',
+  backend: 'opfs',
+  providerBasePath: copy.slugs?.projectSlug ?? copy.id,
+});
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  getWorkingCopiesOfProject: async () => awayRows,
-  getWorkspace: async (workspaceId: string) => ({ workspaceId, handle: { name: 'Drive' } }),
+  getWorkingCopiesOfProject: async (projectId: string) => {
+    return [...device.listed.map((copy) => rowOf(copy)), ...device.awayRows, ...device.unknownRows].filter(
+      (row) => row['projectId'] === projectId,
+    );
+  },
+  getWorkspace: async (workspaceId: string) => ({ workspaceId, handle: { name: workspaceId } }),
   getWorkspaceMetadata: async () => ({ name: 'Drive' }),
   requestHandlePermission: mockRequestPermission,
 }));
@@ -90,7 +98,29 @@ vi.mock('@taucad/ui/components/sonner', () => ({ toast: { info: mockToastInfo } 
 vi.mock('#hooks/use-project-manager.js', () => ({
   useProjectManager: () => ({
     createProject: mockCreateProject,
-    getProjects: async () => freshListing,
+    getProjectListing: async () => ({
+      projects: device.listed.map((copy) => ({
+        projectId: copy.projectId,
+        ...(copy.slugs === undefined ? {} : { slugs: copy.slugs }),
+        library: {
+          workingCopyId: copy.id,
+          projectId: copy.projectId,
+          lastActivityAt: copy.lastActivityAt,
+          ...(copy.deletedAt === undefined ? {} : { deletedAt: copy.deletedAt }),
+        },
+      })),
+      conflicts: [],
+      recoveries: [],
+      workspaceBindingRepairs: [],
+      awayCopies: device.awayRows.map((row) => ({
+        workingCopyId: row['workingCopyId'],
+        projectId: row['projectId'],
+        place: 'Drive',
+      })),
+    }),
+    getProjectLibraryState: async (workingCopyId: string) => ({
+      lastActivityAt: device.activity.get(workingCopyId) ?? 0,
+    }),
     refreshWorkspaceCatalog: mockRefreshCatalog,
   }),
 }));
@@ -133,13 +163,15 @@ describe('useOpenCloudProject', () => {
     vi.stubGlobal('fetch', fetchMock);
     mockCreateProject.mockReset();
     mockToastInfo.mockReset();
-    listing.extra = [];
-    awayRows.length = 0;
-    freshListing.length = 0;
+    device.listed = [held, trashed];
+    device.awayRows = [];
+    device.unknownRows = [];
+    device.activity = new Map();
     mockAskAwayCopy.mockReset();
     mockRequestPermission.mockReset();
     mockRequestPermission.mockResolvedValue(false);
-    mockRefreshCatalog.mockClear();
+    mockRefreshCatalog.mockReset();
+    mockRefreshCatalog.mockResolvedValue(undefined);
     mockOpenAhead.mockClear();
     mockRelease.mockClear();
     mockCreateProject.mockImplementation(async (options: { id: string; cloudIntent?: 'open' }) => {
@@ -168,18 +200,34 @@ describe('useOpenCloudProject', () => {
         lastActivityAt,
         ...(deletedAt === undefined ? {} : { deletedAt }),
       });
-    const awayRow = (unsyncedAtClose?: boolean) => ({
-      workingCopyId: 'wc_awaycopy0000000000000',
+    const awayRow = (
+      fields: Readonly<{ unsyncedAtClose?: boolean; key?: string; workspaceId?: string; directory?: string }> = {},
+    ) => ({
+      workingCopyId: fields.key ?? 'wc_awaycopy0000000000000',
       projectId,
       origin: 'cloned',
       backend: 'webaccess',
-      workspaceId: 'wsp_drive',
-      providerBasePath: '/twin-shaft',
-      ...(unsyncedAtClose === undefined ? {} : { unsyncedAtClose }),
+      workspaceId: fields.workspaceId ?? 'wsp_drive',
+      providerBasePath: fields.directory ?? '/twin-shaft',
+      ...(fields.unsyncedAtClose === undefined ? {} : { unsyncedAtClose: fields.unsyncedAtClose }),
     });
+    /* A Home row the listing does not hold although Home was read: invalid, blocked, hidden or gone. */
+    const unknownRow = {
+      workingCopyId: 'wc_unknowncopy00000000000',
+      projectId,
+      origin: 'discovered',
+      backend: 'opfs',
+      providerBasePath: '/twin-shaft',
+    };
+    /* A listed copy whose workspace row vanished mid-listing: it has no place to navigate to. */
+    const unplacedCopy = (item: ProjectListItem): ProjectListItem => {
+      const { slugs: _slugs, ...rest } = item;
+      return rest;
+    };
+    const toastMessages = (): string[] => mockToastInfo.mock.calls.map(([message]) => message);
 
     it('should open the most recently active copy that is not in Trash, and create nothing', async () => {
-      listing.extra = [copy('twin-shaft', 1), copy('twin-shaft-2', 5), copy('twin-shaft-3', 9, 10)];
+      device.listed = [copy('twin-shaft', 1), copy('twin-shaft-2', 5), copy('twin-shaft-3', 9, 10)];
       const { result } = renderOpen();
 
       await act(async () => result.current.open(entry));
@@ -189,8 +237,20 @@ describe('useOpenCloudProject', () => {
       expect(mockAskAwayCopy).not.toHaveBeenCalled();
     });
 
+    it('should open a Home copy from a cold page whose own listing is still loading, never asking', async () => {
+      /* An invitation accepted on a page that has just loaded: its listing is empty until the first answer. */
+      device.listed = [copy('twin-shaft', 1)];
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(mockAskAwayCopy).not.toHaveBeenCalled();
+      expect(mockCreateProject).not.toHaveBeenCalled();
+      expect(result.current.location.pathname).toBe('/w/home/twin-shaft');
+    });
+
     it('should ask, and create nothing, when the only copies are in a folder that is not connected', async () => {
-      awayRows.push(awayRow());
+      device.awayRows = [awayRow()];
       mockAskAwayCopy.mockResolvedValue(undefined);
       const { result } = renderOpen();
 
@@ -205,7 +265,7 @@ describe('useOpenCloudProject', () => {
     });
 
     it('should say that the away copy may hold changes that are not backed up', async () => {
-      awayRows.push(awayRow(true));
+      device.awayRows = [awayRow({ unsyncedAtClose: true })];
       mockAskAwayCopy.mockResolvedValue(undefined);
       const { result } = renderOpen();
 
@@ -216,26 +276,162 @@ describe('useOpenCloudProject', () => {
       );
     });
 
-    it('should download another copy only when the person chooses it', async () => {
-      awayRows.push(awayRow());
+    it('should never call a copy it cannot read "not connected", nor clone beside it', async () => {
+      device.unknownRows = [unknownRow];
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(mockAskAwayCopy).not.toHaveBeenCalled();
+      expect(mockCreateProject).not.toHaveBeenCalled();
+      expect(toastMessages()).toEqual(['Twin Shaft can’t be opened right now']);
+      act(() => {
+        mockToastInfo.mock.calls[0]?.[1].action.onClick();
+      });
+      expect(mockRefreshCatalog).toHaveBeenCalledOnce();
+    });
+
+    it('should not ask about an away copy while another copy cannot be read', async () => {
+      device.awayRows = [awayRow()];
+      device.unknownRows = [unknownRow];
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(mockAskAwayCopy).not.toHaveBeenCalled();
+      expect(mockCreateProject).not.toHaveBeenCalled();
+      expect(toastMessages()).toEqual(['Twin Shaft can’t be opened right now']);
+    });
+
+    it('should ask about an away copy when every listed copy is in Trash', async () => {
+      device.listed = [copy('twin-shaft', 1, 2)];
+      device.awayRows = [awayRow()];
+      mockAskAwayCopy.mockResolvedValue(undefined);
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(mockAskAwayCopy).toHaveBeenCalledOnce();
+      expect(toastMessages()).toEqual([]);
+    });
+
+    it('should say Trash when every listed copy is in Trash and the other copy cannot be read', async () => {
+      device.listed = [copy('twin-shaft', 1, 2)];
+      device.unknownRows = [unknownRow];
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(mockAskAwayCopy).not.toHaveBeenCalled();
+      expect(toastMessages()).toEqual(['Twin Shaft is in Trash on this device']);
+    });
+
+    it('should download another copy only when the person chooses it, beside exactly the rows it asked about', async () => {
+      device.awayRows = [awayRow()];
       mockAskAwayCopy.mockResolvedValue('download');
       fetchMock.mockImplementation(async () => Response.json([entry]));
       const { result } = renderOpen();
 
       await act(async () => result.current.open(entry));
 
-      expect(mockCreateProject).toHaveBeenCalledExactlyOnceWith({ ...cloudProjectStub(entry), anotherCopy: true });
+      expect(mockCreateProject).toHaveBeenCalledExactlyOnceWith({
+        ...cloudProjectStub(entry),
+        anotherCopy: { besides: ['wc_awaycopy0000000000000'] },
+      });
       expect(result.current.location.pathname).toBe('/w/home/bracket-beta');
     });
 
+    it('should not download another copy when another tab made a copy after the prompt', async () => {
+      device.awayRows = [awayRow()];
+      mockAskAwayCopy.mockImplementation(async () => {
+        /* While the prompt was open, another tab downloaded a copy whose folder is now away too. */
+        device.awayRows = [awayRow(), awayRow({ key: 'wc_othertabcopy000000000', directory: '/twin-shaft-2' })];
+        return 'download';
+      });
+      fetchMock.mockImplementation(async () => Response.json([entry]));
+      const { result } = renderOpen();
+
+      await act(async () => {
+        await expect(result.current.open(entry)).rejects.toThrow(/changed while it was opening/u);
+      });
+
+      expect(mockCreateProject).not.toHaveBeenCalled();
+      expect(result.current.location.pathname).toBe('/projects');
+    });
+
+    it('should open a copy that became available under the lock instead of downloading another', async () => {
+      device.awayRows = [awayRow()];
+      const reconnected = copy('twin-shaft', 3);
+      mockAskAwayCopy.mockImplementation(async () => {
+        device.awayRows = [];
+        device.listed = [reconnected];
+        return 'download';
+      });
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(mockCreateProject).not.toHaveBeenCalled();
+      expect(result.current.location.pathname).toBe('/w/home/twin-shaft');
+    });
+
+    it('should not download another copy when the copy under the lock is listed but not placed', async () => {
+      device.awayRows = [awayRow()];
+      mockAskAwayCopy.mockImplementation(async () => {
+        device.listed = [
+          unplacedCopy({ ...copy('twin-shaft', 3), id: workingCopyIdSchema.parse('wc_awaycopy0000000000000') }),
+        ];
+        device.awayRows = [];
+        return 'download';
+      });
+      const { result } = renderOpen();
+
+      await act(async () => {
+        await expect(result.current.open(entry)).rejects.toThrow(/changed while it was opening/u);
+      });
+
+      expect(mockCreateProject).not.toHaveBeenCalled();
+    });
+
+    it('should list again once, and then say to try again, for a copy listed with no place; never creating', async () => {
+      device.listed = [unplacedCopy(copy('twin-shaft', 3))];
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(mockRefreshCatalog).toHaveBeenCalledOnce();
+      expect(mockCreateProject).not.toHaveBeenCalled();
+      expect(toastMessages()).toEqual(['Twin Shaft couldn’t be opened']);
+      expect(result.current.location.pathname).toBe('/projects');
+    });
+
+    it('should open the copy the next listing places after one listed with no place', async () => {
+      const placed = copy('twin-shaft', 3);
+      device.listed = [unplacedCopy(placed)];
+      mockRefreshCatalog.mockImplementation(async () => {
+        device.listed = [placed];
+      });
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(mockCreateProject).not.toHaveBeenCalled();
+      expect(result.current.location.pathname).toBe('/w/home/twin-shaft');
+    });
+
     it('should reconnect the folder and open the copy it holds, creating nothing', async () => {
-      awayRows.push(awayRow());
+      device.awayRows = [awayRow()];
       mockAskAwayCopy.mockResolvedValue('reconnect');
       mockRequestPermission.mockResolvedValue(true);
-      freshListing.push({
-        projectId,
-        slugs: { workspaceSlug: 'drive', projectSlug: 'twin-shaft' },
-        library: { workingCopyId: 'wc_awaycopy0000000000000', projectId, lastActivityAt: 3 },
+      mockRefreshCatalog.mockImplementation(async () => {
+        device.awayRows = [];
+        device.listed = [
+          {
+            ...copy('twin-shaft', 3),
+            id: workingCopyIdSchema.parse('wc_awaycopy0000000000000'),
+            slugs: { workspaceSlug: 'drive', projectSlug: 'twin-shaft' },
+          },
+        ];
       });
       const { result } = renderOpen();
 
@@ -246,8 +442,54 @@ describe('useOpenCloudProject', () => {
       expect(mockCreateProject).not.toHaveBeenCalled();
     });
 
+    it('should ask for one folder per click, the most recently active copy’s, when two folders are away', async () => {
+      device.awayRows = [
+        awayRow({ key: 'wc_olderdrivecopy00000000', workspaceId: 'wsp_old' }),
+        awayRow({ key: 'wc_newerdrivecopy00000000', workspaceId: 'wsp_new' }),
+      ];
+      device.activity.set('wc_olderdrivecopy00000000', 1);
+      device.activity.set('wc_newerdrivecopy00000000', 9);
+      mockAskAwayCopy.mockResolvedValue('reconnect');
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(mockRequestPermission).toHaveBeenCalledExactlyOnceWith({ name: 'wsp_new' });
+      expect(result.current.location.pathname).toBe('/files');
+    });
+
+    it('should read a permission request that throws as not granted', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      device.awayRows = [awayRow()];
+      mockAskAwayCopy.mockResolvedValue('reconnect');
+      mockRequestPermission.mockRejectedValue(new DOMException('No user activation', 'SecurityError'));
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(toastMessages()).toEqual(['Reconnect the folder that holds Twin Shaft']);
+      expect(result.current.location.pathname).toBe('/files');
+      expect(mockCreateProject).not.toHaveBeenCalled();
+    });
+
+    it('should say Trash, not reconnect, when the reconnected copy is in Trash', async () => {
+      device.awayRows = [awayRow()];
+      mockAskAwayCopy.mockResolvedValue('reconnect');
+      mockRequestPermission.mockResolvedValue(true);
+      mockRefreshCatalog.mockImplementation(async () => {
+        device.awayRows = [];
+        device.listed = [{ ...copy('twin-shaft', 3, 4), id: workingCopyIdSchema.parse('wc_awaycopy0000000000000') }];
+      });
+      const { result } = renderOpen();
+
+      await act(async () => result.current.open(entry));
+
+      expect(toastMessages()).toEqual(['Twin Shaft is in Trash on this device']);
+      expect(result.current.location.pathname).toBe('/projects');
+    });
+
     it('should send a folder it cannot grant to where folders are reconnected, creating nothing', async () => {
-      awayRows.push(awayRow());
+      device.awayRows = [awayRow()];
       mockAskAwayCopy.mockResolvedValue('reconnect');
       const { result } = renderOpen();
 
@@ -257,17 +499,39 @@ describe('useOpenCloudProject', () => {
       expect(mockCreateProject).not.toHaveBeenCalled();
     });
 
+    const awayKey = workingCopyIdSchema.parse(`wc_${'a'.repeat(21)}`);
+    const unknownKey = workingCopyIdSchema.parse(`wc_${'u'.repeat(21)}`);
+    const away = new Set([awayKey]);
     it.each([
-      { label: 'no rows', kind: 'clone', listed: [], rowCount: 0 },
-      { label: 'only away rows', kind: 'away', listed: [], rowCount: 1 },
+      { label: 'no rows', kind: 'clone', listed: [], rows: [] },
+      { label: 'only away rows', kind: 'away', listed: [], rows: [{ workingCopyId: awayKey }] },
+      { label: 'only rows it cannot read', kind: 'unknown', listed: [], rows: [{ workingCopyId: unknownKey }] },
+      {
+        label: 'away and unreadable rows',
+        kind: 'unknown',
+        listed: [],
+        rows: [{ workingCopyId: awayKey }, { workingCopyId: unknownKey }],
+      },
       {
         label: 'only copies in Trash',
         kind: 'trash',
         listed: [{ id: held.id, lastActivityAt: 1, deletedAt: 2 }],
-        rowCount: 1,
+        rows: [{ workingCopyId: held.id }],
       },
-    ])('should plan $label as $kind', ({ kind, listed, rowCount }) => {
-      expect(planCloudOpen(listed, rowCount).kind).toBe(kind);
+      {
+        label: 'copies in Trash and an away row',
+        kind: 'away',
+        listed: [{ id: held.id, lastActivityAt: 1, deletedAt: 2 }],
+        rows: [{ workingCopyId: held.id }, { workingCopyId: awayKey }],
+      },
+      {
+        label: 'a live copy with no place',
+        kind: 'unplaced',
+        listed: [{ id: held.id, lastActivityAt: 1 }],
+        rows: [{ workingCopyId: held.id }, { workingCopyId: awayKey }],
+      },
+    ])('should plan $label as $kind', ({ kind, listed, rows }) => {
+      expect(planCloudOpen({ listed, rows, away }).kind).toBe(kind);
     });
   });
 
@@ -464,7 +728,6 @@ describe('useOpenCloudProject', () => {
 
     await act(async () => result.current.open({ id: trashed.projectId, name: 'Old Hinge', role: 'owner' }));
 
-    expect(useProjectsOptions.at(-1)).toEqual({ scope: 'all' });
     expect(mockCreateProject).not.toHaveBeenCalled();
     expect(result.current.location.pathname).toBe('/projects');
     expect(mockToastInfo).toHaveBeenCalledOnce();

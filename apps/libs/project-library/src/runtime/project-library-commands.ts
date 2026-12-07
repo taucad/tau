@@ -134,9 +134,11 @@ type CreateProjectChatOptions = {
   /**
    * Make another working copy of the project `id` names although this device holds one: the person chose **Download
    * another copy** because every copy here is in a folder that is not connected (project identity blueprint OQ5). The
-   * caller has read, under its open's lock, that no copy is available.
+   * caller has read, under its open's lock, that no copy is available; `besides` is the keys of the rows it read then.
+   * The create still refuses unless the project's rows are exactly those, so a copy another tab made or found since is
+   * never cloned beside (I11).
    */
-  anotherCopy?: true;
+  anotherCopy?: Readonly<{ besides: readonly WorkingCopyId[] }>;
   /**
    * The Tau Cloud intent the created working copy starts with, set on its minted key once the create is journaled and
    * before its directory is committed, so a stub whose commit fails part way still owes its first download (audit row
@@ -1277,10 +1279,14 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
        offered from a cached listing against an asynchronous discovery pass, so the same row can be clicked twice; two
        working copies of one project are legal since W7, but a second made by a double click is not what the person
        asked for. A second copy on purpose is asked for by name: *Download another copy* (OQ5). */
-    const heldCopies =
-      options.id === undefined || options.anotherCopy === true ? [] : await getWorkingCopiesOfProject(options.id);
-    if (heldCopies.length > 0) {
-      throw new Error('This project is already on this device.');
+    const heldCopies = options.id === undefined ? [] : await getWorkingCopiesOfProject(options.id);
+    const besides = new Set(options.anotherCopy?.besides ?? []);
+    if (heldCopies.length !== besides.size || heldCopies.some((copy) => !besides.has(copy.workingCopyId))) {
+      throw new Error(
+        options.anotherCopy === undefined
+          ? 'This project is already on this device.'
+          : 'This project’s copies on this device changed while it was opening. Open it again.',
+      );
     }
     const projectId = options.id === undefined ? generateProjectId() : projectKeySchema.parse(options.id);
     /* Every new row's key is minted (OQ3): the row, its library state, layout and chats are stored under it. */

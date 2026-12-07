@@ -9,7 +9,6 @@
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router';
 import { useProjectManager } from '#hooks/use-project-manager.js';
-import { useProjects } from '#hooks/use-projects.js';
 import { projectLibraryUrl, projectUrl } from '@taucad/files-ui/utils/project-url.utils';
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
 import { toast } from '@taucad/ui/components/sonner';
@@ -32,6 +31,7 @@ import {
 } from '@taucad/files-ui/filesystem/handle-store';
 import { workingCopyPlace } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** A copy of the project in a folder that is not connected, as the open's prompt names it (OQ5). @public */
 export type AwayCopy = Readonly<{
@@ -41,7 +41,10 @@ export type AwayCopy = Readonly<{
   unsyncedAtClose: boolean;
 }>;
 
-/** What the open asks when every copy of the project on this device is in a folder that is not connected. @public */
+/**
+ * What the open asks when every copy of the project on this device it could open is in a folder that is not connected.
+ * The copies come most recently active first, and **Reconnect** asks for the first one's folder. @public
+ */
 export type AwayCopyPrompt = Readonly<{ name: string; copies: readonly AwayCopy[] }>;
 
 /** The person's answer: **Reconnect** (the default), **Download another copy**, or neither. @public */
@@ -53,23 +56,44 @@ export type AskAwayCopy = (prompt: AwayCopyPrompt) => Promise<AwayCopyChoice>;
 /** A listed row as the open table reads it. */
 type ListedCopy = Pick<ProjectListItem, 'id' | 'lastActivityAt' | 'deletedAt' | 'slugs'>;
 
+/** A device row of the project as the open table reads it: only its key. */
+type RowOfProject = Readonly<{ workingCopyId: WorkingCopyId }>;
+
+/** What the open table reads of one project on this device, all from one fresh listing and one row read. @public */
+export type CopiesOfProject<T extends ListedCopy, R extends RowOfProject> = Readonly<{
+  /** The project's copies the listing holds, the Trash included. */
+  listed: readonly T[];
+  /** Every working-copy row this device has for the project. */
+  rows: readonly R[];
+  /** The keys of the rows the listing says are away: their root was inaccessible, or is not configured (OQ5). */
+  away: ReadonlySet<WorkingCopyId>;
+}>;
+
+/** The open's plan (project identity blueprint, the open table). @public */
+export type CloudOpenPlan<T extends ListedCopy, R extends RowOfProject> =
+  | Readonly<{ kind: 'open'; copy: T & { readonly slugs: NonNullable<T['slugs']> } }>
+  | Readonly<{ kind: 'away'; rows: readonly R[] }>
+  | Readonly<{ kind: 'trash' | 'unknown' | 'clone' | 'unplaced' }>;
+
 /**
  * What opening a project by its id does, by the rows for it on this device (project identity blueprint, the open
- * table): `open` the most recently active listed copy that is not in Trash, say every listed copy is in `trash`, ask
- * when only copies whose folder is `away` hold it, and `clone` when there are none. A listed copy is one whose root is
- * available: a root that is away contributes no entries, so a row the listing lacks is a copy whose folder is away.
+ * table): `open` the most recently active listed copy that is not in Trash; ask (`away`) when the only copies outside
+ * Trash are rows whose folder is away; say every listed copy is in `trash`; and `clone` when there are no rows at all.
  *
- * @param listed - The listed copies of the project.
- * @param rowCount - How many working-copy rows this device has for the project.
+ * A row is away only when the listing says so. A row that is neither listed nor away is `unknown`: its directory may be
+ * invalid, need adoption, be route-blocked or hidden by an unfinished operation, so it is never called "not connected"
+ * and nothing is cloned beside it. A listed copy outside Trash whose workspace row vanished mid-listing is `unplaced`:
+ * the next listing places it.
+ *
+ * @param copies - The project's listed copies, its rows, and which rows are away.
  * @returns The open's plan.
  * @public
  */
-export const planCloudOpen = <T extends ListedCopy>(
-  listed: readonly T[],
-  rowCount: number,
-):
-  | Readonly<{ kind: 'open'; copy: T & { readonly slugs: NonNullable<T['slugs']> } }>
-  | Readonly<{ kind: 'trash' | 'away' | 'clone' | 'unplaced' }> => {
+export const planCloudOpen = <T extends ListedCopy, R extends RowOfProject>({
+  listed,
+  rows,
+  away,
+}: CopiesOfProject<T, R>): CloudOpenPlan<T, R> => {
   const live = listed.filter((copy) => copy.deletedAt === undefined);
   const placed = live
     .flatMap((copy) => (copy.slugs === undefined ? [] : [{ ...copy, slugs: copy.slugs }]))
@@ -79,13 +103,20 @@ export const planCloudOpen = <T extends ListedCopy>(
     return { kind: 'open', copy };
   }
   if (live.length > 0) {
-    /* Available but its workspace row vanished mid-listing: the next listing places it. */
     return { kind: 'unplaced' };
   }
+  const listedKeys = new Set<WorkingCopyId>(listed.map((listedCopy) => listedCopy.id));
+  const unlisted = rows.filter((row) => !listedKeys.has(row.workingCopyId));
+  const awayRows = unlisted.filter((row) => away.has(row.workingCopyId));
+  const unknown = awayRows.length < unlisted.length;
   if (listed.length > 0) {
-    return { kind: 'trash' };
+    /* Every listed copy is in Trash: a copy whose folder is away may still hold the project outside it. */
+    return awayRows.length > 0 && !unknown ? { kind: 'away', rows: awayRows } : { kind: 'trash' };
   }
-  return rowCount > 0 ? { kind: 'away' } : { kind: 'clone' };
+  if (unknown) {
+    return { kind: 'unknown' };
+  }
+  return awayRows.length > 0 ? { kind: 'away', rows: awayRows } : { kind: 'clone' };
 };
 
 /** The copies of a project in a fresh listing, as the open table reads them. */
@@ -107,20 +138,30 @@ const awayCopyOf = async (row: WorkingCopyRow): Promise<AwayCopy> => {
 };
 
 /**
- * Reconnect the folders of a project's away copies: a browser folder whose handle is kept needs only a granted
- * permission, which the prompt's click supplies. Answers whether any folder was granted.
+ * Ask for the permission of one away copy's browser folder whose handle is kept, from the prompt's click. A click's
+ * user activation is spent by the first permission prompt, so one folder is asked for per click. A handle that cannot be
+ * read, or a request that throws, is not granted.
+ *
+ * @param row - The away copy whose folder to reconnect.
+ * @returns Whether the folder was granted.
  */
-const grantAwayFolders = async (rows: readonly WorkingCopyRow[]): Promise<boolean> => {
-  let granted = false;
-  for (const workspaceId of new Set(rows.flatMap((row) => (row.backend === 'webaccess' ? [row.workspaceId] : [])))) {
-    // oxlint-disable-next-line no-await-in-loop -- one permission prompt at a time.
-    const entry = await getWorkspace(workspaceId);
-    // oxlint-disable-next-line no-await-in-loop -- one permission prompt at a time.
-    if (entry !== undefined && (await requestHandlePermission(entry.handle))) {
-      granted = true;
-    }
+const grantAwayFolder = async (row: WorkingCopyRow | undefined): Promise<boolean> => {
+  if (row?.backend !== 'webaccess') {
+    return false;
   }
-  return granted;
+  try {
+    const entry = await getWorkspace(row.workspaceId);
+    return entry !== undefined && (await requestHandlePermission(entry.handle));
+  } catch (error) {
+    console.warn('[library] a folder could not be reconnected from the open’s prompt:', error);
+    return false;
+  }
+};
+
+/** Whether two row sets hold the same keys. */
+const sameRows = (left: readonly RowOfProject[], right: readonly RowOfProject[]): boolean => {
+  const keys = new Set(left.map((row) => row.workingCopyId));
+  return keys.size === right.length && right.every((row) => keys.has(row.workingCopyId));
 };
 
 /**
@@ -199,18 +240,19 @@ const navigateWithOpenAhead = async (
  * live checkout — files, history, named versions and the `.tau/chats`
  * projection — with no chat turn.
  *
- * A project this device already holds follows the open table ({@link planCloudOpen}): its most recently active
- * available copy outside Trash is navigated to, which is what an invitation accepted twice lands in; one whose every
- * copy is in Trash says so and offers the Trash; one whose only copies are in folders that are not connected asks
- * (OQ5), and nothing is created until the person chooses **Download another copy**.
+ * A project this device already holds follows the open table ({@link planCloudOpen}), read from a fresh listing and
+ * the project's rows, never from a listing still loading: its most recently active available copy outside Trash is
+ * navigated to, which is what an invitation accepted twice lands in; one whose every copy is in Trash says so and
+ * offers the Trash; one whose only copies are in folders that are not connected asks (OQ5), and nothing is created
+ * until the person chooses **Download another copy**; one with a copy that cannot be read now says so, and nothing is
+ * created.
  *
  * @param askAwayCopy - Asks the person about a project whose only copies are away.
  * @returns The verb, which throws whatever `createProject` throws.
  * @public
  */
 export const useOpenCloudProject = (askAwayCopy: AskAwayCopy): ((entry: CloudProject) => Promise<void>) => {
-  const { projects } = useProjects({ scope: 'all' });
-  const { createProject, getProjects, refreshWorkspaceCatalog } = useProjectManager();
+  const { createProject, getProjectListing, getProjectLibraryState, refreshWorkspaceCatalog } = useProjectManager();
   const navigate = useNavigate();
   const runtime = useOptionalAppRuntime();
 
@@ -227,11 +269,23 @@ export const useOpenCloudProject = (askAwayCopy: AskAwayCopy): ((entry: CloudPro
           navigate: async () => navigate(projectUrl(slugs)),
         });
       };
-      /* Held on this device: the cloud names a project, so a row holds it by its project id. */
-      const listed = projects.filter((project) => project.projectId === entry.id);
-      const rows = listed.length > 0 ? [] : await getWorkingCopiesOfProject(entry.id);
-      const plan = planCloudOpen(listed, rows.length);
-      if (plan.kind === 'trash') {
+      /* Held on this device: the cloud names a project, so a row holds it by its project id. The listing is read fresh,
+       * as the lock reads it: the page's own listing is empty while it loads, which is not "no copy here". */
+      const readPlan = async (): Promise<
+        Readonly<{ plan: CloudOpenPlan<ListedCopy, WorkingCopyRow>; rows: readonly WorkingCopyRow[] }>
+      > => {
+        const [listing, rows] = await Promise.all([
+          getProjectListing({ includeDeleted: true }),
+          getWorkingCopiesOfProject(entry.id),
+        ]);
+        const plan = planCloudOpen({
+          listed: listedCopiesOf(listing.projects, entry.id),
+          rows,
+          away: new Set((listing.awayCopies ?? []).map((copy) => copy.workingCopyId)),
+        });
+        return { plan, rows };
+      };
+      const showTrash = (): void => {
         toast.info(`${entry.name} is in Trash on this device`, {
           description: 'Restore it from Trash to open it.',
           action: {
@@ -241,30 +295,82 @@ export const useOpenCloudProject = (askAwayCopy: AskAwayCopy): ((entry: CloudPro
             },
           },
         });
+      };
+      /* A copy whose directory this device cannot read now: never "not connected", and nothing is cloned beside it. */
+      const showUnknown = (): void => {
+        toast.info(`${entry.name} can’t be opened right now`, {
+          description: 'Its copy on this device can’t be read. Refresh the library, then open it again.',
+          action: {
+            label: 'Refresh',
+            onClick() {
+              void refreshWorkspaceCatalog();
+            },
+          },
+        });
+      };
+      const showTryAgain = (): void => {
+        toast.info(`${entry.name} couldn’t be opened`, { description: 'Try again in a moment.' });
+      };
+      /* The plans that need no prompt and create nothing; `false` for `away` and `clone`. */
+      const answered = async (plan: CloudOpenPlan<ListedCopy, WorkingCopyRow>): Promise<boolean> => {
+        switch (plan.kind) {
+          case 'open': {
+            await openListed(plan.copy);
+            return true;
+          }
+          case 'trash': {
+            showTrash();
+            return true;
+          }
+          case 'unknown': {
+            showUnknown();
+            return true;
+          }
+          case 'unplaced': {
+            showTryAgain();
+            return true;
+          }
+          default: {
+            return false;
+          }
+        }
+      };
+
+      let read = await readPlan();
+      if (read.plan.kind === 'unplaced') {
+        /* Available but its workspace row vanished mid-listing: the next listing places it. Never a create. */
+        await refreshWorkspaceCatalog();
+        read = await readPlan();
+      }
+      const { plan } = read;
+      if (await answered(plan)) {
         return;
       }
-      if (plan.kind === 'open') {
-        await openListed(plan.copy);
-        return;
-      }
-      let anotherCopy = false;
+      let besides: readonly WorkingCopyRow[] | undefined;
       if (plan.kind === 'away') {
+        /* Most recently active first: **Reconnect** asks for the first one's folder. */
+        const activity = await Promise.all(
+          plan.rows.map(async (row) => {
+            const state = await getProjectLibraryState(row.workingCopyId).catch(() => undefined);
+            return state?.lastActivityAt ?? 0;
+          }),
+        );
+        const awayRows = plan.rows
+          .map((row, index) => ({ row, activity: activity[index] ?? 0 }))
+          .toSorted((left, right) => right.activity - left.activity)
+          .map(({ row }) => row);
         const choice = await askAwayCopy({
           name: entry.name,
-          copies: await Promise.all(rows.map(async (row) => awayCopyOf(row))),
+          copies: await Promise.all(awayRows.map(async (row) => awayCopyOf(row))),
         });
         if (choice === undefined) {
           return;
         }
         if (choice === 'reconnect') {
-          if (await grantAwayFolders(rows)) {
+          if (await grantAwayFolder(awayRows[0])) {
             await refreshWorkspaceCatalog();
-            const reconnected = planCloudOpen(
-              listedCopiesOf(await getProjects({ includeDeleted: true }), entry.id),
-              rows.length,
-            );
-            if (reconnected.kind === 'open') {
-              await openListed(reconnected.copy);
+            const reconnected = await readPlan();
+            if (await answered(reconnected.plan)) {
               return;
             }
           }
@@ -275,19 +381,22 @@ export const useOpenCloudProject = (askAwayCopy: AskAwayCopy): ((entry: CloudPro
           void navigate('/files');
           return;
         }
-        anotherCopy = true;
+        /* The rows the prompt was read from: under the lock, another copy is made only beside exactly these. */
+        besides = read.rows;
       }
       const created = await withNamedLock(`tau:open-cloud-project:${entry.id}`, async () => {
-        /* Read again under the lock: a copy listed since the click is opened, never cloned beside (I11). */
-        const current = planCloudOpen(
-          listedCopiesOf(await getProjects({ includeDeleted: true }), entry.id),
-          anotherCopy ? 1 : 0,
-        );
+        /* Read again under the lock: a copy listed since the click is opened, never cloned beside (I11), and a row that
+         * another tab made or found since the prompt stops the download. */
+        const { plan: current, rows } = await readPlan();
+        if (current.kind === 'open') {
+          return { id: current.copy.id, slugs: current.copy.slugs, asserted: false };
+        }
         if (current.kind === 'trash') {
           throw new Error('Restore this project from Trash before opening it.');
         }
-        if (current.kind === 'open') {
-          return { id: current.copy.id, slugs: current.copy.slugs, asserted: false };
+        const expected = besides === undefined ? 'clone' : 'away';
+        if (current.kind !== expected || (besides !== undefined && !sameRows(besides, rows))) {
+          throw new Error('This project’s copies on this device changed while it was opening. Open it again.');
         }
         await assertCloudProjectActive(entry.id);
         if (getRevisionSessionUser()?.id !== account) {
@@ -298,7 +407,9 @@ export const useOpenCloudProject = (askAwayCopy: AskAwayCopy): ((entry: CloudPro
         let createdKey: string | undefined;
         try {
           const created = await createProject(
-            anotherCopy ? { ...cloudProjectStub(entry), anotherCopy: true } : cloudProjectStub(entry),
+            besides === undefined
+              ? cloudProjectStub(entry)
+              : { ...cloudProjectStub(entry), anotherCopy: { besides: rows.map((row) => row.workingCopyId) } },
           );
           createdKey = created.id;
           await assertCloudProjectActive(entry.id);
@@ -335,6 +446,6 @@ export const useOpenCloudProject = (askAwayCopy: AskAwayCopy): ((entry: CloudPro
         navigate: async () => navigate(projectUrl(created.slugs)),
       });
     },
-    [askAwayCopy, createProject, getProjects, navigate, projects, refreshWorkspaceCatalog, runtime],
+    [askAwayCopy, createProject, getProjectLibraryState, getProjectListing, navigate, refreshWorkspaceCatalog, runtime],
   );
 };

@@ -37,8 +37,6 @@ const { handle, catalog, mockRefreshCatalog, mockCreateProject } = vi.hoisted(()
 });
 
 vi.mock('#runtime/app-runtime-provider.js', () => ({ useOptionalAppRuntime: () => undefined }));
-/* Nothing is listed: the folder that holds the only copy is not connected. */
-vi.mock('#hooks/use-projects.js', () => ({ useProjects: () => ({ projects: [] }) }));
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getWorkingCopiesOfProject: async () => [
@@ -57,17 +55,28 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
 vi.mock('#hooks/use-project-manager.js', () => ({
   useProjectManager: () => ({
     createProject: mockCreateProject,
-    /* The folder's copy is listed only once the catalog has been refreshed with the granted folder. */
-    getProjects: async () =>
-      catalog.refreshed
-        ? [
-            {
-              projectId,
-              slugs: { workspaceSlug: 'drive', projectSlug: 'twin-shaft' },
-              library: { workingCopyId: 'wc_reconnectcopy00000000', projectId, lastActivityAt: 3 },
-            },
-          ]
-        : [],
+    /* The listing reads the folder away until the catalog has been refreshed with the granted folder, which then
+     * lists its copy. */
+    getProjectListing: async () => ({
+      conflicts: [],
+      recoveries: [],
+      workspaceBindingRepairs: [],
+      ...(catalog.refreshed
+        ? {
+            projects: [
+              {
+                projectId,
+                slugs: { workspaceSlug: 'drive', projectSlug: 'twin-shaft' },
+                library: { workingCopyId: 'wc_reconnectcopy00000000', projectId, lastActivityAt: 3 },
+              },
+            ],
+          }
+        : {
+            projects: [],
+            awayCopies: [{ workingCopyId: 'wc_reconnectcopy00000000', projectId, place: 'Drive/twin-shaft' }],
+          }),
+    }),
+    getProjectLibraryState: async () => undefined,
     refreshWorkspaceCatalog: mockRefreshCatalog,
   }),
 }));

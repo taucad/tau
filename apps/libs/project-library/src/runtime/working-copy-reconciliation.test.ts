@@ -235,6 +235,28 @@ describe('reconcileWorkingCopies: storage decides, the pass only nominates', () 
   });
 });
 
+describe('reconcileWorkingCopies: a separation under way (W9, OQ22)', () => {
+  it('should keep a separating row whose directory a pass reads under the new id, listing it and probing nothing', () => {
+    const separating = { ...row(key('a'), projectP, 'd'), separating: { projectId: projectQ } };
+    const entries = [valid(projectQ, at('d'))];
+
+    expect(rowsToProbe(input([separating], entries))).toEqual([]);
+    const result = reconcileWorkingCopies(input([separating], entries, { probes: { [key('a')]: 'vacant' } }));
+
+    expect(result.drops).toEqual([]);
+    expect(result.registrations).toEqual([]);
+    expect(result.known.map(({ row: known }) => known.workingCopyId)).toEqual([key('a')]);
+  });
+
+  it('should keep a separating row whose identity write has not landed yet', () => {
+    const separating = { ...row(key('a'), projectP, 'd'), separating: { projectId: projectQ } };
+
+    const result = reconcileWorkingCopies(input([separating], [valid(projectP, at('d'))]));
+
+    expect(result.known.map(({ row: known }) => known.workingCopyId)).toEqual([key('a')]);
+  });
+});
+
 describe('reconcileWorkingCopies: an ambiguous move (OQ23)', () => {
   const devices = (current: string[]): CopyEvidence => ({
     devices: { current, retired: [] },
@@ -405,6 +427,26 @@ describe('readCopyEvidence', () => {
       cloudRepository: false,
       held: false,
     });
+  });
+
+  it('should not count a hold naming a separation into the project the directory carries, and count any other (W9)', async () => {
+    const holdOf = (record: string) => reader({ [copyEvidenceFiles.hold]: record });
+
+    await expect(
+      readCopyEvidence(holdOf(JSON.stringify({ version: 1, separated: projectP })), projectP),
+    ).resolves.toEqual({
+      cloudRepository: false,
+      held: false,
+    });
+    /* A separation into another project, one still completing its first-open step, and one that does not parse hold. */
+    for (const record of [
+      JSON.stringify({ version: 1, separated: projectQ }),
+      JSON.stringify({ version: 1, separated: projectP, completing: true }),
+      'not json',
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- one record after another.
+      await expect(readCopyEvidence(holdOf(record), projectP)).resolves.toMatchObject({ held: true });
+    }
   });
 
   it('should answer unreadable for a file that is there but does not parse, or a read that fails', async () => {

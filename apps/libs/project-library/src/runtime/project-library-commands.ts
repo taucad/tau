@@ -38,10 +38,15 @@ import {
   getWorkspaceMetadata,
   isNodeWorkspace,
   isNodeWorkspaceConnected,
+  getHeldWorkingCopyKeys,
+  getUpgradeDroppedWorkingCopies,
+  markWorkingCopySeparating,
   separateWorkingCopy,
   setProjectCreationLocation,
+  settleUpgradeDroppedWorkingCopies,
 } from '@taucad/files-ui/filesystem/handle-store';
 import { isOrphanedProjectRoute } from '@taucad/files-ui/filesystem/orphaned-project-route';
+import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import { directoryPicker } from '@taucad/files-ui/constants/browser.constants';
 import { fitProjectName, maxProjectNameLength, projectNameFromReply } from '@taucad/files-ui/utils/project-name.utils';
 import { directorySlug, homeWorkspaceSlug } from '@taucad/files-ui/utils/project-url.utils';
@@ -79,7 +84,11 @@ import type {
 } from '#types/project-library-io.types.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
-import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
+import {
+  parseProjectIdentityBytes,
+  projectIdentityPath,
+  serializeProjectIdentity,
+} from '@taucad/project-core/identity';
 
 /** What a duplicate's name ends with. */
 const copySuffix = ' (Copy)';
@@ -398,6 +407,11 @@ export type ProjectCommandsHost<
   forgetProject: (projectId: string) => void;
   /** The journal rows this tab saw fail, which a delete does not leave out of its proof (review N2). */
   failedDeletes: () => ReadonlySet<string>;
+  /**
+   * Release everything a working-copy key names on this device, as a permanent delete releases its copy's key
+   * (`releaseWorkingCopyState`): **Make a separate project** releases the key a migrated row leaves (W9, OQ22).
+   */
+  releaseCopyState: (workingCopyId: WorkingCopyId) => Promise<void>;
 }>;
 
 /** The operation field naming where a created chat's attachments are copied from, when not Home. */
@@ -771,61 +785,152 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   /**
    * **Make a separate project** of one working copy, in place (project identity W9, OQ1, OQ22): the copy keeps its
    * directory, history, files and chats and becomes a new project under a fresh id, so it never syncs into the project
-   * it was a copy of. In order, each step safe to stop after:
+   * it was a copy of. In order, each step safe to stop after, and the whole convergent when run again:
    *
-   * 1. `holdRevisions` (the copy's revision client) holds the copy with no remote to restore, naming the new id, removes
-   *    its cloud remote and rotates its record devices: from here nothing reaches the original's cloud;
-   * 2. the directory's identity record names the new id, and its chats' `resourceId` follow;
-   * 3. the row takes the new id; a migrated row moves to a minted key with its library state and layout, and the old
-   *    key's other device state is dropped (I15);
-   * 4. the project's session closes, so its next open runs under the new id, and that open deletes the hold.
+   * 1. `holdRevisions` (the copy's revision client) holds the copy, naming the project it becomes, removes its cloud
+   *    remote and rotates its record devices: from here nothing reaches the original's cloud. It answers the project an
+   *    earlier, unfinished separation named, so a retry never mints a second one;
+   * 2. the row is marked with that project (and, for a migrated row, the minted key it moves to) before anything else
+   *    changes: a discovery pass that finds the directory under either id keeps the row and its device state;
+   * 3. the directory's identity record names the new project, and its chats' `resourceId` follow;
+   * 4. a migrated row's library state and layout are written under its next key;
+   * 5. the row takes the new project; a migrated row moves to its next key, its old key recorded (I15);
+   * 6. what the old key still holds is released, as a permanent delete releases a key (composer records, disclosure,
+   *    the app's route-keyed stores and evidence queues), and the record settled;
+   * 7. the project's session closes, so its next open runs under the new id, and that open deletes the hold.
+   *
+   * A crash after step 2 is finished by the library's next start (`resumeSeparations`); before it, the copy stays held
+   * and its choice is offered again.
    *
    * @param routeKey - The copy's route key.
-   * @param holdRevisions - The revisions half (`RevisionClient.separateCopy`).
+   * @param holdRevisions - The revisions half (`RevisionClient.separateCopy`): given the project to propose, it answers
+   *   the project the copy becomes.
    * @returns The copy's keys afterwards.
    */
   public readonly makeSeparateProject = async (
     routeKey: string,
-    holdRevisions: (becomes: ProjectId) => Promise<void>,
+    holdRevisions: (proposed: ProjectId) => Promise<ProjectId | void>,
   ): Promise<Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId }>> => {
     await this.#host.whenDiscoveryReady();
     const { routeId } = await resolveRouteKeys(routeKey);
-    const becomes = generateProjectId();
-    await holdRevisions(becomes);
-    const fileManager = await this.#host.facade();
-    await fileManager.recordFiles.writeFile(
-      `/projects/${routeId}/${projectIdentityPath}`,
-      serializeProjectIdentity({ version: 1, projectId: becomes }),
-    );
-    const chatStore = this.#host.chatStore();
-    for (const chat of (await chatStore?.getChatsForResource(routeId, { includeDeleted: true })) ?? []) {
-      // oxlint-disable-next-line no-await-in-loop -- one chat record after another, as the store writes them.
-      await chatStore?.updateChat(routeId, chat.id, { resourceId: becomes });
-    }
-    const row = await separateWorkingCopy(routeId, becomes);
-    if (row === undefined) {
+    const before = await getProjectFileSystemConfig(routeId);
+    if (before === undefined) {
       throw new Error(`Project locator not found: ${routeKey}`);
     }
-    const worker = await this.#host.readiedWorker();
-    const state = await worker.getProjectLibraryState(routeId);
-    if (state !== undefined) {
-      await worker.createProjectLibraryState({ ...state, workingCopyId: row.workingCopyId, projectId: becomes });
+    const proposed = before.separating?.projectId ?? generateProjectId();
+    const becomes = projectKeySchema.parse((await holdRevisions(proposed)) ?? proposed);
+    const marked = await markWorkingCopySeparating(routeId, becomes);
+    if (marked?.separating === undefined) {
+      throw new Error(`Project locator not found: ${routeKey}`);
     }
-    if (row.workingCopyId !== routeId) {
-      /* OQ22: the layout moves with the library state; everything else the old key names is dropped with it. */
-      const layout = await worker.getEditorState(routeId);
-      if (layout !== undefined) {
-        await worker.updateEditorState({ ...layout, workingCopyId: row.workingCopyId });
-      }
-      await worker.deleteProjectResources(routeId);
-      this.#host.services.cloudIntent.clear(routeId);
-    }
+    const row = await this.#finishSeparation(marked);
     this.#host.sessions()?.send({ type: 'close', projectId: routeKey, reason: 'user' });
+    const fileManager = await this.#host.facade();
     await fileManager.workspace.syncProjectRoots();
     this.#host.noteLibraryChanged();
     this.#rowChanged(routeKey);
     return { workingCopyId: row.workingCopyId, projectId: becomes };
   };
+
+  /**
+   * Finish what a crash left of **Make a separate project** (W9): every row still marked is taken through the steps
+   * after its mark, and every separated row's old key that still holds device state is released. Run at the library's
+   * start; each step is idempotent, so a separation running meanwhile in another tab converges with it.
+   */
+  public readonly resumeSeparations = async (): Promise<void> => {
+    const marked = (await getAllProjectFileSystemConfigs()).filter((row) => row.separating !== undefined);
+    const separated = (await getUpgradeDroppedWorkingCopies()).flatMap((row) =>
+      row.reason === 'separated' ? [{ from: row.workingCopyId, to: row.successor }] : [],
+    );
+    if (marked.length === 0 && separated.length === 0) {
+      return;
+    }
+    for (const row of marked) {
+      // oxlint-disable-next-line no-await-in-loop -- one unfinished separation after another; there is rarely one.
+      await this.#finishSeparation(row);
+    }
+    for (const { from, to } of separated) {
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await this.#releaseSeparatedKey(from, to);
+    }
+    const fileManager = await this.#host.facade();
+    await fileManager.workspace.syncProjectRoots();
+    this.#host.noteLibraryChanged();
+    this.#host.invalidateListing();
+  };
+
+  /** Steps 3 to 6 of a separation, from a marked row; see `makeSeparateProject`. */
+  async #finishSeparation(row: WorkingCopyRow): Promise<WorkingCopyRow> {
+    const separating = row.separating!;
+    const becomes = separating.projectId;
+    const key = row.workingCopyId;
+    const fileManager = await this.#host.facade();
+    const identityPath = `/projects/${key}/${projectIdentityPath}`;
+    const named = await fileManager.recordFiles
+      .readFile(identityPath)
+      .then((bytes) => parseProjectIdentityBytes(bytes as Uint8Array<ArrayBuffer>).projectId as string)
+      .catch(() => undefined);
+    if (named !== becomes) {
+      if (named !== undefined && named !== row.projectId) {
+        throw new Error(`This folder holds another project now; its separation was not finished: ${key}`);
+      }
+      await fileManager.recordFiles.writeFile(
+        identityPath,
+        serializeProjectIdentity({ version: 1, projectId: becomes }),
+      );
+    }
+    const chatStore = this.#host.chatStore();
+    for (const chat of (await chatStore?.getChatsForResource(key, { includeDeleted: true })) ?? []) {
+      if (chat.resourceId !== becomes) {
+        // oxlint-disable-next-line no-await-in-loop -- one chat record after another, as the store writes them.
+        await chatStore?.updateChat(key, chat.id, { resourceId: becomes });
+      }
+    }
+    const worker = await this.#host.readiedWorker();
+    const next = separating.workingCopyId ?? key;
+    /* Written under the next key before the row moves there, so a row never names a key with no library state. */
+    const state = await worker.getProjectLibraryState(key);
+    if (state !== undefined) {
+      await worker.createProjectLibraryState({ ...state, workingCopyId: next, projectId: becomes });
+    }
+    if (next !== key) {
+      const layout = await worker.getEditorState(key);
+      if (layout !== undefined) {
+        await worker.updateEditorState({ ...layout, workingCopyId: next });
+      }
+    }
+    const separated = await separateWorkingCopy(key, separating);
+    if (separated === undefined) {
+      throw new Error(`Project locator not found: ${key}`);
+    }
+    if (next !== key) {
+      await this.#releaseSeparatedKey(key, next);
+    }
+    return separated;
+  }
+
+  /**
+   * Step 6 of a separation (OQ22): the old key of a migrated row now names a project this directory left, so nothing
+   * of it is kept. Its library state and layout moved before the row did; what it still holds goes as a permanent
+   * delete's key goes, and the record of it is settled. A key a row holds again is never released.
+   */
+  async #releaseSeparatedKey(from: WorkingCopyId, to: WorkingCopyId): Promise<void> {
+    const worker = await this.#host.readiedWorker();
+    if ((await getHeldWorkingCopyKeys([from])).has(from)) {
+      await settleUpgradeDroppedWorkingCopies([from]);
+      return;
+    }
+    /* A crash between the row's move and this release: the state is still under the old key, so it moves first. */
+    const [state, moved] = await Promise.all([worker.getProjectLibraryState(from), worker.getProjectLibraryState(to)]);
+    if (state !== undefined && moved === undefined) {
+      const row = await getProjectFileSystemConfig(to);
+      if (row !== undefined) {
+        await worker.createProjectLibraryState({ ...state, workingCopyId: to, projectId: row.projectId });
+      }
+    }
+    await this.#host.releaseCopyState(from);
+    await settleUpgradeDroppedWorkingCopies([from]);
+  }
 
   /**
    * Move a project to the Trash.

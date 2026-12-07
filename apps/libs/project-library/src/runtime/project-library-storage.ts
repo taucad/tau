@@ -46,6 +46,7 @@ import {
   getHeldWorkingCopyKeys,
   getProjectFileSystemConfig,
   getUpgradeDroppedWorkingCopies,
+  getWorkingCopyRows,
   getWorkingCopiesOfProject,
   getWorkspace,
   getWorkspaceMetadata,
@@ -625,6 +626,40 @@ const checkDeleteOutcome = (
 };
 
 /**
+ * Release everything one working-copy key names on this device (W5, W7, W9): its layout and library row, its composer
+ * records, its disclosure preference, and, through `releaseIntent`, what the app keeps outside the worker by that key
+ * (its cloud intent, and the route-keyed stores and evidence queues the app binds). A permanent delete releases its
+ * copy's key this way, and **Make a separate project** the key a migrated row leaves (OQ22).
+ *
+ * @param io - The file facade, the worker, the query client and the app's release.
+ * @param key - The key.
+ * @public
+ */
+export const releaseWorkingCopyState = async (
+  {
+    fileManager,
+    worker,
+    queryClient,
+    releaseIntent,
+  }: Readonly<{
+    fileManager: ProjectLibraryFileManager;
+    worker: ProjectLibraryObjectStore;
+    queryClient: QueryClient;
+    releaseIntent?: (workingCopyId: WorkingCopyId) => void;
+  }>,
+  key: WorkingCopyId,
+): Promise<void> => {
+  await worker.deleteProjectResources(key);
+  await removeProjectComposerRecords(fileManager.recordFiles, key);
+  const updatedPreferences = await worker.setProjectDisclosure(key, undefined);
+  if (updatedPreferences) {
+    void queryClient.invalidateQueries({ queryKey: ['app-ui-preferences'] });
+  }
+  /* A minted key is never reused, so what the app keeps by it goes with the copy (W5 obligation, W7). */
+  releaseIntent?.(key);
+};
+
+/**
  * Release the deleted copy's own row and device state: its layout, library row, disclosure and composer records, all
  * keyed by the row (W5), so no other copy of the project loses anything, minted key or migrated (I6). The row goes
  * only while it still names the deleted directory: a row a pass moved meanwhile names a directory that was not deleted.
@@ -660,16 +695,7 @@ const releaseDeletedCopy = async (
   }
   for (const key of released) {
     // oxlint-disable-next-line no-await-in-loop -- one copy's state, a row or two per delete.
-    await worker.deleteProjectResources(key);
-    // oxlint-disable-next-line no-await-in-loop -- see above.
-    await removeProjectComposerRecords(fileManager.recordFiles, key);
-    // oxlint-disable-next-line no-await-in-loop -- see above.
-    const updatedPreferences = await worker.setProjectDisclosure(key, undefined);
-    if (updatedPreferences) {
-      void queryClient.invalidateQueries({ queryKey: ['app-ui-preferences'] });
-    }
-    /* A minted key is never reused, so its cloud intent goes with the copy (W5 obligation, W7). */
-    releaseIntent?.(key);
+    await releaseWorkingCopyState({ fileManager, worker, queryClient, releaseIntent }, key);
   }
   for (const row of deleted) {
     // oxlint-disable-next-line no-await-in-loop -- see above.
@@ -973,6 +999,15 @@ export type DiscoveryUpsert =
   | Readonly<{ kind: 'register'; registration: WorkingCopyRegistration }>
   /** A registered copy that has never opened, found a byte copy by a later pass: holds only ever add (OQ20). */
   | Readonly<{ kind: 'hold'; workingCopyId: WorkingCopyId; cloudHeld: CloudHeld }>
+  /**
+   * The rows the pass drops, as it read them: a drop applies only while the stored row still holds that project at that
+   * place and carries no separation (W9). A row a separation marked, or moved, since the pass read it keeps its device
+   * state, and a row already gone is its remover's to release.
+   */
+  | Readonly<{
+      kind: 'drop-seen';
+      rows: ReadonlyArray<Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId; locator: string }>>;
+    }>
   /** Configs the store upgrade dropped, settled: their device state swept with the deletes, or their key kept. */
   | Readonly<{ kind: 'settle-dropped'; workingCopyIds: readonly WorkingCopyId[] }>
   /**
@@ -1431,6 +1466,10 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
   }
   const unproven: WorkingCopyRow[] = [];
   for (const row of await upgradeDroppedRows()) {
+    /* A separated row's old key is the separation's to release, composer records and all; a pass never sweeps it (W9). */
+    if (row.reason === 'separated') {
+      continue;
+    }
     const root = base.rootKeyOf(row);
     const place = root === undefined ? undefined : placeKey(root, row.providerBasePath);
     const entry = place === undefined ? undefined : entryAt.get(place);
@@ -1462,6 +1501,16 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
   if (sweeps.length + settled.length > 0) {
     upserts.push({ kind: 'settle-dropped', workingCopyIds: [...settled, ...sweeps] });
   }
+  if (reconciliation.drops.length > 0) {
+    upserts.push({
+      kind: 'drop-seen',
+      rows: reconciliation.drops.map(({ row }) => ({
+        workingCopyId: row.workingCopyId,
+        projectId: row.projectId,
+        locator: workingCopyLocatorKey(row),
+      })),
+    });
+  }
   if (reconciliation.blocked.length > 0) {
     const blocked = new Set(reconciliation.blocked);
     result = {
@@ -1475,6 +1524,38 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
     result,
     writes: { upserts, deletes: [...reconciliation.drops.map(({ row }) => row.workingCopyId), ...sweeps] },
   };
+};
+
+/**
+ * The deletes of a pass that still apply: a dropped row's only while the stored row is the one the pass read, holding
+ * the same project at the same place with no separation under way (W9). The pass read its rows before it probed, so a
+ * row **Make a separate project** marked before its identity write (the write the probe then read as a vacancy) is
+ * marked by the time this reads it, and keeps its device state. Every other delete (a swept key no row holds) applies.
+ */
+const stillDroppable = async (writes: DiscoveryWrites): Promise<readonly string[]> => {
+  const seen = new Map(
+    (writes.upserts as readonly DiscoveryUpsert[]).flatMap((upsert) =>
+      upsert.kind === 'drop-seen' ? upsert.rows.map((row) => [row.workingCopyId as string, row] as const) : [],
+    ),
+  );
+  const checked = writes.deletes.filter((key) => seen.has(key));
+  if (checked.length === 0) {
+    return writes.deletes;
+  }
+  const stored = await getWorkingCopyRows(checked);
+  return writes.deletes.filter((key) => {
+    const read = seen.get(key);
+    if (read === undefined) {
+      return true;
+    }
+    const row = stored.get(key);
+    return (
+      row !== undefined &&
+      row.separating === undefined &&
+      row.projectId === read.projectId &&
+      workingCopyLocatorKey(row) === read.locator
+    );
+  });
 };
 
 /**
@@ -1497,7 +1578,7 @@ export const applyDiscovery = async (
     releaseIntent?: (workingCopyId: WorkingCopyId) => void;
   }>,
 ): Promise<Readonly<{ skipped: boolean }>> => {
-  const { deletes } = writes;
+  const deletes = await stillDroppable(writes);
   if (deletes.length > 0) {
     const readied = await worker();
     /* Each dropped row's own device state, by its key: no other copy's state is under it (W5). A key that does not

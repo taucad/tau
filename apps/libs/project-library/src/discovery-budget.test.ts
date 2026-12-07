@@ -77,6 +77,8 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => {
      * by its project id; a directory a pass registers gets a minted key (OQ3). */
     getProjectFileSystemConfig: async (key: string) => remembered(routes().get(key)),
     getAllProjectFileSystemConfigs: async () => [...routes().values()].map((route) => remembered(route)!),
+    getWorkingCopyRows: async (keys: readonly string[]) =>
+      new Map(keys.flatMap((key) => (routes().has(key) ? [[key, rowOf(routes().get(key)!)] as const] : []))),
     getWorkingCopiesOfProject: async (projectId: string) =>
       [...routes().values()].filter((route) => route.projectId === projectId).map((route) => remembered(route)!),
     setProjectFileSystemConfig: async (config: LibraryProfileRoute) => {

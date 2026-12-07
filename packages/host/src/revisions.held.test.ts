@@ -4,9 +4,10 @@ import { join } from 'node:path';
 
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 import { createIsomorphicGitRevisionPort } from '@taucad/revisions';
+import type { RevisionPort } from '@taucad/revisions';
 import { expect, it, vi } from 'vitest';
 
-import { createProjectRevisions } from '#revisions.js';
+import { createProjectRevisions, openProjectRevisions } from '#revisions.js';
 
 const projectId = 'proj_W9HostHeldAAAAAAAAAA';
 
@@ -104,3 +105,70 @@ it('should say the copy is held once a cloud call is refused because another cli
     await rm(workspaceRoot, { recursive: true, force: true });
   }
 });
+
+/*
+ * W9 (the narrowing replaced): the command line keys no working copy, and still never reaches the original's cloud
+ * from a copy that was made a separate project but kept the original's remote. The open unlinks it (W9 review N3).
+ */
+it('should reach no cloud repository of the original from a separated copy on the command line', async () => {
+  const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-separated-cli-'));
+  const configDirectory = await mkdtemp(join(tmpdir(), 'tau-host-separated-cli-config-'));
+  const previousConfig = process.env['TAU_CONFIG_DIR'];
+  process.env['TAU_CONFIG_DIR'] = configDirectory;
+  const separated = 'proj_W9HostSeparatedAAAAAA';
+  const original = 'https://api.tau.new/v1/git/proj_W9HostOriginalAAAAAAA.git';
+  const filesystem = new NodeFsProvider(workspaceRoot);
+  await filesystem.writeFile('main.ts', 'first');
+  await filesystem.writeFile('.tau/project.json', `${JSON.stringify({ version: 1, projectId: separated })}\n`);
+  const real = createIsomorphicGitRevisionPort({
+    filesystem,
+    checkouts: { projectId: separated, root: () => filesystem },
+  });
+  await real.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
+  await real.setRemote({ name: 'origin', url: original });
+  await real.setRemote({ name: 'tau', url: original });
+  const reached: string[] = [];
+  const urlOf = async (remote: string | Readonly<{ url: string }>): Promise<string | undefined> => {
+    if (typeof remote !== 'string') {
+      return remote.url;
+    }
+    const remotes = await real.listRemotes();
+    return remotes.find((entry) => entry.name === remote)?.url;
+  };
+  const port: RevisionPort = {
+    ...real,
+    listRemoteRefs: async (remote, input) => {
+      reached.push(`list ${String(await urlOf(remote))}`);
+      return real.listRemoteRefs(remote, input);
+    },
+    fetch: async (input) => {
+      reached.push(`fetch ${String(await urlOf(input.remote))}`);
+      return { refs: [] };
+    },
+    push: async (input) => {
+      reached.push(`push ${String(await urlOf(input.remote))}`);
+      return { refs: [] };
+    },
+  };
+  const revisions = await openProjectRevisions({
+    workspaceRoot,
+    port,
+    apiBaseUrl: 'https://api.tau.new',
+  });
+  try {
+    await revisions.openFromRemote();
+
+    expect(reached.filter((call) => call.endsWith(original))).toStrictEqual([]);
+    const remotes = await real.listRemotes();
+    expect(remotes.map((remote) => remote.url)).not.toContain(original);
+  } finally {
+    await revisions.close();
+    if (previousConfig === undefined) {
+      delete process.env['TAU_CONFIG_DIR'];
+    } else {
+      process.env['TAU_CONFIG_DIR'] = previousConfig;
+    }
+    await rm(workspaceRoot, { recursive: true, force: true });
+    await rm(configDirectory, { recursive: true, force: true });
+  }
+}, 60_000);

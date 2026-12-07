@@ -7,7 +7,7 @@
  * learns an effect and the wrapper never learns a state kind, so a future state
  * is a union member, a case in `describeProjectRouteNotice` and a test row.
  */
-import { useCallback, useContext, useRef } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   ArrowLeft,
@@ -38,9 +38,16 @@ import { useProjectManager } from '#hooks/use-project-manager.js';
 import { useFocus, useSessions } from '#hooks/use-sessions.js';
 import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
 import { projectFilesCopy, projectSessionFailedCopy, projectSessionOfflineCopy } from '#lib/project-open-copy.js';
-import { useTauCloudIntent } from '#hooks/use-cloud-projects.js';
-import { useOpenCloudProject } from '#hooks/use-open-cloud-project.js';
+import { useCloudProjects, useTauCloudIntent } from '#hooks/use-cloud-projects.js';
+import {
+  awayRowsByRecency,
+  firstGrantableFolder,
+  requestFolderNow,
+  useOpenCloudProject,
+} from '#hooks/use-open-cloud-project.js';
 import type { AskAwayCopy, AwayCopyChoice } from '#hooks/use-open-cloud-project.js';
+import { getWorkingCopiesOfProject } from '@taucad/files-ui/filesystem/handle-store';
+import { useRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { useProjects } from '#hooks/use-projects.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { AwayCopyEntry } from '@taucad/project-library/runtime/project-library-storage';
@@ -93,10 +100,27 @@ const projectsPath = '/projects';
 /* D1: the trashed view behind one query parameter. W6 replaces this literal with the shared helper. */
 const projectsTrashPath = '/projects?trash=1';
 
-const projectsAction: ProjectRouteNoticeAction = { label: 'Go to projects', run: 'projects', icon: Hammer };
-const backAction: ProjectRouteNoticeAction = { label: 'Go back', run: 'back', icon: ArrowLeft };
-const retryAction: ProjectRouteNoticeAction = { label: 'Try again', run: 'retry', icon: RefreshCw, isPrimary: true };
-const libraryAction: ProjectRouteNoticeAction = { label: 'Open project library', run: 'projects', icon: Hammer };
+const projectsAction: ProjectRouteNoticeAction = {
+  label: 'Go to projects',
+  run: 'projects',
+  icon: Hammer,
+};
+const backAction: ProjectRouteNoticeAction = {
+  label: 'Go back',
+  run: 'back',
+  icon: ArrowLeft,
+};
+const retryAction: ProjectRouteNoticeAction = {
+  label: 'Try again',
+  run: 'retry',
+  icon: RefreshCw,
+  isPrimary: true,
+};
+const libraryAction: ProjectRouteNoticeAction = {
+  label: 'Open project library',
+  run: 'projects',
+  icon: Hammer,
+};
 
 const closedDescription = (reason: ProjectSessionCloseReason | undefined, idleWindowMilliseconds: number): string => {
   if (reason === 'idle') {
@@ -144,25 +168,66 @@ const recoveryFailure: Record<
 
 /**
  * The copies this device holds of the project a project-id address names, when none of them is listed: those whose
- * folder is away, each by its place, and whether any cannot be read now (the open table).
+ * folder is away and those that cannot be read now, each by its place (the open table), and whether another copy can
+ * be downloaded: the person is signed in and their Tau Cloud listing holds the project (re-review N3).
  *
  * @public
  */
-export type MissingProjectCopies = Readonly<{ away: readonly AwayCopyEntry[]; unknown: boolean }>;
+export type MissingProjectCopies = Readonly<{
+  away: readonly AwayCopyEntry[];
+  unknown: readonly AwayCopyEntry[];
+  cloudHeld: boolean;
+}>;
+
+const showInLibraryAction: ProjectRouteNoticeAction = {
+  label: 'Show in library',
+  run: 'projects',
+  icon: Hammer,
+};
+const downloadCopyAction: ProjectRouteNoticeAction = {
+  label: 'Download another copy',
+  run: 'download-copy',
+};
+
+/** Where the copies are, as a sentence's start. */
+const copiesIn = (copies: readonly AwayCopyEntry[]): string =>
+  `${copies.length === 1 ? 'Its copy on this device is in' : 'Its copies on this device are in'} ${copies
+    .map((copy) => copy.place)
+    .join(', ')}`;
 
 /**
- * The open table's answer for a project-id address held only by copies the library does not list: a copy that cannot
- * be read is never called "not connected" and offers no download; copies whose folders are away offer **Reconnect**
- * and **Download another copy** (OQ5).
+ * The open table's answer for a project-id address held only by copies the library does not list. A copy that cannot
+ * be read is never called "not connected"; it says where it is and links the library. When every unlisted copy was read
+ * and holds an invalid project, a refresh cannot help, so another copy is offered when the cloud holds the project
+ * (N2). Copies whose folders are away offer **Reconnect**, and **Download another copy** when the cloud holds the
+ * project (OQ5, N3).
  */
-const heldCopiesNotice = ({ away, unknown }: MissingProjectCopies): ProjectRouteNoticeSpec | undefined => {
-  if (unknown) {
+const heldCopiesNotice = ({ away, unknown, cloudHeld }: MissingProjectCopies): ProjectRouteNoticeSpec | undefined => {
+  if (unknown.length > 0) {
+    const invalidOnly = away.length === 0 && unknown.every((copy) => copy.invalid === true);
+    if (invalidOnly && cloudHeld) {
+      return {
+        icon: FolderX,
+        tone: 'neutral',
+        title: 'This project can’t be opened from this device',
+        description: `${copiesIn(unknown)}, and Tau can’t read it as a project. See what’s wrong in the project library, or download another copy from Tau Cloud.`,
+        actions: [{ ...showInLibraryAction, isPrimary: true }, downloadCopyAction],
+      };
+    }
     return {
       icon: FolderX,
       tone: 'neutral',
       title: 'This project can’t be opened right now',
-      description: 'Its copy on this device can’t be read. Refresh the library, then try again.',
-      actions: [{ label: 'Refresh', run: 'refresh-library', icon: RefreshCw, isPrimary: true }, projectsAction],
+      description: `${copiesIn(unknown)}, and can’t be read. Refresh the library, then try again.`,
+      actions: [
+        {
+          label: 'Refresh',
+          run: 'refresh-library',
+          icon: RefreshCw,
+          isPrimary: true,
+        },
+        showInLibraryAction,
+      ],
     };
   }
   if (away.length === 0) {
@@ -173,14 +238,14 @@ const heldCopiesNotice = ({ away, unknown }: MissingProjectCopies): ProjectRoute
     icon: Unplug,
     tone: 'neutral',
     title: 'This project is in a folder that isn’t connected',
-    description: `${away.length === 1 ? 'Its copy on this device is in' : 'Its copies on this device are in'} ${away
-      .map((copy) => copy.place)
-      .join(', ')}. Reconnect the folder to open it, or download another copy from Tau Cloud.${
-      unsynced ? ' That copy may hold changes that aren’t backed up.' : ''
-    }`,
+    description: `${copiesIn(away)}. ${
+      cloudHeld
+        ? 'Reconnect the folder to open it, or download another copy from Tau Cloud.'
+        : 'Reconnect the folder to open it.'
+    }${unsynced ? ' That copy may hold changes that aren’t backed up.' : ''}`,
     actions: [
       { label: 'Reconnect', run: 'reconnect-copy', isPrimary: true },
-      { label: 'Download another copy', run: 'download-copy' },
+      ...(cloudHeld ? [downloadCopyAction] : []),
     ],
   };
 };
@@ -202,7 +267,11 @@ export const describeProjectRouteNotice = (
     isOffline = false,
     isCloudPending = false,
     copies,
-  }: Readonly<{ isOffline?: boolean; isCloudPending?: boolean; copies?: MissingProjectCopies }> = {},
+  }: Readonly<{
+    isOffline?: boolean;
+    isCloudPending?: boolean;
+    copies?: MissingProjectCopies;
+  }> = {},
 ): ProjectRouteNoticeSpec | undefined => {
   switch (state.kind) {
     case 'editor': {
@@ -210,7 +279,14 @@ export const describeProjectRouteNotice = (
     }
     case 'resolving': {
       /* Nothing to say yet: an empty title is what tells the renderer to show the workspace skeleton. */
-      return { icon: Loader, tone: 'neutral', live: 'status', title: '', description: '', actions: [] };
+      return {
+        icon: Loader,
+        tone: 'neutral',
+        live: 'status',
+        title: '',
+        description: '',
+        actions: [],
+      };
     }
     case 'closed': {
       return {
@@ -238,7 +314,14 @@ export const describeProjectRouteNotice = (
         live: 'alert',
         title,
         description,
-        actions: [{ label: 'Try again', run: 'reload', icon: RefreshCw, isPrimary: true }],
+        actions: [
+          {
+            label: 'Try again',
+            run: 'reload',
+            icon: RefreshCw,
+            isPrimary: true,
+          },
+        ],
       };
     }
     case 'trashed': {
@@ -299,7 +382,11 @@ export const describeProjectRouteNotice = (
       };
     }
     case 'recovery-failed': {
-      return { tone: 'soft-error', live: 'alert', ...recoveryFailure[state.reason] };
+      return {
+        tone: 'soft-error',
+        live: 'alert',
+        ...recoveryFailure[state.reason],
+      };
     }
     case 'native-kernel': {
       return {
@@ -310,7 +397,15 @@ export const describeProjectRouteNotice = (
           'This project runs native code that the web runtime does not include. Open it in Tau Desktop to continue.',
         /* The download is offered only once a non-prerelease exists (Q56, DSK-7). */
         actions: isTauDesktopReleased()
-          ? [{ label: 'Get Tau Desktop', run: 'desktop', icon: MonitorDown, isPrimary: true }, projectsAction]
+          ? [
+              {
+                label: 'Get Tau Desktop',
+                run: 'desktop',
+                icon: MonitorDown,
+                isPrimary: true,
+              },
+              projectsAction,
+            ]
           : [{ ...projectsAction, isPrimary: true }],
       };
     }
@@ -485,32 +580,77 @@ function AddressedProjectNotice({
   readonly projectId: string;
 }): React.JSX.Element | undefined {
   const { projects, awayCopies, unknownCopies } = useProjects({ scope: 'all' });
-  /* The person chose on the notice, so the open's question answers with that choice. */
-  const choice = useRef<AwayCopyChoice>(undefined);
-  const open = useOpenCloudProject(useCallback<AskAwayCopy>(async () => choice.current, []));
+  const { getProjectLibraryState } = useProjectManager();
+  /* Another copy comes from Tau Cloud only for a signed-in person whose listing holds the project (N3). */
+  const account = useRevisionSessionUser()?.id;
+  const { projects: cloudProjects, isSettled: isCloudSettled } = useCloudProjects();
+  const cloudEntry =
+    account !== undefined && isCloudSettled
+      ? cloudProjects.find((entry) => entry.id === projectId && entry.cloudState !== 'deleting')
+      : undefined;
+  /* The person chose on the notice, so the verb takes that choice instead of asking. */
+  const open = useOpenCloudProject(useCallback<AskAwayCopy>(async () => undefined, []));
   const away = awayCopies.filter((copy) => copy.projectId === projectId);
-  const unknown = unknownCopies.some((copy) => copy.projectId === projectId);
+  const unknown = unknownCopies.filter((copy) => copy.projectId === projectId);
+  /* The folder **Reconnect** asks for, found before the click: a browser grants a folder only within the click, so its
+   * request must start before anything is awaited (N5). */
+  const awayKeys = away.map((copy) => copy.workingCopyId).join(',');
+  const [folder, setFolder] = useState<FileSystemDirectoryHandle | undefined>();
+  useEffect(() => {
+    const effect = { isCurrent: true };
+    const keys = new Set(awayKeys.split(','));
+    // async-iife: bootstrap -- the effect reads the device's rows and handles, and keeps none it finds stale.
+    void (async (): Promise<void> => {
+      const rows = await getWorkingCopiesOfProject(projectId).catch(() => []);
+      const ordered = await awayRowsByRecency(
+        rows.filter((row) => keys.has(row.workingCopyId)),
+        getProjectLibraryState,
+      );
+      const found = await firstGrantableFolder(ordered);
+      if (effect.isCurrent) {
+        setFolder(found);
+      }
+    })();
+    return () => {
+      effect.isCurrent = false;
+    };
+  }, [awayKeys, getProjectLibraryState, projectId]);
   /* The stub's name until the open pull brings the project's own; the copy's directory names it meanwhile. */
-  const name = away[0]?.place.split('/').at(-1) ?? 'This project';
+  const name = cloudEntry?.name ?? (away[0] ?? unknown[0])?.place.split('/').at(-1) ?? 'This project';
   const openAddressed = useCallback(
     (chosen: Exclude<AwayCopyChoice, undefined>): void => {
-      choice.current = chosen;
+      /* Before any await, within the click (N5). No folder to ask for sends the person where folders are managed. */
+      const granted =
+        chosen === 'reconnect' ? (folder === undefined ? Promise.resolve(false) : requestFolderNow(folder)) : undefined;
       // async-iife: bootstrap -- a click starts the open, which reports its own failure.
       void (async (): Promise<void> => {
         try {
-          await open({ id: projectId, name, role: 'owner' });
+          await open(cloudEntry ?? { id: projectId, name, role: 'owner' }, {
+            chosen,
+            ...(granted === undefined ? {} : { granted }),
+          });
         } catch (error) {
           toast.error(error instanceof Error ? error.message : 'Could not open this project');
         }
       })();
     },
-    [name, open, projectId],
+    [cloudEntry, folder, name, open, projectId],
   );
   /* A copy in Trash does not answer the address while a copy elsewhere may hold it outside Trash (N4). */
   const held =
     !projects.some((project) => project.projectId === projectId && project.deletedAt === undefined) &&
-    (away.length > 0 || unknown);
-  return <RouteNotice state={state} {...(held ? { copies: { away, unknown }, openAddressed } : {})} />;
+    (away.length > 0 || unknown.length > 0);
+  return (
+    <RouteNotice
+      state={state}
+      {...(held
+        ? {
+            copies: { away, unknown, cloudHeld: cloudEntry !== undefined },
+            openAddressed,
+          }
+        : {})}
+    />
+  );
 }
 
 /**

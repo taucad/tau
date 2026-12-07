@@ -458,6 +458,77 @@ describe('fs-handles v5: the working-copies store', () => {
     });
   });
 
+  /* What the device learns about a copy's cloud connection (OQ7) and its last session (OQ5), stored on its row only when
+   * it changed. */
+  describe('the cloud facts on the row (OQ5, OQ7)', () => {
+    it('should register a directory with the cloud remote its evidence read', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered', cloudRemote: true },
+      ]);
+
+      const read = await store.getProjectFileSystemConfig(row!.workingCopyId);
+      expect(read?.cloudRemote).toBe(true);
+    });
+
+    it('should write a changed fact in the same write as the moves, and keep a field this build does not know', async () => {
+      const store = await loadStore();
+      const [moved, known] = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered' },
+        { location: home(projectA, 'two'), origin: 'discovered', cloudRemote: true },
+      ]);
+      const values = await rawAll('workingCopies');
+      const stored = values.find(
+        (value) => (value as { workingCopyId: string }).workingCopyId === known!.workingCopyId,
+      );
+      await rawPut({ ...(stored as Record<string, unknown>), identityHead: { size: 3 } });
+      const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction');
+
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [{ ...moved!, providerBasePath: 'three' }],
+        deletes: [],
+        facts: [
+          { workingCopyId: moved!.workingCopyId, cloudRemote: true },
+          { workingCopyId: known!.workingCopyId, cloudRemote: false },
+        ],
+      });
+
+      expect(transaction.mock.calls.filter(([, mode]) => mode === 'readwrite')).toHaveLength(1);
+      transaction.mockRestore();
+      expect(await store.getProjectFileSystemConfig(moved!.workingCopyId)).toMatchObject({
+        providerBasePath: 'three',
+        cloudRemote: true,
+      });
+      expect(await store.getProjectFileSystemConfig(known!.workingCopyId)).toMatchObject({ cloudRemote: false });
+      const after = await rawAll('workingCopies');
+      const raw = after.find((value) => (value as { workingCopyId: string }).workingCopyId === known!.workingCopyId);
+      expect(raw).toMatchObject({ identityHead: { size: 3 } });
+    });
+
+    it('should write a fact only when it changed, and skip a row that is not there', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered', cloudRemote: true },
+      ]);
+      const put = vi.spyOn(IDBObjectStore.prototype, 'put');
+
+      await store.setWorkingCopyFacts([
+        { workingCopyId: row!.workingCopyId, cloudRemote: true },
+        { workingCopyId: mintedKey, unsyncedAtClose: true },
+      ]);
+      expect(put).not.toHaveBeenCalled();
+
+      await store.setWorkingCopyFacts([{ workingCopyId: row!.workingCopyId, unsyncedAtClose: true }]);
+      expect(put).toHaveBeenCalledOnce();
+      put.mockRestore();
+      expect(await store.getProjectFileSystemConfig(row!.workingCopyId)).toMatchObject({
+        cloudRemote: true,
+        unsyncedAtClose: true,
+      });
+      expect(await store.getProjectFileSystemConfig(mintedKey)).toBeUndefined();
+    });
+  });
+
   /* A re-point (a pass's move, a reconnect's swap, Locate) writes a row it read earlier: it moves the row and keeps what
    * the copy's own events recorded on it since (CodeRabbit on taucad/tau#3397). */
   describe('moving a row', () => {

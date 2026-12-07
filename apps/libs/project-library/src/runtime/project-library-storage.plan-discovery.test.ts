@@ -18,6 +18,7 @@ import type { DiscoveryUpsert as Upsert } from '#runtime/project-library-storage
 const holdsSet = vi.fn(async () => undefined);
 const upgradeDropped = vi.fn(async (): Promise<WorkingCopyRow[]> => []);
 const dropsSettled = vi.fn(async () => undefined);
+const configChangesApplied = vi.fn(async (_changes: unknown) => undefined);
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   listWorkspaces: async () => [],
@@ -25,7 +26,7 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   getUpgradeDroppedWorkingCopies: upgradeDropped,
   settleUpgradeDroppedWorkingCopies: dropsSettled,
   registerWorkingCopies: async () => [],
-  applyProjectFileSystemConfigChanges: async () => undefined,
+  applyProjectFileSystemConfigChanges: configChangesApplied,
 }));
 
 const { applyDiscovery, persistentStorageRootKey, planDiscovery } = await import('#runtime/project-library-storage.js');
@@ -51,7 +52,7 @@ const row = (
   workingCopyId: WorkingCopyId,
   projectId: ProjectId,
   directory: string,
-  extra: Partial<Pick<WorkingCopyRow, 'origin' | 'recordDevices' | 'cloudHeld'>> = {},
+  extra: Partial<Pick<WorkingCopyRow, 'origin' | 'recordDevices' | 'cloudHeld' | 'cloudRemote'>> = {},
 ): WorkingCopyRow => ({
   backend: 'opfs',
   providerBasePath: directory,
@@ -533,5 +534,70 @@ describe('planDiscovery: byte-copy evidence (OQ18, OQ20)', () => {
 
       expect(dropsSettled).toHaveBeenCalledExactlyOnceWith([droppedQ.workingCopyId]);
     });
+  });
+});
+
+/* OQ7: a row's cloud mark is its copy's own connection, so every pass that read a copy's git config stores what it read,
+ * and only where it changed. */
+describe('planDiscovery: a copy’s cloud remote (OQ7)', () => {
+  const evidence = (cloudRepository: boolean): CopyEvidence => ({
+    devices: { current: [d1], retired: [] },
+    cloudRepository,
+    held: false,
+  });
+
+  it('should register a copy with the cloud remote its evidence read', async () => {
+    const upserts = await plan(
+      [live],
+      [valid(projectP, 'gearbox'), valid(projectP, 'copy')],
+      ports({ copy: evidence(true) }),
+    );
+
+    expect(registrationAt(upserts, 'copy')).toMatchObject({ cloudRemote: true });
+  });
+
+  it('should store a known copy’s cloud remote where the read changed it, and nothing where it did not', async () => {
+    const changed = row(key('c'), projectP, 'changed', { cloudRemote: true });
+    const unchanged = row(key('u'), projectP, 'unchanged', { cloudRemote: false });
+    const unknown = row(key('n'), projectP, 'unknown');
+    const entries = [valid(projectP, 'changed'), valid(projectP, 'unchanged'), valid(projectP, 'unknown')];
+    const given = ports({ changed: evidence(false), unchanged: evidence(false), unknown: evidence(true) });
+
+    const upserts = await plan([changed, unchanged, unknown], entries, given);
+
+    expect(
+      upserts
+        .filter((upsert) => upsert.kind === 'facts')
+        .toSorted((a, b) => a.workingCopyId.localeCompare(b.workingCopyId)),
+    ).toEqual([
+      { kind: 'facts', workingCopyId: changed.workingCopyId, cloudRemote: false },
+      { kind: 'facts', workingCopyId: unknown.workingCopyId, cloudRemote: true },
+    ]);
+  });
+
+  it('should store nothing for a copy whose evidence it did not read', async () => {
+    const lone = row(key('l'), projectQ, 'lone', { cloudRemote: true });
+
+    const upserts = await plan([lone], [valid(projectQ, 'lone')], ports({}));
+
+    expect(upserts).toEqual([]);
+  });
+
+  it('should write the facts in the moves’ write, and sync no roots for facts alone', async () => {
+    configChangesApplied.mockClear();
+    const syncProjectRoots = vi.fn(async () => undefined);
+    const fileManager = { workspace: { syncProjectRoots } } as unknown as Parameters<typeof applyDiscovery>[0];
+
+    await applyDiscovery(fileManager, async () => worker, {
+      writes: { upserts: [{ kind: 'facts', workingCopyId: key('c'), cloudRemote: false }], deletes: [] },
+      stopped: () => false,
+    });
+
+    expect(configChangesApplied).toHaveBeenCalledExactlyOnceWith({
+      upserts: [],
+      deletes: [],
+      facts: [{ workingCopyId: key('c'), cloudRemote: false }],
+    });
+    expect(syncProjectRoots).not.toHaveBeenCalled();
   });
 });

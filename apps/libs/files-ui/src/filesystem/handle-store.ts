@@ -2382,7 +2382,74 @@ export type ProjectFileSystemConfigChanges = {
   readonly upserts: readonly WorkingCopyWrite[];
   /** Row keys. */
   readonly deletes: readonly string[];
+  /** Facts a discovery pass read about copies (OQ7), written after the moves, each only where it changed. */
+  readonly facts?: readonly WorkingCopyFacts[];
 };
+
+/**
+ * What the device learned about one copy's cloud connection and session, for its row: whether its own git config
+ * names a cloud repository (OQ7), and whether it holds changes the cloud has not taken (OQ5). An absent field is not
+ * known and leaves the stored one as it is.
+ *
+ * @public
+ */
+export type WorkingCopyFacts = Readonly<{
+  workingCopyId: WorkingCopyId;
+  cloudRemote?: boolean;
+  unsyncedAtClose?: boolean;
+}>;
+
+/**
+ * Put each fact that differs from its row's stored value, in the caller's transaction: an unchanged fact writes
+ * nothing, and a key with no row is skipped. The stored value is spread, so a field this build does not know stays.
+ */
+const putChangedFacts = async (store: IDBObjectStore, facts: readonly WorkingCopyFacts[]): Promise<void> => {
+  for (const { workingCopyId, ...fact } of facts) {
+    // oxlint-disable-next-line no-await-in-loop -- one transaction: each row is read before it is rewritten.
+    const stored: unknown = await readRequest(store.get(workingCopyId));
+    const row = readWorkingCopyRow(stored);
+    if (row === undefined) {
+      continue;
+    }
+    const changed = {
+      ...(fact.cloudRemote === undefined || fact.cloudRemote === row.cloudRemote
+        ? {}
+        : { cloudRemote: fact.cloudRemote }),
+      ...(fact.unsyncedAtClose === undefined || fact.unsyncedAtClose === row.unsyncedAtClose
+        ? {}
+        : { unsyncedAtClose: fact.unsyncedAtClose }),
+    };
+    if (Object.keys(changed).length > 0) {
+      store.put({ ...(stored as Record<string, unknown>), ...changed });
+    }
+  }
+};
+
+/**
+ * Store what the device learned about copies (OQ5, OQ7), each fact only where it differs from the row's.
+ *
+ * @param facts - Each copy's key and the facts learned.
+ * @public
+ */
+export async function setWorkingCopyFacts(facts: readonly WorkingCopyFacts[]): Promise<void> {
+  if (facts.length === 0) {
+    return;
+  }
+  await withStorageWrite(async () =>
+    withDb(async (db) => {
+      const tx = db.transaction(workingCopiesStoreName, 'readwrite');
+      const done = waitForTransaction(tx);
+      try {
+        await putChangedFacts(tx.objectStore(workingCopiesStoreName), facts);
+      } catch (error) {
+        abortActiveTransaction(tx);
+        await done.catch(() => undefined);
+        throw error;
+      }
+      await done;
+    }),
+  );
+}
 
 /**
  * Write one complete route-generation diff to `workingCopies` in a single transaction: rows to put and keys to delete.
@@ -2412,6 +2479,7 @@ export async function applyProjectFileSystemConfigChanges(changes: ProjectFileSy
     }
   }
   if (upserts.length === 0 && changes.deletes.length === 0) {
+    await setWorkingCopyFacts(changes.facts ?? []);
     return;
   }
 
@@ -2427,6 +2495,7 @@ export async function applyProjectFileSystemConfigChanges(changes: ProjectFileSy
           store.delete(key);
         }
         put = await putMovedRows(store, upserts);
+        await putChangedFacts(store, changes.facts ?? []);
       } catch (error) {
         abortActiveTransaction(tx);
         await done.catch(() => undefined);
@@ -2597,6 +2666,8 @@ export type WorkingCopyRegistration = Readonly<{
    */
   recoveredKey?: WorkingCopyId;
   cloudHeld?: CloudHeld;
+  /** Whether the directory's own git config names a cloud repository, when the pass read it (OQ7). */
+  cloudRemote?: boolean;
 }>;
 
 /**
@@ -2623,6 +2694,37 @@ const mergedHold = (held: CloudHeld | undefined, added: CloudHeld | undefined): 
   held === undefined || added === undefined
     ? (held ?? added)
     : { devices: [...new Set([...held.devices, ...added.devices])] };
+
+/**
+ * What a registration writes over a row of the same project already at its directory: a hold only on a copy that has
+ * never opened (holds only ever add) and the cloud remote the pass read, or nothing (`put` absent) when it adds neither.
+ * The stored value is spread, so a field this build does not know stays (FW7 review R1).
+ */
+const registeredOver = (
+  stored: unknown,
+  existing: WorkingCopyRow,
+  registration: WorkingCopyRegistration,
+): Readonly<{ put?: Record<string, unknown>; row: WorkingCopyRow }> => {
+  const cloudHeld =
+    existing.recordDevices === undefined ? mergedHold(existing.cloudHeld, registration.cloudHeld) : existing.cloudHeld;
+  const { cloudRemote = existing.cloudRemote } = registration;
+  if (cloudHeld === existing.cloudHeld && cloudRemote === existing.cloudRemote) {
+    return { row: existing };
+  }
+  const put = { ...(stored as Record<string, unknown>), ...registeredFacts({ cloudHeld, cloudRemote }) };
+  return { put, row: readWorkingCopyRow(put) ?? existing };
+};
+
+/** The facts a registration stores on a row: its hold and its cloud remote, each only when known. */
+const registeredFacts = ({
+  cloudHeld,
+  cloudRemote,
+}: Pick<WorkingCopyRegistration, 'cloudHeld' | 'cloudRemote'>): Partial<
+  Pick<WorkingCopyRow, 'cloudHeld' | 'cloudRemote'>
+> => ({
+  ...(cloudHeld === undefined ? {} : { cloudHeld }),
+  ...(cloudRemote === undefined ? {} : { cloudRemote }),
+});
 
 /**
  * Register directories no row names, each by the key rule, in one transaction that reads the store by locator before it
@@ -2665,15 +2767,11 @@ export async function registerWorkingCopies(
               continue;
             }
             if (existing.projectId === registration.location.projectId) {
-              const cloudHeld = mergedHold(existing.cloudHeld, registration.cloudHeld);
-              if (existing.recordDevices !== undefined || cloudHeld === existing.cloudHeld) {
-                registered.push({ status: 'existing', row: existing });
-                continue;
+              const merged = registeredOver(stored, existing, registration);
+              if (merged.put !== undefined) {
+                store.put(merged.put);
               }
-              /* The stored value is spread, so a field this build does not know stays (FW7 review R1). */
-              const next = { ...(stored as Record<string, unknown>), cloudHeld };
-              store.put(next);
-              registered.push({ status: 'existing', row: readWorkingCopyRow(next) ?? existing });
+              registered.push({ status: 'existing', row: merged.row });
               continue;
             } else if (registration.origin === 'created') {
               store.delete(existing.workingCopyId);
@@ -2697,7 +2795,7 @@ export async function registerWorkingCopies(
             projectId: registration.location.projectId,
             workingCopyId,
             origin,
-            ...(registration.cloudHeld === undefined ? {} : { cloudHeld: registration.cloudHeld }),
+            ...registeredFacts(registration),
           });
           if (row === undefined) {
             throw new TypeError(`Not a working copy of a project: ${registration.location.projectId}`);

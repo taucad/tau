@@ -961,7 +961,9 @@ export type DiscoveryUpsert =
   /** A registered copy that has never opened, found a byte copy by a later pass: holds only ever add (OQ20). */
   | Readonly<{ kind: 'hold'; workingCopyId: WorkingCopyId; cloudHeld: CloudHeld }>
   /** Configs the store upgrade dropped, settled: their device state swept with the deletes, or their key kept. */
-  | Readonly<{ kind: 'settle-dropped'; workingCopyIds: readonly WorkingCopyId[] }>;
+  | Readonly<{ kind: 'settle-dropped'; workingCopyIds: readonly WorkingCopyId[] }>
+  /** A known copy whose git config the pass read naming a cloud repository, or not, unlike its row (OQ7). */
+  | Readonly<{ kind: 'facts'; workingCopyId: WorkingCopyId; cloudRemote: boolean }>;
 
 /** What planning reads beyond the scan: the worker, storage's probe, and a directory's own evidence. */
 export type DiscoveryPlanPorts = Readonly<{
@@ -1126,6 +1128,25 @@ const listedRootKeys = (result: LibraryDiscoveryResult): ((root: string) => stri
   );
   return (root) => aliasOf.get(root) ?? root;
 };
+
+/** What a directory's evidence says of its cloud remote, for a registration: nothing when it was not read (OQ7). */
+const cloudRemoteOf = (read: CopyEvidence | undefined): { readonly cloudRemote?: boolean } =>
+  read === undefined ? {} : { cloudRemote: read.cloudRepository };
+
+/**
+ * A copy's cloud mark is its own connection (OQ7): wherever a pass read a known or re-pointed copy's git config, its
+ * row takes what was read, in the pass's own write and only when it changed.
+ */
+const cloudRemoteFacts = (
+  copies: ReadonlyArray<Readonly<{ row: WorkingCopyRow }>>,
+  evidenceAt: (row: WorkingCopyRow) => CopyEvidence | undefined,
+): DiscoveryUpsert[] =>
+  copies.flatMap(({ row }): DiscoveryUpsert[] => {
+    const cloudRemote = evidenceAt(row)?.cloudRepository;
+    return cloudRemote === undefined || cloudRemote === row.cloudRemote
+      ? []
+      : [{ kind: 'facts', workingCopyId: row.workingCopyId, cloudRemote }];
+  });
 
 /**
  * Decide a pass's writes by the classification table (project identity blueprint, Discovery classification): rows
@@ -1301,9 +1322,11 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
         origin: 'discovered',
         ...(recoverable ? { recoveredKey } : {}),
         ...(cloudHeld === undefined ? {} : { cloudHeld }),
+        ...cloudRemoteOf(read),
       },
     });
   }
+  upserts.push(...cloudRemoteFacts([...reconciliation.known, ...reconciliation.repoints], evidenceAt));
   /* A copy compared again is compared with the earlier copies only: not with another copy compared again, nor with one
    * held from the cloud, whose devices it rotated away from its source; and only with one whose devices are known, so
    * a sibling whose folder went away holds nothing it did not hold before. Its current devices are compared with each
@@ -1460,8 +1483,12 @@ export const applyDiscovery = async (
   const applied = skipped ? [] : upserts;
   const repoints = applied.flatMap((upsert) => (upsert.kind === 'repoint' ? [upsert.row] : []));
   const registrations = applied.flatMap((upsert) => (upsert.kind === 'register' ? [upsert.registration] : []));
-  if (repoints.length > 0 || deletes.length > 0) {
-    await applyProjectFileSystemConfigChanges({ upserts: repoints, deletes });
+  const facts = applied.flatMap((upsert) =>
+    upsert.kind === 'facts' ? [{ workingCopyId: upsert.workingCopyId, cloudRemote: upsert.cloudRemote }] : [],
+  );
+  if (repoints.length > 0 || deletes.length > 0 || facts.length > 0) {
+    /* The facts go in the moves' own transaction: a pass adds no write of its own for them (OQ7). */
+    await applyProjectFileSystemConfigChanges({ upserts: repoints, deletes, ...(facts.length > 0 ? { facts } : {}) });
   }
   if (registrations.length > 0) {
     const outcomes = await registerWorkingCopies(registrations);
@@ -1482,7 +1509,8 @@ export const applyDiscovery = async (
   if (holds.length > 0) {
     await setWorkingCopyHolds(holds.map(({ workingCopyId, cloudHeld }) => ({ workingCopyId, cloudHeld })));
   }
-  if (applied.length > 0 || deletes.length > 0) {
+  /* A fact changes no route, so a pass that wrote only facts has no roots to sync. */
+  if (applied.some((upsert) => upsert.kind !== 'facts') || deletes.length > 0) {
     await fileManager.workspace.syncProjectRoots();
   }
   return { skipped };

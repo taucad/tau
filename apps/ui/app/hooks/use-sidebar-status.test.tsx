@@ -643,9 +643,15 @@ describe('use-sidebar-status — pin (a): every agent-state row renders from a d
       expect(marks).toEqual(mark === 'none' ? [] : [mark]);
       /* D4: branch, dirty and backup left the sidebar. */
       expect(renderedRow?.querySelector('[data-slot=branch-chip], [data-slot=dirty-pip]')).toBeNull();
-      /* D15: the name dissolves; it never clips at an ellipsis. */
-      expect(link.querySelector('.fade-label')?.textContent).toBe(accessibleName);
-      expect(link.querySelector('.truncate')).toBeNull();
+      if (target === 'project') {
+        /* A project's name reads as a heading over its chats: it hugs its text, so it truncates instead of
+           dissolving at the row's edge (sidebar hierarchy review, superseding D15 for project rows). */
+        expect(link.querySelector('.truncate')?.textContent).toBe(accessibleName);
+      } else {
+        /* D15: the name dissolves; it never clips at an ellipsis. */
+        expect(link.querySelector('.fade-label')?.textContent).toBe(accessibleName);
+        expect(link.querySelector('.truncate')).toBeNull();
+      }
     },
   );
 

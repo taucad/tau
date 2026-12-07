@@ -100,7 +100,8 @@ const isHoldRecord = (value: unknown): value is CloudHoldRecord => {
   const separated: unknown = Reflect.get(value, 'separated');
   return (
     (completing === undefined || completing === true) &&
-    (separated === undefined || typeof separated === 'string') &&
+    /* A separation names a project id, which a retry writes as the copy's identity (W9 review). */
+    (separated === undefined || (typeof separated === 'string' && /^proj_[\dA-Za-z]{21}$/u.test(separated))) &&
     (remote === undefined ||
       (typeof remote === 'object' &&
         remote !== null &&
@@ -146,7 +147,7 @@ export const writeCloudHold = async (files: ControlPlaneFiles, record: CloudHold
 
 /**
  * Delete a copy's hold record, and any whole `.writing` sibling a reader would answer from in its place: the person
- * chose (W9).
+ * chose (W9). The siblings go first, so a failure leaves the record itself, and every reader still sees a hold.
  *
  * @param files - The copy's control-plane files.
  * @public
@@ -155,8 +156,8 @@ export const deleteCloudHold = async (files: ControlPlaneFiles): Promise<void> =
   const name = cloudHoldPath.slice(cloudHoldPath.lastIndexOf('/') + 1);
   const entries = await files.readdir('.git');
   const siblings = entries.filter((entry) => entry.startsWith(`${name}.`) && entry.endsWith('.writing'));
-  for (const path of [cloudHoldPath, ...siblings.map((entry) => `.git/${entry}`)]) {
-    // oxlint-disable-next-line no-await-in-loop -- the record, then its few siblings.
+  for (const path of [...siblings.map((entry) => `.git/${entry}`), cloudHoldPath]) {
+    // oxlint-disable-next-line no-await-in-loop -- the few siblings, then the record.
     await files.unlink(path).catch((error: unknown) => {
       const { code, name: errorName } = (error ?? {}) as { code?: unknown; name?: unknown };
       if (code !== 'ENOENT' && errorName !== 'NotFoundError') {

@@ -130,12 +130,39 @@ describe('deleteCloudHold (W9)', () => {
     await expect(files.exists('.git/config')).resolves.toBe(true);
   });
 
+  it('should keep the record while a sibling it would answer from cannot be deleted, so every reader still sees a hold', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-cloud-hold-delete-'));
+    roots.push(root);
+    const files = new NodeFsProvider(root);
+    await files.writeFile(cloudHoldPath, JSON.stringify({ version: 1 }));
+    await files.writeFile(`${cloudHoldPath}.stopped.writing`, JSON.stringify({ version: 1 }));
+    const failing = new Proxy(files, {
+      get: (target, property) =>
+        property === 'unlink'
+          ? async (path: string) => {
+              if (path.endsWith('.writing')) {
+                throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+              }
+              return target.unlink(path);
+            }
+          : (Reflect.get(target, property, target) as (...args: unknown[]) => unknown).bind(target),
+    });
+
+    await expect(deleteCloudHold(failing)).rejects.toThrow('busy');
+
+    /* Admission (the record itself) and recovery (the record or its sibling) agree: still held. */
+    await expect(files.exists(cloudHoldPath)).resolves.toBe(true);
+    await expect(readCloudHold(files)).resolves.toStrictEqual({ version: 1 });
+  });
+
   it.each([
     ['an array', '[]'],
     ['a number', '1'],
     ['another version', JSON.stringify({ version: 2 })],
     ['a remote with no address', JSON.stringify({ version: 1, remote: { name: 'tau' } })],
     ['a separation that is not an id', JSON.stringify({ version: 1, separated: 7 })],
+    ['a separation that is not a project id', JSON.stringify({ version: 1, separated: '' })],
+    ['a separation that names a path', JSON.stringify({ version: 1, separated: '../other' })],
     ['a `completing` that is not true', JSON.stringify({ version: 1, completing: 'yes' })],
   ])('should read a record that parses but is %s as a hold it cannot read, never as no hold', async (_name, text) => {
     const root = await mkdtemp(join(tmpdir(), 'tau-cloud-hold-shape-'));

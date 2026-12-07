@@ -282,9 +282,12 @@ const openPlace = async (session: DesktopSession, place: Place): Promise<void> =
 /** The held line of an open copy. */
 const heldLine = (page: Page, name: string) => page.getByText(`This folder is a copy of ${name}`, { exact: true });
 
-/** Neither line shows on a copy that is not held, here after the time a held line takes to appear. */
+/**
+ * No held line shows on a copy that is not held. The copy's revisions have answered once History stops loading, and
+ * whether the copy is held is known from then on, so the count is read after that and not after a fixed wait.
+ */
 const expectNotHeld = async (page: Page, name: string): Promise<void> => {
-  await delay(10_000);
+  await expectVisible(page.getByRole('button', { name: /^Open History\.(?!.*Loading history)/u }).first(), 180_000);
   await expectCount(heldLine(page, name), 0);
 };
 
@@ -435,15 +438,20 @@ describe('two clients on one shared folder', () => {
     expect(separatedId).toMatch(/^proj_[a-zA-Z0-9]{21}$/u);
     await expect.poll(async () => holdRecord(gearCopy), { timeout: 120_000 }).toBeUndefined();
 
-    /* The other client reads the copy as the project it became, holds it no longer, and does not hold it again. */
+    /* The other client reads the copy as the project it became, holds it no longer, and does not hold it again. Only
+     * the gear places are read: the bracket copy's state belongs to the Keep in sync case, so this case passes alone. */
     await searchLibrary(two.page, { projectsUrl, name: gearName });
     await expect
-      .poll(async () => rowFacts(two.page), { timeout: 120_000 })
+      .poll(
+        async () => {
+          const facts = await rowFacts(two.page);
+          return { [gear.directory]: facts[gear.directory], [gearCopy.directory]: facts[gearCopy.directory] };
+        },
+        { timeout: 120_000 },
+      )
       .toEqual({
         [gear.directory]: { projectId: gearId, held: false },
         [gearCopy.directory]: { projectId: separatedId, held: false },
-        [bracket.directory]: { projectId: bracketId, held: false },
-        [bracketCopy.directory]: { projectId: bracketId, held: false },
       });
     await openPlace(two, gearCopy);
     await expectNotHeld(two.page, gearName);

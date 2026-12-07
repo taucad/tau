@@ -1,9 +1,13 @@
 import { useId, useState } from 'react';
-import { CircleCheck, CircleDashed } from 'lucide-react';
 import type { TodoItem, TodoItemStatus } from '@taucad/chat';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
-import { TaskInProgressIcon, todoStatusLabels } from '#components/chat/chat-task-status.js';
+import {
+  TaskDoneIcon,
+  TaskInProgressIcon,
+  TaskPendingIcon,
+  todoStatusLabels,
+} from '#components/chat/chat-task-status.js';
 
 /**
  * The card's glyph and text styling per status: only the in-progress spinner moves, at half the usual speed, and only
@@ -20,13 +24,13 @@ const statusStyles: Record<
   // A filled disc with the tick cut out of it, like a checked box.
   // Pointing at a done row reads it plainly: no strike, the normal text colour.
   done: {
-    Icon: CircleCheck,
-    icon: 'fill-muted-foreground/60 text-muted',
+    Icon: TaskDoneIcon,
+    icon: 'text-muted-foreground/60',
     text: 'text-muted-foreground/70 line-through group-hover/task:text-foreground group-hover/task:no-underline',
   },
   // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
   in_progress: { Icon: TaskInProgressIcon, icon: 'text-foreground', text: 'text-foreground' },
-  pending: { Icon: CircleDashed, icon: 'text-muted-foreground', text: 'text-foreground' },
+  pending: { Icon: TaskPendingIcon, icon: 'text-muted-foreground', text: 'text-foreground' },
 };
 
 /** The fewest items a closed card shows, when the list is longer than this. */

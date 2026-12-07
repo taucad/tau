@@ -58,12 +58,12 @@ const adjudications: readonly Adjudication[] = [
   {
     rule: 'color-contrast',
     message: /due to a pseudo element/u,
-    // A highlighted drawer row paints its fill as a rounded surface inset from the drawer's edge, an ::after behind the
-    // row's content (`drawer-row-dividers`). The re-check paints that same fill on the row itself, so the text is
-    // measured against the colour it stands on.
-    reason: 'a highlighted drawer row paints its fill as an inset ::after behind its text',
+    // A lit drawer row paints its press band across the row's full width, an ::after behind the row's content
+    // (`drawer-row-dividers`). The re-check paints that same fill on the row itself, so the text is measured against the
+    // colour it stands on.
+    reason: 'a lit drawer row paints its press band as an ::after behind its text',
     recheck:
-      ":is([data-slot='command-item'], [data-drawer-row])::after { content: none !important; } :is([data-slot='command-item'], [data-drawer-row]):is([data-selected='true'], [data-highlighted], :focus, :hover) { background-color: var(--drawer-row-highlight, var(--menu-highlight)) !important; }",
+      ":is([data-slot='command-item'], [data-drawer-row])::after { content: none !important; } :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):is([data-selected='true'], [data-highlighted], :focus-visible, :active, :hover) { background-color: var(--drawer-row-highlight, var(--drawer-row-press)) !important; }",
   },
   {
     rule: 'color-contrast',

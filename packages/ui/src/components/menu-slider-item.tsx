@@ -229,7 +229,7 @@ type DropdownMenuSliderItemProperties = MenuSliderItemAdapterProperties & {
 
 /**
  * A slider row in a responsive menu's phone drawer: a touch row with the drawer's geometry, its slider an inset
- * surface where a row's highlight would sit, so its label lines up with the other rows' icons and text. The row is not
+ * surface inside the row, so its label lines up with the other rows' icons and text. The row is not
  * a menu item (a drawer has no menu), draws no highlight and no divider of its own (its surface frames it), and a drag
  * on it scrubs the value instead of moving the sheet.
  */
@@ -240,6 +240,7 @@ const DrawerSliderRow = ({
 }: MenuSliderItemProperties & { readonly isInset?: boolean }): React.JSX.Element => (
   <div
     {...drawerRowAttributes}
+    data-drawer-row-static=''
     data-vaul-no-drag=''
     className={cn(
       'relative flex shrink-0 items-center px-1.5 py-0.5 [--drawer-row-highlight:transparent] before:content-none!',

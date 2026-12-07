@@ -1447,26 +1447,96 @@ describe('checkoutMachine', () => {
       actor.stop();
     });
 
-    it('should compare the write with the new head when the head moves during the comparison (I6)', async () => {
-      const harness = await startRested();
+    /* Drive a head move whose re-read finds writes this checkout never compared, then answer the new head's capture. */
+    const rereadOverUncomparedWrite = async (
+      harness: Harness,
+      order: 'duringComparison' | 'duringReread',
+      outcome: Readonly<{ treeId: string }> | Readonly<{ error: Error }>,
+    ): Promise<void> => {
       const { actor, promises } = harness;
-
-      actor.send({ type: 'changed', paths: ['main.scad'], generation: 1 });
-      actor.send({ type: 'headMoved' });
+      if (order === 'duringComparison') {
+        actor.send({ type: 'changed', paths: ['main.scad'], generation: 1 });
+        actor.send({ type: 'headMoved' });
+      } else {
+        actor.send({ type: 'headMoved' });
+        actor.send({ type: 'changed', paths: ['main.scad'], generation: 1 });
+      }
       expect(actor.getSnapshot().matches('rereading')).toBe(true);
       promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: 'tree-2', branch: 'main' } });
       await flush();
 
-      expect(actor.getSnapshot().matches({ dirty: 'comparing' })).toBe(true);
+      /* Compared against the new head without reporting anything but its `clean` and new head (I6, RM-R5). */
+      expect(actor.getSnapshot().matches({ clean: 'comparingWrite' })).toBe(true);
+      expect(selectCheckoutDirty(actor.getSnapshot())).toBe(false);
       /* The moved head forgets the paths: the capture reads every file (I6). */
       expect(promises.inputsFor('captureTree').at(-1)).toEqual({ checkoutId: 'checkout-1', generation: 1 });
-      /* The cancelled comparison against the old head answers nothing; the new head's is read. */
-      promises.settle('captureTree', { output: { treeId: headTreeId } });
+      if (order === 'duringComparison') {
+        /* The cancelled comparison against the old head answers nothing; the new head's is read. */
+        promises.settle('captureTree', { output: { treeId: headTreeId } });
+        await flush();
+        expect(actor.getSnapshot().matches({ clean: 'comparingWrite' })).toBe(true);
+      }
+      promises.settle('captureTree', 'error' in outcome ? outcome : { output: outcome });
       await flush();
-      expect(actor.getSnapshot().matches({ dirty: 'comparing' })).toBe(true);
+    };
+
+    it.each(['duringComparison', 'duringReread'] as const)(
+      'should report only clean when a head re-read finds an uncompared write that is the new head’s bytes (%s)',
+      async (order) => {
+        const harness = await startRested();
+
+        await rereadOverUncomparedWrite(harness, order, { treeId: 'tree-2' });
+
+        expect(harness.actor.getSnapshot().matches({ clean: 'rested' })).toBe(true);
+        expect(statusesOf(harness)).toEqual(['clean', 'clean']);
+        expect(harness.parent.events.at(-1)).toMatchObject({ status: 'clean', headRevisionId: 'rev-2' });
+        harness.actor.stop();
+      },
+    );
+
+    it.each(['duringComparison', 'duringReread'] as const)(
+      'should report dirty once when a head re-read finds an uncompared write that differs from the new head (%s)',
+      async (order) => {
+        const harness = await startRested();
+
+        await rereadOverUncomparedWrite(harness, order, { treeId: 'tree-mine' });
+
+        expect(harness.actor.getSnapshot().matches({ dirty: 'quiet' })).toBe(true);
+        expect(statusesOf(harness)).toEqual(['clean', 'clean', 'dirty']);
+        harness.actor.stop();
+      },
+    );
+
+    it('should end dirty when the re-read’s comparison fails, since a failed capture proves nothing', async () => {
+      const harness = await startRested();
+
+      await rereadOverUncomparedWrite(harness, 'duringReread', { error: new Error('EACCES') });
+
+      expect(harness.actor.getSnapshot().matches({ dirty: 'quiet' })).toBe(true);
+      expect(statusesOf(harness)).toEqual(['clean', 'clean', 'dirty']);
+      harness.actor.stop();
+    });
+
+    it('should compare again when the head moves during the re-read’s comparison', async () => {
+      const harness = await startRested();
+      const { actor, promises } = harness;
+      actor.send({ type: 'headMoved' });
+      actor.send({ type: 'changed', paths: ['main.scad'], generation: 1 });
+      promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: 'tree-2', branch: 'main' } });
+      await flush();
+
+      /* The write is still uncompared, so the next re-read compares it with that head too (I6). */
+      actor.send({ type: 'headMoved' });
+      promises.settle('readHead', { output: { revisionId: 'rev-3', treeId: 'tree-3', branch: 'main' } });
+      await flush();
+      expect(actor.getSnapshot().matches({ clean: 'comparingWrite' })).toBe(true);
       promises.settle('captureTree', { output: { treeId: 'tree-2' } });
       await flush();
-      expect(actor.getSnapshot().matches('clean')).toBe(true);
+      promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+      await flush();
+
+      expect(actor.getSnapshot().matches({ dirty: 'quiet' })).toBe(true);
+      expect(statusesOf(harness)).toEqual(['clean', 'clean', 'clean', 'dirty']);
       actor.stop();
     });
 

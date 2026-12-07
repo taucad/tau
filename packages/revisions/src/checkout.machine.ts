@@ -167,15 +167,23 @@ type CheckoutMachineContextFields = Readonly<{
    */
   treeCompared: boolean;
   /**
-   * The I6 comparison `dirty` runs on entry: `pending` asks for it, `matched`
+   * The I6 comparison a state runs on entry: `pending` asks for it, `matched`
    * says the files turned out to be the head's, so `dirty` settles `clean`.
-   * Only a step that already left `clean` asks for it — a mint that saw a write,
-   * a head re-read, the end of a wait. A write to a `clean` checkout is compared
-   * in `clean.comparingWrite` instead, so it never reads `dirty` first (FX1 M).
+   * `dirty` runs it when the last reported status was already not `clean` — a
+   * mint that saw a write, a re-read after `dirty`, `stale` or `failed`, the end
+   * of a wait. `clean` runs it, in `clean.comparingWrite`, for a re-read whose
+   * last report was `clean`, so that checkout never reads `dirty` first (FX1 M).
    * A nested state reaches another top-level state only through its parent's
    * `onDone` in alpha.59's strict targets, which is why this is context.
    */
   comparison: 'pending' | 'matched' | undefined;
+  /**
+   * The status this actor last reported to its parent. A head re-read that
+   * finds uncompared writes reads it: after `clean` it compares them in
+   * `clean.comparingWrite`, so the parent never hears a `dirty` the bytes do
+   * not bear out (FX1 M, I6).
+   */
+  reported: CheckoutStatus;
 }>;
 
 /** Serializable state owned by checkoutMachine. @public */
@@ -589,10 +597,14 @@ const failQueuedRequests = (context: CheckoutMachineContext, enq: CheckoutEnqueu
   return { queued: [] };
 };
 
-/* Send a settled status to the parent, which takes the branch and head from it (RM-R5). */
-const reportStatus = (context: CheckoutMachineContext, enq: CheckoutEnqueue, status: CheckoutStatus): void => {
+/* Send a settled status to the parent, which takes the branch and head from it (RM-R5); the patch records it. */
+const reportStatus = (
+  context: CheckoutMachineContext,
+  enq: CheckoutEnqueue,
+  status: CheckoutStatus,
+): Readonly<{ reported: CheckoutStatus }> => {
   if (context.parentRef === undefined) {
-    return;
+    return { reported: status };
   }
   const fact: CheckoutMachineEmitted = {
     type: 'checkoutStatusChanged',
@@ -604,6 +616,7 @@ const reportStatus = (context: CheckoutMachineContext, enq: CheckoutEnqueue, sta
     ...(status === 'waiting' && context.waitFor !== undefined ? { waitFor: context.waitFor } : {}),
   };
   enq.sendTo(context.parentRef, fact);
+  return { reported: status };
 };
 
 /*
@@ -749,6 +762,7 @@ const checkoutMachineDefinition = setup({
     /* Nothing to compare against on an unborn branch: every tree is new there. */
     treeCompared: input.headTreeId === undefined,
     comparison: undefined,
+    reported: 'clean',
   }),
   initial: 'clean',
   on: {
@@ -764,10 +778,13 @@ const checkoutMachineDefinition = setup({
   },
   states: {
     clean: {
-      entry: ({ context }, enq) => {
-        reportStatus(context, enq, 'clean');
-        return { context: { cleanGeneration: context.writeGeneration } };
-      },
+      /* A re-read's uncompared writes are not clean until `comparingWrite` shows them to be the head's. */
+      entry: ({ context }, enq) => ({
+        context: {
+          ...reportStatus(context, enq, 'clean'),
+          ...(context.comparison === 'pending' ? {} : { cleanGeneration: context.writeGeneration }),
+        },
+      }),
       always: ({ context, guards }) =>
         guards.hasQueuedCut(context)
           ? {
@@ -803,7 +820,12 @@ const checkoutMachineDefinition = setup({
       initial: 'routing',
       states: {
         routing: {
-          always: ({ context }) => (context.treeCompared ? { target: 'rested' } : { target: 'comparing' }),
+          always: ({ context }) =>
+            context.comparison === 'pending'
+              ? { target: 'comparingWrite' }
+              : context.treeCompared
+                ? { target: 'rested' }
+                : { target: 'comparing' },
         },
         /*
          * D4: records say where the head is, not what the files are.
@@ -827,7 +849,9 @@ const checkoutMachineDefinition = setup({
         },
         rested: {},
         /*
-         * FX1 M, I6: the comparison of a write to a clean checkout. The checkout
+         * FX1 M, I6: the comparison of a write to a clean checkout, and of the
+         * writes a head re-read finds uncompared when the checkout last reported
+         * `clean` (routed here with `comparison: 'pending'`). The checkout
          * stays `clean` while it runs. Bytes equal to the head's rest `clean`
          * with the write counted as clean, so a later head re-read that moves
          * nothing reads `clean` at once; other bytes, or a failed capture, which
@@ -839,7 +863,7 @@ const checkoutMachineDefinition = setup({
          * that moves re-reads, both through `clean`'s own handlers.
          */
         comparingWrite: {
-          entry: () => ({ context: { treeCompared: true } }),
+          entry: () => ({ context: { treeCompared: true, comparison: undefined } }),
           invoke: {
             src: 'captureTree',
             input: captureInput,
@@ -864,9 +888,7 @@ const checkoutMachineDefinition = setup({
     },
     dirty: {
       tags: ['dirty'],
-      entry: ({ context }, enq) => {
-        reportStatus(context, enq, 'dirty');
-      },
+      entry: ({ context }, enq) => ({ context: reportStatus(context, enq, 'dirty') }),
       always: ({ context, guards }) =>
         guards.hasQueuedCut(context)
           ? {
@@ -952,11 +974,13 @@ const checkoutMachineDefinition = setup({
     minting: {
       tags: ['dirty'],
       entry: ({ context }, enq) => {
-        reportStatus(context, enq, 'minting');
         /* The paths are taken with the generation (F4): a write after this
-         * point is the next cut's, and leaves this checkout dirty. */
+         * point is the next cut's, and leaves this checkout dirty. The cut
+         * answers any comparison still asked for. */
         return {
           context: {
+            ...reportStatus(context, enq, 'minting'),
+            comparison: undefined,
             cutGeneration: context.writeGeneration,
             seenMoveGeneration: context.moveGeneration,
             cutPaths: context.changedPaths,
@@ -1110,8 +1134,7 @@ const checkoutMachineDefinition = setup({
       tags: ['dirty'],
       entry: ({ context }, enq) => {
         const answered = answerLeavingCuts(context, enq);
-        reportStatus(context, enq, 'waiting');
-        return { context: answered };
+        return { context: { ...answered, ...reportStatus(context, enq, 'waiting') } };
       },
       on: {
         cut: ({ context, event }, enq) => {
@@ -1174,9 +1197,7 @@ const checkoutMachineDefinition = setup({
     },
     stale: {
       tags: ['dirty'],
-      entry: ({ context }, enq) => {
-        reportStatus(context, enq, 'stale');
-      },
+      entry: ({ context }, enq) => ({ context: reportStatus(context, enq, 'stale') }),
       always: { target: 'rereading' },
     },
     rereading: {
@@ -1199,9 +1220,15 @@ const checkoutMachineDefinition = setup({
             return { target: 'rereading', reenter: true, context: head };
           }
           /* A move that wrote nothing here (a switch, a fast-forward, a restore) leaves the tree at the new head;
-           * bytes written since the last clean say nothing about the new head, so they are compared with it (I6). */
-          return context.writeGeneration === context.cleanGeneration
-            ? { target: 'clean', context: head }
+           * bytes written since the last clean say nothing about the new head, so they are compared with it (I6).
+           * After a `clean` report the comparison runs in `clean.comparingWrite`, so nothing reports `dirty`
+           * before a capture finds other bytes (FX1 M); after any other report the checkout already reads dirty.
+           * An unborn line has no head tree to compare with. */
+          if (context.writeGeneration === context.cleanGeneration) {
+            return { target: 'clean', context: head };
+          }
+          return context.reported === 'clean' && head.headTreeId !== undefined
+            ? { target: 'clean', context: { ...head, comparison: 'pending' } }
             : { target: 'dirty', context: { ...head, comparison: 'pending' } };
         },
         onError: {
@@ -1215,10 +1242,14 @@ const checkoutMachineDefinition = setup({
       tags: ['dirty'],
       entry: ({ context }, enq) => {
         const drained = failQueuedRequests(context, enq);
-        reportStatus(context, enq, 'failed');
         /* The failed mint's paths are still unrecorded: the next cut reads them again. */
         return {
-          context: { ...drained, changedPaths: unionPaths(context.cutPaths, context.changedPaths), cutPaths: [] },
+          context: {
+            ...drained,
+            ...reportStatus(context, enq, 'failed'),
+            changedPaths: unionPaths(context.cutPaths, context.changedPaths),
+            cutPaths: [],
+          },
         };
       },
       /* A head fact deferred by the failed mint is still news (W0.9, RM-R6). */

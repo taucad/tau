@@ -43,7 +43,7 @@ export function ChatWorkedFold({
         <Button variant='ghost' size='xs' className={activityLineClassName}>
           {/* The time and the shortfall never truncate; the summary gives way first. */}
           <span className='flex min-w-0'>
-            <span className='shrink-0 font-medium'>{elapsed === undefined ? 'Worked' : `Worked for ${elapsed}`}</span>
+            <span className='shrink-0'>{elapsed === undefined ? 'Worked' : `Worked for ${elapsed}`}</span>
             {shortfall === undefined || shortfall === '' ? undefined : (
               <>
                 {separator}
@@ -51,10 +51,8 @@ export function ChatWorkedFold({
               </>
             )}
             {detail === '' ? undefined : (
-              <>
-                {separator}
-                <span className='min-w-0 truncate'>{detail}</span>
-              </>
+              /* The separator gives way with the summary, so a squeezed line never ends on a bare dot. */
+              <span className='min-w-0 truncate whitespace-pre'>{` · ${detail}`}</span>
             )}
           </span>
           <ChevronRight

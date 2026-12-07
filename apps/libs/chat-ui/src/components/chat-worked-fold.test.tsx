@@ -51,6 +51,7 @@ describe('ChatWorkedFold', () => {
 
     expect(screen.getByRole('button', { name: 'Worked for 27s · 2 failed · ran commands, read files' })).toBeVisible();
     expect(screen.getByText('2 failed')).toHaveClass('shrink-0');
-    expect(screen.getByText('ran commands, read files')).toHaveClass('truncate');
+    // Its separator truncates with it, so a squeezed line never ends on a bare dot.
+    expect(screen.getByText('· ran commands, read files')).toHaveClass('truncate');
   });
 });

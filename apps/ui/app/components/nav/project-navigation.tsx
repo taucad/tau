@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useId, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Cloud, Copy, Forward, Pencil, SquarePen, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Cloud, Copy, Forward, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useLocation, useNavigate, useNavigation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -463,7 +463,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
           }
         }}
       >
-        <SquarePen aria-hidden />
+        <Plus aria-hidden />
         New chat
       </Item>
       {openInFileManager ? (
@@ -628,7 +628,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                         }
                       }}
                     >
-                      <SquarePen aria-hidden className='size-3.5' />
+                      <Plus aria-hidden className='size-3.5' />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side='bottom'>

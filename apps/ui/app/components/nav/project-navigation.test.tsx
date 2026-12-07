@@ -422,7 +422,7 @@ describe('ProjectNavigation', () => {
     render(<ProjectNavigation />);
 
     const newChatButton = screen.getByRole('button', { name: 'New chat in Two' });
-    expect(newChatButton.querySelector('svg')).toHaveClass('lucide-square-pen');
+    expect(newChatButton.querySelector('svg')).toHaveClass('lucide-plus');
     fireEvent.click(newChatButton);
     await vi.waitFor(() => {
       expect(mockCreateChat).toHaveBeenCalledWith('proj_two', 'proj_two_project', { name: 'New chat', messages: [] });

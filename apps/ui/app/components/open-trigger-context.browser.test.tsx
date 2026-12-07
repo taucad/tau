@@ -92,7 +92,7 @@ describe('a sidebar row', () => {
     await screen.findByRole('menu');
 
     const open = getComputedStyle(row);
-    expect(open.boxShadow).toMatch(/0px 0px 0px 1\.5px inset/);
+    expect(open.boxShadow).toMatch(/(?:0px ){3}1\.5px inset/);
     expect(open.backgroundColor).toBe(fill);
   });
 });

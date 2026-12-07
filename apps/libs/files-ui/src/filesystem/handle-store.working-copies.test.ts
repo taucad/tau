@@ -457,4 +457,72 @@ describe('fs-handles v5: the working-copies store', () => {
       expect(row?.cloudHeld).toEqual({ devices: [] });
     });
   });
+
+  /* A re-point (a pass's move, a reconnect's swap, Locate) writes a row it read earlier: it moves the row and keeps what
+   * the copy's own events recorded on it since (CodeRabbit on taucad/tau#3397). */
+  describe('moving a row', () => {
+    it('should keep a hold written after the mover read the row, and not restore one an open cleared', async () => {
+      const store = await loadStore();
+      const [held, opened] = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered' },
+        { location: home(projectA, 'two'), origin: 'discovered', cloudHeld: { devices: ['d0'] } },
+      ]);
+      const readHeld = await store.getProjectFileSystemConfig(held!.workingCopyId);
+      const readOpened = await store.getProjectFileSystemConfig(opened!.workingCopyId);
+      /* Another tab, meanwhile: a pass holds the first copy, and the second opens. */
+      await store.setWorkingCopyHolds([{ workingCopyId: held!.workingCopyId, cloudHeld: { devices: ['d1'] } }]);
+      await store.recordWorkingCopyOpened(opened!.workingCopyId, { recordDevices: { current: ['d2'], retired: [] } });
+
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [
+          { ...readHeld!, providerBasePath: 'one-moved' },
+          { ...readOpened!, providerBasePath: 'two-moved' },
+        ],
+        deletes: [],
+      });
+
+      const movedHeld = await store.getProjectFileSystemConfig(held!.workingCopyId);
+      const movedOpened = await store.getProjectFileSystemConfig(opened!.workingCopyId);
+      expect(movedHeld).toMatchObject({ providerBasePath: 'one-moved', cloudHeld: { devices: ['d1'] } });
+      expect(movedOpened).toMatchObject({ providerBasePath: 'two-moved', recordDevices: { current: ['d2'] } });
+      expect(movedOpened?.cloudHeld).toBeUndefined();
+    });
+
+    it('should keep a stored field this build does not know, and its locator, on the moved row', async () => {
+      const store = await loadStore();
+      await rawPut({
+        ...home(projectA, 'a'),
+        workingCopyId: mintedKey,
+        origin: 'discovered',
+        locator: 'indexeddb\u0000\u0000a',
+        identityHead: 'h1',
+      });
+      const read = await store.getProjectFileSystemConfig(mintedKey);
+
+      await store.setProjectFileSystemConfig({ ...read!, providerBasePath: 'b' });
+
+      expect(await rawAll('workingCopies')).toEqual([
+        expect.objectContaining({ providerBasePath: 'b', locator: 'indexeddb\u0000\u0000b', identityHead: 'h1' }),
+      ]);
+    });
+
+    it('should move two rows that exchange directories in one write', async () => {
+      const store = await loadStore();
+      const [first, second] = await register(store, [
+        { location: home(projectA, 'alpha'), origin: 'discovered' },
+        { location: home(projectB, 'beta'), origin: 'discovered' },
+      ]);
+
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [
+          { ...first!, providerBasePath: 'beta' },
+          { ...second!, providerBasePath: 'alpha' },
+        ],
+        deletes: [],
+      });
+
+      expect((await store.getProjectFileSystemConfig(first!.workingCopyId))?.providerBasePath).toBe('beta');
+      expect((await store.getProjectFileSystemConfig(second!.workingCopyId))?.providerBasePath).toBe('alpha');
+    });
+  });
 });

@@ -1568,16 +1568,16 @@ async function commitRelink(
     if (target.backend === 'webaccess') {
       tx.objectStore(handlesStoreName).put(target.handle, workspace.workspaceId);
     }
-    const configs = tx.objectStore(workingCopiesStoreName);
-    for (const { binding, directory } of matched) {
-      configs.put(
-        storedRow(
-          binding.backend === 'node'
-            ? { ...binding, path: workspace.path, providerBasePath: directory }
-            : { ...binding, providerBasePath: directory },
-        ),
-      );
-    }
+    /* Rows the folder's projects exchanged directories between are written together (`putMovedRows`), each moved on
+     * the row as it is now, so a hold written since the bindings were read stays. */
+    await putMovedRows(
+      tx.objectStore(workingCopiesStoreName),
+      matched.map(({ binding, directory }) =>
+        binding.backend === 'node'
+          ? { ...binding, path: workspace.path, providerBasePath: directory }
+          : { ...binding, providerBasePath: directory },
+      ),
+    );
   } catch (error) {
     abortActiveTransaction(tx);
     await done.catch(() => undefined);
@@ -2243,6 +2243,62 @@ export const migratedWorkingCopyRow = (config: ProjectFileSystemConfig): Working
   return readWorkingCopyRow(row) ?? (row as unknown as WorkingCopyRow);
 };
 
+/** The fields that spell a row's directory, which a move replaces whole: a backend's root field never outlives it. */
+const locatorFieldNames: ReadonlySet<string> = new Set([
+  'backend',
+  'workspaceId',
+  'path',
+  'storageRootKey',
+  'providerBasePath',
+  'locator',
+]);
+
+/** What a copy's own events record on its row (an open's devices, a pass's hold, the cloud facts), which a move keeps. */
+const copyFactNames: ReadonlySet<string> = new Set(['recordDevices', 'cloudHeld', 'cloudRemote', 'unsyncedAtClose']);
+
+/**
+ * The value a write of `row` stores over `stored`, the value its key holds now, read in the write's own transaction. A
+ * write of a row the store holds for the same project moves it: its directory is the write's, and everything else is
+ * the stored row's as it is now, so a hold another tab added since the writer read the row stays, a hold an open
+ * cleared is not restored, and a field this build does not know is kept (FW7 review R1). Any other write is stored
+ * as given.
+ *
+ * @param stored - The value under the row's key, read in the writing transaction.
+ * @param row - The row to write.
+ * @returns The value to put.
+ */
+const movedRow = (stored: unknown, row: WorkingCopyRow): Record<string, unknown> => {
+  const next: Record<string, unknown> = storedRow(row);
+  if (readWorkingCopyRow(stored)?.projectId !== row.projectId) {
+    return next;
+  }
+  return {
+    ...Object.fromEntries(
+      Object.entries(stored as Record<string, unknown>).filter(([name]) => !locatorFieldNames.has(name)),
+    ),
+    ...Object.fromEntries(Object.entries(next).filter(([name]) => !copyFactNames.has(name))),
+  };
+};
+
+/**
+ * Write rows that may exchange directories, in one transaction: each key's value is read first and every row's key
+ * is cleared before any is put, so two rows that swap directories never meet the unique `locator` index mid-write.
+ *
+ * @param store - The `workingCopies` store of a readwrite transaction.
+ * @param rows - The rows to write, one per key.
+ */
+const putMovedRows = async (store: IDBObjectStore, rows: readonly WorkingCopyRow[]): Promise<void> => {
+  const stored = await Promise.all(rows.map(async (row) => readRequest<unknown>(store.get(row.workingCopyId))));
+  for (const [index, row] of rows.entries()) {
+    if (stored[index] !== undefined) {
+      store.delete(row.workingCopyId);
+    }
+  }
+  for (const [index, row] of rows.entries()) {
+    store.put(movedRow(stored[index], row));
+  }
+};
+
 /** A write that names a row by its fields, or a config the upgrade would have carried over as a migrated row. */
 type WorkingCopyWrite = WorkingCopyRow | ProjectFileSystemConfig;
 
@@ -2362,9 +2418,7 @@ export async function applyProjectFileSystemConfigChanges(changes: ProjectFileSy
         for (const key of changes.deletes) {
           store.delete(key);
         }
-        for (const row of upserts) {
-          store.put(storedRow(row));
-        }
+        await putMovedRows(store, upserts);
       } catch (error) {
         abortActiveTransaction(tx);
         await done.catch(() => undefined);

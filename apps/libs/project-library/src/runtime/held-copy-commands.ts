@@ -110,6 +110,23 @@ const readSeparationOnDisk = async (
   return typeof separated === 'string' ? { gone: false, separated } : { gone: false };
 };
 
+/**
+ * The project a copy's identity record names, `undefined` when there is none. A record that is there but cannot be
+ * read or parsed throws (W9 review): it is never taken for none, which a separation's write would then replace.
+ */
+const namedOnDisk = async (context: HeldCopyContext, key: string): Promise<string | undefined> => {
+  const fileManager = await context.host.facade();
+  try {
+    const bytes = await fileManager.recordFiles.readFile(`/projects/${key}/${projectIdentityPath}`);
+    return parseProjectIdentityBytes(bytes).projectId;
+  } catch (error) {
+    if (isMissingFile(error)) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
 /** Steps 3 to 6 of a separation, from a marked row; see `makeSeparateProject`. `undefined` when it was given up. */
 const finishSeparation = async (context: HeldCopyContext, row: WorkingCopyRow): Promise<WorkingCopyRow | undefined> => {
   const separating = row.separating!;
@@ -117,10 +134,7 @@ const finishSeparation = async (context: HeldCopyContext, row: WorkingCopyRow): 
   const key = row.workingCopyId;
   const fileManager = await context.host.facade();
   const identityPath = `/projects/${key}/${projectIdentityPath}`;
-  const named = await fileManager.recordFiles
-    .readFile(identityPath)
-    .then((bytes) => parseProjectIdentityBytes(bytes).projectId)
-    .catch(() => undefined);
+  const named = await namedOnDisk(context, key);
   if (named !== becomes) {
     if (named !== undefined && named !== row.projectId) {
       throw new Error(`This folder holds another project now; its separation was not finished: ${key}`);
@@ -149,10 +163,13 @@ const finishSeparation = async (context: HeldCopyContext, row: WorkingCopyRow): 
   }
   const worker = await context.host.readiedWorker();
   const next = separating.workingCopyId ?? key;
-  /* Written under the next key before the row moves there, so a row never names a key with no library state. */
+  /* Written under the next key before the row moves there, so a row never names a key with no library state. A key
+   * that stays has its row's project set in place: a create keeps a row its key already has (W9 review). */
   const state = await worker.getProjectLibraryState(key);
   if (state !== undefined) {
-    await worker.createProjectLibraryState({ ...state, workingCopyId: next, projectId: becomes });
+    await (next === key
+      ? worker.setProjectLibraryProjectId(key, becomes)
+      : worker.createProjectLibraryState({ ...state, workingCopyId: next, projectId: becomes }));
   }
   if (next !== key) {
     const layout = await worker.getEditorState(key);
@@ -165,7 +182,11 @@ const finishSeparation = async (context: HeldCopyContext, row: WorkingCopyRow): 
     throw new Error(`Project locator not found: ${key}`);
   }
   if (next !== key) {
-    await releaseSeparatedKey(context, key, next);
+    /* The row moved: the old key's cleanup is recorded and retried at the next start, and never stops the handoff to
+     * the new key (W9 review). */
+    await releaseSeparatedKey(context, key, next).catch((error: unknown) => {
+      console.warn('[ProjectManager] the separated copy’s old key could not be released yet', error);
+    });
   }
   return separated;
 };
@@ -347,7 +368,9 @@ export const heldCopyChoice = async (context: HeldCopyContext, routeKey: string)
 
 /**
  * **Keep in sync** for a held copy (project identity W9, OQ1, OQ19): the row first drops any separation mark, so a
- * separation a crash cut short is never finished on a copy that syncs with its original again (W9 review N1); then
+ * separation a crash cut short is never finished on a copy that syncs with its original again (W9 review N1), unless
+ * the directory's identity already names it: that separation is past the choice, its mark stays for the next start,
+ * and the revision client refuses the release; then
  * `releaseHold` (the copy's revision client, `RevisionClient.keepInSync`) restores the copy's cloud remote and deletes
  * its hold record; then the row drops any recorded choice, so none recorded for its folder applies to it later.
  *
@@ -366,7 +389,9 @@ export const keepInSync = async (
   const { routeId } = await resolveRouteKeys(routeKey);
   const row = await getProjectFileSystemConfig(routeId);
   const marked = row?.separating;
-  if (marked !== undefined) {
+  /* A separation whose identity is written already is past the choice: its mark stays for the next start to finish,
+   * and the revision client refuses this release (W9 review). */
+  if (marked !== undefined && (await namedOnDisk(context, routeId)) !== marked.projectId) {
     await abandonWorkingCopySeparation(routeId, marked.projectId);
   }
   await releaseHold();

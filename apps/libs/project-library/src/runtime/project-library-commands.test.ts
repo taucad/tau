@@ -556,7 +556,11 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     separation.minted = [fresh];
     const files = new Map<string, string>([[`/projects/${routeId}/.tau/project.json`, identityOf(p1)]]);
     /* The copy's directory as the authority's scoped reads reach it: there or gone, and its `.git` hold record. */
-    const disk = { gone: false, failure: undefined as Error | undefined };
+    const disk = {
+      gone: false,
+      failure: undefined as Error | undefined,
+      identityFailure: undefined as Error | undefined,
+    };
     const missing = (): Error => Object.assign(new Error('missing'), { code: 'ENOENT' });
     const fileManager = {
       scopedStorage: {
@@ -579,6 +583,9 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
       },
       recordFiles: {
         readFile: async (path: string) => {
+          if (disk.identityFailure !== undefined && path.endsWith('/.tau/project.json')) {
+            throw disk.identityFailure;
+          }
           const text = files.get(path);
           if (text === undefined) {
             throw Object.assign(new Error('missing'), { code: 'ENOENT' });
@@ -621,10 +628,23 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     ]);
     const worker = mock<ProjectLibraryWorker>({
       getProjectLibraryState: async (key) => states.get(key),
+      /* As the IndexedDB provider does: a key that already has a row keeps it, and nothing is written. */
       createProjectLibraryState: async (state) => {
         separation.crash('state');
+        const existing = states.get(state.workingCopyId);
+        if (existing !== undefined) {
+          return existing;
+        }
         states.set(state.workingCopyId, state);
         return state;
+      },
+      setProjectLibraryProjectId: async (key, projectId) => {
+        separation.crash('state');
+        const existing = states.get(key);
+        if (existing !== undefined) {
+          states.set(key, { ...existing, projectId });
+        }
+        return existing === undefined ? undefined : states.get(key);
       },
       getEditorState: async (key) => layouts.get(key),
     });
@@ -754,7 +774,13 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
       const copy = separateWith(routeId);
       separation.crashAt = step;
 
-      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow(`crashed at ${step}`);
+      if (step === 'release') {
+        /* The row moved before the old key's release: the handoff completes, and the record waits for the start. */
+        vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined);
+        await copy.commands.makeSeparateProject(p1, copy.holdRevisions);
+      } else {
+        await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow(`crashed at ${step}`);
+      }
       /* Before the mark, the copy is still held and its choice offered again: the retry proposes a new id. */
       await (finish === 'retry'
         ? copy.commands.makeSeparateProject(p1, copy.holdRevisions)
@@ -787,6 +813,54 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     );
     expect(copy.holdRevisions).not.toHaveBeenCalled();
     expect(copy.registry.sent).toEqual([]);
+  });
+
+  /* W9 review: an identity that is there but cannot be read is never taken for none, which a write would replace. */
+  it('should write no identity when the directory’s identity cannot be read, and keep the mark for the next start', async () => {
+    const copy = separateWith(minted);
+    const identityPath = `/projects/${minted}/.tau/project.json`;
+    /* The directory may name another project now: a read that fails says nothing about it. */
+    copy.files.set(identityPath, identityOf(p2));
+    copy.disk.identityFailure = Object.assign(new Error('I/O error'), { code: 'EIO' });
+
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('I/O error');
+
+    expect(copy.files.get(identityPath)).toBe(identityOf(p2));
+    expect(separation.rows.get(minted)?.separating?.projectId).toBe(copy.hold.separated);
+  });
+
+  /* W9 review: the row moved, so the old key's cleanup is a record for the next start, never a failed choice. */
+  it('should hand the copy over under its new key though the old key’s release fails, keeping its record', async () => {
+    const copy = separateWith(migrated);
+    separation.crashAt = 'release';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const keys = await copy.commands.makeSeparateProject(p1, copy.holdRevisions);
+
+    expect(keys.workingCopyId).toBe(fresh);
+    expect(copy.registry.sent).toEqual([{ type: 'close', projectId: p1, reason: 'user' }]);
+    expect(separation.dropped).toEqual([expect.objectContaining({ workingCopyId: migrated, reason: 'separated' })]);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+
+    await copy.commands.resumeSeparations();
+    expectConverged(copy, fresh, migrated);
+  });
+
+  /* W9 review: Keep in sync keeps the mark of a separation whose identity was already written, so a start finishes it. */
+  it('should keep the separation mark on Keep in sync once the directory names the new project', async () => {
+    const copy = separateWith(minted);
+    separation.crashAt = 'chat c2';
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at chat c2');
+    separation.crashAt = undefined;
+    /* The revision client refuses a Keep in sync over a directory that names another project now. */
+    copy.releaseHold.mockRejectedValueOnce(Object.assign(new Error('changed'), { code: 'PROJECT_CHANGED' }));
+
+    await expect(copy.commands.keepInSync(p1, copy.releaseHold)).rejects.toThrow('changed');
+
+    expect(separation.rows.get(minted)?.separating?.projectId).toBe(copy.hold.separated);
+    await copy.commands.resumeSeparations();
+    expectConverged(copy, minted, minted);
   });
 
   /* W9 review H1: a separation cut short after its mark, then Keep in sync, then a restart. */
@@ -1044,7 +1118,16 @@ describe('ProjectCommands held copies of a copied folder (project identity W9, O
       /* A copy per host, as above. */
       services: { ...services },
       whenDiscoveryReady: async () => undefined,
-      facade: async () => ({ scopedStorage: {} }) as unknown as ProjectLibraryRootFacade,
+      /* No copy's identity names a separation yet: each directory still holds its own project. */
+      facade: async () =>
+        ({
+          scopedStorage: {},
+          recordFiles: {
+            readFile: async () => {
+              throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+            },
+          },
+        }) as unknown as ProjectLibraryRootFacade,
     });
     return new ProjectCommands(host);
   };

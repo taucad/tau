@@ -615,6 +615,24 @@ const bottomPlacementClasses: Record<DrawerPlacement, string> = {
 };
 
 /*
+ * The bottom edge of a `floating` drawer that reaches full, below its top snap. `--drawer-clip` cuts the box's own
+ * bottom, border and all, off at the visible bottom, so the sheet would show a border on its sides and top only. This
+ * ring paints the bottom border, in the box's own border colour, and its rounded corners on the clip line instead,
+ * over the box's side borders (`-1px` puts it on the border box, not inside it). It fades out as the sheet reaches
+ * full, where the box's own bottom border stands on the screen bottom, so it never scrolls with the content there;
+ * vaul drags the sheet only once its content is scrolled to the top.
+ */
+const floatingFullReachEdgeClasses = cn(
+  'data-[reach=full]:before:pointer-events-none data-[reach=full]:before:absolute data-[reach=full]:before:z-10',
+  'data-[reach=full]:before:-inset-x-px data-[reach=full]:before:h-(--drawer-radius)',
+  'data-[reach=full]:before:bottom-[calc(var(--drawer-clip,0px)-1px)]',
+  'data-[reach=full]:before:border-x data-[reach=full]:before:border-b data-[reach=full]:before:border-t-0 data-[reach=full]:before:[border-color:inherit]',
+  'data-[reach=full]:before:rounded-b-[calc(var(--drawer-radius)*var(--drawer-float))]',
+  'data-[reach=full]:before:opacity-[min(1,calc(var(--drawer-float)*1000))]',
+  'data-[keyboard=open]:before:hidden',
+);
+
+/*
  * A bottom drawer whose snaps the primitive owns (OP48, OP49, OP69, OP82, OP85, OP90). Its box runs from below the top
  * safe area to its placement's bottom when it reaches full, and from the 50% line when it has only that snap, so vaul's
  * 50% offset shows the same top either way. Nothing sizes it to its content (`mt-24 max-h-[80vh]` go).
@@ -642,6 +660,7 @@ const ownedPlacementClasses: Record<DrawerPlacement, string> = {
     'pb-[calc(env(safe-area-inset-bottom)*(1-var(--drawer-float)))]',
     '[--initial-transform:calc(100%+var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))]',
     'data-[keyboard=open]:rounded-b-none data-[keyboard=open]:[clip-path:none]',
+    floatingFullReachEdgeClasses,
   ),
 };
 

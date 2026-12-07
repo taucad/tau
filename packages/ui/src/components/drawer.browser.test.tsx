@@ -165,6 +165,39 @@ describe('the primitive owns a bottom drawer snaps', () => {
     expect(screen.getByRole('button', { name: 'Row 30' }).getBoundingClientRect().height).toBe(44);
   });
 
+  it('should border the visible bottom of a full-reach drawer at 50%, and leave its own bottom border at full', async () => {
+    render(<Sheet count={30} />);
+    await settle();
+
+    const edge = () => getComputedStyle(content(), '::before');
+    const clip = Number.parseFloat(content().style.getPropertyValue('--drawer-clip'));
+    expect(clip).toBeGreaterThan(0);
+    /* The ring stands on the clip line, the bottom the user sees, with the clip's bottom corners. */
+    expect(edge()).toMatchObject({
+      position: 'absolute',
+      borderBottomStyle: 'solid',
+      borderBottomWidth: '1px',
+      borderBottomLeftRadius: '44px',
+      borderBottomColor: getComputedStyle(content()).borderTopColor,
+      opacity: '1',
+    });
+    expect(Number.parseFloat(edge().bottom)).toBeCloseTo(clip - 1, 0);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    await settle();
+
+    expect(edge().opacity).toBe('0');
+    expect(getComputedStyle(content()).borderBottomWidth).toBe('1px');
+  });
+
+  it('should draw no extra bottom edge on a drawer that fits at 50%, whose own bottom border is on screen', async () => {
+    render(<Sheet count={3} />);
+    await settle();
+
+    expect(getComputedStyle(content(), '::before').content).toBe('none');
+    expect(getComputedStyle(content()).borderBottomWidth).toBe('1px');
+  });
+
   it('should re-decide the snaps through its resize observer when the content grows past 50%', async () => {
     const { rerender } = render(<Sheet count={3} />);
     await settle();

@@ -7,6 +7,7 @@ import { MessageChannel } from 'node:worker_threads';
 
 import { NodeFsChannel, NodeFsProviderClient } from '@taucad/filesystem/backend';
 import { NodeFsAuthorityHost, serveNodeFsProvider, toNodeFsPort } from '@taucad/filesystem/backend/node';
+import { remoteUrlsOf } from '@taucad/filesystem/git-config-remotes';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import {
   projectIdSchema,
@@ -36,6 +37,7 @@ import { generatePrefixedId } from '@taucad/utils/id';
 import { defaultConfigDirectory } from '#credential-store.js';
 
 const identityLimit = 1024;
+const gitConfigLimit = 64 * 1024;
 
 /**
  * Read a regular file with a hard allocation bound; missing files alone return undefined.
@@ -184,6 +186,27 @@ export const openNodeProjectFileSystem = async (workspaceRoot: string): Promise<
   };
 };
 
+/**
+ * The project a directory's repository's own remotes name (project identity OQ11): the id in a Tau Cloud repository
+ * address (`/v1/git/<projectId>.git`, at any API address, under any remote name; a stock `git clone` names it
+ * `origin`). A directory with no identity record takes it back, so a cloud host's clone is the project it was cloned
+ * from and its remote is its own (W9). Nothing when no remote names one, when two name different ids, or when the
+ * config cannot be read.
+ *
+ * @param root - The canonical project directory.
+ * @returns The id, or nothing.
+ */
+const remoteProjectId = async (root: string): Promise<string | undefined> => {
+  const config = await readBounded(join(root, '.git', 'config'), gitConfigLimit).catch(() => undefined);
+  const named = new Set(
+    remoteUrlsOf(config === undefined ? '' : new TextDecoder().decode(config)).flatMap((url) => {
+      const id = /\/v1\/git\/([^/]+)\.git\/?$/u.exec(url)?.[1];
+      return id !== undefined && projectIdSchema.safeParse(id).success ? [id] : [];
+    }),
+  );
+  return named.size === 1 ? [...named][0] : undefined;
+};
+
 /** Inputs for explicit native admission; bootstrap permits an intentionally empty served directory. */
 export type NodeProjectIdentityInput = Readonly<{
   workspaceRoot: string;
@@ -231,7 +254,9 @@ export const resolveNodeProjectIdentity = async (input: NodeProjectIdentityInput
   if (legacy?.success === true && input.projectId !== undefined && legacy.data.projectId !== input.projectId) {
     throw new Error(`Project identity conflict: expected ${input.projectId}, found ${legacy.data.projectId}.`);
   }
-  const preferredInput = input.projectId ?? (legacy?.success === true ? legacy.data.projectId : undefined);
+  const preferredInput =
+    input.projectId ??
+    (legacy?.success === true ? legacy.data.projectId : record === undefined ? await remoteProjectId(root) : undefined);
   /* The identity machine takes a parsed project id; one that does not parse fails as the machine's own check would. */
   const preferred = preferredInput === undefined ? undefined : projectIdSchema.safeParse(preferredInput);
   if (preferred?.success === false) {

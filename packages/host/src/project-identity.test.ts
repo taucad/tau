@@ -52,6 +52,49 @@ describe('native project identity', () => {
       projectId: first,
     });
   });
+  /* OQ11 on a native host (W9): a stock clone takes back the id its remote names, so that remote is its own. */
+  it.each([
+    ['origin', [`https://api.tau.new/v1/git/${preservedId}.git`], preservedId],
+    ['tau', [`http://127.0.0.1:4100/v1/git/${preservedId}.git/`], preservedId],
+    [
+      'two projects',
+      [`https://api.tau.new/v1/git/${preservedId}.git`, 'https://api.tau.new/v1/git/proj_BBBBBBBBBBBBBBBBBBBBB.git'],
+      undefined,
+    ],
+    ['no project id', ['https://api.tau.new/v1/git/proj-cloud.git', 'https://github.com/acme/part.git'], undefined],
+  ])('should give a clone with no identity record the id its remotes name (%s)', async (_name, urls, expected) => {
+    const root = await project();
+    await writeFile(join(root, 'tau.json'), serializeProjectManifest(declaration));
+    await mkdir(join(root, '.git'));
+    await writeFile(
+      join(root, '.git', 'config'),
+      urls.map((url, index) => `[remote "r${String(index)}"]\n\turl = ${url}\n`).join(''),
+    );
+
+    const resolved = await resolveNodeProjectIdentity({ workspaceRoot: root, bootstrap: true });
+
+    if (expected === undefined) {
+      expect(resolved).not.toBe(preservedId);
+      expect(resolved).toMatch(/^proj_[A-Za-z0-9]{21}$/u);
+    } else {
+      expect(resolved).toBe(expected);
+    }
+    expect(JSON.parse(await readFile(join(root, '.tau/project.json'), 'utf8')).projectId).toBe(resolved);
+  });
+  it('should keep an identity record over the id its remote names (W9)', async () => {
+    const root = await project();
+    const separated = 'proj_CCCCCCCCCCCCCCCCCCCCC';
+    await writeFile(join(root, 'tau.json'), serializeProjectManifest(declaration));
+    await mkdir(join(root, '.tau'));
+    await writeFile(join(root, '.tau/project.json'), `${JSON.stringify({ version: 1, projectId: separated })}\n`);
+    await mkdir(join(root, '.git'));
+    await writeFile(
+      join(root, '.git', 'config'),
+      `[remote "origin"]\n\turl = https://api.tau.new/v1/git/${preservedId}.git\n`,
+    );
+
+    await expect(resolveNodeProjectIdentity({ workspaceRoot: root, bootstrap: true })).resolves.toBe(separated);
+  });
   it('should converge concurrent first opens on one complete durable identity', async () => {
     const root = await project();
     await writeFile(join(root, 'tau.json'), serializeProjectManifest(declaration));

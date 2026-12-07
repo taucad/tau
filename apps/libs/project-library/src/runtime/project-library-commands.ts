@@ -841,6 +841,10 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (before === undefined) {
       throw new Error(`Project locator not found: ${routeKey}`);
     }
+    /* A memory row is never held (see `#finishSeparation`): nothing offers it this choice. */
+    if (before.backend === 'memory') {
+      throw new WorkspaceDirectoryRequiredError('unsupported');
+    }
     const proposed = before.separating?.projectId ?? generateProjectId();
     const becomes = projectKeySchema.parse((await holdRevisions(proposed)) ?? proposed);
     const marked = await markWorkingCopySeparating(routeId, becomes);
@@ -959,18 +963,30 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   ): Promise<WorkingCopyId[]> => recordHeldChoices(copies, choice);
 
   /**
-   * **Keep in sync** for a held copy (project identity W9, OQ1, OQ19): `releaseHold` (the copy's revision client,
-   * `RevisionClient.keepInSync`) restores the copy's cloud remote and deletes its hold record; then the row drops any
-   * separation mark and any recorded choice, so a separation a crash cut short is never finished on a copy that syncs
-   * with its original again, and no choice recorded for its folder applies to it later.
+   * **Keep in sync** for a held copy (project identity W9, OQ1, OQ19): the row first drops any separation mark, so a
+   * separation a crash cut short is never finished on a copy that syncs with its original again (W9 review N1); then
+   * `releaseHold` (the copy's revision client, `RevisionClient.keepInSync`) restores the copy's cloud remote and deletes
+   * its hold record; then the row drops any recorded choice, so none recorded for its folder applies to it later.
+   *
+   * Once the hold is released the person's choice is made: a failure of the last row step is logged, not thrown (W9
+   * review N6). The row's mark is already gone, and a recorded choice applies only to a copy found held.
    *
    * @param routeKey - The copy's route key.
    * @param releaseHold - The revisions half.
    */
   public readonly keepInSync = async (routeKey: string, releaseHold: () => Promise<void>): Promise<void> => {
-    await releaseHold();
     const { routeId } = await resolveRouteKeys(routeKey);
-    await keepWorkingCopyInSync(routeId);
+    const row = await getProjectFileSystemConfig(routeId);
+    const marked = row?.separating;
+    if (marked !== undefined) {
+      await abandonWorkingCopySeparation(routeId, marked.projectId);
+    }
+    await releaseHold();
+    try {
+      await keepWorkingCopyInSync(routeId);
+    } catch (error) {
+      console.warn('[ProjectManager] the copy was kept in sync; its row could not be settled', error);
+    }
     this.#rowChanged(routeKey);
   };
 
@@ -1665,11 +1681,14 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
        * it, Keep in sync (or another client) released the copy to its original's cloud remote. A directory that is
        * gone is never written into (M3). Either way the separation is given up: the mark goes, the row keeps its
        * project and key, nothing is released, and a drop a pass planned for a gone directory applies. */
+      /* A memory row is never held (W9 review N7): no discovery pass reads it, so it is never found a byte copy, and
+       * `makeSeparateProject` refuses it, so its revisions never write a hold record. A mark on one is never owed and
+       * is given up, as one whose record no longer names it is: nothing is written without the H1 check. */
       const onDisk =
         row.backend === 'memory'
           ? undefined
           : await readSeparationOnDisk(fileManager.scopedStorage, routeLocatorOf(row));
-      if (onDisk !== undefined && (onDisk.gone || onDisk.separated !== becomes)) {
+      if (onDisk === undefined || onDisk.gone || onDisk.separated !== becomes) {
         await abandonWorkingCopySeparation(key, becomes);
         return undefined;
       }

@@ -1064,9 +1064,10 @@ const isMissingFile = (error: unknown): boolean => {
  *
  * @param storage - The authority's physical-scope reads.
  * @param locator - Where the directory is.
- * @returns `gone` when the directory is not there; otherwise the project a hold record names, `undefined` when there
- *   is no record or it names none.
- * @throws Error When the directory's folder is not connected, or a read fails otherwise: nothing is known.
+ * @returns `gone` when the directory is not there, or its workspace no longer exists (W9 review N5); otherwise the
+ *   project a hold record names, `undefined` when there is no record or it names none.
+ * @throws Error When the directory's folder is not connected yet (its reads are refused), or a read fails otherwise:
+ *   nothing is known.
  */
 export const readSeparationOnDisk = async (
   storage: Pick<ScopedStorageClient, 'readFile' | 'readShallowDirectory'>,
@@ -1074,7 +1075,8 @@ export const readSeparationOnDisk = async (
 ): Promise<Readonly<{ gone: true }> | Readonly<{ gone: false; separated?: string }>> => {
   const scope = await scopeOfLocator(locator);
   if (scope === undefined) {
-    throw new Error('The folder of this copy is not connected.');
+    /* Only a webaccess row whose workspace row was removed has no scope: its directory is not anywhere Tau reaches. */
+    return { gone: true };
   }
   const directory = `/${locator.relativeDirectory}`;
   try {

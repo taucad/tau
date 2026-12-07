@@ -96,6 +96,14 @@ const creation = vi.hoisted(() => ({
 }));
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
+  /* A separation's workspace rows, while a separation test runs. */
+  getWorkspace: async (workspaceId: string) => {
+    if (separation.routeId !== '') {
+      return separation.workspaces.find((workspace) => workspace.workspaceId === workspaceId);
+    }
+    const original = await importOriginal<{ getWorkspace: (id: string) => Promise<unknown> }>();
+    return original.getWorkspace(workspaceId);
+  },
   getHomeStorageBackend: async () => {
     creation.storageResolved();
     return 'opfs';
@@ -116,6 +124,7 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
     return recorded;
   },
   keepWorkingCopyInSync: async (key: string) => {
+    separation.crash('settle');
     const row = separation.rows.get(key);
     if (row !== undefined) {
       const { heldChoice: _choice, separating: _mark, ...kept } = row;
@@ -697,6 +706,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     separation.rows = new Map();
     separation.dropped = [];
     separation.crashAt = undefined;
+    separation.workspaces = [];
   });
 
   it('should hold the copy, then mark its row, write its identity, chats and row, and close its session', async () => {
@@ -831,6 +841,91 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
       expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
       expect(separation.rows.get(minted)?.separating).toBeUndefined();
     });
+  });
+
+  /* W9 review N1: the row's mark goes before the hold is released, so a crash in between finishes no separation. */
+  it('should drop the separation mark before releasing the hold, so a release cut short finishes no separation', async () => {
+    const copy = separateWith(migrated);
+    separation.crashAt = 'identity';
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    const releaseCutShort = vi.fn(async () => {
+      throw new Error('crashed at release');
+    });
+
+    await expect(copy.commands.keepInSync(p1, releaseCutShort)).rejects.toThrow('crashed at release');
+    expect(separation.rows.get(migrated)?.separating).toBeUndefined();
+    /* The hold record still names the separation; the library's next start finishes nothing. */
+    await copy.commands.resumeSeparations();
+
+    expect(copy.files.get(`/projects/${migrated}/.tau/project.json`)).toBe(identityOf(p1));
+    expect(separation.rows.get(migrated)).toMatchObject({ workingCopyId: migrated, projectId: p1 });
+    expect(copy.released).toEqual([]);
+  });
+
+  /* W9 review N6: once the hold is released the choice is made; the row's last step failing is not the choice failing. */
+  it('should answer Keep in sync done when only the row step after the release fails, and log it', async () => {
+    const copy = separateWith(minted);
+    separation.rows.set(minted, { ...separation.rows.get(minted)!, heldChoice: 'keep' });
+    separation.crashAt = 'settle';
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await expect(copy.commands.keepInSync(p1, copy.releaseHold)).resolves.toBeUndefined();
+
+    expect(copy.releaseHold).toHaveBeenCalledOnce();
+    expect(warned).toHaveBeenCalledWith(expect.stringContaining('kept in sync'), expect.any(Error));
+    warned.mockRestore();
+  });
+
+  /* W9 review N5: a marked row whose workspace was removed is gone, not unknown. */
+  it('should give up a separation whose workspace no longer exists, as one whose directory is gone', async () => {
+    const copy = separateWith(minted);
+    separation.crashAt = 'identity';
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    const { providerBasePath: _base, backend: _backend, ...rest } = separation.rows.get(minted)!;
+    separation.rows.set(minted, { ...rest, backend: 'webaccess', workspaceId: 'removed', providerBasePath: 'copy' });
+
+    await copy.commands.resumeSeparations();
+
+    expect(separation.rows.get(minted)?.separating).toBeUndefined();
+    expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
+  });
+
+  /* W9 review N5: a marked row whose folder is not connected yet is unknown, and is left for the next start. */
+  it('should leave a separation whose folder is not connected yet for the next start', async () => {
+    const copy = separateWith(minted);
+    separation.crashAt = 'identity';
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    const { providerBasePath: _base, backend: _backend, ...rest } = separation.rows.get(minted)!;
+    separation.rows.set(minted, { ...rest, backend: 'webaccess', workspaceId: 'picked', providerBasePath: 'copy' });
+    separation.workspaces = [{ workspaceId: 'picked', name: 'Picked' }];
+    const refused = Object.assign(new Error('The folder is not connected.'), { name: 'NotAllowedError' });
+    copy.disk.failure = refused;
+
+    await expect(copy.commands.resumeSeparations()).rejects.toBe(refused);
+
+    expect(separation.rows.get(minted)?.separating).toBeDefined();
+  });
+
+  /* W9 review N7: a memory row is never held, so it is never separated and a mark on one is never finished. */
+  it('should refuse to separate a memory row, and give up a mark on one without writing its identity', async () => {
+    const copy = separateWith(minted);
+    const { providerBasePath: _base, backend: _backend, ...rest } = separation.rows.get(minted)!;
+    separation.rows.set(minted, {
+      ...rest,
+      backend: 'memory',
+      storageRootKey: 'memory:copy',
+      providerBasePath: 'copy',
+    });
+
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow();
+    expect(copy.holdRevisions).not.toHaveBeenCalled();
+
+    /* A mark on one, however it came (an older build), with a record naming the separation. */
+    separation.rows.set(minted, { ...separation.rows.get(minted)!, separating: { projectId: p2 } });
+    await copy.commands.resumeSeparations();
+
+    expect(separation.rows.get(minted)?.separating).toBeUndefined();
+    expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
   });
 
   /* W9 review M3: a marked row whose directory is gone, and one row's failure among others. */
@@ -1005,7 +1100,7 @@ describe('ProjectCommands held copies of a copied folder (project identity W9, O
     expect(offered.choice).toBeUndefined();
   });
 
-  it('should release the hold, then drop the row’s mark and every recorded choice on Keep in sync', async () => {
+  it('should drop the row’s mark, release the hold, then drop every recorded choice on Keep in sync (W9 review N1)', async () => {
     const commands = copiedFolder();
     await commands.recordHeldChoice([a, b], 'keep');
     separation.rows.set(a, {
@@ -1013,7 +1108,8 @@ describe('ProjectCommands held copies of a copied folder (project identity W9, O
       separating: { projectId: p2 },
     });
     const releaseHold = vi.fn(async () => {
-      expect(separation.rows.get(a)?.separating).toBeDefined();
+      expect(separation.rows.get(a)?.separating).toBeUndefined();
+      expect(separation.rows.get(a)?.['heldChoice']).toBe('keep');
     });
 
     await commands.keepInSync(a, releaseHold);

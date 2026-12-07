@@ -83,7 +83,8 @@ export function ProjectHeldCopyBanner(): React.JSX.Element | undefined {
       return;
     }
     if (choice === 'keep') {
-      /* The row drops any separation mark and recorded choice once the hold is released (W9 review H1). */
+      /* The row drops any separation mark before the hold is released and any recorded choice after it; a failure of
+       * that last row step is logged there, never shown as a failed choice (W9 review N1, N6). */
       await keepCopyInSync(routeKey, async () => client.keepInSync());
       return;
     }

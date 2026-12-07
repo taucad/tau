@@ -328,6 +328,25 @@ describe('useProjectManager.duplicateProject', () => {
     expect(seen).toEqual(['default']);
   });
 
+  /* A failed answer can come after the worker journaled (a transport failure once it wrote the journal), and a
+   * replayed stub that lost its intent never backs up; an intent under a key nothing journaled is harmless. */
+  it('should keep the duplicate’s cloud intent when the worker’s answer fails', async () => {
+    globalThis.localStorage.clear();
+    let key: string | undefined;
+    mockDuplicate.mockImplementationOnce(async (input) => {
+      key = input.targetWorkingCopyId;
+      throw new Error('transport closed');
+    });
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+    await expect(act(async () => result.current.duplicateProject(sourceProject.id))).rejects.toThrow(
+      'transport closed',
+    );
+
+    expect(key).toBeDefined();
+    expect(tauCloudIntent.get(key!)).toBe('default');
+  });
+
   it('journals workbench layout, views and entries beside authored files, with a fresh manifest', async () => {
     const layout = new Uint8Array([2]);
     const view = new Uint8Array([3]);

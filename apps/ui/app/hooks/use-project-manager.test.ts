@@ -3728,7 +3728,7 @@ describe('useProjectManager.createProject', () => {
   });
 
   /* CodeRabbit on taucad/tau#3397: a create journals its row's key in the worker before the page hears back, so the
-   * intent its replay needs is kept on that key first; a create that journals nothing leaves no intent behind. */
+   * intent its replay needs is kept on that key first. */
   it.each([
     { origin: 'a Tau Cloud open', id: 'proj_bbbbbbbbbbbbbbbbbbbbb', intent: 'open' },
     { origin: 'a project born here', id: undefined, intent: 'default' },
@@ -3754,7 +3754,9 @@ describe('useProjectManager.createProject', () => {
     expect(seen).toEqual([intent]);
   });
 
-  it('leaves no cloud intent behind when the create journals nothing', async () => {
+  /* A failed answer can come after the worker journaled (a transport failure once it wrote the journal), and a
+   * replayed stub that lost its intent never opens or backs up; an intent under a key nothing journaled is harmless. */
+  it('keeps the cloud intent when the worker’s answer to the create fails', async () => {
     let key: string | undefined;
     mockPrepareProjectCreation.mockImplementationOnce(async (input) => {
       key = input.workingCopyId;
@@ -3775,7 +3777,7 @@ describe('useProjectManager.createProject', () => {
     ).rejects.toThrow('quota');
 
     expect(key).toBeDefined();
-    expect(tauCloudIntent.get(key!)).toBeUndefined();
+    expect(tauCloudIntent.get(key!)).toBe('open');
   });
 
   /* A6: a project that brings its own history (a Tau Cloud open, a linked GitHub import) asks for no Start version. */

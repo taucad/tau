@@ -747,8 +747,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       })
       .catch((error: unknown) => {
         mutation.abandon();
-        /* Nothing was journaled under the key, so nothing will commit the intent's copy. */
-        this.#host.services.cloudIntent.clear(targetWorkingCopyId);
+        /* The intent stays: a failed answer can come after the worker journaled the copy (a transport that failed
+           once the journal was written), and that journal's replay commits a copy that needs it. An intent under a
+           minted key nothing journaled names no copy and is harmless. */
         throw error;
       });
     mutation.journaled(operation);
@@ -1393,10 +1394,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       })
       .catch((error: unknown) => {
         mutation.abandon();
-        /* Nothing was journaled under the key, so nothing will commit the intent's stub. */
-        if (cloudIntent !== undefined) {
-          this.#host.services.cloudIntent.clear(workingCopyId);
-        }
+        /* The intent stays: a failed answer can come after the worker journaled the create (a transport that failed
+           once the journal was written), and that journal's replay commits the stub that needs it. An intent under a
+           minted key nothing journaled names no copy and is harmless. */
         throw error;
       });
     mutation.journaled(operation);

@@ -32,7 +32,6 @@
   --l-medium: 0.55;
   --l-emphasized: 0.47;
   --l-high: 0.25;
-  --l-sidebar-foreground: 0.43;
   --l-intense: 0.16;
   --l-deepest: 0.16;
   --l-primary: 0.53;
@@ -111,7 +110,9 @@
   --card: oklch(var(--l-base) 0 none);
   --card-foreground: oklch(var(--l-deepest) 0 none);
   --sidebar-background: oklch(0.99 0 none);
-  --sidebar-foreground: oklch(var(--l-sidebar-foreground) 0 none);
+  /* The sidebar's text is the foreground, as an active row's is (Claude's sidebar): quieter text there takes
+     `muted-foreground` by name (project names, "Show more"). */
+  --sidebar-foreground: oklch(var(--l-deepest) 0 none);
   --sidebar-primary: oklch(var(--l-deepest) 0 none);
   --sidebar-primary-foreground: oklch(0.985 0 none);
   --sidebar-accent: oklch(0.935 0 none);
@@ -190,7 +191,6 @@
   --l-medium: 0.55;
   --l-emphasized: 0.67;
   --l-high: 0.82;
-  --l-sidebar-foreground: 0.82;
   --l-intense: 0.95;
   --l-deepest: 0.95;
   --l-highlighter: 0.8;
@@ -246,7 +246,6 @@
   --l-medium: 0.5;
   --l-emphasized: 0.65;
   --l-high: 0.82;
-  --l-sidebar-foreground: 0.82;
   --l-intense: 0.95;
   --l-deepest: 0.95;
   --background: oklch(0 0 none);
@@ -274,7 +273,6 @@
   --l-medium: 0.72;
   --l-emphasized: 0.82;
   --l-high: 0.95;
-  --l-sidebar-foreground: 0.95;
   --l-intense: 1;
   --l-deepest: 1;
   --l-primary: 0.4;
@@ -317,7 +315,6 @@
     --l-medium: 0.42;
     --l-emphasized: 0.4;
     --l-high: 0.14;
-    --l-sidebar-foreground: 0.14;
     --l-intense: 0.08;
     --l-deepest: 0.08;
     --l-primary: 0.4;
@@ -353,7 +350,6 @@
     --l-medium: 0.72;
     --l-emphasized: 0.82;
     --l-high: 0.95;
-    --l-sidebar-foreground: 0.95;
     --l-intense: 1;
     --l-deepest: 1;
     --l-primary: 0.4;
@@ -679,12 +675,29 @@
   }
 }
 
-/* The label. Fills the width it is given and dissolves at the inline end instead of clipping. */
+/* The label. Fills the width it is given and dissolves at the inline end instead of clipping, and only when its
+   text is longer than its box: a scroll timeline on a box with nothing to scroll is inactive, so a name that fits is
+   drawn whole (a label that hugs its text, such as a project name before its chevron, never loses its last letter).
+   An engine without scroll-driven animations dissolves the last `--fade-label-size` always. A control laid over the
+   label's tail carries `fade-action`, whose scrim dissolves whatever the label still draws beneath it. */
 @utility fade-label {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   mask-image: linear-gradient(to right, black, black calc(100% - var(--fade-label-size)), transparent);
+
+  @supports (animation-timeline: scroll()) {
+    mask-image: none;
+    animation: fade-label-overflow linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+@keyframes fade-label-overflow {
+  from,
+  to {
+    mask-image: linear-gradient(to right, black, black calc(100% - var(--fade-label-size)), transparent);
+  }
 }
 
 /* The trailing control. Its scrim finishes the dissolve so the tail never reads as a glyph's

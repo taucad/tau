@@ -3,8 +3,8 @@
  * the list's loading frame reserves those rows instead of a fixed three, and nothing below it moves when the listing
  * answers.
  *
- * A shape is one character per row, in order: `c` a chat, `l` a day label (*Today*, *Earlier*), `m` *Show more chats*
- * and `e` *No chats yet*. One `localStorage` record maps a project id to its shape, capped at
+ * A shape is one character per row, in order: `c` a chat, `m` *Show more chats* and `e` *No chats yet*. A record
+ * written before day labels left the list may still hold `l`, a day label's row; it reserves that row once. One `localStorage` record maps a project id to its shape, capped at
  * {@link chatListShapeProjectLimit} projects by last use. A project never listed on this device has no shape, and its
  * loading frame keeps the default three rows.
  */
@@ -33,18 +33,18 @@ const isEntry = (value: unknown): value is ChatListShapeEntry =>
 /**
  * The rows a settled list draws.
  *
- * @param list - Whether it is known empty, its day label before each visible chat, and whether more chats follow.
+ * @param list - Whether it is known empty, how many chats it draws, and whether more chats follow.
  * @returns The shape, one character per row.
  */
 export const chatListShapeOf = ({
   isKnownEmpty,
-  groupLabels,
+  chatCount,
   hasMore,
-}: Readonly<{ isKnownEmpty: boolean; groupLabels: ReadonlyArray<string | undefined>; hasMore: boolean }>): string => {
+}: Readonly<{ isKnownEmpty: boolean; chatCount: number; hasMore: boolean }>): string => {
   if (isKnownEmpty) {
     return 'e';
   }
-  const rows = groupLabels.map((label): string => (label === undefined ? 'c' : 'lc')).join('');
+  const rows = 'c'.repeat(chatCount);
   return hasMore ? `${rows}m` : rows;
 };
 

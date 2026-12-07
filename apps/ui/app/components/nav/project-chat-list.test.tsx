@@ -487,16 +487,6 @@ describe('ProjectChatList', () => {
     expect(mockWarmWorkspace).toHaveBeenCalledTimes(2);
   });
 
-  it('hangs the chats off a rail one slot in', () => {
-    render(<ProjectChatList project={project} isProjectActive />);
-    expect(document.querySelector(`#project-chats-${project.id}`)).toHaveClass(
-      'ml-3.5',
-      'border-l',
-      'pl-1.5',
-      'gap-0.5',
-    );
-  });
-
   it('draws no mark and no sentence for a chat with no state at all', () => {
     render(<ProjectChatList project={project} isProjectActive />);
     expect(mockObserve).toHaveBeenCalledWith('chat_12', project.id);
@@ -622,7 +612,8 @@ describe('ProjectChatList', () => {
     expect(screen.getByTestId('inline-editor')).toBeInTheDocument();
   });
 
-  it('groups chats by day only when both days are on screen', () => {
+  /* Sidebar hierarchy blueprint Q7: the sidebar has no time indicator, so a chat list has no day labels. */
+  it('draws no day labels, whatever the chats are dated', () => {
     const now = Date.now();
     mockUseChatRecords.mockReturnValue({
       ...defaultChatsResult,
@@ -632,12 +623,28 @@ describe('ProjectChatList', () => {
       ],
     });
     render(<ProjectChatList project={project} isProjectActive />);
-    expect(screen.getByText('Today')).toBeInTheDocument();
-    expect(screen.getByText('Earlier')).toBeInTheDocument();
+    expect(screen.queryByText('Today')).not.toBeInTheDocument();
+    expect(screen.queryByText('Earlier')).not.toBeInTheDocument();
+    expect(document.querySelectorAll(`#project-chats-${project.id} > li`)).toHaveLength(2);
+  });
 
-    mockUseChatRecords.mockReturnValue({ ...defaultChatsResult, chats: [{ ...chat(1), recencyAt: now }] });
+  /* Q3: chats sit flush on the project name's edge, with no indent and no rail. */
+  it('draws chats flush, with no rail', () => {
     render(<ProjectChatList project={project} isProjectActive />);
-    expect(screen.queryAllByText('Earlier')).toHaveLength(1);
+    const list = document.querySelector(`#project-chats-${project.id}`);
+    expect(list).toHaveClass('mx-0', 'border-l-0', 'p-0');
+    expect(document.querySelector('[data-slot=chat-trigger]')).toHaveClass('pl-2', 'max-md:pl-2.75');
+  });
+
+  /* Q8: the open chat is the lit row whenever its project is expanded, so it is drawn even past the page. */
+  it('draws the open chat last when it falls beyond the page', () => {
+    search = '?chat=chat_1';
+    render(<ProjectChatList project={project} isProjectActive />);
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(6);
+    expect(links.at(-1)).toHaveAccessibleName('Chat 1');
+    expect(links.at(-1)).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Show more chats' })).toBeInTheDocument();
   });
 
   describe('loading', () => {

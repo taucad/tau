@@ -52,7 +52,8 @@ type ConnectionOperation = 'connect' | 'status' | 'open' | 'subscribe' | 'stream
 /**
  * A status frame shared against the one stored (U2): a frame is a structured clone, so every facet is a new object
  * whether it changed or not; this keeps each unchanged facet, and the whole projection when nothing changed, so a
- * reader that selects a facet re-renders only when that facet does.
+ * reader that selects a facet re-renders only when that facet does. A client tells its listeners only when the shared
+ * projection is a new one: an equal frame keeps the stored identity and says nothing.
  */
 const shareStatus = (
   stored: RevisionStatusProjection | undefined,
@@ -446,7 +447,12 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
           code: 'INVALID_REVISION_RESPONSE',
         });
       }
-      status = shareStatus(status, value as unknown as RevisionStatusProjection);
+      const shared = shareStatus(status, value as unknown as RevisionStatusProjection);
+      /* Every answer carries the projection, and the stream replays it on subscribing: most repeat the stored one. */
+      if (shared === status) {
+        return;
+      }
+      status = shared;
       listeners.emit();
     };
     const connect =
@@ -1367,8 +1373,12 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
         return;
       }
       if (data.type === 'status') {
-        status = shareStatus(status, data.status);
-        listeners.emit();
+        const shared = shareStatus(status, data.status);
+        /* A port that connects is sent the projection it may already hold. */
+        if (shared !== status) {
+          status = shared;
+          listeners.emit();
+        }
         return;
       }
       if (data.type === 'event') {

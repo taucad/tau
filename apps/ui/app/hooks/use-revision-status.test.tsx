@@ -1054,6 +1054,52 @@ describe('the page client of the worker revision root', () => {
     client.close();
   });
 
+  it('should tell its listeners only of a status frame that changed the projection (U2)', () => {
+    const { worker, ports } = controlledWorker();
+    const revisionClient = getRevisionClient({ projectId, worker });
+    revisionClient.open();
+    const frame = (headRevisionId: string) => ({
+      type: 'status',
+      status: { projectId, headRevisionId, remote: { kind: 'none' }, branches: [{ name: 'main' }] },
+    });
+    const listener = vi.fn();
+    const unsubscribe = revisionClient.subscribe(listener);
+
+    ports[0]?.postMessage(frame('revision-1'));
+    ports[0]?.postMessage(frame('revision-1'));
+    expect(listener).toHaveBeenCalledOnce();
+    ports[0]?.postMessage(frame('revision-2'));
+    expect(listener).toHaveBeenCalledTimes(2);
+    unsubscribe();
+    revisionClient.close();
+  });
+
+  it('should tell its listeners only of a host status that changed the projection (U2)', async () => {
+    const value = { projectId, headRevisionId: 'revision-1', remote: { kind: 'none' } };
+    /* The status answer, the stream's replayed first frame and each request's answer all carry the same projection. */
+    const revision = vi.fn(async () => ({ result: null, status: value }));
+    const channel = revisionChannel({
+      revision,
+      async *revisionEvents() {
+        yield { kind: 'status', value };
+      },
+      close: vi.fn(),
+    });
+    const client = createHostRevisionClient({ projectId, connect: async () => channel });
+    const listener = vi.fn();
+    const unsubscribe = client.subscribe(listener);
+    client.open();
+    await waitFor(() => {
+      expect(client.status()).toMatchObject({ headRevisionId: 'revision-1' });
+    });
+    await client.log({ limit: 1 });
+
+    expect(revision).toHaveBeenCalledTimes(3);
+    expect(listener).toHaveBeenCalledOnce();
+    unsubscribe();
+    client.close();
+  });
+
   it('should ignore a delayed projection from the retired connection after reopening on the same worker', () => {
     const { worker, ports } = controlledWorker();
     const revisionClient = getRevisionClient({ projectId, worker });

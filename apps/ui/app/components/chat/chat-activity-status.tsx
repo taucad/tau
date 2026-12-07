@@ -71,9 +71,9 @@ export function ChatActivityElapsed({
  */
 export function ChatActivityLeading({ kind }: { readonly kind: ChatActivityCue['kind'] }): React.JSX.Element {
   return kind === 'waiting' ? (
-    <CirclePause aria-hidden data-slot='activity-waiting' className='size-3 shrink-0' />
+    <CirclePause aria-hidden data-slot='activity-waiting' className='size-4 shrink-0' />
   ) : (
-    <ChatActivitySpinner />
+    <ChatActivitySpinner size='md' />
   );
 }
 

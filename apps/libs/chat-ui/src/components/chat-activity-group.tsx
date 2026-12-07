@@ -156,6 +156,8 @@ export function ChatActivityGroup({
         open={isOpen}
         data-slot='activity-group'
         data-live={isLive || undefined}
+        /* A width container, so the line's preview can show fewer images in a narrow pane. */
+        className='@container/activity-line'
         onOpenChange={(isNowOpen) => {
           setIsOpen(isNowOpen);
           if (isNowOpen) {

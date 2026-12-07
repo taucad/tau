@@ -208,8 +208,10 @@ export const maxMediaThumbnails = 3;
  * A small preview of agent images for a collapsed line, so the pictures are visible before the line is opened.
  *
  * The latest images win: a line shows its last three in the order they were made, oldest of the three first, and a
- * muted "+N" before them counts the earlier images it does not show. The previews are decoration on the line's own
- * disclosure button: opening it shows each image at reading size, with its own label and viewer.
+ * muted "+N" before them counts the earlier images it does not show. In a narrow activity line (under 28rem, the
+ * `activity-line` container) it shows the last two, so the line's words keep their room, and the count grows by one.
+ * The previews are decoration on the line's own disclosure button: opening it shows each image at reading size, with
+ * its own label and viewer.
  *
  * @param properties - The line's media, in the order it was made; anything that is not an image is left out.
  * @returns Up to three thumbnails and the count before them, or nothing when the line holds no image.
@@ -225,12 +227,33 @@ export function ChatMessageMediaThumbnails({ media }: { readonly media: readonly
   return (
     <span aria-hidden='true' data-slot='media-thumbnails' className='flex items-center gap-1'>
       {earlier > 0 ? (
-        <span data-slot='media-thumbnails-more' className='pr-0.5 text-xs text-muted-foreground/80 tabular-nums'>
+        <span
+          data-slot='media-thumbnails-more'
+          className={cn(
+            'pr-0.5 text-xs text-muted-foreground/80 tabular-nums',
+            shown.length === maxMediaThumbnails && '@max-md/activity-line:hidden',
+          )}
+        >
           +{earlier}
         </span>
       ) : null}
-      {shown.map((item) => (
-        <span key={item.url} className='block h-5 w-7 overflow-hidden rounded-sm border bg-background'>
+      {/* The narrow line's count, which also counts the oldest of the three it hides. */}
+      {shown.length === maxMediaThumbnails ? (
+        <span
+          data-slot='media-thumbnails-more-narrow'
+          className='hidden pr-0.5 text-xs text-muted-foreground/80 tabular-nums @max-md/activity-line:inline'
+        >
+          +{earlier + 1}
+        </span>
+      ) : null}
+      {shown.map((item, index) => (
+        <span
+          key={item.url}
+          className={cn(
+            'block h-5 w-7 overflow-hidden rounded-sm border bg-background',
+            index === 0 && shown.length === maxMediaThumbnails && '@max-md/activity-line:hidden',
+          )}
+        >
           <AttachmentImage directory={directory} part={item} alt='' className='size-full object-cover object-top' />
         </span>
       ))}

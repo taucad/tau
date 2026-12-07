@@ -12,6 +12,11 @@ import { ChatMessage } from '#routes/w.$workspace.$project/chat-message.js';
 import { ChatMessageBoundary } from '#routes/w.$workspace.$project/chat-part.js';
 import { ChatRevisionMarker } from '#routes/w.$workspace.$project/chat-revision-marker.js';
 import { ChatTurnEnding } from '#routes/w.$workspace.$project/chat-turn-ending.js';
+import {
+  ChatMessageDividers,
+  FirstUnseenMessageContext,
+  useFirstUnseenMessageId,
+} from '#routes/w.$workspace.$project/chat-transcript-dividers.js';
 import type { TurnGroup as TurnGroupData } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import { ScrollDownButton } from '@taucad/project-workspace/components/scroll-down-button';
 import {
@@ -90,6 +95,8 @@ const TurnGroup = memo(function ({
       {messageIds.map((id, index) => (
         // Ring 2: a message whose own work throws (grouping, summaries, its fold) fails alone, in place.
         <ChatMessageBoundary key={id} messageId={id}>
+          {/* When it was written (the thread's top, after a long pause) and where the unseen messages begin. */}
+          <ChatMessageDividers messageId={id} />
           <ChatMessage
             messageId={id}
             isPastTurn={!isLast}
@@ -422,6 +429,7 @@ const ExpandedChatHistory = memo(function ({
   );
 
   const groups = useChatSelector((state) => state.turnGroups);
+  const firstUnseenMessageId = useFirstUnseenMessageId(activeChatId);
   const transcript = useChatSelector((state) => state.transcript);
   /* A new project's first message on its way from Home (WP-12 with WP-07 step 5) holds the first row's place until
    * the transcript draws a measured row: through the load, an empty answer before the seed, and Virtuoso's probe. */
@@ -548,26 +556,28 @@ const ExpandedChatHistory = memo(function ({
                           <WaitSkeleton isActive startedAt={transcriptWait.startedAt} shape='transcript' label='Chat' />
                         </div>
                       ) : null}
-                      <Virtuoso
-                        ref={virtuosoRef}
-                        data={groups}
-                        /* While the first message is on its way, the feed is still waiting for it: busy, no empty state. */
-                        context={isDepartingShown && groups.length === 0 ? 'loading' : transcript}
-                        initialTopMostItemIndex={initialChatTurn}
-                        itemContent={renderItem}
-                        computeItemKey={computeItemKey}
-                        scrollerRef={followLatestOutput.scrollerRef}
-                        followOutput={followLatestOutput.followOutput}
-                        /* A turn appended at the end starts at the viewport's foot, outside the rendered range: Virtuoso
-                         * follows it only once it is measured, so render a little past the foot. Without this a turn sent
-                         * from a short viewport (the phone sheet at half) is never followed, and its reply or failure stays
-                         * folded away below (I5). */
-                        increaseViewportBy={appendedTurnOverscan}
-                        totalListHeightChanged={handleTotalListHeightChanged}
-                        className='min-h-0 min-w-0 flex-1'
-                        atBottomStateChange={handleAtBottomStateChange}
-                        components={virtuosoComponents}
-                      />
+                      <FirstUnseenMessageContext value={firstUnseenMessageId}>
+                        <Virtuoso
+                          ref={virtuosoRef}
+                          data={groups}
+                          /* While the first message is on its way, the feed is still waiting for it: busy, no empty state. */
+                          context={isDepartingShown && groups.length === 0 ? 'loading' : transcript}
+                          initialTopMostItemIndex={initialChatTurn}
+                          itemContent={renderItem}
+                          computeItemKey={computeItemKey}
+                          scrollerRef={followLatestOutput.scrollerRef}
+                          followOutput={followLatestOutput.followOutput}
+                          /* A turn appended at the end starts at the viewport's foot, outside the rendered range: Virtuoso
+                           * follows it only once it is measured, so render a little past the foot. Without this a turn sent
+                           * from a short viewport (the phone sheet at half) is never followed, and its reply or failure stays
+                           * folded away below (I5). */
+                          increaseViewportBy={appendedTurnOverscan}
+                          totalListHeightChanged={handleTotalListHeightChanged}
+                          className='min-h-0 min-w-0 flex-1'
+                          atBottomStateChange={handleAtBottomStateChange}
+                          components={virtuosoComponents}
+                        />
+                      </FirstUnseenMessageContext>
                     </div>
                   </AtReferenceProvider>
                   {/*

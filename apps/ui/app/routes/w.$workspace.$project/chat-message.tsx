@@ -762,10 +762,15 @@ export const ChatMessage = memo(function ({
 
     return usageDataParts;
   });
-  // An answer with nothing visible yet (only `step-start`, empty text) has nothing to copy or date.
+  // An answer with nothing visible yet (only `step-start`, empty text) has nothing to copy or date, and an answer still
+  // being written is not finished enough to: its row waits for the turn to end, as the live line holds its place.
   const hasVisibleContent = useChatSelector((state) => {
     const message_ = state.messageEdits[messageId] ?? state.messagesById.get(messageId);
-    return message_?.role === messageRole.user || findLastMeaningfulPartIndex(message_?.parts ?? []) >= 0;
+    if (message_?.role === messageRole.user) {
+      return true;
+    }
+    const isStreaming = state.status === 'streaming' && state.messageOrder.at(-1) === messageId;
+    return !isStreaming && findLastMeaningfulPartIndex(message_?.parts ?? []) >= 0;
   });
   const { startEditingMessage, exitEditMode } = useChatActions();
   const cadChat = useCadChatClient();

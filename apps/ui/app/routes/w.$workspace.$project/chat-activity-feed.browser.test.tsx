@@ -1,6 +1,6 @@
 import '#styles/global.css';
 import { MemoryRouter } from 'react-router';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { page } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyMessagePart, MyUIMessage } from '@taucad/chat';
@@ -86,6 +86,8 @@ vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
 
 const { ChatMessage } = await import('#routes/w.$workspace.$project/chat-message.js');
 const { ChatMessagePlanning } = await import('#routes/w.$workspace.$project/chat-message-planning.js');
+const { ChatMessageDividers, FirstUnseenMessageContext } =
+  await import('#routes/w.$workspace.$project/chat-transcript-dividers.js');
 
 const evidence = '../../../../../out/research/chat-activity-feed/screenshots';
 const second = 1000;
@@ -178,15 +180,19 @@ const command = (id: string, title: string, isRunning = false): MyMessagePart =>
         toolMetadata: { tau: { kind: 'execute', title } },
       };
 
+let requestCount = 0;
 const request = (
   startedAgo: number,
   words = 'Add mounting holes to the bracket and check the wall thickness.',
-): MyUIMessage => ({
-  id: 'request',
-  role: 'user',
-  parts: [{ type: 'text', text: words, state: 'done' }],
-  metadata: { createdAt: Date.now() - startedAgo },
-});
+): MyUIMessage => {
+  requestCount += 1;
+  return {
+    id: `request-${String(requestCount)}`,
+    role: 'user',
+    parts: [{ type: 'text', text: words, state: 'done' }],
+    metadata: { createdAt: Date.now() - startedAgo },
+  };
+};
 let answerCount = 0;
 const answer = (
   parts: MyMessagePart[],
@@ -211,6 +217,12 @@ type Scene = Readonly<{
   run: ChatSidebarState | undefined;
   /** Draw the turn tail, as the transcript's latest turn does. */
   tail?: boolean;
+  /** Draw every message with its dividers, as the transcript does, instead of only the answers. */
+  transcript?: boolean;
+  /** The message the `New` divider precedes. */
+  firstUnseen?: string;
+  /** The pane's width in CSS pixels: 440 is a narrow chat lane, 640 a roomy one. */
+  width?: number;
 }>;
 
 const mount = (scene: Scene, theme: 'light' | 'dark' = 'light'): HTMLElement => {
@@ -221,15 +233,20 @@ const mount = (scene: Scene, theme: 'light' | 'dark' = 'light'): HTMLElement => 
   render(
     <MemoryRouter>
       <TooltipProvider>
-        <div data-testid='frame' className='w-[440px] bg-background py-3 text-foreground'>
-          <div className='mx-auto flex w-[calc(100%_-_1rem)] flex-col gap-1'>
-            {scene.messages
-              .filter((message) => message.role === 'assistant')
-              .map((message) => (
-                <ChatMessage key={message.id} messageId={message.id} />
-              ))}
-            {scene.tail ? <ChatMessagePlanning className='mx-4' /> : null}
-          </div>
+        <div data-testid='frame' className='bg-background py-3 text-foreground' style={{ width: scene.width ?? 440 }}>
+          <FirstUnseenMessageContext value={scene.firstUnseen}>
+            <div className='mx-auto flex w-[calc(100%_-_1rem)] flex-col gap-1'>
+              {scene.messages
+                .filter((message) => scene.transcript === true || message.role === 'assistant')
+                .map((message) => (
+                  <div key={message.id} className='contents'>
+                    {scene.transcript === true ? <ChatMessageDividers messageId={message.id} /> : null}
+                    <ChatMessage messageId={message.id} />
+                  </div>
+                ))}
+              {scene.tail ? <ChatMessagePlanning className='mx-4' /> : null}
+            </div>
+          </FirstUnseenMessageContext>
         </div>
       </TooltipProvider>
     </MemoryRouter>,
@@ -280,28 +297,48 @@ describe('Activity feed screenshots', () => {
     await shoot('01-single-tool-expanded');
   });
 
+  const fiveImageTurn = (width: number): Scene => ({
+    messages: [
+      request(90 * second),
+      answer([
+        text('Capturing the views to check the holes.'),
+        readFile('r1', 'main.scad'),
+        capture('s1', images.slice(0, 2)),
+        command('c1', 'pnpm geospec run'),
+        capture('s2', images.slice(2, 5)),
+        text('All four holes clear the walls by at least 3 mm.'),
+      ]),
+    ],
+    status: 'ready',
+    run: 'done',
+    width,
+  });
+  const visibleThumbnails = (): { images: number; count: string } => {
+    const thumbnails = document.querySelector<HTMLElement>(
+      '[data-slot="activity-group"] > button [data-slot="media-thumbnails"]',
+    )!;
+    const isShown = (element: Element): boolean => element.getClientRects().length > 0;
+    return {
+      images: [...thumbnails.querySelectorAll('img')].filter((image) => isShown(image)).length,
+      count: [...thumbnails.querySelectorAll('[data-slot^="media-thumbnails-more"]')]
+        .filter((element) => isShown(element))
+        .map((element) => element.textContent)
+        .join(''),
+    };
+  };
+
   it('02: a settled group previews its latest three images with a count of the earlier ones', async () => {
-    mount({
-      messages: [
-        request(90 * second),
-        answer([
-          text('Capturing the views to check the holes.'),
-          readFile('r1', 'main.scad'),
-          capture('s1', images.slice(0, 2)),
-          command('c1', 'pnpm geospec run'),
-          capture('s2', images.slice(2, 5)),
-          text('All four holes clear the walls by at least 3 mm.'),
-        ]),
-      ],
-      status: 'ready',
-      run: 'done',
-    });
-    const thumbnails = document.querySelector('[data-slot="activity-group"] [data-slot="media-thumbnails"]')!;
-    expect(thumbnails.querySelectorAll('img')).toHaveLength(3);
-    expect(within(thumbnails as HTMLElement).getByText('+2')).toBeVisible();
+    mount(fiveImageTurn(640));
+    expect(visibleThumbnails()).toEqual({ images: 3, count: '+2' });
     await shoot('02-images-collapsed');
     await open(/^Read files, captured images, ran commands/u);
     await shoot('02-images-expanded');
+  });
+
+  it('02b: a narrow pane previews the latest two, and the count takes the third', async () => {
+    mount(fiveImageTurn(440));
+    expect(visibleThumbnails()).toEqual({ images: 2, count: '+3' });
+    await shoot('02b-images-collapsed-narrow');
   });
 
   it('03: the live line is the trailing group: spinner, present tense, steps, time, chevron, latest images', async () => {
@@ -374,6 +411,8 @@ describe('Activity feed screenshots', () => {
     });
     expect(liveLines()).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Read files, captured images' })).not.toHaveAttribute('aria-busy');
+    // The answer being written has no copy or time row yet: it comes with the turn's end.
+    expect(screen.queryByRole('button', { name: 'Copy message' })).toBeNull();
     await shoot('06-live-writing-response');
   });
 
@@ -460,5 +499,74 @@ describe('Activity feed screenshots', () => {
     );
     expect(liveLines()).toHaveLength(1);
     await shoot('10-composite-live-dark');
+  });
+
+  const at = (daysAgo: number, hours: number, minutes: number): number => {
+    const date = new Date();
+    date.setDate(date.getDate() - daysAgo);
+    date.setHours(hours, minutes, 0, 0);
+    return date.getTime();
+  };
+  const dated = (message: MyUIMessage, createdAt: number, endedAt?: number): MyUIMessage => ({
+    ...message,
+    metadata: { ...message.metadata, createdAt, ...(endedAt === undefined ? {} : { endedAt }) },
+  });
+  const threadAcrossDays = (): Scene => {
+    const answered = dated(
+      answer([
+        text('Reading the bracket first.'),
+        readFile('r1', 'main.scad'),
+        text(
+          'The holes sit 4 mm from the edge; I moved them to 6 mm and re-ran the checks. Every wall is at least 3 mm.',
+        ),
+      ]),
+      at(3, 10, 26),
+      at(3, 10, 31),
+    );
+    const followUp = dated(
+      answer([text('Following up: the section view confirms the clearance. Nothing else to change.')]),
+      at(1, 10, 14),
+      at(1, 10, 15),
+    );
+    const whileAway = dated(
+      answer([
+        text('Your print profile arrived, so I checked the bracket against it.'),
+        command('c1', 'pnpm geospec run --profile pla'),
+        text('It prints without supports in this orientation.'),
+      ]),
+      at(0, 6, 51),
+      at(0, 6, 53),
+    );
+    return {
+      messages: [
+        dated(request(0, 'Move the mounting holes in from the edge and check the walls.'), at(3, 10, 26)),
+        answered,
+        followUp,
+        whileAway,
+      ],
+      status: 'ready',
+      run: 'done',
+      transcript: true,
+      firstUnseen: whileAway.id,
+      width: 560,
+    };
+  };
+
+  it('11: dividers date the thread, a long pause, and where the unseen messages begin', async () => {
+    mount(threadAcrossDays());
+    const dividers = screen.getAllByRole('separator').map((divider) => divider.getAttribute('aria-label'));
+    expect(dividers).toEqual([
+      expect.stringMatching(/^\w+day, \w{3} \d{1,2} at 10:26 AM$/u),
+      'Yesterday at 10:14 AM',
+      'Today at 6:51 AM',
+      'New',
+    ]);
+    await shoot('11-dividers');
+  });
+
+  it('12: dividers, in dark', async () => {
+    mount(threadAcrossDays(), 'dark');
+    expect(screen.getByRole('separator', { name: 'New' })).toBeVisible();
+    await shoot('12-dividers-dark');
   });
 });

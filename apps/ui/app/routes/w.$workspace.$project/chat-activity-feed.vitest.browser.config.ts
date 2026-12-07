@@ -33,6 +33,8 @@ export default defineConfig({
         new URL('../../../../../out/research/chat-activity-feed/browser/failures', import.meta.url),
       ),
       headless: true,
+      // Wide enough for the roomiest scene's frame.
+      viewport: { width: 900, height: 900 },
       // Review screenshots at twice the CSS pixels; `PW_CHROMIUM` points at a preinstalled browser where the pinned one is absent.
       provider: playwright({
         launchOptions: {

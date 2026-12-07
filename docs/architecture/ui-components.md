@@ -155,7 +155,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/sheet`: Owns the open state and focus lifecycle for a side sheet.
   - Exports: `Sheet`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription`
 - `@taucad/ui/components/drawer`: Owns the open state and gesture lifecycle for a drawer.
-  - Exports: `drawerActionClass`, `drawerBarTitleClass`, `drawerGrabStrip`, `DrawerAction`, `DrawerBar`, `Drawer`, `DrawerNestedRoot`, `DrawerPushPage`, `DrawerPortal`, `DrawerOverlay`, `DrawerTrigger`, `DrawerClose`, `DrawerHandle`, `DrawerContent`, `DrawerHeader`, `DrawerFooter`, `DrawerTitle`, `DrawerDescription`, `DrawerList`, `DrawerDivider`, `DrawerGroup`, `DrawerGroupLabel`, `DrawerPinnedBottom`, `drawerListItemClass`, `drawerRowAttributes`, `drawerRowClass`, `useIsInsideDrawer`
+  - Exports: `drawerActionClass`, `drawerBarTitleClass`, `drawerGrabStrip`, `DrawerAction`, `DrawerBar`, `Drawer`, `DrawerNestedRoot`, `DrawerPushPage`, `DrawerPortal`, `DrawerOverlay`, `DrawerTrigger`, `DrawerClose`, `DrawerHandle`, `DrawerContent`, `DrawerHeader`, `DrawerFooter`, `DrawerTitle`, `DrawerDescription`, `DrawerList`, `DrawerDivider`, `DrawerGroup`, `DrawerGroupLabel`, `drawerGroupCardClass`, `DrawerPinnedBottom`, `drawerListItemClass`, `drawerRowAttributes`, `drawerRowClass`, `useIsInsideDrawer`
   - Types: `DrawerFit`, `DrawerPlacement`, `DrawerPushPageProperties`, `DrawerReach`
 - `@taucad/ui/components/popover`: Coordinate an anchored non-modal surface.
   - Exports: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`

@@ -906,6 +906,23 @@
   }
 }
 
+/* A view that enters under reduced motion (OP19, Mobile UI Policy): a short cross-fade, never a slide. It outranks the
+   reduced-motion rule's 0.01ms on purpose, since opacity alone is no vestibular motion and the fade says the view
+   changed. */
+@utility view-fade {
+  animation: view-fade 150ms linear both !important;
+}
+
+@keyframes view-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
 @utility focus-outline-outside {
   outline: var(--focus-outline-width) solid var(--focus-outline-color);
   outline-offset: var(--focus-outline-offset-outside);

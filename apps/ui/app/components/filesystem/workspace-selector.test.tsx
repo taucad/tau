@@ -115,7 +115,14 @@ describe('WorkspaceSelector', () => {
       const pendingButton = document.createElement('div');
       pendingButton.innerHTML = pendingMarkup;
       delete (pendingButton.firstElementChild as HTMLElement).dataset['slot'];
-      for (const attribute of ['aria-haspopup', 'aria-expanded', 'aria-controls', 'data-state', 'data-slot']) {
+      for (const attribute of [
+        'aria-haspopup',
+        'aria-expanded',
+        'aria-controls',
+        'data-state',
+        'data-slot',
+        'data-tooltip-trigger',
+      ]) {
         settled.removeAttribute(attribute);
       }
       expect(settled.outerHTML).toBe(pendingButton.innerHTML);

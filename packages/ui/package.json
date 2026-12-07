@@ -124,6 +124,7 @@
     "./components/tooltip": "./src/components/tooltip.tsx",
     "./components/view-stack": "./src/components/view-stack.tsx",
     "./components/wait-indicator": "./src/components/wait-indicator.tsx",
+    "./hooks/dropdown-menu-drawer": "./src/hooks/dropdown-menu-drawer.ts",
     "./hooks/use-mobile": "./src/hooks/use-mobile.ts",
     "./hooks/use-platform": "./src/hooks/use-platform.ts",
     "./hooks/use-tick-animation": "./src/hooks/use-tick-animation.ts",
@@ -573,6 +574,11 @@
         "types": "./dist/components/wait-indicator.d.mts",
         "import": "./dist/components/wait-indicator.mjs",
         "default": "./dist/components/wait-indicator.mjs"
+      },
+      "./hooks/dropdown-menu-drawer": {
+        "types": "./dist/hooks/dropdown-menu-drawer.d.mts",
+        "import": "./dist/hooks/dropdown-menu-drawer.mjs",
+        "default": "./dist/hooks/dropdown-menu-drawer.mjs"
       },
       "./hooks/use-mobile": {
         "types": "./dist/hooks/use-mobile.d.mts",

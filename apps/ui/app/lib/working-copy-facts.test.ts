@@ -59,11 +59,29 @@ describe('workingCopyFactsOf', () => {
     }
   });
 
-  it('should read no remote, or a remote that is not the cloud, as no cloud remote and nothing untaken', () => {
-    expect(workingCopyFactsOf(status({}))).toEqual({ cloudRemote: false, unsyncedAtClose: false });
+  it('should read an empty copy with no cloud remote as nothing untaken once its checkouts are read', () => {
+    expect(workingCopyFactsOf(status({}, {}, { registrySettled: true }))).toEqual({
+      cloudRemote: false,
+      unsyncedAtClose: false,
+    });
+    /* Before the checkouts are read, no version is not yet "no version". */
+    expect(workingCopyFactsOf(status({}))).toEqual({ cloudRemote: false });
+  });
+
+  /* A copy with no cloud remote has given the cloud nothing: whatever work it holds, the away prompt warns about. That
+   * includes a held byte copy, whose remote was removed at its first open. */
+  it('should say a copy with no cloud remote holds untaken changes when it is dirty or has any version', () => {
+    expect(workingCopyFactsOf(status({}, {}, { registrySettled: true, projectDirty: true }))).toEqual({
+      cloudRemote: false,
+      unsyncedAtClose: true,
+    });
+    expect(workingCopyFactsOf(status({}, {}, { registrySettled: true, headRevisionId: 'r1' }))).toEqual({
+      cloudRemote: false,
+      unsyncedAtClose: true,
+    });
     expect(
       workingCopyFactsOf(status({ kind: 'git', phase: 'connected' }, { state: 'queued', pendingCount: 2 })),
-    ).toEqual({ cloudRemote: false, unsyncedAtClose: false });
+    ).toEqual({ cloudRemote: false, unsyncedAtClose: true });
   });
 
   it('should say a copy with a cloud remote holds changes the cloud has not taken until they are taken', () => {
@@ -95,7 +113,7 @@ describe('workingCopyFactsOf', () => {
 });
 
 describe('createWorkingCopyFactsRecorder', () => {
-  it('should write a copy’s facts once, and again only when they change', async () => {
+  it('should write a copy’s facts once while a write of the same facts is in flight, then what changed', async () => {
     const write = vi.fn(async () => undefined);
     const record = createWorkingCopyFactsRecorder(write);
 
@@ -119,6 +137,56 @@ describe('createWorkingCopyFactsRecorder', () => {
     record(key, status({ reading: true }));
 
     expect(write).not.toHaveBeenCalled();
+  });
+
+  /* Two tabs write the same copy's row; the store keeps the last write. A tab's later frame that differs from what the
+   * store holds is written, though it equals what that tab wrote before. */
+  it('should write a frame that differs from the store although this tab wrote it before', async () => {
+    const stored = new Map<string, { cloudRemote?: boolean; unsyncedAtClose?: boolean }>();
+    /* `setWorkingCopyFacts`: each fact compared with the stored row, and only what differs put. */
+    const store = async (
+      facts: ReadonlyArray<{ workingCopyId: string; cloudRemote?: boolean; unsyncedAtClose?: boolean }>,
+    ) => {
+      for (const { workingCopyId, ...fact } of facts) {
+        const row = stored.get(workingCopyId) ?? {};
+        stored.set(workingCopyId, {
+          ...row,
+          ...(fact.cloudRemote === undefined ? {} : { cloudRemote: fact.cloudRemote }),
+          ...(fact.unsyncedAtClose === undefined ? {} : { unsyncedAtClose: fact.unsyncedAtClose }),
+        });
+      }
+    };
+    const tabA = createWorkingCopyFactsRecorder(store);
+    const tabB = createWorkingCopyFactsRecorder(store);
+
+    tabA(key, status(tau, { state: 'pending', pendingCount: 1 }));
+    await vi.waitFor(() => {
+      expect(stored.get(key)?.unsyncedAtClose).toBe(true);
+    });
+    tabB(key, status(tau, { state: 'backedUp' }));
+    await vi.waitFor(() => {
+      expect(stored.get(key)?.unsyncedAtClose).toBe(false);
+    });
+    tabA(key, status(tau, { state: 'pending', pendingCount: 2 }));
+
+    await vi.waitFor(() => {
+      expect(stored.get(key)?.unsyncedAtClose).toBe(true);
+    });
+  });
+
+  it('should drop the same frame recorded twice', async () => {
+    const write = vi.fn(async () => undefined);
+    const record = createWorkingCopyFactsRecorder(write);
+    const frame = status(tau, { state: 'backedUp' });
+
+    record(key, frame);
+    await vi.waitFor(() => {
+      expect(write).toHaveBeenCalledOnce();
+    });
+    record(key, frame);
+    await Promise.resolve();
+
+    expect(write).toHaveBeenCalledOnce();
   });
 
   it('should write the facts again after a write that failed', async () => {

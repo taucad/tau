@@ -10,7 +10,7 @@
  * it generates.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { idPrefix } from '@taucad/types/constants';
 import { useProjects } from '#hooks/use-projects.js';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
@@ -41,11 +41,16 @@ const openTableChoice = (copies: readonly RouteProject[]): string | undefined =>
  * project-id segment is compared with each row's project id, never its working-copy key, which no URL carries (OQ23);
  * when it names several placed copies in the workspace, the open table's rule chooses one, and the route's canonical
  * correction then shows that copy's own slug URL.
+ *
+ * @param retained - The copy this project-id segment already resolved to while the route stayed on it. It is kept
+ * while it is still among the matches: the canonical correction is a `replaceState`, so the router keeps the project-id
+ * segment, and a listing change that made another copy more recent must not switch the open copy mid-session.
  */
 export function resolveProjectRoute(
   projects: readonly RouteProject[],
   workspaceSegment: string,
   projectSegment: string,
+  retained?: string,
 ): string | undefined {
   if (legacyWorkspaceSlugTombstones.some((slug) => equalsFolded(slug, workspaceSegment))) {
     return undefined;
@@ -64,6 +69,9 @@ export function resolveProjectRoute(
     return workspaceMatches && projectMatches;
   });
   if (isProjectId(projectSegment)) {
+    if (retained !== undefined && matches.some((candidate) => candidate.id === retained)) {
+      return retained;
+    }
     return openTableChoice(matches);
   }
   // A folded slug can name different projects or workspaces. Listing order must never decide which copy's session
@@ -141,12 +149,23 @@ export function useCanonicalProjectUrlCorrection(
   return canonicalSlugs;
 }
 
-/** `proj_` id addressed by slug or id segments in the `/w/` grammar. */
+/**
+ * `proj_` id addressed by slug or id segments in the `/w/` grammar. A project-id segment keeps the copy it resolved to
+ * for as long as the segments stay and that copy is still among its matches (N1): the open copy never switches under a
+ * session because another copy became more recent.
+ */
 export function useProjectIdBySlugs(workspaceSlug: string, projectSlug: string): SlugResolution<string> {
   const { projects, isLoading } = useProjects({ scope: 'all' });
+  const segments = `${workspaceSlug}/${projectSlug}`;
+  const [kept, setKept] = useState<Readonly<{ segments: string; id: string }> | undefined>();
+  const retained = kept?.segments === segments ? kept.id : undefined;
+  const projectId = isLoading ? undefined : resolveProjectRoute(projects, workspaceSlug, projectSlug, retained);
+  if (projectId !== undefined && isProjectId(projectSlug) && retained !== projectId) {
+    /* Derived state, set in render: the next render reads it before any effect could act on another copy. */
+    setKept({ segments, id: projectId });
+  }
   if (isLoading) {
     return { status: 'resolving' };
   }
-  const projectId = resolveProjectRoute(projects, workspaceSlug, projectSlug);
   return projectId ? { status: 'resolved', value: projectId } : { status: 'not-found' };
 }

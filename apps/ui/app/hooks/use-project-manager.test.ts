@@ -3743,7 +3743,7 @@ describe('useProjectManager.createProject', () => {
 
     await act(async () =>
       result.current.createProject({
-        ...(id === undefined ? {} : { id, cloudIntent: 'open' as const }),
+        ...(id === undefined ? {} : { id, cloudIntent: 'open' }),
         project: fakeProject,
         files: {},
         chat: false,

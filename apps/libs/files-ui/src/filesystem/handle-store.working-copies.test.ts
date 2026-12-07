@@ -521,8 +521,10 @@ describe('fs-handles v5: the working-copies store', () => {
         deletes: [],
       });
 
-      expect((await store.getProjectFileSystemConfig(first!.workingCopyId))?.providerBasePath).toBe('beta');
-      expect((await store.getProjectFileSystemConfig(second!.workingCopyId))?.providerBasePath).toBe('alpha');
+      const movedFirst = await store.getProjectFileSystemConfig(first!.workingCopyId);
+      const movedSecond = await store.getProjectFileSystemConfig(second!.workingCopyId);
+      expect(movedFirst?.providerBasePath).toBe('beta');
+      expect(movedSecond?.providerBasePath).toBe('alpha');
     });
   });
 });

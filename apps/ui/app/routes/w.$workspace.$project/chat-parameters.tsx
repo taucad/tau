@@ -1,6 +1,5 @@
 import { useModelAvailability } from '#hooks/use-project-availability.js';
 import { PaneWaitSkeleton, ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
-import { XIcon } from 'lucide-react';
 import { useCallback, memo, useState, useMemo, useRef, useEffect } from 'react';
 import { useSelector } from '@xstate/react';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
@@ -41,6 +40,7 @@ import { ProjectWorkbenchPanesHost } from '#routes/w.$workspace.$project/workben
 import type { parameterSetMachine } from '@taucad/parameters/set-machine';
 import { useTourAnchor } from '#components/tour/tour-anchors.js';
 import { reportTourAction } from '#components/tour/tour-actions.js';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 const toggleParametersKeyCombination = projectWorkspaceKeyCombinations.parameters;
 
@@ -450,7 +450,7 @@ export const ChatParameters = memo(function (props: {
               {isDocked ? <PaneHeaderSlot name='end' /> : null}
               <FloatingPanelClose
                 label='Close Parameters'
-                icon={XIcon}
+                icon={CloseIcon}
                 tooltipContent={(isOpen) => (
                   <div className='flex items-center gap-2'>
                     {isOpen ? 'Close' : 'Open'} Parameters

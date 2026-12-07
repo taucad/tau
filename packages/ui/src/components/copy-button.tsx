@@ -1,4 +1,5 @@
-import { Copy, Check, X } from 'lucide-react';
+import { Copy, Check } from 'lucide-react';
+import { CloseIcon } from '#components/close-icon.js';
 import React, { useCallback, useState } from 'react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '#components/tooltip.js';
 import { Button } from '#components/button.js';
@@ -90,7 +91,7 @@ export function CopyButton({
             {/* Colour lives on the glyph, never the prose, and a refused copy is
                 a soft error: the feature ramp, not destructive red (DESIGN). */}
             {failed ? (
-              <X className='size-3.5 text-feature' />
+              <CloseIcon className='size-3.5 text-feature' />
             ) : copied ? (
               <Check className='size-3.5 text-success' />
             ) : (

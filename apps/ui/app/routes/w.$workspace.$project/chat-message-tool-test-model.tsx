@@ -1,4 +1,5 @@
-import { FlaskConical, X, Lightbulb, Check, ChevronRight, CircleDashed } from 'lucide-react';
+import { FlaskConical, Lightbulb, Check, ChevronRight, CircleDashed } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import type { TestFailure, TestModelOutput, TestPass } from '@taucad/chat/schemas/tools/test-model';
 import {
@@ -53,7 +54,7 @@ function TestFailureItem({
         {undecided ? (
           <CircleDashed aria-hidden className='size-3.5 text-warning' />
         ) : (
-          <X aria-hidden className='size-3.5 text-feature' />
+          <CloseIcon aria-hidden className='size-3.5 text-feature' />
         )}
         <span className='sr-only'>{undecided ? 'Not decided' : 'Failed'}</span>
       </div>

@@ -1,4 +1,5 @@
-import { Search, X } from 'lucide-react';
+import { Search } from 'lucide-react';
+import { CloseIcon } from '#components/close-icon.js';
 import React from 'react';
 import { Input, InputHost } from '#components/input.js';
 import { Button } from '#components/button.js';
@@ -104,6 +105,9 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
         className={cn(
           // eslint-disable-next-line tau-lint/no-raw-text-size-in-density -- the owner: the desktop placeholder size, which the density classes above replace at phone width.
           'peer/search-input pr-2 pl-8 not-placeholder-shown:pr-8 placeholder:text-sm placeholder-shown:truncate focus:placeholder:opacity-0 [&::-webkit-search-cancel-button]:appearance-none',
+          /* Rule 3, OP33: below `md` every search field is the capsule, whatever its size; from `md` up it keeps the
+             field's own corner. */
+          'max-md:shape-round',
           keyboardShortcut && 'placeholder-shown:pr-14',
           variant === 'transparent' && 'bg-transparent dark:bg-transparent',
           sizeClasses?.input,
@@ -137,7 +141,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
         }}
         onPointerDown={handlePointerDown}
       >
-        <X className='size-3.5' />
+        <CloseIcon className='size-3.5' />
       </Button>
     </InputHost>
   );

@@ -2,7 +2,8 @@ import React, { useState, useCallback } from 'react';
 import { RgbColorPicker } from 'react-colorful';
 import type { RgbColor } from 'react-colorful';
 import { parse, converter } from 'culori';
-import { Check, X } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { CloseIcon } from '#components/close-icon.js';
 import { Popover, PopoverContent, PopoverTrigger } from '#components/popover.js';
 import { Button } from '#components/button.js';
 import { Input } from '#components/input.js';
@@ -227,7 +228,7 @@ export function StringColorPicker({
                   </div>
                 ) : (
                   <div className='flex h-full w-full items-center justify-center rounded-r text-feature'>
-                    <X className='size-4' />
+                    <CloseIcon className='size-4' />
                   </div>
                 )}
               </div>

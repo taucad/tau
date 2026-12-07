@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import type { IDockviewPanelHeaderProps } from 'dockview-react';
-import { Columns2, Copy, FileCode, FolderTree, Plus, Printer, Rows2, X, XCircle } from 'lucide-react';
+import { Columns2, Copy, FileCode, FolderTree, Plus, Printer, Rows2, XCircle } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { ContextMenuItem, ContextMenuSeparator } from '@taucad/ui/components/context-menu';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@taucad/ui/components/dropdown-menu';
 import { isPrinterFileName } from '#components/printer/printer-file-kind.js';
@@ -113,7 +114,7 @@ export function ViewerTabContextMenu(
     <>
       {/* ── Close group ── */}
       <Item onSelect={handleClose}>
-        <X />
+        <CloseIcon />
         Close
       </Item>
       <Item disabled={!hasOthers} onSelect={handleCloseOthers}>

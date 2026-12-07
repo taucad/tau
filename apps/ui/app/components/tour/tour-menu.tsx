@@ -4,7 +4,8 @@
  */
 
 import { useCallback, useSyncExternalStore } from 'react';
-import { Compass, Pause, Play, X } from 'lucide-react';
+import { Compass, Pause, Play } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { useNavigate, useParams } from 'react-router';
 import { tourStepIds } from '@taucad/preferences';
 import type { TourStepId } from '@taucad/preferences';
@@ -108,7 +109,7 @@ export const useTourMenuItem = (replay: (() => void) | undefined): TourMenuItem 
 };
 
 /** Each state's icon, shared by Help and the command palette. */
-export const tourMenuIcons = { pause: Pause, resume: Play, close: X, take: Compass } as const;
+export const tourMenuIcons = { pause: Pause, resume: Play, close: CloseIcon, take: Compass } as const;
 
 /**
  * Help's tour item.

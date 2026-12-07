@@ -4,7 +4,7 @@
 
 Look a control or repeated piece up here before building it. Use the shared component; if none fits, extend the shared library with a variant instead of styling a raw element ([UI Policy §5](../policy/ui-policy.md#one-component-per-repeated-piece)). The lint rule `tau-lint/no-raw-ui-element` links here; `tau-lint/no-raw-text-field` covers raw typed fields.
 
-This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 83 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
+This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 84 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
 
 ## Text fields and forms
 
@@ -95,6 +95,8 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Types: `MenuItemButtonProperties`
 - `@taucad/ui/components/more-icon`: The one "more actions" glyph every overflow menu trigger draws.
   - Exports: `MoreIcon`
+- `@taucad/ui/components/close-icon`: The one × every Close, chip remove and search clear draws (Mobile UI Policy, OP30).
+  - Exports: `CloseIcon`
 - `@taucad/ui/components/button-group`: Group related controls under native `group` semantics.
   - Exports: `ButtonGroup`, `ButtonGroupSeparator`, `ButtonGroupText`, `buttonGroupVariants`
   - Variants (`buttonGroupVariants`): orientation `horizontal`, `vertical` (default `horizontal`); appearance `joined`, `capsule` (default `joined`)

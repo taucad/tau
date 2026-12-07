@@ -1,5 +1,6 @@
 import { annotationLimits } from '@taucad/chat/annotations';
-import { Box, MapPin, X } from 'lucide-react';
+import { Box, MapPin } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Button } from '@taucad/ui/components/button';
 import { Input } from '@taucad/ui/components/input';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
@@ -28,7 +29,7 @@ function RemoveCommentButton({
       aria-label={`Remove comment ${number}`}
       onClick={onRemove}
     >
-      <X aria-hidden />
+      <CloseIcon aria-hidden />
     </Button>
   );
 }

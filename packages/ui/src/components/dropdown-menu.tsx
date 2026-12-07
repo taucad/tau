@@ -2,7 +2,8 @@ import { useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { DropdownMenu as DropdownMenuPrimitive, Slot as SlotPrimitive } from 'radix-ui';
-import { CheckIcon, ChevronRightIcon, CircleIcon, MinusIcon, XIcon } from 'lucide-react';
+import { CheckIcon, ChevronRightIcon, CircleIcon, MinusIcon } from 'lucide-react';
+import { CloseIcon } from '#components/close-icon.js';
 import { cn } from '#utils/cn.js';
 import {
   Drawer,
@@ -476,7 +477,7 @@ function DropdownMenuDrawerContent({
   const close = (
     <DrawerClose asChild>
       <DrawerAction aria-label='Close'>
-        <XIcon aria-hidden className='size-4' />
+        <CloseIcon aria-hidden className='size-4' />
       </DrawerAction>
     </DrawerClose>
   );

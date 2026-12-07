@@ -30,6 +30,21 @@ describe('SearchInput', () => {
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveAttribute('placeholder', 'Search…');
   });
 
+  it('should be the capsule below md and keep its corner from md up (Rule 3, OP33)', () => {
+    render(<SearchInput readOnly aria-label='Search' onClear={() => undefined} />);
+
+    const field = screen.getByRole('searchbox', { name: 'Search' });
+    expect(field).toHaveClass('max-md:shape-round', 'rounded-md');
+    expect(field.className).not.toMatch(/(?:^|\s)(?:md:)?shape-round/);
+  });
+
+  it('should clear with the one-path close glyph (OP30)', () => {
+    render(<Harness />);
+
+    const paths = screen.getByRole('button', { name: 'Clear search' }).querySelectorAll('svg.lucide-x path');
+    expect(paths).toHaveLength(1);
+  });
+
   it('should render the clear control at the 24 px icon-xs target', () => {
     render(<Harness />);
 

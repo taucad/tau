@@ -19,6 +19,12 @@ import {
 import { codeNotOnDeviceCopy } from '#lib/offline-copy.js';
 import type { ErrorDetails } from '#lib/error-details.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@taucad/ui/components/dropdown-menu';
 
 // ── Mocks ──────────────────────────────────────────────────────────────
 
@@ -283,6 +289,36 @@ describe('FloatingPanelContentHeaderActions', () => {
         'relative',
         'bg-(--fade-scrim-into)',
       );
+    });
+  });
+
+  describe('open trigger (Rule 8)', () => {
+    it('should stay revealed on a desktop while a trigger inside it is open', async () => {
+      renderInPanel(
+        <FloatingPanelContentHeader>
+          <FloatingPanelContentTitle>Chat</FloatingPanelContentTitle>
+          <FloatingPanelContentHeaderActions>
+            <DropdownMenu modal={false}>
+              <FloatingPanelMenuButton asChild aria-label='Options'>
+                <DropdownMenuTrigger>Options</DropdownMenuTrigger>
+              </FloatingPanelMenuButton>
+              <DropdownMenuContent>
+                <DropdownMenuItem>Rename</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </FloatingPanelContentHeaderActions>
+        </FloatingPanelContentHeader>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Options' });
+      const slot = trigger.closest('[data-slot=floating-panel-content-header-actions]');
+
+      await userEvent.click(trigger);
+      await screen.findByRole('menu');
+
+      // The menu is portaled, so neither hover nor focus-within holds the slot; the open trigger inside it does.
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      expect(slot?.matches(':has([aria-haspopup="menu"][aria-expanded="true"])')).toBe(true);
+      expect(slot).toHaveClass('md:opacity-0', 'md:has-trigger-open:opacity-100');
     });
   });
 

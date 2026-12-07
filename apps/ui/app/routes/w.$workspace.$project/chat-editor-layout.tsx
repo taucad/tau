@@ -1,5 +1,4 @@
 import type { ClassValue } from 'clsx';
-import { XIcon } from 'lucide-react';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import {
   FloatingPanel,
@@ -13,6 +12,7 @@ import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { WorkbenchDockview } from '#routes/w.$workspace.$project/chat-workbench-dockview.js';
 import { cn } from '@taucad/ui/utils/cn';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 export const keyCombinationEditor = projectWorkspaceKeyCombinations.editor;
 
@@ -39,7 +39,7 @@ export function ChatEditorLayout({
           <FloatingPanelContentHeaderActions>
             <FloatingPanelClose
               label='Close Editor'
-              icon={XIcon}
+              icon={CloseIcon}
               tooltipContent={(isOpen) => (
                 <div className='flex items-center gap-2'>
                   {isOpen ? 'Close' : 'Open'} Editor

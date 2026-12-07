@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import React from 'react';
 import type { ClassValue } from 'clsx';
-import { CheckIcon, ChevronRight, TriangleAlert, XIcon } from 'lucide-react';
+import { CheckIcon, ChevronRight, TriangleAlert } from 'lucide-react';
+import { CloseIcon } from '#components/close-icon.js';
 import { Slot as SlotPrimitive } from 'radix-ui';
 import { Virtuoso } from 'react-virtuoso';
 import { defaultFilter } from 'cmdk';
@@ -426,7 +427,7 @@ function ComboBoxList<T>({
             }
           }}
         >
-          <XIcon aria-hidden className='size-5' strokeWidth={1.5} />
+          <CloseIcon aria-hidden className='size-5' strokeWidth={1.5} />
         </DrawerAction>
       </DrawerClose>
     );

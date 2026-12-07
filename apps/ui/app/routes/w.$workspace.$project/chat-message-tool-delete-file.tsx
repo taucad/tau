@@ -1,8 +1,8 @@
-import { X } from 'lucide-react';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { CollapsibleFileOperation } from '#components/chat/chat-tool-file-operation.js';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 export function ChatMessageToolDeleteFile({
   part,
@@ -28,7 +28,7 @@ export function ChatMessageToolDeleteFile({
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={X} noun='file deletion' />;
+      return <ChatToolError errorText={part.errorText} icon={CloseIcon} noun='file deletion' />;
     }
 
     case 'approval-requested':

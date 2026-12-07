@@ -1,7 +1,8 @@
 import { Heading } from '@taucad/ui/components/heading';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RefCallback } from 'react';
-import { ChevronRight, X } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@taucad/ui/components/dialog';
 import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
 import type { SettingsSection } from '@taucad/settings-ui/components/settings/settings-section';
@@ -455,7 +456,7 @@ function SettingsNavigationPane({
         </SettingsSheetHeader>
       ) : (
         <Button variant='ghost' className='w-full justify-start' onClick={close}>
-          <X className='size-4' aria-hidden='true' /> Close settings
+          <CloseIcon className='size-4' aria-hidden='true' /> Close settings
         </Button>
       )}
       {isMobile ? null : <div>{search}</div>}

@@ -6,7 +6,8 @@ import type { MetaDescriptor } from 'react-router';
 import { useEffect, useId, useRef, useState, useCallback, useMemo } from 'react';
 import { useActorRef, useSelector } from '@xstate/react';
 import { createCallbackLogic } from 'xstate';
-import { ArrowRight, X } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import type { MachineActors } from '@taucad/ui-core/lib/xstate.lib';
 // oxlint-disable-next-line import/extensions -- React Router generates this virtual route-type module.
@@ -1344,7 +1345,7 @@ export default function ImportRoute(): React.JSX.Element {
                               repoUrlInput.current?.focus();
                             }}
                           >
-                            <X className='size-3.5' />
+                            <CloseIcon className='size-3.5' />
                           </Button>
                         ) : undefined}
                       </InputHost>

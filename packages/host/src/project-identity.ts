@@ -2,7 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { link, lstat, mkdir, open, realpath, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { MessageChannel } from 'node:worker_threads';
 
 import { NodeFsChannel, NodeFsProviderClient } from '@taucad/filesystem/backend';
@@ -186,18 +186,51 @@ export const openNodeProjectFileSystem = async (workspaceRoot: string): Promise<
   };
 };
 
+const gitPointerLimit = 4096;
+
+/**
+ * The directory whose `config` holds a repository's remotes. A `.git` directory is its own. A `.git` pointer file (a
+ * linked worktree, `gitdir: <path>`) names its private git directory, whose `commondir` names the shared one that holds
+ * the main repository's config, as git reads them (W9). A pointer that cannot be read leaves the `.git` path, whose
+ * config then reads as absent.
+ *
+ * @param root - The canonical project directory.
+ * @returns The git directory whose `config` names the remotes.
+ */
+const sharedGitDirectory = async (root: string): Promise<string> => {
+  const dotGit = join(root, '.git');
+  const entry = await lstat(dotGit).catch(() => undefined);
+  if (entry?.isFile() !== true) {
+    return dotGit;
+  }
+  const textOf = async (path: string): Promise<string | undefined> => {
+    const bytes = await readBounded(path, gitPointerLimit).catch(() => undefined);
+    return bytes === undefined ? undefined : new TextDecoder().decode(bytes).trim();
+  };
+  const gitdir = /^gitdir:\s*(.+)$/u.exec((await textOf(dotGit)) ?? '')?.[1];
+  if (gitdir === undefined) {
+    return dotGit;
+  }
+  const own = resolve(root, gitdir);
+  const common = await textOf(join(own, 'commondir'));
+  return common === undefined || common === '' ? own : resolve(own, common);
+};
+
 /**
  * The project a directory's repository's own remotes name (project identity OQ11): the id in a Tau Cloud repository
  * address (`/v1/git/<projectId>.git`, at any API address, under any remote name; a stock `git clone` names it
  * `origin`). A directory with no identity record takes it back, so a cloud host's clone is the project it was cloned
- * from and its remote is its own (W9). Nothing when no remote names one, when two name different ids, or when the
+ * from and its remote is its own (W9). A linked worktree's remotes are read from the shared config its `.git` pointer
+ * file names ({@link sharedGitDirectory}). Nothing when no remote names one, when two name different ids, or when the
  * config cannot be read.
  *
  * @param root - The canonical project directory.
  * @returns The id, or nothing.
  */
 const remoteProjectId = async (root: string): Promise<string | undefined> => {
-  const config = await readBounded(join(root, '.git', 'config'), gitConfigLimit).catch(() => undefined);
+  const config = await readBounded(join(await sharedGitDirectory(root), 'config'), gitConfigLimit).catch(
+    () => undefined,
+  );
   const named = new Set(
     remoteUrlsOf(config === undefined ? '' : new TextDecoder().decode(config)).flatMap((url) => {
       const id = /\/v1\/git\/([^/]+)\.git\/?$/u.exec(url)?.[1];

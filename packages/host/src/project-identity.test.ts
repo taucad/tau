@@ -81,6 +81,31 @@ describe('native project identity', () => {
     }
     expect(JSON.parse(await readFile(join(root, '.tau/project.json'), 'utf8')).projectId).toBe(resolved);
   });
+  /*
+   * A linked worktree (`git worktree add`) has a `.git` pointer file, and its remotes live in the main repository's
+   * shared config (`gitdir:`, then `commondir`). It is the project that config's remote names, so the open never
+   * finds that remote mismatched, and never has a reason to touch the main repository's remotes (W9).
+   */
+  it.each([
+    ['an absolute gitdir', (main: string) => join(main, '.git', 'worktrees', 'feature')],
+    ['a relative gitdir', () => join('..', 'main', '.git', 'worktrees', 'feature')],
+  ])(
+    'should give a linked worktree with no identity record the id its shared config names (%s)',
+    async (_n, gitdir) => {
+      const root = await project();
+      const main = join(root, '..', 'main');
+      const shared = join(main, '.git');
+      const config = `[core]\n\tbare = false\n[remote "origin"]\n\turl = https://api.tau.new/v1/git/${preservedId}.git\n`;
+      await mkdir(join(shared, 'worktrees', 'feature'), { recursive: true });
+      await writeFile(join(shared, 'config'), config);
+      await writeFile(join(shared, 'worktrees', 'feature', 'commondir'), '../..\n');
+      await writeFile(join(root, '.git'), `gitdir: ${gitdir(main)}\n`);
+      await writeFile(join(root, 'tau.json'), serializeProjectManifest(declaration));
+
+      await expect(resolveNodeProjectIdentity({ workspaceRoot: root, bootstrap: true })).resolves.toBe(preservedId);
+      await expect(readFile(join(shared, 'config'), 'utf8')).resolves.toBe(config);
+    },
+  );
   it('should keep an identity record over the id its remote names (W9)', async () => {
     const root = await project();
     const separated = 'proj_CCCCCCCCCCCCCCCCCCCCC';

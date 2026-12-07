@@ -447,6 +447,26 @@ describe('ChatInterfaceMobile', () => {
     });
   });
 
+  /* Only the grabber and the pane's header drag the workbench drawer, so the body's scrolling and gestures never move
+   * it; and the drawer's own fill is the pane's surface, so the grabber row and header match the body. */
+  it('should drag the workbench drawer from its header only and paint it the pane surface from the grabber down', async () => {
+    state.drawerOpen = true;
+    state.activeTab = 'chat';
+    renderShell();
+
+    const surface = await screen.findByRole('region', { name: 'Chat' });
+    const drawer = surface.closest<HTMLElement>('[data-slot="drawer-content"]')!;
+    // A handle-only drawer's grabber is the height slider whose target reaches over the header's grab strip.
+    expect(within(drawer).getByRole('slider', { name: 'Drawer height' })).toHaveAttribute('data-slot', 'drawer-handle');
+    expect(drawer).toHaveClass(
+      'has-[[data-drawer-grab-strip]]:[--drawer-handle-reach:var(--drawer-grab-strip-height)]',
+      '[--drawer-surface:color-mix(in_srgb,var(--sidebar-background)_50%,var(--background))]',
+      'has-[[data-slot=parameters-panel-body]]:[--drawer-surface:var(--drawer-ground)]',
+    );
+    // The site's surface replaces the primitive's default ground, never both.
+    expect(drawer).not.toHaveClass('[--drawer-surface:var(--drawer-ground)]');
+  });
+
   /* OP83: the chat fills the drawer, so the composer's pinned slot holds the visible bottom; other surfaces take the
    * detent's visible height. */
   it('should give the chat the whole drawer for its pinned composer', async () => {

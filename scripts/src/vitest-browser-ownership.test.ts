@@ -161,6 +161,8 @@ describe('Vitest Browser test-runner ownership', () => {
       'apps/desktop-e2e/src/support/two-client/browser-client.ts',
       'apps/desktop-e2e/src/support/two-client/git-faults.test.ts',
       'apps/desktop-e2e/src/support/two-client/git-faults.ts',
+      // Two Electron clients of one shared folder: the spec types the pages it reads each client's rows from.
+      'apps/desktop-e2e/src/two-client-shared-folder.spec.ts',
       'apps/desktop-e2e/src/two-client.spec.ts',
       // Clean-host Mac acceptance downloads candidate bytes in a real browser so macOS applies its own quarantine,
       // which Browser Mode cannot host.

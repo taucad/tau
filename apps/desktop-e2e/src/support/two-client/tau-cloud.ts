@@ -32,9 +32,24 @@ const psql = async (statement: string): Promise<string> => {
   return stdout.trim();
 };
 
-/** Launch an authenticated client using the production handoff for packaged acceptance. */
-export const launchTauCloudDesktop = async (bearer: string): Promise<DesktopSession> => {
-  const session = await launchDesktopApp({ token: bearer, env: { TAU_DESKTOP_UPDATES: 'off' } });
+/**
+ * Launch an authenticated client using the production handoff for packaged acceptance.
+ *
+ * @param bearer - The account's bearer session token.
+ * @param options - Launch choices beyond the account.
+ * @param options.pickedDirectories - The folders the native directory dialog answers, for clients that connect one
+ *   shared folder; without it the launch makes a folder of its own.
+ * @returns The signed-in session.
+ */
+export const launchTauCloudDesktop = async (
+  bearer: string,
+  options: Readonly<{ pickedDirectories?: readonly string[] }> = {},
+): Promise<DesktopSession> => {
+  const session = await launchDesktopApp({
+    token: bearer,
+    env: { TAU_DESKTOP_UPDATES: 'off' },
+    pickedDirectories: options.pickedDirectories,
+  });
   try {
     if (desktopE2ECompletedArtifact) {
       await authenticatePackagedDesktop(session, bearer);

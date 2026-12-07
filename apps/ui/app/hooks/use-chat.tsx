@@ -55,8 +55,6 @@ import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { useChatSessionSnapshot } from '#hooks/use-chat-session.js';
 import { selectChatTranscript } from '#services/chat-session-store.js';
 import type { ChatSession, ChatTranscriptState, StopOrigin } from '#services/chat-session-store.js';
-import { noComposerTrays } from '@taucad/chat-ui/services/chat-composer-trays';
-import type { ComposerTray } from '@taucad/chat-ui/services/chat-composer-trays';
 import type { ChatMessageQueueIntent } from '@taucad/chat-ui/db/chat-message-queue-store';
 import type { TurnGroup } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import type { chatPersistenceMachine } from '@taucad/chat-ui/hooks/chat-persistence.machine';
@@ -159,8 +157,6 @@ export type CombinedChatState = {
   departingMessageId: string | undefined;
   /** What the chat says while a send waits for its host to take it (PERF-5). */
   hostWait: string | undefined;
-  /** The composer trays whose height the lane reserves while their reads are pending (U10). */
-  rememberedComposerTrays: readonly ComposerTray[];
   /** The run phase, else the command in flight (T3). */
   status: ChatStatus;
   /** Persisted error survives reload (from the chat entity in IndexedDB). */
@@ -291,10 +287,6 @@ class ChatStateView implements CombinedChatState {
 
   public get hostWait() {
     return this.#fromStore(() => this.#store.hostWaitOf(this.#chatId));
-  }
-
-  public get rememberedComposerTrays() {
-    return this.#fromStore(() => this.#session?.rememberedComposerTrays ?? noComposerTrays);
   }
 
   public get status() {

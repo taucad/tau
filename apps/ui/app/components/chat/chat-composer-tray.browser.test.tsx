@@ -11,23 +11,11 @@ import { ChatMessageQueueView } from '@taucad/chat-ui/components/chat-message-qu
 /* Send now explains itself with a shared Tooltip, which needs the app's provider. */
 const render = (ui: React.ReactElement): ReturnType<typeof renderBare> => renderBare(ui, { wrapper: TooltipProvider });
 
-let hasTasks = true;
 let asks: Ask[] = [];
 let recordFailure: string | undefined;
 const onScreen = new Set<string>();
 const answers = {};
 vi.mock('#hooks/use-chat.js', () => ({ useChatContext: () => ({ activeChatId: 'tray-audit' }) }));
-vi.mock('@taucad/files-ui/hooks/use-file-content', () => ({
-  useFileContent: () =>
-    hasTasks
-      ? {
-          kind: 'text',
-          content: new TextEncoder().encode(
-            'version: 1\nitems:\n  - id: engine\n    title: Decompose V12 engine into subassemblies\n    status: in_progress\n',
-          ),
-        }
-      : { kind: 'loading' },
-}));
 vi.mock('#components/chat/chat-questions-context.js', () => ({
   useOptionalChatQuestions: () => ({
     asks,
@@ -43,7 +31,6 @@ vi.mock('#components/chat/chat-questions-context.js', () => ({
 }));
 vi.mock('#lib/agent-host-placement.js', () => ({ externalAgentDisplayName: (id: string) => id }));
 vi.mock('#flags/use-feature.js', () => ({ useFeature: () => false }));
-const { ChatTodoList } = await import('#components/chat/chat-todo-list.js');
 const { ChatQuestionQueue } = await import('#components/chat/chat-question-queue.js');
 const ask: Ask = {
   id: 'mount',
@@ -68,12 +55,10 @@ const items = ['one', 'two'].map<ChatMessageQueueProps['items'][number]>((id) =>
 }));
 
 beforeEach(async () => {
-  /* The tray's tasks are drawn from md up (OP36); each case sets the tray's own width. */
+  /* Each case sets the tray's own width. */
   await page.viewport(1024, 800);
-  hasTasks = true;
   asks = [ask];
   recordFailure = undefined;
-  localStorage.removeItem('tau:chat-todo-collapsed:tray-audit');
 });
 afterEach(() => {
   cleanup();
@@ -92,7 +77,6 @@ function Tray({
   return (
     <div style={{ width }} className='bg-background p-2 text-foreground'>
       <section aria-label='Composer adornments' className={chatComposerTrayClassName}>
-        <ChatTodoList />
         <ChatMessageQueueView
           items={hasQueued ? items : []}
           error={error}
@@ -116,21 +100,16 @@ function expectDividers(tray: HTMLElement): void {
   }
 }
 
-it.each(
-  [false, true].flatMap((tasks) =>
-    [false, true].flatMap((messages) => [false, true].map((questions) => ({ tasks, messages, questions }))),
-  ),
-)(
-  'should separate visible sections with tasks=$tasks messages=$messages questions=$questions',
-  async ({ tasks, messages, questions }) => {
-    hasTasks = tasks;
+it.each([false, true].flatMap((messages) => [false, true].map((questions) => ({ messages, questions }))))(
+  'should separate visible sections with messages=$messages questions=$questions',
+  async ({ messages, questions }) => {
     asks = questions ? [ask] : [];
     render(<Tray width={320} hasQueued={messages} />);
     if (questions) {
       await screen.findByRole('button', { name: /question waiting/u });
     }
     const tray = screen.getByLabelText('Composer adornments');
-    const count = Number(tasks) + Number(messages) + Number(questions);
+    const count = Number(messages) + Number(questions);
     expect(tray.children).toHaveLength(count);
     expectDividers(tray);
     expect(getComputedStyle(tray).display).toBe(count === 0 ? 'none' : 'flex');
@@ -145,7 +124,6 @@ it.each([
 ])('should align adornment glyphs at $width px in theme $theme', async ({ width, theme }) => {
   document.documentElement.className = theme;
   render(<Tray width={width} />);
-  const tasks = screen.getByRole('button', { name: /Tasks:/u });
   const questions = await screen.findByRole('button', { name: /question waiting/u });
   await waitFor(() => {
     expect(questions).toHaveAttribute('aria-expanded', 'true');
@@ -157,14 +135,12 @@ it.each([
     const bounds = element.getBoundingClientRect();
     return { x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2 };
   };
-  for (const header of [tasks, questions]) {
-    const icons = header.querySelectorAll('svg');
-    expect(icons).toHaveLength(2);
-    expect(center(icons[0]!).x).toBeCloseTo(center(handle).x);
-    expect(center(icons[1]!).x).toBeCloseTo(center(options).x);
-    for (const icon of icons) {
-      expect(center(icon).y).toBeCloseTo(center(header).y);
-    }
+  const icons = questions.querySelectorAll('svg');
+  expect(icons).toHaveLength(2);
+  expect(center(icons[0]!).x).toBeCloseTo(center(handle).x);
+  expect(center(icons[1]!).x).toBeCloseTo(center(options).x);
+  for (const icon of icons) {
+    expect(center(icon).y).toBeCloseTo(center(questions).y);
   }
   for (const name of ['Send now', 'Delete queued message 1', 'Options for queued message 1']) {
     const control = screen.getAllByRole('button', { name })[0]!;
@@ -177,23 +153,13 @@ it.each([
     element: tray.parentElement!,
     path: `../../../../../out/test-results/message-queue/tray-${theme || 'light'}-${String(width)}.png`,
   });
-  await userEvent.click(tasks);
   await userEvent.click(questions);
   expectDividers(tray);
-  expect(getComputedStyle(screen.getByRole('list', { name: 'Tasks' })).borderTopWidth).toBe('1px');
   expect(getComputedStyle(screen.getByRole('list', { name: 'Questions' })).borderTopWidth).toBe('1px');
   await page.screenshot({
     element: tray.parentElement!,
     path: `../../../../../out/test-results/message-queue/tray-expanded-${theme || 'light'}-${String(width)}.png`,
   });
-});
-
-it('should leave the tasks out of the tray below md, where the chat title shows them (OP36)', async () => {
-  await page.viewport(390, 844);
-  render(<Tray width={358} />);
-  await screen.findByRole('button', { name: /question waiting/u });
-  expect(screen.queryByRole('button', { name: /Tasks:/u })).toBeNull();
-  expectDividers(screen.getByLabelText('Composer adornments'));
 });
 
 it('should separate queue and question errors without a divider above an empty queue', async () => {

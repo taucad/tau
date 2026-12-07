@@ -3,7 +3,7 @@ import { CircleCheck, CircleDashed } from 'lucide-react';
 import type { TodoItem, TodoItemStatus } from '@taucad/chat';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
-import { TaskInProgressIcon, todoStatusLabels } from '#components/chat/chat-todo-list.js';
+import { TaskInProgressIcon, todoStatusLabels } from '#components/chat/chat-task-status.js';
 
 /**
  * The card's glyph and text styling per status: only the in-progress spinner moves, at half the usual speed, and only

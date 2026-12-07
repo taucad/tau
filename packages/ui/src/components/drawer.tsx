@@ -10,6 +10,7 @@ import { DensityProvider } from '#components/density-context.js';
 import { HeaderBar } from '#components/header-bar.js';
 import { headingVariants } from '#components/heading.variants.js';
 import { cn } from '#utils/cn.js';
+import { readSoftKeyboardFrame, subscribeVisualViewport } from '#hooks/use-visual-viewport.js';
 import {
   PushPageHostProvider,
   usePushPageHost,
@@ -137,41 +138,6 @@ function useOwnedOpenChange(
 /** The reach a drawer's descendants inherit: its own, or `full` when the site's top snap is the full screen. */
 const inheritableReach = (snaps: DrawerSnapState): DrawerReach | undefined =>
   snaps.reach ?? (snaps.isSiteSnapped && snaps.points.at(-1) === 1 ? 'full' : undefined);
-
-/** A visual viewport shorter than the layout viewport by less than this is browser chrome, not a keyboard. CSS pixels. */
-const softKeyboardThreshold = 120;
-
-/** The slice of the layout viewport the user can see. CSS pixels, layout-viewport coordinates. */
-type VisibleFrame = { readonly top: number; readonly bottom: number };
-
-let visibleFrame: VisibleFrame | undefined;
-
-/* A software keyboard shrinks only the visual viewport, and iOS also pans it down to reveal the
-   focused field, so what the user sees is `offsetTop` to `offsetTop + height`. A pinch zoom shrinks
-   it too, so a scaled viewport never reads as a keyboard. */
-function readKeyboardFrame(): VisibleFrame | undefined {
-  const viewport = globalThis.visualViewport;
-  if (!viewport || viewport.scale > 1.01 || globalThis.innerHeight - viewport.height < softKeyboardThreshold) {
-    visibleFrame = undefined;
-    return visibleFrame;
-  }
-  const top = Math.round(viewport.offsetTop);
-  const bottom = Math.round(viewport.offsetTop + viewport.height);
-  if (visibleFrame?.top !== top || visibleFrame.bottom !== bottom) {
-    visibleFrame = { top, bottom };
-  }
-  return visibleFrame;
-}
-
-function subscribeKeyboardFrame(onChange: () => void): () => void {
-  const viewport = globalThis.visualViewport;
-  viewport?.addEventListener('resize', onChange);
-  viewport?.addEventListener('scroll', onChange);
-  return () => {
-    viewport?.removeEventListener('resize', onChange);
-    viewport?.removeEventListener('scroll', onChange);
-  };
-}
 
 const readNoKeyboard = (): undefined => undefined;
 
@@ -1006,7 +972,7 @@ function DrawerContent({
    */
   readonly fit?: DrawerFit;
 }): React.JSX.Element {
-  const keyboardFrame = React.useSyncExternalStore(subscribeKeyboardFrame, readKeyboardFrame, readNoKeyboard);
+  const keyboardFrame = React.useSyncExternalStore(subscribeVisualViewport, readSoftKeyboardFrame, readNoKeyboard);
   const snaps = React.useContext(DrawerSnapContext);
   const isHandleOnly = snaps?.isHandleOnly === true;
   const [isEditing, setIsEditing] = React.useState(false);

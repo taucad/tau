@@ -103,6 +103,7 @@
     "./components/resizable": "./src/components/resizable.tsx",
     "./components/scroll-area": "./src/components/scroll-area.tsx",
     "./components/search-input": "./src/components/search-input.tsx",
+    "./components/search-surface": "./src/components/search-surface.tsx",
     "./components/segmented.variants": "./src/components/segmented.variants.ts",
     "./components/select": "./src/components/select.tsx",
     "./components/separator": "./src/components/separator.tsx",
@@ -126,6 +127,7 @@
     "./components/wait-indicator": "./src/components/wait-indicator.tsx",
     "./hooks/dropdown-menu-drawer": "./src/hooks/dropdown-menu-drawer.ts",
     "./hooks/use-mobile": "./src/hooks/use-mobile.ts",
+    "./hooks/use-visual-viewport": "./src/hooks/use-visual-viewport.ts",
     "./hooks/use-platform": "./src/hooks/use-platform.ts",
     "./hooks/use-tick-animation": "./src/hooks/use-tick-animation.ts",
     "./hooks/use-wait-clock": "./src/hooks/use-wait-clock.ts",
@@ -470,6 +472,11 @@
         "import": "./dist/components/search-input.mjs",
         "default": "./dist/components/search-input.mjs"
       },
+      "./components/search-surface": {
+        "types": "./dist/components/search-surface.d.mts",
+        "import": "./dist/components/search-surface.mjs",
+        "default": "./dist/components/search-surface.mjs"
+      },
       "./components/segmented.variants": {
         "types": "./dist/components/segmented.variants.d.mts",
         "import": "./dist/components/segmented.variants.mjs",
@@ -584,6 +591,11 @@
         "types": "./dist/hooks/use-mobile.d.mts",
         "import": "./dist/hooks/use-mobile.mjs",
         "default": "./dist/hooks/use-mobile.mjs"
+      },
+      "./hooks/use-visual-viewport": {
+        "types": "./dist/hooks/use-visual-viewport.d.mts",
+        "import": "./dist/hooks/use-visual-viewport.mjs",
+        "default": "./dist/hooks/use-visual-viewport.mjs"
       },
       "./hooks/use-platform": {
         "types": "./dist/hooks/use-platform.d.mts",

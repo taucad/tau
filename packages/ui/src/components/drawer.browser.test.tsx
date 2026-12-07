@@ -205,6 +205,48 @@ describe('the primitive owns a bottom drawer snaps', () => {
     expect(content()).toHaveAttribute('data-snap', 'below');
   });
 
+  it('should follow an upward drag on a drawer that fits at 50% with damped resistance, then spring back (OP69)', async () => {
+    /* Synthetic pointers have no active pointer for vaul to capture. */
+    vi.spyOn(Element.prototype, 'setPointerCapture').mockImplementation(() => undefined);
+    render(<Sheet count={3} />);
+    await settle();
+    expect(content()).toHaveAttribute('data-reach', 'half');
+    const rest = content().getBoundingClientRect().top;
+    const title = screen.getByText('Sheet');
+    const { left, top, width, height } = title.getBoundingClientRect();
+    const x = left + width / 2;
+    const y = top + height / 2;
+    const pointer = (type: string, clientY: number): PointerEvent =>
+      new PointerEvent(type, {
+        bubbles: true,
+        isPrimary: true,
+        pointerId: 3,
+        pointerType: 'touch',
+        clientX: x,
+        clientY,
+      });
+
+    title.dispatchEvent(pointer('pointerdown', y));
+    for (let step = 1; step <= 10; step += 1) {
+      globalThis.dispatchEvent(pointer('pointermove', y - step * 15));
+    }
+    await new Promise((resolve) => {
+      requestAnimationFrame(resolve);
+    });
+    /* The curve vaul uses: 8 × (ln(151) − 2) ≈ 24 px for a 150 px drag, far from full. The canvas check measures the drawn
+       lift with real touch input; synthetic pointers here read the translate the drag writes. */
+    const lift = -new DOMMatrixReadOnly(content().style.transform).m42;
+    expect(lift).toBeGreaterThan(20);
+    expect(lift).toBeLessThan(25);
+
+    globalThis.dispatchEvent(pointer('pointerup', y - 150));
+    expect(content().style.transform).toBe('translate3d(0px, 0px, 0px)');
+    expect(content().style.transition).toContain('transform 0.5s');
+    await settle();
+    expect(content().getBoundingClientRect().top).toBeCloseTo(rest, 0);
+    expect(content()).toHaveAttribute('data-reach', 'half');
+  });
+
   it('should expand to full width edge to edge with the grabber button, and collapse back to the 50% bubble', async () => {
     render(<Sheet count={30} />);
     await settle();

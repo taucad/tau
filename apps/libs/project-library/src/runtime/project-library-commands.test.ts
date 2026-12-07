@@ -25,7 +25,8 @@ import type { ProjectLibraryRootFacade, ProjectLibraryWorker } from '#types/proj
 import type { ChatStorage } from '#types/chat-storage.types.js';
 import type { ProjectLibraryState } from '#types/project-library.types.js';
 import type { EditorState } from '@taucad/ui-core/types/editor.types';
-import { projectIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 
@@ -553,12 +554,22 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     const chatStore = mock<ChatStorage>({ getChatsForResource: async () => [...chats.values()] });
     chatStore.updateChat.mockImplementation(async (_key, chatId, update) => {
       separation.crash(`chat ${chatId}`);
-      const next = { ...chats.get(chatId)!, ...(update as Partial<Chat>) } as Chat;
+      const next: Chat = { ...chats.get(chatId)!, ...(update as Partial<Chat>) };
       chats.set(chatId, next);
       return next;
     });
     const states = new Map<string, ProjectLibraryState>([
-      [routeId, { workingCopyId: routeId as never, projectId: projectIdSchema.parse(p1), lastActivityAt: 7 }],
+      [
+        routeId,
+        {
+          workingCopyId:
+            routeId === migrated
+              ? migratedWorkingCopyId(projectIdSchema.parse(routeId))
+              : workingCopyIdSchema.parse(routeId),
+          projectId: projectIdSchema.parse(p1),
+          lastActivityAt: 7,
+        },
+      ],
     ]);
     const layouts = new Map<string, EditorState>([
       [routeId, { workingCopyId: routeId, focusedChatId: 'c1' } as unknown as EditorState],
@@ -678,12 +689,10 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
       separation.crashAt = step;
 
       await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow(`crashed at ${step}`);
-      if (finish === 'retry') {
-        /* Before the mark, the copy is still held and its choice offered again: the retry proposes a new id. */
-        await copy.commands.makeSeparateProject(p1, copy.holdRevisions);
-      } else {
-        await copy.commands.resumeSeparations();
-      }
+      /* Before the mark, the copy is still held and its choice offered again: the retry proposes a new id. */
+      await (finish === 'retry'
+        ? copy.commands.makeSeparateProject(p1, copy.holdRevisions)
+        : copy.commands.resumeSeparations());
 
       expectConverged(copy, key, routeId);
     });
@@ -730,14 +739,13 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
  */
 describe('ProjectCommands held copies of a copied folder (project identity W9, OQ1)', () => {
   type Host = ProjectCommandsHost<ProjectLibraryWorker, Projection>;
-  const keyOf = (letter: string): string => examplePrefixedId(idPrefix.workingCopy, letter);
-  const [a, b, c, outside, unheld] = ['ca', 'cb', 'cc', 'co', 'cu'].map((letter) => keyOf(letter)) as [
-    string,
-    string,
-    string,
-    string,
-    string,
-  ];
+  const keyOf = (letter: string): WorkingCopyId =>
+    workingCopyIdSchema.parse(examplePrefixedId(idPrefix.workingCopy, letter));
+  const a = keyOf('ca');
+  const b = keyOf('cb');
+  const c = keyOf('cc');
+  const outside = keyOf('co');
+  const unheld = keyOf('cu');
   /** A copy in the connected folder `workspaceId`, its directory named for its project. */
   const copyRow = (
     workingCopyId: string,
@@ -793,7 +801,7 @@ describe('ProjectCommands held copies of a copied folder (project identity W9, O
     expect(offered).toEqual({
       folder: { name: 'Projects (copy)', copies: [a, b, c] },
     });
-    await expect(commands.recordHeldChoice(offered.folder!.copies as never, 'separate')).resolves.toEqual([a, b, c]);
+    await expect(commands.recordHeldChoice(offered.folder!.copies, 'separate')).resolves.toEqual([a, b, c]);
 
     for (const key of [a, b, c]) {
       expect(separation.rows.get(key)?.['heldChoice']).toBe('separate');
@@ -815,7 +823,7 @@ describe('ProjectCommands held copies of a copied folder (project identity W9, O
 
   it('should clear only the choice that was applied', async () => {
     const commands = copiedFolder();
-    await commands.recordHeldChoice([a, b] as never, 'keep');
+    await commands.recordHeldChoice([a, b], 'keep');
 
     await commands.settleHeldChoice(a, 'separate');
     expect(separation.rows.get(a)?.['heldChoice']).toBe('keep');

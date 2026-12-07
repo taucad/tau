@@ -347,7 +347,8 @@ describe('planDiscovery: byte-copy evidence (OQ18, OQ20)', () => {
       const released = vi.fn(async () => undefined);
       storedRows.mockResolvedValueOnce(new Map(stored === undefined ? [] : [[copy.workingCopyId, stored]]));
 
-      await applyDiscovery(fileManager, async () => ({ ...worker, deleteProjectResources: released }) as never, {
+      const releasing = { ...worker, deleteProjectResources: released } as unknown as ProjectLibraryObjectStore;
+      await applyDiscovery(fileManager, async () => releasing, {
         writes: {
           upserts: [
             {
@@ -368,7 +369,8 @@ describe('planDiscovery: byte-copy evidence (OQ18, OQ20)', () => {
       const released = vi.fn(async () => undefined);
       storedRows.mockResolvedValueOnce(new Map([[copy.workingCopyId, copy]]));
 
-      await applyDiscovery(fileManager, async () => ({ ...worker, deleteProjectResources: released }) as never, {
+      const releasing = { ...worker, deleteProjectResources: released } as unknown as ProjectLibraryObjectStore;
+      await applyDiscovery(fileManager, async () => releasing, {
         writes: {
           upserts: [
             {

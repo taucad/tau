@@ -1479,9 +1479,14 @@ export class ProjectLibrary<
       this.recovery.send({ type: 'discoveryReady' });
       this.access.send({ type: 'discoveryReady' });
       /* A separation a crash cut short is finished, and what a separated row's old key holds released (W9). */
-      void this.commands.resumeSeparations().catch((error: unknown) => {
-        this.#services.reportFault(asError(error));
-      });
+      const resume = async (): Promise<void> => {
+        try {
+          await this.commands.resumeSeparations();
+        } catch (error) {
+          this.#services.reportFault(asError(error));
+        }
+      };
+      void resume();
     })();
     this.#bootstrap = bootstrap;
     try {

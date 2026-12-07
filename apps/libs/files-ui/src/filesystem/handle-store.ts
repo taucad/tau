@@ -2610,7 +2610,7 @@ export async function getUpgradeDroppedWorkingCopies(): Promise<UpgradeDroppedWo
         }
         const reason: unknown = typeof value === 'object' && value !== null ? Reflect.get(value, 'reason') : undefined;
         if (reason === 'separated') {
-          const successor = workingCopyIdSchema.safeParse(Reflect.get(value as object, 'successor'));
+          const successor = workingCopyIdSchema.safeParse(Reflect.get(value as Record<string, unknown>, 'successor'));
           return successor.success ? [{ ...row, reason: 'separated', successor: successor.data }] : [];
         }
         return reason === 'replaced' ? [{ ...row, reason: 'replaced' }] : [row];

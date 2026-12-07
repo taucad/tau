@@ -138,7 +138,7 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
   it('should show the host’s own words when Keep in sync is refused because the cloud cannot be named (W9)', async () => {
     revisionStatusHarness.status = { ...revisionStatusHarness.status, held: true };
     const message =
-      'Tau Cloud cannot be reached from this window, so this copy stays held. Reload Tau normally, then choose again.';
+      'The cloud can’t be reached from this window, so this copy stays held. Reload Tau normally, then choose again.';
     revisionStatusHarness.choices.keepInSync.mockRejectedValueOnce(
       Object.assign(new Error(message), { code: 'CLOUD_UNNAMED' }),
     );
@@ -276,7 +276,7 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
         held: true,
       };
       const message =
-        'Tau Cloud cannot be reached from this window, so this copy stays held. Reload Tau normally, then choose again.';
+        'The cloud can’t be reached from this window, so this copy stays held. Reload Tau normally, then choose again.';
       revisionStatusHarness.choices.keepInSync.mockRejectedValueOnce(
         Object.assign(new Error(message), { code: 'CLOUD_UNNAMED' }),
       );

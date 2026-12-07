@@ -4169,7 +4169,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       if (restore !== undefined && cloud === undefined) {
         throw new RevisionPortError(
           'CLOUD_UNNAMED',
-          'Tau Cloud cannot be reached from this window, so this copy stays held. Reload Tau normally, then choose again.',
+          'The cloud can’t be reached from this window, so this copy stays held. Reload Tau normally, then choose again.',
         );
       }
       /* The record stops naming a separation before the remote returns, so a crash between them never leaves a

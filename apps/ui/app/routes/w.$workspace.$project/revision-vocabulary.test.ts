@@ -253,7 +253,7 @@ describe('the copy table', () => {
         'Tau Cloud off in safe mode (W9 R5)',
         { ...base, remote: tau, sync: sync({ state: 'failed', reason: 'safeMode', pendingCount: 1 }) },
         onMain,
-        'Tau Cloud is off in safe mode',
+        'The cloud is off in safe mode',
       ],
       [
         'Not backed up · Sign in',

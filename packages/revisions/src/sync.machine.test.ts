@@ -2966,13 +2966,13 @@ describe('syncMachine', () => {
   it('W9 R5: a refused open pull alone is stated as safeMode and never retried', async () => {
     const harness = start();
     await settleWhenRunning(harness.effects, 'fetch', {
-      error: Object.assign(new Error('Tau Cloud is off in safe mode.'), { code: 'REMOTE_SAFE_MODE' }),
+      error: Object.assign(new Error('The cloud is off in safe mode.'), { code: 'REMOTE_SAFE_MODE' }),
     });
     await vi.waitFor(() => {
       expect(selectSyncFacet(harness.actor.getSnapshot())).toMatchObject({
         state: 'failed',
         reason: 'safeMode',
-        error: 'Tau Cloud is off in safe mode.',
+        error: 'The cloud is off in safe mode.',
       });
     });
     harness.clock.advance(600_000);
@@ -2987,7 +2987,7 @@ describe('syncMachine', () => {
     await openCleanly(harness);
     harness.actor.send({ type: 'syncNow' });
     await settleWhenRunning(harness.effects, 'push', {
-      error: Object.assign(new Error('Tau Cloud is off in safe mode.'), { code: 'REMOTE_SAFE_MODE' }),
+      error: Object.assign(new Error('The cloud is off in safe mode.'), { code: 'REMOTE_SAFE_MODE' }),
     });
     await settleWhenRunning(harness.effects, 'writePending', { output: undefined });
     await vi.waitFor(() => {
@@ -2995,7 +2995,7 @@ describe('syncMachine', () => {
     });
     expect(selectSyncFacet(harness.actor.getSnapshot())).toMatchObject({
       reason: 'safeMode',
-      error: 'Tau Cloud is off in safe mode.',
+      error: 'The cloud is off in safe mode.',
     });
     harness.clock.advance(600_000);
     expect(harness.effects.inputsFor('push')).toHaveLength(1);

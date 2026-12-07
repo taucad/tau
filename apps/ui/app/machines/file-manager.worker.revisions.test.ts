@@ -743,7 +743,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         },
         { timeout: 15_000 },
       );
-      expect(sync()?.error).toBe('Tau Cloud is off in safe mode.');
+      expect(sync()?.error).toBe('The cloud is off in safe mode.');
       await settle(40);
       expect(reached).toEqual([]);
     }

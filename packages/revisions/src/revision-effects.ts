@@ -3922,8 +3922,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * retires every current record device, removes the cloud remote and marks the record complete (see `#cloud-hold.js`);
    * a `completing` record left by a crash is finished at any open, and is owed there as a flagged step is: a finish that
    * fails fails the open (I9). A held copy loses any cloud remote put back by an older client. Runs under the copy's
-   * own lock, so two tabs of one copy take the step once; two profiles on one shared folder each hold their own lock,
-   * which W7 owns.
+   * own lock, so two tabs of one copy take the step once. Two profiles on one shared folder each hold their own lock
+   * and can both run the step; W9 owns that case.
    */
   const openWorkingCopy = async (): Promise<void> => {
     /* The open runs inside the store's own open, so it reads its records beside the creation, through a log of its own:

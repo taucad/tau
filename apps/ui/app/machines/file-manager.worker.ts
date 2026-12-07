@@ -78,6 +78,8 @@ import {
   servicesUnavailableCode,
 } from '@taucad/files-ui/machines/file-manager-worker-node-port';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { workingCopyOpenedMessageType } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { WorkingCopyOpenedMessage } from '@taucad/files-ui/filesystem/working-copy-row';
 
 /*
  * Tau #2014: this worker's timeline is its own, so the page cannot read the spans it records. Post each one to the
@@ -517,6 +519,16 @@ const revisionRegistry = createWorkerRevisionRegistry({
    * `RevisionStatus` projection comes from the Node side.
    */
   hostServesRevisions: (projectId) => hostServedProjects.has(projectId),
+  /* The page keeps the rows: each open's own record devices go to the copy's row there, and its first open ends the
+   * row's byte-copy hold, which the copy's own hold record replaces (OQ19, OQ20). */
+  opened: (key, opened) => {
+    const message: WorkingCopyOpenedMessage = {
+      type: workingCopyOpenedMessageType,
+      key,
+      recordDevices: opened.recordDevices,
+    };
+    self.postMessage(message);
+  },
   createPort: (copy, credential, telemetryConsent) => {
     /* Every map below is the copy's, by its key: two copies of one project are two ports (W4, I7). */
     const projectId = copy.key;

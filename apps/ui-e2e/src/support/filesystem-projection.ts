@@ -99,7 +99,8 @@ export const createProjectionHistory = (template: string, turns: number): Projec
 export const projectionProject = async (): Promise<StoredProjectConfig> => {
   const { projectId } = await seededChatIds();
   const state = await readProjectStorageState();
-  const config = state.configs.find((candidate) => candidate.projectId === projectId);
+  /* The seed records the id its create answered, which is the new row's key (W7), never the project id it minted. */
+  const config = state.configs.find((candidate) => candidate.workingCopyId === projectId);
   if (!config) {
     throw new Error(`No persistent filesystem configuration for ${projectId}.`);
   }

@@ -15,6 +15,7 @@ const baseConfig: UserConfig = {
     'src/content-ops/index.ts',
     'src/importer/index.ts',
     'src/storage-root-key.ts',
+    'src/git-config-remotes.ts',
   ],
   sourcemap: false,
   clean: ['dist'],

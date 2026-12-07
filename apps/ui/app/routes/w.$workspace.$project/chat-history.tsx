@@ -34,7 +34,6 @@ import { useProjectComposerHandOff } from '#components/chat/project-composer-han
 import { DepartingFirstMessage } from '#components/chat/departing-first-message.js';
 import { arriveFirstMessage, useDepartingFirstMessage } from '#lib/departing-first-message.js';
 import { useTourAnchors } from '#components/tour/tour-anchors.js';
-import { ChatTodoList } from '#components/chat/chat-todo-list.js';
 import type { ChatTranscriptState } from '#services/chat-session-store.js';
 import { ChatQuestionQueue } from '#components/chat/chat-question-queue.js';
 import { ChatQuestionsProvider } from '#components/chat/chat-questions-context.js';
@@ -162,10 +161,6 @@ const ChatHistoryEmptyPlaceholder = ({
       <ChatHistoryEmpty className='[@container_(max-height:15rem)]:py-0 [@container_(max-height:15rem)]:[&_[data-slot=panel-empty-state-description]]:hidden' />
     </div>
   ) : undefined;
-/* A tray frame that holds only a reserved height draws nothing: the reservation keeps the composer's height (U10). */
-// Literal, so the stylesheet scanner sees it; the slot is `composerTrayReserveSlot`.
-const reservedTrayClassName =
-  'has-[>[data-slot=composer-tray-reserve]:only-child]:border-transparent has-[>[data-slot=composer-tray-reserve]:only-child]:bg-transparent';
 // Initial positioning waits for Virtuoso's measured content, including an initially empty pane.
 const initialChatTurn = { index: 'LAST', align: 'end' } as const;
 
@@ -439,7 +434,6 @@ const ExpandedChatHistory = memo(function ({
   // A visible card (a refused send's credits card among them) already speaks for the chat; the credits note waits.
   const hasVisibleError = useChatSelector((state) => selectVisibleChatErrorEntry(state) !== undefined);
   const transcriptWait = useTranscriptWaitStart(transcript === 'loading');
-  const reservesTaskList = useChatSelector((state) => state.rememberedComposerTrays.includes('todo'));
 
   const renderItem = useCallback(
     (index: number, group: TurnGroupData) => {
@@ -610,12 +604,7 @@ const ExpandedChatHistory = memo(function ({
                       />
                       {/* The chat's physical residual (R1, R6, R8): its line and its action, above the trays. */}
                       <ChatResidual key={`${activeChatId}:residual`} className='mb-2' />
-                      <div className={cn(chatComposerTrayClassName, reservedTrayClassName)}>
-                        <ChatTodoList
-                          key={activeChatId}
-                          reserveHeight={reservesTaskList}
-                          isTranscriptLoading={transcript === 'loading'}
-                        />
+                      <div className={chatComposerTrayClassName}>
                         <ChatMessageQueue key={`${activeChatId}:messages`} />
                         <ChatQuestionQueue key={`${activeChatId}:questions`} onDismissFocus={focusComposer} />
                       </div>

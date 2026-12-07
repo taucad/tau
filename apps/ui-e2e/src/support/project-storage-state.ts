@@ -2,7 +2,14 @@
 /* oxlint-disable eslint/no-await-in-loop -- Directory-handle traversal is path-ordered and inherently sequential. */
 import * as target from '#support/external-target.js';
 
+/**
+ * One row of the device's `workingCopies` store (project identity W7): where a working copy's directory is, the project
+ * id last read there, and the copy's own key. The key names the copy's route (`/projects/<workingCopyId>`) and its
+ * device state (library row, editor state, composer records); a migrated row's key is its project id, and every row
+ * added since is minted, so the two differ.
+ */
 export type StoredProjectConfig = {
+  readonly workingCopyId: string;
   readonly projectId: string;
   readonly backend: 'indexeddb' | 'opfs' | 'webaccess';
   readonly providerBasePath: string;
@@ -93,7 +100,8 @@ export const readProjectStorageState = async (): Promise<ProjectStorageState> =>
       const meta = db.transaction('meta').objectStore('meta');
       const pin = await result<unknown>(meta.get('home-storage-backend'));
       const preference = await result<unknown>(meta.get('project-creation-location'));
-      const configs = await result<unknown[]>(db.transaction('configs').objectStore('configs').getAll());
+      /* The working-copy rows (W7). The `configs` store the upgrade carried them over from stays, unread. */
+      const configs = await result<unknown[]>(db.transaction('workingCopies').objectStore('workingCopies').getAll());
       const workspaces = await result<unknown[]>(db.transaction('workspaces').objectStore('workspaces').getAll());
       const handleWorkspaceIds = await result<IDBValidKey[]>(
         db.transaction('handles').objectStore('handles').getAllKeys(),
@@ -194,18 +202,28 @@ export const seedDisconnectedWorkspaceAliases = async (options: {
     });
     try {
       await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(['configs', 'workspaces', 'handles', 'meta'], 'readwrite');
-        const configs = tx.objectStore('configs');
+        const tx = db.transaction(['workingCopies', 'workspaces', 'handles', 'meta'], 'readwrite');
+        const configs = tx.objectStore('workingCopies');
+        /* The store's unique `locator` index spells a row's directory (`workingCopyLocatorKey` in
+         * apps/libs/files-ui/src/filesystem/working-copy-row.ts), so a row that moves workspace moves its locator. */
+        const locatorOf = (workspaceId: string, providerBasePath: string): string =>
+          `webaccess\u0000${workspaceId}\u0000${providerBasePath}`;
         const read = configs.getAll();
         read.addEventListener('success', () => {
           const rows = read.result as StoredProjectConfig[];
           for (const [index, config] of rows.entries()) {
             if (config.backend === 'webaccess' && config.workspaceId === canonicalWorkspaceId) {
-              configs.put({ ...config, workspaceId: aliasWorkspaceIds[index % aliasWorkspaceIds.length] });
+              const workspaceId = aliasWorkspaceIds[index % aliasWorkspaceIds.length]!;
+              configs.put({ ...config, workspaceId, locator: locatorOf(workspaceId, config.providerBasePath) });
             }
           }
           if (retainedConfig) {
-            configs.put(retainedConfig);
+            /* A key shaped like its project id is read back only on a migrated row (OQ3). */
+            configs.put({
+              origin: retainedConfig.workingCopyId === retainedConfig.projectId ? 'migrated' : 'discovered',
+              ...retainedConfig,
+              locator: locatorOf(retainedConfig.workspaceId ?? '', retainedConfig.providerBasePath),
+            });
           }
           for (const [index, workspaceId] of aliasWorkspaceIds.entries()) {
             tx.objectStore('workspaces').put({
@@ -545,6 +563,8 @@ export const readPhysicalDatabasePrefix = async (required: boolean): Promise<str
 /** The library journal row a permanent delete writes first (`db/indexeddb-storage.ts` `beginPermanentDeleteProject`). */
 export type PendingPermanentDeleteRow = {
   readonly projectId: string;
+  /** The working copy the delete addresses: its route, and the key of its library row (W2, W5). */
+  readonly routeId: string;
   readonly storage: { readonly backend: 'indexeddb' | 'opfs'; readonly providerBasePath: string };
 };
 
@@ -559,8 +579,12 @@ export type ProjectLibraryEvidence = {
   readonly hasLibraryState: boolean;
 };
 
-/** Read the library journal and one project's library row without importing application modules. */
-export const readProjectLibraryEvidence = async (projectId: string): Promise<ProjectLibraryEvidence> =>
+/**
+ * Read the library journal and one working copy's library row without importing application modules.
+ *
+ * @param workingCopyId - The copy's key, which the library row is stored under (W5): `StoredProjectConfig.workingCopyId`.
+ */
+export const readProjectLibraryEvidence = async (workingCopyId: string): Promise<ProjectLibraryEvidence> =>
   target.evaluate(async (id) => {
     const databases = await indexedDB.databases();
     const handles = databases.find(({ name }) => name?.endsWith('fs-handles'))?.name;
@@ -614,7 +638,7 @@ export const readProjectLibraryEvidence = async (projectId: string): Promise<Pro
     } finally {
       db.close();
     }
-  }, projectId);
+  }, workingCopyId);
 
 /**
  * Leave a permanent delete half done, as a document that unloads between its journal write and its commit leaves it:
@@ -655,7 +679,7 @@ export const writePendingPermanentDelete = async (row: PendingPermanentDeleteRow
       await new Promise<void>((resolve, reject) => {
         const transaction = db.transaction(['projectLibraryStates', 'pendingProjectOperations'], 'readwrite');
         let refusal: Error | undefined;
-        const state = transaction.objectStore('projectLibraryStates').get(input.projectId) as IDBRequest<
+        const state = transaction.objectStore('projectLibraryStates').get(input.routeId) as IDBRequest<
           { deletedAt?: number } | undefined
         >;
         state.addEventListener('success', () => {
@@ -668,6 +692,7 @@ export const writePendingPermanentDelete = async (row: PendingPermanentDeleteRow
             operationId,
             kind: 'permanent-delete',
             projectId: input.projectId,
+            routeId: input.routeId,
             storage: input.storage,
           });
         });

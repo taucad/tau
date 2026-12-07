@@ -1079,6 +1079,9 @@ function getLengthUnitData(symbol: LengthSymbol): LengthUnitData {
 const baseGridSizeCoefficient = 3;
 
 // Grid size calculation logic (ported from React)
+/** Relative change below which a reported visible span is the same span: far above float noise, far below a zoom step. */
+const visibleSpanTolerance = 1e-9;
+
 function calculateGridSizes({
   visibleSpan,
   gridUnitSystem,
@@ -1915,11 +1918,13 @@ const graphicsMachineDefinition = setup({
         poseRevisionObserved: ({ context, event }) =>
           event.revision === context.poseRevision ? {} : { context: { poseRevision: event.revision } },
         cameraViewChanged: ({ context, event, self }, enq) => {
-          // Every camera change emits `viewChanged`; only a new span re-derives the grid.
+          // Every camera change emits `viewChanged`; only a new span re-derives the grid. An orbit re-derives the span
+          // from each pose with float noise, which is the same span: taken as new, it would re-render the grid and its
+          // readouts through React on every step of the orbit.
           if (
             !Number.isFinite(event.verticalSpan) ||
             event.verticalSpan <= 0 ||
-            event.verticalSpan === context.cameraVisibleSpan
+            Math.abs(event.verticalSpan - context.cameraVisibleSpan) <= visibleSpanTolerance * context.cameraVisibleSpan
           ) {
             return {};
           }

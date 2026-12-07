@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /*
  * T-CONTAIN (chat tool part isolation blueprint, WP1): one part that throws while rendering fails alone. The real
- * `ChatHistory`, `TurnGroup`, `ChatMessage`, `ChatPart` rings, `ChatTodoList` and the floating panel's own boundary
+ * `ChatHistory`, `TurnGroup`, `ChatMessage`, `ChatPart` rings and the floating panel's own boundary
  * render here; the store, the list virtualizer, the composer's editor and the leaf cards are fakes.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,7 +34,6 @@ const selectorState = (): Record<string, unknown> => {
     status: 'ready',
     agentInvocations: '',
     transcript: messages.length === 0 ? 'empty' : 'loaded',
-    rememberedComposerTrays: [],
   };
 };
 
@@ -79,7 +78,7 @@ vi.mock('@taucad/ui/components/keyboard', () => ({
   useKeybinding: () => ({ formattedKeyCombination: 'Ctrl+C' }),
 }));
 
-/* The todo file the agent's task list is read from: the list above the composer is real. */
+/* A file read in the lane answers with a small task list, so no file services are needed. */
 vi.mock('@taucad/files-ui/hooks/use-file-content', () => {
   const text = 'version: 1\nitems:\n  - id: a\n    title: Model the bracket\n    status: in_progress\n';
   return { useFileContent: () => ({ kind: 'text', content: new TextEncoder().encode(text) }) };
@@ -206,7 +205,7 @@ afterEach(() => {
 });
 
 describe('ChatPart containment in the chat (T-CONTAIN)', () => {
-  it('should keep the sibling parts, the other messages, the task list and the composer when one update_todos part throws', () => {
+  it('should keep the sibling parts, the other messages and the composer when one update_todos part throws', () => {
     renderChat();
 
     // The failing part is replaced in place by its compact failed step.
@@ -216,8 +215,7 @@ describe('ChatPart containment in the chat (T-CONTAIN)', () => {
     expect(screen.getByText('Sibling text after the plan')).toBeInTheDocument();
     expect(screen.getByText('An earlier answer')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Thicken it' })).toBeInTheDocument();
-    // The task list above the composer and the composer itself stay.
-    expect(screen.getByRole('button', { name: /Tasks: 0 of 1 done/u })).toBeInTheDocument();
+    // The composer stays.
     expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument();
     // The panel's boundary was never reached.
     expect(screen.queryByText('Chat Unavailable')).not.toBeInTheDocument();

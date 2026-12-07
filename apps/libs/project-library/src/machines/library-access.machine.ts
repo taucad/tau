@@ -381,7 +381,7 @@ const ensureProjectLibraryState = createAsyncLogic<Readonly<{ deletedAt?: number
     );
   },
 });
-const discoveryPass = createAsyncLogic<AccessPass, Readonly<{ requestId: string; gen: number }>>({
+const discoveryPass = createAsyncLogic<AccessPass, Readonly<{ requestId: string; gen: number; projectId: string }>>({
   run: async () => {
     throw new Error('libraryAccess: the discoveryPass port was not provided; createLibraryAccess provides it.');
   },
@@ -607,7 +607,7 @@ export const libraryAccessQueryMachine = setup({
         passing: {
           invoke: {
             src: 'discoveryPass',
-            input: ({ context }) => ({ requestId: context.requestId, gen: context.gen }),
+            input: ({ context }) => ({ requestId: context.requestId, gen: context.gen, projectId: context.projectId }),
             onDone: settles('AccessReadDone', ({ context, event, children }: Done<AccessPass>, enq) => {
               const io = ioOf(enq, children);
               const pass = event.output;
@@ -863,8 +863,13 @@ export type LibraryAccessPorts = Readonly<{
   ensureProjectLibraryState: (
     input: Readonly<{ projectId: string; signal: AbortSignal }>,
   ) => Promise<Readonly<{ deletedAt?: number }>>;
-  /** Ask discovery for a pass (`passRequested` with reuse) and answer with its settled listing and epoch. */
-  discoveryPass: (input: Readonly<{ requestId: string; gen: number; signal: AbortSignal }>) => Promise<AccessPass>;
+  /**
+   * Ask discovery for a pass (`passRequested` with reuse) and answer with its settled listing and epoch, as the route
+   * `projectId` (its key) sees it: the directory its row names carries the route's key (W7).
+   */
+  discoveryPass: (
+    input: Readonly<{ requestId: string; gen: number; projectId: string; signal: AbortSignal }>,
+  ) => Promise<AccessPass>;
   /**
    * Read the project's route config and classify it against the pass that did not find the project: `unavailable`
    * when its root was inaccessible or its identity could not be read, `conflict` for a foreign identity, else `missing`.
@@ -895,8 +900,9 @@ export const createLibraryAccess = (
       ensureProjectLibraryState: createAsyncLogic<Readonly<{ deletedAt?: number }>, Readonly<{ projectId: string }>>({
         run: async ({ input: { projectId }, signal }) => ports.ensureProjectLibraryState({ projectId, signal }),
       }),
-      discoveryPass: createAsyncLogic<AccessPass, Readonly<{ requestId: string; gen: number }>>({
-        run: async ({ input: { requestId, gen }, signal }) => ports.discoveryPass({ requestId, gen, signal }),
+      discoveryPass: createAsyncLogic<AccessPass, Readonly<{ requestId: string; gen: number; projectId: string }>>({
+        run: async ({ input: { requestId, gen, projectId }, signal }) =>
+          ports.discoveryPass({ requestId, gen, projectId, signal }),
       }),
       getProjectFileSystemConfig: createAsyncLogic<
         'unavailable' | 'conflict' | 'missing',

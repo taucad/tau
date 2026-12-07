@@ -240,14 +240,14 @@ vi.mock('@taucad/fs-bridge', () => ({
   }),
 }));
 
-const mockGetProjectFileSystemConfig =
-  vi.fn<
-    () => Promise<
-      | { projectId: string; backend: 'indexeddb' | 'opfs' | 'memory' }
-      | { projectId: string; backend: 'webaccess'; workspaceId: string }
-      | undefined
-    >
-  >();
+const mockGetProjectFileSystemConfig = vi.fn<
+  () => Promise<
+    /* A working-copy row since W7: its key, origin and facts ride beside the location. */
+    | ({ projectId: string; backend: 'indexeddb' | 'opfs' | 'memory' } & Readonly<Record<string, unknown>>)
+    | ({ projectId: string; backend: 'webaccess'; workspaceId: string } & Readonly<Record<string, unknown>>)
+    | undefined
+  >
+>();
 
 const mockSetProjectFileSystemConfig =
   vi.fn<(config: { projectId: string; backend: 'webaccess'; workspaceId: string }) => Promise<void>>();
@@ -1268,11 +1268,21 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
   });
 
   it('should persist ProjectFileSystemConfig before dispatching reloadWorkspace', async () => {
-    const { result } = renderProvider('proj-bind');
+    /* W7: the swap re-points the route's own working-copy row and keeps its key and facts. */
+    mockGetProjectFileSystemConfig.mockResolvedValue({
+      workingCopyId: 'wc_bindcopy0000000000000',
+      projectId: 'proj-bind',
+      origin: 'discovered',
+      recordDevices: { current: ['device-a'], retired: [] },
+      backend: 'webaccess',
+      workspaceId: 'wsp_prev',
+      providerBasePath: '/proj-bind',
+    });
+    const { result } = renderProvider('wc_bindcopy0000000000000');
     setDiscoveredProject('proj-bind', 'wsp_target');
 
     await vi.waitFor(() => {
-      expect(result.current.contentService).toBeDefined();
+      expect(result.current.activeWorkspaceId).toBe('wsp_prev');
     });
 
     await act(async () => {
@@ -1280,7 +1290,10 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
     });
 
     expect(mockSetProjectFileSystemConfig).toHaveBeenCalledExactlyOnceWith({
+      workingCopyId: 'wc_bindcopy0000000000000',
       projectId: 'proj-bind',
+      origin: 'discovered',
+      recordDevices: { current: ['device-a'], retired: [] },
       backend: 'webaccess',
       workspaceId: 'wsp_target',
       providerBasePath: '/proj-bind',
@@ -1355,6 +1368,14 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
   it.each(['valid', 'duplicate-id'] as const)(
     'should refuse to bind when another directory also carries the project id (%s from the authority)',
     async (status) => {
+      mockGetProjectFileSystemConfig.mockResolvedValue({
+        workingCopyId: 'proj-copied',
+        projectId: 'proj-copied',
+        origin: 'migrated',
+        backend: 'webaccess',
+        workspaceId: 'wsp_prev',
+        providerBasePath: '/proj-copied',
+      });
       const { result } = renderProvider('proj-copied');
       const entryAt = (locator: Record<string, string>) => ({
         status,
@@ -1376,7 +1397,7 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
       });
 
       await vi.waitFor(() => {
-        expect(result.current.contentService).toBeDefined();
+        expect(result.current.activeWorkspaceId).toBe('wsp_prev');
       });
 
       await expect(result.current.bindProjectToWorkspace('wsp_target')).rejects.toThrow(
@@ -1385,6 +1406,19 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
       expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
     },
   );
+
+  it('should refuse a route with no working-copy row on this device', async () => {
+    const { result } = renderProvider('proj-unknown');
+    setDiscoveredProject('proj-unknown', 'wsp_target');
+    await vi.waitFor(() => {
+      expect(result.current.contentService).toBeDefined();
+    });
+
+    await expect(result.current.bindProjectToWorkspace('wsp_target')).rejects.toThrow(
+      /no working copy on this device/u,
+    );
+    expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
+  });
 
   it('should reject when called without a project scope', async () => {
     const { result } = renderProvider(undefined);

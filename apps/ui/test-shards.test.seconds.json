@@ -75,7 +75,6 @@
     "app/components/chat/chat-textarea-types.test.tsx": 3.6,
     "app/components/chat/chat-textarea.hand-off.test.tsx": 1.2,
     "app/components/chat/chat-textarea.test.tsx": 1,
-    "app/components/chat/chat-todo-list.test.tsx": 1.4,
     "app/components/chat/chat-tool-error.test.tsx": 2.1,
     "app/components/chat/chat-tool-file-operation.test.tsx": 1.4,
     "app/components/chat/kernel-picker-layout.test.ts": 0.4,

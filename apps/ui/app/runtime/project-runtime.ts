@@ -66,7 +66,7 @@ import {
 import type { ParameterFilesClient } from '#hooks/use-file-manager.js';
 import type { ProjectKernelSelection } from '#hooks/use-project-kernel-options.js';
 import { localKernelOptions } from '#constants/local-kernel-options.js';
-import { chatWorkingCopyOf, routeKeysOf } from '@taucad/project-library/types/project-library.types';
+import { chatWorkingCopyOf, routeIdOf } from '@taucad/project-library/types/project-library.types';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { projectMachine } from '#machines/project.machine.js';
 import type {
@@ -912,8 +912,8 @@ export const createLibraryEventsLogic = (
     const activity = project.on('projectActivity', () => {
       // async-iife: bootstrap -- an emitted-event handler cannot await the touch before the listing refresh.
       void (async () => {
-        /* The route's working copy: its project id's migrated key until W7 hands the runtime its row's key. */
-        await library.touchProject(routeKeysOf(projectId).routeId);
+        /* The route's working copy: its key is the route's own, read with no row (W7). */
+        await library.touchProject(routeIdOf(projectId));
         await library.invalidateProjectListing();
       })();
     });
@@ -1151,15 +1151,15 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
         if (profile === 'shared') {
           return { type: 'editorStateRetrieved', state: undefined };
         }
-        /* The route's working copy: its key is its project id's migrated key until W7 hands the runtime its row's key. */
-        const state = await library.getEditorState(routeKeysOf(input.projectId).routeId);
+        /* The route's working copy: its key is the route's own, read with no row (W7). */
+        const state = await library.getEditorState(routeIdOf(input.projectId));
         return { type: 'editorStateRetrieved', state };
       }),
       saveEditorStateActor: fromSafeAsync(async ({ input }) => {
         if (profile === 'shared') {
           return;
         }
-        await library.updateEditorState({ ...input.editorState, workingCopyId: routeKeysOf(input.projectId).routeId });
+        await library.updateEditorState({ ...input.editorState, workingCopyId: routeIdOf(input.projectId) });
       }),
       ensureFocusedChatActor: fromSafeAsync(async ({ input }) => {
         if (profile === 'shared') {

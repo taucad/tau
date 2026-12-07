@@ -17,7 +17,9 @@ import {
   getWorkspaceMetadata,
   checkHandlePermission,
   getHomeStorageBackend,
+  recordWorkingCopyOpened,
 } from '@taucad/files-ui/filesystem/handle-store';
+import { readWorkingCopyOpenedMessage } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { ProjectRootConfigurationResult, RootStatus, SkippedConfigurationEntry } from '@taucad/filesystem';
 import {
   reportFileServiceEntrySkipped,
@@ -424,6 +426,19 @@ const configureRoots = async (
   }
 };
 
+/**
+ * Keep a working copy's open on its row: best effort, since the next open reports it again.
+ *
+ * @param opened - The copy's key and the record devices its open read.
+ */
+const recordOpen = async (opened: NonNullable<ReturnType<typeof readWorkingCopyOpenedMessage>>): Promise<void> => {
+  try {
+    await recordWorkingCopyOpened(opened.key, { recordDevices: opened.recordDevices });
+  } catch (error) {
+    console.warn('[FileManager] failed to record a working copy open; the next open reports it again', error);
+  }
+};
+
 const connectWorkerActor = fromSafeAsync<WorkerConnectedEvent, { context: FileManagerContext }>(
   async ({ input, signal }) => {
     const { context } = input;
@@ -460,6 +475,14 @@ const connectWorkerActor = fromSafeAsync<WorkerConnectedEvent, { context: FileMa
       // Tau #2014: the worker posts the spans it records; the page writes them as `tau.worker.*` measures on its own
       // timeline, where a measuring session reads them. They stop with the worker, which is never reused.
       receiveWorkerTimings(worker, 'file-manager');
+      // Each open of a working copy reports its own record devices, which its row keeps for byte-copy detection while
+      // its folder is away; the first open ends the row's hold, which the copy's own hold record replaces (OQ20).
+      worker.addEventListener('message', (event: MessageEvent<unknown>) => {
+        const opened = readWorkingCopyOpenedMessage(event.data);
+        if (opened !== undefined) {
+          void recordOpen(opened);
+        }
+      });
       // The worker builds its node filesystem channel on the port of the node
       // host this page has: the desktop shell's services utility, or the
       // daemon that served the page. One port per concern: the runtime's

@@ -16,6 +16,7 @@ import type { ProjectRootConfig } from '#mount-table.js';
 import type { ChangeEvent, FileSystemProvider, WatchEvent } from '#types.js';
 import type { WorkspaceFileService } from '#workspace-file-service.js';
 import { projectIdSchema } from '@taucad/types';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /**
@@ -1132,6 +1133,20 @@ describe('lockClaims', () => {
     const locks = await locksForWrite(`/projects/${alpha}/main.ts`, [flatProject(alpha, 'cube-design')]);
 
     expect(locks.filter(({ key }) => key.startsWith('project:'))).toEqual([{ key: `project:${alpha}`, shared: true }]);
+  });
+
+  /* W7: a working copy's route is its row's minted key, which the project id does not spell; a write through it still
+   * holds `project:<projectId>`, the lock `verifyAbsent` and the deletes' proofs take for every writer of the id. */
+  it("should hold a minted route's own lock and its project's for a write on it", async () => {
+    const copy = workingCopyIdSchema.parse('wc_ccccccccccccccccccccc');
+    const locks = await locksForWrite(`/projects/${copy}/main.ts`, [
+      { routeId: copy, projectId: alpha, backend: 'memory', storageRootKey: 'memory:0', providerBasePath: 'cube-copy' },
+    ]);
+
+    expect(locks.filter(({ key }) => key.startsWith('project:'))).toEqual([
+      { key: `project:${alpha}`, shared: true },
+      { key: `project:${copy}`, shared: true },
+    ]);
   });
 
   it('should share no lock between paths in different projects', async () => {

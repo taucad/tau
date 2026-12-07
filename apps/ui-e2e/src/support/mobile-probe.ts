@@ -243,18 +243,7 @@ export const probeControls = (argument: {
       }
       reach = step;
     }
-    /* A box at a fractional offset grows to 44 by a fraction of a pixel: halve the last step to 1/16px, so the hit box
-       is not short by the part of a pixel the whole steps miss. */
-    let fraction = 0;
-    for (let part = 0.5; part >= 1 / 16; part /= 2) {
-      if (reach < reachLimit) {
-        const [x, y] = from(reach + fraction + part);
-        if (reaches(control, x, y)) {
-          fraction += part;
-        }
-      }
-    }
-    return reach + fraction;
+    return reach;
   };
 
   const disabledSelector = ':disabled, [aria-disabled="true"], [data-disabled="true"]';

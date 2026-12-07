@@ -3,7 +3,6 @@ import type { RenderFrame } from '@taucad/spatial';
 
 type GridAxes = 'xyz' | 'xzy' | 'zyx';
 type InfiniteGridFrame = Readonly<{
-  gridDistance: number;
   largePhase: readonly [number, number];
   largeSize: number;
   planeOffset: number;
@@ -66,13 +65,11 @@ const normalAxisByGrid = { xyz: 2, xzy: 1, zyx: 0 } as const satisfies Record<Gr
  */
 export const resolveInfiniteGridFrame = ({
   axes,
-  cameraVisibleSpanMeters,
   largeSizeMeters,
   renderFrame,
   smallSizeMeters,
 }: {
   readonly axes: GridAxes;
-  readonly cameraVisibleSpanMeters: number;
   readonly largeSizeMeters: number;
   readonly renderFrame: RenderFrame;
   readonly smallSizeMeters: number;
@@ -85,7 +82,6 @@ export const resolveInfiniteGridFrame = ({
   ];
 
   return {
-    gridDistance: (cameraVisibleSpanMeters / metersPerRenderUnit) * infiniteGridProxyDistanceVisibleSpans,
     largePhase: phase(largeSizeMeters),
     largeSize: largeSizeMeters / metersPerRenderUnit,
     planeOffset: -originMeters[normalAxisByGrid[axes]] / metersPerRenderUnit,
@@ -93,6 +89,23 @@ export const resolveInfiniteGridFrame = ({
     smallSize: smallSizeMeters / metersPerRenderUnit,
   } as const;
 };
+
+/**
+ * The grid proxy's render-local reach for a camera's visible span: the distance its radial fade is measured in. It
+ * changes with every zoom step, so the grid takes it from each presented camera change (`CameraUpdateHandler`), drawn
+ * by that change's frame, and not through React, whose commit would ask for a frame of its own.
+ *
+ * @param options - The camera's visible vertical span in metres and the render frame.
+ * @returns The proxy distance, in render units.
+ * @public
+ */
+export const resolveInfiniteGridDistance = ({
+  visibleSpanMeters,
+  renderFrame,
+}: {
+  readonly visibleSpanMeters: number;
+  readonly renderFrame: RenderFrame;
+}): number => (visibleSpanMeters / renderFrame.metersPerRenderUnit) * infiniteGridProxyDistanceVisibleSpans;
 
 /**
  * Project a physical view target onto the grid plane, as the render-local tangent pair both shaders centre the proxy

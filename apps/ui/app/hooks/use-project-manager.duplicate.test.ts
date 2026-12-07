@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Test fixtures use React component names and literal workspace file paths. */
-import { migratedLibraryState } from '@taucad/project-library/runtime/project-library.fixture';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { renderHook, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -95,6 +95,26 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   getWorkspace: mockGetWorkspace,
   checkHandlePermission: mockCheckHandlePermission,
   setProjectFileSystemConfig: mockSetProjectFileSystemConfig,
+  /* W7: the committed duplicate's row is registered under the key its operation journaled. */
+  registerWorkingCopies: vi.fn(
+    async (
+      registrations: ReadonlyArray<{
+        location: Readonly<Record<string, unknown>>;
+        origin: string;
+        recoveredKey?: string;
+      }>,
+    ) => {
+      phases.push('locator');
+      return registrations.map(({ location, origin, recoveredKey }) => ({
+        status: 'registered',
+        row: { ...location, workingCopyId: recoveredKey, origin },
+      }));
+    },
+  ),
+  getWorkingCopiesOfProject: vi.fn(async (projectId: string) => {
+    const config = (await mockGetProjectFileSystemConfig(projectId)) as { projectId: string } | undefined;
+    return config?.projectId === projectId ? [{ workingCopyId: projectId, origin: 'migrated', ...config }] : [];
+  }),
   deleteProjectFileSystemConfig: vi.fn(async () => undefined),
   getAllProjectFileSystemConfigs: vi.fn(async () => []),
   listWorkspaces: mockListWorkspaces,
@@ -123,6 +143,7 @@ vi.mock('#hooks/use-cookie.js', () => ({
   useCookie: (_name: string, defaultValue: string) => [defaultValue, vi.fn()],
 }));
 
+const duplicateCopyKey = workingCopyIdSchema.parse('wc_duplicatecopy00000000');
 const pendingDuplicate: Extract<PendingProjectOperation, { kind: 'duplicate' }> = {
   operationId,
   kind: 'duplicate',
@@ -131,7 +152,12 @@ const pendingDuplicate: Extract<PendingProjectOperation, { kind: 'duplicate' }> 
   sourceProjectId: sourceProject.id,
   projectId: duplicateProject.id,
   manifest: projectToManifest(duplicateProject),
-  library: migratedLibraryState(duplicateProject.id, { lastActivityAt: 3 }),
+  /* W7: the duplicate is a new working copy, under a key minted for it. */
+  library: {
+    workingCopyId: duplicateCopyKey,
+    projectId: projectIdSchema.parse(duplicateProject.id),
+    lastActivityAt: 3,
+  },
   files: { 'main.ts': { content: new Uint8Array([1]) } },
   chats: [],
 };
@@ -258,6 +284,7 @@ describe('useProjectManager.duplicateProject', () => {
       scope: { backend: 'indexeddb' },
       files: pendingDuplicate.files,
       projectId: duplicateProject.id,
+      routeId: duplicateCopyKey,
       manifest: serializeProjectManifest(projectToManifest(duplicateProject)),
       /* The attempt hands its bytes over: the bridge transfers them instead of copying the import. */
       [consumableBytes]: true,
@@ -270,10 +297,12 @@ describe('useProjectManager.duplicateProject', () => {
   it('should mark the duplicate for backup by default', async () => {
     globalThis.localStorage.clear();
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
-    await act(async () => result.current.duplicateProject(sourceProject.id));
+    const created = await act(async () => result.current.duplicateProject(sourceProject.id));
 
-    const targetId = mockDuplicate.mock.calls[0]?.[0].targetProjectId ?? '';
-    expect(tauCloudIntent.get(targetId)).toBe('default');
+    /* On the new copy's row key (W5, W7), never on the source's or on the project id. */
+    expect(created.id).toBe(duplicateCopyKey);
+    expect(tauCloudIntent.get(duplicateCopyKey)).toBe('default');
+    expect(tauCloudIntent.get(created.projectId)).toBeUndefined();
     expect(tauCloudIntent.get(sourceProject.id)).toBeUndefined();
   });
 

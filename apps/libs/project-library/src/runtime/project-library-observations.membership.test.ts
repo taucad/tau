@@ -28,7 +28,7 @@ const listingOf = (projectIds: readonly string[], activityAt = 0): ProjectListin
     /* Only the ids matter to the watch; these tests name projects by stand-ins, not parsed project ids. */
     projects: projectIds.map((projectId) => ({
       projectId,
-      library: { projectId, lastActivityAt: activityAt },
+      library: { workingCopyId: projectId, projectId, lastActivityAt: activityAt },
     })) as unknown as ProjectListing['projects'],
     conflicts: [],
     recoveries: [],

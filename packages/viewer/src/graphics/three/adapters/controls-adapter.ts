@@ -324,6 +324,48 @@ export const resolvePoseRenderFrame = ({
   };
 };
 
+/** `camera-controls`' own tolerance (its `EPSILON`): within it, its next step snaps a value to its end value. */
+const restTolerance = 1e-5;
+
+/**
+ * `camera-controls` keeps its zoom's end value private (it has public end values for the rest of the pose). The
+ * frame-demand rows pin it: an upgrade that moves it fails there before a damped zoom could stop short.
+ */
+type ControlsZoomEnd = Readonly<{ _zoomEnd?: number }>;
+
+const sphericalScratch = { current: new Spherical(), end: new Spherical() };
+const vectorScratch = { current: new Vector3(), end: new Vector3() };
+
+const isNear = (left: number, right: number): boolean => Math.abs(left - right) < restTolerance;
+
+const isVectorAtEnd = (read: (out: Vector3, receiveEndValue: boolean) => Vector3): boolean => {
+  const current = read(vectorScratch.current, false);
+  const end = read(vectorScratch.end, true);
+  return isNear(current.x, end.x) && isNear(current.y, end.y) && isNear(current.z, end.z);
+};
+
+/**
+ * Whether a `camera-controls` instance holds its end pose: nothing left for a later step to move (damping or a
+ * transition). An undamped step always ends at rest.
+ *
+ * @param controls - The controls, after their step.
+ * @returns `true` when the next step would move nothing.
+ * @public
+ */
+export const isControlsAtRest = (controls: CameraControlsImpl): boolean => {
+  const current = controls.getSpherical(sphericalScratch.current, false);
+  const end = controls.getSpherical(sphericalScratch.end, true);
+  const zoomEnd = (controls as unknown as ControlsZoomEnd)._zoomEnd ?? controls.camera.zoom;
+  return (
+    isNear(current.theta, end.theta) &&
+    isNear(current.phi, end.phi) &&
+    isNear(current.radius, end.radius) &&
+    isNear(controls.camera.zoom, zoomEnd) &&
+    isVectorAtEnd((out, receiveEndValue) => controls.getTarget(out, receiveEndValue)) &&
+    isVectorAtEnd((out, receiveEndValue) => controls.getFocalOffset(out, receiveEndValue))
+  );
+};
+
 /**
  * Creates a canvas's controls adapter, the callback logic graphics runs while the canvas is attached.
  *
@@ -359,8 +401,22 @@ export const createControlsAdapter = ({
       | Readonly<{ camera: ThreeCamera; renderFrame: RenderFrame; up: CameraVector; near: number; far: number }>
       | undefined;
 
+    // Set while this canvas's frame steps the controls: whatever the step changes, the same frame draws.
+    let isStepping = false;
+
     const invalidate = (): void => {
       root.get().invalidate();
+    };
+    /*
+     * Frame demand: a change the canvas has not drawn asks for a frame. A change the frame's own controls step makes is
+     * drawn by that frame, so it asks for nothing: asking from inside a frame makes R3F's demand loop owe the next frame
+     * too, which would draw the same pose again after every step (a touch orbit drew each pose twice). Motion still under
+     * way when the step ends is the tick's to ask for.
+     */
+    const requestFrame = (): void => {
+      if (!isStepping) {
+        invalidate();
+      }
     };
 
     const applySceneUp = (): void => {
@@ -463,7 +519,12 @@ export const createControlsAdapter = ({
         near: nativeCamera.near,
         far: nativeCamera.far,
       };
-      invalidate();
+      // The step's own pose, presented on the camera it stepped, is already this frame's; anything else is new.
+      if (writeControls) {
+        invalidate();
+      } else {
+        requestFrame();
+      }
       // Last, so a straightening this change causes is presented after this one.
       straightenTurntable(snapshot);
     };
@@ -471,11 +532,11 @@ export const createControlsAdapter = ({
     const onControlStart = (): void => {
       held = true;
       moved = false;
-      invalidate();
+      requestFrame();
       sendBack({ type: 'interactionStarted' });
     };
     const onControl = (): void => {
-      invalidate();
+      requestFrame();
       if (held && !moved) {
         moved = true;
         sendBack({ type: 'interactionMoved' });
@@ -487,7 +548,7 @@ export const createControlsAdapter = ({
       sendBack({ type: 'interactionEnded' });
     };
     const onUpdate = (): void => {
-      invalidate();
+      requestFrame();
       const { renderFrame } = rig;
       const pose = readControlsPose({ controls, renderFrame });
       if (pose === undefined) {
@@ -531,8 +592,8 @@ export const createControlsAdapter = ({
       ['control', onControl],
       ['controlend', onControlEnd],
       ['update', onUpdate],
-      ['transitionstart', invalidate],
-      ['wake', invalidate],
+      ['transitionstart', requestFrame],
+      ['wake', requestFrame],
     ] as const;
 
     /*
@@ -565,7 +626,9 @@ export const createControlsAdapter = ({
     /*
      * The tick: once per frame of this canvas's loop, the controls step by the frame's delta (their damping and
      * transitions), unless they are disabled or the view cube holds the interaction lock while it turns the camera
-     * (another tool that re-enables the controls when its own drag ends must not let them step under the cube).
+     * (another tool that re-enables the controls when its own drag ends must not let them step under the cube). The
+     * frame draws what the step reached; it asks for the next frame only while the controls are still moving (damping or
+     * a transition), so an undamped step costs exactly the frame that draws it.
      */
     const ticker = {
       current(state: RootState, delta: number): void {
@@ -576,10 +639,18 @@ export const createControlsAdapter = ({
           camera.send({ type: 'setUpDirection', axis: getUpAxis() });
         }
         if (controls.enabled && !isInteractionLocked()) {
-          controls.update(delta);
-          if (freeOrbit && held && orbitActions.has(controls.currentAction)) {
-            controls.applyCameraUp();
-            controls.update(0);
+          isStepping = true;
+          try {
+            controls.update(delta);
+            if (freeOrbit && held && orbitActions.has(controls.currentAction)) {
+              controls.applyCameraUp();
+              controls.update(0);
+            }
+          } finally {
+            isStepping = false;
+          }
+          if (!isControlsAtRest(controls)) {
+            invalidate();
           }
         }
       },

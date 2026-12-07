@@ -29,8 +29,7 @@ export const composerRecordPaths = {
   newProject: `${composersRoot}/new-project.json`,
   /*
    * Every per-chat record is its working copy's, under the copy's route key (project identity W5, audit row 16), which a
-   * migrated copy shares with its project id, so no record moves. Left for W7: the key is the route's string until a
-   * route resolves a minted `WorkingCopyId`.
+   * migrated copy shares with its project id, so no record moves, and which is minted for every row added since W7.
    */
   /** One record per working-copy chat: draft, message edits, tool choice and mode. */
   chat: (routeKey: string, chatId: string): string => `${composersRoot}/chats/${routeKey}/${chatId}.json`,

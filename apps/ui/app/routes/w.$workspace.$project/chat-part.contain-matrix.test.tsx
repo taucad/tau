@@ -49,7 +49,6 @@ const selectorState = (): Record<string, unknown> => {
     status: 'ready',
     agentInvocations: presentation.agentInvocations,
     transcript: store.messages.length === 0 ? 'empty' : 'loaded',
-    rememberedComposerTrays: [],
   };
 };
 

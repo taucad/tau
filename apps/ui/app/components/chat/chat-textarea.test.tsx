@@ -155,7 +155,11 @@ vi.mock('#hooks/active-chat-provider.js', () => ({
     session:
       mocks.activeChatId === undefined
         ? undefined
-        : { activeChatId: mocks.activeChatId, composerRecordRef: recordRefMock },
+        : {
+            activeChatId: mocks.activeChatId,
+            activeChatKey: { routeKey: 'project', chatId: mocks.activeChatId },
+            composerRecordRef: recordRefMock,
+          },
     homeRecordRef: mocks.isHome ? recordRefMock : undefined,
     execution: { execution: mocks.execution ?? { kind: 'native' } },
     runElsewhere: mocks.runElsewhere,

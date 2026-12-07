@@ -249,7 +249,7 @@ const manifestNamed = (name: string): ProjectManifest =>
 
 /**
  * Build the library profile. Every Home project and every folder project is routed to its own directory; each
- * duplicated id is routed to its Home copy, so its folder copy lists as `duplicate-id`. One Home project,
+ * duplicated id is routed to its Home copy, and its folder copy lists as a working copy of its own (I1). One Home project,
  * `libraryProfileHomeId(shape.duplicates)`, is in the Trash.
  *
  * @param shape - The directories each root holds; the operator's profile by default.

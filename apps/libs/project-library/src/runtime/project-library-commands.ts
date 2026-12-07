@@ -132,6 +132,14 @@ type CreateProjectChatOptions = {
    */
   id?: string;
   /**
+   * Make another working copy of the project `id` names although this device holds one: the person chose **Download
+   * another copy** because every copy here is in a folder that is not connected (project identity blueprint OQ5). The
+   * caller has read, under its open's lock, that no copy is available; `besides` is the keys of the rows it read then.
+   * The create still refuses unless the project's rows are exactly those, so a copy another tab made or found since is
+   * never cloned beside (I11).
+   */
+  anotherCopy?: Readonly<{ besides: readonly WorkingCopyId[] }>;
+  /**
    * The Tau Cloud intent the created working copy starts with, set on its minted key once the create is journaled and
    * before its directory is committed, so a stub whose commit fails part way still owes its first download (audit row
    * 19). `open` is a Tau Cloud open's; a create with no `id` backs up by default (D19) and takes none.
@@ -723,6 +731,10 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     const sourceChats = await chatStore.getChatsForResource(sourceKeys.routeId);
     /* A copy journals a row for its fresh id, which no row can hold (rule 4). */
     const mutation = await this.#host.beginMutation(targetId, { gated: false });
+    /* D19: a copy has no remote of its own, so it backs up by default too. Kept on the copy's minted key before the
+       worker journals the duplicate (audit row 19): the journal can outlive a page that closes before it hears back,
+       and its replay commits the copy this intent belongs to. */
+    this.#host.services.cloudIntent.set(targetWorkingCopyId, 'default', targetId);
     const operation = await worker
       .prepareProjectDuplicate({
         sourceProjectId: sourceKeys.projectId,
@@ -737,12 +749,13 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       })
       .catch((error: unknown) => {
         mutation.abandon();
+        /* The intent stays: a failed answer can come after the worker journaled the copy (a transport that failed
+           once the journal was written), and that journal's replay commits a copy that needs it. An intent under a
+           minted key nothing journaled names no copy and is harmless. */
         throw error;
       });
     mutation.journaled(operation);
     await mutation.apply(operation, worker);
-    /* D19: a copy has no remote of its own, so it backs up by default too. */
-    this.#host.services.cloudIntent.set(operation.library.workingCopyId, 'default', targetId);
     /* The settled row moved the epoch and owes the pass that lists the copy (fast-path blueprint FW1). A listed
      * project's id is its row's key, which its route names. */
     return {
@@ -880,7 +893,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     // kept when it holds the adopted id, otherwise dropped and a row registered, so nothing else is written here.
     this.#host.invalidateListing();
     /* A listed project's id is its row's key; a fresh id has no row until that pass, so its project id stands in
-     * (no caller reads it today; W8's open-by-id resolves either). */
+     * (no caller reads it today; open by id resolves a project by its project id, never this key). */
     return {
       ...manifest.manifest,
       id: rememberedRow?.projectId === manifest.projectId ? rememberedRow.workingCopyId : manifest.projectId,
@@ -1265,10 +1278,15 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     /* A supplied id this device already holds a working copy of is refused (review R4). The *From Tau Cloud* row is
        offered from a cached listing against an asynchronous discovery pass, so the same row can be clicked twice; two
        working copies of one project are legal since W7, but a second made by a double click is not what the person
-       asked for. A second copy on purpose is W9's *Make a separate project* / open-another-copy flow. */
+       asked for. A second copy on purpose is asked for by name: *Download another copy* (OQ5). */
     const heldCopies = options.id === undefined ? [] : await getWorkingCopiesOfProject(options.id);
-    if (heldCopies.length > 0) {
-      throw new Error('This project is already on this device.');
+    const besides = new Set(options.anotherCopy?.besides ?? []);
+    if (heldCopies.length !== besides.size || heldCopies.some((copy) => !besides.has(copy.workingCopyId))) {
+      throw new Error(
+        options.anotherCopy === undefined
+          ? 'This project is already on this device.'
+          : 'This project’s copies on this device changed while it was opening. Open it again.',
+      );
     }
     const projectId = options.id === undefined ? generateProjectId() : projectKeySchema.parse(options.id);
     /* Every new row's key is minted (OQ3): the row, its library state, layout and chats are stored under it. */
@@ -1382,10 +1400,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       })
       .catch((error: unknown) => {
         mutation.abandon();
-        /* Nothing was journaled under the key, so nothing will commit the intent's stub. */
-        if (cloudIntent !== undefined) {
-          this.#host.services.cloudIntent.clear(workingCopyId);
-        }
+        /* The intent stays: a failed answer can come after the worker journaled the create (a transport that failed
+           once the journal was written), and that journal's replay commits the stub that needs it. An intent under a
+           minted key nothing journaled names no copy and is harmless. */
         throw error;
       });
     mutation.journaled(operation);

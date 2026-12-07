@@ -118,6 +118,8 @@ const kernelOptionInputs: Array<{ projectId: string; nativeKernelId: string | un
  */
 type ListedProject = Readonly<{
   id: string;
+  /* A `proj_` URL segment is compared with a row's project id (OQ23). */
+  projectId: string;
   locator: { backend: 'opfs' };
   slugs: { workspaceSlug: string; projectSlug: string };
 }>;
@@ -923,7 +925,8 @@ describe('project route session identity', () => {
     await expect(deliver(rating)).resolves.toEqual(['pending', 'held']);
 
     expect(noteBrowserRunRated).toHaveBeenCalledExactlyOnceWith({ projectId: projectA, ...rating });
-    expect(desktopRated).toHaveBeenCalledExactlyOnceWith({ projectId: projectA, ...rating });
+    /* Project identity W8: the desktop host is addressed by the copy's route key beside its row's project id. */
+    expect(desktopRated).toHaveBeenCalledExactlyOnceWith({ projectId: projectA, routeKey: projectA, ...rating });
   });
 
   it('retains one project connector when focus moves to another live project', async () => {
@@ -1515,8 +1518,10 @@ function RouterProbe(): undefined {
   return undefined;
 }
 
+/* Migrated rows: each row's key is the project id it holds. */
 const listed = (id: string, workspaceSlug: string, projectSlug: string): ListedProject => ({
   id,
+  projectId: id,
   locator: { backend: 'opfs' },
   slugs: { workspaceSlug, projectSlug },
 });

@@ -313,7 +313,19 @@ export const hostConnectorCallback =
         const desktop = desktopBridge();
         return Promise.all([
           answer(async () => noteBrowserRunRated({ projectId, ...rating })),
-          ...(desktop === undefined ? [] : [answer(async () => desktop.agentHost.rated({ projectId, ...rating }))]),
+          ...(desktop === undefined
+            ? []
+            : [
+                answer(async () => {
+                  /* The desktop host is addressed by the copy's route key; the rating's report names the project id
+                   * the copy's row holds (project identity W8). */
+                  const config = await getProjectFileSystemConfig(projectId);
+                  if (config === undefined) {
+                    return 'pending';
+                  }
+                  return desktop.agentHost.rated({ projectId: config.projectId, routeKey: projectId, ...rating });
+                }),
+              ]),
         ]);
       };
       const ratings = chatSessions.ratings?.publishDelivery(projectId, rated);

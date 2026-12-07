@@ -1426,14 +1426,13 @@ export class ChatSessionStore {
    * `release`, `getProjection` and `receiveHostReadAnswer` when given one) addresses that copy's chat, as does every host
    * command's answer. A call that names only the chat addresses the copy that holds it, or, while two copies hold it,
    * the copy whose session, else observation, else projection was added last ({@link ChatSessionStore.#keyOf}): the
-   * chat the person most recently opened. Listeners (`subscribeChat`, `subscribeProjection`, `subscribeDraftReturned`),
-   * the published turn admission and the RPC ledger stay per chat id: listeners hear every copy's change, as a reader
-   * re-reads its snapshot, and go with the last copy that opens or observes the chat; the admission and the ledger go
-   * with the last copy's session. Two copies have distinct keys since W7, and share chat ids only when one is a byte copy
-   * of the other (held from the cloud until the person chooses). Left for W8, whose per-copy rows open two copies side by
-   * side on purpose: the views that read by chat id only (`active-chat-provider`, `use-chat`, `use-agent-projections`,
-   * the turn host) pass their session's `key`, so a view of the copy opened first never reads the other copy's chat, and
-   * the turn admission and RPC ledger are keyed by it.
+   * chat the person most recently opened. Listeners (`subscribeChat`, `subscribeProjection`, `subscribeDraftReturned`)
+   * stay per chat id: they hear every copy's change, as a reader re-reads its snapshot, and go with the last copy that
+   * opens or observes the chat. Two copies have distinct keys since W7, and share chat ids only when one is a byte copy
+   * of the other (held from the cloud until the person chooses). Since W8, whose per-copy rows open two copies side by
+   * side on purpose, the views (`active-chat-provider`, `use-chat`, `use-agent-projections`, the turn host) read by
+   * their session's `key`, so a view of one copy never reads the other copy's chat, and the turn admission and the RPC
+   * ledger are keyed by it and go with that copy's session.
    */
   readonly #chatKeys = new ChatKeys();
   readonly #sessions = new ChatKeyed<InternalSession>();
@@ -2889,7 +2888,7 @@ export class ChatSessionStore {
       this.#presentTranscript(session, projection);
       return;
     }
-    if (chatTurnAdmit(key.chatId) === undefined || this.#projectHostConnectors.get(session.projectId) === undefined) {
+    if (chatTurnAdmit(key) === undefined || this.#projectHostConnectors.get(session.projectId) === undefined) {
       return;
     }
     if (!this.#logRead(key) && !session.seedLocalLogEmpty) {
@@ -3598,7 +3597,7 @@ export class ChatSessionStore {
       const gate = this.#outboxGate(session, record, {
         deliverable: canDeliver,
         host: connector !== undefined,
-        turnHost: chatTurnAdmit(session.chatId) !== undefined,
+        turnHost: chatTurnAdmit(session.key) !== undefined,
         commandInFlight: session.commandInFlight,
         admitting: this.#isAdmittingTurn(session),
         chatLoading: session.persistenceActorRef.getSnapshot().context.isLoadingChat,
@@ -5928,7 +5927,7 @@ export class ChatSessionStore {
     const live = (): boolean =>
       this.#sessions.get(session.key) === session && stateActorRef.getSnapshot().status === 'active';
     /* Only a viewed chat that can admit a turn resumes on its own: a resume needs both to land (audit R5). */
-    const canResume = (): boolean => session.viewRefcount > 0 && chatTurnAdmit(chatId) !== undefined;
+    const canResume = (): boolean => session.viewRefcount > 0 && chatTurnAdmit(session.key) !== undefined;
     const offerAutoResume = (): void => {
       if (!live()) {
         return;
@@ -6017,7 +6016,7 @@ export class ChatSessionStore {
     const unsubscribeChat = this.subscribeChat(chatId, offerAutoResume);
     const unsubscribeProjection = this.subscribeProjection(chatId, offerAutoResume);
     const persistence = session.persistenceActorRef.subscribe(offerAutoResume);
-    const unsubscribePull = subscribeRunElsewhere(this, chatId, offerPull);
+    const unsubscribePull = subscribeRunElsewhere(this, session.key, offerPull);
     session.offerChatWaits = () => {
       offerAutoResume();
       offerPull();
@@ -7634,13 +7633,12 @@ export class ChatSessionStore {
     if (!this.#observed.has(session.key)) {
       this.#historicalUsage.delete(session.key);
     }
-    /* Turn admission, RPC ledger and listeners are per chat id (audit row 22): they go with the last copy that holds it. */
-    if (this.#sessions.latest(session.chatId) === undefined) {
-      clearChatTurnServices(session.chatId);
-      clearLedger(session.chatId);
-      if (this.#observed.latest(session.chatId) === undefined) {
-        this.#disposeChatTopics(session.chatId);
-      }
+    /* Turn admission and the RPC ledger are the copy's own (project identity W8): they go with its session. Listeners
+     * are per chat id (audit row 22) and go with the last copy that holds it. */
+    clearChatTurnServices(session.key);
+    clearLedger(session.key);
+    if (this.#sessions.latest(session.chatId) === undefined && this.#observed.latest(session.chatId) === undefined) {
+      this.#disposeChatTopics(session.chatId);
     }
     this.#retireProjection(session.key, session.projectId);
     this.#refreshSnapshot();

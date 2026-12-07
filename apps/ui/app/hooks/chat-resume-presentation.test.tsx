@@ -16,7 +16,11 @@ vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.loca
 vi.mock('#machines/inspector.js', () => ({ inspect: undefined }));
 vi.mock('#hooks/chat-session-store-provider.js', () => ({ useChatSessionStore: () => binding.store }));
 vi.mock('#hooks/active-chat-provider.js', () => ({
-  useActiveChatSession: () => ({ activeChatId: 'chat_1', draftActorRef: binding.session?.draftActorRef }),
+  useActiveChatSession: () => ({
+    activeChatId: 'chat_1',
+    activeChatKey: binding.session?.key,
+    draftActorRef: binding.session?.draftActorRef,
+  }),
   useChatComposer: () => {
     throw new Error('Unexpected composer access');
   },

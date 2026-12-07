@@ -13,7 +13,11 @@
  *
  * @module
  */
-import type { LibraryDiscoveryEntry, LibraryDiscoveryResult } from '#types/library-discovery.types.js';
+import type {
+  LibraryDiscoveryEntry,
+  LibraryDiscoveryResult,
+  RouteDiscoveryResult,
+} from '#types/library-discovery.types.js';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { declaresManifest } from '@taucad/ui-core/utils/project-manifest-equivalence';
@@ -52,7 +56,11 @@ import {
   setWorkingCopyHolds,
   settleUpgradeDroppedWorkingCopies,
 } from '@taucad/files-ui/filesystem/handle-store';
-import { knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
+import {
+  knownWorkingCopy,
+  workingCopyLocatorKey,
+  workingCopyPlace,
+} from '@taucad/files-ui/filesystem/working-copy-row';
 import type { CloudHeld, OwnRecordDevices, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type {
   ProjectFileSystemConfig,
@@ -98,8 +106,6 @@ import type {
 
 export type ProjectDiscoveryConflict =
   | Extract<LibraryDiscoveryEntry, { status: 'adoption-required' }>
-  /** A copy no route binds, with its workspace's name when the listing could read it. */
-  | (Extract<LibraryDiscoveryEntry, { status: 'duplicate-id' }> & { readonly workspaceName?: string })
   | Extract<LibraryDiscoveryEntry, { status: 'route-blocked' }>
   | Extract<LibraryDiscoveryEntry, { status: 'invalid' }>;
 
@@ -114,7 +120,48 @@ export type ProjectListing = {
   readonly conflicts: readonly ProjectDiscoveryConflict[];
   readonly recoveries: readonly PendingProjectRecovery[];
   readonly workspaceBindingRepairs: readonly WorkspaceBindingRepairGroup[];
+  /**
+   * The working copies this device has a row for that the pass did not list because their folder is away: the pass
+   * found the row's root inaccessible, or the root is not configured here (OQ5). Only these are "not connected".
+   */
+  readonly awayCopies?: readonly AwayCopyEntry[];
+  /**
+   * The working copies this device has a row for that the pass did not list for any other reason: a root the pass read
+   * whose directory is invalid, needs adoption, is route-blocked, is hidden by an unfinished operation (DF11), or was
+   * not found. Why is not known here, so such a copy is never called away and never cloned beside (unknown is never
+   * absent).
+   */
+  readonly unknownCopies?: readonly AwayCopyEntry[];
 };
+
+/**
+ * A working copy the listing does not hold, named by its place so a cloud row of its project can say where the copy is
+ * (project identity blueprint OQ5). Read from the rows the listing already reads.
+ *
+ * @public
+ */
+export type AwayCopyEntry = Readonly<{
+  workingCopyId: WorkingCopyId;
+  projectId: ProjectId;
+  place: string;
+  /** Its last session ended with changes the cloud had not taken (OQ5). */
+  unsyncedAtClose?: true;
+  /**
+   * An unknown copy whose directory the pass read and found to hold an invalid project, as its bytes determine it (a
+   * manifest or identity that is malformed or names another project), not a read that failed. Only such a copy lets
+   * the open offer another copy beside it, and only when the person asks (I11).
+   */
+  invalid?: true;
+}>;
+
+/**
+ * Whether an invalid discovery entry is a fact about the directory's bytes. A manifest that could not be read and an
+ * identity that could not be read or established are uncertainty: the next pass may read them.
+ */
+const isByteDeterminedInvalid = (entry: LibraryDiscoveryEntry): boolean =>
+  entry.status === 'invalid' &&
+  entry.issue.code !== 'manifest-unreadable' &&
+  entry.issue.code !== 'identity-unavailable';
 
 /**
  * Disk-side library-state recoveries after IndexedDB eviction issued at once. They read through the background lane
@@ -349,14 +396,13 @@ export const locatorToPendingStorage = (locator: ProjectLocator): PendingProject
   };
 };
 
-/** The occurrences of a project id a pass found: its valid, duplicate and route-blocked directories. */
-export type ProjectOccurrence = Extract<LibraryDiscoveryEntry, { status: 'valid' | 'duplicate-id' | 'route-blocked' }>;
+/** The occurrences of a project id a pass found: its valid and route-blocked directories. */
+export type ProjectOccurrence = Extract<LibraryDiscoveryEntry, { status: 'valid' | 'route-blocked' }>;
 
 export const projectOccurrences = (discovery: LibraryDiscoveryResult, projectId: string): ProjectOccurrence[] =>
   discovery.entries.filter(
     (entry): entry is ProjectOccurrence =>
-      (entry.status === 'valid' || entry.status === 'duplicate-id' || entry.status === 'route-blocked') &&
-      entry.projectId === projectId,
+      (entry.status === 'valid' || entry.status === 'route-blocked') && entry.projectId === projectId,
   );
 
 /**
@@ -848,35 +894,6 @@ export type DiscoveryScan = Readonly<{
 }>;
 
 /**
- * Mark each copy of a shared id that no route binds `duplicate-id`, and keep every other entry as it is. Only a start
- * with no library database reads it now (R7): with no row store there is no row to name each copy by, so every copy of
- * a shared id is a conflict there. A pass with its rows registers every copy as a row of its own (W7).
- *
- * @param entries - A pass's entries.
- * @param binds - Whether a route binds this copy of its id.
- * @returns The entries, each copy of a shared id that no route binds marked `duplicate-id`.
- */
-export const markUnboundCopies = (
-  entries: readonly LibraryDiscoveryEntry[],
-  binds: (entry: Extract<LibraryDiscoveryEntry, { status: 'valid' | 'duplicate-id' }>) => boolean,
-): LibraryDiscoveryEntry[] => {
-  const occurrenceCount = new Map<string, number>();
-  for (const entry of entries) {
-    if (entry.status === 'valid' || entry.status === 'duplicate-id' || entry.status === 'route-blocked') {
-      occurrenceCount.set(entry.projectId, (occurrenceCount.get(entry.projectId) ?? 0) + 1);
-    }
-  }
-  return entries.map((entry): LibraryDiscoveryEntry => {
-    if (entry.status !== 'valid' && entry.status !== 'duplicate-id') {
-      return entry;
-    }
-    return (occurrenceCount.get(entry.projectId) ?? 0) > 1 && !binds(entry)
-      ? { ...entry, status: 'duplicate-id' }
-      : { ...entry, status: 'valid' };
-  });
-};
-
-/**
  * Read the roots and the working-copy rows. A directory an unfinished operation claims for its own project is hidden
  * (DF11); every other copy stays `valid`, whatever other directory carries its id (I1).
  */
@@ -957,7 +974,18 @@ export type DiscoveryUpsert =
   /** A registered copy that has never opened, found a byte copy by a later pass: holds only ever add (OQ20). */
   | Readonly<{ kind: 'hold'; workingCopyId: WorkingCopyId; cloudHeld: CloudHeld }>
   /** Configs the store upgrade dropped, settled: their device state swept with the deletes, or their key kept. */
-  | Readonly<{ kind: 'settle-dropped'; workingCopyIds: readonly WorkingCopyId[] }>;
+  | Readonly<{ kind: 'settle-dropped'; workingCopyIds: readonly WorkingCopyId[] }>
+  /**
+   * A known copy whose git config the pass read naming a cloud repository, or not, unlike its row (OQ7). `seen` is the
+   * row as the pass placed it, its locator key after any re-point and its cloud remote: the write applies only while the
+   * stored row still matches both, so a pass never overwrites what the copy's session stored since.
+   */
+  | Readonly<{
+      kind: 'facts';
+      workingCopyId: WorkingCopyId;
+      cloudRemote: boolean;
+      seen: Readonly<{ locator: string; cloudRemote: boolean | undefined }>;
+    }>;
 
 /** What planning reads beyond the scan: the worker, storage's probe, and a directory's own evidence. */
 export type DiscoveryPlanPorts = Readonly<{
@@ -1122,6 +1150,32 @@ const listedRootKeys = (result: LibraryDiscoveryResult): ((root: string) => stri
   );
   return (root) => aliasOf.get(root) ?? root;
 };
+
+/** What a directory's evidence says of its cloud remote, for a registration: nothing when it was not read (OQ7). */
+const cloudRemoteOf = (read: CopyEvidence | undefined): { readonly cloudRemote?: boolean } =>
+  read === undefined ? {} : { cloudRemote: read.cloudRepository };
+
+/**
+ * A copy's cloud mark is its own connection (OQ7): wherever a pass read a known or re-pointed copy's git config, its
+ * row takes what was read, in the pass's own write and only when it changed.
+ */
+const cloudRemoteFacts = (
+  copies: ReadonlyArray<Readonly<{ row: WorkingCopyRow; placed: WorkingCopyRow }>>,
+  evidenceAt: (row: WorkingCopyRow) => CopyEvidence | undefined,
+): DiscoveryUpsert[] =>
+  copies.flatMap(({ row, placed }): DiscoveryUpsert[] => {
+    const cloudRemote = evidenceAt(row)?.cloudRepository;
+    return cloudRemote === undefined || cloudRemote === row.cloudRemote
+      ? []
+      : [
+          {
+            kind: 'facts',
+            workingCopyId: row.workingCopyId,
+            cloudRemote,
+            seen: { locator: workingCopyLocatorKey(placed), cloudRemote: row.cloudRemote },
+          },
+        ];
+  });
 
 /**
  * Decide a pass's writes by the classification table (project identity blueprint, Discovery classification): rows
@@ -1297,9 +1351,19 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
         origin: 'discovered',
         ...(recoverable ? { recoveredKey } : {}),
         ...(cloudHeld === undefined ? {} : { cloudHeld }),
+        ...cloudRemoteOf(read),
       },
     });
   }
+  upserts.push(
+    ...cloudRemoteFacts(
+      [
+        ...reconciliation.known.map(({ row }) => ({ row, placed: row })),
+        ...reconciliation.repoints.map(({ row, entry }) => ({ row, placed: repointedRow(row, entry.locator) })),
+      ],
+      evidenceAt,
+    ),
+  );
   /* A copy compared again is compared with the earlier copies only: not with another copy compared again, nor with one
    * held from the cloud, whose devices it rotated away from its source; and only with one whose devices are known, so
    * a sibling whose folder went away holds nothing it did not hold before. Its current devices are compared with each
@@ -1456,8 +1520,14 @@ export const applyDiscovery = async (
   const applied = skipped ? [] : upserts;
   const repoints = applied.flatMap((upsert) => (upsert.kind === 'repoint' ? [upsert.row] : []));
   const registrations = applied.flatMap((upsert) => (upsert.kind === 'register' ? [upsert.registration] : []));
-  if (repoints.length > 0 || deletes.length > 0) {
-    await applyProjectFileSystemConfigChanges({ upserts: repoints, deletes });
+  const facts = applied.flatMap((upsert) =>
+    upsert.kind === 'facts'
+      ? [{ workingCopyId: upsert.workingCopyId, cloudRemote: upsert.cloudRemote, seen: upsert.seen }]
+      : [],
+  );
+  if (repoints.length > 0 || deletes.length > 0 || facts.length > 0) {
+    /* The facts go in the moves' own transaction: a pass adds no write of its own for them (OQ7). */
+    await applyProjectFileSystemConfigChanges({ upserts: repoints, deletes, ...(facts.length > 0 ? { facts } : {}) });
   }
   if (registrations.length > 0) {
     const outcomes = await registerWorkingCopies(registrations);
@@ -1478,7 +1548,8 @@ export const applyDiscovery = async (
   if (holds.length > 0) {
     await setWorkingCopyHolds(holds.map(({ workingCopyId, cloudHeld }) => ({ workingCopyId, cloudHeld })));
   }
-  if (applied.length > 0 || deletes.length > 0) {
+  /* A fact changes no route, so a pass that wrote only facts has no roots to sync. */
+  if (applied.some((upsert) => upsert.kind !== 'facts') || deletes.length > 0) {
     await fileManager.workspace.syncProjectRoots();
   }
   return { skipped };
@@ -1527,36 +1598,32 @@ export const ensureProjectLibraryState = async (
 };
 
 /**
- * A pass as one route sees it (W7): the directory the route's row names, carrying the row's project id, is listed under
- * the route's key, and no other directory is, so another copy of the project never answers for this route. A key no
- * row holds lists nothing: its project is missing here, whatever copies of a project id it spells exist (W8's
- * open-by-id resolves such a key to a copy).
+ * A pass as one route sees it: the entry for the directory the route's row names, carrying the row's project id, is
+ * marked with the route's key, and no other entry is, so another copy of the project never answers for this route. A key
+ * no row holds marks nothing: its project is missing here, whatever copies of a project id it spells exist.
  *
  * @param result - The pass.
  * @param routeKey - The route's key.
- * @returns The pass, with the route's own directory under its key.
+ * @returns The pass, with the route's own directory marked by its key.
  */
 export const routeDiscoveryView = async (
   result: LibraryDiscoveryResult,
   routeKey: string,
-): Promise<LibraryDiscoveryResult> => {
+): Promise<RouteDiscoveryResult> => {
   const row = await getProjectFileSystemConfig(routeKey);
-  const others = result.entries.filter((entry) => !('projectId' in entry) || entry.projectId !== routeKey);
   if (row === undefined || row.backend === 'memory') {
-    return { ...result, entries: others };
+    return result;
   }
   const place = locatorKey(listedRootKeys(result)(persistentStorageRootKey(row)), row.providerBasePath);
-  const own = result.entries.flatMap((entry) =>
-    'projectId' in entry &&
-    entry.projectId === row.projectId &&
-    locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory) === place
-      ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion, tau-lint/id-declaration -- temporary until W8: the route's key stands for the id in this view only, and W8's open-by-id gives the access machine the key's own field.
-        [{ ...entry, projectId: routeKey as ProjectId }]
-      : [],
-  );
   return {
     ...result,
-    entries: [...others.filter((entry) => !own.some((mine) => mine.locator === entry.locator)), ...own],
+    entries: result.entries.map((entry) =>
+      'projectId' in entry &&
+      entry.projectId === row.projectId &&
+      locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory) === place
+        ? { ...entry, routeKey }
+        : entry,
+    ),
   };
 };
 
@@ -1766,16 +1833,22 @@ export const buildDiscoveryOnlyListing = async (
   recordFiles: ProjectLibraryFileClient,
   listing: LibraryDiscoveryResult,
 ): Promise<ProjectListing> => {
-  /* With no library database there is no route row to bind a copy, so every copy of a shared id is a conflict. */
-  const discovery = { ...listing, entries: markUnboundCopies(listing.entries, () => false) };
-  const validEntries = discovery.entries.filter(
+  const validEntries = listing.entries.filter(
     (entry): entry is Extract<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
   );
+  /* With no row store there is no row to name a copy by. A project one directory holds keeps the key its project id
+   * names, which the route without a database resolves; each directory of an id several hold lists under a key derived
+   * from its place for the session, never written anywhere (I1). */
+  const copies = Map.groupBy(validEntries, (entry) => entry.projectId);
+  const keyOf = ({ projectId, locator }: (typeof validEntries)[number]): WorkingCopyId =>
+    (copies.get(projectId)?.length ?? 0) > 1
+      ? sessionWorkingCopyId(locator.storageRootKey, locator.relativeDirectory)
+      : migratedWorkingCopyId(projectId);
   const [workspaces, states] = await Promise.all([
     listWorkspaces().catch((): Workspace[] => []),
     Promise.all(
-      validEntries.map(async ({ projectId }) =>
-        readLibraryStateFromDisk(recordFiles, { workingCopyId: migratedWorkingCopyId(projectId), projectId }),
+      validEntries.map(async (entry) =>
+        readLibraryStateFromDisk(recordFiles, { workingCopyId: keyOf(entry), projectId: entry.projectId }),
       ),
     ),
   ]);
@@ -1793,13 +1866,46 @@ export const buildDiscoveryOnlyListing = async (
   });
   return {
     projects,
-    conflicts: discovery.entries.filter(
+    conflicts: listing.entries.filter(
       (entry): entry is Exclude<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid',
     ),
     recoveries: [],
     workspaceBindingRepairs: [],
   };
 };
+
+/** Base-62 digits, for a session key's 21 characters after its `wc_` prefix. */
+const sessionKeyDigits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+
+/**
+ * A working-copy key for a directory with no row, derived from its place, so it is the same for the session and never
+ * stored (project identity I1, R7): two 64-bit FNV-1a hashes of the place, read as 21 base-62 digits.
+ *
+ * @param storageRootKey - The directory's root.
+ * @param relativeDirectory - The directory under it.
+ * @returns The key.
+ */
+/* oxlint-disable no-bitwise -- FNV-1a is a hash of 64-bit words: its xor, mask and shifts are bit operations. */
+const sessionWorkingCopyId = (storageRootKey: string, relativeDirectory: string): WorkingCopyId => {
+  const place = placeKey(storageRootKey, relativeDirectory);
+  const prime = 0x1_00_00_00_01_b3n;
+  const mask = (1n << 64n) - 1n;
+  let low = 0xcb_f2_9c_e4_84_22_23_25n;
+  let high = 0x84_22_23_25_cb_f2_9c_e4n;
+  for (const unit of place) {
+    const code = BigInt(unit.codePointAt(0) ?? 0);
+    low = ((low ^ code) * prime) & mask;
+    high = ((high ^ (code + 1n)) * prime) & mask;
+  }
+  let value = (high << 64n) | low;
+  let digits = '';
+  for (let index = 0; index < 21; index += 1) {
+    digits += sessionKeyDigits[Number(value % 62n)];
+    value /= 62n;
+  }
+  return workingCopyIdSchema.parse(`wc_${digits}`);
+};
+/* oxlint-enable no-bitwise -- End of the hash. */
 
 /**
  * A project's library state read from its own files, with nothing written: what a start without its library database
@@ -1870,7 +1976,7 @@ export const buildProjectListing = async (
       return [];
     }
     const row = rowAt.get(locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory));
-    return row?.projectId === entry.projectId ? [{ entry, workingCopyId: row.workingCopyId }] : [];
+    return row?.projectId === entry.projectId ? [{ entry, workingCopyId: row.workingCopyId, row }] : [];
   });
   // Slugs come from the same pass that produced the locators, so every
   // listing-fed surface can render its canonical `/w/…` link without a
@@ -1888,7 +1994,7 @@ export const buildProjectListing = async (
     ),
     deriveWorkspaceBindingRepairs(discovery, rows),
   ]);
-  const projects: ProjectLibraryEntry[] = listed.map(({ entry, workingCopyId }) => {
+  const projects: ProjectLibraryEntry[] = listed.map(({ entry, workingCopyId, row: { cloudRemote } }) => {
     const { locator } = entry;
     const slugs = projectSlugsOf(locator, workspaces);
     const workspaceName =
@@ -1904,23 +2010,54 @@ export const buildProjectListing = async (
       ...(workspaceName === undefined ? {} : { workspaceName }),
       ...(entry.issue === undefined ? {} : { issue: entry.issue }),
       ...(entry.modifiedAt === undefined ? {} : { modifiedAt: entry.modifiedAt }),
+      /* The copy's own connection, for its cloud mark (OQ7); absent while the device has not read it. */
+      ...(cloudRemote === undefined ? {} : { cloudRemote }),
     };
   });
-  const conflicts: ProjectDiscoveryConflict[] = discovery.entries
-    .filter((entry): entry is Exclude<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid')
-    .map((entry) => {
-      const { locator } = entry;
-      // A copy's card names both folders, so it needs its workspace's name as a project's card does (W0).
-      const workspaceName =
-        entry.status === 'duplicate-id' && locator.backend === 'webaccess'
-          ? workspaces.find((workspace) => workspace.workspaceId === locator.workspaceId)?.name
-          : undefined;
-      return workspaceName === undefined ? entry : { ...entry, workspaceName };
+  /* A row the pass did not list is away only when the pass could not read its root, or the root is not configured: a
+   * cloud row of its project says where it is (OQ5). A row whose root the pass read, or read through another root that
+   * is one folder with it (OQ10), is unlisted for a reason this listing does not know, so it is unknown, never away. */
+  const listedKeys = new Set(listed.map(({ workingCopyId }) => workingCopyId));
+  const rootStatus = new Map(discovery.roots.map((root) => [persistentStorageRootKey(root.root), root] as const));
+  const invalidKeys = new Set(
+    discovery.entries.flatMap((entry) => {
+      if (!isByteDeterminedInvalid(entry)) {
+        return [];
+      }
+      const row = rowAt.get(locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory));
+      return row === undefined ? [] : [row.workingCopyId];
+    }),
+  );
+  const awayCopies: AwayCopyEntry[] = [];
+  const unknownCopies: AwayCopyEntry[] = [];
+  for (const row of rows) {
+    if (row.backend === 'memory' || listedKeys.has(row.workingCopyId)) {
+      continue;
+    }
+    const root = rootStatus.get(persistentStorageRootKey(row));
+    const away = root === undefined || (root.status === 'inaccessible' && root.aliasOf === undefined);
+    (away ? awayCopies : unknownCopies).push({
+      workingCopyId: row.workingCopyId,
+      projectId: row.projectId,
+      place: workingCopyPlace(
+        row,
+        row.backend === 'webaccess'
+          ? workspaces.find((workspace) => workspace.workspaceId === row.workspaceId)?.name
+          : undefined,
+      ),
+      ...(row.unsyncedAtClose === true ? { unsyncedAtClose: true } : {}),
+      ...(!away && invalidKeys.has(row.workingCopyId) ? { invalid: true } : {}),
     });
+  }
+  const conflicts: ProjectDiscoveryConflict[] = discovery.entries.filter(
+    (entry): entry is Exclude<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid',
+  );
   return {
     projects,
     conflicts,
     recoveries: recoveries(),
     workspaceBindingRepairs: workspaceBindingRepairs.map(({ repairs: _repairs, ...group }) => group),
+    ...(awayCopies.length === 0 ? {} : { awayCopies }),
+    ...(unknownCopies.length === 0 ? {} : { unknownCopies }),
   };
 };

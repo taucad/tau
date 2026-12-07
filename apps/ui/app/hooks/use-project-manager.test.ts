@@ -3728,7 +3728,7 @@ describe('useProjectManager.createProject', () => {
   });
 
   /* CodeRabbit on taucad/tau#3397: a create journals its row's key in the worker before the page hears back, so the
-   * intent its replay needs is kept on that key first; a create that journals nothing leaves no intent behind. */
+   * intent its replay needs is kept on that key first. */
   it.each([
     { origin: 'a Tau Cloud open', id: 'proj_bbbbbbbbbbbbbbbbbbbbb', intent: 'open' },
     { origin: 'a project born here', id: undefined, intent: 'default' },
@@ -3754,7 +3754,9 @@ describe('useProjectManager.createProject', () => {
     expect(seen).toEqual([intent]);
   });
 
-  it('leaves no cloud intent behind when the create journals nothing', async () => {
+  /* A failed answer can come after the worker journaled (a transport failure once it wrote the journal), and a
+   * replayed stub that lost its intent never opens or backs up; an intent under a key nothing journaled is harmless. */
+  it('keeps the cloud intent when the worker’s answer to the create fails', async () => {
     let key: string | undefined;
     mockPrepareProjectCreation.mockImplementationOnce(async (input) => {
       key = input.workingCopyId;
@@ -3775,7 +3777,7 @@ describe('useProjectManager.createProject', () => {
     ).rejects.toThrow('quota');
 
     expect(key).toBeDefined();
-    expect(tauCloudIntent.get(key!)).toBeUndefined();
+    expect(tauCloudIntent.get(key!)).toBe('open');
   });
 
   /* A6: a project that brings its own history (a Tau Cloud open, a linked GitHub import) asks for no Start version. */
@@ -4763,9 +4765,9 @@ describe('useProjectManager.createProject', () => {
   });
 
   /* Review R4: *Open* is offered from a 30 s cache against an asynchronous
-     discovery pass, so the same row can be clicked twice. Two local projects
-     under one id is a `duplicate-id` conflict neither of them recovers from, so
-     the refusal belongs at the owner rather than in the one caller. */
+     discovery pass, so the same row can be clicked twice. A second copy is made
+     only when the person asks for one (OQ5), so the refusal of an unasked
+     second copy belongs at the owner rather than in the one caller. */
   it('refuses an id this device already holds', async () => {
     mockGetProjectFileSystemConfig.mockResolvedValue({
       projectId: 'proj_ccccccccccccccccccccc',
@@ -4782,6 +4784,48 @@ describe('useProjectManager.createProject', () => {
         location: { kind: 'home' },
       }),
     ).rejects.toThrow(/already on this device/iu);
+    expect(mockPrepareProjectCreation).not.toHaveBeenCalled();
+  });
+
+  /* OQ5: every copy here is in a folder that is not connected, and the person chose *Download another copy*. */
+  it('should make another copy of an id this device holds when the person asks for one', async () => {
+    mockGetProjectFileSystemConfig.mockResolvedValue({
+      projectId: 'proj_ccccccccccccccccccccc',
+      backend: 'opfs',
+      providerBasePath: 'already-here',
+    });
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+    await result.current
+      .createProject({
+        id: 'proj_ccccccccccccccccccccc',
+        anotherCopy: { besides: [migratedWorkingCopyId(projectIdSchema.parse('proj_ccccccccccccccccccccc'))] },
+        project: fakeProject,
+        files: {},
+        location: { kind: 'home' },
+      })
+      .catch(() => undefined);
+    expect(mockPrepareProjectCreation).toHaveBeenCalled();
+  });
+
+  /* I11: another tab downloaded or found a copy after the prompt read the rows. The create re-reads them and refuses. */
+  it('should refuse another copy when the project’s rows are not the ones the prompt read', async () => {
+    mockGetProjectFileSystemConfig.mockResolvedValue({
+      projectId: 'proj_ccccccccccccccccccccc',
+      backend: 'opfs',
+      providerBasePath: 'already-here',
+    });
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+    await expect(
+      result.current.createProject({
+        id: 'proj_ccccccccccccccccccccc',
+        anotherCopy: { besides: [workingCopyIdSchema.parse('wc_promptedcopy000000000')] },
+        project: fakeProject,
+        files: {},
+        location: { kind: 'home' },
+      }),
+    ).rejects.toThrow(/changed while it was opening/iu);
     expect(mockPrepareProjectCreation).not.toHaveBeenCalled();
   });
 

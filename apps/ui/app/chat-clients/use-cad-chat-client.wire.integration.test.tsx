@@ -71,7 +71,10 @@ vi.mock('#hooks/use-cad-agent-config.js', async (importOriginal) => ({
 // integration test exercises the real assembler + client wiring.
 vi.mock('#hooks/active-chat-provider.js', () => ({
   useChatComposer: vi.fn(),
-  useActiveChatSession: () => ({ activeChatId: 'chat_integration' }),
+  useActiveChatSession: () => ({
+    activeChatId: 'chat_integration',
+    activeChatKey: { routeKey: 'proj_integration', chatId: 'chat_integration' },
+  }),
 }));
 /** The store's displayed transcript, which the turn host and `useChatSelector` read (T2). */
 const displayed = vi.hoisted(() => ({ messages: [] as readonly MyUIMessage[] }));
@@ -114,7 +117,7 @@ const renderClient = (): ReturnType<typeof renderHook<ReturnType<typeof useCadCh
 
 /** The host command this chat's admission composes for a fresh turn. */
 const admittedCommand = async () => {
-  const admit = chatTurnAdmit('chat_integration');
+  const admit = chatTurnAdmit({ routeKey: 'proj_integration', chatId: 'chat_integration' });
   expect(admit).toBeDefined();
   const turn = await admit!({ kind: 'regenerate' });
   const { command } = turn.request;

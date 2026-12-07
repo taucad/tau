@@ -722,7 +722,7 @@ describe('the page client of the worker revision root', () => {
   it('should route a host frame’s checkouts by the copy’s key when the host names them by the project id', async () => {
     const copyKey = 'wc_servedservedservedser';
     const heldProject = 'proj_folderfolderfolderfol';
-    const routed = {
+    const routed: JsonValue = {
       projectId: heldProject,
       checkoutRoot: `/projects/${heldProject}`,
       branches: [

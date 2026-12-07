@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Topic } from '@taucad/events';
 import type { MachineDirectoryEntry } from '@taucad/runtime/machine';
+import { machineSelectionStorageKey } from '#lib/working-copy-device-stores.js';
 
 const selectionChanges = new Topic<Readonly<{ projectId: string; machineId: string }>>({
   name: 'print-machine-selection',
 });
 
 /* Keyed by the route's key, its working copy's (project identity W5, audit row 19): a migrated key is its project id. */
-const storageKey = (workingCopyId: string): string => `tau:print:selected-machine:${workingCopyId}`;
+const storageKey = machineSelectionStorageKey;
 
 const readSelection = (projectId: string): string | undefined => {
   try {

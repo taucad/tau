@@ -11,9 +11,9 @@ const routeKey = 'wc_HeldRouteKeyAAAAAAAAA';
 const separatedKey = 'wc_SeparatedKeyAAAAAAAAA';
 const navigate = vi.fn();
 const focusSend = vi.fn();
-const makeSeparateProject = vi.fn(async (_routeKey: string, holdRevisions: (becomes: string) => Promise<void>) => {
-  await holdRevisions('proj_SeparatedAAAAAAAAAAA');
-  return { workingCopyId: separatedKey, projectId: 'proj_SeparatedAAAAAAAAAAA' };
+const makeSeparateProject = vi.fn(async (_routeKey: string, holdRevisions: (proposed: string) => Promise<unknown>) => {
+  await holdRevisions('proj_SeparatedAAAAAAAAAAAA');
+  return { workingCopyId: separatedKey, projectId: 'proj_SeparatedAAAAAAAAAAAA' };
 });
 const toastError = vi.fn();
 
@@ -91,7 +91,7 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
       expect(focusSend).toHaveBeenCalledWith({ type: 'openRequested', projectId: separatedKey });
     });
     expect(makeSeparateProject).toHaveBeenCalledWith(routeKey, expect.any(Function));
-    expect(revisionStatusHarness.choices.separateCopy).toHaveBeenCalledWith('proj_SeparatedAAAAAAAAAAA');
+    expect(revisionStatusHarness.choices.separateCopy).toHaveBeenCalledWith('proj_SeparatedAAAAAAAAAAAA');
     /* A project-id address would name the original once the copy leaves it, so the copy reopens at its slug. */
     expect(navigate).toHaveBeenCalledWith('/w/home/heatx-copy', { replace: true });
     expect(revisionStatusHarness.choices.keepInSync).not.toHaveBeenCalled();
@@ -108,5 +108,22 @@ describe('ProjectHeldCopyBanner (project identity W9, OQ1)', () => {
       expect(toastError).toHaveBeenCalledWith('Could not keep this copy in sync with HeatX');
     });
     expect(screen.getByRole('button', { name: 'Make a separate project' })).toBeEnabled();
+  });
+
+  it('should show the host’s own words when Keep in sync is refused because the cloud cannot be named (W9)', async () => {
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, held: true };
+    const message =
+      'Tau Cloud cannot be reached from this window, so this copy stays held. Reload Tau normally, then choose again.';
+    revisionStatusHarness.choices.keepInSync.mockRejectedValueOnce(
+      Object.assign(new Error(message), { code: 'CLOUD_UNNAMED' }),
+    );
+    render(<ProjectHeldCopyBanner />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep in sync with HeatX' }));
+
+    await waitFor(() => {
+      expect(toastError).toHaveBeenCalledWith(message);
+    });
+    expect(screen.getByRole('button', { name: 'Keep in sync with HeatX' })).toBeEnabled();
   });
 });

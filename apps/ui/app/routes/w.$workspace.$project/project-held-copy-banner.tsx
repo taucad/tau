@@ -37,8 +37,14 @@ export function ProjectHeldCopyBanner(): React.JSX.Element | undefined {
     setChoosing(true);
     try {
       await client.keepInSync();
-    } catch {
-      toast.error(`Could not keep this copy in sync with ${name}`);
+    } catch (error) {
+      /* The host cannot name the cloud address here (safe mode, no API address): its own words say what to do (W9). */
+      const refusal = error as { code?: unknown; message?: unknown } | undefined;
+      toast.error(
+        refusal?.code === 'CLOUD_UNNAMED' && typeof refusal.message === 'string'
+          ? refusal.message
+          : `Could not keep this copy in sync with ${name}`,
+      );
     } finally {
       setChoosing(false);
     }

@@ -573,6 +573,7 @@ describe('ProjectCommandPaletteItems', () => {
   /* Project identity W9 (OQ6): Reconnect asks for the linked checkouts this copy keeps unlisted, and a viewer has none. */
   it('offers Reconnect linked checkouts to a writer, asking the revision client for them', async () => {
     revisionStatusHarness.role = 'write';
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, unavailableCheckouts: 1 };
     const { rerender } = render(<ProjectCommandPaletteItems paletteId='focused-project' />, { wrapper });
     const reconnect = registeredItems.find((item) => item.id === 'reconnect-checkouts');
     expect(reconnect?.visible).toBe(true);
@@ -586,5 +587,19 @@ describe('ProjectCommandPaletteItems', () => {
     revisionStatusHarness.role = 'read';
     rerender(<ProjectCommandPaletteItems paletteId='focused-project' />);
     expect(registeredItems.find((item) => item.id === 'reconnect-checkouts')?.visible).toBe(false);
+  });
+
+  it('hides Reconnect linked checkouts while no record is unavailable, and while the copy is held (W9)', () => {
+    revisionStatusHarness.role = 'write';
+    const { rerender } = render(<ProjectCommandPaletteItems paletteId='focused-project' />, { wrapper });
+    expect(registeredItems.find((item) => item.id === 'reconnect-checkouts')?.visible).toBe(false);
+
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, unavailableCheckouts: 2, held: true };
+    rerender(<ProjectCommandPaletteItems paletteId='focused-project' />);
+    expect(registeredItems.find((item) => item.id === 'reconnect-checkouts')?.visible).toBe(false);
+
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, held: undefined };
+    rerender(<ProjectCommandPaletteItems paletteId='focused-project' />);
+    expect(registeredItems.find((item) => item.id === 'reconnect-checkouts')?.visible).toBe(true);
   });
 });

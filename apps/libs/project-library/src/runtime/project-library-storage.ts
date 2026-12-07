@@ -461,7 +461,9 @@ const promoteDraftAttachments = async (
   const source = composerAttachmentsOf(recordFiles, operation.attachmentSource);
   await Promise.all(
     chats.map(async (chat) => {
-      const target = createChatAttachmentStore(recordFiles, operation.projectId, chat.id);
+      /* Beside the chat's record, in the route the commit mounted: the row's key, which a minted copy's project id is
+       * not (project identity W7). */
+      const target = createChatAttachmentStore(recordFiles, operation.library.workingCopyId, chat.id);
       const references = chat.messages.flatMap((message) => attachmentReferencesOf(message));
       await Promise.all(references.map(async (reference) => source.copyTo(target, reference)));
     }),
@@ -1089,16 +1091,21 @@ const recoverableKeys = async (
           ],
     ),
   );
+  /* The state last seen at this exact place comes first; a migrated row's, which has recorded no place yet and is
+   * matched by its key (its project id), only when no state names the place. */
   return (projectId, locator) =>
     journaled.get(`${projectId}\0${locatorKey(locator.storageRootKey, locator.relativeDirectory)}`) ??
-    states.find(
-      (state) =>
-        state.projectId === projectId &&
-        (state.locator === undefined
-          ? /* A migrated row before its first pass recorded where it is: matched by its key, its project id. */
-            (state.workingCopyId as string) === projectId
-          : state.locator.storageRootKey === locator.storageRootKey &&
-            state.locator.relativeDirectory === locator.relativeDirectory),
+    (
+      states.find(
+        (state) =>
+          state.projectId === projectId &&
+          state.locator?.storageRootKey === locator.storageRootKey &&
+          state.locator.relativeDirectory === locator.relativeDirectory,
+      ) ??
+      states.find(
+        (state) =>
+          state.projectId === projectId && state.locator === undefined && (state.workingCopyId as string) === projectId,
+      )
     )?.workingCopyId;
 };
 
@@ -1239,9 +1246,19 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
     ports.journaled?.() ?? [],
     reconciliation.registrations.map(({ entry }) => entry.locator),
   );
-  const evidenceAt = (row: WorkingCopyRow): CopyEvidence | undefined => {
+  /* A row's place after this pass: a re-pointed row is at its new directory, where its evidence was read. */
+  const repointedTo = new Map(
+    reconciliation.repoints.map(
+      ({ row, entry }) => [row, placeKey(entry.locator.storageRootKey, entry.locator.relativeDirectory)] as const,
+    ),
+  );
+  const placeOf = (row: WorkingCopyRow): string | undefined => {
     const root = base.rootKeyOf(row);
-    return root === undefined ? undefined : evidence.get(placeKey(root, row.providerBasePath));
+    return repointedTo.get(row) ?? (root === undefined ? undefined : placeKey(root, row.providerBasePath));
+  };
+  const evidenceAt = (row: WorkingCopyRow): CopyEvidence | undefined => {
+    const place = placeOf(row);
+    return place === undefined ? undefined : evidence.get(place);
   };
   const siblingDevices = (row: WorkingCopyRow): OwnRecordDevices | undefined => {
     const read = evidenceAt(row)?.devices;
@@ -1297,10 +1314,6 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
    * copy whose own evidence could not be read waits for a later pass instead of taking a hold with no devices (unknown
    * is never absent). */
   const comparedRows = new Set(compared.map(({ row }) => row));
-  const placeOf = (row: WorkingCopyRow): string | undefined => {
-    const root = base.rootKeyOf(row);
-    return root === undefined ? undefined : placeKey(root, row.providerBasePath);
-  };
   const currentOf = (row: WorkingCopyRow): OwnRecordDevices | undefined => {
     const place = placeOf(row);
     const read = place === undefined ? undefined : evidence.get(place);

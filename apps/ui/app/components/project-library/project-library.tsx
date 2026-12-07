@@ -1120,8 +1120,8 @@ export function ProjectLibrary({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this copy of “{shownCopyDelete?.target.manifest.name}”?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently deletes the folder {shownCopyFolder}, with every file and chat inside it. The other copy
-              stays, and so does this project’s state on this device. This action cannot be undone.
+              This permanently deletes the folder {shownCopyFolder}, with every file and chat inside it, and this copy’s
+              layout and drafts on this device. The other copy stays, with its own. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <DialogCommandFooter

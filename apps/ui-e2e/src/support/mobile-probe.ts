@@ -148,6 +148,21 @@ export type ProbedControl = Readonly<{
   /** A named scrim-type target (the push-reveal's page strip), which Rules 1–3 do not size. */
   scrim: boolean;
   /**
+   * Behind an open modal layer: inert, or, while a layer holds the page modal, hidden from assistive technology or
+   * taking no pointer events. It takes no tap until the layer closes, so the rule checks skip it.
+   */
+  background: boolean;
+  /**
+   * Cut by the viewport: part of its drawn box lies outside it, so a tap at its edges cannot be tried until it is
+   * scrolled into view. The rule checks skip it here; a state that scrolls it into view holds it.
+   */
+  clipped: boolean;
+  /**
+   * A segment's track height (a `ToggleGroup` item or a `TabsTrigger` inside its 36px phone track): Rule 2 reads the
+   * track's height, the size the group draws, rather than the segment's inside it.
+   */
+  trackHeight?: number;
+  /**
    * Inside the surface's `probeExclude`: another package's manifest holds it to the rules, so this surface's rule
    * checks skip it, while its expectations still count it.
    */
@@ -228,12 +243,38 @@ export const probeControls = (argument: {
       }
       reach = step;
     }
-    return reach;
+    /* A box at a fractional offset grows to 44 by a fraction of a pixel: halve the last step to 1/16px, so the hit box
+       is not short by the part of a pixel the whole steps miss. */
+    let fraction = 0;
+    for (let part = 0.5; part >= 1 / 16; part /= 2) {
+      if (reach < reachLimit) {
+        const [x, y] = from(reach + fraction + part);
+        if (reaches(control, x, y)) {
+          fraction += part;
+        }
+      }
+    }
+    return reach + fraction;
   };
 
   const disabledSelector = ':disabled, [aria-disabled="true"], [data-disabled="true"]';
   const listRowSelector = 'li, [role="listitem"], [role="menuitem"], [role="option"], [role="row"]';
   const scrimSelector = '[data-slot="sidebar-strip"]';
+  /* A modal layer (a dialog, a drawer, a modal menu) holds the page: Radix and vaul turn the body's pointer events off
+     and hide everything outside the layer (`aria-hidden`); a native modal dialog makes it inert. */
+  const isModalOpen =
+    getComputedStyle(document.body).pointerEvents === 'none' || document.querySelector('[aria-modal="true"]') !== null;
+  const isBackground = (control: Element): boolean =>
+    control.closest('[inert]') !== null ||
+    (isModalOpen &&
+      (getComputedStyle(control).pointerEvents === 'none' || control.closest('[aria-hidden="true"]') !== null));
+  const segmentTrack = (control: Element): { trackHeight?: number } => {
+    const track = control.parentElement;
+    return control.matches('[data-slot="toggle-group-item"], [data-slot="tabs-trigger"]') &&
+      track?.matches('[data-slot="toggle-group"], [data-slot="tabs-list"]') === true
+      ? { trackHeight: track.getBoundingClientRect().height }
+      : {};
+  };
   const controls = [...root.querySelectorAll(actionSelector)].filter((element) => {
     const box = element.getBoundingClientRect();
     return (
@@ -288,6 +329,13 @@ export const probeControls = (argument: {
         ring: isOpen ? style.boxShadow : '',
         disabled: control.matches(disabledSelector),
         listRow: control.closest(listRowSelector) !== null,
+        background: isBackground(control),
+        clipped:
+          box.left < -0.5 ||
+          box.top < -0.5 ||
+          box.right > window.innerWidth + 0.5 ||
+          box.bottom > window.innerHeight + 0.5,
+        ...segmentTrack(control),
         scrim:
           control.matches(scrimSelector) &&
           ((control.getAttribute('aria-label') ?? '').trim() !== '' || control.hasAttribute('aria-labelledby')),
@@ -325,10 +373,22 @@ export const unmetExpectations = (
 };
 
 /**
+ * Whether no rule holds a control: another surface's manifest holds it (`excluded`); it stands behind an open modal
+ * layer and takes no tap (`background`); the viewport cuts it, so its edges cannot be tapped where it stands (`clipped`);
+ * or it is a named scrim-type target (the push-reveal's page strip), which spans the page it closes and is not a control
+ * to size. An unnamed strip is checked like any other control.
+ *
+ * @param control - The probed control.
+ * @returns Whether the rule checks skip it.
+ */
+const isUnchecked = (control: ProbedControl): boolean =>
+  control.excluded || control.background || control.scrim || control.clipped;
+
+/**
  * Rules 1–3 for a migrated surface at a touch viewport: each control's hit box is at least 44px on both axes or
- * meets its neighbour's, its drawn height is one of the phone sizes (44 chrome, 36 control, 24 chip, or a list row's
+ * meets its neighbour's, its drawn height (a segment's, its track's) is one of the phone sizes (44 chrome, 36 control, 24 chip, or a list row's
  * 40 on the 44 pitch), and a round
- * control draws a full radius with `corner-shape: round`. A disabled control takes no tap, so Rules 1 and 2 skip it. A
+ * control draws a full radius with `corner-shape: round`. A disabled control takes no tap, so Rules 1 and 2 skip it, and a control behind an open modal layer is not held at all. A
  * field's hit box is its tap host's where it has one (`data-field-host`), as the probe measures it. Rule 4 and Rule 8 read the fill, border and ring the report
  * records against the surface's tokens, which the surface's package names when it migrates.
  *
@@ -339,16 +399,8 @@ export const unmetExpectations = (
  */
 export const ruleViolations = (report: ProbeReport, { sizes = true }: { readonly sizes?: boolean } = {}): string[] => {
   const problems: string[] = [];
-  for (const control of report.controls) {
-    if (control.excluded) {
-      continue;
-    }
+  for (const control of report.controls.filter((candidate) => !isUnchecked(candidate))) {
     const { drawn, hit } = control;
-    /* A scrim-type target (the push-reveal's page strip) spans the page it closes: it is not a control to size, so long
-       as it is named. An unnamed one is checked like any other control. */
-    if (control.scrim) {
-      continue;
-    }
     /* A disabled control takes no tap (E): Rule 1's size and Rule 2 do not hold it to a target it does not offer. */
     if (!control.disabled && (hit.width < 44 - 0.5 || hit.height < 44 - 0.5)) {
       const tiled = report.controls.some(
@@ -368,7 +420,7 @@ export const ruleViolations = (report: ProbeReport, { sizes = true }: { readonly
       sizes &&
       !control.disabled &&
       !isListRow &&
-      ![44, 36, 24].some((size) => Math.abs(drawn.height - size) <= 0.5)
+      ![44, 36, 24].some((size) => Math.abs((control.trackHeight ?? drawn.height) - size) <= 0.5)
     ) {
       problems.push(`Rule 2 "${control.name}": drawn ${drawn.height}px high`);
     }

@@ -3727,6 +3727,57 @@ describe('useProjectManager.createProject', () => {
     );
   });
 
+  /* CodeRabbit on taucad/tau#3397: a create journals its row's key in the worker before the page hears back, so the
+   * intent its replay needs is kept on that key first; a create that journals nothing leaves no intent behind. */
+  it.each([
+    { origin: 'a Tau Cloud open', id: 'proj_bbbbbbbbbbbbbbbbbbbbb', intent: 'open' },
+    { origin: 'a project born here', id: undefined, intent: 'default' },
+  ] as const)('keeps the cloud intent of $origin on its key before the create is journaled', async ({ id, intent }) => {
+    const seen: Array<string | undefined> = [];
+    mockPrepareProjectCreation.mockImplementationOnce(async (input) => {
+      seen.push(tauCloudIntent.get(input.workingCopyId));
+      return pendingCreate;
+    });
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+    await result.current.getProjectListing();
+
+    await act(async () =>
+      result.current.createProject({
+        ...(id === undefined ? {} : { id, cloudIntent: 'open' }),
+        project: fakeProject,
+        files: {},
+        chat: false,
+        location: { kind: 'home' },
+      }),
+    );
+
+    expect(seen).toEqual([intent]);
+  });
+
+  it('leaves no cloud intent behind when the create journals nothing', async () => {
+    let key: string | undefined;
+    mockPrepareProjectCreation.mockImplementationOnce(async (input) => {
+      key = input.workingCopyId;
+      throw new Error('quota');
+    });
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+    await result.current.getProjectListing();
+
+    await expect(
+      result.current.createProject({
+        id: 'proj_bbbbbbbbbbbbbbbbbbbbb',
+        cloudIntent: 'open',
+        project: fakeProject,
+        files: {},
+        chat: false,
+        location: { kind: 'home' },
+      }),
+    ).rejects.toThrow('quota');
+
+    expect(key).toBeDefined();
+    expect(tauCloudIntent.get(key!)).toBeUndefined();
+  });
+
   /* A6: a project that brings its own history (a Tau Cloud open, a linked GitHub import) asks for no Start version. */
   it('asks no Start version of a project created under an id it brings', async () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
@@ -4440,6 +4491,65 @@ describe('useProjectManager.createProject', () => {
       expect(mockPutChatRecord).toHaveBeenCalledWith(routeKeysOf(persisted.projectId).routeId, persisted.chat);
     });
 
+    /* W7: a create mints its row's key, so the project id names no route; the chat's attachments go beside the record. */
+    it('copies a minted copy’s attachments into the route its commit mounted, not its project id (W7)', async () => {
+      const minted = workingCopyIdSchema.parse('wc_mintedcreatecopy00000');
+      const bytes = new Uint8Array([12, 13, 14]);
+      const image = await seedHomeAttachment(bytes, 'image/png');
+      mockPrepareProjectCreation.mockImplementationOnce(async (input) => {
+        const operation = await prepareWithChat(input);
+        return { ...operation, library: { ...operation.library, workingCopyId: minted } };
+      });
+      const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+      await act(async () =>
+        result.current.createProject({
+          kernel: 'openscad',
+          initialMessage: { content: 'Build it', attachments: [image] },
+          location: { kind: 'home' },
+        }),
+      );
+
+      expect(attachmentFiles.get(`/projects/${minted}/.tau/chats/cht_create/attachments/${image.hash}.png`)).toEqual(
+        bytes,
+      );
+      expect(attachmentFiles.has(`${chatAttachments}/${image.hash}.png`)).toBe(false);
+      expect(mockPutChatRecord).toHaveBeenCalledWith(minted, expect.objectContaining({ id: 'cht_create' }));
+    });
+
+    /* W7, XD2: a replayed creation keeps its first chat's placement under its row's key, where the create wrote it. */
+    it('keeps a minted copy’s first chat placement under its row’s key when its creation is replayed (W7)', async () => {
+      const minted = workingCopyIdSchema.parse('wc_mintedreplaycopy00000');
+      const persisted = {
+        ...pendingCreate,
+        library: { ...pendingCreate.library, workingCopyId: minted },
+        chat: {
+          ...pendingCreate.chat!,
+          activeExecution: { kind: 'tau', model: 'gpt-test', hostId: 'origin' } as const,
+        },
+      };
+      mockGetPendingProjectOperations.mockResolvedValue([persisted]);
+      mockResumeResources.mockResolvedValueOnce([persisted.chat]);
+      const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+      await result.current.getProjectListing();
+
+      await vi.waitFor(() => {
+        expect(mockCompletePending).toHaveBeenCalledWith(operationId);
+      });
+      const placementsOf = (key: string): Record<string, string> | undefined => {
+        const written = mockWriteFile.mock.calls.findLast(
+          ([path]) => path === `/.tau/composers/chats/${key}/placements.json`,
+        );
+        return written === undefined
+          ? undefined
+          : (JSON.parse(new TextDecoder().decode(written[1])) as { placements?: Record<string, string> }).placements;
+      };
+      await vi.waitFor(() => {
+        expect(placementsOf(minted)).toEqual({ [persisted.chat.id]: 'origin' });
+      });
+      expect(placementsOf(persisted.projectId)).toBeUndefined();
+    });
+
     /* XD2: a creation replayed after a crash keeps its first chat's placement on this device, as the first try would. */
     it('keeps the first chat’s placement when an interrupted creation is replayed', async () => {
       const persisted = {
@@ -4622,6 +4732,11 @@ describe('useProjectManager.createProject', () => {
   ];
   it.each(remotelessCreations)('should mark %s for backup by default', async (_label, options) => {
     globalThis.localStorage.clear();
+    /* The worker journals the row under the key the create minted, as `object-store.worker.ts` does. */
+    mockPrepareProjectCreation.mockImplementationOnce(async (input) => ({
+      ...pendingCreate,
+      library: { ...pendingCreate.library, workingCopyId: input.workingCopyId },
+    }));
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     const created = await act(async () => result.current.createProject({ ...options, location: { kind: 'home' } }));

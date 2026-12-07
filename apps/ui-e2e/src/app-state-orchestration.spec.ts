@@ -327,7 +327,7 @@ test('A0.1 row 3 (I8): a reload during a pending library operation recovers or r
   await expect
     .poll(
       async () => {
-        const evidence = await readProjectLibraryEvidence(configB.projectId);
+        const evidence = await readProjectLibraryEvidence(configB.workingCopyId);
         return evidence.deletedAt;
       },
       { timeout: 30_000 },
@@ -338,15 +338,17 @@ test('A0.1 row 3 (I8): a reload during a pending library operation recovers or r
    * the state a reload in the middle of `permanentlyDeleteProject` leaves. */
   const operationId = await writePendingPermanentDelete({
     projectId: configB.projectId,
+    routeId: configB.workingCopyId,
     storage: { backend: configB.backend as 'indexeddb' | 'opfs', providerBasePath: configB.providerBasePath },
   });
-  const journaled = await readProjectLibraryEvidence(configB.projectId);
+  const journaled = await readProjectLibraryEvidence(configB.workingCopyId);
   expect(journaled.pendingOperationIds).toContain(operationId);
   /* Well formed: exactly the row `beginPermanentDeleteProject` writes, so a report is a recovery failure. */
   const wellFormedRow = {
     operationId,
     kind: 'permanent-delete',
     projectId: configB.projectId,
+    routeId: configB.workingCopyId,
     storage: { backend: configB.backend, providerBasePath: configB.providerBasePath },
   };
   expect(await readPendingOperation(operationId)).toStrictEqual(wellFormedRow);
@@ -365,7 +367,7 @@ test('A0.1 row 3 (I8): a reload during a pending library operation recovers or r
   await expect
     .poll(
       async () => {
-        const evidence = await readProjectLibraryEvidence(configB.projectId);
+        const evidence = await readProjectLibraryEvidence(configB.workingCopyId);
         if (evidence.pendingOperationIds.includes(operationId)) {
           const isReported = await target.isVisible(report.getByRole('button', { name: 'Discard' }));
           outcome = isReported ? 'reported' : undefined;
@@ -395,8 +397,8 @@ test('A0.1 row 3 (I8): a reload during a pending library operation recovers or r
   if (outcome === 'recovered') {
     /* Recovered: the delete ran to its end, so B's route config, library row and directory are gone. */
     const { configs } = await readProjectStorageState();
-    expect(configs.map((config) => config.projectId)).not.toContain(configB.projectId);
-    const settled = await readProjectLibraryEvidence(configB.projectId);
+    expect(configs.map((config) => config.workingCopyId)).not.toContain(configB.workingCopyId);
+    const settled = await readProjectLibraryEvidence(configB.workingCopyId);
     expect(settled.hasLibraryState).toBe(false);
     expect(await readProjectTree(configB)).toEqual({});
     await target.expectCount(report, 0, 30_000);

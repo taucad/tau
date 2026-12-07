@@ -35,6 +35,9 @@ export const dockviewStyleOverrides = cn(
   '[--dv-paneview-active-outline-color:transparent]',
   '[--dv-tabs-and-actions-container-font-size:13px]',
   '[--dv-tabs-and-actions-container-height:2.25rem]',
+  // Under a coarse pointer from `md` the strip is 44 px above its hairline, so its 28 px actions can reach 44 (Rule 1,
+  // OP27), level with the shell's top row.
+  'md:pointer-coarse:[--dv-tabs-and-actions-container-height:2.8125rem]',
   '[--dv-tab-font-size:13px]',
   '[--dv-border-radius:0px]',
   '[--dv-tab-border-radius:var(--radius-sm)]',
@@ -113,6 +116,9 @@ export const dockviewStyleOverrides = cn(
   'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:top-0',
   'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:right-0',
   'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:h-9',
+  'md:pointer-coarse:@max-[20rem]/viewer:[--dv-tabs-and-actions-container-height:5.625rem]',
+  'md:pointer-coarse:@max-[20rem]/viewer:[&_:is(.dv-tabs-container,.dv-left-actions-container,.dv-pre-actions-container,.dv-void-container)]:h-11.25',
+  'md:pointer-coarse:@max-[20rem]/viewer:[&_.dv-right-actions-container]:h-11.25',
 
   // ── Adaptive horizontal tab geometry ──
   // Share available width equally from 160px down to a 112px floor, then scroll.

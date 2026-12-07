@@ -82,8 +82,17 @@ describe('NavChat', () => {
     expect(link.querySelector('svg.lucide-plus')).not.toBeNull();
   });
 
-  it('should never mark New as the current page, on Home included (D3)', () => {
+  it('should mark New as the current page on Home (Rule 11)', () => {
     renderNavChat({ path: '/' });
+    const link = screen.getByRole('link', { name: 'New project' });
+    const button = link.querySelector('[data-slot=sidebar-menu-button]');
+
+    expect(link).toHaveAttribute('aria-current', 'page');
+    expect(button).toHaveAttribute('data-active', 'true');
+  });
+
+  it('should not mark New as the current page away from Home (Rule 11)', () => {
+    renderNavChat({ path: '/projects' });
     const link = screen.getByRole('link', { name: 'New project' });
     const button = link.querySelector('[data-slot=sidebar-menu-button]');
 

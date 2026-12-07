@@ -1410,6 +1410,58 @@ describe('workspace binding repair', () => {
     expect(readMarker(sourceHandle)).toEqual(sourceMarker);
   });
 
+  /* An unread row never proves its workspace empty (filesystem authority policy: an incomplete read proves no absence). */
+  it('keeps the source workspace while a row this build cannot read still names it', async () => {
+    const { applyProjectFileSystemConfigChanges, createWorkspace, disconnectWorkspace, repairWorkspaceBindings } =
+      await loadStore();
+    const canonical = await createWorkspace(makeHandle('Canonical'));
+    const source = await createWorkspace(makeHandle('Previous'));
+    await disconnectWorkspace(source.workspaceId);
+    const readable = {
+      projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+      backend: 'webaccess',
+      workspaceId: source.workspaceId,
+      providerBasePath: 'alpha',
+    } as const satisfies HandleStore.ProjectFileSystemConfig;
+    await applyProjectFileSystemConfigChanges({ upserts: [readable], deletes: [] });
+    /* A newer build's row: an origin this build does not know. */
+    await withRawDb(async (db) => {
+      const transaction = db.transaction('workingCopies', 'readwrite');
+      transaction.objectStore('workingCopies').put({
+        workingCopyId: 'wc_nnnnnnnnnnnnnnnnnnnnn',
+        projectId: 'proj_nnnnnnnnnnnnnnnnnnnnn',
+        origin: 'imported',
+        backend: 'webaccess',
+        workspaceId: source.workspaceId,
+        providerBasePath: 'newer',
+        locator: `webaccess\u0000${source.workspaceId}\u0000newer`,
+      });
+      await new Promise<void>((resolve, reject) => {
+        transaction.addEventListener('complete', () => {
+          resolve();
+        });
+        transaction.addEventListener('error', () => {
+          reject(transaction.error ?? new Error('write failed'));
+        });
+      });
+    });
+
+    const result = await repairWorkspaceBindings({
+      canonicalWorkspaceId: canonical.workspaceId,
+      repairs: [
+        {
+          workingCopyId: migratedWorkingCopyId(projectIdSchema.parse(readable.projectId)),
+          projectId: readable.projectId,
+          sourceWorkspaceId: source.workspaceId,
+          providerBasePath: readable.providerBasePath,
+        },
+      ],
+    });
+
+    expect(result).toEqual({ repairedProjectCount: 1, removedWorkspaceIds: [], skipped: [] });
+    expect(await rawReadWorkspace(source.workspaceId)).toBeDefined();
+  });
+
   it('leaves every store unchanged when any candidate changed before commit', async () => {
     const {
       applyProjectFileSystemConfigChanges,
@@ -2188,6 +2240,70 @@ describe('relinkWorkspace (Locate)', () => {
 
   afterEach(() => {
     buildTarget.desktop = false;
+  });
+
+  /* CodeRabbit on taucad/tau#3397: Locate moves every matched row in one write, on the row as it is now. */
+  describe('the relink write', () => {
+    it('should commit when two projects exchanged directory names', async () => {
+      const store = await loadStore();
+      const workspace = await seed(store, [
+        { id: projectId(1), directory: 'alpha' },
+        { id: projectId(2), directory: 'beta' },
+      ]);
+      const found = evidence({
+        projects: [
+          { projectId: projectId(1), directory: 'beta' },
+          { projectId: projectId(2), directory: 'alpha' },
+        ],
+      });
+
+      const result = await store.relinkWorkspace(
+        workspace.workspaceId,
+        { backend: 'node', path: oldPath, wasGranted: true },
+        ports(found),
+      );
+
+      expect(result).toMatchObject({ status: 'relinked', matched: 2 });
+      expect(await nodeConfigs(store)).toEqual([
+        { projectId: projectId(1), backend: 'node', path: oldPath, providerBasePath: 'beta' },
+        { projectId: projectId(2), backend: 'node', path: oldPath, providerBasePath: 'alpha' },
+      ]);
+    });
+
+    it('should keep a hold another tab wrote after Locate read the rows', async () => {
+      const store = await loadStore();
+      const workspace = await seed(store, [{ id: projectId(1), directory: 'gearbox' }]);
+      const found = evidence({ projects: [{ projectId: projectId(1), directory: 'gearbox' }] });
+      const { transaction } = FakeIDBDatabase.prototype;
+      /* Just before the relink's write opens, another tab's pass holds the copy: its transaction commits first. */
+      const spy = vi.spyOn(FakeIDBDatabase.prototype, 'transaction').mockImplementation(function (
+        this: IDBDatabase,
+        ...parameters: Parameters<IDBDatabase['transaction']>
+      ) {
+        const [scope, mode] = parameters;
+        if (mode === 'readwrite' && Array.isArray(scope) && scope.includes('workspaces')) {
+          spy.mockRestore();
+          const other = transaction.call(this, 'workingCopies', 'readwrite');
+          const read = other.objectStore('workingCopies').get(projectId(1));
+          read.addEventListener('success', () => {
+            other.objectStore('workingCopies').put({ ...read.result, cloudHeld: { devices: ['d9'] } });
+          });
+        }
+        return transaction.apply(this, parameters);
+      });
+
+      const result = await store.relinkWorkspace(
+        workspace.workspaceId,
+        { backend: 'node', path: newPath, wasGranted: false },
+        ports(found),
+      );
+
+      expect(result).toMatchObject({ status: 'relinked', matched: 1 });
+      expect(await store.getProjectFileSystemConfig(projectId(1))).toMatchObject({
+        path: newPath,
+        cloudHeld: { devices: ['d9'] },
+      });
+    });
   });
 
   describe('evidence rules (T-R4.1)', () => {

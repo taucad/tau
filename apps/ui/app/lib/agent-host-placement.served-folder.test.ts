@@ -140,7 +140,8 @@ describe('openProjectAgentHostChannel (served-folder TS-4, N8)', () => {
     const client = await openProjectAgentHostChannel('origin', 'prj_1', {
       origin: 'http://127.0.0.1:7777',
       createSocket: recordingSocket(urls),
-      readConfig: config(diskProject('/Users/x/parts', 'lamp')),
+      /* A migrated row: its key is its project id. */
+      readConfig: config({ ...diskProject('/Users/x/parts', 'lamp'), projectId: 'proj_1' }),
     });
 
     expect(urls).toHaveLength(1);
@@ -177,6 +178,24 @@ describe('openProjectAgentHostChannel (served-folder TS-4, N8)', () => {
     expect(connect).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ workspaceRoot: served, projectId: 'prj_1', routeKey: 'wc_copy' }),
     );
+    client.close();
+  });
+
+  /* W7: a row added since the store upgrade has a minted key, which is not the folder's project id the daemon checks. */
+  it('should name the project id its row read at the folder, not a minted copy’s route key', async () => {
+    const urls: string[] = [];
+    const readConfig = config({ ...diskProject('/Users/x/parts', 'lamp'), projectId: 'proj_2' });
+    const client = await openProjectAgentHostChannel('origin', 'wc_mintedservedcopy00000', {
+      origin: 'http://127.0.0.1:7777',
+      createSocket: recordingSocket(urls),
+      readConfig,
+    });
+
+    expect(readConfig).toHaveBeenCalledWith('wc_mintedservedcopy00000');
+    expect(urls).toHaveLength(1);
+    const url = new URL(urls[0]!);
+    expect(url.searchParams.get('root')).toBe(served);
+    expect(url.searchParams.get('project')).toBe('proj_2');
     client.close();
   });
 

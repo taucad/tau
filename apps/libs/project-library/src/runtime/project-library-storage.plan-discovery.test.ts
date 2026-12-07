@@ -162,6 +162,24 @@ describe('planDiscovery: byte-copy evidence (OQ18, OQ20)', () => {
     });
   });
 
+  /* CodeRabbit on taucad/tau#3397: a row the pass re-points is a sibling at its new place, whose current devices are
+   * what a byte copy taken since it moved shares. */
+  describe('a sibling the pass re-points', () => {
+    it('should compare a new copy with the devices read at the sibling’s new place', async () => {
+      const d3 = '33333333-3333-4333-8333-333333333333';
+      const moving = row(key('m'), projectP, 'old', { recordDevices: { current: [d1], retired: [] } });
+      const given = ports({
+        moved: { devices: { current: [d1, d3], retired: [] }, cloudRepository: false, held: false },
+        copy: { devices: { current: [d3], retired: [] }, cloudRepository: false, held: false },
+      });
+
+      const upserts = await plan([moving], [valid(projectP, 'moved'), valid(projectP, 'copy')], given);
+
+      expect(upserts).toContainEqual(expect.objectContaining({ kind: 'repoint' }));
+      expect(registrationAt(upserts, 'copy')).toMatchObject({ cloudHeld: { devices: [d3] } });
+    });
+  });
+
   describe('a copy compared again at each pass until it opens', () => {
     const earlier = row(key('r'), projectP, 'copy');
     const entries = [valid(projectP, 'gearbox'), valid(projectP, 'copy')];
@@ -328,6 +346,32 @@ describe('planDiscovery: byte-copy evidence (OQ18, OQ20)', () => {
       expect(registrationAt(upserts, 'fresh')?.recoveredKey).toBe(journaledKey);
       /* Another project's operation at a place names no key for this project's directory there. */
       expect(registrationAt(upserts, 'other')?.recoveredKey).toBeUndefined();
+    });
+  });
+
+  describe('the key a registration takes back by its library-state row (OQ21)', () => {
+    /* CodeRabbit on taucad/tau#3397: a migrated row's state, which has recorded no place yet, is matched by its key
+     * only; the state last seen at the exact place is the copy's own, whatever order the states are read in. */
+    it('should take back the key of the state last seen at the place before a placeless migrated key', async () => {
+      const seen = key('s');
+      const states = [
+        { workingCopyId: migratedWorkingCopyId(projectP), projectId: projectP, lastActivityAt: 1 },
+        {
+          workingCopyId: seen,
+          projectId: projectP,
+          lastActivityAt: 1,
+          locator: { storageRootKey: homeKey, relativeDirectory: 'fresh' },
+        },
+      ];
+      const given = {
+        ...ports({}),
+        readiedWorker: async () =>
+          ({ ...worker, getProjectLibraryStates: async () => states }) as unknown as ProjectLibraryObjectStore,
+      };
+
+      const upserts = await plan([], [valid(projectP, 'fresh')], given);
+
+      expect(registrationAt(upserts, 'fresh')?.recoveredKey).toBe(seen);
     });
   });
 

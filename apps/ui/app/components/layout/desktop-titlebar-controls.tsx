@@ -85,7 +85,9 @@ export const TitlebarNavigation = ({
 
   return (
     <>
-      <SidebarTrigger onSidebarResize={onSidebarResize} />
+      {/* First in the bar: under touch it reaches 8 px each way, over the bar's inset to the window's edge, not only
+          the half gap the bar gives it, so it takes a 44 px target (Rule 1). */}
+      <SidebarTrigger className='touch-reach-x-2!' onSidebarResize={onSidebarResize} />
       {hasWordmark && open && !isMobile ? (
         <Link
           to='/'

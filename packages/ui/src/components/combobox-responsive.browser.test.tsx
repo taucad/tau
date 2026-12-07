@@ -242,7 +242,8 @@ describe('ComboBoxResponsive sheet details at phone width', () => {
     await settle(dialog);
     const names: string[] = [];
     const record = (event: AnimationEvent): void => {
-      if (event.target instanceof HTMLElement && event.target.closest('[data-slot=command-list]')) {
+      const target = event.target instanceof HTMLElement ? event.target : undefined;
+      if (target?.closest('[data-slot=command-list]')) {
         names.push(event.animationName);
       }
     };

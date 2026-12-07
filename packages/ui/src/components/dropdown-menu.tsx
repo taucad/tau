@@ -547,10 +547,8 @@ function DropdownMenuDrawerItems({
 }
 
 /** A drawer card's rows: Rule 5's 20px leading icon, its divider starting past it (OP29). */
-const drawerMenuCardClass = cn(
-  drawerGroupCardClass,
-  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5',
-);
+const drawerMenuCardRowsClass =
+  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5';
 
 /** One card of a menu's drawer: its optional label above it and its rows. */
 type DrawerMenuSection = { label?: React.ReactNode; rows: React.ReactNode[]; group?: React.ReactNode };
@@ -610,7 +608,7 @@ function DropdownMenuDrawerCards({ children }: { readonly children?: React.React
           {section.label}
           {section.group}
           {section.rows.length > 0 ? (
-            <div data-slot='dropdown-menu-drawer-card' className={drawerMenuCardClass}>
+            <div data-slot='dropdown-menu-drawer-card' className={cn(drawerGroupCardClass, drawerMenuCardRowsClass)}>
               {section.rows}
             </div>
           ) : null}

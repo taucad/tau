@@ -1538,7 +1538,10 @@ const stillDroppable = async (writes: DiscoveryWrites): Promise<readonly string[
       upsert.kind === 'drop-seen' ? upsert.rows.map((row) => [row.workingCopyId as string, row] as const) : [],
     ),
   );
-  const checked = writes.deletes.filter((key) => seen.has(key));
+  const checked = writes.deletes.flatMap((key) => {
+    const read = seen.get(key);
+    return read === undefined ? [] : [read.workingCopyId];
+  });
   if (checked.length === 0) {
     return writes.deletes;
   }
@@ -1548,7 +1551,7 @@ const stillDroppable = async (writes: DiscoveryWrites): Promise<readonly string[
     if (read === undefined) {
       return true;
     }
-    const row = stored.get(key);
+    const row = stored.get(read.workingCopyId);
     return (
       row !== undefined &&
       row.separating === undefined &&

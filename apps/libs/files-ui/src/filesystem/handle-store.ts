@@ -3070,8 +3070,8 @@ export async function separateWorkingCopy(
  * @public
  */
 export async function getWorkingCopyRows(
-  workingCopyIds: readonly string[],
-): Promise<ReadonlyMap<string, WorkingCopyRow>> {
+  workingCopyIds: readonly WorkingCopyId[],
+): Promise<ReadonlyMap<WorkingCopyId, WorkingCopyRow>> {
   if (workingCopyIds.length === 0) {
     return new Map();
   }

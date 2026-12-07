@@ -30,12 +30,16 @@ const profileProjectIds = [
   ...Array.from({ length: operatorLibraryProfile.workspace }, (_, index) => libraryProfileWorkspaceId(index)),
 ];
 
-const listingOf = (projectIds: readonly string[]): ProjectListing =>
+/**
+ * A listing of migrated copies, each keyed by its project id, unless `keys` names a copy's own (minted) key: a reader,
+ * a route and a watch name the copy by that key (W7).
+ */
+const listingOf = (projectIds: readonly string[], keys: Readonly<Record<string, string>> = {}): ProjectListing =>
   mock<ProjectListing>({
     /* Only the ids matter to the watch; these tests name projects by stand-ins, not parsed project ids. */
     projects: projectIds.map((projectId) => ({
       projectId,
-      library: { projectId, lastActivityAt: 0 },
+      library: { workingCopyId: keys[projectId] ?? projectId, projectId, lastActivityAt: 0 },
     })) as unknown as ProjectListing['projects'],
     conflicts: [],
     recoveries: [],
@@ -191,6 +195,26 @@ describe('chat-metadata watches for mounted readers', () => {
     await turns();
 
     expect(observation.open()).toEqual([chatsOf(first)]);
+  });
+
+  /* W7: a reader, its route and its watch name a copy by its row's key, which a minted row's project id does not spell. */
+  it("should hold a minted copy's watch for its reader and hear Home's change under its key", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(['projects'], listingOf(['proj_x', 'proj_y'], { proj_x: 'wc_x', proj_y: 'wc_y' }));
+    const observation = await startObservation(queryClient);
+    queryClient.setQueryData(['chats', 'wc_y'], []);
+    observation.mountReader('wc_x');
+    await turns();
+
+    expect(observation.open()).toEqual([chatsOf('wc_x')]);
+
+    /* A listing of the same copies changes no membership: the reader keeps its watch. */
+    queryClient.setQueryData(['projects'], listingOf(['proj_x', 'proj_y'], { proj_x: 'wc_x', proj_y: 'wc_y' }));
+    observation.emitHome({ type: 'change', path: 'projects/wc_y/.tau/chats/chat_1/chat.json' });
+    await turns();
+
+    expect(observation.open()).toEqual([chatsOf('wc_x')]);
+    expect(queryClient.getQueryState(['chats', 'wc_y'])?.isInvalidated).toBe(true);
   });
 
   it("should refresh a mounted reader's list when another tab changes a chat record", async () => {

@@ -729,6 +729,10 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     const sourceChats = await chatStore.getChatsForResource(sourceKeys.routeId);
     /* A copy journals a row for its fresh id, which no row can hold (rule 4). */
     const mutation = await this.#host.beginMutation(targetId, { gated: false });
+    /* D19: a copy has no remote of its own, so it backs up by default too. Kept on the copy's minted key before the
+       worker journals the duplicate (audit row 19): the journal can outlive a page that closes before it hears back,
+       and its replay commits the copy this intent belongs to. */
+    this.#host.services.cloudIntent.set(targetWorkingCopyId, 'default', targetId);
     const operation = await worker
       .prepareProjectDuplicate({
         sourceProjectId: sourceKeys.projectId,
@@ -743,12 +747,12 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       })
       .catch((error: unknown) => {
         mutation.abandon();
+        /* Nothing was journaled under the key, so nothing will commit the intent's copy. */
+        this.#host.services.cloudIntent.clear(targetWorkingCopyId);
         throw error;
       });
     mutation.journaled(operation);
     await mutation.apply(operation, worker);
-    /* D19: a copy has no remote of its own, so it backs up by default too. */
-    this.#host.services.cloudIntent.set(operation.library.workingCopyId, 'default', targetId);
     /* The settled row moved the epoch and owes the pass that lists the copy (fast-path blueprint FW1). A listed
      * project's id is its row's key, which its route names. */
     return {

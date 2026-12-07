@@ -164,6 +164,7 @@ const pendingDuplicate: Extract<PendingProjectOperation, { kind: 'duplicate' }> 
 type PrepareDuplicateInput = {
   readonly sourceProjectId: string;
   readonly targetProjectId: string;
+  readonly targetWorkingCopyId: string;
   readonly targetManifest: ProjectManifest;
   readonly files: Record<string, { readonly content: Uint8Array<ArrayBuffer> }>;
   readonly storage: PendingProjectStorage;
@@ -296,14 +297,35 @@ describe('useProjectManager.duplicateProject', () => {
   /* D19 (W11 a2): a copy has no remote of its own, so it backs up by default. */
   it('should mark the duplicate for backup by default', async () => {
     globalThis.localStorage.clear();
+    /* The worker journals the row under the key the duplicate minted, as `object-store.worker.ts` does. */
+    mockDuplicate.mockImplementationOnce(async (input) => ({
+      ...pendingDuplicate,
+      library: { ...pendingDuplicate.library, workingCopyId: workingCopyIdSchema.parse(input.targetWorkingCopyId) },
+    }));
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     const created = await act(async () => result.current.duplicateProject(sourceProject.id));
 
     /* On the new copy's row key (W5, W7), never on the source's or on the project id. */
-    expect(created.id).toBe(duplicateCopyKey);
-    expect(tauCloudIntent.get(duplicateCopyKey)).toBe('default');
+    expect(created.id).toBe(mockDuplicate.mock.calls[0]?.[0].targetWorkingCopyId);
+    expect(tauCloudIntent.get(created.id)).toBe('default');
     expect(tauCloudIntent.get(created.projectId)).toBeUndefined();
     expect(tauCloudIntent.get(sourceProject.id)).toBeUndefined();
+  });
+
+  /* Audit row 19: the worker journals the copy under its minted key before the page hears back, and the journal's
+   * replay commits the copy, so the intent the replay needs is on that key first. */
+  it('should keep the duplicate’s cloud intent on its key before the duplicate is journaled', async () => {
+    globalThis.localStorage.clear();
+    const seen: Array<string | undefined> = [];
+    mockDuplicate.mockImplementationOnce(async (input) => {
+      seen.push(tauCloudIntent.get(input.targetWorkingCopyId));
+      return { ...pendingDuplicate, library: { ...pendingDuplicate.library, workingCopyId: duplicateCopyKey } };
+    });
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+
+    await act(async () => result.current.duplicateProject(sourceProject.id));
+
+    expect(seen).toEqual(['default']);
   });
 
   it('journals workbench layout, views and entries beside authored files, with a fresh manifest', async () => {

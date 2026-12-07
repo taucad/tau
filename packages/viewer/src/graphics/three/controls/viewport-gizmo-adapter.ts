@@ -322,19 +322,37 @@ export const createViewportGizmoAdapter = (host: ViewportGizmoHost): ViewportGiz
         decorate();
       };
 
-      /* Camera to cube: retarget its camera and field of view, follow the target, turn with the camera. */
+      // Set while a presented camera change turns the cube: the change asks for the frame that draws both.
+      let following = false;
+      /* The cube's own frame requests: a hover, a restyle or a step of its animation. */
+      const onGizmoInvalidate = (): void => {
+        if (!following) {
+          invalidate();
+        }
+      };
+
+      /*
+       * Camera to cube: retarget its camera and field of view, follow the target, turn with the camera. A retained
+       * consumer (`CameraUpdateHandler`): the cube's `update()` asks for a frame when the camera turned, which here is
+       * the presented change's, so it is not passed on (asked from inside a frame, it would owe R3F a second one).
+       */
       const follow: CameraUpdateHandler = (camera, snapshot) => {
-        gizmo.camera = camera;
-        const fieldOfView = gizmoFieldOfView(snapshot.view.requestedVerticalFieldOfView);
-        if (gizmo.options.fieldOfView !== fieldOfView) {
-          gizmo.set({ fieldOfView });
+        following = true;
+        try {
+          gizmo.camera = camera;
+          const fieldOfView = gizmoFieldOfView(snapshot.view.requestedVerticalFieldOfView);
+          if (gizmo.options.fieldOfView !== fieldOfView) {
+            gizmo.set({ fieldOfView });
+          }
+          if (!locked && !gizmo.animating) {
+            gizmo.target.copy(
+              toThreeRenderPoint({ renderFrame: snapshot.renderFrame, pointMeters: snapshot.view.target }),
+            );
+          }
+          gizmo.update();
+        } finally {
+          following = false;
         }
-        if (!locked && !gizmo.animating) {
-          gizmo.target.copy(
-            toThreeRenderPoint({ renderFrame: snapshot.renderFrame, pointMeters: snapshot.view.target }),
-          );
-        }
-        gizmo.update();
       };
 
       /* Cube to camera. */
@@ -419,7 +437,7 @@ export const createViewportGizmoAdapter = (host: ViewportGizmoHost): ViewportGiz
       gizmo.addEventListener('press', onPress);
       gizmo.addEventListener('change', onChange);
       gizmo.addEventListener('end', onEnd);
-      gizmo.addEventListener('invalidate', invalidate);
+      gizmo.addEventListener('invalidate', onGizmoInvalidate);
       consumersRef.current.add(follow);
       follow(rig.activeCamera, selectCameraDriver(rig));
       const root = store.getState();
@@ -433,7 +451,7 @@ export const createViewportGizmoAdapter = (host: ViewportGizmoHost): ViewportGiz
         gizmo.removeEventListener('press', onPress);
         gizmo.removeEventListener('change', onChange);
         gizmo.removeEventListener('end', onEnd);
-        gizmo.removeEventListener('invalidate', invalidate);
+        gizmo.removeEventListener('invalidate', onGizmoInvalidate);
         releaseLock();
         gizmo.dispose();
         for (const material of nodeMaterials) {

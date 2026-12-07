@@ -81,7 +81,8 @@ const finalReply = 'The task list is up to date.';
 const composer = selectors.getByCss('[aria-label="Ask Tau to build anything..."]');
 /** The destination composer's native input that the frame's composer box serves (PL6). */
 const servedComposerInput = '[data-slot="workspace-frame-composer"] textarea[aria-label="Chat message"]';
-const traySummary = selectors.getByRole('button', { name: /^Tasks: 0 of 2 done/u });
+/** The chat's task card in the transcript (chat task card blueprint). */
+const taskCard = selectors.getByRole('region', { name: /^Tasks, 0 of 2 done/u });
 
 const cookieValue = (value: unknown): string => encodeURIComponent(JSON.stringify(value));
 const describeFrame = (frame: ProjectLoadFrame): string => `frame ${frame.frame} (${frame.t} ms)`;
@@ -161,12 +162,12 @@ const seedProjects = async (
 };
 
 /**
- * A's chat gets a transcript and a task list: one scripted turn calls `update_todos`, so the tray above the
- * composer is in the chat's files.
+ * A's chat gets a transcript and a task list: one scripted turn calls `update_todos`, so the transcript draws its
+ * task card.
  *
  * @param chatId - A's chat.
  */
-const seedTranscriptWithTray = async (chatId: string): Promise<void> => {
+const seedTranscriptWithTasks = async (chatId: string): Promise<void> => {
   await target.installAgentHostGatewayFixture([
     {
       text: 'Planning the bracket.',
@@ -189,20 +190,10 @@ const seedTranscriptWithTray = async (chatId: string): Promise<void> => {
   await target.type(composer, 'Make a bracket.');
   await target.click(selectors.getByCss('button:has(svg.lucide-arrow-up)').last());
   await target.expectVisible(selectors.getByText(finalReply, { exact: true }), 120_000);
-  await target.expectVisible(traySummary, 60_000);
+  await target.expectVisible(taskCard, 60_000);
   /* The turn's files settle before the measured load. */
   await target.delay(settleWindow);
 };
-
-/**
- * The tray's file for one chat. The tray reads it on its own (`useFileContent`), apart from the transcript, which
- * waits for the agent host (U7).
- */
-const trayRead = (chatId: string): WorkerReadDelay => ({
-  method: 'readFileWithDigest',
-  path: String.raw`^\.tau/chats/${chatId}/todo\.yaml$`,
-  milliseconds: readDelay,
-});
 
 /** The project chat listing: every project's `.tau/chats` directory read. */
 const chatListingRead: WorkerReadDelay = {
@@ -708,7 +699,7 @@ knownDefect('U7: the largest contentful paint is not the empty-chat state with t
   budget: turnBudget,
   measure: async () => {
     const { chatId } = await seedProjects('wide', { watchText: finalReply });
-    await seedTranscriptWithTray(chatId);
+    await seedTranscriptWithTasks(chatId);
     /* The transcript is shown only once the agent host answers its read, so holding the host's script holds it. */
     await delayRequests(agentHostWorker, readDelay);
     await target.reload();
@@ -736,36 +727,6 @@ knownDefect('U7: the largest contentful paint is not the empty-chat state with t
     ).toBe(false);
   },
 });
-
-knownDefect(
-  'U10: the composer keeps its height in every frame for a chat with a tray, with the tray file answered 3 s late',
-  {
-    artifact: 'u10-wide',
-    expectedFailure: false,
-    budget: turnBudget,
-    measure: async () => {
-      const { chatId } = await seedProjects('wide');
-      await seedTranscriptWithTray(chatId);
-      await armWorkerReadDelay([trayRead(chatId)]);
-      await target.reload();
-      await settleProject();
-      await target.delay(readDelay);
-      await target.expectVisible(traySummary, 60_000);
-      const record = await keepRecord('u10-wide');
-      await requireReadDelayed('U10', trayRead(chatId));
-      precondition(record.composer.length > 0, 'U10: the composer was never on screen');
-      return record;
-    },
-    assert: (record) => {
-      const [first, ...later] = record.composer;
-      const changes = later.filter((entry) => entry.height !== first!.height);
-      expect(
-        changes.map((entry) => `${describeFrame(entry)}: ${first!.height} -> ${entry.height} px`),
-        `U10: the chat composer region is ${first!.height} px in ${describeFrame(first!)} and changes height after`,
-      ).toEqual([]);
-    },
-  },
-);
 
 knownDefect(
   'M1: on a 390 by 844 reload with the workspace chunk 3 s late, first contentful paint is within 100 ms of first paint',
@@ -1430,7 +1391,7 @@ const chatLaneRegions = {
 /** F6 and F13: a chat with a transcript, reloaded with the agent host's script held 3 s. */
 const measureHeldTranscript = async (label: string): Promise<ProjectLoadRecord> => {
   const { chatId } = await seedProjects('wide', { watchText: finalReply, regions: chatLaneRegions, frameTimes: true });
-  await seedTranscriptWithTray(chatId);
+  await seedTranscriptWithTasks(chatId);
   await delayRequests(agentHostWorker, readDelay);
   await target.reload();
   await settleProject();

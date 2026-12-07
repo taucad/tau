@@ -8500,39 +8500,6 @@ describe('ChatSessionStore', () => {
       }
     });
 
-    it('serves the remembered composer trays before the transcript loads, and the settled ones after (U10)', async () => {
-      const memory = new Map<string, string>();
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
-      });
-      const chatId = 'chat_remembered_tray';
-      memory.set(`tau:chat-composer-trays:${chatId}`, 'todo');
-      const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
-      const deps = createStubDeps();
-      deps.getChat.mockImplementation(async (id) => chatRow(id, 'project_tray'));
-      store.setDependencies(deps);
-      try {
-        const session = store.acquire(chatId, 'project_tray');
-        await settle();
-        // Known before the log answers, so the lane can hold the tray's height from its first commit.
-        expect(session.transcript).toBe('loading');
-        expect(session.rememberedComposerTrays).toEqual(['todo']);
-
-        // The log settles with no task list: the tray is released, and the device forgets it.
-        publishLogPage(store, chatId, [], { cursor: 0, endCursor: 0 });
-        await vi.waitFor(() => {
-          expect(session.transcript).toBe('empty');
-        });
-        expect(session.rememberedComposerTrays).toEqual([]);
-        expect(memory.has(`tau:chat-composer-trays:${chatId}`)).toBe(false);
-      } finally {
-        store.release(chatId);
-        vi.unstubAllGlobals();
-      }
-    });
-
     it('does not go back to loading once a retried read answers, and latches a refused read as settled (I21)', async () => {
       const projectId = 'project_retried_read';
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
@@ -8668,7 +8635,7 @@ describe('ChatSessionStore', () => {
       }
     });
 
-    it('keeps a chat loading, and its remembered tray, while the history from other devices is still read (I21, U10)', async () => {
+    it('keeps a chat loading while the history from other devices is still read (I21)', async () => {
       const projectId = 'project_foreign_pending';
       const client = createMemoryClient();
       const rows = readFileSync(
@@ -8692,14 +8659,6 @@ describe('ChatSessionStore', () => {
         }
         return readDirectory(path);
       });
-      const memory = new Map<string, string>();
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
-      });
-      memory.set('tau:chat-composer-trays:chat_foreign_pending', 'todo');
-      memory.set('tau:chat-composer-trays:chat_foreign_unreadable', 'todo');
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       const deps = createStubDeps(client);
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
@@ -8717,8 +8676,6 @@ describe('ChatSessionStore', () => {
         publishLogPage(store, 'chat_foreign_unreadable', [], { cursor: 0, endCursor: 0 });
         await settle();
         expect(session.transcript).toBe('loading');
-        expect(session.rememberedComposerTrays).toEqual(['todo']);
-        expect(memory.get('tau:chat-composer-trays:chat_foreign_pending')).toBe('todo');
 
         scan.resolve(['other-device.jsonl']);
         await vi.waitFor(() => {
@@ -8726,22 +8683,20 @@ describe('ChatSessionStore', () => {
         });
         expect(reports).not.toContain('empty');
 
-        // A scan that fails has settled the load, and nothing was read to forget the tray by.
+        // A scan that fails has settled the load.
         expect(unreadable.transcript).toBe('loading');
         failedScan.reject(Object.assign(new Error('EIO'), { code: 'EIO' }));
         await vi.waitFor(() => {
           expect(unreadable.transcript).toBe('empty');
         });
-        expect(memory.get('tau:chat-composer-trays:chat_foreign_unreadable')).toBe('todo');
       } finally {
         unsubscribe();
         store.release('chat_foreign_pending');
         store.release('chat_foreign_unreadable');
-        vi.unstubAllGlobals();
       }
     });
 
-    it('settles against the scan of other devices whatever order it ends in, and keeps the tray when it read nothing (I21, U10)', async () => {
+    it('settles against the scan of other devices whatever order it ends in (I21)', async () => {
       const projectId = 'project_foreign_order';
       const client = createMemoryClient();
       const rows = readFileSync(
@@ -8764,12 +8719,6 @@ describe('ChatSessionStore', () => {
         }
         return readDirectory(path);
       });
-      const memory = new Map<string, string>([['tau:chat-composer-trays:chat_scan_failed_first', 'todo']]);
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
-      });
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       const deps = createStubDeps(client);
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
@@ -8782,12 +8731,11 @@ describe('ChatSessionStore', () => {
       });
       try {
         await settle();
-        // The scan failed before the local log answered: the load settles, and nothing was read to forget the tray by.
+        // The scan failed before the local log answered: the load settles.
         publishLogPage(store, 'chat_scan_failed_first', [], { cursor: 0, endCursor: 0 });
         await vi.waitFor(() => {
           expect(failedFirst.transcript).toBe('empty');
         });
-        expect(memory.get('tau:chat-composer-trays:chat_scan_failed_first')).toBe('todo');
 
         // A refused local read does not show the chat empty while the turns that ran elsewhere are on their way.
         store.receiveHostReadAnswer('chat_refused_pending', { status: 'refused', reason: 'unreadable' });
@@ -8802,11 +8750,10 @@ describe('ChatSessionStore', () => {
         unsubscribe();
         store.release('chat_scan_failed_first');
         store.release('chat_refused_pending');
-        vi.unstubAllGlobals();
       }
     });
 
-    it('waits for the watched scan of other devices, and keeps the tray when that watch closes unread (I21, U10)', async () => {
+    it('waits for the watched scan of other devices, and settles when that watch closes unread (I21)', async () => {
       const projectId = 'project_foreign_watch';
       const client = createMemoryClient();
       const rows = readFileSync(
@@ -8830,15 +8777,6 @@ describe('ChatSessionStore', () => {
         }),
         dispose: vi.fn(),
       });
-      const memory = new Map<string, string>([
-        ['tau:chat-composer-trays:chat_watched', 'todo'],
-        ['tau:chat-composer-trays:chat_watch_closed', 'todo'],
-      ]);
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
-      });
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       const deps = createStubDeps(client);
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
@@ -8855,21 +8793,18 @@ describe('ChatSessionStore', () => {
         publishLogPage(store, 'chat_watch_closed', [], { cursor: 0, endCursor: 0 });
         await settle();
         expect(watched.transcript).toBe('loading');
-        expect(memory.get('tau:chat-composer-trays:chat_watched')).toBe('todo');
         scan.resolve(['other-device.jsonl']);
         await vi.waitFor(() => {
           expect(watched.transcript).toBe('loaded');
         });
         expect(reports).not.toContain('empty');
 
-        // A watch that closed before it read anything settles the load without forgetting the tray.
+        // A watch that closed before it read anything settles the load.
         expect(closed.transcript).toBe('empty');
-        expect(memory.get('tau:chat-composer-trays:chat_watch_closed')).toBe('todo');
       } finally {
         unsubscribe();
         store.release('chat_watched');
         store.release('chat_watch_closed');
-        vi.unstubAllGlobals();
       }
     });
 
@@ -8954,19 +8889,13 @@ describe('ChatSessionStore', () => {
       }
     });
 
-    it('settles a chat whose foreign watch closed after it read, without forgetting the tray (I21, U10)', async () => {
+    it('settles a chat whose foreign watch closed after it read (I21)', async () => {
       const projectId = 'project_watch_closed_after_read';
       const closed = Promise.withResolvers<void>();
       const watch: NonNullable<ChatSessionDeps['watchRecordFile']> = () => ({
         ready: Promise.resolve(),
         closed: closed.promise,
         dispose: vi.fn(),
-      });
-      const memory = new Map<string, string>([['tau:chat-composer-trays:chat_closed_after_read', 'todo']]);
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
       });
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       const deps = createStubDeps();
@@ -8982,10 +8911,8 @@ describe('ChatSessionStore', () => {
         await vi.waitFor(() => {
           expect(session.transcript).toBe('empty');
         });
-        expect(memory.get('tau:chat-composer-trays:chat_closed_after_read')).toBe('todo');
       } finally {
         store.release('chat_closed_after_read');
-        vi.unstubAllGlobals();
       }
     });
 
@@ -8998,12 +8925,6 @@ describe('ChatSessionStore', () => {
       vi.spyOn(client, 'readdir').mockImplementation(async (path) =>
         path === events ? scan.promise : readDirectory(path),
       );
-      const memory = new Map<string, string>([['tau:chat-composer-trays:chat_partial_page', 'todo']]);
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
-      });
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       const deps = createStubDeps(client);
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
@@ -9031,10 +8952,8 @@ describe('ChatSessionStore', () => {
         scan.resolve([]);
         await settle();
         expect(session.transcript).toBe('loading');
-        expect(memory.get('tau:chat-composer-trays:chat_partial_page')).toBe('todo');
       } finally {
         store.release('chat_partial_page');
-        vi.unstubAllGlobals();
       }
     });
 
@@ -9126,111 +9045,6 @@ describe('ChatSessionStore', () => {
         expect(session.transcript).toBe('loading');
       } finally {
         store.release('chat_rescan_failed');
-      }
-    });
-
-    it('remembers trays only from a transcript that holds the local log (U10)', async () => {
-      const projectId = 'project_foreign_only';
-      const client = createMemoryClient();
-      const rows = readFileSync(
-        new URL(
-          '../../../../packages/agent-host/specs/ChatLog/recorded/in-project-ping-pong-turn.jsonl',
-          pathToFileURL(import.meta.filename),
-        ),
-        'utf8',
-      );
-      const eventsOf = (chatId: string): string => `/projects/${projectId}/.tau/chats/${chatId}/events`;
-      const scans = new Map<string, PromiseWithResolvers<string[]>>();
-      const foreignChats = ['chat_foreign_refused', 'chat_foreign_unanswered'];
-      await Promise.all(
-        foreignChats.map(async (chatId) =>
-          client.writeFile(`${eventsOf(chatId)}/other-device.jsonl`, new TextEncoder().encode(rows)),
-        ),
-      );
-      for (const chatId of foreignChats) {
-        scans.set(eventsOf(chatId), Promise.withResolvers<string[]>());
-      }
-      const readDirectory = client.readdir.bind(client);
-      vi.spyOn(client, 'readdir').mockImplementation(async (path) => scans.get(path)?.promise ?? readDirectory(path));
-      const memory = new Map<string, string>([
-        ['tau:chat-composer-trays:chat_foreign_refused', 'todo'],
-        ['tau:chat-composer-trays:chat_foreign_unanswered', 'todo'],
-      ]);
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
-      });
-      const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
-      const deps = createStubDeps(client);
-      deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
-      store.setDependencies(deps);
-      const refused = store.acquire('chat_foreign_refused', projectId);
-      const unanswered = store.acquire('chat_foreign_unanswered', projectId);
-      try {
-        await settle();
-        // This device's log is refused for good: the other device's turns show, but they are not the whole chat.
-        store.receiveHostReadAnswer('chat_foreign_refused', { status: 'refused', reason: 'unreadable' });
-        scans.get(eventsOf('chat_foreign_refused'))?.resolve(['other-device.jsonl']);
-        await vi.waitFor(() => {
-          expect(refused.transcript).toBe('loaded');
-        });
-        expect(memory.get('tau:chat-composer-trays:chat_foreign_refused')).toBe('todo');
-
-        // This device's log has not answered yet.
-        scans.get(eventsOf('chat_foreign_unanswered'))?.resolve(['other-device.jsonl']);
-        await vi.waitFor(() => {
-          expect(unanswered.transcript).toBe('loaded');
-        });
-        expect(memory.get('tau:chat-composer-trays:chat_foreign_unanswered')).toBe('todo');
-      } finally {
-        store.release('chat_foreign_refused');
-        store.release('chat_foreign_unanswered');
-        vi.unstubAllGlobals();
-      }
-    });
-
-    it('keeps the remembered tray when the foreign scan failed, even once local turns show (U10)', async () => {
-      const projectId = 'project_failed_scan_turns';
-      const client = createMemoryClient();
-      const events = `/projects/${projectId}/.tau/chats/chat_failed_scan_turns/events`;
-      const readDirectory = client.readdir.bind(client);
-      vi.spyOn(client, 'readdir').mockImplementation(async (path) => {
-        if (path === events) {
-          throw Object.assign(new Error('EIO'), { code: 'EIO' });
-        }
-        return readDirectory(path);
-      });
-      const memory = new Map<string, string>([['tau:chat-composer-trays:chat_failed_scan_turns', 'todo']]);
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
-      });
-      const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
-      const deps = createStubDeps(client);
-      deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
-      store.setDependencies(deps);
-      const session = store.acquire('chat_failed_scan_turns', projectId);
-      try {
-        await settle();
-        publishLogRows(store, 'chat_failed_scan_turns', [
-          ...runningRows('run_failed_scan'),
-          logRow(2, {
-            runId: 'run_failed_scan',
-            type: 'message.appended',
-            message: { id: 'failed-scan-reply', role: 'assistant', content: 'Local.' },
-          }),
-          lifecycleRow(3, 'completed', 'run_failed_scan'),
-        ]);
-        await vi.waitFor(() => {
-          expect(session.transcript).toBe('loaded');
-        });
-        // The task list may live in the history the scan could not read.
-        expect(memory.get('tau:chat-composer-trays:chat_failed_scan_turns')).toBe('todo');
-      } finally {
-        store.release('chat_failed_scan_turns');
-        vi.unstubAllGlobals();
       }
     });
 

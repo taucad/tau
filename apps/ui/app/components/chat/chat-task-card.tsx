@@ -1,11 +1,18 @@
 import { useId, useState } from 'react';
-import { CircleCheck, CircleDashed } from 'lucide-react';
 import type { TodoItem, TodoItemStatus } from '@taucad/chat';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
-import { TaskInProgressLoader, todoStatusLabels } from '#components/chat/chat-todo-list.js';
+import {
+  TaskDoneIcon,
+  TaskInProgressIcon,
+  TaskPendingIcon,
+  todoStatusLabels,
+} from '#components/chat/chat-task-status.js';
 
-/** The card's glyph and text styling per status: only the in-progress spinner moves, at half the usual speed. */
+/**
+ * The card's glyph and text styling per status: only the in-progress spinner moves, at half the usual speed, and only
+ * while the agent works.
+ */
 const statusStyles: Record<
   TodoItemStatus,
   {
@@ -17,13 +24,13 @@ const statusStyles: Record<
   // A filled disc with the tick cut out of it, like a checked box.
   // Pointing at a done row reads it plainly: no strike, the normal text colour.
   done: {
-    Icon: CircleCheck,
-    icon: 'fill-muted-foreground/60 text-muted',
+    Icon: TaskDoneIcon,
+    icon: 'text-muted-foreground/60',
     text: 'text-muted-foreground/70 line-through group-hover/task:text-foreground group-hover/task:no-underline',
   },
   // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
-  in_progress: { Icon: TaskInProgressLoader, icon: 'text-foreground', text: 'text-foreground' },
-  pending: { Icon: CircleDashed, icon: 'text-muted-foreground', text: 'text-foreground' },
+  in_progress: { Icon: TaskInProgressIcon, icon: 'text-foreground', text: 'text-foreground' },
+  pending: { Icon: TaskPendingIcon, icon: 'text-muted-foreground', text: 'text-foreground' },
 };
 
 /** The fewest items a closed card shows, when the list is longer than this. */
@@ -60,7 +67,7 @@ const collapsedWindow = (items: readonly TodoItem[]): readonly TodoItem[] => {
  * The chat's latest task list, from any agent, standing on its own in the transcript.
  *
  * Only the chat's latest list draws this card. Each item shows a dashed ring for pending, a half-speed spinner for in
- * progress, and a muted filled tick with muted, struck-through text for done, which reads plainly while pointed at.
+ * progress while the agent works (a still ellipsis ring once it is not), and a muted filled tick with muted, struck-through text for done, which reads plainly while pointed at.
  * Only done items are muted. A list longer than {@link collapsedItemLimit} closes to {@link collapsedWindow}: every item
  * in progress with its neighbours, at least that many, with "Show n more" below to open the rest and "Show less" to
  * close it.

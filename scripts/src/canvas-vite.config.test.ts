@@ -17,7 +17,7 @@ import { build, createServer } from 'vite';
 import type { UserConfig } from 'vite';
 import { chromium } from 'playwright';
 
-import { createCanvasConfig, resolveCanvasRoot } from '#canvas-vite.config.js';
+import { createCanvasConfig, resolveBeforeRoot, resolveCanvasRoot } from '#canvas-vite.config.js';
 
 const temporaryPaths: string[] = [];
 
@@ -121,6 +121,91 @@ describe('canvas Vite config', () => {
       expect(transformed?.code).toContain('padding: 12px');
     } finally {
       await server.close();
+    }
+  });
+
+  it('should resolve before-frame imports inside the pinned checkout with its own rules', async () => {
+    const repoRoot = resolve(import.meta.dirname, '../..');
+    const parent = resolve(repoRoot, 'out/research');
+    mkdirSync(parent, { recursive: true });
+    const canvas = mkdtempSync(resolve(parent, 'canvas-before-'));
+    const pinned = realpathSync(mkdtempSync(resolve(tmpdir(), 'tau-canvas-pinned-')));
+    temporaryPaths.push(canvas, pinned);
+    writeFileSync(resolve(canvas, 'index.html'), '');
+    writeFileSync(resolve(canvas, 'main.tsx'), '');
+    writeFileSync(resolve(canvas, 'before-fixtures.tsx'), '');
+    writeFileSync(
+      resolve(canvas, 'canvas.aliases.json'),
+      JSON.stringify({
+        '@tau-before/#lib/warmup.js': relative(repoRoot, resolve(canvas, 'before-fixtures.tsx')),
+        '@tau-before/@taucad/ui/hooks/use-mobile': relative(repoRoot, resolve(canvas, 'before-fixtures.tsx')),
+      }),
+    );
+    const files = {
+      'apps/ui/app/root.tsx': '',
+      'apps/ui/app/components/old-row.tsx': '',
+      'apps/ui/package.json': '{}',
+      'packages/ui/src/components/button.tsx': '',
+      'packages/ui/src/utils/cn.ts': '',
+      'packages/ui/src/hooks/use-mobile.ts': '',
+      'libs/grammars/src/index.ts': '',
+      'node_modules/.keep': '',
+    };
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(resolve(pinned, path, '..'), { recursive: true });
+      writeFileSync(resolve(pinned, path), content);
+    }
+    expect(() => resolveBeforeRoot(repoRoot)).toThrow('another checkout');
+    expect(resolveBeforeRoot(pinned)).toBe(pinned);
+    vi.stubEnv('TAU_CANVAS_BEFORE_ROOT', pinned);
+    const server = await createServer({
+      ...createCanvasConfig(canvas, canvas, canvas),
+      configFile: false,
+      logLevel: 'silent',
+    });
+    const resolveFrom = async (source: string, importer: string): Promise<string | undefined> => {
+      const resolved = await server.environments.client.pluginContainer.resolveId(source, importer);
+      return resolved?.id;
+    };
+    try {
+      const pinnedButton = resolve(pinned, 'packages/ui/src/components/button.tsx');
+      const oldRow = resolve(pinned, 'apps/ui/app/components/old-row.tsx');
+      expect(await resolveFrom('@tau-before/@taucad/ui/components/button', resolve(canvas, 'main.tsx'))).toBe(
+        pinnedButton,
+      );
+      expect(await resolveFrom('@tau-before/#components/old-row.js', resolve(canvas, 'main.tsx'))).toBe(oldRow);
+      expect(await resolveFrom('@taucad/ui/components/button', oldRow)).toBe(pinnedButton);
+      expect(await resolveFrom('#lib/warmup.js', oldRow)).toBe(resolve(canvas, 'before-fixtures.tsx'));
+      expect(await resolveFrom('#utils/cn.js', pinnedButton)).toBe(resolve(pinned, 'packages/ui/src/utils/cn.ts'));
+      // A pinned hook fixture applies after the running `@taucad/ui` alias; the pinned graph keeps its own grammars.
+      expect(await resolveFrom('@taucad/ui/hooks/use-mobile', oldRow)).toBe(resolve(canvas, 'before-fixtures.tsx'));
+      expect(await resolveFrom('@taucad/grammars', oldRow)).toBe(resolve(pinned, 'libs/grammars/src/index.ts'));
+      expect(await resolveFrom('@taucad/grammars', resolve(canvas, 'main.tsx'))).toBe(
+        resolve(repoRoot, 'libs/grammars/src/index.ts'),
+      );
+      expect(await resolveFrom('@taucad/ui/components/button', resolve(canvas, 'main.tsx'))).toBe(
+        resolve(repoRoot, 'packages/ui/src/components/button.tsx'),
+      );
+      // One React renders both designs: the pinned checkout never supplies its own.
+      expect(await resolveFrom('react', oldRow)).toBe(await resolveFrom('react', resolve(canvas, 'main.tsx')));
+    } finally {
+      await server.close();
+    }
+    vi.stubEnv('TAU_CANVAS_BEFORE_ROOT', undefined);
+    const unpinned = await createServer({
+      ...createCanvasConfig(canvas, canvas, canvas),
+      configFile: false,
+      logLevel: 'silent',
+    });
+    try {
+      await expect(
+        unpinned.environments.client.pluginContainer.resolveId(
+          '@tau-before/#components/old-row.js',
+          resolve(canvas, 'main.tsx'),
+        ),
+      ).rejects.toThrow('TAU_CANVAS_BEFORE_ROOT');
+    } finally {
+      await unpinned.close();
     }
   });
 

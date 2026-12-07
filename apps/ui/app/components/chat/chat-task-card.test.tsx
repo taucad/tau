@@ -1,8 +1,16 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { TodoItem } from '@taucad/chat';
 import { ChatTaskCard } from '#components/chat/chat-task-card.js';
+import type * as ActiveChatProvider from '#hooks/active-chat-provider.js';
+
+const composer = vi.hoisted(() => ({ agentActivity: undefined as string | undefined }));
+
+vi.mock('#hooks/active-chat-provider.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof ActiveChatProvider>()),
+  useOptionalChatComposer: () => (composer.agentActivity === undefined ? undefined : composer),
+}));
 
 const list = (count: number, done: number, active = 1): TodoItem[] =>
   Array.from({ length: count }, (_, index) => ({
@@ -15,9 +23,32 @@ const titles = (): string[] => screen.getAllByRole('listitem').map((item) => ite
 
 afterEach(() => {
   cleanup();
+  composer.agentActivity = undefined;
 });
 
+const idleGlyphs = (): number => document.querySelectorAll('[data-slot="task-in-progress-idle"]').length;
+const spinners = (): number => document.querySelectorAll('.spin-glyph').length;
+
 describe('ChatTaskCard', () => {
+  it('spins an item in progress only while the agent works', () => {
+    composer.agentActivity = 'working';
+    render(<ChatTaskCard items={list(3, 1)} />);
+
+    expect(spinners()).toBe(1);
+    expect(idleGlyphs()).toBe(0);
+  });
+
+  it.each(['ready', 'approval-required', 'stopping', undefined])(
+    'shows a still glyph for an item in progress while the agent is %s',
+    (activity) => {
+      composer.agentActivity = activity;
+      render(<ChatTaskCard items={list(3, 1)} />);
+
+      expect(spinners()).toBe(0);
+      expect(idleGlyphs()).toBe(1);
+    },
+  );
+
   it('shows every item and no button for a list of five or fewer', () => {
     render(<ChatTaskCard items={list(5, 1)} />);
 

@@ -141,7 +141,7 @@ describe('openProjectAgentHostChannel (served-folder TS-4, N8)', () => {
       origin: 'http://127.0.0.1:7777',
       createSocket: recordingSocket(urls),
       /* A migrated row: its key is its project id. */
-      readConfig: config({ ...diskProject('/Users/x/parts', 'lamp'), projectId: 'proj_1' }),
+      readConfig: config({ ...diskProject('/Users/x/parts', 'lamp'), projectId: 'prj_1' }),
     });
 
     expect(urls).toHaveLength(1);

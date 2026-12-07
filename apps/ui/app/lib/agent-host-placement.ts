@@ -1428,8 +1428,8 @@ export const openAgentHostChannel = async (
  * ({@link assertOriginServesProject}). Every other placement names its own workspace on the wire.
  *
  * @param hostId - The placement to dial.
- * @param projectId - The route key of the working copy the channel is for; the origin is told the project id its row
- *   read at the folder.
+ * @param projectId - The route key of the working copy the channel is for; the desktop launcher and the origin are told
+ *   the project id its row holds.
  * @param options - Dial overrides, for tests.
  * @returns An open channel client.
  * @public

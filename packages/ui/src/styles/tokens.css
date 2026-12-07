@@ -152,10 +152,6 @@
   --text-badge: 0.6875rem;
   --text-badge--line-height: 1rem;
   --text-badge--font-weight: 500;
-  /* A group label over the rows it heads (a sidebar project over its chats): about 0.82 of the row text, as
-     Claude's sidebar group labels are, 11.5/16 against 14 px rows and 14/20 against a phone's 17 px rows. */
-  --text-group-label: 0.71875rem;
-  --text-group-label--line-height: 1rem;
   /* The border that carries a control's or a card's edge where its fill cannot (`edge-needed`): solved
      per theme to at least 3.3:1 against `--background`, `--muted`, `--accent` and `--card`. */
   --control-edge: oklch(0.58 0 none);
@@ -173,8 +169,6 @@
   :root {
     --text-row: 1.0625rem;
     --text-row--line-height: 1.5rem;
-    --text-group-label: 0.875rem;
-    --text-group-label--line-height: 1.25rem;
   }
 }
 
@@ -681,12 +675,29 @@
   }
 }
 
-/* The label. Fills the width it is given and dissolves at the inline end instead of clipping. */
+/* The label. Fills the width it is given and dissolves at the inline end instead of clipping, and only when its
+   text is longer than its box: a scroll timeline on a box with nothing to scroll is inactive, so a name that fits is
+   drawn whole (a label that hugs its text, such as a project name before its chevron, never loses its last letter).
+   An engine without scroll-driven animations dissolves the last `--fade-label-size` always. A control laid over the
+   label's tail carries `fade-action`, whose scrim dissolves whatever the label still draws beneath it. */
 @utility fade-label {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   mask-image: linear-gradient(to right, black, black calc(100% - var(--fade-label-size)), transparent);
+
+  @supports (animation-timeline: scroll()) {
+    mask-image: none;
+    animation: fade-label-overflow linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+@keyframes fade-label-overflow {
+  from,
+  to {
+    mask-image: linear-gradient(to right, black, black calc(100% - var(--fade-label-size)), transparent);
+  }
 }
 
 /* The trailing control. Its scrim finishes the dissolve so the tail never reads as a glyph's
@@ -700,52 +711,6 @@
     width: var(--fade-scrim-size);
     pointer-events: none;
     background-image: linear-gradient(to right, transparent, var(--fade-scrim-into));
-  }
-}
-
-/* A label that hugs its text so a control can follow it (a project name, then its chevron). The region is an
-   inline-size container, so the label's room is the region less what follows it: `--fade-hug-reserve`, a 6 px lead
-   and the 24 px control (10 px and 36 px on a phone, 6 px and 36 px under touch from `md` up). */
-@utility fade-hug-region {
-  container-type: inline-size;
-  --fade-hug-reserve: 1.875rem;
-  --fade-hug-size: 1.5rem;
-
-  @media (width < 48rem) {
-    --fade-hug-reserve: 2.875rem;
-  }
-
-  @media (width >= 48rem) and (pointer: coarse) {
-    --fade-hug-reserve: 2.625rem;
-  }
-}
-
-/* The hugging label inside `fade-hug-region`. It dissolves only when it is longer than its room, never at an
-   ellipsis (sidebar v2 D15): a scroll timeline on a box with nothing to scroll is inactive, so a name that fits is
-   drawn whole. An engine without scroll-driven animations dissolves the room's last 24 px, as `fade-label` does. */
-@utility fade-label-hug {
-  display: block;
-  min-width: 0;
-  max-width: calc(100cqw - var(--fade-hug-reserve));
-  overflow: hidden;
-  white-space: nowrap;
-  mask-image: linear-gradient(
-    to right,
-    black calc(100cqw - var(--fade-hug-reserve) - var(--fade-hug-size)),
-    transparent calc(100cqw - var(--fade-hug-reserve))
-  );
-
-  @supports (animation-timeline: scroll()) {
-    mask-image: none;
-    animation: fade-label-hug-overflow linear both;
-    animation-timeline: scroll(self inline);
-  }
-}
-
-@keyframes fade-label-hug-overflow {
-  from,
-  to {
-    mask-image: linear-gradient(to right, black calc(100% - var(--fade-hug-size)), transparent);
   }
 }
 

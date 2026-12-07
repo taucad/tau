@@ -465,21 +465,20 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
               shouldStartEditing
               className={cn(
                 sidebarRowEditorClass,
-                'pl-1.5 [&_[data-slot=input]]:font-semibold! md:pointer-fine:[&_[data-slot=input]]:text-(length:--text-group-label)!',
+                'pl-1.5 [&_[data-slot=input]]:font-semibold! md:pointer-fine:[&_[data-slot=input]]:text-xs!',
               )}
               onSave={onRenameSave}
               onEditingChange={onEditingChange}
             />
           ) : (
             <>
-              {/* The project row is the small label over its chats (sidebar hierarchy blueprint Q1): the name, 11.5/16
-                  semibold in the muted colour (`--text-group-label`, 14 px on a phone; the operator's later rulings set
-                  the size and raised the blueprint's 500 to 600), dark
-                  only while the row is lit, hugs its text and is followed by the chevron, which alone collapses the
+              {/* The project row is the small label over its chats (sidebar hierarchy blueprint Q1): the name, 12/16
+                  (ui-policy's `overline` size, 14/20 on a phone) semibold in the muted colour, dark only while the
+                  row is lit, hugs its text and is followed by the chevron, which alone collapses the
                   project. The name's link reaches over the rest of the region, so the row opens the project wherever
                   it is clicked but on a control (Q9). A long name dissolves before the chevron and never ends in an
                   ellipsis (D15). */}
-              <div data-slot='name-region' className='fade-hug-region relative flex h-full min-w-0 flex-1 items-center'>
+              <div data-slot='name-region' className='relative flex h-full min-w-0 flex-1 items-center'>
                 <SidebarRowLink
                   isStretched
                   to={target}
@@ -491,8 +490,8 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                   hasTooltip={false}
                   onClick={onOpen}
                   /* Muted at rest and on hover; the dark row colour only while the row is the lit one. */
-                  className='pl-1.5 text-(length:--text-group-label) leading-(--text-group-label--line-height) font-semibold text-muted-foreground group-data-[active=true]/row:text-foreground max-md:pl-2.5'
-                  labelClassName='fade-label-hug'
+                  className='pl-1.5 text-xs font-semibold text-muted-foreground group-data-[active=true]/row:text-foreground max-md:pl-2.5 max-md:text-sm'
+                  labelClassName='fade-label'
                 />
                 <Button
                   type='button'

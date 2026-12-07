@@ -239,7 +239,7 @@ export const ComponentRow = memo(function ComponentRow({
           ? 'h-[calc(80px+--spacing(2))] touch-gap-2 touch-reach-y-1 pointer-coarse:pr-1'
           : 'h-7 pointer-coarse:h-8',
         'focus-within:bg-sidebar-accent focus-within:text-sidebar-accent-foreground has-[[aria-haspopup=menu][data-state=open]]:bg-sidebar-accent',
-        isSelected ? 'bg-primary/10 text-foreground' : 'text-sidebar-foreground',
+        isSelected ? 'bg-primary/10 text-foreground' : 'text-muted-foreground',
         !isSelected && isFocused ? 'bg-sidebar-accent/70 text-foreground ring-1 ring-inset ring-primary/30' : undefined,
         !isSelected && !isFocused && isIsolated ? 'text-primary' : undefined,
         !isSelected && !isFocused ? 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground' : undefined,

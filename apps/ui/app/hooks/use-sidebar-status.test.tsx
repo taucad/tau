@@ -645,9 +645,7 @@ describe('use-sidebar-status — pin (a): every agent-state row renders from a d
       expect(renderedRow?.querySelector('[data-slot=branch-chip], [data-slot=dirty-pip]')).toBeNull();
       /* D15: the name dissolves; it never clips at an ellipsis. A project's name hugs its text, so it dissolves
          only when it overflows, before the chevron that follows it (sidebar hierarchy blueprint R4). */
-      expect(link.querySelector(target === 'project' ? '.fade-label-hug' : '.fade-label')?.textContent).toBe(
-        accessibleName,
-      );
+      expect(link.querySelector('.fade-label')?.textContent).toBe(accessibleName);
       expect(link.querySelector('.truncate')).toBeNull();
     },
   );

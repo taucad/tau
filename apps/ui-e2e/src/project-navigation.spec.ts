@@ -674,7 +674,7 @@ test('project and chat rows reveal their actions over a dissolving name', async 
     target.evaluateLocator(projectTrigger, (element) => {
       const slot = element.querySelector<HTMLElement>('[data-slot="row-end"]');
       const actions = element.querySelector<HTMLElement>('[data-slot="row-end"] > :last-child');
-      const label = element.querySelector<HTMLElement>('a .fade-label-hug');
+      const label = element.querySelector<HTMLElement>('a .fade-label');
       const chevron = element.querySelector<HTMLElement>('[data-slot="name-region"] > button');
       if (!slot || !actions || !label || !chevron) {
         throw new Error('Project row was not ready.');
@@ -718,7 +718,7 @@ test('project and chat rows reveal their actions over a dissolving name', async 
     const nextProjectBounds = projects[1].getBoundingClientRect();
     const chatBounds = chat.getBoundingClientRect();
     const chatList = chat.closest<HTMLElement>('[data-slot="sidebar-menu-sub"]');
-    const projectLabel = projects[0].querySelector('a .fade-label-hug');
+    const projectLabel = projects[0].querySelector('a .fade-label');
     const chatLabel = chat.querySelector('a .fade-label');
     if (!chatList || !projectLabel || !chatLabel) {
       throw new Error('Sidebar row labels were not ready.');

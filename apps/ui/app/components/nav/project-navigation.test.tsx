@@ -641,13 +641,13 @@ describe('ProjectNavigation', () => {
       'font-semibold',
       'text-muted-foreground',
       'group-data-[active=true]/row:text-foreground',
-      'text-(length:--text-group-label)',
+      'text-xs',
       'after:absolute',
       'after:inset-0',
     );
-    expect(link.querySelector('.fade-label-hug')).toHaveTextContent('Two');
+    expect(link.querySelector('.fade-label')).toHaveTextContent('Two');
     expect(row?.querySelector('.truncate')).toBeNull();
-    expect(link.closest('[data-slot=name-region]')).toHaveClass('fade-hug-region', 'relative');
+    expect(link.closest('[data-slot=name-region]')).toHaveClass('relative');
     const toggle = screen.getByRole('button', { name: /^(Expand|Collapse) Two$/u });
     expect(link.compareDocumentPosition(toggle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(toggle).toHaveClass('relative', 'z-1');

@@ -243,7 +243,9 @@ export type SweepBox = Readonly<{ left: number; top: number; width: number; heig
  */
 export const sweepExemptBoxes = async (page: Page, surface: MobileSurface): Promise<SweepBox[]> => {
   const boxes: SweepBox[] = [];
-  for (const change of surface.intendedDesktopChanges.filter((candidate) => candidate.shift === undefined)) {
+  for (const change of surface.intendedDesktopChanges.filter(
+    (candidate) => candidate.shift === undefined && candidate.keepsSweep !== true,
+  )) {
     // oxlint-disable-next-line no-await-in-loop -- one region's elements at a time.
     const found = await page.locator(change.selector).evaluateAll((elements) =>
       elements

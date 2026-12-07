@@ -371,7 +371,7 @@ function ProjectCommandPaletteItemsReady({ paletteId }: { readonly paletteId: st
         action: handleReconnectCheckouts,
         /* Only while a listing keeps linked-checkout records unavailable, and never on a held copy: its inherited
          * records are dropped at its first open, and a held copy reconnects nothing until the person chooses (W9). */
-        visible: canWriteHistory && (revisionStatus?.unavailableCheckouts ?? 0) > 0 && revisionStatus?.held !== true,
+        visible: canWriteHistory && (revisionStatus.unavailableCheckouts ?? 0) > 0 && revisionStatus.held !== true,
       },
       {
         id: 'undo-restore',

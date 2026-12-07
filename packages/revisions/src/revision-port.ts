@@ -911,6 +911,11 @@ export type RevisionPort = Readonly<{
    * @returns The checkouts as a listing returns them afterwards.
    */
   reconnectCheckouts?(): Promise<readonly Checkout[]>;
+  /**
+   * How many linked-checkout records this copy's last listing kept unavailable (project identity OQ6, W9): the ones
+   * only the person's **Reconnect** can take back. 0 before any listing.
+   */
+  unavailableCheckouts?(): number;
 }>;
 
 /**
@@ -949,6 +954,11 @@ export type RevisionPortErrorCode =
    * Refused before any request.
    */
   | 'CLOUD_HELD'
+  /**
+   * **Keep in sync** was refused because this host cannot name the project's cloud address (safe mode, or no API
+   * address): the copy stays held, its hold record kept, rather than give up a remote it should restore (W9).
+   */
+  | 'CLOUD_UNNAMED'
   | 'ENGINE_FAILED'
   | 'ENGINE_UNAVAILABLE'
   /** A budgeted fetch exceeded its aggregate response-body ceiling. */

@@ -61,6 +61,11 @@ export type CloudHoldRecord = Readonly<{
    * project deletes the record, and an open under any other keeps the copy held, with no remote to restore.
    */
   separated?: string;
+  /**
+   * Set by {@link readCloudHold}, never written: a record is there and this host cannot parse it. It is still a hold,
+   * and **Keep in sync** restores only this project's own cloud address in its place (W9).
+   */
+  unreadable?: true;
 }>;
 
 /**
@@ -111,7 +116,8 @@ const isHoldRecord = (value: unknown): value is CloudHoldRecord => {
  * wrong hold costs one click to undo and a wrong join cannot (OQ1).
  *
  * @param files - The copy's control-plane files.
- * @returns The record; `{ version: 1 }` for one that is there but unreadable; `undefined` when there is none.
+ * @returns The record; `{ version: 1, unreadable: true }` for one that is there but unreadable; `undefined` when
+ *   there is none.
  * @public
  */
 export const readCloudHold = async (files: ControlPlaneFiles): Promise<CloudHoldRecord | undefined> => {
@@ -121,9 +127,9 @@ export const readCloudHold = async (files: ControlPlaneFiles): Promise<CloudHold
   }
   try {
     const parsed: unknown = JSON.parse(text);
-    return isHoldRecord(parsed) ? parsed : { version: 1 };
+    return isHoldRecord(parsed) ? parsed : { version: 1, unreadable: true };
   } catch {
-    return { version: 1 };
+    return { version: 1, unreadable: true };
   }
 };
 

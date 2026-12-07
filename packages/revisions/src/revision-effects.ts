@@ -606,9 +606,10 @@ export type RevisionActors = Readonly<{
   /**
    * The revisions half of **Make a separate project** (W9): hold the copy with no remote to restore, naming the project
    * it becomes, remove its cloud remote and rotate its record devices. Its host then writes the new identity, and the
-   * first open under that project deletes the hold.
+   * first open under that project deletes the hold. Answers the project the copy becomes: a separation already under
+   * way keeps its own, so a retry converges.
    */
-  separateCopy: (becomes: string) => Promise<void>;
+  separateCopy: (proposed: string) => Promise<string>;
   /** The person's **Reconnect** of the linked checkouts this copy keeps unavailable (OQ6, W9); see the port's own. */
   reconnectCheckouts: () => Promise<void>;
 }>;
@@ -1071,22 +1072,48 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     held: async () => held(),
     cloudUrl: () => cloudUrl(),
   });
+  /* A refusal says the copy is held now, whatever its last open reported: another client held it since (W9). */
+  const heard = async <Result>(call: () => Promise<Result>): Promise<Result> => {
+    try {
+      return await call();
+    } catch (error) {
+      if (error instanceof RevisionPortError && error.code === 'CLOUD_HELD') {
+        options.onCloudHeld?.();
+      }
+      throw error;
+    }
+  };
+  const fetchLargeObjects = guarded.fetchLargeObjects;
   const port: RevisionPort = Object.freeze({
     ...options.port,
     listRemoteRefs: async (
       remote: Parameters<RevisionPort['listRemoteRefs']>[0],
       input?: Parameters<RevisionPort['listRemoteRefs']>[1],
-    ) => transport(input?.signal, async (signal) => guarded.listRemoteRefs(remote, { ...input, signal })),
-    fetch: async (input: Parameters<RevisionPort['fetch']>[0]) =>
-      transport(input.signal, async (signal) => guarded.fetch({ ...input, signal })),
+    ) => {
+      await refuseAnotherProject();
+      return transport(input?.signal, async (signal) =>
+        heard(async () => guarded.listRemoteRefs(remote, { ...input, signal })),
+      );
+    },
+    /* A fetch, and the listing it starts with, name the project the directory holds now, as a push does (R6): a stale
+     * tab never fetches the cloud of the project a separation left. */
+    fetch: async (input: Parameters<RevisionPort['fetch']>[0]) => {
+      await refuseAnotherProject();
+      return transport(input.signal, async (signal) => heard(async () => guarded.fetch({ ...input, signal })));
+    },
     push: async (input: Parameters<RevisionPort['push']>[0]) => {
       await refuseAnotherProject();
-      return transport(input.signal, async (signal) => guarded.push({ ...input, signal }));
+      return transport(input.signal, async (signal) => heard(async () => guarded.push({ ...input, signal })));
     },
-    setRemote: async (input: Parameters<RevisionPort['setRemote']>[0]) => guarded.setRemote(input),
+    setRemote: async (input: Parameters<RevisionPort['setRemote']>[0]) => heard(async () => guarded.setRemote(input)),
     /* A tree read that may fetch, and a large-object fetch, ask a remote the store picks: held too (I13). */
-    readTree: async (...args: Parameters<RevisionPort['readTree']>) => guarded.readTree(...args),
-    ...(guarded.fetchLargeObjects === undefined ? {} : { fetchLargeObjects: guarded.fetchLargeObjects }),
+    readTree: async (...args: Parameters<RevisionPort['readTree']>) => heard(async () => guarded.readTree(...args)),
+    ...(fetchLargeObjects === undefined
+      ? {}
+      : {
+          fetchLargeObjects: async (...args: Parameters<NonNullable<RevisionPort['fetchLargeObjects']>>) =>
+            heard(async () => fetchLargeObjects(...args)),
+        }),
     /* A revision this host writes with two parents is a merge — a merge, a
      * sync's auto-merge, a conflict decision — which *Undo* never reaches past
      * (D15). A cut's own kind, recorded after this, replaces it. */
@@ -4050,7 +4077,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * any step still owed, the remote the hold record names is restored when it is this project's own cloud repository
    * (a record from before a separation, or naming another project's repository, restores nothing, so the copy joins
    * only its own project's cloud), the copy is given a record device if it has none (so no stale row holds it again,
-   * OQ20), and the record is deleted. Idempotent: a copy with no record stays as it is.
+   * OQ20), and the record is deleted. A record this host cannot parse restores this project's own cloud address under
+   * the reserved name, never an address read from it. Idempotent: a copy with no record stays as it is.
+   *
+   * The hold is never given up with a remote it should restore left behind: where the host cannot name the project's
+   * cloud address (safe mode, no API address), a record that names a remote, or cannot be parsed, is kept and the
+   * choice refused `CLOUD_UNNAMED`, which the page shows (W9).
    */
   const keepInSync = async (): Promise<void> =>
     underOpenLock(async () => {
@@ -4061,8 +4093,20 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         return;
       }
       const cloud = cloudUrlOrNone();
-      if (hold.remote !== undefined && cloud !== undefined && sameRemoteUrl(hold.remote.url, cloud)) {
-        await options.port.setRemote({ name: hold.remote.name, url: hold.remote.url });
+      const restore =
+        hold.unreadable === true
+          ? { name: tauRemoteName }
+          : hold.remote !== undefined && (cloud === undefined || sameRemoteUrl(hold.remote.url, cloud))
+            ? { name: hold.remote.name }
+            : undefined;
+      if (restore !== undefined) {
+        if (cloud === undefined) {
+          throw new RevisionPortError(
+            'CLOUD_UNNAMED',
+            'Tau Cloud cannot be reached from this window, so this copy stays held. Reload Tau normally, then choose again.',
+          );
+        }
+        await options.port.setRemote({ name: restore.name, url: cloud });
       }
       const log = openingLog();
       if ((await log.currentDevices()).size === 0) {
@@ -4074,17 +4118,34 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
 
   /**
    * The revisions half of **Make a separate project** (W9), before its host writes the new identity: under the copy's
-   * own lock the copy is held with no remote to restore, naming the project it becomes, its cloud remote is removed and
-   * its record devices rotate. The first open under `becomes` deletes the record; a crash before the identity write
-   * leaves a held copy whose choice is offered again.
+   * own lock the copy is held, naming the project it becomes, its cloud remote is removed and its record devices rotate.
+   * The first open under that project deletes the record; a crash before the identity write leaves a held copy whose
+   * choice is offered again.
    *
-   * @param becomes - The new project id.
+   * Convergent on retry: a record that already names a separation keeps the project it names, so a retried separation
+   * writes the identity it began with, never a second one. The remote an earlier record named is kept in the new one, so
+   * a person who then chooses **Keep in sync** before the identity write still gets it back.
+   *
+   * @param proposed - The new project id, used when no separation is under way.
+   * @returns The project the copy becomes: the one an earlier record names, or `proposed`.
    */
-  const separateCopy = async (becomes: string): Promise<void> =>
+  const separateCopy = async (proposed: string): Promise<string> =>
     underOpenLock(async () => {
-      await openingStep();
       const files = controlPlaneFiles(await liveFiles());
-      await writeCloudHold(files, { version: 1, separated: becomes });
+      /* A separation this session's project already finished (its identity names it): nothing more is owed here. */
+      if ((await readCloudHold(files))?.separated === projectId) {
+        await openingStep();
+        return projectId;
+      }
+      await openingStep();
+      const earlier = await readCloudHold(files);
+      const becomes = earlier?.separated ?? proposed;
+      const remote =
+        earlier?.remote ??
+        (await options.port.listRemotes())
+          .filter((candidate) => isCloudRemote(candidate))
+          .map(({ name, url }) => ({ name, url }))[0];
+      await writeCloudHold(files, { version: 1, ...(remote === undefined ? {} : { remote }), separated: becomes });
       await removeCloudRemotes();
       const log = openingLog();
       await retireCurrent(log);
@@ -4092,6 +4153,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         await log.deviceFor(undefined);
       }
       await reportOpened(log, true);
+      return becomes;
     });
   /* The cloud's address, or none where the host cannot name it. */
   const cloudUrlOrNone = (): string | undefined => {
@@ -6305,6 +6367,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         await ensureStore();
         const leases = await readLeases();
         const places = await listPlaces();
+        /* The records the listing kept unavailable, for the page's Reconnect (OQ6, W9). */
+        options.onCheckoutsListed?.(port.unavailableCheckouts?.() ?? 0);
         const merged = await mergedHistory();
         return {
           checkouts: await Promise.all(places.map(async (place) => recordOf(place, leases, merged))),
@@ -6799,10 +6863,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
 
       writeRemote: fromAuthorityPromise<RemoteWriteActorOutput, RemoteWriteActorInput>(async ({ input }) => {
         /* A held copy records no cloud remote, and its current remote stays as it is (OQ19, I13). */
-        await refuseCloudWhileHeld(options.port, holdGuard, {
-          name: input.kind === 'tau' ? tauRemoteName : 'origin',
-          ...(input.url === undefined ? {} : { url: input.url }),
-        });
+        await heard(async () =>
+          refuseCloudWhileHeld(options.port, holdGuard, {
+            name: input.kind === 'tau' ? tauRemoteName : 'origin',
+            ...(input.url === undefined ? {} : { url: input.url }),
+          }),
+        );
         listEarly(input);
         const asked = earlyListing;
         try {

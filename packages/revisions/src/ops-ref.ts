@@ -276,7 +276,16 @@ export const createOpsLog = (
     const files = controlPlaneFiles(await recordsFileSystem());
     const text = await readControlRecord(files, recordDevicesPath, { accepts: wholeDevices });
     /* Every device a client of this copy minted has a marker of its own name, which no other write can lose (W9). */
-    const marked = (await files.readdir('.git').catch(() => [] as string[])).flatMap((entry) =>
+    /* A `.git` that is not there marks nothing; any other failure is unknown, never read as no markers, which would let
+     * a write drop a device the other client recorded (W9). */
+    const listed = await files.readdir('.git').catch((error: unknown) => {
+      const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown };
+      if (code === 'ENOENT' || code === 'ENOTDIR' || name === 'NotFoundError') {
+        return [] as string[];
+      }
+      throw error;
+    });
+    const marked = listed.flatMap((entry) =>
       entry.startsWith(deviceMarkerPrefix) && recordDevicePattern.test(entry.slice(deviceMarkerPrefix.length))
         ? [entry.slice(deviceMarkerPrefix.length)]
         : [],

@@ -154,6 +154,16 @@ export type RevisionActorsOptions = Readonly<{
    */
   onOpened?: (opened: WorkingCopyOpened) => void;
   /**
+   * Told whenever a call to the cloud is refused `CLOUD_HELD` (OQ19, W9): the copy is held now, whatever its last open
+   * reported, because another client of a shared folder held it since. The host's status says so from then on.
+   */
+  onCloudHeld?: () => void;
+  /**
+   * Told after every listing of the copy's checkouts: how many linked-checkout records the copy keeps unavailable (OQ6,
+   * W9), which only the person's **Reconnect** can take back. A port that keeps none reports 0.
+   */
+  onCheckoutsListed?: (unavailable: number) => void;
+  /**
    * Timers and time for the whole tree (MC-R4): the actors' timers run on it, and
    * its `now()` (milliseconds since the Unix epoch) stamps what this host mints,
    * falling back to `Date.now`. Each root takes its own clock.

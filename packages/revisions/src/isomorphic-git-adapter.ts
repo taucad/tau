@@ -1224,8 +1224,11 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
   };
 
   /* The checkouts this copy can open: an unavailable record is kept, and never read as a tree. */
+  /* How many records the last listing kept unavailable, for the page's Reconnect (W9). */
+  let unavailableCount = 0;
   const listCheckoutRecords = async (onWord = false): Promise<readonly Checkout[]> => {
     const kept = await standingRecords(onWord);
+    unavailableCount = kept.filter(({ standing }) => standing === 'unavailable').length;
     return Object.freeze(
       await Promise.all(
         kept.filter(({ standing }) => standing === 'own').map(async ({ record }) => checkoutOf(record)),
@@ -3207,6 +3210,8 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     listCheckouts: async (): Promise<readonly Checkout[]> => listCheckouts(),
 
     reconnectCheckouts: async (): Promise<readonly Checkout[]> => listCheckouts(true),
+
+    unavailableCheckouts: (): number => unavailableCount,
 
     /**
      * One checkout per branch, and the tree is materialized through the route

@@ -364,6 +364,44 @@ describe('a working copy beside its project', () => {
     expect(pushed).not.toHaveBeenCalled();
   });
 
+  it('should refuse a fetch when the directory names another project now, before any request (R6, W9)', async () => {
+    const root = await syncedProject();
+    const fetched = vi.fn();
+    const { files, actors } = open(root, {}, (inner) => ({
+      ...inner,
+      fetch: async (input) => {
+        fetched(input.remote);
+        return inner.fetch(input);
+      },
+    }));
+    /* Another client on the folder made it a separate project: a stale tab must not fetch the original's cloud. */
+    await files.writeFile(
+      '.tau/project.json',
+      `${JSON.stringify({ version: 1, projectId: 'proj_W4OtherAAAAAAAAAAAAAA' })}\n`,
+    );
+
+    await expect(
+      run(actors.sync.fetch, { remote: 'tau', branch: 'main', deadlineMilliseconds: 25_000 }),
+    ).rejects.toMatchObject({ code: 'PROJECT_CHANGED' });
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('should tell its host the copy is held when a cloud call is refused, though its open said it was not (W9)', async () => {
+    const root = await syncedProject();
+    const heldNow = vi.fn();
+    const opened: WorkingCopyOpened[] = [];
+    const { files, actors } = open(root, { onCloudHeld: heldNow, onOpened: (facts) => opened.push(facts) });
+    await run(actors.remote.readRemote, { projectId });
+    expect(opened.at(-1)?.held).toBe(false);
+    /* Another client of the shared folder held it since. */
+    await files.writeFile(cloudHoldPath, JSON.stringify({ version: 1 }));
+
+    await expect(run(actors.sync.push, { remote: 'tau', branch: 'main', leases: {} })).rejects.toMatchObject({
+      code: 'CLOUD_HELD',
+    });
+    expect(heldNow).toHaveBeenCalled();
+  });
+
   it('should refuse a held copy’s connect before it replaces the remote it has (M3)', async () => {
     const source = await syncedProject();
     const copy = await byteCopy(source);
@@ -726,8 +764,10 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
 
     await actors.separateCopy(otherProject);
 
+    /* The remote the hold named is kept, so a Keep in sync before the identity write still restores it. */
     expect(JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'))).toStrictEqual({
       version: 1,
+      remote: { name: 'tau', url: cloudUrl(projectId) },
       separated: otherProject,
     });
     await expect(port.listRemotes()).resolves.toStrictEqual([]);
@@ -841,5 +881,101 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
       // oxlint-disable-next-line no-await-in-loop -- as above
       await expect(clients[0]!.port.listRemotes()).resolves.toStrictEqual([]);
     }
+  });
+  it('should reuse the project an earlier separation named, so a retried separation converges (W9)', async () => {
+    const { copy, actors } = await heldCopy();
+    const retried = projectIdSchema.parse('proj_W9RetriedCCCCCCCCCCCC');
+
+    await expect(actors.separateCopy(otherProject)).resolves.toBe(otherProject);
+    /* The page crashed before the identity write; the person chooses again and a new id is proposed. */
+    await expect(actors.separateCopy(retried)).resolves.toBe(otherProject);
+
+    expect(JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'))).toMatchObject({ separated: otherProject });
+  });
+
+  it('should give the remote back on Keep in sync after a separation stopped before its identity write (W9)', async () => {
+    const { copy, port, actors } = await heldCopy();
+    await actors.separateCopy(otherProject);
+
+    await actors.keepInSync();
+
+    expect(await new NodeFsProvider(copy).exists(cloudHoldPath)).toBe(false);
+    await expect(port.listRemotes()).resolves.toContainEqual(
+      expect.objectContaining({ name: 'tau', url: cloudUrl(projectId) }),
+    );
+  });
+
+  it('should keep the hold and refuse Keep in sync where the cloud address cannot be named (W9)', async () => {
+    const source = await syncedProject();
+    const copy = await byteCopy(source);
+    const first = open(copy, { cloudHeld: detected });
+    await run(first.actors.remote.readRemote, { projectId });
+    /* Safe mode, or no API address: the host names no cloud address. */
+    const unnamed = open(copy, {
+      remoteUrl: () => {
+        throw new RevisionPortError('REMOTE_SAFE_MODE', 'Safe mode.');
+      },
+    });
+
+    await expect(unnamed.actors.keepInSync()).rejects.toMatchObject({ code: 'CLOUD_UNNAMED' });
+
+    expect(JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'))).toStrictEqual({
+      version: 1,
+      remote: { name: 'tau', url: cloudUrl(projectId) },
+    });
+    await expect(unnamed.port.listRemotes()).resolves.toStrictEqual([]);
+  });
+
+  it('should restore only this project’s own cloud address on Keep in sync over a record it cannot parse (W9)', async () => {
+    const { copy, port, actors, opened } = await heldCopy();
+    await new NodeFsProvider(copy).writeFile(
+      cloudHoldPath,
+      '{ "version": 2, "remote": "https://elsewhere.example/x.git"',
+    );
+
+    await actors.keepInSync();
+
+    expect(await new NodeFsProvider(copy).exists(cloudHoldPath)).toBe(false);
+    await expect(port.listRemotes()).resolves.toStrictEqual([
+      expect.objectContaining({ name: 'tau', url: cloudUrl(projectId) }),
+    ]);
+    expect(opened.at(-1)?.held).toBe(false);
+  });
+
+  it('should let Make a separate project replace a record it cannot parse (W9)', async () => {
+    const { copy, actors } = await heldCopy();
+    await new NodeFsProvider(copy).writeFile(cloudHoldPath, 'not json');
+
+    await expect(actors.separateCopy(otherProject)).resolves.toBe(otherProject);
+
+    expect(JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'))).toStrictEqual({
+      version: 1,
+      separated: otherProject,
+    });
+  });
+
+  it('should keep the remote a record another client wrote during its own step names when it completes (W9)', async () => {
+    const source = await syncedProject();
+    const copy = await byteCopy(source);
+    /* Another client already removed the cloud remote, so this one's own record names none. */
+    await createIsomorphicGitRevisionPort({ filesystem: new NodeFsProvider(copy) }).removeRemote('tau');
+    const { actors } = open(copy, { cloudHeld: detected }, (inner) => ({
+      ...inner,
+      forgetCheckouts: async () => {
+        /* Meanwhile that client's record, naming the remote it removed, lands over this one's. */
+        await new NodeFsProvider(copy).writeFile(
+          cloudHoldPath,
+          JSON.stringify({ version: 1, remote: { name: 'tau', url: cloudUrl(projectId) }, completing: true }),
+        );
+        await inner.forgetCheckouts?.();
+      },
+    }));
+
+    await run(actors.remote.readRemote, { projectId });
+
+    expect(JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'))).toStrictEqual({
+      version: 1,
+      remote: { name: 'tau', url: cloudUrl(projectId) },
+    });
   });
 });

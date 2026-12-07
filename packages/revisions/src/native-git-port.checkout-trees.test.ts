@@ -353,9 +353,12 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
     await rename(join(root, 'first'), join(root, 'renamed'));
     const renamed = copyIn(root, 'renamed');
     await expect(featureOf(renamed)).resolves.toBeUndefined();
+    /* The page offers Reconnect only while a listing keeps a worktree unavailable. */
+    expect(renamed.unavailableCheckouts!()).toBe(1);
 
     const reconnected = await renamed.reconnectCheckouts!();
 
+    expect(renamed.unavailableCheckouts!()).toBe(0);
     expect(reconnected.some((checkout) => checkout.branch === 'feature')).toBe(true);
     await expect(featureOf(renamed)).resolves.toMatchObject({ branch: 'feature' });
     await expect(markerOf(created.root)).resolves.toMatchObject({ devices: [rotatedDevice] });

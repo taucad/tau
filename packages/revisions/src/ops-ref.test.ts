@@ -253,4 +253,25 @@ describe('createOpsLog', () => {
     expect(await reread.currentDevices()).toEqual(new Set([ours]));
     expect(await reread.ownDevices()).toEqual(new Set([inherited, theirs, ours]));
   });
+  it('fails rather than read no device markers when `.git` cannot be listed, so a write never drops one (W9)', async () => {
+    const { filesystem, port } = await harness();
+    await filesystem.writeFile(
+      '.git/ops-devices.json',
+      JSON.stringify({ version: 1, devices: { [account.id]: '1a2b3c4d-0000-4000-8000-0000000000aa' } }),
+    );
+    const failing = new Proxy(filesystem, {
+      get: (target, property, receiver) => {
+        if (property === 'readdir') {
+          return async () => {
+            throw Object.assign(new Error('The folder could not be read.'), { name: 'NotReadableError' });
+          };
+        }
+        const value: unknown = Reflect.get(target, property, receiver);
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const log = createOpsLog({ port, recordsFileSystem: async () => failing, now: () => 2, identity: testIdentity });
+
+    await expect(log.ownDevices()).rejects.toThrow('The folder could not be read.');
+  });
 });

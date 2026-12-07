@@ -2417,6 +2417,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     const listing = await text(['worktree', 'list', '--porcelain']);
     const blocks = listing.split('\n\n');
     const collected: Checkout[] = [];
+    let unavailable = 0;
     let devices: Promise<readonly string[]> | undefined;
     const devicesOnce = async (): Promise<readonly string[]> => {
       devices ??= currentRecordDevices();
@@ -2445,7 +2446,11 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
         continue;
       }
       // oxlint-disable-next-line no-await-in-loop -- one worktree at a time: a claim is a write.
-      if (linked && (await settleLinkedWorktree(root, devicesOnce, onWord)) !== 'list') {
+      const settled = linked ? await settleLinkedWorktree(root, devicesOnce, onWord) : 'list';
+      if (settled === 'unavailable') {
+        unavailable += 1;
+      }
+      if (settled !== 'list') {
         continue;
       }
       const branchName = branch?.startsWith(`${branchRefPrefix}/`)
@@ -2466,8 +2471,11 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
         }),
       );
     }
+    unavailableCount = unavailable;
     return Object.freeze(collected);
   };
+  /* How many worktrees the last listing kept unavailable, for the page's Reconnect (W9). */
+  let unavailableCount = 0;
 
   /**
    * One environment with one more variable.
@@ -3963,6 +3971,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
 
     listCheckouts: async (): Promise<readonly Checkout[]> => listWorktrees(),
     reconnectCheckouts: async (): Promise<readonly Checkout[]> => listWorktrees(true),
+    unavailableCheckouts: (): number => unavailableCount,
 
     /*
      * The files stock Git leaves in a worktree's admin directory while an

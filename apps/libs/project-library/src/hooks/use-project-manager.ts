@@ -77,8 +77,8 @@ export type ProjectManagerContextType = {
   heldCopyChoice: ProjectLibrary['commands']['heldCopyChoice'];
   /** Record one choice on every held copy of a copied folder (W9). */
   recordHeldChoice: ProjectLibrary['commands']['recordHeldChoice'];
-  /** Clear a held copy's recorded choice once applied (W9). */
-  settleHeldChoice: ProjectLibrary['commands']['settleHeldChoice'];
+  /** **Keep in sync** for a held copy: release its hold, then drop the row's separation mark and recorded choice (W9). */
+  keepInSync: ProjectLibrary['commands']['keepInSync'];
   getProjects: (options?: { includeDeleted?: boolean }) => Promise<ProjectLibraryEntry[]>;
   getProjectListing: (options?: { includeDeleted?: boolean }) => Promise<ProjectListing>;
   /** The listing's query: the one key and function that write `['projects']` (D9). Readers spread it into `useQuery`. */

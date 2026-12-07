@@ -115,12 +115,22 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
     }
     return recorded;
   },
-  settleHeldChoice: async (key: string, choice: string) => {
+  keepWorkingCopyInSync: async (key: string) => {
     const row = separation.rows.get(key);
-    if (row?.['heldChoice'] === choice) {
-      const { heldChoice: _choice, ...kept } = row;
+    if (row !== undefined) {
+      const { heldChoice: _choice, separating: _mark, ...kept } = row;
       separation.rows.set(key, kept as ModelRow);
     }
+    return separation.rows.get(key);
+  },
+  abandonWorkingCopySeparation: async (key: string, becomes: string) => {
+    const row = separation.rows.get(key);
+    if (row?.separating?.projectId !== becomes) {
+      return undefined;
+    }
+    const { separating: _mark, ...kept } = row;
+    separation.rows.set(key, kept as ModelRow);
+    return kept;
   },
   getAllProjectFileSystemConfigs: async () => [...separation.rows.values()],
   getHeldWorkingCopyKeys: async (keys: readonly string[]) => new Set(keys.filter((key) => separation.rows.has(key))),
@@ -508,6 +518,8 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
   const fresh = examplePrefixedId(idPrefix.workingCopy, 'fresh');
   const migrated = examplePrefixedId(idPrefix.project, 'p1') as unknown as string;
   const identityOf = (projectId: string): string => `${JSON.stringify({ version: 1, projectId })}\n`;
+  /* The copy's hold record, by the path the authority's scoped reads name it (the row's directory is `copy`). */
+  const holdPath = '/copy/.git/tau-cloud-hold.json';
 
   /**
    * A copy at `routeId` holding `p1`, with every store the separation writes in memory: its identity file, its chats,
@@ -531,7 +543,28 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     separation.dropped = [];
     separation.minted = [fresh];
     const files = new Map<string, string>([[`/projects/${routeId}/.tau/project.json`, identityOf(p1)]]);
+    /* The copy's directory as the authority's scoped reads reach it: there or gone, and its `.git` hold record. */
+    const disk = { gone: false, failure: undefined as Error | undefined };
+    const missing = (): Error => Object.assign(new Error('missing'), { code: 'ENOENT' });
     const fileManager = {
+      scopedStorage: {
+        readShallowDirectory: async () => {
+          if (disk.failure !== undefined) {
+            throw disk.failure;
+          }
+          if (disk.gone) {
+            throw missing();
+          }
+          return [];
+        },
+        readFile: async (path: string) => {
+          const text = files.get(path);
+          if (text === undefined) {
+            throw missing();
+          }
+          return text;
+        },
+      },
       recordFiles: {
         readFile: async (path: string) => {
           const text = files.get(path);
@@ -590,7 +623,8 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     const released: string[] = [];
     const registry = registryOf([p1]);
     const host = mock<Host>({
-      services,
+      /* A copy per host: the mock wraps what it is given, and a shared object would be wrapped again by every test. */
+      services: { ...services },
       whenDiscoveryReady: async () => undefined,
       facade: async () => fileManager,
       chatStore: () => chatStore,
@@ -608,11 +642,30 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     const hold = { separated: undefined as string | undefined };
     const holdRevisions = vi.fn(async (proposed: string) => {
       hold.separated ??= proposed;
+      files.set(holdPath, `${JSON.stringify({ version: 1, separated: hold.separated })}\n`);
       separation.crash('hold');
       return projectIdSchema.parse(hold.separated);
     });
+    /* The revision client's Keep in sync: the original's remote restored and the hold record deleted. */
+    const releaseHold = vi.fn(async () => {
+      files.delete(holdPath);
+      hold.separated = undefined;
+    });
     const commands = new ProjectCommands(host);
-    return { commands, holdRevisions, hold, files, chats, states, layouts, released, registry, worker };
+    return {
+      commands,
+      holdRevisions,
+      releaseHold,
+      hold,
+      disk,
+      files,
+      chats,
+      states,
+      layouts,
+      released,
+      registry,
+      worker,
+    };
   };
 
   type Separation = ReturnType<typeof separateWith>;
@@ -723,6 +776,109 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     expect(copy.registry.sent).toEqual([]);
   });
 
+  /* W9 review H1: a separation cut short after its mark, then Keep in sync, then a restart. */
+  describe('after Keep in sync on a copy whose separation was cut short', () => {
+    it.each([
+      ['a minted row', minted],
+      ['a migrated row', migrated],
+    ])('should never name the new project in %s, keeping its key, project and state', async (_name, routeId) => {
+      const copy = separateWith(routeId);
+      separation.crashAt = 'identity';
+      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+
+      await copy.commands.keepInSync(p1, copy.releaseHold);
+      await copy.commands.resumeSeparations();
+
+      expect(copy.releaseHold).toHaveBeenCalledOnce();
+      expect([...separation.rows.values()]).toEqual([
+        expect.objectContaining({ workingCopyId: routeId, projectId: p1 }),
+      ]);
+      expect(separation.rows.get(routeId)?.separating).toBeUndefined();
+      expect(copy.files.get(`/projects/${routeId}/.tau/project.json`)).toBe(identityOf(p1));
+      expect([...copy.chats.values()].map((chat) => chat.resourceId)).toEqual([p1, p1]);
+      expect(copy.states.get(routeId)).toMatchObject({ projectId: p1 });
+      expect(copy.released).toEqual([]);
+      expect(separation.dropped).toEqual([]);
+    });
+
+    it('should give the separation up at the next start when the hold was released without clearing the mark', async () => {
+      const copy = separateWith(migrated);
+      separation.crashAt = 'identity';
+      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+      /* Another client (or a crash between the two halves) released the hold; the row still carries its mark. */
+      await copy.releaseHold();
+
+      await copy.commands.resumeSeparations();
+
+      expect(separation.rows.get(migrated)).toMatchObject({
+        workingCopyId: migrated,
+        projectId: p1,
+      });
+      expect(separation.rows.get(migrated)?.separating).toBeUndefined();
+      expect(copy.files.get(`/projects/${migrated}/.tau/project.json`)).toBe(identityOf(p1));
+      expect(copy.released).toEqual([]);
+    });
+
+    it('should refuse to finish a separation the person kept in sync meanwhile, when asked to separate again', async () => {
+      const copy = separateWith(minted);
+      separation.crashAt = 'identity';
+      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+      await copy.releaseHold();
+      /* A revisions half that answers without writing a record (another client kept the copy in sync between). */
+      const answered = vi.fn(async (proposed: string) => projectIdSchema.parse(proposed));
+
+      await expect(copy.commands.makeSeparateProject(p1, answered)).rejects.toThrow('no longer being separated');
+      expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
+      expect(separation.rows.get(minted)?.separating).toBeUndefined();
+    });
+  });
+
+  /* W9 review M3: a marked row whose directory is gone, and one row's failure among others. */
+  it('should write nothing into a directory that is gone, and clear the mark so the planned drop applies', async () => {
+    const copy = separateWith(minted);
+    separation.crashAt = 'identity';
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    copy.disk.gone = true;
+    copy.files.delete(`/projects/${minted}/.tau/project.json`);
+
+    await copy.commands.resumeSeparations();
+
+    expect(copy.files.has(`/projects/${minted}/.tau/project.json`)).toBe(false);
+    expect(separation.rows.get(minted)).toMatchObject({
+      workingCopyId: minted,
+      projectId: p1,
+    });
+    expect(separation.rows.get(minted)?.separating).toBeUndefined();
+    expect(copy.chats.get('c1')?.resourceId).toBe(p1);
+  });
+
+  it('should finish every other separation and release when one row fails, then report the failure', async () => {
+    const copy = separateWith(minted);
+    separation.crashAt = 'identity';
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    const failure = Object.assign(new Error('the folder could not be read'), {
+      code: 'EIO',
+    });
+    copy.disk.failure = failure;
+    /* A migrated row an earlier separation moved: its old key still owes a release. */
+    const old = examplePrefixedId(idPrefix.project, 'p2') as unknown as string;
+    separation.dropped = [
+      {
+        workingCopyId: old,
+        projectId: p2,
+        reason: 'separated',
+        successor: fresh,
+      },
+    ];
+
+    await expect(copy.commands.resumeSeparations()).rejects.toBe(failure);
+
+    expect(copy.released).toEqual([old]);
+    expect(separation.dropped).toEqual([]);
+    /* The failed row is left as it was, for the next start. */
+    expect(separation.rows.get(minted)?.separating).toBeDefined();
+  });
+
   it('should finish nothing and release nothing when no separation is under way', async () => {
     const copy = separateWith(minted);
 
@@ -787,7 +943,8 @@ describe('ProjectCommands held copies of a copied folder (project identity W9, O
       ['pu', false],
     ]);
     const host = mock<Host>({
-      services,
+      /* A copy per host, as above. */
+      services: { ...services },
       whenDiscoveryReady: async () => undefined,
       facade: async () => ({ scopedStorage: {} }) as unknown as ProjectLibraryRootFacade,
     });
@@ -799,7 +956,7 @@ describe('ProjectCommands held copies of a copied folder (project identity W9, O
 
     const offered = await commands.heldCopyChoice(a);
     expect(offered).toEqual({
-      folder: { name: 'Projects (copy)', copies: [a, b, c] },
+      folder: { name: 'Projects (copy)', copies: [a, b, c], projects: 3 },
     });
     await expect(commands.recordHeldChoice(offered.folder!.copies, 'separate')).resolves.toEqual([a, b, c]);
 
@@ -821,14 +978,61 @@ describe('ProjectCommands held copies of a copied folder (project identity W9, O
     await expect(commands.heldCopyChoice(outside)).resolves.toEqual({});
   });
 
-  it('should clear only the choice that was applied', async () => {
+  it('should count one project for copies of one original (W9 review M2)', async () => {
+    const commands = copiedFolder();
+    for (const key of [b, c]) {
+      separation.rows.set(key, {
+        ...separation.rows.get(key)!,
+        projectId: separation.rows.get(a)!.projectId,
+      });
+    }
+
+    await expect(commands.heldCopyChoice(a)).resolves.toMatchObject({
+      folder: { copies: [a, b, c], projects: 1 },
+    });
+  });
+
+  it('should answer no choice for a row a separation is under way on (W9 review M1)', async () => {
+    const commands = copiedFolder();
+    await commands.recordHeldChoice([a], 'keep');
+    separation.rows.set(a, {
+      ...separation.rows.get(a)!,
+      separating: { projectId: p2 },
+    });
+
+    const offered = await commands.heldCopyChoice(a);
+
+    expect(offered.choice).toBeUndefined();
+  });
+
+  it('should release the hold, then drop the row’s mark and every recorded choice on Keep in sync', async () => {
     const commands = copiedFolder();
     await commands.recordHeldChoice([a, b], 'keep');
+    separation.rows.set(a, {
+      ...separation.rows.get(a)!,
+      separating: { projectId: p2 },
+    });
+    const releaseHold = vi.fn(async () => {
+      expect(separation.rows.get(a)?.separating).toBeDefined();
+    });
 
-    await commands.settleHeldChoice(a, 'separate');
-    expect(separation.rows.get(a)?.['heldChoice']).toBe('keep');
-    await commands.settleHeldChoice(a, 'keep');
+    await commands.keepInSync(a, releaseHold);
+
+    expect(releaseHold).toHaveBeenCalledOnce();
     expect(separation.rows.get(a)?.['heldChoice']).toBeUndefined();
+    expect(separation.rows.get(a)?.separating).toBeUndefined();
     expect(separation.rows.get(b)?.['heldChoice']).toBe('keep');
+  });
+
+  it('should leave the row as it is when the hold could not be released', async () => {
+    const commands = copiedFolder();
+    await commands.recordHeldChoice([a], 'keep');
+
+    await expect(
+      commands.keepInSync(a, async () => {
+        throw new Error('CLOUD_UNNAMED');
+      }),
+    ).rejects.toThrow('CLOUD_UNNAMED');
+    expect(separation.rows.get(a)?.['heldChoice']).toBe('keep');
   });
 });

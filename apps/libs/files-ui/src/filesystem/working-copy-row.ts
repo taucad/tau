@@ -104,6 +104,21 @@ export const workingCopyLocatorKey = (location: ProjectFileSystemConfig): string
 };
 
 /**
+ * The folder a row's directory is in, as the once-per-folder choice names it (W9): a connected workspace by its id, or
+ * a picked desktop folder by its path.
+ *
+ * @param location - The row's locator fields.
+ * @returns The folder's key; `undefined` for Home and the browser's own stores.
+ * @public
+ */
+export const copiedFolderKey = (location: ProjectFileSystemConfig): string | undefined => {
+  if (location.backend === 'webaccess') {
+    return `webaccess\u0000${location.workspaceId}`;
+  }
+  return location.backend === 'node' && location.path !== undefined ? `node\u0000${location.path}` : undefined;
+};
+
+/**
  * Where a copy is, as a person reads it: its folder's name and its directory, such as `Drive/twin-shaft`. A browser
  * folder is named by its workspace, a desktop folder by the last part of its path, and Home by `Home`.
  *

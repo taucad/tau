@@ -365,6 +365,45 @@ describe('planDiscovery: byte-copy evidence (OQ18, OQ20)', () => {
       expect(configChangesApplied).not.toHaveBeenCalledWith(expect.objectContaining({ deletes: [copy.workingCopyId] }));
     });
 
+    /* W9 review M3: a marked row whose directory is gone is dropped once the resume gives its separation up. */
+    it('should drop a marked row whose directory is gone once its mark is cleared, and not before', async () => {
+      const marked = { ...copy, separating: { projectId: projectQ } };
+      const upserts = await plan([marked], [], ports({}));
+      const seen = upserts.find((upsert) => upsert.kind === 'drop-seen');
+      expect(seen).toEqual({
+        kind: 'drop-seen',
+        rows: [
+          {
+            workingCopyId: copy.workingCopyId,
+            projectId: projectP,
+            locator: workingCopyLocatorKey(copy),
+          },
+        ],
+      });
+      const writes = { upserts: [seen!], deletes: [copy.workingCopyId] };
+      const released = vi.fn(async () => undefined);
+      const releasing = {
+        ...worker,
+        deleteProjectResources: released,
+      } as unknown as ProjectLibraryObjectStore;
+
+      storedRows.mockResolvedValueOnce(new Map([[copy.workingCopyId, marked]]));
+      await applyDiscovery(fileManager, async () => releasing, {
+        writes,
+        stopped: () => false,
+      });
+      expect(released).not.toHaveBeenCalled();
+
+      /* The resume found the directory gone and cleared the mark: the row is the one the pass read. */
+      const { separating: _mark, ...cleared } = marked;
+      storedRows.mockResolvedValueOnce(new Map([[copy.workingCopyId, cleared]]));
+      await applyDiscovery(fileManager, async () => releasing, {
+        writes,
+        stopped: () => false,
+      });
+      expect(released).toHaveBeenCalledExactlyOnceWith(copy.workingCopyId);
+    });
+
     it('should apply a drop whose row is still the one the pass read', async () => {
       const released = vi.fn(async () => undefined);
       storedRows.mockResolvedValueOnce(new Map([[copy.workingCopyId, copy]]));

@@ -41,10 +41,11 @@ import {
   getHeldWorkingCopyKeys,
   getUpgradeDroppedWorkingCopies,
   listWorkspaces,
+  abandonWorkingCopySeparation,
+  keepWorkingCopyInSync,
   markWorkingCopySeparating,
   recordHeldChoices,
   separateWorkingCopy,
-  settleHeldChoice,
   setProjectCreationLocation,
   settleUpgradeDroppedWorkingCopies,
 } from '@taucad/files-ui/filesystem/handle-store';
@@ -76,6 +77,7 @@ import {
   isProbeNotServed,
   pendingDeleteExclusions,
   readLocatorEvidence,
+  readSeparationOnDisk,
   routeLocatorOf,
   writeProjectLibraryFile,
 } from '#runtime/project-library-storage.js';
@@ -421,11 +423,16 @@ export type ProjectCommandsHost<
 
 /**
  * What a held copy's line offers beyond its own two choices (project identity W9): the choice recorded for it, and its
- * copied folder's name and held copies when the folder holds at least two.
+ * copied folder's name, held copies and their number of distinct projects when the folder holds at least two.
  */
 export type HeldCopyChoice = Readonly<{
   choice?: HeldChoice;
-  folder?: Readonly<{ name: string; copies: readonly WorkingCopyId[] }>;
+  /** The folder's held copies, this copy first, and how many distinct projects they are copies of. */
+  folder?: Readonly<{
+    name: string;
+    copies: readonly WorkingCopyId[];
+    projects: number;
+  }>;
 }>;
 
 /** The operation field naming where a created chat's attachments are copied from, when not Home. */
@@ -814,7 +821,10 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * 7. the project's session closes, so its next open runs under the new id, and that open deletes the hold.
    *
    * A crash after step 2 is finished by the library's next start (`resumeSeparations`); before it, the copy stays held
-   * and its choice is offered again.
+   * and its choice is offered again. Step 3 runs only while the copy's own hold record still names the separation (or
+   * its identity already does): a **Keep in sync** chosen since restored the original's cloud remote, and a directory
+   * named for a new project with that remote would sync into the original. Such a separation, or one whose directory
+   * is gone, is given up instead: the mark is cleared, and the row keeps its project, its key and its device state.
    *
    * @param routeKey - The copy's route key.
    * @param holdRevisions - The revisions half (`RevisionClient.separateCopy`): given the project to propose, it answers
@@ -838,6 +848,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       throw new Error(`Project locator not found: ${routeKey}`);
     }
     const row = await this.#finishSeparation(marked);
+    if (row === undefined) {
+      throw new Error(`This copy is no longer being separated: ${routeKey}`);
+    }
     this.#host.sessions()?.send({ type: 'close', projectId: routeKey, reason: 'user' });
     const fileManager = await this.#host.facade();
     await fileManager.workspace.syncProjectRoots();
@@ -849,7 +862,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   /**
    * Finish what a crash left of **Make a separate project** (W9): every row still marked is taken through the steps
    * after its mark, and every separated row's old key that still holds device state is released. Run at the library's
-   * start; each step is idempotent, so a separation running meanwhile in another tab converges with it.
+   * start; each step is idempotent, so a separation running meanwhile in another tab converges with it. Each row is
+   * finished on its own, so one that fails stops no other row or release; the failures are thrown after.
    */
   public readonly resumeSeparations = async (): Promise<void> => {
     const rows = await getAllProjectFileSystemConfigs();
@@ -861,18 +875,31 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (marked.length === 0 && separated.length === 0) {
       return;
     }
+    /* Each row on its own: one that fails is left for the next start and stops no other (W9 review M3); the failures
+     * are thrown once every row was tried, for the library to report. */
+    const failures: unknown[] = [];
+    const isolated = async (step: () => Promise<unknown>): Promise<void> => {
+      try {
+        await step();
+      } catch (error) {
+        failures.push(error);
+      }
+    };
     for (const row of marked) {
       // oxlint-disable-next-line no-await-in-loop -- one unfinished separation after another; there is rarely one.
-      await this.#finishSeparation(row);
+      await isolated(async () => this.#finishSeparation(row));
     }
     for (const { from, to } of separated) {
       // oxlint-disable-next-line no-await-in-loop -- see above.
-      await this.#releaseSeparatedKey(from, to);
+      await isolated(async () => this.#releaseSeparatedKey(from, to));
     }
     const fileManager = await this.#host.facade();
     await fileManager.workspace.syncProjectRoots();
     this.#host.noteLibraryChanged();
     this.#host.invalidateListing();
+    if (failures.length > 0) {
+      throw failures.length === 1 ? failures[0] : new AggregateError(failures, 'Some separations were not finished.');
+    }
   };
 
   /**
@@ -893,7 +920,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (own === undefined) {
       return {};
     }
-    const choice = own.heldChoice === undefined ? {} : { choice: own.heldChoice };
+    /* A row a separation is under way on has no choice to apply: the separation is it (W9 review M1). */
+    const choice = own.heldChoice === undefined || own.separating !== undefined ? {} : { choice: own.heldChoice };
     const fileManager = await this.#host.facade();
     const copies = await heldCopiesInFolder(rows, routeId, async (row) =>
       row.backend === 'memory'
@@ -910,7 +938,11 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       own.backend === 'webaccess' ? candidate.workspaceId === own.workspaceId : candidate.path === path,
     );
     const name = workspace?.name ?? path?.split(/[/\\]/u).at(-1);
-    return { ...choice, folder: { name: name ?? 'this folder', copies } };
+    const projects = new Set(rows.filter((row) => copies.includes(row.workingCopyId)).map((row) => row.projectId)).size;
+    return {
+      ...choice,
+      folder: { name: name ?? 'this folder', copies, projects },
+    };
   };
 
   /**
@@ -927,14 +959,19 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   ): Promise<WorkingCopyId[]> => recordHeldChoices(copies, choice);
 
   /**
-   * Clear a held copy's recorded choice once applied (W9); a choice recorded since stays.
+   * **Keep in sync** for a held copy (project identity W9, OQ1, OQ19): `releaseHold` (the copy's revision client,
+   * `RevisionClient.keepInSync`) restores the copy's cloud remote and deletes its hold record; then the row drops any
+   * separation mark and any recorded choice, so a separation a crash cut short is never finished on a copy that syncs
+   * with its original again, and no choice recorded for its folder applies to it later.
    *
    * @param routeKey - The copy's route key.
-   * @param choice - The choice that was applied.
+   * @param releaseHold - The revisions half.
    */
-  public readonly settleHeldChoice = async (routeKey: string, choice: HeldChoice): Promise<void> => {
+  public readonly keepInSync = async (routeKey: string, releaseHold: () => Promise<void>): Promise<void> => {
+    await releaseHold();
     const { routeId } = await resolveRouteKeys(routeKey);
-    await settleHeldChoice(routeId, choice);
+    await keepWorkingCopyInSync(routeId);
+    this.#rowChanged(routeKey);
   };
 
   /**
@@ -1609,8 +1646,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     };
   }
 
-  /** Steps 3 to 6 of a separation, from a marked row; see `makeSeparateProject`. */
-  async #finishSeparation(row: WorkingCopyRow): Promise<WorkingCopyRow> {
+  /** Steps 3 to 6 of a separation, from a marked row; see `makeSeparateProject`. `undefined` when it was given up. */
+  async #finishSeparation(row: WorkingCopyRow): Promise<WorkingCopyRow | undefined> {
     const separating = row.separating!;
     const becomes = separating.projectId;
     const key = row.workingCopyId;
@@ -1623,6 +1660,18 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (named !== becomes) {
       if (named !== undefined && named !== row.projectId) {
         throw new Error(`This folder holds another project now; its separation was not finished: ${key}`);
+      }
+      /* The identity is written only while the copy's own hold record names this separation (W9 review H1): without
+       * it, Keep in sync (or another client) released the copy to its original's cloud remote. A directory that is
+       * gone is never written into (M3). Either way the separation is given up: the mark goes, the row keeps its
+       * project and key, nothing is released, and a drop a pass planned for a gone directory applies. */
+      const onDisk =
+        row.backend === 'memory'
+          ? undefined
+          : await readSeparationOnDisk(fileManager.scopedStorage, routeLocatorOf(row));
+      if (onDisk !== undefined && (onDisk.gone || onDisk.separated !== becomes)) {
+        await abandonWorkingCopySeparation(key, becomes);
+        return undefined;
       }
       await fileManager.recordFiles.writeFile(
         identityPath,

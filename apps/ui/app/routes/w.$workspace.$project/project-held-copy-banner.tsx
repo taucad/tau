@@ -24,7 +24,8 @@ import { useFocus } from '#hooks/use-sessions.js';
  *
  * A copy in a copied folder that holds other held copies offers the choice once for all of them: **Apply to all N
  * copies in <folder>** records the choice on each held copy of the folder, applies it to this copy now, and each other
- * copy applies it at its next open, under its own revision lock, only while that open finds it held. A copy that opens
+ * copy applies it at its next open, under its own revision lock, only while that open finds it held. The copies may be
+ * of different originals: the label then counts the projects, and **Keep in sync** says each joins its own original. A copy that opens
  * with a recorded choice applies it at once; one whose apply fails stays held, keeps this line and shows why.
  */
 export function ProjectHeldCopyBanner(): React.JSX.Element | undefined {
@@ -32,7 +33,7 @@ export function ProjectHeldCopyBanner(): React.JSX.Element | undefined {
   const client = useRevisionClient();
   const { projectId: routeKey, projectRef } = useProject();
   const name = useSelector(projectRef, (state) => state.context.project?.name) ?? 'the original';
-  const { makeSeparateProject, heldCopyChoice, recordHeldChoice, settleHeldChoice } = useProjectManager();
+  const { makeSeparateProject, heldCopyChoice, recordHeldChoice, keepInSync: keepCopyInSync } = useProjectManager();
   const { focus } = useFocus();
   const slugs = useProjectSlugs(routeKey);
   const navigate = useNavigate();
@@ -82,8 +83,8 @@ export function ProjectHeldCopyBanner(): React.JSX.Element | undefined {
       return;
     }
     if (choice === 'keep') {
-      await client.keepInSync();
-      await settleHeldChoice(routeKey, choice).catch(() => undefined);
+      /* The row drops any separation mark and recorded choice once the hold is released (W9 review H1). */
+      await keepCopyInSync(routeKey, async () => client.keepInSync());
       return;
     }
     /* A separation drops the row's recorded choice in the step that gives the copy its new project. */
@@ -170,14 +171,15 @@ export function ProjectHeldCopyBanner(): React.JSX.Element | undefined {
               }}
             />
             <Label htmlFor={folderToggleId}>
-              Apply to all {folder.copies.length} copies in {folder.name}
+              Apply to all {folder.copies.length} copies
+              {folder.projects > 1 ? ` (${folder.projects} projects)` : ''} in {folder.name}
             </Label>
           </div>
         )}
       </div>
       <div className='flex shrink-0 flex-col gap-2'>
         <Button size='sm' disabled={choosing} onClick={keepInSync}>
-          Keep in sync with {name}
+          {isForFolder && folder !== undefined ? 'Keep each in sync with its original' : `Keep in sync with ${name}`}
         </Button>
         <Button size='sm' variant='outline' disabled={choosing} onClick={separate}>
           Make a separate project

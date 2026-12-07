@@ -26,6 +26,7 @@
 import type { ProjectRootDiscoveryStatus } from '@taucad/filesystem';
 import { remoteUrlsOf } from '@taucad/filesystem/git-config-remotes';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { copiedFolderKey } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { CloudHeld, OwnRecordDevices, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { LibraryDiscoveryEntry } from '#types/library-discovery.types.js';
 
@@ -438,20 +439,6 @@ const holdsFrom = (holdText: string | undefined, projectId: string): boolean => 
  * when its own `.git` holds a hold record. Evidence that cannot be read is not counted: the choice is recorded only for
  * copies known to be held, and each copy applies it only while its open finds it held.
  */
-
-/**
- * The folder a row's directory is in, as the once-per-folder choice names it: a connected workspace by its id, or a
- * picked desktop folder by its path.
- *
- * @param row - The row.
- * @returns The folder's key; `undefined` for Home and the browser's own stores.
- */
-export const copiedFolderKey = (row: WorkingCopyRow): string | undefined => {
-  if (row.backend === 'webaccess') {
-    return `webaccess\u0000${row.workspaceId}`;
-  }
-  return row.backend === 'node' && row.path !== undefined ? `node\u0000${row.path}` : undefined;
-};
 
 /**
  * The held copies in the folder of one held copy: that copy first, then every other copy in the same folder that is

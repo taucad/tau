@@ -849,10 +849,8 @@ describe('fs-handles v5: the working-copies store', () => {
       expect(read).toMatchObject({ heldChoice: 'keep', recordDevices: opened });
       expect(read?.cloudHeld).toBeUndefined();
 
-      /* A choice recorded since is not the one applied, so it stays. */
-      await store.settleHeldChoice(a, 'separate');
-      expect(await choiceOf(store, a)).toBe('keep');
-      await store.settleHeldChoice(a, 'keep');
+      /* Keep in sync applied: the choice is cleared. */
+      await store.keepWorkingCopyInSync(a);
       expect(await choiceOf(store, a)).toBeUndefined();
       expect(await rawAll('workingCopies')).toEqual(
         expect.arrayContaining([expect.objectContaining({ workingCopyId: a, identityHead: 'h1' })]),
@@ -898,7 +896,8 @@ describe('fs-handles v5: the working-copies store', () => {
       const { store, a } = await threeHeld();
       await store.recordHeldChoices([a], 'separate');
       const marked = await store.markWorkingCopySeparating(a, projectC);
-      expect(marked?.heldChoice).toBe('separate');
+      /* The mark is the choice now: the recorded one is dropped with it (W9 review M1). */
+      expect(marked?.heldChoice).toBeUndefined();
 
       /* The library's next start finishes the separation from its mark. */
       const separated = await store.separateWorkingCopy(a, marked!.separating!);
@@ -940,6 +939,103 @@ describe('fs-handles v5: the working-copies store', () => {
         key: 'k',
         recordDevices: devices,
       });
+    });
+
+    it('should drop a recorded Keep in sync when the row is marked, so it never applies under a separation (M1)', async () => {
+      const { store, a } = await threeHeld();
+      await store.recordHeldChoices([a], 'keep');
+
+      const marked = await store.markWorkingCopySeparating(a, projectC);
+
+      expect(marked?.separating).toEqual({ projectId: projectC });
+      expect(marked?.heldChoice).toBeUndefined();
+      expect(await choiceOf(store, a)).toBeUndefined();
+      expect(await rawAll('workingCopies')).toEqual(
+        expect.arrayContaining([expect.objectContaining({ workingCopyId: a, identityHead: 'h1' })]),
+      );
+    });
+
+    it('should drop the separation mark and any choice when Keep in sync is applied (H1)', async () => {
+      const { store, a, b } = await threeHeld();
+      await store.markWorkingCopySeparating(a, projectC);
+      await store.recordHeldChoices([b], 'separate');
+
+      await expect(store.keepWorkingCopyInSync(a)).resolves.toMatchObject({
+        workingCopyId: a,
+        projectId: projectA,
+      });
+      await store.keepWorkingCopyInSync(b);
+
+      for (const key of [a, b]) {
+        // oxlint-disable-next-line no-await-in-loop -- each row read back.
+        const row = await store.getProjectFileSystemConfig(key);
+        expect(row?.separating).toBeUndefined();
+        expect(row?.heldChoice).toBeUndefined();
+      }
+      /* The row keeps its project, its key and the fields this build does not know. */
+      expect(await rawAll('workingCopies')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            workingCopyId: a,
+            projectId: projectA,
+            identityHead: 'h1',
+          }),
+        ]),
+      );
+    });
+
+    it('should give up only the separation the mark names, keeping the row’s key and project', async () => {
+      const { store, a } = await threeHeld();
+      await store.markWorkingCopySeparating(a, projectC);
+
+      await expect(store.abandonWorkingCopySeparation(a, projectB)).resolves.toBeUndefined();
+      const kept = await store.getProjectFileSystemConfig(a);
+      expect(kept?.separating).toEqual({ projectId: projectC });
+
+      await store.abandonWorkingCopySeparation(a, projectC);
+      const given = await store.getProjectFileSystemConfig(a);
+      expect(given).toMatchObject({ workingCopyId: a, projectId: projectA });
+      expect(given?.separating).toBeUndefined();
+    });
+
+    it('should drop a choice when a pass re-points the row into another folder (M2)', async () => {
+      const store = await loadStore();
+      const [copy] = await register(store, [
+        {
+          location: {
+            projectId: projectA,
+            backend: 'webaccess',
+            workspaceId: 'w-copy',
+            providerBasePath: 'pa',
+          },
+          origin: 'discovered',
+          cloudHeld: { devices: ['d0'] },
+        },
+      ]);
+      const key = copy!.workingCopyId;
+      const before = await store.getProjectFileSystemConfig(key);
+      await store.recordHeldChoices([key], 'keep');
+
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [{ ...before!, providerBasePath: 'pa-renamed' }],
+        deletes: [],
+      });
+      expect(await choiceOf(store, key)).toBe('keep');
+
+      const elsewhere: WorkingCopyRowModule.WorkingCopyRow = {
+        ...before!,
+        backend: 'webaccess',
+        workspaceId: 'w-other',
+        providerBasePath: 'pa',
+      };
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [elsewhere],
+        deletes: [],
+      });
+      expect(await store.getProjectFileSystemConfig(key)).toMatchObject({
+        workspaceId: 'w-other',
+      });
+      expect(await choiceOf(store, key)).toBeUndefined();
     });
 
     it('should keep a choice as stored when a pass moves the row', async () => {

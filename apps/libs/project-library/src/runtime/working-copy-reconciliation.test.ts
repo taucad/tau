@@ -10,8 +10,8 @@ import { projectToManifest } from '@taucad/types';
 import type { ProjectLocator, ProjectRootDiscoveryStatus } from '@taucad/filesystem';
 import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { LibraryDiscoveryEntry } from '#types/library-discovery.types.js';
+import { copiedFolderKey } from '@taucad/files-ui/filesystem/working-copy-row';
 import {
-  copiedFolderKey,
   copyEvidenceFiles,
   detectByteCopy,
   heldCopiesInFolder,

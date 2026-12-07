@@ -71,6 +71,7 @@ import type {
   WorkingCopyRegistration,
 } from '@taucad/files-ui/filesystem/handle-store';
 import {
+  copyEvidenceFiles,
   detectByteCopy,
   placeKey,
   readCopyEvidence,
@@ -1054,6 +1055,56 @@ const scopeOfLocator = async (locator: ProjectLocator): Promise<WorkspaceScope |
 const isMissingFile = (error: unknown): boolean => {
   const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown };
   return code === 'ENOENT' || code === 'ENOTDIR' || name === 'NotFoundError';
+};
+
+/**
+ * Where a separation a crash cut short stands on disk (W9 review H1, M3): whether the row's directory is still there,
+ * and the project the hold record in its `.git` names as the one the copy becomes. Read through the authority's scoped
+ * reads, as the byte-copy evidence is.
+ *
+ * @param storage - The authority's physical-scope reads.
+ * @param locator - Where the directory is.
+ * @returns `gone` when the directory is not there; otherwise the project a hold record names, `undefined` when there
+ *   is no record or it names none.
+ * @throws Error When the directory's folder is not connected, or a read fails otherwise: nothing is known.
+ */
+export const readSeparationOnDisk = async (
+  storage: Pick<ScopedStorageClient, 'readFile' | 'readShallowDirectory'>,
+  locator: ProjectLocator,
+): Promise<Readonly<{ gone: true }> | Readonly<{ gone: false; separated?: string }>> => {
+  const scope = await scopeOfLocator(locator);
+  if (scope === undefined) {
+    throw new Error('The folder of this copy is not connected.');
+  }
+  const directory = `/${locator.relativeDirectory}`;
+  try {
+    await storage.readShallowDirectory(directory, { scope });
+  } catch (error) {
+    if (isMissingFile(error)) {
+      return { gone: true };
+    }
+    throw error;
+  }
+  let text: string;
+  try {
+    text = await storage.readFile(`${directory}/${copyEvidenceFiles.hold}`, {
+      encoding: 'utf8',
+      scope,
+    });
+  } catch (error) {
+    if (isMissingFile(error)) {
+      return { gone: false };
+    }
+    throw error;
+  }
+  let separated: unknown;
+  try {
+    const record: unknown = JSON.parse(text);
+    separated = typeof record === 'object' && record !== null ? Reflect.get(record, 'separated') : undefined;
+  } catch {
+    separated = undefined;
+  }
+  return typeof separated === 'string' ? { gone: false, separated } : { gone: false };
 };
 
 /**

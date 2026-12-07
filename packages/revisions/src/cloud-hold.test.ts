@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 import { revisionId } from '#algorithms/index.js';
-import { guardCloudHold, sameRemoteUrl } from '#cloud-hold.js';
+import { cloudHoldPath, deleteCloudHold, guardCloudHold, readCloudHold, sameRemoteUrl } from '#cloud-hold.js';
 import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 import type { RevisionPort } from '#revision-port.js';
 
@@ -110,5 +110,69 @@ describe('the cloud hold guard', () => {
     await free.guard.readTree(revisionId('0'.repeat(40)));
     expect(free.port.fetchLargeObjects).toHaveBeenCalledOnce();
     expect(free.port.readTree).toHaveBeenCalledOnce();
+  });
+});
+
+describe('deleteCloudHold (W9)', () => {
+  it('should delete the record and any whole sibling a reader would answer from in its place', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-cloud-hold-delete-'));
+    roots.push(root);
+    const files = new NodeFsProvider(root);
+    await files.writeFile(cloudHoldPath, JSON.stringify({ version: 1 }));
+    /* A writer stopped between unlinking the record and renaming its sibling into place. */
+    await files.writeFile(`${cloudHoldPath}.stopped.writing`, JSON.stringify({ version: 1 }));
+    await files.writeFile('.git/config', '');
+
+    await deleteCloudHold(files);
+    await deleteCloudHold(files);
+
+    await expect(readCloudHold(files)).resolves.toBeUndefined();
+    await expect(files.exists('.git/config')).resolves.toBe(true);
+  });
+
+  it('should keep the record while a sibling it would answer from cannot be deleted, so every reader still sees a hold', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-cloud-hold-delete-'));
+    roots.push(root);
+    const files = new NodeFsProvider(root);
+    await files.writeFile(cloudHoldPath, JSON.stringify({ version: 1 }));
+    await files.writeFile(`${cloudHoldPath}.stopped.writing`, JSON.stringify({ version: 1 }));
+    const failing = new Proxy(files, {
+      get: (target, property) =>
+        property === 'unlink'
+          ? async (path: string) => {
+              if (path.endsWith('.writing')) {
+                throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+              }
+              return target.unlink(path);
+            }
+          : (Reflect.get(target, property, target) as (...args: unknown[]) => unknown).bind(target),
+    });
+
+    await expect(deleteCloudHold(failing)).rejects.toThrow('busy');
+
+    /* Admission (the record itself) and recovery (the record or its sibling) agree: still held. */
+    await expect(files.exists(cloudHoldPath)).resolves.toBe(true);
+    await expect(readCloudHold(files)).resolves.toStrictEqual({ version: 1 });
+  });
+
+  it.each([
+    ['an array', '[]'],
+    ['a number', '1'],
+    ['another version', JSON.stringify({ version: 2 })],
+    ['a remote with no address', JSON.stringify({ version: 1, remote: { name: 'tau' } })],
+    ['a separation that is not an id', JSON.stringify({ version: 1, separated: 7 })],
+    ['a separation that is not a project id', JSON.stringify({ version: 1, separated: '' })],
+    ['a separation that names a path', JSON.stringify({ version: 1, separated: '../other' })],
+    ['a `completing` that is not true', JSON.stringify({ version: 1, completing: 'yes' })],
+  ])('should read a record that parses but is %s as a hold it cannot read, never as no hold', async (_name, text) => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-cloud-hold-shape-'));
+    roots.push(root);
+    const files = new NodeFsProvider(root);
+    await files.writeFile(cloudHoldPath, text);
+
+    await expect(readCloudHold(files)).resolves.toStrictEqual({
+      version: 1,
+      unreadable: true,
+    });
   });
 });

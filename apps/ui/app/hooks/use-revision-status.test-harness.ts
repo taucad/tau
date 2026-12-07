@@ -10,6 +10,8 @@
  */
 
 import { onTestFinished, vi } from 'vitest';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type {
   RevisionDiffEntry,
   RevisionGraph,
@@ -107,6 +109,12 @@ export const revisionStatusHarness = {
   /** D27: which role the account holds on this project, or none at all. */
   role: undefined as ProjectAccessRole | undefined,
   toasts: new Set<(toast: RevisionToast) => void>(),
+  /** The client's own verbs for a copy made outside Tau (project identity W9): the person's choice and Reconnect. */
+  choices: {
+    keepInSync: vi.fn<() => Promise<void>>(async () => undefined),
+    separateCopy: vi.fn<(proposed: string) => Promise<string>>(async (proposed) => proposed),
+    reconnectCheckouts: vi.fn<() => Promise<void>>(async () => undefined),
+  },
   commands: {
     restore: vi.fn<(revisionId: string) => void>(),
     undo: vi.fn(),
@@ -162,6 +170,9 @@ export const revisionStatusHarness = {
     this.toasts.clear();
     for (const command of Object.values(this.commands)) {
       command.mockClear();
+    }
+    for (const choice of Object.values(this.choices)) {
+      choice.mockClear();
     }
   },
 };
@@ -293,6 +304,10 @@ export const revisionStatusMock = (): Record<string, unknown> => {
         ? revisionStatusHarness.comparison
         : revisionStatusHarness.comparisonRead();
     },
+    keepInSync: async () => revisionStatusHarness.choices.keepInSync(),
+    separateCopy: async (proposed: ProjectId) =>
+      projectIdSchema.parse(await revisionStatusHarness.choices.separateCopy(proposed)),
+    reconnectCheckouts: async () => revisionStatusHarness.choices.reconnectCheckouts(),
     send: () => undefined,
     saveRevision: async () => undefined,
     open: () => undefined,

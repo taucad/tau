@@ -20,6 +20,7 @@ const holdsSet = vi.fn(async () => undefined);
 const upgradeDropped = vi.fn(async (): Promise<WorkingCopyRow[]> => []);
 const dropsSettled = vi.fn(async () => undefined);
 const configChangesApplied = vi.fn(async (_changes: unknown) => undefined);
+const storedRows = vi.fn(async (_keys: readonly string[]): Promise<ReadonlyMap<string, WorkingCopyRow>> => new Map());
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   listWorkspaces: async () => [],
@@ -28,6 +29,7 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   settleUpgradeDroppedWorkingCopies: dropsSettled,
   registerWorkingCopies: async () => [],
   applyProjectFileSystemConfigChanges: configChangesApplied,
+  getWorkingCopyRows: storedRows,
 }));
 
 const { applyDiscovery, persistentStorageRootKey, planDiscovery } = await import('#runtime/project-library-storage.js');
@@ -314,6 +316,113 @@ describe('planDiscovery: byte-copy evidence (OQ18, OQ20)', () => {
       expect(holdsSet).toHaveBeenCalledExactlyOnceWith([
         { workingCopyId: earlier.workingCopyId, cloudHeld: { devices: [d1] } },
       ]);
+    });
+  });
+
+  /*
+   * W9: a pass reads its rows, then probes. A separation marks its row before its identity write, so a pass that read
+   * the row unmarked and then probed the new identity as a vacancy finds the row marked when it applies its drop.
+   */
+  describe('a drop a separation overtook (W9, OQ22)', () => {
+    const copy = row(key('a'), projectP, 'gearbox');
+    const fileManager = { workspace: { syncProjectRoots: async () => undefined } } as unknown as Parameters<
+      typeof applyDiscovery
+    >[0];
+
+    it('should plan a drop with the row as the pass read it', async () => {
+      const upserts = await plan([copy], [valid(projectQ, 'gearbox')], ports({}));
+
+      expect(upserts).toContainEqual({
+        kind: 'drop-seen',
+        rows: [{ workingCopyId: copy.workingCopyId, projectId: projectP, locator: workingCopyLocatorKey(copy) }],
+      });
+    });
+
+    it.each([
+      ['marked', { ...copy, separating: { projectId: projectQ } }],
+      ['moved to its new project', { ...copy, projectId: projectQ }],
+      ['gone, its remover releasing it', undefined],
+    ])('should keep the device state of a row %s since the pass read it', async (_name, stored) => {
+      configChangesApplied.mockClear();
+      const released = vi.fn(async () => undefined);
+      storedRows.mockResolvedValueOnce(new Map(stored === undefined ? [] : [[copy.workingCopyId, stored]]));
+
+      const releasing = { ...worker, deleteProjectResources: released } as unknown as ProjectLibraryObjectStore;
+      await applyDiscovery(fileManager, async () => releasing, {
+        writes: {
+          upserts: [
+            {
+              kind: 'drop-seen',
+              rows: [{ workingCopyId: copy.workingCopyId, projectId: projectP, locator: workingCopyLocatorKey(copy) }],
+            },
+          ],
+          deletes: [copy.workingCopyId],
+        },
+        stopped: () => false,
+      });
+
+      expect(released).not.toHaveBeenCalled();
+      expect(configChangesApplied).not.toHaveBeenCalledWith(expect.objectContaining({ deletes: [copy.workingCopyId] }));
+    });
+
+    /* W9 review M3: a marked row whose directory is gone is dropped once the resume gives its separation up. */
+    it('should drop a marked row whose directory is gone once its mark is cleared, and not before', async () => {
+      const marked = { ...copy, separating: { projectId: projectQ } };
+      const upserts = await plan([marked], [], ports({}));
+      const seen = upserts.find((upsert) => upsert.kind === 'drop-seen');
+      expect(seen).toEqual({
+        kind: 'drop-seen',
+        rows: [
+          {
+            workingCopyId: copy.workingCopyId,
+            projectId: projectP,
+            locator: workingCopyLocatorKey(copy),
+          },
+        ],
+      });
+      const writes = { upserts: [seen!], deletes: [copy.workingCopyId] };
+      const released = vi.fn(async () => undefined);
+      const releasing = {
+        ...worker,
+        deleteProjectResources: released,
+      } as unknown as ProjectLibraryObjectStore;
+
+      storedRows.mockResolvedValueOnce(new Map([[copy.workingCopyId, marked]]));
+      await applyDiscovery(fileManager, async () => releasing, {
+        writes,
+        stopped: () => false,
+      });
+      expect(released).not.toHaveBeenCalled();
+
+      /* The resume found the directory gone and cleared the mark: the row is the one the pass read. */
+      const { separating: _mark, ...cleared } = marked;
+      storedRows.mockResolvedValueOnce(new Map([[copy.workingCopyId, cleared]]));
+      await applyDiscovery(fileManager, async () => releasing, {
+        writes,
+        stopped: () => false,
+      });
+      expect(released).toHaveBeenCalledExactlyOnceWith(copy.workingCopyId);
+    });
+
+    it('should apply a drop whose row is still the one the pass read', async () => {
+      const released = vi.fn(async () => undefined);
+      storedRows.mockResolvedValueOnce(new Map([[copy.workingCopyId, copy]]));
+
+      const releasing = { ...worker, deleteProjectResources: released } as unknown as ProjectLibraryObjectStore;
+      await applyDiscovery(fileManager, async () => releasing, {
+        writes: {
+          upserts: [
+            {
+              kind: 'drop-seen',
+              rows: [{ workingCopyId: copy.workingCopyId, projectId: projectP, locator: workingCopyLocatorKey(copy) }],
+            },
+          ],
+          deletes: [copy.workingCopyId],
+        },
+        stopped: () => false,
+      });
+
+      expect(released).toHaveBeenCalledExactlyOnceWith(copy.workingCopyId);
     });
   });
 

@@ -488,6 +488,7 @@ vi.mock('#routes/w.$workspace.$project/project-unavailable-overlay.js', async (i
 vi.mock('#routes/w.$workspace.$project/project-manifest-issue-banner.js', () => ({
   ProjectManifestIssueBanner: () => <span hidden data-testid='viewer-box-slot' />,
 }));
+vi.mock('#routes/w.$workspace.$project/project-held-copy-banner.js', () => ({ ProjectHeldCopyBanner: () => null }));
 /* The dock's header actions; the phone hides the header, and their revision facts have their own suites. */
 vi.mock('#routes/w.$workspace.$project/project-workspace-actions.js', () => ({ ProjectWorkspaceActions: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-lane-toggle.js', () => ({ ViewerChatLaneToggle: () => null }));

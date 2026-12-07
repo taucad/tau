@@ -85,6 +85,7 @@ import {
   ensureProjectLibraryState,
   planDiscovery,
   readLocatorEvidence,
+  releaseWorkingCopyState,
   resolveRouteKeys,
   routeDiscoveryView,
   presentWorkspaceRows,
@@ -129,6 +130,11 @@ export type ProjectLibraryServices<
     startObjectStore: () => StartedObjectStore & Readonly<{ wrappedWorker: ObjectStore }>;
     /** Report a machine's first fault once (D23). */
     reportFault: (error: unknown) => void;
+    /**
+     * What the app keeps by a working-copy key outside the worker (its route-keyed stores and evidence queues), released
+     * whenever the library releases the key: a permanent delete, a dropped row, a separated row's old key (W9).
+     */
+    deviceStores?: Readonly<{ release: (workingCopyId: WorkingCopyId) => void }>;
     /** Report that the library's worker failed to start (D5). */
     reportWorkerFailed: (error: unknown) => void;
     /** DF20: whether a newer build stops durable writes now, and the notice when that starts or ends. */
@@ -570,7 +576,9 @@ export class ProjectLibrary<
                 this.#syncWriteStop();
                 return services.buildSkew.isSuperseded();
               },
-              releaseIntent: services.cloudIntent.clear,
+              releaseIntent: (key) => {
+                this.#releaseKeyed(key);
+              },
             });
           }),
         discoveryObservation: createDiscoveryObservation(host),
@@ -722,6 +730,20 @@ export class ProjectLibrary<
         this.forgetProject(projectId);
       },
       failedDeletes: () => this.#failedDeletes(),
+      releaseCopyState: async (key) => {
+        const [fileManager, worker] = await Promise.all([this.#facade(), this.getReadiedWorker()]);
+        await releaseWorkingCopyState(
+          {
+            fileManager,
+            worker,
+            queryClient: this.queryClient,
+            releaseIntent: (released) => {
+              this.#releaseKeyed(released);
+            },
+          },
+          key,
+        );
+      },
     });
     this.workspaceCommands = new WorkspaceCommands({
       workspaceConnection: this.workspaceConnection,
@@ -1456,6 +1478,15 @@ export class ProjectLibrary<
       this.#bootstrapped = true;
       this.recovery.send({ type: 'discoveryReady' });
       this.access.send({ type: 'discoveryReady' });
+      /* A separation a crash cut short is finished, and what a separated row's old key holds released (W9). */
+      const resume = async (): Promise<void> => {
+        try {
+          await this.commands.resumeSeparations();
+        } catch (error) {
+          this.#services.reportFault(asError(error));
+        }
+      };
+      void resume();
     })();
     this.#bootstrap = bootstrap;
     try {
@@ -1519,6 +1550,15 @@ export class ProjectLibrary<
       this.#passError = { epoch, error: asError(error) };
       throw error;
     }
+  }
+
+  /**
+   * What the app keeps by a working-copy key outside the worker, released with the key: its cloud intent, and the
+   * route-keyed stores and evidence queues the app binds (`deviceStores`, W9).
+   */
+  #releaseKeyed(key: WorkingCopyId): void {
+    this.#services.cloudIntent.clear(key);
+    this.#services.deviceStores?.release(key);
   }
 
   /** Settles once no discovery pass is in flight. */
@@ -1625,7 +1665,9 @@ export class ProjectLibrary<
         chatStore,
         queryClient: this.queryClient,
         failedOperationIds: this.#failedDeletes(),
-        releaseIntent: this.#services.cloudIntent.clear,
+        releaseIntent: (key) => {
+          this.#releaseKeyed(key);
+        },
       },
       operation,
     );

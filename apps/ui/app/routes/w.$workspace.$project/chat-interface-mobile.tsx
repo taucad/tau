@@ -4,6 +4,7 @@ import type { DockviewApi } from 'dockview-react';
 import { ChatHistory } from '#routes/w.$workspace.$project/chat-history.js';
 import { ProjectUnavailableOverlay } from '#routes/w.$workspace.$project/project-unavailable-overlay.js';
 import { ProjectManifestIssueBanner } from '#routes/w.$workspace.$project/project-manifest-issue-banner.js';
+import { ProjectHeldCopyBanner } from '#routes/w.$workspace.$project/project-held-copy-banner.js';
 import { cn } from '@taucad/ui/utils/cn';
 import { DensityProvider } from '@taucad/ui/components/density-context';
 import { useAdmissionCommitRef } from '#hooks/use-admission.js';
@@ -752,6 +753,7 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
               >
                 <ViewerDockview onApiChange={setViewerApi} onFileActionsChange={setViewerFileActions} />
                 <ProjectManifestIssueBanner />
+                <ProjectHeldCopyBanner />
 
                 {/* Renders the shared failure notice or WorkspaceUnavailableRecovery
             depending on which gate has failed. See Audit R8 for rationale. */}

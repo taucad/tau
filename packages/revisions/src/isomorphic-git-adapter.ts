@@ -1123,8 +1123,9 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
    * - `unavailable`: the copies cannot be told apart, so the record is kept, unlisted, until it is reconnected: the
    *   marker names a vacant owner (renamed, or the source of a byte copy opened while it is away) and no record device
    *   this copy holds (an owner that rotated before its rename, or neither side has a device); the marker cannot be
-   *   read; or another copy took the tree by a vacant claim. Owed (W9): a Reconnect on the person's action, now that
-   *   W7's rows tell a renamed owner from a byte copy.
+   *   read; or another copy took the tree by a vacant claim. The person's **Reconnect** (`onWord`, W9) takes a tree
+   *   whose marked owner is vacant without a shared device, claimed from that owner, so the owner, if it comes back,
+   *   keeps its record unlisted rather than losing it; a tree another existing copy holds stays unavailable.
    *
    * A tree with no marker (one written before OQ6) is claimed by the first copy to open it. A marker whose owner is
    * vacant is claimed by a copy that holds one of the record devices it names, and the claim names the vacant owner
@@ -1134,11 +1135,13 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
    *
    * @param area - The storage root's trees.
    * @param record - One registry record of this copy.
+   * @param onWord - Whether the person asked to reconnect.
    * @returns Whether the record is this copy's, void, or kept unlisted.
    */
   const treeStanding = async (
     area: CheckoutTreeArea,
     record: CheckoutRecord,
+    onWord = false,
   ): Promise<'own' | 'void' | 'unavailable'> => {
     if (!(await area.files.exists(record.tree))) {
       return 'void';
@@ -1163,7 +1166,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
           return marker.claimedFrom === undefined ? 'void' : 'unavailable';
         }
         if (!ownerExists) {
-          if (!sharesRecordDevice(marker, devices)) {
+          if (!onWord && !sharesRecordDevice(marker, devices)) {
             return 'unavailable';
           }
           claimedFrom = marker.owner;
@@ -1191,7 +1194,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
 
   type StandingRecord = Readonly<{ record: CheckoutRecord; standing: 'own' | 'unavailable' }>;
   /* Every record and its standing; a void one is dropped on the way and its branch keeps its head. */
-  const standingRecords = async (): Promise<readonly StandingRecord[]> => {
+  const standingRecords = async (onWord = false): Promise<readonly StandingRecord[]> => {
     const listed = async (directory: string): Promise<readonly string[]> => {
       if (!(await gitFiles.exists(directory))) {
         return [];
@@ -1208,7 +1211,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
         continue;
       }
       // oxlint-disable-next-line no-await-in-loop -- a claim is a write; one record at a time.
-      const standing = area === undefined ? 'own' : await treeStanding(area, record);
+      const standing = area === undefined ? 'own' : await treeStanding(area, record, onWord);
       if (standing === 'void') {
         /* Void: the record goes and its branch keeps its head. A record is never read as an empty tree. */
         // oxlint-disable-next-line no-await-in-loop -- as above
@@ -1221,8 +1224,11 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
   };
 
   /* The checkouts this copy can open: an unavailable record is kept, and never read as a tree. */
-  const listCheckoutRecords = async (): Promise<readonly Checkout[]> => {
-    const kept = await standingRecords();
+  /* How many records the last listing kept unavailable, for the page's Reconnect (W9). */
+  let unavailableCount = 0;
+  const listCheckoutRecords = async (onWord = false): Promise<readonly Checkout[]> => {
+    const kept = await standingRecords(onWord);
+    unavailableCount = kept.filter(({ standing }) => standing === 'unavailable').length;
     return Object.freeze(
       await Promise.all(
         kept.filter(({ standing }) => standing === 'own').map(async ({ record }) => checkoutOf(record)),
@@ -2166,6 +2172,24 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     if (!(await gitFiles.exists(`${gitdir}/index`))) {
       await syncLiveIndex();
     }
+  };
+
+  /* The live checkout, then every linked one this copy can open; `onWord` is the person's Reconnect (W9). */
+  const listCheckouts = async (onWord = false): Promise<readonly Checkout[]> => {
+    const { projectId, workingCopyId } = requireCheckouts();
+    const head = await port.readHead();
+    const live: Checkout = Object.freeze({
+      id: liveCheckoutId,
+      projectId,
+      /* The page's route for the live project, as the architecture's L3 row
+       * spells it (architecture:448) — the same kind of value the linked
+       * checkouts report, so one consumer opens either by its root. */
+      root: `/projects/${workingCopyId ?? projectId}`,
+      kind: 'live',
+      branch: head?.branch,
+      baseRevisionId: head?.head,
+    });
+    return Object.freeze([live, ...(await listCheckoutRecords(onWord))]);
   };
 
   const port: RevisionPort = Object.freeze({
@@ -3183,21 +3207,13 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
       return JSON.stringify([exclude ?? null, ignoreCase]);
     },
 
-    listCheckouts: async (): Promise<readonly Checkout[]> => {
-      const { projectId, workingCopyId } = requireCheckouts();
-      const head = await port.readHead();
-      const live: Checkout = Object.freeze({
-        id: liveCheckoutId,
-        projectId,
-        /* The page's route for the live project, as the architecture's L3 row
-         * spells it (architecture:448) — the same kind of value the linked
-         * checkouts report, so one consumer opens either by its root. */
-        root: `/projects/${workingCopyId ?? projectId}`,
-        kind: 'live',
-        branch: head?.branch,
-        baseRevisionId: head?.head,
-      });
-      return Object.freeze([live, ...(await listCheckoutRecords())]);
+    listCheckouts: async (): Promise<readonly Checkout[]> => listCheckouts(),
+
+    reconnectCheckouts: async (): Promise<readonly Checkout[]> => listCheckouts(true),
+
+    unavailableCheckouts: async (): Promise<number> => {
+      await Promise.resolve();
+      return unavailableCount;
     },
 
     /**

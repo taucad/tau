@@ -2273,7 +2273,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
    * @param devices - This copy's current record devices.
    * @returns Whether the tree is this copy's again; otherwise its record is kept, unlisted.
    */
-  const reclaimVacantTree = async (root: string, devices: readonly string[]): Promise<boolean> => {
+  const reclaimVacantTree = async (root: string, devices: readonly string[], onWord = false): Promise<boolean> => {
     const self = await canonicalPath();
     try {
       const marker = await readOwnerMarker(root);
@@ -2291,7 +2291,8 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
             return false;
           }
         }
-        if (!sharesRecordDevice(marker, devices)) {
+        /* A shared device proves the tree this copy's; without one, only the person's Reconnect takes it (W9). */
+        if (!onWord && !sharesRecordDevice(marker, devices)) {
           return false;
         }
         if (!(await claimVacantMarker(root, marker.owner, devices))) {
@@ -2373,17 +2374,19 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
    * never dropped, and not listed: it is unavailable until it is reconnected, and its branch keeps the record, so no
    * second tree is made for it.
    *
-   * Owed (W9): a Reconnect of an unavailable record on the person's action, now that W7's rows tell a renamed owner from
-   * a byte copy. A tree written before markers whose owner was renamed before a newer client listed it has no marker to claim
-   * it by, so it stays unavailable until that Reconnect.
+   * The person's **Reconnect** (W9) takes a tree whose marked owner is vacant without a shared device: their word that
+   * the vacant owner was this copy before a rename. A tree another existing copy holds, or one whose marker cannot be
+   * read (a tree written before markers), stays unavailable: nothing on disk says it was this copy's.
    *
    * @param root - The worktree's root, as Git listed it.
    * @param devices - This copy's current record devices, read once per listing.
+   * @param onWord - Whether the person asked to reconnect.
    * @returns Whether the worktree is listed, kept unavailable, or dropped.
    */
   const settleLinkedWorktree = async (
     root: string,
     devices: () => Promise<readonly string[]>,
+    onWord = false,
   ): Promise<'list' | 'unavailable' | 'drop'> => {
     const standing = await worktreeStanding(root);
     if (standing === 'missing' || (standing === 'foreign' && !(await takenFromThisCopy(root)))) {
@@ -2394,7 +2397,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       return 'unavailable';
     }
     if (standing === 'vacant') {
-      return (await reclaimVacantTree(root, await devices())) ? 'list' : 'unavailable';
+      return (await reclaimVacantTree(root, await devices(), onWord)) ? 'list' : 'unavailable';
     }
     if (standing === 'own') {
       await confirmOwnTree(root, await devices());
@@ -2407,13 +2410,14 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
    *
    * @returns The live checkout first, then every linked one.
    */
-  const listWorktrees = async (): Promise<readonly Checkout[]> => {
+  const listWorktrees = async (onWord = false): Promise<readonly Checkout[]> => {
     const { projectId, directory, treesInRoot } = requireCheckouts();
     const zero = await zeroObjectId();
     const checkoutsRoot = await pathOnDisk(directory);
     const listing = await text(['worktree', 'list', '--porcelain']);
     const blocks = listing.split('\n\n');
     const collected: Checkout[] = [];
+    let unavailable = 0;
     let devices: Promise<readonly string[]> | undefined;
     const devicesOnce = async (): Promise<readonly string[]> => {
       devices ??= currentRecordDevices();
@@ -2442,7 +2446,11 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
         continue;
       }
       // oxlint-disable-next-line no-await-in-loop -- one worktree at a time: a claim is a write.
-      if (linked && (await settleLinkedWorktree(root, devicesOnce)) !== 'list') {
+      const settled = linked ? await settleLinkedWorktree(root, devicesOnce, onWord) : 'list';
+      if (settled === 'unavailable') {
+        unavailable += 1;
+      }
+      if (settled !== 'list') {
         continue;
       }
       const branchName = branch?.startsWith(`${branchRefPrefix}/`)
@@ -2463,8 +2471,11 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
         }),
       );
     }
+    unavailableCount = unavailable;
     return Object.freeze(collected);
   };
+  /* How many worktrees the last listing kept unavailable, for the page's Reconnect (W9). */
+  let unavailableCount = 0;
 
   /**
    * One environment with one more variable.
@@ -3959,6 +3970,11 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     },
 
     listCheckouts: async (): Promise<readonly Checkout[]> => listWorktrees(),
+    reconnectCheckouts: async (): Promise<readonly Checkout[]> => listWorktrees(true),
+    unavailableCheckouts: async (): Promise<number> => {
+      await Promise.resolve();
+      return unavailableCount;
+    },
 
     /*
      * The files stock Git leaves in a worktree's admin directory while an

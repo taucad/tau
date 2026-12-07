@@ -23,6 +23,10 @@ import type {
 } from '#runtime/project-library-commands.js';
 import type { ProjectLibraryRootFacade, ProjectLibraryWorker } from '#types/project-library-io.types.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
+import type { ProjectLibraryState } from '#types/project-library.types.js';
+import type { EditorState } from '@taucad/ui-core/types/editor.types';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 
@@ -62,6 +66,29 @@ vi.mock('@taucad/agent-host/browser', () => ({
   },
 }));
 
+/*
+ * A separation's rows and route (W9): an in-memory store of rows and of old keys left to release, with the semantics
+ * `handle-store.working-copies.test.ts` proves of the real store, and a step that may fail once to stand for a crash.
+ */
+type ModelRow = Record<string, unknown> & { workingCopyId: string; projectId: string; separating?: SeparatingModel };
+type SeparatingModel = { projectId: string; workingCopyId?: string };
+const separation = vi.hoisted(() => ({
+  routeId: '' as string,
+  rows: new Map<string, ModelRow>(),
+  dropped: [] as Array<{ workingCopyId: string; projectId: string; reason: 'separated'; successor: string }>,
+  minted: [] as string[],
+  crashAt: undefined as string | undefined,
+  /* W9: the workspace rows, and each copy's `.git` hold evidence by its directory. */
+  workspaces: [] as Array<{ workspaceId: string; name: string; path?: string }>,
+  holds: new Map<string, boolean>(),
+  crash(step: string): void {
+    if (separation.crashAt === step) {
+      separation.crashAt = undefined;
+      throw new Error(`crashed at ${step}`);
+    }
+  },
+}));
+
 /* A create's storage: the Home backend, and an allocation that records the name it is asked for. */
 const creation = vi.hoisted(() => ({
   storageResolved: vi.fn(),
@@ -69,18 +96,113 @@ const creation = vi.hoisted(() => ({
 }));
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
+  /* A separation's workspace rows, while a separation test runs. */
+  getWorkspace: async (workspaceId: string) => {
+    if (separation.routeId !== '') {
+      return separation.workspaces.find((workspace) => workspace.workspaceId === workspaceId);
+    }
+    const original = await importOriginal<{ getWorkspace: (id: string) => Promise<unknown> }>();
+    return original.getWorkspace(workspaceId);
+  },
   getHomeStorageBackend: async () => {
     creation.storageResolved();
     return 'opfs';
   },
-}));
-vi.mock('#runtime/project-library-storage.js', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  allocateProjectBasePath: async (_client: unknown, _root: unknown, name: string) => {
-    creation.allocatedNames.push(name);
-    throw new Error('stop after allocation');
+  getProjectFileSystemConfig: async (key: string) => separation.rows.get(key),
+  listWorkspaces: async () => separation.workspaces,
+  getAllProjectFileSystemConfigs: async () => [...separation.rows.values()],
+  getHeldWorkingCopyKeys: async (keys: readonly string[]) => new Set(keys.filter((key) => separation.rows.has(key))),
+  getUpgradeDroppedWorkingCopies: async () => [...separation.dropped],
+  settleUpgradeDroppedWorkingCopies: async (keys: readonly string[]) => {
+    separation.dropped = separation.dropped.filter((row) => !keys.includes(row.workingCopyId));
   },
 }));
+/* The held copy's row writes (W9), over the same model rows. */
+vi.mock('@taucad/files-ui/filesystem/held-copy-rows', () => ({
+  recordHeldChoices: async (keys: readonly string[], choice: string) => {
+    separation.crash('choice');
+    const recorded = keys.filter(
+      (key) => separation.rows.get(key)?.separating === undefined && separation.rows.has(key),
+    );
+    for (const key of recorded) {
+      separation.rows.set(key, {
+        ...separation.rows.get(key)!,
+        heldChoice: choice,
+      });
+    }
+    return recorded;
+  },
+  keepWorkingCopyInSync: async (key: string) => {
+    separation.crash('settle');
+    const row = separation.rows.get(key);
+    if (row !== undefined) {
+      const { heldChoice: _choice, separating: _mark, ...kept } = row;
+      separation.rows.set(key, kept as ModelRow);
+    }
+    return separation.rows.get(key);
+  },
+  abandonWorkingCopySeparation: async (key: string, becomes: string) => {
+    const row = separation.rows.get(key);
+    if (row?.separating?.projectId !== becomes) {
+      return undefined;
+    }
+    const { separating: _mark, ...kept } = row;
+    separation.rows.set(key, kept as ModelRow);
+    return kept;
+  },
+  markWorkingCopySeparating: async (key: string, becomes: string) => {
+    separation.crash('mark');
+    const row = separation.rows.get(key);
+    if (row === undefined) {
+      return undefined;
+    }
+    const successor =
+      row.separating?.workingCopyId ?? (row.workingCopyId === row.projectId ? separation.minted.shift() : undefined);
+    const next = {
+      ...row,
+      separating: { projectId: becomes, ...(successor === undefined ? {} : { workingCopyId: successor }) },
+    };
+    separation.rows.set(key, next);
+    return next;
+  },
+  separateWorkingCopy: async (key: string, mark: SeparatingModel) => {
+    separation.crash('row');
+    const row = separation.rows.get(key);
+    if (row?.separating?.projectId !== mark.projectId) {
+      return row ?? (mark.workingCopyId === undefined ? undefined : separation.rows.get(mark.workingCopyId));
+    }
+    const { separating, cloudHeld: _held, ...kept } = row;
+    const successor = separating.workingCopyId;
+    const next = {
+      ...kept,
+      projectId: mark.projectId,
+      cloudRemote: false,
+      ...(successor === undefined ? {} : { workingCopyId: successor, origin: 'discovered' }),
+    };
+    if (successor !== undefined) {
+      separation.rows.delete(key);
+      separation.dropped.push({ workingCopyId: key, projectId: row.projectId, reason: 'separated', successor });
+    }
+    separation.rows.set(next.workingCopyId, next);
+    return next;
+  },
+}));
+vi.mock('#runtime/project-library-storage.js', async (importOriginal) => {
+  const original = await importOriginal<Record<string, unknown> & { resolveRouteKeys: (key: string) => unknown }>();
+  return {
+    ...original,
+    allocateProjectBasePath: async (_client: unknown, _root: unknown, name: string) => {
+      creation.allocatedNames.push(name);
+      throw new Error('stop after allocation');
+    },
+    resolveRouteKeys: async (routeKey: string) =>
+      separation.routeId === '' ? original.resolveRouteKeys(routeKey) : { routeId: separation.routeId },
+    readLocatorEvidence: async (_storage: unknown, _projectId: string, locator: { relativeDirectory: string }) => {
+      const held = separation.holds.get(locator.relativeDirectory);
+      return held === undefined ? undefined : { cloudRepository: !held, held };
+    },
+  };
+});
 
 /** A chat's projection, as the stand-in `isCaughtUp` below reads it. */
 type Projection = Readonly<{ caughtUp: boolean }>;
@@ -398,5 +520,701 @@ describe('ProjectCommands.createProject naming (C1)', () => {
     await expect(created).rejects.toThrow('stop after allocation');
     expect(generate).not.toHaveBeenCalled();
     expect(creation.allocatedNames).toEqual(['Pipe Wall Bracket']);
+  });
+});
+
+describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)', () => {
+  type Host = ProjectCommandsHost<ProjectLibraryWorker, Projection>;
+
+  const minted = examplePrefixedId(idPrefix.workingCopy, 'minted');
+  const fresh = examplePrefixedId(idPrefix.workingCopy, 'fresh');
+  const migrated = examplePrefixedId(idPrefix.project, 'p1') as unknown as string;
+  const identityOf = (projectId: string): string => `${JSON.stringify({ version: 1, projectId })}\n`;
+  /* The copy's hold record, by the path the authority's scoped reads name it (the row's directory is `copy`). */
+  const holdPath = '/copy/.git/tau-cloud-hold.json';
+
+  /**
+   * A copy at `routeId` holding `p1`, with every store the separation writes in memory: its identity file, its chats,
+   * its library state and layout by key, what was released, and the copy's hold record as its revision client keeps it.
+   */
+  const separateWith = (routeId: string) => {
+    separation.routeId = routeId;
+    separation.rows = new Map([
+      [
+        routeId,
+        {
+          workingCopyId: routeId,
+          projectId: p1,
+          origin: routeId === migrated ? 'migrated' : 'discovered',
+          backend: 'opfs',
+          providerBasePath: 'copy',
+          cloudHeld: { devices: [] },
+        },
+      ],
+    ]);
+    separation.dropped = [];
+    separation.minted = [fresh];
+    const files = new Map<string, string>([[`/projects/${routeId}/.tau/project.json`, identityOf(p1)]]);
+    /* The copy's directory as the authority's scoped reads reach it: there or gone, and its `.git` hold record. */
+    const disk = {
+      gone: false,
+      failure: undefined as Error | undefined,
+      identityFailure: undefined as Error | undefined,
+    };
+    const missing = (): Error => Object.assign(new Error('missing'), { code: 'ENOENT' });
+    const fileManager = {
+      scopedStorage: {
+        readShallowDirectory: async () => {
+          if (disk.failure !== undefined) {
+            throw disk.failure;
+          }
+          if (disk.gone) {
+            throw missing();
+          }
+          return [];
+        },
+        readFile: async (path: string) => {
+          const text = files.get(path);
+          if (text === undefined) {
+            throw missing();
+          }
+          return text;
+        },
+      },
+      recordFiles: {
+        readFile: async (path: string) => {
+          if (disk.identityFailure !== undefined && path.endsWith('/.tau/project.json')) {
+            throw disk.identityFailure;
+          }
+          const text = files.get(path);
+          if (text === undefined) {
+            throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+          }
+          return new TextEncoder().encode(text);
+        },
+        writeFile: async (path: string, data: Uint8Array<ArrayBuffer>) => {
+          separation.crash('identity');
+          files.set(path, new TextDecoder().decode(data));
+        },
+      },
+      workspace: { syncProjectRoots: async () => undefined },
+    } as unknown as ProjectLibraryRootFacade;
+    const chats = new Map([
+      ['c1', chatOf('c1')],
+      ['c2', chatOf('c2')],
+    ]);
+    const chatStore = mock<ChatStorage>({ getChatsForResource: async () => [...chats.values()] });
+    chatStore.updateChat.mockImplementation(async (_key, chatId, update) => {
+      separation.crash(`chat ${chatId}`);
+      const next: Chat = { ...chats.get(chatId)!, ...(update as Partial<Chat>) };
+      chats.set(chatId, next);
+      return next;
+    });
+    const states = new Map<string, ProjectLibraryState>([
+      [
+        routeId,
+        {
+          workingCopyId:
+            routeId === migrated
+              ? migratedWorkingCopyId(projectIdSchema.parse(routeId))
+              : workingCopyIdSchema.parse(routeId),
+          projectId: projectIdSchema.parse(p1),
+          lastActivityAt: 7,
+        },
+      ],
+    ]);
+    const layouts = new Map<string, EditorState>([
+      [routeId, { workingCopyId: routeId, focusedChatId: 'c1' } as unknown as EditorState],
+    ]);
+    const worker = mock<ProjectLibraryWorker>({
+      getProjectLibraryState: async (key) => states.get(key),
+      /* As the IndexedDB provider does: a key that already has a row keeps it, and nothing is written. */
+      createProjectLibraryState: async (state) => {
+        separation.crash('state');
+        const existing = states.get(state.workingCopyId);
+        if (existing !== undefined) {
+          return existing;
+        }
+        states.set(state.workingCopyId, state);
+        return state;
+      },
+      setProjectLibraryProjectId: async (key, projectId) => {
+        separation.crash('state');
+        const existing = states.get(key);
+        if (existing !== undefined) {
+          states.set(key, { ...existing, projectId });
+        }
+        return existing === undefined ? undefined : states.get(key);
+      },
+      getEditorState: async (key) => layouts.get(key),
+    });
+    worker.updateEditorState.mockImplementation(async (layout) => {
+      layouts.set(layout.workingCopyId, layout as EditorState);
+      return layout as EditorState;
+    });
+    const released: string[] = [];
+    const registry = registryOf([p1]);
+    const host = mock<Host>({
+      /* A copy per host: the mock wraps what it is given, and a shared object would be wrapped again by every test. */
+      services: { ...services },
+      whenDiscoveryReady: async () => undefined,
+      facade: async () => fileManager,
+      chatStore: () => chatStore,
+      readiedWorker: async () => worker,
+      sessions: () => registry,
+      refreshListingRows: async () => undefined,
+      releaseCopyState: async (key) => {
+        separation.crash('release');
+        states.delete(key);
+        layouts.delete(key);
+        released.push(key);
+      },
+    });
+    /* The revision client's half: the hold record it keeps, which answers an earlier separation's project. */
+    const hold = { separated: undefined as string | undefined };
+    const holdRevisions = vi.fn(async (proposed: string) => {
+      hold.separated ??= proposed;
+      files.set(holdPath, `${JSON.stringify({ version: 1, separated: hold.separated })}\n`);
+      separation.crash('hold');
+      return projectIdSchema.parse(hold.separated);
+    });
+    /* The revision client's Keep in sync: the original's remote restored and the hold record deleted. */
+    const releaseHold = vi.fn(async () => {
+      files.delete(holdPath);
+      hold.separated = undefined;
+    });
+    const commands = new ProjectCommands(host);
+    return {
+      commands,
+      holdRevisions,
+      releaseHold,
+      hold,
+      disk,
+      files,
+      chats,
+      states,
+      layouts,
+      released,
+      registry,
+      worker,
+    };
+  };
+
+  type Separation = ReturnType<typeof separateWith>;
+
+  /** Where a finished separation leaves the copy: one row under its key, no mark, every store on the new project. */
+  const expectConverged = (copy: Separation, key: string, from: string): void => {
+    const becomes = copy.hold.separated!;
+    expect([...separation.rows.values()]).toEqual([
+      expect.objectContaining({ workingCopyId: key, projectId: becomes, cloudRemote: false }),
+    ]);
+    expect(separation.rows.get(key)?.separating).toBeUndefined();
+    expect(separation.rows.get(key)?.['cloudHeld']).toBeUndefined();
+    expect(copy.files.get(`/projects/${from}/.tau/project.json`)).toBe(identityOf(becomes));
+    expect([...copy.chats.values()].map((chat) => chat.resourceId)).toEqual([becomes, becomes]);
+    expect(copy.states.get(key)).toMatchObject({ workingCopyId: key, projectId: becomes, lastActivityAt: 7 });
+    expect(separation.dropped).toEqual([]);
+    if (key === from) {
+      expect(copy.released).toEqual([]);
+    } else {
+      /* OQ22: nothing stays under the old key, which names the project the copy left. */
+      expect(copy.states.has(from)).toBe(false);
+      expect(copy.layouts.get(key)).toMatchObject({ workingCopyId: key, focusedChatId: 'c1' });
+      expect(copy.released).toContain(from);
+    }
+  };
+
+  afterEach(() => {
+    separation.routeId = '';
+    separation.rows = new Map();
+    separation.dropped = [];
+    separation.crashAt = undefined;
+    separation.workspaces = [];
+  });
+
+  it('should hold the copy, then mark its row, write its identity, chats and row, and close its session', async () => {
+    const copy = separateWith(minted);
+
+    const keys = await copy.commands.makeSeparateProject(p1, copy.holdRevisions);
+
+    expect(keys).toEqual({ workingCopyId: minted, projectId: copy.hold.separated });
+    expect(keys.projectId.startsWith(`${idPrefix.project}_`)).toBe(true);
+    expectConverged(copy, minted, minted);
+    /* The key did not move: its device state stays where it is. */
+    expect(copy.worker.updateEditorState).not.toHaveBeenCalled();
+    expect(copy.registry.sent).toEqual([{ type: 'close', projectId: p1, reason: 'user' }]);
+  });
+
+  it('should move a migrated copy to a minted key with its library state and layout, and release the old key (I15)', async () => {
+    const copy = separateWith(migrated);
+
+    const keys = await copy.commands.makeSeparateProject(p1, copy.holdRevisions);
+
+    expect(keys.workingCopyId).toBe(fresh);
+    expectConverged(copy, fresh, migrated);
+  });
+
+  /* A crash after each step: a retry of the person's choice, or the library's next start, finishes it on one project. */
+  describe.each([
+    ['hold', 'retry'],
+    ['mark', 'retry'],
+    ['identity', 'resume'],
+    ['chat c2', 'resume'],
+    ['state', 'resume'],
+    ['row', 'resume'],
+    ['release', 'resume'],
+  ] as const)('after a crash at %s', (step, finish) => {
+    /* Only a migrated row's key moves, so only its separation has a release to crash in. */
+    it.each(
+      [
+        ['a minted row', minted, minted],
+        ['a migrated row', migrated, fresh],
+      ].filter(([, routeId]) => step !== 'release' || routeId === migrated),
+    )(`should converge on one project for %s (${finish})`, async (_name, routeId, key) => {
+      const copy = separateWith(routeId);
+      separation.crashAt = step;
+
+      if (step === 'release') {
+        /* The row moved before the old key's release: the handoff completes, and the record waits for the start. */
+        vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined);
+        await copy.commands.makeSeparateProject(p1, copy.holdRevisions);
+      } else {
+        await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow(`crashed at ${step}`);
+      }
+      /* Before the mark, the copy is still held and its choice offered again: the retry proposes a new id. */
+      await (finish === 'retry'
+        ? copy.commands.makeSeparateProject(p1, copy.holdRevisions)
+        : copy.commands.resumeSeparations());
+
+      expectConverged(copy, key, routeId);
+    });
+  });
+
+  it('should propose the marked project when the person chooses again after a crash past the mark', async () => {
+    const copy = separateWith(migrated);
+    separation.crashAt = 'identity';
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    const marked = separation.rows.get(migrated)!.separating!.projectId;
+    /* The revision client lost its record (another client deleted it): the row's mark still names the project. */
+    copy.hold.separated = undefined;
+
+    await copy.commands.makeSeparateProject(p1, copy.holdRevisions);
+
+    expect(copy.holdRevisions).toHaveBeenLastCalledWith(marked);
+    expectConverged(copy, fresh, migrated);
+  });
+
+  it('should refuse a copy with no row before holding it', async () => {
+    const copy = separateWith(minted);
+    separation.rows.clear();
+
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow(
+      `Project locator not found: ${p1}`,
+    );
+    expect(copy.holdRevisions).not.toHaveBeenCalled();
+    expect(copy.registry.sent).toEqual([]);
+  });
+
+  /* W9 review: an identity that is there but cannot be read is never taken for none, which a write would replace. */
+  it('should write no identity when the directory’s identity cannot be read, and keep the mark for the next start', async () => {
+    const copy = separateWith(minted);
+    const identityPath = `/projects/${minted}/.tau/project.json`;
+    /* The directory may name another project now: a read that fails says nothing about it. */
+    copy.files.set(identityPath, identityOf(p2));
+    copy.disk.identityFailure = Object.assign(new Error('I/O error'), { code: 'EIO' });
+
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('I/O error');
+
+    expect(copy.files.get(identityPath)).toBe(identityOf(p2));
+    expect(separation.rows.get(minted)?.separating?.projectId).toBe(copy.hold.separated);
+  });
+
+  /* W9 review: the row moved, so the old key's cleanup is a record for the next start, never a failed choice. */
+  it('should hand the copy over under its new key though the old key’s release fails, keeping its record', async () => {
+    const copy = separateWith(migrated);
+    separation.crashAt = 'release';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const keys = await copy.commands.makeSeparateProject(p1, copy.holdRevisions);
+
+    expect(keys.workingCopyId).toBe(fresh);
+    expect(copy.registry.sent).toEqual([{ type: 'close', projectId: p1, reason: 'user' }]);
+    expect(separation.dropped).toEqual([expect.objectContaining({ workingCopyId: migrated, reason: 'separated' })]);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+
+    await copy.commands.resumeSeparations();
+    expectConverged(copy, fresh, migrated);
+  });
+
+  /* W9 review: Keep in sync keeps the mark of a separation whose identity was already written, so a start finishes it. */
+  it('should keep the separation mark on Keep in sync once the directory names the new project', async () => {
+    const copy = separateWith(minted);
+    separation.crashAt = 'chat c2';
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at chat c2');
+    separation.crashAt = undefined;
+    /* The revision client refuses a Keep in sync over a directory that names another project now. */
+    copy.releaseHold.mockRejectedValueOnce(Object.assign(new Error('changed'), { code: 'PROJECT_CHANGED' }));
+
+    await expect(copy.commands.keepInSync(p1, copy.releaseHold)).rejects.toThrow('changed');
+
+    expect(separation.rows.get(minted)?.separating?.projectId).toBe(copy.hold.separated);
+    await copy.commands.resumeSeparations();
+    expectConverged(copy, minted, minted);
+  });
+
+  /* W9 review H1: a separation cut short after its mark, then Keep in sync, then a restart. */
+  describe('after Keep in sync on a copy whose separation was cut short', () => {
+    it.each([
+      ['a minted row', minted],
+      ['a migrated row', migrated],
+    ])('should never name the new project in %s, keeping its key, project and state', async (_name, routeId) => {
+      const copy = separateWith(routeId);
+      separation.crashAt = 'identity';
+      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+
+      await copy.commands.keepInSync(p1, copy.releaseHold);
+      await copy.commands.resumeSeparations();
+
+      expect(copy.releaseHold).toHaveBeenCalledOnce();
+      expect([...separation.rows.values()]).toEqual([
+        expect.objectContaining({ workingCopyId: routeId, projectId: p1 }),
+      ]);
+      expect(separation.rows.get(routeId)?.separating).toBeUndefined();
+      expect(copy.files.get(`/projects/${routeId}/.tau/project.json`)).toBe(identityOf(p1));
+      expect([...copy.chats.values()].map((chat) => chat.resourceId)).toEqual([p1, p1]);
+      expect(copy.states.get(routeId)).toMatchObject({ projectId: p1 });
+      expect(copy.released).toEqual([]);
+      expect(separation.dropped).toEqual([]);
+    });
+
+    it('should give the separation up at the next start when the hold was released without clearing the mark', async () => {
+      const copy = separateWith(migrated);
+      separation.crashAt = 'identity';
+      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+      /* Another client (or a crash between the two halves) released the hold; the row still carries its mark. */
+      await copy.releaseHold();
+
+      await copy.commands.resumeSeparations();
+
+      expect(separation.rows.get(migrated)).toMatchObject({
+        workingCopyId: migrated,
+        projectId: p1,
+      });
+      expect(separation.rows.get(migrated)?.separating).toBeUndefined();
+      expect(copy.files.get(`/projects/${migrated}/.tau/project.json`)).toBe(identityOf(p1));
+      expect(copy.released).toEqual([]);
+    });
+
+    it('should refuse to finish a separation the person kept in sync meanwhile, when asked to separate again', async () => {
+      const copy = separateWith(minted);
+      separation.crashAt = 'identity';
+      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+      await copy.releaseHold();
+      /* A revisions half that answers without writing a record (another client kept the copy in sync between). */
+      const answered = vi.fn(async (proposed: string) => projectIdSchema.parse(proposed));
+
+      await expect(copy.commands.makeSeparateProject(p1, answered)).rejects.toThrow('no longer being separated');
+      expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
+      expect(separation.rows.get(minted)?.separating).toBeUndefined();
+    });
+  });
+
+  /* W9 review N1: the row's mark goes before the hold is released, so a crash in between finishes no separation. */
+  it('should drop the separation mark before releasing the hold, so a release cut short finishes no separation', async () => {
+    const copy = separateWith(migrated);
+    separation.crashAt = 'identity';
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    const releaseCutShort = vi.fn(async () => {
+      throw new Error('crashed at release');
+    });
+
+    await expect(copy.commands.keepInSync(p1, releaseCutShort)).rejects.toThrow('crashed at release');
+    expect(separation.rows.get(migrated)?.separating).toBeUndefined();
+    /* The hold record still names the separation; the library's next start finishes nothing. */
+    await copy.commands.resumeSeparations();
+
+    expect(copy.files.get(`/projects/${migrated}/.tau/project.json`)).toBe(identityOf(p1));
+    expect(separation.rows.get(migrated)).toMatchObject({ workingCopyId: migrated, projectId: p1 });
+    expect(copy.released).toEqual([]);
+  });
+
+  /* W9 review N6: once the hold is released the choice is made; the row's last step failing is not the choice failing. */
+  it('should answer Keep in sync done when only the row step after the release fails, and log it', async () => {
+    const copy = separateWith(minted);
+    separation.rows.set(minted, { ...separation.rows.get(minted)!, heldChoice: 'keep' });
+    separation.crashAt = 'settle';
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await expect(copy.commands.keepInSync(p1, copy.releaseHold)).resolves.toBeUndefined();
+
+    expect(copy.releaseHold).toHaveBeenCalledOnce();
+    expect(warned).toHaveBeenCalledWith(expect.stringContaining('kept in sync'), expect.any(Error));
+    warned.mockRestore();
+  });
+
+  /* W9 review N5: a marked row whose workspace was removed is gone, not unknown. */
+  it('should give up a separation whose workspace no longer exists, as one whose directory is gone', async () => {
+    const copy = separateWith(minted);
+    separation.crashAt = 'identity';
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    const { providerBasePath: _base, backend: _backend, ...rest } = separation.rows.get(minted)!;
+    separation.rows.set(minted, { ...rest, backend: 'webaccess', workspaceId: 'removed', providerBasePath: 'copy' });
+
+    await copy.commands.resumeSeparations();
+
+    expect(separation.rows.get(minted)?.separating).toBeUndefined();
+    expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
+  });
+
+  /* W9 review N5: a marked row whose folder is not connected yet is unknown, and is left for the next start. */
+  it('should leave a separation whose folder is not connected yet for the next start', async () => {
+    const copy = separateWith(minted);
+    separation.crashAt = 'identity';
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    const { providerBasePath: _base, backend: _backend, ...rest } = separation.rows.get(minted)!;
+    separation.rows.set(minted, { ...rest, backend: 'webaccess', workspaceId: 'picked', providerBasePath: 'copy' });
+    separation.workspaces = [{ workspaceId: 'picked', name: 'Picked' }];
+    const refused = Object.assign(new Error('The folder is not connected.'), { name: 'NotAllowedError' });
+    copy.disk.failure = refused;
+
+    await expect(copy.commands.resumeSeparations()).rejects.toBe(refused);
+
+    expect(separation.rows.get(minted)?.separating).toBeDefined();
+  });
+
+  /* W9 review N7: a memory row is never held, so it is never separated and a mark on one is never finished. */
+  it('should refuse to separate a memory row, and give up a mark on one without writing its identity', async () => {
+    const copy = separateWith(minted);
+    const { providerBasePath: _base, backend: _backend, ...rest } = separation.rows.get(minted)!;
+    separation.rows.set(minted, {
+      ...rest,
+      backend: 'memory',
+      storageRootKey: 'memory:copy',
+      providerBasePath: 'copy',
+    });
+
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow();
+    expect(copy.holdRevisions).not.toHaveBeenCalled();
+
+    /* A mark on one, however it came (an older build), with a record naming the separation. */
+    separation.rows.set(minted, { ...separation.rows.get(minted)!, separating: { projectId: p2 } });
+    await copy.commands.resumeSeparations();
+
+    expect(separation.rows.get(minted)?.separating).toBeUndefined();
+    expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
+  });
+
+  /* W9 review M3: a marked row whose directory is gone, and one row's failure among others. */
+  it('should write nothing into a directory that is gone, and clear the mark so the planned drop applies', async () => {
+    const copy = separateWith(minted);
+    separation.crashAt = 'identity';
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    copy.disk.gone = true;
+    copy.files.delete(`/projects/${minted}/.tau/project.json`);
+
+    await copy.commands.resumeSeparations();
+
+    expect(copy.files.has(`/projects/${minted}/.tau/project.json`)).toBe(false);
+    expect(separation.rows.get(minted)).toMatchObject({
+      workingCopyId: minted,
+      projectId: p1,
+    });
+    expect(separation.rows.get(minted)?.separating).toBeUndefined();
+    expect(copy.chats.get('c1')?.resourceId).toBe(p1);
+  });
+
+  it('should finish every other separation and release when one row fails, then report the failure', async () => {
+    const copy = separateWith(minted);
+    separation.crashAt = 'identity';
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('crashed at identity');
+    const failure = Object.assign(new Error('the folder could not be read'), {
+      code: 'EIO',
+    });
+    copy.disk.failure = failure;
+    /* A migrated row an earlier separation moved: its old key still owes a release. */
+    const old = examplePrefixedId(idPrefix.project, 'p2') as unknown as string;
+    separation.dropped = [
+      {
+        workingCopyId: old,
+        projectId: p2,
+        reason: 'separated',
+        successor: fresh,
+      },
+    ];
+
+    await expect(copy.commands.resumeSeparations()).rejects.toBe(failure);
+
+    expect(copy.released).toEqual([old]);
+    expect(separation.dropped).toEqual([]);
+    /* The failed row is left as it was, for the next start. */
+    expect(separation.rows.get(minted)?.separating).toBeDefined();
+  });
+
+  it('should finish nothing and release nothing when no separation is under way', async () => {
+    const copy = separateWith(minted);
+
+    await copy.commands.resumeSeparations();
+
+    expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
+    expect(copy.released).toEqual([]);
+  });
+});
+
+/*
+ * W9, OQ1 option B: a whole copied folder is asked once. The line reads the folder's held copies and the choice
+ * recorded for this copy; the choice is recorded on every held copy of the folder and on no other row.
+ */
+describe('ProjectCommands held copies of a copied folder (project identity W9, OQ1)', () => {
+  type Host = ProjectCommandsHost<ProjectLibraryWorker, Projection>;
+  const keyOf = (letter: string): WorkingCopyId =>
+    workingCopyIdSchema.parse(examplePrefixedId(idPrefix.workingCopy, letter));
+  const a = keyOf('ca');
+  const b = keyOf('cb');
+  const c = keyOf('cc');
+  const outside = keyOf('co');
+  const unheld = keyOf('cu');
+  /** A copy in the connected folder `workspaceId`, its directory named for its project. */
+  const copyRow = (
+    workingCopyId: string,
+    placed: Readonly<{ directory: string; workspaceId: string }>,
+    extra: Record<string, unknown> = {},
+  ): ModelRow => ({
+    workingCopyId,
+    projectId: examplePrefixedId(idPrefix.project, placed.directory),
+    origin: 'discovered',
+    backend: 'webaccess',
+    workspaceId: placed.workspaceId,
+    providerBasePath: placed.directory,
+    ...extra,
+  });
+
+  /** Three held copies in the copied folder `w-copy`, a held copy in another folder, and a copy there not held. */
+  const copiedFolder = () => {
+    separation.routeId = a;
+    separation.workspaces = [
+      { workspaceId: 'w-copy', name: 'Projects (copy)' },
+      { workspaceId: 'w-other', name: 'Projects' },
+    ];
+    separation.rows = new Map(
+      [
+        copyRow(a, { directory: 'pa', workspaceId: 'w-copy' }, { recordDevices: { current: ['d1'], retired: ['d0'] } }),
+        copyRow(b, { directory: 'pb', workspaceId: 'w-copy' }, { cloudHeld: { devices: ['d0'] } }),
+        copyRow(c, { directory: 'pc', workspaceId: 'w-copy' }, { recordDevices: { current: ['d2'], retired: ['d0'] } }),
+        copyRow(
+          unheld,
+          { directory: 'pu', workspaceId: 'w-copy' },
+          { recordDevices: { current: ['d3'], retired: [] } },
+        ),
+        copyRow(outside, { directory: 'po', workspaceId: 'w-other' }, { cloudHeld: { devices: ['d0'] } }),
+      ].map((row) => [row.workingCopyId, row]),
+    );
+    separation.holds = new Map([
+      ['pa', true],
+      ['pc', true],
+      ['pu', false],
+    ]);
+    const host = mock<Host>({
+      /* A copy per host, as above. */
+      services: { ...services },
+      whenDiscoveryReady: async () => undefined,
+      /* No copy's identity names a separation yet: each directory still holds its own project. */
+      facade: async () =>
+        ({
+          scopedStorage: {},
+          recordFiles: {
+            readFile: async () => {
+              throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+            },
+          },
+        }) as unknown as ProjectLibraryRootFacade,
+    });
+    return new ProjectCommands(host);
+  };
+
+  it('should offer one choice for the three held copies of a copied folder, and record it on each', async () => {
+    const commands = copiedFolder();
+
+    const offered = await commands.heldCopyChoice(a);
+    expect(offered).toEqual({
+      folder: { name: 'Projects (copy)', copies: [a, b, c], projects: 3 },
+    });
+    await expect(commands.recordHeldChoice(offered.folder!.copies, 'separate')).resolves.toEqual([a, b, c]);
+
+    for (const key of [a, b, c]) {
+      expect(separation.rows.get(key)?.['heldChoice']).toBe('separate');
+    }
+    /* A copy outside the folder and a copy in it that is not held are unaffected. */
+    expect(separation.rows.get(outside)?.['heldChoice']).toBeUndefined();
+    expect(separation.rows.get(unheld)?.['heldChoice']).toBeUndefined();
+    await expect(commands.heldCopyChoice(a)).resolves.toMatchObject({
+      choice: 'separate',
+    });
+  });
+
+  it('should offer no folder choice for a copy that is the only held copy of its folder', async () => {
+    const commands = copiedFolder();
+    separation.routeId = outside;
+
+    await expect(commands.heldCopyChoice(outside)).resolves.toEqual({});
+  });
+
+  it('should count one project for copies of one original (W9 review M2)', async () => {
+    const commands = copiedFolder();
+    for (const key of [b, c]) {
+      separation.rows.set(key, {
+        ...separation.rows.get(key)!,
+        projectId: separation.rows.get(a)!.projectId,
+      });
+    }
+
+    await expect(commands.heldCopyChoice(a)).resolves.toMatchObject({
+      folder: { copies: [a, b, c], projects: 1 },
+    });
+  });
+
+  it('should answer no choice for a row a separation is under way on (W9 review M1)', async () => {
+    const commands = copiedFolder();
+    await commands.recordHeldChoice([a], 'keep');
+    separation.rows.set(a, {
+      ...separation.rows.get(a)!,
+      separating: { projectId: p2 },
+    });
+
+    const offered = await commands.heldCopyChoice(a);
+
+    expect(offered.choice).toBeUndefined();
+  });
+
+  it('should drop the row’s mark, release the hold, then drop every recorded choice on Keep in sync (W9 review N1)', async () => {
+    const commands = copiedFolder();
+    await commands.recordHeldChoice([a, b], 'keep');
+    separation.rows.set(a, {
+      ...separation.rows.get(a)!,
+      separating: { projectId: p2 },
+    });
+    const releaseHold = vi.fn(async () => {
+      expect(separation.rows.get(a)?.separating).toBeUndefined();
+      expect(separation.rows.get(a)?.['heldChoice']).toBe('keep');
+    });
+
+    await commands.keepInSync(a, releaseHold);
+
+    expect(releaseHold).toHaveBeenCalledOnce();
+    expect(separation.rows.get(a)?.['heldChoice']).toBeUndefined();
+    expect(separation.rows.get(a)?.separating).toBeUndefined();
+    expect(separation.rows.get(b)?.['heldChoice']).toBe('keep');
+  });
+
+  it('should leave the row as it is when the hold could not be released', async () => {
+    const commands = copiedFolder();
+    await commands.recordHeldChoice([a], 'keep');
+
+    await expect(
+      commands.keepInSync(a, async () => {
+        throw new Error('CLOUD_UNNAMED');
+      }),
+    ).rejects.toThrow('CLOUD_UNNAMED');
+    expect(separation.rows.get(a)?.['heldChoice']).toBe('keep');
   });
 });

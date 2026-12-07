@@ -4,9 +4,10 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { idPrefix } from '@taucad/types/constants';
 
-import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import type * as HandleStore from '#filesystem/handle-store.js';
+import type * as HeldCopyRows from '#filesystem/held-copy-rows.js';
 import type * as WorkingCopyRowModule from '#filesystem/working-copy-row.js';
 import { workingCopyLocatorKey } from '#filesystem/working-copy-row.js';
 
@@ -62,7 +63,7 @@ const writeAll = async (db: IDBDatabase, store: string, values: readonly unknown
 /** A fresh profile; with `v4`, one an older build left at version 4 holding these route rows. */
 const loadStore = async (
   v4?: readonly V4Config[],
-): Promise<typeof HandleStore & Pick<typeof WorkingCopyRowModule, 'knownWorkingCopy'>> => {
+): Promise<typeof HandleStore & typeof HeldCopyRows & Pick<typeof WorkingCopyRowModule, 'knownWorkingCopy'>> => {
   globalThis.indexedDB = new IDBFactory();
   if (v4 !== undefined) {
     const db = await open(4, (created) => {
@@ -76,9 +77,11 @@ const loadStore = async (
   }
   vi.resetModules();
   const store = await import('#filesystem/handle-store.js');
+  /* The held copy's row writes (W9) live beside the store and write its database. */
+  const heldCopyRows = await import('#filesystem/held-copy-rows.js');
   const { knownWorkingCopy } = await import('#filesystem/working-copy-row.js');
   await store.pinHomeStorageBackend('indexeddb');
-  return { ...store, knownWorkingCopy };
+  return { ...store, ...heldCopyRows, knownWorkingCopy };
 };
 
 type Store = Awaited<ReturnType<typeof loadStore>>;
@@ -425,6 +428,80 @@ describe('fs-handles v5: the working-copies store', () => {
       expect(read?.cloudHeld).toBeUndefined();
     });
 
+    /* W9, OQ22, I15: Make a separate project marks the row first, then changes its project id in place. */
+    it('should give a separated copy its new project id under the same minted key, and forget its cloud facts', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered', cloudHeld: { devices: ['d0'] }, cloudRemote: true },
+      ]);
+
+      const marked = await store.markWorkingCopySeparating(row!.workingCopyId, projectB);
+      expect(marked).toMatchObject({ projectId: projectA, separating: { projectId: projectB } });
+      expect(marked?.separating?.workingCopyId).toBeUndefined();
+      const separated = await store.separateWorkingCopy(row!.workingCopyId, marked!.separating!);
+
+      expect(separated).toMatchObject({ workingCopyId: row!.workingCopyId, projectId: projectB, cloudRemote: false });
+      expect(separated?.cloudHeld).toBeUndefined();
+      expect(separated?.separating).toBeUndefined();
+      const read = await store.getProjectFileSystemConfig(row!.workingCopyId);
+      expect(read).toMatchObject({ projectId: projectB, providerBasePath: 'one', origin: 'discovered' });
+      expect(await store.getWorkingCopiesOfProject(projectA)).toEqual([]);
+      /* A key that did not move leaves nothing to release. */
+      expect(await store.getUpgradeDroppedWorkingCopies()).toEqual([]);
+    });
+
+    it('should move a migrated row to the key its mark gave it, a discovered row, and record its old key (I15)', async () => {
+      const store = await loadStore([home(projectA, 'one')]);
+
+      const marked = await store.markWorkingCopySeparating(migratedWorkingCopyId(projectA), projectB);
+      const successor = marked?.separating?.workingCopyId;
+      expect(successor?.startsWith(`${idPrefix.workingCopy}_`)).toBe(true);
+      /* A retried mark keeps the key it gave, so a retry moves the row to one key. */
+      await expect(store.markWorkingCopySeparating(migratedWorkingCopyId(projectA), projectB)).resolves.toMatchObject({
+        separating: { projectId: projectB, workingCopyId: successor },
+      });
+      const separated = await store.separateWorkingCopy(migratedWorkingCopyId(projectA), marked!.separating!);
+
+      expect(separated).toMatchObject({
+        workingCopyId: successor,
+        projectId: projectB,
+        origin: 'discovered',
+        providerBasePath: 'one',
+      });
+      expect(await store.getProjectFileSystemConfig(projectA)).toBeUndefined();
+      const rows = await rawAll('workingCopies');
+      expect(rows.map((value) => (value as { workingCopyId: string }).workingCopyId)).toEqual([successor]);
+      /* What the old key still holds is the library's to release, reachable after a crash. */
+      expect(await store.getUpgradeDroppedWorkingCopies()).toEqual([
+        expect.objectContaining({ workingCopyId: projectA, projectId: projectA, reason: 'separated', successor }),
+      ]);
+      /* A retry after the move answers the moved row and records nothing twice. */
+      await expect(
+        store.separateWorkingCopy(migratedWorkingCopyId(projectA), marked!.separating!),
+      ).resolves.toMatchObject({
+        workingCopyId: successor,
+      });
+      expect(await store.getUpgradeDroppedWorkingCopies()).toHaveLength(1);
+    });
+
+    it('should keep a row’s mark through a pass’s rewrite of its facts', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+      await store.markWorkingCopySeparating(row!.workingCopyId, projectB);
+
+      await store.setWorkingCopyHolds([{ workingCopyId: row!.workingCopyId, cloudHeld: { devices: ['d1'] } }]);
+
+      await expect(store.getProjectFileSystemConfig(row!.workingCopyId)).resolves.toMatchObject({
+        separating: { projectId: projectB },
+      });
+    });
+
+    it('should separate nothing for a key with no row', async () => {
+      const store = await loadStore();
+      await expect(store.markWorkingCopySeparating(mintedKey, projectB)).resolves.toBeUndefined();
+      await expect(store.separateWorkingCopy(mintedKey, { projectId: projectB })).resolves.toBeUndefined();
+    });
+
     it('should add a hold only on a copy that has never opened here, and never clear one', async () => {
       const store = await loadStore();
       const [fresh, opened] = await register(store, [
@@ -686,6 +763,298 @@ describe('fs-handles v5: the working-copies store', () => {
       const movedSecond = await store.getProjectFileSystemConfig(second!.workingCopyId);
       expect(movedFirst?.providerBasePath).toBe('beta');
       expect(movedSecond?.providerBasePath).toBe('alpha');
+    });
+  });
+
+  /* W9, OQ1 option B: one choice for a whole copied folder, recorded on each held copy and applied at its next open. */
+  describe('the choice recorded for a copied folder', () => {
+    const projectC = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'c'));
+    const opened = { current: ['d1'], retired: ['d0'] };
+
+    /** A row's recorded choice, read back. */
+    const choiceOf = async (store: Pick<Store, 'getProjectFileSystemConfig'>, key: string) => {
+      const row = await store.getProjectFileSystemConfig(key);
+      return row?.heldChoice;
+    };
+
+    /** Three held copies in one folder and one row outside the choice; every row carries a field this build lacks. */
+    const threeHeld = async () => {
+      const store = await loadStore();
+      const rows = await register(store, [
+        {
+          location: home(projectA, 'copied-a'),
+          origin: 'discovered',
+          cloudHeld: { devices: ['d0'] },
+        },
+        {
+          location: home(projectB, 'copied-b'),
+          origin: 'discovered',
+          cloudHeld: { devices: ['d0'] },
+        },
+        {
+          location: home(projectC, 'copied-c'),
+          origin: 'discovered',
+          cloudHeld: { devices: ['d0'] },
+        },
+        { location: home(projectA, 'elsewhere'), origin: 'discovered' },
+      ]);
+      const [a, b, c, outside] = rows.map((row) => row!.workingCopyId);
+      for (const value of await rawAll('workingCopies')) {
+        // oxlint-disable-next-line no-await-in-loop -- one row after another, as a later build would have written them.
+        await rawPut({
+          ...(value as Record<string, unknown>),
+          identityHead: 'h1',
+        });
+      }
+      return { store, a: a!, b: b!, c: c!, outside: outside! };
+    };
+
+    it('should record one choice on three held copies in one write, keeping fields it does not know', async () => {
+      const { store, a, b, c, outside } = await threeHeld();
+
+      await expect(store.recordHeldChoices([a, b, c], 'separate')).resolves.toEqual([a, b, c]);
+
+      for (const key of [a, b, c]) {
+        // oxlint-disable-next-line no-await-in-loop -- each row read back.
+        await expect(store.getProjectFileSystemConfig(key)).resolves.toMatchObject({ heldChoice: 'separate' });
+      }
+      /* A copy outside the choice is unaffected. */
+      expect(await choiceOf(store, outside)).toBeUndefined();
+      expect(await rawAll('workingCopies')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            identityHead: 'h1',
+            heldChoice: 'separate',
+          }),
+        ]),
+      );
+      const stored = await rawAll('workingCopies');
+      expect(stored.every((value) => (value as { identityHead?: unknown }).identityHead === 'h1')).toBe(true);
+    });
+
+    it('should skip a key with no row and a row a separation is under way on', async () => {
+      const { store, a, b } = await threeHeld();
+      await store.markWorkingCopySeparating(b, projectC);
+
+      await expect(store.recordHeldChoices([a, b, mintedKey], 'keep')).resolves.toEqual([a]);
+      expect(await choiceOf(store, b)).toBeUndefined();
+    });
+
+    it('should keep the choice through the first open of a copy found held, and clear it once applied', async () => {
+      const { store, a } = await threeHeld();
+      await store.recordHeldChoices([a], 'keep');
+
+      await store.recordWorkingCopyOpened(a, {
+        recordDevices: opened,
+        held: true,
+      });
+      const read = await store.getProjectFileSystemConfig(a);
+      expect(read).toMatchObject({ heldChoice: 'keep', recordDevices: opened });
+      expect(read?.cloudHeld).toBeUndefined();
+
+      /* Keep in sync applied: the choice is cleared. */
+      await store.keepWorkingCopyInSync(a);
+      expect(await choiceOf(store, a)).toBeUndefined();
+      expect(await rawAll('workingCopies')).toEqual(
+        expect.arrayContaining([expect.objectContaining({ workingCopyId: a, identityHead: 'h1' })]),
+      );
+    });
+
+    it('should clear the choice of a copy an open found not held, so it never applies to a later hold', async () => {
+      const { store, a, b } = await threeHeld();
+      await store.recordHeldChoices([a, b], 'keep');
+
+      await store.recordWorkingCopyOpened(a, {
+        recordDevices: opened,
+        held: false,
+      });
+      /* An older worker says nothing about the hold, so nothing is cleared on its word. */
+      await store.recordWorkingCopyOpened(b, { recordDevices: opened });
+
+      expect(await choiceOf(store, a)).toBeUndefined();
+      expect(await choiceOf(store, b)).toBe('keep');
+    });
+
+    it('should converge after a crash mid-apply: an applied Keep in sync is cleared at the next open', async () => {
+      const { store, a, b, c } = await threeHeld();
+      await store.recordHeldChoices([a, b, c], 'keep');
+      /* Copy a opened held and its Keep in sync ran; the tab crashed before the choice was cleared. */
+      await store.recordWorkingCopyOpened(a, {
+        recordDevices: opened,
+        held: true,
+      });
+
+      /* Its next open finds the hold gone: the choice is cleared and nothing applies twice. */
+      await store.recordWorkingCopyOpened(a, {
+        recordDevices: opened,
+        held: false,
+      });
+
+      expect(await choiceOf(store, a)).toBeUndefined();
+      expect(await choiceOf(store, b)).toBe('keep');
+      expect(await choiceOf(store, c)).toBe('keep');
+    });
+
+    it('should converge after a crash mid-apply: a separation finished after its mark leaves no choice', async () => {
+      const { store, a } = await threeHeld();
+      await store.recordHeldChoices([a], 'separate');
+      const marked = await store.markWorkingCopySeparating(a, projectC);
+      /* The mark is the choice now: the recorded one is dropped with it (W9 review M1). */
+      expect(marked?.heldChoice).toBeUndefined();
+
+      /* The library's next start finishes the separation from its mark. */
+      const separated = await store.separateWorkingCopy(a, marked!.separating!);
+
+      expect(separated).toMatchObject({
+        workingCopyId: a,
+        projectId: projectC,
+      });
+      expect(separated?.heldChoice).toBeUndefined();
+    });
+
+    it('should carry whether an open found the copy held from the worker to the page that keeps the rows', async () => {
+      const { readWorkingCopyOpenedMessage, workingCopyOpenedMessageType: type } =
+        await import('#filesystem/working-copy-row.js');
+      const devices = { current: [], retired: [] };
+
+      expect(
+        readWorkingCopyOpenedMessage({
+          type,
+          key: 'k',
+          recordDevices: devices,
+          held: false,
+        }),
+      ).toEqual({
+        type,
+        key: 'k',
+        recordDevices: devices,
+        held: false,
+      });
+      expect(
+        readWorkingCopyOpenedMessage({
+          type,
+          key: 'k',
+          recordDevices: devices,
+          held: 'no',
+        }),
+      ).toEqual({
+        type,
+        key: 'k',
+        recordDevices: devices,
+      });
+    });
+
+    it('should drop a recorded Keep in sync when the row is marked, so it never applies under a separation (M1)', async () => {
+      const { store, a } = await threeHeld();
+      await store.recordHeldChoices([a], 'keep');
+
+      const marked = await store.markWorkingCopySeparating(a, projectC);
+
+      expect(marked?.separating).toEqual({ projectId: projectC });
+      expect(marked?.heldChoice).toBeUndefined();
+      expect(await choiceOf(store, a)).toBeUndefined();
+      expect(await rawAll('workingCopies')).toEqual(
+        expect.arrayContaining([expect.objectContaining({ workingCopyId: a, identityHead: 'h1' })]),
+      );
+    });
+
+    it('should drop the separation mark and any choice when Keep in sync is applied (H1)', async () => {
+      const { store, a, b } = await threeHeld();
+      await store.markWorkingCopySeparating(a, projectC);
+      await store.recordHeldChoices([b], 'separate');
+
+      await expect(store.keepWorkingCopyInSync(a)).resolves.toMatchObject({
+        workingCopyId: a,
+        projectId: projectA,
+      });
+      await store.keepWorkingCopyInSync(b);
+
+      for (const key of [a, b]) {
+        // oxlint-disable-next-line no-await-in-loop -- each row read back.
+        const row = await store.getProjectFileSystemConfig(key);
+        expect(row?.separating).toBeUndefined();
+        expect(row?.heldChoice).toBeUndefined();
+      }
+      /* The row keeps its project, its key and the fields this build does not know. */
+      expect(await rawAll('workingCopies')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            workingCopyId: a,
+            projectId: projectA,
+            identityHead: 'h1',
+          }),
+        ]),
+      );
+    });
+
+    it('should give up only the separation the mark names, keeping the row’s key and project', async () => {
+      const { store, a } = await threeHeld();
+      await store.markWorkingCopySeparating(a, projectC);
+
+      await expect(store.abandonWorkingCopySeparation(a, projectB)).resolves.toBeUndefined();
+      const kept = await store.getProjectFileSystemConfig(a);
+      expect(kept?.separating).toEqual({ projectId: projectC });
+
+      await store.abandonWorkingCopySeparation(a, projectC);
+      const given = await store.getProjectFileSystemConfig(a);
+      expect(given).toMatchObject({ workingCopyId: a, projectId: projectA });
+      expect(given?.separating).toBeUndefined();
+    });
+
+    it('should drop a choice when a pass re-points the row into another folder (M2)', async () => {
+      const store = await loadStore();
+      const [copy] = await register(store, [
+        {
+          location: {
+            projectId: projectA,
+            backend: 'webaccess',
+            workspaceId: 'w-copy',
+            providerBasePath: 'pa',
+          },
+          origin: 'discovered',
+          cloudHeld: { devices: ['d0'] },
+        },
+      ]);
+      const key = copy!.workingCopyId;
+      const before = await store.getProjectFileSystemConfig(key);
+      await store.recordHeldChoices([key], 'keep');
+
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [{ ...before!, providerBasePath: 'pa-renamed' }],
+        deletes: [],
+      });
+      expect(await choiceOf(store, key)).toBe('keep');
+
+      const elsewhere: WorkingCopyRowModule.WorkingCopyRow = {
+        ...before!,
+        backend: 'webaccess',
+        workspaceId: 'w-other',
+        providerBasePath: 'pa',
+      };
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [elsewhere],
+        deletes: [],
+      });
+      expect(await store.getProjectFileSystemConfig(key)).toMatchObject({
+        workspaceId: 'w-other',
+      });
+      expect(await choiceOf(store, key)).toBeUndefined();
+    });
+
+    it('should keep a choice as stored when a pass moves the row', async () => {
+      const { store, a } = await threeHeld();
+      const before = await store.getProjectFileSystemConfig(a);
+      await store.recordHeldChoices([a], 'keep');
+
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [{ ...before!, providerBasePath: 'moved-a' }],
+        deletes: [],
+      });
+
+      expect(await store.getProjectFileSystemConfig(a)).toMatchObject({
+        providerBasePath: 'moved-a',
+        heldChoice: 'keep',
+      });
     });
   });
 });

@@ -58,6 +58,18 @@ const walk = async (source: IDBObjectStore, visit: (cursor: IDBCursorWithValue) 
   });
 
 /**
+ * Delete the IndexedDB database of a pending store (`indexedDbPendingStore`), when the host it queued for is released
+ * for good. A database another connection still holds open is deleted once it closes.
+ *
+ * @param name - The database name the store was opened with.
+ * @param factory - The IndexedDB factory, injectable for tests.
+ * @public
+ */
+export const deleteIndexedDbPendingStore = (name: string, factory: IDBFactory = indexedDB): void => {
+  factory.deleteDatabase(name);
+};
+
+/**
  * A pending store in the browser's IndexedDB, so a reload or a closed tab
  * does not lose envelopes that were never answered. Two tabs may share it:
  * a source is held once, and the API counts a replay once.

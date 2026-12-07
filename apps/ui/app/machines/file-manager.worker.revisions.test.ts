@@ -2674,6 +2674,114 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     }
   });
 
+  /* Project identity W9: the status says a copy is held, and the person's Keep in sync over the port ends the hold. */
+  it('should say a copy is held in its status and end the hold when the page asks to keep it in sync (OQ1)', async () => {
+    const projectId = 'proj_W9WorkerKeepAAAAAAAAA';
+    const key = workingCopyIdSchema.parse('wc_W9WorkerKeepCopyAAAAA');
+    const fixture = harness([key]);
+    await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', 'cube(1);');
+    const channel = new MessageChannel();
+    const frames: WorkerRevisionResponse[] = [];
+    channel.port2.addEventListener('message', ({ data }: MessageEvent<WorkerRevisionResponse>) => {
+      frames.push(data);
+    });
+    channel.port2.start();
+    fixture.registry.connect(channel.port1, { workingCopyId: key, projectId, cloudHeld: { devices: [] } });
+    channel.port2.postMessage({ command: 'setActor', actor: { kind: 'user', id: 'usr_page', name: 'Page Person' } });
+    await settle();
+    const root = await fixture.root(key);
+    await vi.waitFor(() => {
+      expect(root.status().held).toBe(true);
+    });
+
+    channel.port2.postMessage({ command: 'keepInSync', id: 901 });
+
+    await vi.waitFor(() => {
+      expect(frames).toContainEqual({ type: 'result', id: 901, result: { kind: 'chosen' } });
+    });
+    expect(root.status().held).toBeUndefined();
+    await expect(fixture.service.exists(`/projects/${key}/.git/tau-cloud-hold.json`)).resolves.toBe(false);
+  });
+
+  /* W9: another client of the shared folder held the copy after its open here; the refused call says so in the status. */
+  it('should say a copy is held once a cloud call is refused because another client held it since (W9)', async () => {
+    const projectId = 'proj_W9WorkerLaterAAAAAAAA';
+    const key = workingCopyIdSchema.parse('wc_W9WorkerLaterCopyAAAA');
+    const fixture = harness([key]);
+    await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', 'cube(1);');
+    const channel = new MessageChannel();
+    fixture.registry.connect(channel.port1, { workingCopyId: key, projectId });
+    channel.port2.start();
+    channel.port2.postMessage({ command: 'setActor', actor: { kind: 'user', id: 'usr_page', name: 'Page Person' } });
+    channel.port2.postMessage({ command: 'remoteCredential', apiBaseUrl: 'https://api.test' });
+    await settle();
+    const root = await fixture.root(key);
+    await vi.waitFor(() => {
+      expect(root.status().checkoutId).toBeDefined();
+    });
+    expect(root.status().held).toBeUndefined();
+    await fixture.service.writeFile(`/projects/${key}/.git/tau-cloud-hold.json`, JSON.stringify({ version: 1 }));
+
+    channel.port2.postMessage({ command: 'connectRemote', kind: 'tau' });
+
+    await vi.waitFor(() => {
+      expect(root.status().held).toBe(true);
+    });
+  });
+
+  /* W9: the page writes the identity the worker answers, so a retried separation converges on one project. */
+  it('should answer the project an earlier separation named when the page separates the copy again (W9)', async () => {
+    const projectId = 'proj_W9WorkerSplitAAAAAAAA';
+    const key = workingCopyIdSchema.parse('wc_W9WorkerSplitCopyAAAA');
+    const fixture = harness([key]);
+    await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', 'cube(1);');
+    const channel = new MessageChannel();
+    const frames: WorkerRevisionResponse[] = [];
+    channel.port2.addEventListener('message', ({ data }: MessageEvent<WorkerRevisionResponse>) => {
+      frames.push(data);
+    });
+    channel.port2.start();
+    fixture.registry.connect(channel.port1, { workingCopyId: key, projectId, cloudHeld: { devices: [] } });
+    channel.port2.postMessage({ command: 'setActor', actor: { kind: 'user', id: 'usr_page', name: 'Page Person' } });
+    await settle();
+    const first = 'proj_W9WorkerFirstAAAAAAAA';
+
+    channel.port2.postMessage({ command: 'separateCopy', projectId: first, id: 911 });
+    await vi.waitFor(() => {
+      expect(frames).toContainEqual({ type: 'result', id: 911, result: { kind: 'separated', projectId: first } });
+    });
+    channel.port2.postMessage({ command: 'separateCopy', projectId: 'proj_W9WorkerRetryAAAAAAAA', id: 912 });
+
+    await vi.waitFor(() => {
+      expect(frames).toContainEqual({ type: 'result', id: 912, result: { kind: 'separated', projectId: first } });
+    });
+  });
+
+  /* W9 (OQ6): the page offers Reconnect only while a listing keeps linked-checkout records unavailable. */
+  it('should carry the count of unavailable linked-checkout records in the status after a listing (W9)', async () => {
+    const projectId = 'proj_W9WorkerTreesAAAAAAAA';
+    const key = workingCopyIdSchema.parse('wc_W9WorkerTreesCopyAAAA');
+    let unavailable = 2;
+    const fixture = harness([key], (port) => ({ ...port, unavailableCheckouts: async () => unavailable }));
+    await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', 'cube(1);');
+    const channel = new MessageChannel();
+    channel.port2.start();
+    fixture.registry.connect(channel.port1, { workingCopyId: key, projectId });
+    channel.port2.postMessage({ command: 'setActor', actor: { kind: 'user', id: 'usr_page', name: 'Page Person' } });
+    await settle();
+    const root = await fixture.root(key);
+    await vi.waitFor(() => {
+      expect(root.status().unavailableCheckouts).toBe(2);
+    });
+
+    unavailable = 0;
+    channel.port2.postMessage({ command: 'reconnectCheckouts', id: 921 });
+
+    await vi.waitFor(() => {
+      expect(root.status().unavailableCheckouts).toBeUndefined();
+    });
+  });
+
   /* Project identity W4 (I13): a compare reads trees that may fetch a large object from the cloud, so a held copy refuses it. */
   it('should refuse a compare of a copy held after it connected, before any tree is read (I13)', async () => {
     const projectId = 'proj_W4WorkerCompareAAAAAA';

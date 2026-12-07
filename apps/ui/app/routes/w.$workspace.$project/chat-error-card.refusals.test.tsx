@@ -138,6 +138,7 @@ const notPersonFacing: ReadonlyMap<string, string> = new Map<string, string>([
       'TURN_RELEASED',
       'CLOUD_HELD',
       'PROJECT_CHANGED',
+      'CLOUD_UNNAMED',
     ] as const
   ).map((code) => [code, 'a revision refusal: the history surface words it (revisions policy)'] as const),
   ...(['EXTERNAL_AGENT_LIMIT_REACHED', 'EXTERNAL_AGENT_FAILED'] as const).map(

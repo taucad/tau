@@ -8,6 +8,7 @@
  * | Observation | Action |
  * | --- | --- |
  * | A row names `D` and holds `P` | None |
+ * | A row names `D`, holds another id and is separating into `P` (W9) | None: the separation finishes it |
  * | A row names `D` and holds another id | Drop that row and its device state; register `D` |
  * | No row names `D`; one row for `P` names a vacant place in a complete root, `D` the only new copy of `P` | Re-point it |
  * | No row names `D`, any other case | Register a row, `origin: 'discovered'` |
@@ -115,7 +116,12 @@ const stateOf = (
   const place = placeKey(root, row.providerBasePath);
   const entry = entries.get(place);
   /* The pass read the row's own directory holding its id: it is there, however its root reported (table row 1). */
-  if (entry !== undefined && 'projectId' in entry && entry.projectId === row.projectId) {
+  /* A row whose separation is under way holds its copy under either id: the identity write may have landed (W9). */
+  if (
+    entry !== undefined &&
+    'projectId' in entry &&
+    (entry.projectId === row.projectId || entry.projectId === row.separating?.projectId)
+  ) {
     return entry.status === 'valid' ? 'known' : 'unreadable';
   }
   if (input.rootStatuses.get(root) !== 'complete') {
@@ -393,5 +399,27 @@ export const readCopyEvidence = async (
       .replace(/\.git$/u, '')
       .endsWith(cloudPath),
   );
-  return { ...(devices === undefined ? {} : { devices }), cloudRepository, held: holdText !== undefined };
+  return { ...(devices === undefined ? {} : { devices }), cloudRepository, held: holdsFrom(holdText, projectId) };
+};
+
+/**
+ * Whether a hold record's text holds the directory from the cloud: any record does, one that cannot be parsed included,
+ * except one naming a separation into the very project the directory now carries (W9). That record is a separation
+ * whose identity write landed; the copy's next open deletes it, and until then it is no evidence of a byte copy.
+ */
+const holdsFrom = (holdText: string | undefined, projectId: string): boolean => {
+  if (holdText === undefined) {
+    return false;
+  }
+  try {
+    const record: unknown = JSON.parse(holdText);
+    return !(
+      typeof record === 'object' &&
+      record !== null &&
+      Reflect.get(record, 'separated') === projectId &&
+      Reflect.get(record, 'completing') !== true
+    );
+  } catch {
+    return true;
+  }
 };

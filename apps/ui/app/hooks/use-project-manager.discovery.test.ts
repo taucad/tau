@@ -246,11 +246,23 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
     const rows = await uncountedRows();
     return registeredRows.get(key) ?? rows.find((candidate) => candidate.workingCopyId === key);
   },
+  /* The rows a pass compares a planned drop with, read uncounted (W9). */
+  async getWorkingCopyRows(workingCopyIds: readonly string[]) {
+    const rows = await uncountedRows();
+    return new Map(
+      workingCopyIds.flatMap((key) => {
+        const row = registeredRows.get(key) ?? rows.find((candidate) => candidate.workingCopyId === key);
+        return row === undefined ? [] : [[key, row] as const];
+      }),
+    );
+  },
   async getWorkingCopiesOfProject(projectId: string) {
     const rows = await uncountedRows();
     return rows.filter((row) => row.projectId === projectId);
   },
   registerWorkingCopies: mockRegisterWorkingCopies,
+  /* The library's start resumes separations (W9): no row of this suite was separated. */
+  getUpgradeDroppedWorkingCopies: async () => [],
   getHomeStorageBackend: vi.fn(async () => 'opfs'),
   getProjectCreationLocation: vi.fn(async () => ({ location: { kind: 'home' }, repaired: undefined })),
   setProjectCreationLocation: vi.fn(async () => undefined),
@@ -356,6 +368,12 @@ vi.mock('xstate', async (importOriginal) => {
 
 const { ProjectManagerProvider, useProjectManager } = await import('#hooks/use-project-manager.js');
 const { ProjectLibrary } = await import('#runtime/project-library.js');
+/*
+ * The library's start resumes separations (W9) through the held-copy commands, which load on first use. Loaded here,
+ * the resume's row read lands at the same point in every case; loaded cold by whichever case starts a library first,
+ * it lands later, past the reads that case queues for its passes.
+ */
+await import('@taucad/project-library/runtime/held-copy-commands');
 /* A2: the provider is over a library the runtime builds with its query client; each wrapper's client gets one here. */
 const libraries = new WeakMap<QueryClient, InstanceType<typeof ProjectLibrary>>();
 const libraryFor = (queryClient: QueryClient): InstanceType<typeof ProjectLibrary> => {
@@ -730,8 +748,10 @@ describe('useProjectManager discovery (I7, I9)', () => {
     });
 
     it('I9: should let a pass still in flight end before redoing the writes it skipped', async () => {
-      /* Each pass reads the rows twice since W7, once to plan and once to list. */
+      /* Each pass reads the rows twice since W7, once to plan and once to list; the library's start reads them once
+       * more after its first pass, for a separation a crash cut short (W9). */
       mockGetAllProjectFileSystemConfigs
+        .mockResolvedValueOnce([projectConfig])
         .mockResolvedValueOnce([projectConfig])
         .mockResolvedValueOnce([projectConfig])
         .mockResolvedValueOnce([orphanConfig])

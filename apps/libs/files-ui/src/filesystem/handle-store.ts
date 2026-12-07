@@ -40,7 +40,7 @@
 
 import { Topic } from '@taucad/events';
 import { idPrefix } from '@taucad/types/constants';
-import { generateWorkingCopyId } from '@taucad/project-core/project-id';
+import { generateWorkingCopyId, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { assertRootedPath } from '@taucad/utils/path';
@@ -77,6 +77,7 @@ import { homeProjectCreationLocation } from '@taucad/ui-core/types/project-creat
 import type { PersistentStorageStatus } from '@taucad/ui-core/types/persistent-storage.types';
 import { parseProjectCreationLocation } from '#utils/project-creation-location.utils.js';
 import {
+  copiedFolderKey,
   forgetWorkingCopies,
   rememberWorkingCopies,
   workingCopyLocatorKey,
@@ -89,9 +90,11 @@ const handlesStoreName = 'handles';
 /* The v4 route store, keyed by project id: the v5 upgrade copies it into `workingCopies` and leaves it, unread, for one
  * release as the source to repair from (OQ13); a later version drops it. Nothing reads or writes it after the upgrade. */
 const configsStoreName = 'configs';
-const workingCopiesStoreName = 'workingCopies';
+/** The working-copy rows' store, keyed by working-copy id. @internal */
+export const workingCopiesStoreName = 'workingCopies';
 const workspacesStoreName = 'workspaces';
-const metaStoreName = 'meta';
+/** The database's own records, keyed by `key`. @internal */
+export const metaStoreName = 'meta';
 const dbVersion = 5;
 const projectRootConfigurationChannelName = `${appMetaConfig.databasePrefix}project-root-configuration`;
 const homeBackendMetaKey = 'home-storage-backend';
@@ -102,8 +105,10 @@ const grantsAdoptionMetaKey = 'grants-adoption-pending';
 /**
  * The configs the v5 upgrade did not carry over, because another config named their directory (OQ13), and the rows a
  * create's commit replaced, each of those marked `reason: 'replaced'`.
+ *
+ * @internal
  */
-const upgradeDroppedMetaKey = 'working-copies-upgrade-dropped';
+export const upgradeDroppedMetaKey = 'working-copies-upgrade-dropped';
 /**
  * `localStorage` mirror of Home's pin, read when the database cannot be opened or holds no pin (desktop resilient
  * startup blueprint D1, R7). @public
@@ -192,7 +197,14 @@ async function withStorageWrite<T>(operation: () => Promise<T>): Promise<T> {
   }
 }
 
-async function withProjectRootConfigurationMutation<T>(operation: () => Promise<T>): Promise<T> {
+/**
+ * Run a write to the project-root configuration, then tell its readers it changed.
+ *
+ * @param operation - The write.
+ * @returns What the write answered.
+ * @internal
+ */
+export async function withProjectRootConfigurationMutation<T>(operation: () => Promise<T>): Promise<T> {
   const result = await withStorageWrite(operation);
   publishProjectRootConfigurationChange();
   return result;
@@ -488,7 +500,14 @@ function releaseDb(): void {
   }, idleCloseDelay);
 }
 
-async function withDb<T>(operation: (db: IDBDatabase) => Promise<T>): Promise<T> {
+/**
+ * Run an operation on the `tau-fs-handles` database, holding its shared connection open meanwhile.
+ *
+ * @param operation - What to do with the database.
+ * @returns What the operation answered.
+ * @internal
+ */
+export async function withDb<T>(operation: (db: IDBDatabase) => Promise<T>): Promise<T> {
   const db = await acquireDb();
   try {
     return await operation(db);
@@ -2213,8 +2232,9 @@ const locationFields = (config: StoredLocation): LocationFields => {
  *
  * @param value - The stored value.
  * @returns The row, or `undefined` when it does not read.
+ * @internal
  */
-function readWorkingCopyRow(value: unknown): WorkingCopyRow | undefined {
+export function readWorkingCopyRow(value: unknown): WorkingCopyRow | undefined {
   if (!isProjectFileSystemConfig(value)) {
     return undefined;
   }
@@ -2253,8 +2273,17 @@ const locatorFieldNames: ReadonlySet<string> = new Set([
   'locator',
 ]);
 
-/** What a copy's own events record on its row (an open's devices, a pass's hold, the cloud facts), which a move keeps. */
-const copyFactNames: ReadonlySet<string> = new Set(['recordDevices', 'cloudHeld', 'cloudRemote', 'unsyncedAtClose']);
+/**
+ * What a copy's own events record on its row (an open's devices, a pass's hold, the cloud facts, the person's choice
+ * for a held copy), which a move keeps as stored.
+ */
+const copyFactNames: ReadonlySet<string> = new Set([
+  'recordDevices',
+  'cloudHeld',
+  'cloudRemote',
+  'unsyncedAtClose',
+  'heldChoice',
+]);
 
 /**
  * The value a write of `row` stores over `stored`, the value its key holds now, read in the write's own transaction. A
@@ -2269,12 +2298,17 @@ const copyFactNames: ReadonlySet<string> = new Set(['recordDevices', 'cloudHeld'
  */
 const movedRow = (stored: unknown, row: WorkingCopyRow): Record<string, unknown> => {
   const next: Record<string, unknown> = storedRow(row);
-  if (readWorkingCopyRow(stored)?.projectId !== row.projectId) {
+  const before = readWorkingCopyRow(stored);
+  if (before?.projectId !== row.projectId) {
     return next;
   }
+  /* A choice was made for the copy's folder: a row re-pointed into another folder leaves it behind (W9). */
+  const leftFolder = copiedFolderKey(before) !== copiedFolderKey(row);
   return {
     ...Object.fromEntries(
-      Object.entries(stored as Record<string, unknown>).filter(([name]) => !locatorFieldNames.has(name)),
+      Object.entries(stored as Record<string, unknown>).filter(
+        ([name]) => !locatorFieldNames.has(name) && !(leftFolder && name === 'heldChoice'),
+      ),
     ),
     ...Object.fromEntries(Object.entries(next).filter(([name]) => !copyFactNames.has(name))),
   };
@@ -2592,9 +2626,12 @@ export async function getUpgradeDroppedWorkingCopies(): Promise<UpgradeDroppedWo
         if (row === undefined) {
           return [];
         }
-        return typeof value === 'object' && value !== null && Reflect.get(value, 'reason') === 'replaced'
-          ? [{ ...row, reason: 'replaced' }]
-          : [row];
+        const reason: unknown = typeof value === 'object' && value !== null ? Reflect.get(value, 'reason') : undefined;
+        if (reason === 'separated') {
+          const successor = workingCopyIdSchema.safeParse(Reflect.get(value as Record<string, unknown>, 'successor'));
+          return successor.success ? [{ ...row, reason: 'separated', successor: successor.data }] : [];
+        }
+        return reason === 'replaced' ? [{ ...row, reason: 'replaced' }] : [row];
       })
     : [];
 }
@@ -2624,11 +2661,17 @@ export async function getHeldWorkingCopyKeys(workingCopyIds: readonly WorkingCop
 
 /**
  * A row `getUpgradeDroppedWorkingCopies` lists: `reason: 'replaced'` marks one a create's commit replaced, the only
- * kind the commit releases.
+ * kind the commit releases; `reason: 'separated'` one **Make a separate project** moved, which only the library's
+ * separation releases (W9), never a pass.
  *
  * @public
  */
-export type UpgradeDroppedWorkingCopy = WorkingCopyRow & Readonly<{ reason?: 'replaced' }>;
+export type UpgradeDroppedWorkingCopy = WorkingCopyRow &
+  (
+    | Readonly<{ reason?: 'replaced' }>
+    /** A migrated row **Make a separate project** moved to `successor`: the library releases what its old key holds (W9). */
+    | Readonly<{ reason: 'separated'; successor: WorkingCopyId }>
+  );
 
 /**
  * Settle rows `getUpgradeDroppedWorkingCopies` lists: a pass swept their device state, a copy took their key back, or a
@@ -2853,13 +2896,16 @@ export async function registerWorkingCopies(
  * from then on the hold record in the copy's own `.git` is the authority (OQ19).
  *
  * @param routeKey - The row's key, as the worker's open message spells it.
- * @param opened - The copy's own record devices after the open.
+ * An open that found the copy not held also clears the person's recorded choice for it (W9): a choice is applied only
+ * to a held copy, and one left on a copy that is not held would later apply to a hold the person never saw.
+ *
+ * @param opened - The copy's own record devices after the open, and whether the open found it held.
  * @returns Whether a row was there to update.
  * @public
  */
 export async function recordWorkingCopyOpened(
   routeKey: string,
-  opened: Readonly<{ recordDevices: OwnRecordDevices }>,
+  opened: Readonly<{ recordDevices: OwnRecordDevices; held?: boolean }>,
 ): Promise<boolean> {
   const updated = await withDb(async (db) => {
     const tx = db.transaction(workingCopiesStoreName, 'readwrite');
@@ -2872,9 +2918,10 @@ export async function recordWorkingCopyOpened(
       return undefined;
     }
     /* The stored value is spread, not the row read back: a field this build does not know stays (FW7 review R1). */
-    const { cloudHeld: _held, ...kept } = stored as Record<string, unknown>;
+    const { cloudHeld: _held, heldChoice, ...kept } = stored as Record<string, unknown>;
     const next = {
       ...kept,
+      ...(opened.held === false || heldChoice === undefined ? {} : { heldChoice }),
       recordDevices: { current: [...opened.recordDevices.current], retired: [...opened.recordDevices.retired] },
     };
     store.put(next);
@@ -2927,6 +2974,28 @@ export async function setWorkingCopyHolds(
   rememberWorkingCopies(updated);
 }
 
+/**
+ * The rows these keys hold now, as stored: what a pass compares a planned drop with before it applies it.
+ *
+ * @param workingCopyIds - The keys.
+ * @returns Each key's row; a key no readable row holds is absent.
+ * @public
+ */
+export async function getWorkingCopyRows(
+  workingCopyIds: readonly WorkingCopyId[],
+): Promise<ReadonlyMap<WorkingCopyId, WorkingCopyRow>> {
+  if (workingCopyIds.length === 0) {
+    return new Map();
+  }
+  return withDb(async (db) => {
+    const store = db.transaction(workingCopiesStoreName, 'readonly').objectStore(workingCopiesStoreName);
+    const read = await Promise.all(
+      workingCopyIds.map(async (key) => [key, readWorkingCopyRow(await readRequest(store.get(key)))] as const),
+    );
+    return new Map(read.flatMap(([key, row]) => (row === undefined ? [] : [[key, row] as const])));
+  });
+}
+
 export type WorkspaceBindingRepair = {
   /** The row to re-point: a working copy in a workspace row that duplicated another (audit row 12). */
   readonly workingCopyId: WorkingCopyId;
@@ -2950,7 +3019,14 @@ export type WorkspaceBindingRepairResult = {
 const configByKeyOf = (rows: readonly WorkingCopyRow[]): ReadonlyMap<string, WorkingCopyRow> =>
   new Map(rows.map((row) => [row.workingCopyId as string, row] as const));
 
-async function readRequest<T>(request: IDBRequest<T>): Promise<T> {
+/**
+ * Settle an IndexedDB request.
+ *
+ * @param request - The request.
+ * @returns Its result.
+ * @internal
+ */
+export async function readRequest<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     request.addEventListener('success', () => {
       resolve(request.result);
@@ -2961,7 +3037,13 @@ async function readRequest<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
-async function waitForTransaction(tx: IDBTransaction): Promise<void> {
+/**
+ * Settle once a transaction completes.
+ *
+ * @param tx - The transaction.
+ * @internal
+ */
+export async function waitForTransaction(tx: IDBTransaction): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     tx.addEventListener('complete', () => {
       resolve();

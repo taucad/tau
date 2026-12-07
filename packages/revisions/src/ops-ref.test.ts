@@ -204,4 +204,109 @@ describe('createOpsLog', () => {
     expect(await open().ownDevices()).toEqual(new Set([refused, successor]));
     await expect(log.retire('00000000-0000-4000-8000-000000000000')).resolves.toBeUndefined();
   });
+
+  /*
+   * Two clients of one shared folder (two browser profiles, or a browser and a native host) cannot exclude each other:
+   * the device file has no compare-and-set there. A write therefore keeps every device the file already names, and a
+   * current one it replaces becomes retired, so no client's device is ever lost from the copy's own set (W9).
+   */
+  it('keeps the device another client made current meanwhile as its own when it rotates from a stale read', async () => {
+    const { filesystem, port, open } = await harness();
+    const inherited = '1a2b3c4d-0000-4000-8000-0000000000aa';
+    const original = JSON.stringify({ version: 1, devices: { [account.id]: inherited } });
+    await filesystem.writeFile('.git/ops-devices.json', original);
+    const first = createOpsLog({
+      port,
+      recordsFileSystem: async () => filesystem,
+      now: () => 2,
+      identity: testIdentity,
+    });
+    const theirs = await first.retire(inherited);
+    /* The second client read the file (its cache and its fresh read) before the first one's write landed. */
+    let staleReads = 2;
+    const lagging = new Proxy(filesystem, {
+      get: (target, property, receiver) => {
+        if (property === 'readFile') {
+          return async (path: string, ...rest: unknown[]) => {
+            if (staleReads > 0 && path.endsWith('ops-devices.json')) {
+              staleReads -= 1;
+              return original;
+            }
+            // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the provider's own overloads.
+            return (target.readFile as (...args: unknown[]) => Promise<unknown>).call(target, path, ...rest);
+          };
+        }
+        const value: unknown = Reflect.get(target, property, receiver);
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const second = createOpsLog({
+      port,
+      recordsFileSystem: async () => lagging,
+      now: () => 2,
+      identity: testIdentity,
+    });
+
+    const ours = await second.retire(inherited);
+
+    const reread = open();
+    expect(await reread.currentDevices()).toEqual(new Set([ours]));
+    expect(await reread.ownDevices()).toEqual(new Set([inherited, theirs, ours]));
+  });
+  it('fails rather than read no device markers when `.git` cannot be listed, so a write never drops one (W9)', async () => {
+    const { filesystem, port } = await harness();
+    await filesystem.writeFile(
+      '.git/ops-devices.json',
+      JSON.stringify({ version: 1, devices: { [account.id]: '1a2b3c4d-0000-4000-8000-0000000000aa' } }),
+    );
+    const failing = new Proxy(filesystem, {
+      get: (target, property, receiver) => {
+        if (property === 'readdir') {
+          return async () => {
+            throw Object.assign(new Error('The folder could not be read.'), { name: 'NotReadableError' });
+          };
+        }
+        const value: unknown = Reflect.get(target, property, receiver);
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const log = createOpsLog({ port, recordsFileSystem: async () => failing, now: () => 2, identity: testIdentity });
+
+    await expect(log.ownDevices()).rejects.toThrow('The folder could not be read.');
+  });
+  it('caches no device it could not record, so a retry appends under one a fresh log reads as current (W9)', async () => {
+    const { filesystem, port, open } = await harness();
+    /* The listing a mint reads again just before it records the device it marked is the one that fails. */
+    let marked = false;
+    let failed = false;
+    const failing = new Proxy(filesystem, {
+      get: (target, property, receiver) => {
+        if (property === 'writeFile') {
+          return async (path: string, ...rest: unknown[]) => {
+            marked ||= path.includes('/ops-device.');
+            return (target.writeFile as (...args: unknown[]) => Promise<void>)(path, ...rest);
+          };
+        }
+        if (property === 'readdir' && marked && !failed) {
+          failed = true;
+          return async () => {
+            throw Object.assign(new Error('The folder could not be read.'), { name: 'NotReadableError' });
+          };
+        }
+        const value: unknown = Reflect.get(target, property, receiver);
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const log = createOpsLog({ port, recordsFileSystem: async () => failing, now: () => 2, identity: testIdentity });
+
+    await expect(log.append(account, entry('r1'))).rejects.toThrow('The folder could not be read.');
+    await log.append(account, entry('r2'));
+
+    const device = await log.deviceFor(account);
+    const fresh = open();
+    await expect(fresh.deviceFor(account)).resolves.toBe(device);
+    expect(await fresh.currentDevices()).toEqual(new Set([device]));
+    const entries = await fresh.read(account);
+    expect(entries.map((line) => line.to)).toEqual(['r2']);
+  });
 });

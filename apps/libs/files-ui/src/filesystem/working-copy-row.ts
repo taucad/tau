@@ -9,7 +9,7 @@
  *
  * @module
  */
-import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
+import { projectIdSchema, workingCopyIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectFileSystemConfig } from '#filesystem/handle-store.js';
 
@@ -37,6 +37,26 @@ export type OwnRecordDevices = Readonly<{ current: readonly string[]; retired: r
 export type CloudHeld = Readonly<{ devices: readonly string[] }>;
 
 /**
+ * **Make a separate project** under way on a row (W9, OQ22): the project the copy becomes and, for a migrated row whose
+ * key is the project id it leaves, the minted key it moves to. Written before the directory's identity names the new
+ * project, so a discovery pass in between finds the row holding its copy (either id) and keeps it with its device state;
+ * the step that moves the row to the new project removes it. A row that still carries it after a crash is finished by
+ * the library's next start.
+ *
+ * @public
+ */
+export type SeparatingTo = Readonly<{ projectId: ProjectId; workingCopyId?: WorkingCopyId }>;
+
+/**
+ * The person's choice for a held copy, recorded once for a whole copied folder (W9, OQ1 option B): `keep` is **Keep in
+ * sync**, `separate` is **Make a separate project**. Each copy applies it at its next open, under its own revision
+ * lock, and only while it is held; the choice is cleared once applied, or when an open finds the copy no longer held.
+ *
+ * @public
+ */
+export type HeldChoice = 'keep' | 'separate';
+
+/**
  * One row of `fs-handles.workingCopies`: the locator fields of a route row, the copy's two keys and what the device
  * knows about it. A row read ignores fields it does not know and never rejects a row for having them, so a later
  * optional field (fast-path FW7's identity head) needs no store version.
@@ -56,6 +76,10 @@ export type WorkingCopyRow = ProjectFileSystemConfig & {
   /** Its last session ended with changes the cloud had not taken (OQ5). */
   readonly unsyncedAtClose?: boolean;
   readonly cloudHeld?: CloudHeld;
+  /** **Make a separate project** is under way: the project the copy becomes, and a migrated row's next key (W9). */
+  readonly separating?: SeparatingTo;
+  /** The person's choice for this held copy, made once for its folder and applied at its next open (W9). */
+  readonly heldChoice?: HeldChoice;
 };
 
 /**
@@ -77,6 +101,21 @@ export const workingCopyLocatorKey = (location: ProjectFileSystemConfig): string
           ? location.storageRootKey
           : '';
   return `${location.backend}\u0000${root}\u0000${location.providerBasePath}`;
+};
+
+/**
+ * The folder a row's directory is in, as the once-per-folder choice names it (W9): a connected workspace by its id, or
+ * a picked desktop folder by its path.
+ *
+ * @param location - The row's locator fields.
+ * @returns The folder's key; `undefined` for Home and the browser's own stores.
+ * @public
+ */
+export const copiedFolderKey = (location: ProjectFileSystemConfig): string | undefined => {
+  if (location.backend === 'webaccess') {
+    return `webaccess\u0000${location.workspaceId}`;
+  }
+  return location.backend === 'node' && location.path !== undefined ? `node\u0000${location.path}` : undefined;
 };
 
 /**
@@ -123,6 +162,23 @@ const cloudHeldOf = (value: unknown): CloudHeld | undefined => {
   return { devices: isStringArray(devices) ? devices : [] };
 };
 
+/* A separation under way, read back only when both its keys read as theirs: one that does not is no separation. */
+const separatingOf = (value: unknown): SeparatingTo | undefined => {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+  const projectId = projectIdSchema.safeParse(Reflect.get(value, 'projectId'));
+  const successor: unknown = Reflect.get(value, 'workingCopyId');
+  const workingCopyId = successor === undefined ? undefined : workingCopyIdSchema.safeParse(successor);
+  if (!projectId.success || workingCopyId?.success === false) {
+    return undefined;
+  }
+  return {
+    projectId: projectId.data,
+    ...(workingCopyId?.data === undefined ? {} : { workingCopyId: workingCopyId.data }),
+  };
+};
+
 /**
  * The fields of a stored row past its locator, read back: its two keys together (`workingCopyKeysSchema`, I15), its
  * origin, and the optional facts, each kept only when it reads as its type. A key shaped like a project id is accepted
@@ -146,6 +202,8 @@ export const workingCopyRowFields = (
   }
   const recordDevices = ownRecordDevicesOf(value['recordDevices']);
   const cloudHeld = cloudHeldOf(value['cloudHeld']);
+  const separating = separatingOf(value['separating']);
+  const { heldChoice } = value;
   return {
     workingCopyId: keys.workingCopyId,
     projectId: keys.projectId,
@@ -154,6 +212,8 @@ export const workingCopyRowFields = (
     ...(typeof value['cloudRemote'] === 'boolean' ? { cloudRemote: value['cloudRemote'] } : {}),
     ...(typeof value['unsyncedAtClose'] === 'boolean' ? { unsyncedAtClose: value['unsyncedAtClose'] } : {}),
     ...(cloudHeld === undefined ? {} : { cloudHeld }),
+    ...(separating === undefined ? {} : { separating }),
+    ...(heldChoice === 'keep' || heldChoice === 'separate' ? { heldChoice } : {}),
   };
 };
 
@@ -210,11 +270,15 @@ export const knownWorkingCopy = (routeKey: string): WorkingCopyKeys | undefined 
 /** The message a file-manager worker posts once a working copy's opening step settled (OQ20). @public */
 export const workingCopyOpenedMessageType = 'workingCopyOpened';
 
-/** That message's body: the copy's route key and its own record devices after the open. @public */
+/**
+ * That message's body: the copy's route key, its own record devices after the open and whether the open found it held
+ * (absent from an older worker, which says nothing about it). @public
+ */
 export type WorkingCopyOpenedMessage = Readonly<{
   type: typeof workingCopyOpenedMessageType;
   key: string;
   recordDevices: OwnRecordDevices;
+  held?: boolean;
 }>;
 
 /**
@@ -230,7 +294,13 @@ export const readWorkingCopyOpenedMessage = (data: unknown): WorkingCopyOpenedMe
   }
   const key: unknown = Reflect.get(data, 'key');
   const recordDevices = ownRecordDevicesOf(Reflect.get(data, 'recordDevices'));
+  const held: unknown = Reflect.get(data, 'held');
   return typeof key === 'string' && recordDevices !== undefined
-    ? { type: workingCopyOpenedMessageType, key, recordDevices }
+    ? {
+        type: workingCopyOpenedMessageType,
+        key,
+        recordDevices,
+        ...(typeof held === 'boolean' ? { held } : {}),
+      }
     : undefined;
 };

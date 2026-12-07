@@ -429,11 +429,14 @@ const configureRoots = async (
 /**
  * Keep a working copy's open on its row: best effort, since the next open reports it again.
  *
- * @param opened - The copy's key and the record devices its open read.
+ * @param opened - The copy's key, the record devices its open read and whether it found the copy held.
  */
 const recordOpen = async (opened: NonNullable<ReturnType<typeof readWorkingCopyOpenedMessage>>): Promise<void> => {
   try {
-    await recordWorkingCopyOpened(opened.key, { recordDevices: opened.recordDevices });
+    await recordWorkingCopyOpened(opened.key, {
+      recordDevices: opened.recordDevices,
+      ...(opened.held === undefined ? {} : { held: opened.held }),
+    });
   } catch (error) {
     console.warn('[FileManager] failed to record a working copy open; the next open reports it again', error);
   }

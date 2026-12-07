@@ -4,6 +4,7 @@
  * serves the port share one contract without either importing the other.
  */
 
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type {
   CheckoutCutsOutcome,
   EditorConflictInput,
@@ -223,7 +224,16 @@ export type WorkerRevisionCommand =
       wait?: number;
     }>
   /** Make these paths physical files, their objects fetched first (D9). */
-  | Readonly<{ command: 'materialize'; checkoutId?: string; paths: readonly string[] }>;
+  | Readonly<{ command: 'materialize'; checkoutId?: string; paths: readonly string[] }>
+  /*
+   * The person's choice for a copy made outside Tau (project identity OQ1, W9): **Keep in sync** restores its cloud
+   * remote and ends the hold; `separateCopy` is the revisions half of **Make a separate project**, naming the project the
+   * copy becomes. `reconnectCheckouts` is the person's Reconnect of the linked checkouts the copy keeps unlisted (OQ6).
+   * `separateCopy` answers `separated`, the others `chosen`, once done.
+   */
+  | Readonly<{ command: 'keepInSync' }>
+  | Readonly<{ command: 'separateCopy'; projectId: ProjectId }>
+  | Readonly<{ command: 'reconnectCheckouts' }>;
 
 /**
  * One settled signal from the worker revision root.
@@ -394,6 +404,10 @@ export type WorkerRevisionResult =
   | Readonly<{ kind: 'conflict'; conflict: RevisionConflictRead }>
   | Readonly<{ kind: 'content'; content: ReadOutcome }>
   | Readonly<{ kind: 'materialized' }>
+  /** `keepInSync` and `reconnectCheckouts` answer once done. */
+  | Readonly<{ kind: 'chosen' }>
+  /** `separateCopy` answers the project the copy becomes: an earlier separation's when one is under way (W9). */
+  | Readonly<{ kind: 'separated'; projectId: ProjectId }>
   | Readonly<{ kind: 'geoSpecCandidates'; candidates: ReadonlyArray<Uint8Array<ArrayBuffer>> }>
   | Readonly<{ kind: 'geoSpecCandidatePublication'; status: 'updated' | 'upToDate' | 'rejected' }>
   /** `tag` answers with the version it wrote. */

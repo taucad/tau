@@ -592,6 +592,13 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   registerWorkingCopies: mockRegisterWorkingCopies,
   getUpgradeDroppedWorkingCopies: async () => [...droppedRows],
   getHeldWorkingCopyKeys: mockGetHeldKeys,
+  /* The rows a pass compares a planned drop with, read uncounted like the held keys (W9). */
+  getWorkingCopyRows: async (workingCopyIds: readonly string[]) => {
+    const rows = await allRows(false);
+    return new Map(
+      rows.filter((row) => workingCopyIds.includes(row.workingCopyId)).map((row) => [row.workingCopyId, row]),
+    );
+  },
   settleUpgradeDroppedWorkingCopies: mockSettleDropped,
   getHomeStorageBackend: mockGetHomeStorageBackend,
   getProjectCreationLocation: mockGetProjectCreationLocation,
@@ -3133,8 +3140,11 @@ describe('useProjectManager.createProject', () => {
 
     expect(mockGetProjectFileSystemConfig).not.toHaveBeenCalled();
     /* Two cursor passes per discovery since W7: the scan's, which the pass reconciles, and the listing's, which names
-     * each directory by the row the pass's writes left at its place (OQ2). */
-    expect(mockGetAllProjectFileSystemConfigs.mock.calls.length).toBe(2 * mockListProjectManifests.mock.calls.length);
+     * each directory by the row the pass's writes left at its place (OQ2); and one at the library's start, after its
+     * first pass, for a separation a crash cut short (W9). */
+    expect(mockGetAllProjectFileSystemConfigs.mock.calls.length).toBe(
+      2 * mockListProjectManifests.mock.calls.length + 1,
+    );
   });
 
   it('registers 500 cold projects with one row transaction, topology sync, and library read', async () => {
@@ -3265,8 +3275,9 @@ describe('useProjectManager.createProject', () => {
       });
     });
     expect(mockListProjectManifests).toHaveBeenCalledTimes(2);
-    /* The superseded pass's row read, then the next pass's and its listing's (W7: a listing reads the rows it lists). */
-    expect(mockGetAllProjectFileSystemConfigs).toHaveBeenCalledTimes(3);
+    /* The superseded pass's row read, then the next pass's and its listing's (W7: a listing reads the rows it lists), and
+     * the library start's read for a separation a crash cut short (W9). */
+    expect(mockGetAllProjectFileSystemConfigs).toHaveBeenCalledTimes(4);
     expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
     expect(mockDeleteProjectResources).not.toHaveBeenCalled();
   });

@@ -2,11 +2,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { link, lstat, mkdir, open, realpath, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { MessageChannel } from 'node:worker_threads';
 
 import { NodeFsChannel, NodeFsProviderClient } from '@taucad/filesystem/backend';
 import { NodeFsAuthorityHost, serveNodeFsProvider, toNodeFsPort } from '@taucad/filesystem/backend/node';
+import { remoteUrlsOf } from '@taucad/filesystem/git-config-remotes';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import {
   projectIdSchema,
@@ -36,6 +37,7 @@ import { generatePrefixedId } from '@taucad/utils/id';
 import { defaultConfigDirectory } from '#credential-store.js';
 
 const identityLimit = 1024;
+const gitConfigLimit = 64 * 1024;
 
 /**
  * Read a regular file with a hard allocation bound; missing files alone return undefined.
@@ -184,6 +186,67 @@ export const openNodeProjectFileSystem = async (workspaceRoot: string): Promise<
   };
 };
 
+const gitPointerLimit = 4096;
+
+/**
+ * The directory whose `config` holds a repository's remotes. A `.git` directory is its own. A `.git` pointer file (a
+ * linked worktree, `gitdir: <path>`) names its private git directory, whose `commondir` names the shared one that holds
+ * the main repository's config, as git reads them (W9). A pointer that cannot be read leaves the `.git` path, whose
+ * config then reads as absent.
+ *
+ * @param root - The canonical project directory.
+ * @returns The git directory whose `config` names the remotes.
+ */
+const sharedGitDirectory = async (root: string): Promise<string> => {
+  const dotGit = join(root, '.git');
+  const entry = await lstat(dotGit).catch(() => undefined);
+  if (entry?.isFile() !== true) {
+    return dotGit;
+  }
+  const textOf = async (path: string): Promise<string | undefined> => {
+    const bytes = await readBounded(path, gitPointerLimit).catch(() => undefined);
+    return bytes === undefined ? undefined : new TextDecoder().decode(bytes).trim();
+  };
+  const gitdir = /^gitdir:\s*(.+)$/u.exec((await textOf(dotGit)) ?? '')?.[1];
+  if (gitdir === undefined) {
+    return dotGit;
+  }
+  const own = resolve(root, gitdir);
+  const common = await textOf(join(own, 'commondir'));
+  return common === undefined || common === '' ? own : resolve(own, common);
+};
+
+/**
+ * The project a directory's repository's own remotes name (project identity OQ11): the id in a Tau Cloud repository
+ * address (`/v1/git/<projectId>.git`, at any API address, under any remote name; a stock `git clone` names it
+ * `origin`). A directory with no identity record takes it back, so a cloud host's clone is the project it was cloned
+ * from and its remote is its own (W9). A linked worktree's remotes are read from the shared config its `.git` pointer
+ * file names ({@link sharedGitDirectory}). Nothing when no remote names one, when two name different ids, or when there
+ * is no config.
+ *
+ * @param root - The canonical project directory.
+ * @returns The id, or nothing.
+ */
+const remoteProjectId = async (root: string): Promise<string | undefined> => {
+  /* Only a config that is not there is no remote (a `.git` pointer file leaves `ENOTDIR`): one that cannot be read is
+   * never taken for none, which would write a new id over the project its remote names (W9 review). */
+  const config = await readBounded(join(await sharedGitDirectory(root), 'config'), gitConfigLimit).catch(
+    (error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOTDIR') {
+        return undefined;
+      }
+      throw error;
+    },
+  );
+  const named = new Set(
+    remoteUrlsOf(config === undefined ? '' : new TextDecoder().decode(config)).flatMap((url) => {
+      const id = /\/v1\/git\/([^/]+)\.git\/?$/u.exec(url)?.[1];
+      return id !== undefined && projectIdSchema.safeParse(id).success ? [id] : [];
+    }),
+  );
+  return named.size === 1 ? [...named][0] : undefined;
+};
+
 /** Inputs for explicit native admission; bootstrap permits an intentionally empty served directory. */
 export type NodeProjectIdentityInput = Readonly<{
   workspaceRoot: string;
@@ -231,7 +294,9 @@ export const resolveNodeProjectIdentity = async (input: NodeProjectIdentityInput
   if (legacy?.success === true && input.projectId !== undefined && legacy.data.projectId !== input.projectId) {
     throw new Error(`Project identity conflict: expected ${input.projectId}, found ${legacy.data.projectId}.`);
   }
-  const preferredInput = input.projectId ?? (legacy?.success === true ? legacy.data.projectId : undefined);
+  const preferredInput =
+    input.projectId ??
+    (legacy?.success === true ? legacy.data.projectId : record === undefined ? await remoteProjectId(root) : undefined);
   /* The identity machine takes a parsed project id; one that does not parse fails as the machine's own check would. */
   const preferred = preferredInput === undefined ? undefined : projectIdSchema.safeParse(preferredInput);
   if (preferred?.success === false) {

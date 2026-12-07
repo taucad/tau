@@ -10,6 +10,7 @@ import { projectToManifest } from '@taucad/types';
 import type { ProjectLocator, ProjectRootDiscoveryStatus } from '@taucad/filesystem';
 import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { LibraryDiscoveryEntry } from '#types/library-discovery.types.js';
+import { copiedFolderKey } from '@taucad/files-ui/filesystem/working-copy-row';
 import {
   copyEvidenceFiles,
   detectByteCopy,
@@ -18,6 +19,7 @@ import {
   rowsToProbe,
 } from '#runtime/working-copy-reconciliation.js';
 import type { CopyEvidence, ReconcileInput, RowProbe } from '#runtime/working-copy-reconciliation.js';
+import { heldCopiesInFolder } from '#runtime/held-copy-folder.js';
 
 const id = (letter: string): ProjectId => projectIdSchema.parse(`proj_${letter.repeat(21)}`);
 const key = (letter: string): WorkingCopyId => workingCopyIdSchema.parse(`wc_${letter.repeat(21)}`);
@@ -38,7 +40,7 @@ const row = (
   directory: string,
   root: 'home' | 'folder' | 'away' | 'gone-workspace' = 'home',
   extra: Partial<
-    Pick<WorkingCopyRow, 'origin' | 'recordDevices' | 'cloudRemote' | 'unsyncedAtClose' | 'cloudHeld'>
+    Pick<WorkingCopyRow, 'origin' | 'recordDevices' | 'cloudRemote' | 'unsyncedAtClose' | 'cloudHeld' | 'separating'>
   > = {},
 ): WorkingCopyRow => {
   const keys = { workingCopyId, projectId, origin: 'discovered' } as const;
@@ -235,6 +237,28 @@ describe('reconcileWorkingCopies: storage decides, the pass only nominates', () 
   });
 });
 
+describe('reconcileWorkingCopies: a separation under way (W9, OQ22)', () => {
+  it('should keep a separating row whose directory a pass reads under the new id, listing it and probing nothing', () => {
+    const separating = { ...row(key('a'), projectP, 'd'), separating: { projectId: projectQ } };
+    const entries = [valid(projectQ, at('d'))];
+
+    expect(rowsToProbe(input([separating], entries))).toEqual([]);
+    const result = reconcileWorkingCopies(input([separating], entries, { probes: { [key('a')]: 'vacant' } }));
+
+    expect(result.drops).toEqual([]);
+    expect(result.registrations).toEqual([]);
+    expect(result.known.map(({ row: known }) => known.workingCopyId)).toEqual([key('a')]);
+  });
+
+  it('should keep a separating row whose identity write has not landed yet', () => {
+    const separating = { ...row(key('a'), projectP, 'd'), separating: { projectId: projectQ } };
+
+    const result = reconcileWorkingCopies(input([separating], [valid(projectP, at('d'))]));
+
+    expect(result.known.map(({ row: known }) => known.workingCopyId)).toEqual([key('a')]);
+  });
+});
+
 describe('reconcileWorkingCopies: an ambiguous move (OQ23)', () => {
   const devices = (current: string[]): CopyEvidence => ({
     devices: { current, retired: [] },
@@ -407,8 +431,114 @@ describe('readCopyEvidence', () => {
     });
   });
 
+  it('should not count a hold naming a separation into the project the directory carries, and count any other (W9)', async () => {
+    const holdOf = (record: string) => reader({ [copyEvidenceFiles.hold]: record });
+
+    await expect(
+      readCopyEvidence(holdOf(JSON.stringify({ version: 1, separated: projectP })), projectP),
+    ).resolves.toEqual({
+      cloudRepository: false,
+      held: false,
+    });
+    /* A separation into another project, one still completing its first-open step, and one that does not parse hold. */
+    for (const record of [
+      JSON.stringify({ version: 1, separated: projectQ }),
+      JSON.stringify({ version: 1, separated: projectP, completing: true }),
+      'not json',
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- one record after another.
+      await expect(readCopyEvidence(holdOf(record), projectP)).resolves.toMatchObject({ held: true });
+    }
+  });
+
   it('should answer unreadable for a file that is there but does not parse, or a read that fails', async () => {
     await expect(readCopyEvidence(reader({ [copyEvidenceFiles.devices]: '{' }), projectP)).resolves.toBeUndefined();
     await expect(readCopyEvidence(reader({}, copyEvidenceFiles.hold), projectP)).resolves.toBeUndefined();
+  });
+});
+
+/* W9, OQ1 option B: the choice is offered once for a copied folder; it reaches only the held copies in that folder. */
+describe('heldCopiesInFolder (project identity W9)', () => {
+  const held = { devices: ['d0'] };
+  const opened = { current: ['d1'], retired: ['d0'] };
+  const projectR = id('r');
+  const projectS = id('s');
+  /** The `.git` evidence each copy's directory holds, by key; a key absent here could not be read. */
+  const evidenceOf =
+    (byKey: Readonly<Record<string, CopyEvidence>>) =>
+    async (copy: WorkingCopyRow): Promise<CopyEvidence | undefined> =>
+      byKey[copy.workingCopyId];
+  const holdRecord: CopyEvidence = {
+    devices: opened,
+    cloudRepository: false,
+    held: true,
+  };
+  const noHold: CopyEvidence = {
+    devices: opened,
+    cloudRepository: true,
+    held: false,
+  };
+
+  it('should find three held copies in one copied folder, the open one first', async () => {
+    const rows = [
+      row(key('b'), projectQ, 'b', 'folder', { cloudHeld: held }),
+      row(key('a'), projectP, 'a', 'folder', { recordDevices: opened }),
+      row(key('c'), projectR, 'c', 'folder', { recordDevices: opened }),
+    ];
+
+    await expect(heldCopiesInFolder(rows, key('a'), evidenceOf({ [key('c')]: holdRecord }))).resolves.toEqual([
+      key('a'),
+      key('b'),
+      key('c'),
+    ]);
+  });
+
+  it('should leave out a held copy in another folder, in Home or in the browser’s own store', async () => {
+    const rows = [
+      row(key('a'), projectP, 'a', 'folder', { recordDevices: opened }),
+      row(key('b'), projectQ, 'b', 'folder', { cloudHeld: held }),
+      row(key('d'), projectR, 'd', 'away', { cloudHeld: held }),
+      row(key('e'), projectS, 'e', 'home', { cloudHeld: held }),
+    ];
+
+    await expect(heldCopiesInFolder(rows, key('a'), evidenceOf({}))).resolves.toEqual([key('a'), key('b')]);
+    expect(copiedFolderKey(rows[3]!)).toBeUndefined();
+    await expect(heldCopiesInFolder(rows, key('e'), evidenceOf({}))).resolves.toEqual([]);
+  });
+
+  it('should skip a copy that is not held, one whose evidence cannot be read, and one being separated', async () => {
+    const rows = [
+      row(key('a'), projectP, 'a', 'folder', { recordDevices: opened }),
+      row(key('b'), projectQ, 'b', 'folder', { recordDevices: opened }),
+      row(key('c'), projectR, 'c', 'folder'),
+      row(key('d'), projectS, 'd', 'folder', { recordDevices: opened }),
+      row(key('f'), projectS, 'f', 'folder', {
+        cloudHeld: held,
+        separating: { projectId: id('x') },
+      }),
+    ];
+
+    await expect(
+      heldCopiesInFolder(
+        rows,
+        key('a'),
+        evidenceOf({
+          [key('b')]: noHold,
+          [key('c')]: { ...noHold, held: false },
+        }),
+      ),
+    ).resolves.toEqual([key('a')]);
+  });
+
+  it('should count a never-opened copy whose own .git carries a hold copied from a held copy', async () => {
+    const rows = [
+      row(key('a'), projectP, 'a', 'folder', { recordDevices: opened }),
+      row(key('b'), projectQ, 'b', 'folder'),
+    ];
+
+    await expect(heldCopiesInFolder(rows, key('a'), evidenceOf({ [key('b')]: holdRecord }))).resolves.toEqual([
+      key('a'),
+      key('b'),
+    ]);
   });
 });

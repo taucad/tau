@@ -4,7 +4,7 @@
  * The service and its commands live in project-library; what only the app can supply is bound here: the object-store worker
  * (`new URL(…, import.meta.url)`), the runtime fault and worker-failure reporters, the build-skew write stop, the chat
  * file store, the legacy listing, the project templates and kernel lock files (`?raw`), the initial user message, Tau
- * Cloud's backup intent and the chat projection's catch-up. Each service reads its module when it is called, so a
+ * Cloud's backup intent, the stores the app keeps by a working copy's key, and the chat projection's catch-up. Each service reads its module when it is called, so a
  * suite that mocks one of those modules reaches the library through it.
  */
 import { wrap } from 'comlink';
@@ -25,6 +25,7 @@ import { createEntrylessProject, createInitialProject } from '#constants/project
 import { getKernelDependencies, getKernelOption, getKernelProjectTemplate } from '#utils/kernel.utils.js';
 import { buildUserMessage } from '#utils/chat.utils.js';
 import { tauCloudIntent } from '#lib/tau-cloud-intent.js';
+import { releaseWorkingCopyDeviceStores } from '#lib/working-copy-device-stores.js';
 import { selectCaughtUp } from '#machines/chat-projection.logic.js';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
 import type { ProjectLibraryFacade } from '#runtime/file-manager-facade.js';
@@ -67,6 +68,11 @@ const projectLibraryServices: ProjectLibraryServices<
     },
     clear: (workingCopyId) => {
       tauCloudIntent.set(workingCopyId, undefined);
+    },
+  },
+  deviceStores: {
+    release: (workingCopyId) => {
+      void releaseWorkingCopyDeviceStores(workingCopyId);
     },
   },
   isCaughtUp: (projection) => selectCaughtUp(projection),

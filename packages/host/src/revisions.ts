@@ -19,6 +19,7 @@ import { rm, writeFile } from 'node:fs/promises';
 import { hostname, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { resolveNodeProjectIdentity, openNodeProjectFileSystem } from '#project-identity.js';
 import type { ShellExecutionHolds } from '@taucad/shell-service';
 
@@ -71,6 +72,7 @@ import {
   tauRemoteUrl,
   watchRevisionStream,
   withCommitAuthor,
+  safeModeRefusal,
   withoutTauCloud,
 } from '@taucad/revisions';
 import type { SyncAttemptOutcome, SyncMachineEmitted } from '@taucad/revisions/sync-machine';
@@ -715,6 +717,8 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
    * observer so only real attempts are reported, and 5 min of it becomes one state rather than a log loop. */
   let engineUnavailable = false;
   let republishStatus: () => void = () => undefined;
+  let cloudHeld = false;
+  let unavailableCheckouts = 0;
   let recutFailedCheckouts: () => void = () => undefined;
   const engineGate = gateRevisionEngine(observedPort, {
     onUnavailable: () => {
@@ -783,6 +787,25 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     port: withCommitAuthor(port, (person) => (person.id === session?.id ? sessionCommitAuthor : undefined)),
     projectId,
     ...(options.workingCopyId === undefined ? {} : { workingCopyId: options.workingCopyId }),
+    /* Whether the copy is held from the cloud until the person chooses (OQ1, W9), as each open and choice reports. */
+    onOpened: ({ held }) => {
+      cloudHeld = held;
+      republishStatus();
+    },
+    /* A cloud call refused because another client held the copy since: the status says so from now on (W9). */
+    onCloudHeld: () => {
+      if (!cloudHeld) {
+        cloudHeld = true;
+        republishStatus();
+      }
+    },
+    /* The linked-checkout records the copy keeps unavailable, so the page offers Reconnect only then (OQ6, W9). */
+    onCheckoutsListed: (unavailable) => {
+      if (unavailable !== unavailableCheckouts) {
+        unavailableCheckouts = unavailable;
+        republishStatus();
+      }
+    },
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.inspect === undefined ? {} : { inspect: options.inspect }),
     ...(options.onRejectedEvent === undefined ? {} : { onRejectedEvent: options.onRejectedEvent }),
@@ -830,7 +853,17 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
      */
     completeChanges: options.watchWorkspace !== false,
     parameters: parameterCodec,
-    ...(apiBaseUrl === undefined ? {} : { remoteUrl: (id: string) => tauRemoteUrl(apiBaseUrl, id) }),
+    /* Safe mode names no cloud address (W9 review): Keep in sync then keeps a hold whose remote it cannot restore. */
+    ...(apiBaseUrl === undefined
+      ? {}
+      : {
+          remoteUrl: (id: string) => {
+            if (options.safeMode === true) {
+              throw safeModeRefusal();
+            }
+            return tauRemoteUrl(apiBaseUrl, id);
+          },
+        }),
     ...(cloudApiBaseUrl === undefined || options.tauCredential === undefined
       ? {}
       : {
@@ -1021,6 +1054,12 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     engineUnavailable
       ? { ...status, sync: { ...status.sync, state: 'failed', reason: 'engineUnavailable', error: undefined } }
       : status;
+  /* Whether the copy is held (OQ1, W9) is the host's too, from the root's open report: merged beside the gate's. */
+  const hostStatus = (status: RevisionStatusProjection): RevisionStatusProjection => ({
+    ...engineStatus(status),
+    ...(cloudHeld ? { held: true } : {}),
+    ...(unavailableCheckouts > 0 ? { unavailableCheckouts } : {}),
+  });
   const channelStatus = (snapshot: Parameters<typeof selectRevisionStatus>[0]): RevisionStatusProjection => {
     const status = selectRevisionStatus(snapshot);
     const route = (checkoutId: string | undefined): string | undefined => {
@@ -1036,7 +1075,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
           : undefined;
     };
     return {
-      ...engineStatus(status),
+      ...hostStatus(status),
       checkoutRoot: route(status.checkoutId),
       branches: status.branches.map((branch) => ({ ...branch, checkoutRoot: route(branch.checkoutId) })),
     };
@@ -1919,6 +1958,24 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         actor.send({ type: 'remote', event: { type: 'sessionChanged' } });
         actor.send({ type: 'sync', event: { type: 'sessionChanged' } });
         break;
+      /* Project identity W9: the person's choice for a copy made outside Tau, and their Reconnect of unlisted trees. */
+      case 'keepInSync':
+        await tree.keepInSync();
+        return null;
+      case 'separateCopy': {
+        /* The project the copy becomes is a project id, never another kind of id or a path (W9). */
+        const proposed = projectIdSchema.safeParse(text('projectId'));
+        if (!proposed.success) {
+          throw Object.assign(new Error('Revision request requires a project id as projectId.'), {
+            code: 'INVALID_REVISION_REQUEST',
+          });
+        }
+        /* The project an earlier separation named, when one is under way: the page writes that identity (W9). */
+        return { projectId: await tree.separateCopy(proposed.data) };
+      }
+      case 'reconnectCheckouts':
+        await tree.reconnectCheckouts();
+        return null;
       /* XD3, rounds 18 and 19: another device's run has been quiet here a while; pulls show whether it stayed quiet.
        * Round 27: through the placement's pull, so the page hears where this device cannot pull the chat at all. */
       case 'pullRemote': {
@@ -2124,7 +2181,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         throw openRefusal ?? new RevisionPortError('ENGINE_FAILED', 'This project has no live checkout.');
       }
     },
-    status: () => engineStatus(selectRevisionStatus(actor.getSnapshot())),
+    status: () => hostStatus(selectRevisionStatus(actor.getSnapshot())),
     chatDevice: async () => tree.chatDevice(),
     channel: {
       request: async (input) => ({

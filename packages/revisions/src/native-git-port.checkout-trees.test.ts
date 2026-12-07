@@ -344,6 +344,27 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
     await expect(readdir(join(root, 'renamed', '.git', 'worktrees'))).resolves.toHaveLength(1);
   }, 60_000);
 
+  /* W9: the person's Reconnect is the word a shared device would give. */
+  it('should reconnect, on the person’s word, a renamed owner’s worktree it keeps unlisted', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-reconnect-'));
+    roots.push(root);
+    const { created } = await sourceWithFeature(root);
+    await writeDevices(join(root, 'first'), rotatedDevice, [sourceDevice]);
+    await rename(join(root, 'first'), join(root, 'renamed'));
+    const renamed = copyIn(root, 'renamed');
+    await expect(featureOf(renamed)).resolves.toBeUndefined();
+    /* The page offers Reconnect only while a listing keeps a worktree unavailable. */
+    await expect(renamed.unavailableCheckouts!()).resolves.toBe(1);
+
+    const reconnected = await renamed.reconnectCheckouts!();
+
+    await expect(renamed.unavailableCheckouts!()).resolves.toBe(0);
+    expect(reconnected.some((checkout) => checkout.branch === 'feature')).toBe(true);
+    await expect(featureOf(renamed)).resolves.toMatchObject({ branch: 'feature' });
+    await expect(markerOf(created.root)).resolves.toMatchObject({ devices: [rotatedDevice] });
+    expect(gitWorksIn(created.root)).toBe(true);
+  }, 60_000);
+
   it('should keep a renamed owner’s worktree unlisted when its marker cannot be read', async () => {
     const root = await mkdtemp(join(tmpdir(), 'tau-native-trees-torn-'));
     roots.push(root);

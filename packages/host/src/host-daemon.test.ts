@@ -2522,6 +2522,87 @@ describe('startHostDaemon', () => {
   );
 
   /*
+   * W9 with OQ11 on the daemon: a stock clone carries no identity record, so the daemon names it by the project its
+   * cloud remote names, and the check every cloud call makes (the remote is this project's) passes.
+   */
+  it.runIf(hasGit)(
+    'names a stock clone by the project its remote names and syncs it over that project’s git route',
+    async () => {
+      temporaryDirectory = await mkdtemp(join(tmpdir(), 'tau-host-daemon-stock-clone-'));
+      process.env['TAU_CONFIG_DIR'] = temporaryDirectory;
+      process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
+      const relay = await startRelay();
+      const projectId = 'proj_W9StockCloneAAAAAAAAA';
+      const pushCredential = 'taugit_push-credential-for-the-stock-clone';
+      const workspaceRoot = join(temporaryDirectory, 'clone');
+      await mkdir(workspaceRoot);
+      execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: workspaceRoot });
+      execFileSync('git', ['remote', 'add', 'tau', tauRemoteUrl(relay.url.origin, projectId)], { cwd: workspaceRoot });
+      await writeHostCredential({ v: 1, deviceId: 'agent_cloud', credential: 'device-credential-for-the-relay-only' });
+
+      const agentOptions = await agentOptionsIn(temporaryDirectory);
+      const daemon = startHostDaemon({
+        relayUrl: relay.url,
+        runtimeHost: { modulePath: fileURLToPath(new URL('fixtures/runtime-host-proof-child.mjs', import.meta.url)) },
+        agent: { ...agentOptions, workspaceRoot, tauApiToken: pushCredential },
+      });
+      await daemon.ready;
+
+      await expect
+        .poll(() => relay.requests.find((request) => request.line.includes('/info/refs'))?.line, { timeout: 15_000 })
+        .toBe(`GET /v1/git/${projectId}.git/info/refs?service=git-upload-pack`);
+      expect(
+        parseProjectIdentityBytes(new Uint8Array(await readFile(join(workspaceRoot, '.tau/project.json')))).projectId,
+      ).toBe(projectId);
+
+      await daemon.close();
+    },
+    30_000,
+  );
+
+  /*
+   * W9: a copy made a separate project that kept its original's cloud remote never syncs into the original from
+   * `tau serve`, which keys no working copy: its open unlinks the remote (N3), and every cloud call checks it.
+   */
+  it.runIf(hasGit)(
+    'never syncs a separated copy into its original over the remote it kept',
+    async () => {
+      temporaryDirectory = await mkdtemp(join(tmpdir(), 'tau-host-daemon-separated-'));
+      process.env['TAU_CONFIG_DIR'] = temporaryDirectory;
+      process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
+      const relay = await startRelay();
+      const original = 'proj_W9OriginalAAAAAAAAAAA';
+      const separated = 'proj_W9SeparatedAAAAAAAAAA';
+      const workspaceRoot = join(temporaryDirectory, 'copy');
+      await mkdir(join(workspaceRoot, '.tau'), { recursive: true });
+      await writeFile(
+        join(workspaceRoot, '.tau/project.json'),
+        `${JSON.stringify({ version: 1, projectId: separated })}\n`,
+      );
+      execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: workspaceRoot });
+      execFileSync('git', ['remote', 'add', 'tau', tauRemoteUrl(relay.url.origin, original)], { cwd: workspaceRoot });
+      await writeHostCredential({ v: 1, deviceId: 'agent_cloud', credential: 'device-credential-for-the-relay-only' });
+
+      const agentOptions = await agentOptionsIn(temporaryDirectory);
+      const daemon = startHostDaemon({
+        relayUrl: relay.url,
+        runtimeHost: { modulePath: fileURLToPath(new URL('fixtures/runtime-host-proof-child.mjs', import.meta.url)) },
+        agent: { ...agentOptions, workspaceRoot, tauApiToken: 'taugit_push-credential-for-the-original' },
+      });
+      await daemon.ready;
+
+      await expect
+        .poll(async () => readFile(join(workspaceRoot, '.git', 'config'), 'utf8'), { timeout: 15_000 })
+        .not.toContain(original);
+      await delay(500);
+      expect(relay.requests.filter((request) => request.line.includes(original))).toEqual([]);
+
+      await daemon.close();
+    },
+    30_000,
+  );
+
+  /*
    * C70: R13's pattern on the leg R13 did not cover.
    *
    * The close cut is the last thing that records what a served project changed,

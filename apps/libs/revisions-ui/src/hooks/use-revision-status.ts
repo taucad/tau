@@ -45,6 +45,7 @@ import type {
 } from '#types/revision-worker-protocol.js';
 import type { RevisionClient, RevisionCredentialSource, RevisionSessionUser } from '#types/revision-client.types.js';
 import { revisionClients } from '#services/revision-client-registry.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 
 type ConnectionOperation = 'connect' | 'status' | 'open' | 'subscribe' | 'stream';
@@ -789,6 +790,20 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       },
       sessionChanged: async () => {
         await ask({ command: 'sessionChanged' });
+      },
+      keepInSync: async () => {
+        await ask({ command: 'keepInSync' });
+      },
+      separateCopy: async (proposed) => {
+        /* The host answers the project an earlier separation named; an older host answers nothing (W9). */
+        const answer = (await ask({ command: 'separateCopy', projectId: proposed })) ?? {};
+        const named = projectIdSchema.safeParse(
+          typeof answer === 'object' ? Reflect.get(answer, 'projectId') : undefined,
+        );
+        return named.success ? named.data : proposed;
+      },
+      reconnectCheckouts: async () => {
+        await ask({ command: 'reconnectCheckouts' });
       },
       recordEditorConflict: async (conflict) =>
         (await ask({ command: 'recordEditorConflict', ...conflict })) as unknown as EditorConflictOutcome,
@@ -1647,6 +1662,16 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       },
       sessionChanged: async () => {
         await ask({ command: 'sessionChanged' });
+      },
+      keepInSync: async () => {
+        await ask({ command: 'keepInSync' });
+      },
+      separateCopy: async (proposed) => {
+        const answer = await ask({ command: 'separateCopy', projectId: proposed });
+        return answer.kind === 'separated' ? answer.projectId : proposed;
+      },
+      reconnectCheckouts: async () => {
+        await ask({ command: 'reconnectCheckouts' });
       },
       /* On the selected checkout, which is the one the page's files are rooted at. */
       materialize: async (paths) => {

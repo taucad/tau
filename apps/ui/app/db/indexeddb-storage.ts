@@ -11,7 +11,7 @@ import type {
   ProjectLibraryLocatorUpdate,
 } from '@taucad/project-library/types/project-library.types';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { announceCandidateConsent, withCandidateConsentLock } from '@taucad/ui-core/lib/geospec-candidate-consent';
 import { metaConfig } from '#constants/meta.constants.js';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
@@ -580,6 +580,21 @@ export class IndexedDbStorageProvider implements StorageProvider {
     }).finally(() => {
       db.close();
     });
+  }
+
+  /**
+   * Set the project a copy's row holds, in place (**Make a separate project** of a copy that keeps its key, W9): a
+   * create keeps the row a key already has, so the separation sets it here, with its activity and the rest unchanged.
+   *
+   * @param workingCopyId - The copy's key.
+   * @param projectId - The project it holds now.
+   * @returns The row, or `undefined` when the key has none.
+   */
+  public async setProjectLibraryProjectId(
+    workingCopyId: WorkingCopyId,
+    projectId: ProjectId,
+  ): Promise<ProjectLibraryState | undefined> {
+    return this.mutateProjectLibraryState(workingCopyId, (state) => ({ ...state, projectId }));
   }
 
   public async touchProjectActivity(

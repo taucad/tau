@@ -703,6 +703,13 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
       }
       return [...created];
     },
+    setProjectLibraryProjectId: async (workingCopyId: WorkingCopyId, projectId: ProjectId) => {
+      const state = states.get(workingCopyId);
+      if (state !== undefined) {
+        states.set(workingCopyId, { ...state, projectId });
+      }
+      return states.get(workingCopyId);
+    },
     setProjectLibraryLocators: async (updates: readonly ProjectLibraryLocatorUpdate[]) => {
       let written = 0;
       for (const { workingCopyId, locator } of updates) {

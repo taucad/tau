@@ -174,6 +174,7 @@ vi.mock('#routes/w.$workspace.$project/project-unavailable-overlay.js', () => ({
 vi.mock('#routes/w.$workspace.$project/project-manifest-issue-banner.js', () => ({
   ProjectManifestIssueBanner: () => null,
 }));
+vi.mock('#routes/w.$workspace.$project/project-held-copy-banner.js', () => ({ ProjectHeldCopyBanner: () => null }));
 vi.mock('#routes/w.$workspace.$project/workspace-frame.js', () => ({
   WorkspaceOpening: () => <span role='status' aria-label='Opening project' />,
 }));

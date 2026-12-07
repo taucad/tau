@@ -13,6 +13,7 @@ import { getWorkbenchTabIcon, WorkbenchDockview } from '#routes/w.$workspace.$pr
 import { WorkbenchToggle } from '#routes/w.$workspace.$project/workbench-toggle.js';
 import { ProjectUnavailableOverlay } from '#routes/w.$workspace.$project/project-unavailable-overlay.js';
 import { ProjectManifestIssueBanner } from '#routes/w.$workspace.$project/project-manifest-issue-banner.js';
+import { ProjectHeldCopyBanner } from '#routes/w.$workspace.$project/project-held-copy-banner.js';
 import { WorkbenchLaneFrame, WorkspaceOpening } from '#routes/w.$workspace.$project/workspace-frame.js';
 import { handOffRevealContext } from '#components/hand-off/hand-off-store.js';
 import { OpenWaitReveal } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
@@ -326,6 +327,7 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
                         >
                           <ViewerDockview />
                           <ProjectManifestIssueBanner />
+                          <ProjectHeldCopyBanner />
                           <ProjectUnavailableOverlay />
                         </div>
                       </Allotment.Pane>

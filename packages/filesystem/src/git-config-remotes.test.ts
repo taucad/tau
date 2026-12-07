@@ -30,4 +30,17 @@ describe('remoteUrlsOf (project identity OQ11)', () => {
     expect(remoteUrlsOf('[core]\n\tbare = false\r\n')).toEqual([]);
     expect(remoteUrlsOf('[remote "a\\"b"]\r\n\turl = x\\"y\r\n')).toEqual(['x"y']);
   });
+
+  it('should read a url assigned on its section header line, as git does', () => {
+    expect(
+      remoteUrlsOf(
+        [
+          '[remote "origin"] url = https://api.tau.test/v1/git/proj_a.git',
+          '[core] url = https://not-a-remote.test/x.git',
+          '[remote "b"]',
+          '\turl = https://api.tau.test/v1/git/proj_b.git',
+        ].join('\n'),
+      ),
+    ).toEqual(['https://api.tau.test/v1/git/proj_a.git', 'https://api.tau.test/v1/git/proj_b.git']);
+  });
 });

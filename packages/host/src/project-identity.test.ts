@@ -106,6 +106,28 @@ describe('native project identity', () => {
       await expect(readFile(join(shared, 'config'), 'utf8')).resolves.toBe(config);
     },
   );
+  /* W9 review: a config that is there but cannot be read is never taken for no remote, which would mint a new id. */
+  it('should write no identity when the repository config exists but cannot be read', async () => {
+    const root = await project();
+    await writeFile(join(root, 'tau.json'), serializeProjectManifest(declaration));
+    await mkdir(join(root, '.git'));
+    await writeFile(
+      join(root, '.git', 'config'),
+      `[remote "origin"]\n\turl = https://api.tau.new/v1/git/${preservedId}.git\n${'#'.repeat(70 * 1024)}\n`,
+    );
+
+    await expect(resolveNodeProjectIdentity({ workspaceRoot: root, bootstrap: true })).rejects.toThrow(/exceeds/u);
+    await expect(readFile(join(root, '.tau/project.json'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+  it('should give a folder whose `.git` pointer names nothing readable a new id', async () => {
+    const root = await project();
+    await writeFile(join(root, 'tau.json'), serializeProjectManifest(declaration));
+    await writeFile(join(root, '.git'), 'not a pointer\n');
+
+    await expect(resolveNodeProjectIdentity({ workspaceRoot: root, bootstrap: true })).resolves.toMatch(
+      /^proj_[A-Za-z0-9]{21}$/u,
+    );
+  });
   it('should keep an identity record over the id its remote names (W9)', async () => {
     const root = await project();
     const separated = 'proj_CCCCCCCCCCCCCCCCCCCCC';

@@ -221,15 +221,22 @@ const sharedGitDirectory = async (root: string): Promise<string> => {
  * address (`/v1/git/<projectId>.git`, at any API address, under any remote name; a stock `git clone` names it
  * `origin`). A directory with no identity record takes it back, so a cloud host's clone is the project it was cloned
  * from and its remote is its own (W9). A linked worktree's remotes are read from the shared config its `.git` pointer
- * file names ({@link sharedGitDirectory}). Nothing when no remote names one, when two name different ids, or when the
- * config cannot be read.
+ * file names ({@link sharedGitDirectory}). Nothing when no remote names one, when two name different ids, or when there
+ * is no config.
  *
  * @param root - The canonical project directory.
  * @returns The id, or nothing.
  */
 const remoteProjectId = async (root: string): Promise<string | undefined> => {
+  /* Only a config that is not there is no remote (a `.git` pointer file leaves `ENOTDIR`): one that cannot be read is
+   * never taken for none, which would write a new id over the project its remote names (W9 review). */
   const config = await readBounded(join(await sharedGitDirectory(root), 'config'), gitConfigLimit).catch(
-    () => undefined,
+    (error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOTDIR') {
+        return undefined;
+      }
+      throw error;
+    },
   );
   const named = new Set(
     remoteUrlsOf(config === undefined ? '' : new TextDecoder().decode(config)).flatMap((url) => {

@@ -228,6 +228,10 @@ export type OpsLog = Readonly<{
    */
   retire: (device: string) => Promise<string | undefined>;
   /**
+   * Read the device file again at the next call: another log of this copy rotated its devices (W9 review).
+   */
+  forget: () => void;
+  /**
    * Append one operation to its form's log, in order with every other append.
    *
    * @param actor - Who the operation is by; chooses the log.
@@ -331,9 +335,18 @@ export const createOpsLog = (
   /*
    * Atomic where the filesystem renames over a file, as the sync queue writes (review 2 R5). Another client of a shared
    * folder may have written since this one read, and the browser has no compare-and-set to stop it: every device the
-   * file names now stays this copy's own, and a current one this write replaces is kept as retired (W9).
+   * file names now stays this copy's own, and a current one this write replaces is kept as retired (W9). A write that
+   * fails drops the cache it changed, so no device is used that the file does not name (W9 review).
    */
   const writeDevices = async (known: RecordDevices): Promise<void> => {
+    try {
+      await writeKnown(known);
+    } catch (error) {
+      devices = undefined;
+      throw error;
+    }
+  };
+  const writeKnown = async (known: RecordDevices): Promise<void> => {
     const stored = await readDevices();
     const current = new Set(known.current.values());
     for (const id of [...stored.retired, ...stored.current.values()]) {
@@ -529,6 +542,9 @@ export const createOpsLog = (
         await writeDevices(known);
         return successor;
       }),
+    forget: () => {
+      devices = undefined;
+    },
     append: async (actor, entry) =>
       serialized(async () => {
         const device = await mintDevice(actor);

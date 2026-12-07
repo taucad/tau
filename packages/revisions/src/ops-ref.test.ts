@@ -274,4 +274,39 @@ describe('createOpsLog', () => {
 
     await expect(log.ownDevices()).rejects.toThrow('The folder could not be read.');
   });
+  it('caches no device it could not record, so a retry appends under one a fresh log reads as current (W9)', async () => {
+    const { filesystem, port, open } = await harness();
+    /* The listing a mint reads again just before it records the device it marked is the one that fails. */
+    let marked = false;
+    let failed = false;
+    const failing = new Proxy(filesystem, {
+      get: (target, property, receiver) => {
+        if (property === 'writeFile') {
+          return async (path: string, ...rest: unknown[]) => {
+            marked ||= path.includes('/ops-device.');
+            return (target.writeFile as (...args: unknown[]) => Promise<void>)(path, ...rest);
+          };
+        }
+        if (property === 'readdir' && marked && !failed) {
+          failed = true;
+          return async () => {
+            throw Object.assign(new Error('The folder could not be read.'), { name: 'NotReadableError' });
+          };
+        }
+        const value: unknown = Reflect.get(target, property, receiver);
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const log = createOpsLog({ port, recordsFileSystem: async () => failing, now: () => 2, identity: testIdentity });
+
+    await expect(log.append(account, entry('r1'))).rejects.toThrow('The folder could not be read.');
+    await log.append(account, entry('r2'));
+
+    const device = await log.deviceFor(account);
+    const fresh = open();
+    await expect(fresh.deviceFor(account)).resolves.toBe(device);
+    expect(await fresh.currentDevices()).toEqual(new Set([device]));
+    const entries = await fresh.read(account);
+    expect(entries.map((line) => line.to)).toEqual(['r2']);
+  });
 });

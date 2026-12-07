@@ -336,6 +336,12 @@ export type RevisionStatusServices = Readonly<{
    * is the project id of the one copy it names, and nothing is owed.
    */
   copyOf?: (key: string) => RevisionClientCopy | undefined;
+  /**
+   * Every status frame a client receives, by the client's key, from the worker's root and a native host's alike: the
+   * one place the page observes a copy's revision status, so the app keeps what it says about the copy on its row
+   * (project identity OQ5, OQ7).
+   */
+  onStatus?: (key: string, status: RevisionStatusProjection) => void;
   /** The Tau API origin this page is signed in to (`TAU_API_URL`). */
   apiBaseUrl: () => string;
   /** The signed-in person's GitHub connections (D2, D33). */
@@ -448,6 +454,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       }
       status = shareStatus(status, value as unknown as RevisionStatusProjection);
       listeners.emit();
+      services.onStatus?.(input.projectId, status);
     };
     const connect =
       input.connect ?? (async (): Promise<AgentChannelClient> => services.openHostChannel(input.projectId));
@@ -1369,6 +1376,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       if (data.type === 'status') {
         status = shareStatus(status, data.status);
         listeners.emit();
+        services.onStatus?.(input.projectId, status);
         return;
       }
       if (data.type === 'event') {

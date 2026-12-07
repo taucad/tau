@@ -37,6 +37,8 @@ import { startSessionRevisionsStandIn } from '#runtime/session-revisions.fixture
 import type { fileManagerMachine as realFileManagerMachine } from '#machines/file-manager.machine.js';
 import type { GitRemoteCredential } from '@taucad/revisions';
 import type { AgentChannelClient, JsonValue } from '@taucad/agent-host';
+import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 type RevisionAnswer = Awaited<ReturnType<AgentChannelClient['revision']>>;
 
@@ -80,6 +82,12 @@ const fileManagerMachine = setup({
 const fileManagerRef = createActor(fileManagerMachine).start();
 
 vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId }) }));
+/* What the page stores on a copy's row from its status (OQ5, OQ7). */
+const factsStored = vi.hoisted(() => vi.fn(async (_facts: unknown) => undefined));
+vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  setWorkingCopyFacts: factsStored,
+}));
 vi.mock('#hooks/use-file-manager.js', () => ({
   useFileManager: () => ({ fileManagerRef }),
 }));
@@ -621,6 +629,53 @@ describe('the page client of the worker revision root', () => {
       },
     };
   };
+
+  /* OQ5, OQ7: a copy's row keeps whether it has a cloud remote and whether the cloud has taken its changes, from the
+   * status the page already observes, written only when either changes. */
+  it('should keep a copy’s cloud remote and untaken changes on its row as its status changes', async () => {
+    factsStored.mockClear();
+    const copyKey = 'wc_factsfactsfactsfactsf';
+    const frame = (state: 'pending' | 'backedUp', pendingCount: number): JsonValue => ({
+      projectId: copyKey,
+      projectDirty: false,
+      remote: { kind: 'tau', phase: 'connected', url: 'https://api.test/v1/git/proj_x.git' },
+      sync: { state, pendingCount, online: true },
+    });
+    const pushed = Promise.withResolvers<void>();
+    const channel = revisionChannel({
+      revision: async () => ({ result: null, status: frame('pending', 1) }),
+      async *revisionEvents() {
+        yield { kind: 'status', value: frame('pending', 2) };
+        await pushed.promise;
+        yield { kind: 'status', value: frame('backedUp', 0) };
+      },
+      close: vi.fn(),
+    });
+    /* The route's row, as this realm read it before the route opened (W7). */
+    rememberWorkingCopies([
+      {
+        backend: 'indexeddb',
+        providerBasePath: 'gearbox',
+        workingCopyId: workingCopyIdSchema.parse(copyKey),
+        projectId: projectIdSchema.parse('proj_xxxxxxxxxxxxxxxxxxxxx'),
+        origin: 'cloned',
+      },
+    ]);
+    const client = createHostRevisionClient({ projectId: copyKey, connect: async () => channel });
+
+    client.open();
+    await waitFor(() => {
+      expect(factsStored).toHaveBeenCalledWith([{ workingCopyId: copyKey, cloudRemote: true, unsyncedAtClose: true }]);
+    });
+    pushed.resolve();
+    await waitFor(() => {
+      expect(factsStored).toHaveBeenLastCalledWith([
+        { workingCopyId: copyKey, cloudRemote: true, unsyncedAtClose: false },
+      ]);
+    });
+    expect(factsStored).toHaveBeenCalledTimes(2);
+    client.close();
+  });
 
   it('projects and drives a host-owned revision root without opening a worker store', async () => {
     const seen: JsonValue[] = [];

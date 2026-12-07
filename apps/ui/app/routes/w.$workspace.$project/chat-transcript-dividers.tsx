@@ -9,6 +9,7 @@ import { useChatSelector } from '#hooks/use-chat.js';
 export const transcriptPauseThreshold = 60 * 60 * 1000;
 
 /** The `localStorage` key holding when this device last showed a chat to its reader. */
+// oxlint-disable-next-line tau-lint/branded-id-signature -- No chat or message id kind exists yet; the UI's ids are plain strings until its branded-id migration (ID9).
 export const chatSeenStorageKey = (chatId: string): string => `tau:chat-seen:${chatId}`;
 
 /** When a message's work last moved: a finished turn's end, else its start. */
@@ -101,6 +102,7 @@ const writeSeen = (chatId: string, at: number): void => {
  * @param isShown - Whether the chat is on screen; a hidden lane stays mounted but records nothing.
  * @returns The first unseen message's id, or `undefined`.
  */
+// oxlint-disable-next-line tau-lint/branded-id-signature -- No chat or message id kind exists yet; the UI's ids are plain strings until its branded-id migration (ID9).
 export function useFirstUnseenMessageId(chatId: string, isShown = true): string | undefined {
   /* `since` is when the current look began; never while nobody looks (a hidden lane or page, or a chat just taken). */
   const [seen, setSeen] = useState(() => ({
@@ -193,6 +195,7 @@ export const FirstUnseenMessageContext = createContext<string | undefined>(undef
  * @param properties - The message.
  * @returns The divider, or nothing.
  */
+// oxlint-disable-next-line tau-lint/branded-id-signature -- No chat or message id kind exists yet; the UI's ids are plain strings until its branded-id migration (ID9).
 export function ChatMessageDividers({ messageId }: { readonly messageId: string }): React.ReactNode {
   const time = useChatSelector((state) => transcriptTimeDividers(state.messages).get(messageId));
   if (use(FirstUnseenMessageContext) === messageId) {

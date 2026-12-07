@@ -33,6 +33,27 @@ describe('CopiesMark', () => {
     expect(screen.getByRole('link', { name: 'tau-workspace/heatx' })).toHaveAttribute('href', '/w/tau-workspace/heatx');
   });
 
+  it('should list a copy whose folder is not connected by its place, unlinked', async () => {
+    render(
+      <MemoryRouter>
+        <CopiesMark
+          others={[
+            {
+              id: workingCopyIdSchema.parse('wc_bbbbbbbbbbbbbbbbbbbbb'),
+              slugs: { workspaceSlug: 'drive', projectSlug: 'heatx' },
+            },
+            { id: workingCopyIdSchema.parse('wc_ccccccccccccccccccccc'), place: 'Backup/heatx' },
+          ]}
+        />
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: '3 copies' }));
+
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getByText('Backup/heatx').parentElement).toHaveTextContent('Backup/heatx · Not connected');
+  });
+
   it('should draw nothing for a project with one copy here', () => {
     const { container } = render(<CopiesMark others={[]} />);
 

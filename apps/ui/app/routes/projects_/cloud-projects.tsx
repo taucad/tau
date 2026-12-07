@@ -45,7 +45,8 @@ export type LibraryRow =
   | (ProjectListItem & {
       readonly onCloud?: boolean;
       readonly cloud?: CloudProject;
-      /** The project's other working copies on this device, each by the place its URL names (OQ2). */
+      /** The project's other working copies on this device, each by the place its URL names, or by where it is when its
+       * folder is not connected (OQ2, OQ5). */
       readonly otherCopies?: readonly OtherCopy[];
     })
   | CloudOnlyRow;
@@ -96,6 +97,11 @@ export const toLibraryRows = ({
         { id: project.id, slugs: project.slugs },
       ]);
     }
+  }
+  /* A copy whose folder is away is another copy too, named by where it is; one the listing cannot read is not, since it
+   * is not known to be "not connected" (OQ5). */
+  for (const copy of away) {
+    copies.set(copy.projectId, [...(copies.get(copy.projectId) ?? []), { id: copy.workingCopyId, place: copy.place }]);
   }
   const othersOf = (project: ProjectListItem): { readonly otherCopies?: readonly OtherCopy[] } => {
     const others = (copies.get(project.projectId) ?? []).filter((copy) => copy.id !== project.id);

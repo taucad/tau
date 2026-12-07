@@ -135,6 +135,8 @@ describe('toLibraryRows', () => {
 
     expect(rows.at(-1)).toMatchObject({ id: trashed.projectId, cloudOnly: true, awayPlaces: ['Drive/bracket-beta'] });
     expect(rows[0]).not.toHaveProperty('awayPlaces');
+    /* The listed copy's mark names its away sibling by where it is (OQ5). */
+    expect(rows[0]).toMatchObject({ otherCopies: [{ id: 'wc_heldaway0000000000000', place: 'Drive/gearbox' }] });
   });
 
   it('should list local, both and Tau-Cloud-only projects in one list', () => {

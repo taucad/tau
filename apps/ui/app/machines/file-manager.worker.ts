@@ -520,12 +520,14 @@ const revisionRegistry = createWorkerRevisionRegistry({
    */
   hostServesRevisions: (projectId) => hostServedProjects.has(projectId),
   /* The page keeps the rows: each open's own record devices go to the copy's row there, and its first open ends the
-   * row's byte-copy hold, which the copy's own hold record replaces (OQ19, OQ20). */
+   * row's byte-copy hold, which the copy's own hold record replaces (OQ19, OQ20). Whether the open found the copy held
+   * goes too: a choice recorded for a copy that is not held is cleared (W9). */
   opened: (key, opened) => {
     const message: WorkingCopyOpenedMessage = {
       type: workingCopyOpenedMessageType,
       key,
       recordDevices: opened.recordDevices,
+      held: opened.held,
     };
     self.postMessage(message);
   },

@@ -31,16 +31,22 @@ export function DraftImageMarkup({
   directory,
   finishLabel,
   onDone,
+  onCancel,
+  isDiscardedOnCancel = false,
 }: Readonly<{
   /** The new message's draft, or the open edit's. */
   mode: 'main' | 'edit';
   /** The image's index among the draft's attachments. */
   attachmentIndex: number;
   directory: AttachmentDirectories;
-  /** The finishing button's words; "Done" unless the image was just copied in. */
+  /** The saving button's words; "Save" unless the image was just copied in. */
   finishLabel?: string;
-  /** The finishing button was pressed. */
+  /** The saving button was pressed. */
   onDone: () => void;
+  /** Close was pressed, after the session's changes were undone: the host leaves mark up. */
+  onCancel: () => void;
+  /** Close also takes the image out of the draft: it was copied in only to be marked up. */
+  isDiscardedOnCancel?: boolean;
 }>): React.JSX.Element | undefined {
   const { draftActorRef } = useChatComposer();
   const isEdit = mode === 'edit';
@@ -81,6 +87,12 @@ export function DraftImageMarkup({
       record={record}
       {...(finishLabel === undefined ? {} : { finishLabel })}
       onDone={onDone}
+      onCancel={() => {
+        if (isDiscardedOnCancel) {
+          removeAttachment(attachmentIndex);
+        }
+        onCancel();
+      }}
     />
   );
 }

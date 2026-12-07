@@ -151,7 +151,6 @@ function ChatMediaImage({
               mediaType: media.mediaType,
               alt,
               label: media.filename,
-              downloadName: media.filename,
             },
           ]}
           onOpenChange={changePreviewOpen}

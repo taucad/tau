@@ -105,7 +105,9 @@ export function useMarkUpCopy(onFinish?: () => void): Readonly<{
             attachmentIndex={opened.index}
             directory={[directories.composer, directories.transcript]}
             finishLabel='Add to chat'
+            isDiscardedOnCancel
             onDone={done}
+            onCancel={close}
           />
         </Suspense>
       ),

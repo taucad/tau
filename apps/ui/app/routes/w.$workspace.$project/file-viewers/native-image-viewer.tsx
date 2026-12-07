@@ -211,9 +211,7 @@ function NativeImageViewerContent({ name, format, readAll, renderPane }: NativeI
               directory={undefined}
               initialIndex={0}
               isOpen
-              items={[
-                { id: resource.url, src: resource.url, mediaType: format.mimeType, alt: name, downloadName: name },
-              ]}
+              items={[{ id: resource.url, src: resource.url, mediaType: format.mimeType, alt: name }]}
               onOpenChange={(isOpen) => {
                 if (!isOpen) {
                   endMarkUp();

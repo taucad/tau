@@ -170,7 +170,7 @@ type ChatTextareaDesktopProperties = {
   readonly handleTextareaBlur: () => void;
   readonly removeAttachment: (index: number) => void;
   /** Mark up of a draft image, shown in place by the image viewer; absent while comment pins are off. */
-  readonly renderMarkUp?: (index: number, onDone: () => void) => React.ReactNode;
+  readonly renderMarkUp?: (index: number, onDone: () => void, onCancel: () => void) => React.ReactNode;
   /** The comment numbers pinned on each draft image, by attachment URL. */
   readonly markupByAttachment?: ReadonlyMap<string, TileMarkupInput>;
   /** The draft's comments, drawn under its attachments. */

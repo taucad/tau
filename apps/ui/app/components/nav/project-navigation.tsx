@@ -477,8 +477,14 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                   row is lit, hugs its text and is followed by the chevron, which alone collapses the
                   project. The name's link reaches over the rest of the region, so the row opens the project wherever
                   it is clicked but on a control (Q9). A long name dissolves before the chevron and never ends in an
-                  ellipsis (D15). */}
-              <div data-slot='name-region' className='relative flex h-full min-w-0 flex-1 items-center'>
+                  ellipsis (D15). An engine without scroll-driven animations cannot tell a fitting name from an
+                  overflowing one, so there the hugging name is clipped rather than dissolved at its end. Under a
+                  coarse pointer the region stops 8 px short of the actions, so the chevron's touch reach and the ⋯
+                  button's never meet. */}
+              <div
+                data-slot='name-region'
+                className='relative flex h-full min-w-0 flex-1 items-center pointer-coarse:pr-2'
+              >
                 <SidebarRowLink
                   isStretched
                   to={target}
@@ -491,7 +497,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                   onClick={onOpen}
                   /* Muted at rest and on hover; the dark row colour only while the row is the lit one. */
                   className='pl-1.5 text-xs font-medium text-muted-foreground group-data-[active=true]/row:text-foreground max-md:pl-2.5 max-md:text-sm'
-                  labelClassName='fade-label'
+                  labelClassName='fade-label not-supports-[animation-timeline:scroll()]:mask-none'
                 />
                 <Button
                   type='button'

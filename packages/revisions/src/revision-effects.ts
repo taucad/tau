@@ -863,6 +863,12 @@ const isUnderRoot = (path: string, roots: ReadonlySet<string>): boolean => {
   }
   return false;
 };
+/**
+ * The project a cloud repository address names (`tauRemoteUrl`'s `/v1/git/<projectId>.git`), at any API address and
+ * under any remote name; `undefined` for an address that names no project id, which no project check reads (W9).
+ */
+const cloudProjectOf = (url: string | undefined): string | undefined =>
+  url === undefined ? undefined : /\/v1\/git\/(proj_[\dA-Za-z]{21})\.git\/?$/u.exec(url)?.[1];
 /* How long a checkout's comparisons pause before the newest one's record is written (Tau #2013). */
 const keepComparisonDelayMilliseconds = 2000;
 const isMissingFile = (error: unknown): boolean => {
@@ -3921,21 +3927,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const holdGuard: CloudHoldGuard = { held, cloudUrl };
 
   /**
-   * A push names the project the directory holds now (R6): another client's **Make a separate project** on a shared
-   * folder changes the identity record under this session, and a push started for the old project must never reach
-   * it. A directory with no record says nothing new; a record that cannot be read or parsed refuses, as one naming
-   * another project does.
+   * The project the directory's identity record names now: `undefined` with no record, `''` when it names none.
    *
-   * The cloud remote it reaches is this project's too (W9 review H1): a `tau` remote whose address names another project
-   * (a copy kept in sync with its original after its separation began, then given the new identity) is refused the
-   * same way, on a host that keys its copies by working copy. Compared by the project the address names, never the
-   * whole address, so a remote saved under an earlier API address still serves, and the host is asked nothing more.
-   *
-   * @param remote - The remote the call reaches, when it reaches one.
-   * @throws RevisionPortError `PROJECT_CHANGED` unless the directory still names the project, or names none, and the
-   *   cloud remote is the project's own.
+   * @throws RevisionPortError `PROJECT_CHANGED` when the record cannot be read.
    */
-  const refuseAnotherProject = async (remote?: string | Readonly<{ name: string; url?: string }>): Promise<void> => {
+  const identityOnDisk = async (): Promise<string | undefined> => {
     let text: string;
     try {
       /* `.tau/project.json`: the directory's identity record (`@taucad/project-core`'s `projectIdentityPath`). */
@@ -3944,39 +3940,54 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     } catch (error) {
       const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown };
       if (code === 'ENOENT' || name === 'NotFoundError') {
-        return;
+        return undefined;
       }
       throw new RevisionPortError('PROJECT_CHANGED', 'This folder’s project could not be read. Open it again.');
     }
-    let named: unknown;
     try {
       const record: unknown = JSON.parse(text);
-      named = typeof record === 'object' && record !== null ? Reflect.get(record, 'projectId') : undefined;
+      const named: unknown =
+        typeof record === 'object' && record !== null ? Reflect.get(record, 'projectId') : undefined;
+      return typeof named === 'string' ? named : '';
     } catch {
-      named = undefined;
+      return '';
     }
-    if (named !== projectId) {
+  };
+
+  /**
+   * A push names the project the directory holds now (R6): another client's **Make a separate project** on a shared
+   * folder changes the identity record under this session, and a push started for the old project must never reach
+   * it. A directory with no record says nothing new; a record that cannot be read or parsed refuses, as one naming
+   * another project does.
+   *
+   * The remote it reaches is this project's too (W9 review H1), on every host: a remote of any name whose address is a
+   * cloud repository of another project (`cloudProjectOf`) is refused the same way. Compared by the project the address
+   * names, never the whole address, so a remote saved under an earlier API address still serves. A host's stock clone
+   * takes the id its remote names (OQ11), so it passes.
+   *
+   * @param remote - The remote the call reaches, when it reaches one.
+   * @throws RevisionPortError `PROJECT_CHANGED` unless the directory still names the project, or names none, and the
+   *   remote is no other project's cloud repository.
+   */
+  const refuseAnotherProject = async (remote?: string | Readonly<{ name: string; url?: string }>): Promise<void> => {
+    const named = await identityOnDisk();
+    if (named !== undefined && named !== projectId) {
       throw new RevisionPortError(
         'PROJECT_CHANGED',
         'This folder now holds another project. Open it again to keep working on it.',
       );
     }
-    /* Only a host that keys its copies by working copy: its discovery gives a clone with no identity record the id
-     * its cloud remote names (OQ11), and only it separates copies. A host with no working-copy key (the command line,
-     * a cloud host serving the clone its entrypoint made) may name a stock clone by an id of its own (D21). */
-    const name = typeof remote === 'string' ? remote : remote?.name;
-    if (options.workingCopyId === undefined || name === undefined || remoteKindOf(name) !== 'tau') {
-      return;
-    }
     let url = typeof remote === 'string' ? undefined : remote?.url;
-    if (url === undefined) {
+    if (url === undefined && remote !== undefined) {
+      const name = typeof remote === 'string' ? remote : remote.name;
       const remotes = await options.port.listRemotes();
       url = remotes.find((candidate) => candidate.name === name)?.url;
     }
-    /* The project a cloud repository address names (`tauRemoteUrl`'s `/v1/git/<projectId>.git`), whatever its origin. */
-    const names = url === undefined ? undefined : /\/v1\/git\/([\w-]+)\.git\/?$/u.exec(url)?.[1];
-    if (names !== undefined && names !== projectId) {
-      throw new RevisionPortError('PROJECT_CHANGED', 'This folder’s cloud remote is another project’s. Open it again.');
+    if ((cloudProjectOf(url) ?? projectId) !== projectId) {
+      throw new RevisionPortError(
+        'PROJECT_CHANGED',
+        'This copy is still linked to another project’s cloud backup. Reopen it, then choose Back up to the cloud.',
+      );
     }
   };
 
@@ -4070,7 +4081,19 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       await options.port.forgetCheckouts?.();
       await retireCurrent(log);
     }
-    if (hold !== undefined) {
+    if (hold === undefined) {
+      /* Not held, yet linked to another project's cloud repository (a separated copy that kept its original's): the
+       * link goes, so the copy reads as not backed up and Back up connects its own (W9 review N3). A stale session,
+       * whose directory names another project now, unlinks nothing. */
+      const remotes = await options.port.listRemotes();
+      const linked = remotes.filter((remote) => (cloudProjectOf(remote.url) ?? projectId) !== projectId);
+      if (linked.length > 0 && (await identityOnDisk()) === projectId) {
+        for (const remote of linked) {
+          // oxlint-disable-next-line no-await-in-loop -- a store holds one cloud remote.
+          await options.port.removeRemote(remote.name);
+        }
+      }
+    } else {
       await removeCloudRemotes();
       if (hold.completing === true) {
         /* A remote another client's record named survives this one's write (W9). */

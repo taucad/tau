@@ -418,11 +418,6 @@ describe('a working copy beside its project', () => {
   it('should reach no cloud repository of another project through its `tau` remote (W9 review H1)', async () => {
     const root = await syncedProject();
     const separatedId = projectIdSchema.parse('proj_W9SeparatedDDDDDDDDDD');
-    /* The copy now names the project it became, while its `tau` remote is still the original's. */
-    await new NodeFsProvider(root).writeFile(
-      '.tau/project.json',
-      `${JSON.stringify({ version: 1, projectId: separatedId })}\n`,
-    );
     const reached = vi.fn();
     const { actors } = open(root, { projectId: separatedId }, (inner) => ({
       ...inner,
@@ -439,6 +434,13 @@ describe('a working copy beside its project', () => {
         return { refs: [] };
       },
     }));
+    /* Once its session is open, the copy names the project it became, while its `tau` remote is still the
+     * original's (an open under the new id unlinks it first, W9 review N3). */
+    await run(actors.remote.readRemote, { projectId: separatedId });
+    await new NodeFsProvider(root).writeFile(
+      '.tau/project.json',
+      `${JSON.stringify({ version: 1, projectId: separatedId })}\n`,
+    );
 
     await expect(run(actors.sync.push, { remote: 'tau', branch: 'main', leases: {} })).rejects.toMatchObject({
       code: 'PROJECT_CHANGED',
@@ -453,31 +455,114 @@ describe('a working copy beside its project', () => {
     expect(reached).not.toHaveBeenCalled();
   });
 
-  it('should let a host with no working-copy key sync a clone it named itself through the clone’s remote (D21)', async () => {
+  /*
+   * A separated copy that kept the original's remote, under the name `name` (W9 review N4). Its identity is written
+   * once the session is open (`separate`): an open under the new id would unlink the remote first (N3), and these rows
+   * pin the check every call makes.
+   */
+  const separatedWithRemote = async (name: string) => {
     const root = await syncedProject();
-    const minted = projectIdSchema.parse('proj_D21MintedEEEEEEEEEEEE');
-    /* A cloud host's entrypoint clones the project; the host names the clone by an id of its own. */
+    const separatedId = projectIdSchema.parse('proj_W9SeparatedDDDDDDDDDD');
     const files = new NodeFsProvider(root);
-    await files.writeFile('.tau/project.json', `${JSON.stringify({ version: 1, projectId: minted })}\n`);
-    const pushed = vi.fn();
-    const inner = createIsomorphicGitRevisionPort({ filesystem: files });
+    const separate = async (): Promise<void> =>
+      files.writeFile('.tau/project.json', `${JSON.stringify({ version: 1, projectId: separatedId })}\n`);
+    if (name !== 'tau') {
+      const port = createIsomorphicGitRevisionPort({ filesystem: files });
+      await port.removeRemote('tau');
+      await port.setRemote({ name, url: cloudUrl(projectId) });
+    }
+    const reached = vi.fn();
+    const watched = (inner: RevisionPort): RevisionPort => ({
+      ...inner,
+      listRemoteRefs: async (...args) => {
+        reached('list');
+        return inner.listRemoteRefs(...args);
+      },
+      push: async () => {
+        reached('push');
+        return { refs: [] };
+      },
+    });
+    return { root, separatedId, files, separate, watched, reached };
+  };
+
+  it.each(['tau', 'origin'])(
+    'should refuse a remote named %s whose address is another project’s cloud repository (W9 review N4)',
+    async (name) => {
+      const { root, separatedId, separate, watched, reached } = await separatedWithRemote(name);
+      const { actors } = open(root, { projectId: separatedId }, watched);
+      await run(actors.remote.readRemote, { projectId: separatedId });
+      await separate();
+
+      /* Its words say what to do: reopened, the copy is unlinked (N3) and can be backed up as its own project. */
+      const pushed = run(actors.sync.push, { remote: name, branch: 'main', leases: {} });
+      await expect(pushed).rejects.toMatchObject({ code: 'PROJECT_CHANGED' });
+      await expect(pushed).rejects.toThrow('then choose Back up to the cloud');
+      expect(reached).not.toHaveBeenCalled();
+    },
+  );
+
+  it('should refuse it on a host with no working-copy key too: the command line and the daemon (W9)', async () => {
+    const { separatedId, files, separate, watched, reached } = await separatedWithRemote('origin');
     const actors = createRevisionActors({
       identity: testIdentity,
-      port: {
-        ...inner,
-        push: async (input) => {
-          pushed(input.remote);
-          return { refs: [] };
-        },
-      },
-      projectId: minted,
+      port: watched(createIsomorphicGitRevisionPort({ filesystem: files })),
+      projectId: separatedId,
       filesystem: () => files,
       remoteUrl: cloudUrl,
     });
+    await run(actors.remote.readRemote, { projectId: separatedId });
+    await separate();
 
-    await run(actors.sync.push, { remote: 'tau', branch: 'main', leases: {} });
+    await expect(run(actors.sync.push, { remote: 'origin', branch: 'main', leases: {} })).rejects.toMatchObject({
+      code: 'PROJECT_CHANGED',
+    });
+    expect(reached).not.toHaveBeenCalled();
+  });
 
-    expect(pushed).toHaveBeenCalledWith('tau');
+  it('should let a remote whose address names no project id serve, under any name (W9 review N4)', async () => {
+    const root = await syncedProject();
+    const pushed = vi.fn();
+    const { port, actors } = open(root, {}, (inner) => ({
+      ...inner,
+      push: async (input) => {
+        pushed(input.remote);
+        return { refs: [] };
+      },
+    }));
+    await port.setRemote({ name: 'origin', url: 'https://api.tau.new/v1/git/proj-cloud.git' });
+
+    await run(actors.sync.push, { remote: 'origin', branch: 'main', leases: {} });
+
+    expect(pushed).toHaveBeenCalledWith('origin');
+  });
+
+  it('should unlink, at open, a copy that is not held from another project’s cloud repository (W9 review N3)', async () => {
+    const { root, separatedId, separate } = await separatedWithRemote('origin');
+    await separate();
+    const github = 'https://github.com/acme/part.git';
+    await createIsomorphicGitRevisionPort({ filesystem: new NodeFsProvider(root) }).setRemote({
+      name: 'github-22',
+      url: github,
+    });
+    const { port, actors } = open(root, { projectId: separatedId });
+
+    await run(actors.remote.readRemote, { projectId: separatedId });
+
+    await expect(port.listRemotes()).resolves.toStrictEqual([
+      expect.objectContaining({ name: 'github-22', url: github }),
+    ]);
+  });
+
+  it('should keep, at open, a remote naming this project, and unlink nothing for a stale session (W9 review N3)', async () => {
+    const root = await syncedProject();
+    const stale = open(root, { projectId: projectIdSchema.parse('proj_W9SeparatedDDDDDDDDDD') });
+
+    await run(stale.actors.remote.readRemote, { projectId: projectIdSchema.parse('proj_W9SeparatedDDDDDDDDDD') });
+
+    await expect(stale.port.listRemotes()).resolves.toStrictEqual([
+      expect.objectContaining({ name: 'tau', url: cloudUrl(projectId) }),
+    ]);
   });
 
   it('should keep a `tau` remote saved under an earlier API address that names this project (W9 review H1)', async () => {
@@ -1045,6 +1130,13 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
         return { refs: [] };
       },
     }));
+    /* An older resume then wrote the separation's identity anyway, under a session already open (an open after it
+     * unlinks the original's remote first, W9 review N3). */
+    await run(separated.actors.remote.readRemote, { projectId: otherProject });
+    await new NodeFsProvider(copy).writeFile(
+      '.tau/project.json',
+      `${JSON.stringify({ version: 1, projectId: otherProject })}\n`,
+    );
 
     await expect(
       run(separated.actors.sync.push, {

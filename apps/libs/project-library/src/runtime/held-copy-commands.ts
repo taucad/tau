@@ -55,7 +55,7 @@ export type HeldCopyContext = Readonly<{
     | 'sessions'
     | 'whenDiscoveryReady'
   >;
-  rowChanged: (projectId: string) => void;
+  rowChanged: (key: string) => void;
 }>;
 
 /**

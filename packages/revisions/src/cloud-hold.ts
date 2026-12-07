@@ -153,9 +153,8 @@ export const writeCloudHold = async (files: ControlPlaneFiles, record: CloudHold
  */
 export const deleteCloudHold = async (files: ControlPlaneFiles): Promise<void> => {
   const name = cloudHoldPath.slice(cloudHoldPath.lastIndexOf('/') + 1);
-  const siblings = (await files.readdir('.git')).filter(
-    (entry) => entry.startsWith(`${name}.`) && entry.endsWith('.writing'),
-  );
+  const entries = await files.readdir('.git');
+  const siblings = entries.filter((entry) => entry.startsWith(`${name}.`) && entry.endsWith('.writing'));
   for (const path of [cloudHoldPath, ...siblings.map((entry) => `.git/${entry}`)]) {
     // oxlint-disable-next-line no-await-in-loop -- the record, then its few siblings.
     await files.unlink(path).catch((error: unknown) => {

@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { idPrefix } from '@taucad/types/constants';
 import { useProjects } from '#hooks/use-projects.js';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
 import { projectUrl, projectUrlOr } from '@taucad/files-ui/utils/project-url.utils';
@@ -64,8 +65,8 @@ export function resolveProjectRoute(
   }: Readonly<{
     projects: readonly RouteProject[];
     retained?: string | undefined;
-    awayCopies?: ReadonlyArray<Readonly<{ projectId: string }>>;
-    unknownCopies?: ReadonlyArray<Readonly<{ projectId: string }>>;
+    awayCopies?: ReadonlyArray<Readonly<{ projectId: ProjectId }>>;
+    unknownCopies?: ReadonlyArray<Readonly<{ projectId: ProjectId }>>;
   }>,
   workspaceSegment: string,
   projectSegment: string,
@@ -90,7 +91,7 @@ export function resolveProjectRoute(
     if (retained !== undefined && matches.some((candidate) => candidate.id === retained)) {
       return retained;
     }
-    const ofProject = (copy: Readonly<{ projectId: string }>): boolean => copy.projectId === projectSegment;
+    const ofProject = (copy: Readonly<{ projectId: ProjectId }>): boolean => copy.projectId === projectSegment;
     if (
       matches.length > 0 &&
       matches.every((candidate) => candidate.deletedAt !== undefined) &&

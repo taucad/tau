@@ -66,6 +66,7 @@ const deviceStateKeys: Readonly<Record<string, Keying>> = {
   'tau:print:selected-machine:': { by: 'working-copy' },
   'tau:revisions-pin:': { by: 'working-copy' },
   'tau:tau-cloud-intent:': { by: 'working-copy' },
+  'tau:chat-seen:': { by: 'chat' },
   'tau-chat-queue:': { by: 'file' },
   'tau-chat-ratings:': { by: 'file' },
   'tau-question-answers:': { by: 'file' },

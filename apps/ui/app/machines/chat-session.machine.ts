@@ -218,7 +218,7 @@ const chatSessionActors = {
    * admit a turn, and saying so is what puts the reason on the banner. */
   admitTurn: fromSafeAsync<
     { readonly type: 'turnAdmitted'; readonly turn: ChatTurn },
-    { readonly chatId: string; readonly gesture: ChatTurnGesture }
+    { readonly chatId: string; readonly routeKey: string; readonly gesture: ChatTurnGesture }
   >(async ({ input }) => {
     throw new Error(`This chat (${input.chatId}) has no turn host to admit a turn.`);
   }),
@@ -539,7 +539,12 @@ export const chatSessionMachine = setup({
               invoke: {
                 id: 'admitTurn',
                 src: 'admitTurn',
-                input: ({ context }) => ({ chatId: context.chatId, gesture: context.pendingGesture! }),
+                /* The session's route key is its working copy's: its own admission admits it (project identity W8). */
+                input: ({ context }) => ({
+                  chatId: context.chatId,
+                  routeKey: context.projectId,
+                  gesture: context.pendingGesture!,
+                }),
                 onError: ({ context, event }, enq) => {
                   announce(context, enq);
                   return {

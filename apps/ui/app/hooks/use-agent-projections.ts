@@ -11,7 +11,7 @@ import { useProject } from '#hooks/use-project.js';
 import { chatStatusLabel, selectChatStatus } from '#hooks/use-sidebar-status.js';
 import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types';
-import type { ChatHistoricalUsage, ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
+import type { ChatHistoricalUsage, ChatKey, ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 
 export type AgentProjectionState = 'waiting' | 'running' | 'error' | 'idle';
@@ -196,10 +196,13 @@ export const sortAgentProjections = (agents: readonly AgentProjection[]): AgentP
       left.chatId.localeCompare(right.chatId),
   );
 
-const liveProjectionSnapshot = (store: ChatSessionStore, chatIds: readonly string[]): string =>
+/* This working copy's chat (project identity W8): a chat id another copy also holds is never read as that copy's. */
+const chatOf = (routeKey: string, chatId: string): ChatKey => ({ routeKey, chatId });
+
+const liveProjectionSnapshot = (store: ChatSessionStore, routeKey: string, chatIds: readonly string[]): string =>
   JSON.stringify(
     chatIds.map((chatId) => {
-      const session = store.get(chatId);
+      const session = store.get(chatOf(routeKey, chatId));
       if (!session) {
         return [chatId, 'parked'];
       }
@@ -207,7 +210,7 @@ const liveProjectionSnapshot = (store: ChatSessionStore, chatIds: readonly strin
       const tail = session.messages.at(-1);
       return [
         chatId,
-        chatStatusOf(session, store.isUnread(chatId)),
+        chatStatusOf(session, store.isUnread(session.key)),
         persistenceSnapshot.context.activeExecution,
         tail?.id,
         tail?.metadata?.createdAt,
@@ -242,7 +245,7 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
         }
         sessionCleanups = [];
         for (const chatId of chatIds) {
-          const session = store.get(chatId);
+          const session = store.get(chatOf(projectId, chatId));
           if (!session) {
             continue;
           }
@@ -271,7 +274,7 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
         }
       };
     },
-    [chatIds, store],
+    [chatIds, projectId, store],
   );
 
   /*
@@ -291,8 +294,8 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
           buildAgentProjection({
             chat,
             history: usage.get(chat.id),
-            session: store.get(chat.id),
-            unread: store.isUnread(chat.id),
+            session: store.get(chatOf(projectId, chat.id)),
+            unread: store.isUnread(chatOf(projectId, chat.id)),
             focusedChatId,
             defaultModel: selectedModel,
             resolveModel,
@@ -301,19 +304,19 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
           }),
         ),
       ),
-    [chats, defaultWorkspace, focusedChatId, metadataByChatId, resolveModel, selectedModel, store, usage],
+    [chats, defaultWorkspace, focusedChatId, metadataByChatId, projectId, resolveModel, selectedModel, store, usage],
   );
   const cache = useRef<{ build: typeof build; key: string; value: readonly AgentProjection[] } | undefined>(undefined);
   const getSnapshot = useCallback(() => {
     /* Stable while the store's settled key and React's own inputs are
      * unchanged — `build`'s identity is the second half, and it moves exactly
      * when what it reads does. */
-    const key = liveProjectionSnapshot(store, chatIds);
+    const key = liveProjectionSnapshot(store, projectId, chatIds);
     if (cache.current?.key !== key || cache.current.build !== build) {
       cache.current = { build, key, value: build() };
     }
     return cache.current.value;
-  }, [build, chatIds, store]);
+  }, [build, chatIds, projectId, store]);
   const agents = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   return { agents, isLoading, error, retry };

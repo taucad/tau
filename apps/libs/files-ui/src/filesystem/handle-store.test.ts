@@ -1462,6 +1462,68 @@ describe('workspace binding repair', () => {
     expect(await rawReadWorkspace(source.workspaceId)).toBeDefined();
   });
 
+  /* A newer build's optional field on a row survives an older build's re-point, as it does a move (FW7 review R1). */
+  it('keeps a stored field this build does not know on a re-pointed row', async () => {
+    const { applyProjectFileSystemConfigChanges, createWorkspace, disconnectWorkspace, repairWorkspaceBindings } =
+      await loadStore();
+    const canonical = await createWorkspace(makeHandle('Canonical'));
+    const source = await createWorkspace(makeHandle('Previous'));
+    await disconnectWorkspace(source.workspaceId);
+    const config = {
+      projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+      backend: 'webaccess',
+      workspaceId: source.workspaceId,
+      providerBasePath: 'alpha',
+    } as const satisfies HandleStore.ProjectFileSystemConfig;
+    await applyProjectFileSystemConfigChanges({ upserts: [config], deletes: [] });
+    const workingCopyId = migratedWorkingCopyId(projectIdSchema.parse(config.projectId));
+    const rawRow = async (): Promise<Record<string, unknown> | undefined> =>
+      withRawDb(
+        async (db) =>
+          new Promise((resolve, reject) => {
+            const request = db.transaction('workingCopies', 'readonly').objectStore('workingCopies').get(workingCopyId);
+            request.addEventListener('success', () => {
+              resolve(request.result as Record<string, unknown> | undefined);
+            });
+            request.addEventListener('error', () => {
+              reject(request.error ?? new Error('read failed'));
+            });
+          }),
+      );
+    const stored = await rawRow();
+    await withRawDb(async (db) => {
+      const transaction = db.transaction('workingCopies', 'readwrite');
+      transaction.objectStore('workingCopies').put({ ...stored, identityHead: 'h1' });
+      await new Promise<void>((resolve, reject) => {
+        transaction.addEventListener('complete', () => {
+          resolve();
+        });
+        transaction.addEventListener('error', () => {
+          reject(transaction.error ?? new Error('write failed'));
+        });
+      });
+    });
+
+    await repairWorkspaceBindings({
+      canonicalWorkspaceId: canonical.workspaceId,
+      repairs: [
+        {
+          workingCopyId,
+          projectId: config.projectId,
+          sourceWorkspaceId: source.workspaceId,
+          providerBasePath: config.providerBasePath,
+        },
+      ],
+    });
+
+    expect(await rawRow()).toMatchObject({
+      workspaceId: canonical.workspaceId,
+      providerBasePath: 'alpha',
+      locator: `webaccess\u0000${canonical.workspaceId}\u0000alpha`,
+      identityHead: 'h1',
+    });
+  });
+
   it('leaves every store unchanged when any candidate changed before commit', async () => {
     const {
       applyProjectFileSystemConfigChanges,

@@ -388,7 +388,10 @@ describe('readCopyEvidence', () => {
     ['a quoted value', `[remote "origin"]\n\turl = "https://api.tau.new/v1/git/${projectP}.git"\n`],
     ['an upper-case key', `[remote "origin"]\n\tURL = https://api.tau.new/v1/git/${projectP}\n`],
     ['a trailing comment', `[remote "origin"]\n\turl = https://api.tau.new/v1/git/${projectP}.git # tau\n`],
-    ['a CRLF line', `[remote "origin"]\r\n\turl = https://api.tau.new/v1/git/${projectP}.git\r\n`],
+    [
+      'a semicolon comment on a CRLF line',
+      `[remote "origin"]\r\n\turl = https://api.tau.new/v1/git/${projectP}.git ;tau\r\n`,
+    ],
   ])('should read a cloud remote written with %s as git reads it', async (_, config) => {
     await expect(readCopyEvidence(reader({ [copyEvidenceFiles.config]: config }), projectP)).resolves.toEqual({
       cloudRepository: true,

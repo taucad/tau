@@ -6,13 +6,7 @@ import { ChevronRight } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { Button } from '@taucad/ui/components/button';
 import { AnimatedShinyText } from '#components/animated-shiny-text.js';
-import {
-  ActivityRowBoundary,
-  activityChevronClassName,
-  activityContainerClassName,
-  useActivityRow,
-  useActivityRowDisclosure,
-} from '#components/chat-activity-group.js';
+import { ActivityRowBoundary, activityChevronClassName, useActivityRow } from '#components/chat-activity-group.js';
 import { cn } from '@taucad/ui/utils/cn';
 
 // ============================================================================
@@ -21,7 +15,7 @@ import { cn } from '@taucad/ui/utils/cn';
 
 type ChatToolCardVariant = 'card' | 'minimal';
 type ChatToolCardStatus = 'loading' | 'ready' | 'error' | 'warning';
-type ChatToolCardPlacement = 'row' | 'sole' | 'standalone';
+type ChatToolCardPlacement = 'row' | 'standalone';
 
 type ChatToolCardContextValue = {
   isOpen: boolean;
@@ -29,7 +23,7 @@ type ChatToolCardContextValue = {
   variant: ChatToolCardVariant;
   status: ChatToolCardStatus;
   isCollapsible: boolean;
-  /** Where the card sits: a cell of an activity container, a group's only row, or on its own. */
+  /** Where the card sits: a cell of an activity container, or on its own. */
   placement: ChatToolCardPlacement;
 };
 
@@ -85,8 +79,7 @@ function ChatToolCard({
 
   // Determine actual open state
   const isOpen = isControlled ? controlledIsOpen : internalIsOpen;
-  useActivityRowDisclosure(isOpen && isCollapsible);
-  const placement: ChatToolCardPlacement = row === undefined ? 'standalone' : row.isSole ? 'sole' : 'row';
+  const placement: ChatToolCardPlacement = row === undefined ? 'standalone' : 'row';
   // A call left running by a turn that has ended draws no motion.
   const status = receivedStatus === 'loading' && row?.isSettled === true ? 'ready' : receivedStatus;
 
@@ -350,16 +343,11 @@ function ChatToolCardContent({ children, className, forceMount }: ChatToolCardCo
         variant === 'card' && 'border-t',
         isMinimal && placement === 'standalone' && 'pl-1.5',
         isMinimal && placement === 'row' && 'pb-1.5',
-        (!isMinimal || placement !== 'sole') && className,
+        className,
       )}
       forceMount={forceMount}
     >
-      {isMinimal && placement === 'sole' ? (
-        // A lone row opens into the same bordered surface a group's rows sit in.
-        <div className={cn(activityContainerClassName, 'px-2.5 py-1.5', className)}>{children}</div>
-      ) : (
-        children
-      )}
+      {children}
     </CollapsibleContent>
   );
 }

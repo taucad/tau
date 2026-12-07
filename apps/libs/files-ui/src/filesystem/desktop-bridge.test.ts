@@ -199,12 +199,14 @@ describe('desktopBridge', () => {
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
         projectId: 'proj_widget',
+        routeKey: 'wc_widget',
         computeMode: 'durable',
       }),
     ).resolves.toBe(port);
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
       projectId: 'proj_widget',
+      routeKey: 'wc_widget',
       computeMode: 'durable',
     });
   });
@@ -217,12 +219,14 @@ describe('desktopBridge', () => {
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
         projectId: 'proj_widget',
+        routeKey: 'wc_widget',
         computeMode: 'durable',
       }),
     ).resolves.toBe(port);
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
       projectId: 'proj_widget',
+      routeKey: 'wc_widget',
       computeMode: 'durable',
     });
   });
@@ -235,6 +239,7 @@ describe('desktopBridge', () => {
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
         projectId: 'proj_widget',
+        routeKey: 'wc_widget',
         computeMode: 'memory',
         machines: 'on',
       }),
@@ -242,6 +247,7 @@ describe('desktopBridge', () => {
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
       projectId: 'proj_widget',
+      routeKey: 'wc_widget',
       computeMode: 'memory',
       machines: 'on',
     });
@@ -312,7 +318,14 @@ describe('desktopBridge', () => {
   it('forwards a run’s rating to the preload surface and answers what the host answered', async () => {
     const { rateAgentRun } = installShellGlobal();
     const { desktopBridge } = await loadBridge();
-    const rating = { projectId: 'project-widget', chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1 } as const;
+    const rating = {
+      projectId: 'project-widget',
+      routeKey: 'wc_widget',
+      chatId: 'chat-1',
+      runId: 'run-1',
+      value: 'positive',
+      at: 1,
+    } as const;
     rateAgentRun.mockResolvedValueOnce('held');
 
     await expect(desktopBridge()?.agentHost.rated(rating)).resolves.toBe('held');
@@ -327,7 +340,14 @@ describe('desktopBridge', () => {
     rateAgentRun.mockResolvedValueOnce(answer);
 
     await expect(
-      desktopBridge()?.agentHost.rated({ projectId: 'p', chatId: 'c', runId: 'r', value: 'negative', at: 1 }),
+      desktopBridge()?.agentHost.rated({
+        projectId: 'p',
+        routeKey: 'w',
+        chatId: 'c',
+        runId: 'r',
+        value: 'negative',
+        at: 1,
+      }),
     ).resolves.toBe('pending');
   });
 
@@ -340,7 +360,14 @@ describe('desktopBridge', () => {
     const { desktopBridge } = await loadBridge();
 
     await expect(
-      desktopBridge()?.agentHost.rated({ projectId: 'p', chatId: 'c', runId: 'r', value: 'negative', at: 1 }),
+      desktopBridge()?.agentHost.rated({
+        projectId: 'p',
+        routeKey: 'w',
+        chatId: 'c',
+        runId: 'r',
+        value: 'negative',
+        at: 1,
+      }),
     ).resolves.toBe('pending');
   });
 
@@ -354,6 +381,7 @@ describe('desktopBridge', () => {
       bridge?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
         projectId: 'proj_widget',
+        routeKey: 'wc_widget',
         computeMode: 'off',
       }),
     ]);

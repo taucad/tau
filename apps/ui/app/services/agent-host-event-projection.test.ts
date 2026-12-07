@@ -2443,8 +2443,9 @@ it.each(['commentary', 'final_answer', 'partial_answer', 'future_phase', undefin
           }
         }
         expect(parts.filter((part) => part.type === 'text').map((part) => part.text)).toEqual(['Checking geometry.']);
+        /* The phase survives for the transcript; the live line never echoes the paragraph sitting right above it. */
         expect(selectChatActivityCue({ runState: 'working', chatStatus: 'streaming', parts })?.sentence).toBe(
-          phase === 'commentary' ? 'Checking geometry.' : 'Planning next moves…',
+          'Planning next moves',
         );
       }),
     );

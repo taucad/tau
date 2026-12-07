@@ -53,6 +53,8 @@ export type ProjectLibraryEntry = {
   readonly issue?: ProjectManifestParseIssue;
   /** When this directory's `tau.json` last changed; discovery reads it only while another directory holds the id. */
   readonly modifiedAt?: number;
+  /** Whether this copy's own git config names a cloud repository, as its row stores it; absent while unknown (OQ7). */
+  readonly cloudRemote?: boolean;
 };
 
 /**
@@ -73,6 +75,8 @@ export type ProjectListItem = Omit<Project, 'id'> & {
   readonly manifestIssue?: ProjectManifestParseIssue;
   /** When this directory's `tau.json` last changed, when discovery read it (another directory holds the id). */
   readonly modifiedAt?: number;
+  /** Whether this copy's own git config names a cloud repository; absent while the device has not read it (OQ7). */
+  readonly cloudRemote?: boolean;
 };
 
 /**
@@ -96,6 +100,7 @@ export const projectLibraryEntryToListItem = (entry: ProjectLibraryEntry): Proje
     ...(entry.workspaceName === undefined ? {} : { workspaceName: entry.workspaceName }),
     ...(entry.issue === undefined ? {} : { manifestIssue: entry.issue }),
     ...(entry.modifiedAt === undefined ? {} : { modifiedAt: entry.modifiedAt }),
+    ...(entry.cloudRemote === undefined ? {} : { cloudRemote: entry.cloudRemote }),
   };
 };
 

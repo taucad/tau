@@ -270,6 +270,17 @@ const externalToolMedia = (facts: AcpFacts, output: unknown): readonly ChatMedia
 };
 
 /**
+ * The media a finished external call produced, in the order its card shows them: what its activity line previews.
+ *
+ * @param part - The admitted dynamic part.
+ * @returns Its media; empty until the call has output.
+ */
+export const externalPartMedia = (part: AdmittedDynamicToolPart): readonly ChatMedia[] => {
+  const output = part.state === 'output-available' ? part.output : undefined;
+  return externalToolMedia(factsOf(part, output), output);
+};
+
+/**
  * Text the agent rendered, from its content blocks and its raw output.
  *
  * A `{type:'terminal'}` block is deliberately ignored: Tau advertises no

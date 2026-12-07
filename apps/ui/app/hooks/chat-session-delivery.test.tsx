@@ -71,7 +71,11 @@ beforeEach(() => {
 vi.mock('#hooks/use-project-manager.js', () => ({ useProjectManager: () => dependencies }));
 vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: () => ({ recordFiles: dependencies.client }) }));
 vi.mock('#hooks/active-chat-provider.js', () => ({
-  useActiveChatSession: () => ({ activeChatId: 'mounted', draftActorRef: dependencies.activeSession?.draftActorRef }),
+  useActiveChatSession: () => ({
+    activeChatId: 'mounted',
+    activeChatKey: dependencies.activeSession?.key,
+    draftActorRef: dependencies.activeSession?.draftActorRef,
+  }),
 }));
 vi.mock('#machines/inspector.js', () => ({ inspect: undefined }));
 const { useChatSessionStore } = await import('#hooks/chat-session-store-provider.js');
@@ -149,7 +153,7 @@ it('should deliver a reply through the retained active session without a sidebar
     close: async () => undefined,
   }));
   const message = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hi' }] } as const;
-  const unadmit = publishChatTurnAdmission('mounted', async (gesture) => ({
+  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: 'mounted' }, async (gesture) => ({
     runId: 'run',
     leaseTurnId: undefined,
     request: {
@@ -276,7 +280,7 @@ it('should publish the first held live reasoning chunk through the actual SDK be
     close: async () => undefined,
   }));
   const message = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hi' }] } as const;
-  const unadmit = publishChatTurnAdmission('mounted', async (gesture) => ({
+  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: 'mounted' }, async (gesture) => ({
     runId: 'run',
     leaseTurnId: undefined,
     request: {

@@ -75,13 +75,14 @@ describe('ChatMessageToolInstallPackages', () => {
   it('should name a refusal on its closed transcript row and show its recovery message once opened', async () => {
     const user = userEvent.setup();
     render(
-      <ChatActivityGroup isSole summary='Installed packages'>
+      <ChatActivityGroup summary='Installed packages'>
         <ChatActivityRow>
           <ChatMessageToolInstallPackages part={admittedForTest(admittedForTest(refusal))} />
         </ChatActivityRow>
       </ChatActivityGroup>,
     );
 
+    await user.click(screen.getByRole('button', { name: 'Installed packages' }));
     const trigger = screen.getByRole('button', { name: 'Packages · 0 packages · 1 issue' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     await user.click(trigger);

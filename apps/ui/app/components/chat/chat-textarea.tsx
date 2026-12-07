@@ -333,7 +333,7 @@ export const ChatTextarea = memo(function ({
     execution: { execution },
   } = useChatComposer();
   const acpAgentId = execution.kind === 'acp' ? execution.agentId : undefined;
-  const acpSessionData = useChatSessionSnapshot(session?.activeChatId ?? '', (active) =>
+  const acpSessionData = useChatSessionSnapshot(session?.activeChatKey, (active) =>
     acpAgentId === undefined
       ? undefined
       : latestAcpSessionData(

@@ -176,18 +176,19 @@ const noSubscription = (): void => undefined;
 
 /** Whether the chat's R1 line shows: a remote computer it cannot read, or a message pinned to one. */
 function useR1Shows(): boolean {
-  const { activeChatId: chatId } = useChatContext();
+  /* This working copy's chat (project identity W8). */
+  const { activeChatKey: chat } = useChatContext();
   const store = useOptionalChatSessionStore();
   const subscribe = useCallback(
-    (listener: () => void) => store?.subscribeProjection(chatId, listener) ?? noSubscription,
-    [chatId, store],
+    (listener: () => void) => store?.subscribeProjection(chat.chatId, listener) ?? noSubscription,
+    [chat, store],
   );
   const read = useCallback(
     () =>
       store !== undefined &&
-      store.getRemoteResidual(chatId) === undefined &&
-      (store.getUnreachableComputer(chatId) !== undefined || store.pinnedElsewhereOf(chatId) !== undefined),
-    [chatId, store],
+      store.getRemoteResidual(chat) === undefined &&
+      (store.getUnreachableComputer(chat) !== undefined || store.pinnedElsewhereOf(chat) !== undefined),
+    [chat, store],
   );
   return useSyncExternalStore(subscribe, read, read);
 }

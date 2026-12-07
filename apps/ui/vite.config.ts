@@ -773,6 +773,13 @@ export default defineConfig(({ command, mode }) => {
         // Merged over the shared `define` for the server graph only (see `buildIdDefine`).
         ...(isProductionBuild ? { define: serverDefine } : {}),
         resolve: { ...uiSsrOptions },
+        /*
+         * The server build is not minified, so Rolldown kept every JSDoc block it bundled: about 3 MB of the
+         * function (SSR bundle policy rule 8). Doc comments go; legal comments stay, and so do annotations
+         * (`@__PURE__`, `@__NO_SIDE_EFFECTS__`), which Netlify's function bundler can still read. Build-time
+         * directives such as `@vite-ignore` are consumed before output, so dropping comments changes no behaviour.
+         */
+        build: { rolldownOptions: { output: { comments: { legal: true, annotation: true, jsdoc: false } } } },
       },
     },
     resolve: {

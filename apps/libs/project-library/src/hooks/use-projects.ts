@@ -48,6 +48,7 @@ export type ProjectsInputs = Readonly<{
 
 /* The listing before the first answer: one value, so a reader of it does not re-render for a new empty one (U2). */
 const emptyListing: ProjectListing = { projects: [], conflicts: [], recoveries: [], workspaceBindingRepairs: [] };
+const noAwayCopies: NonNullable<ProjectListing['awayCopies']> = [];
 
 // oxlint-disable-next-line @typescript-eslint/explicit-module-boundary-types -- let types be inferred
 export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectScope }) {
@@ -154,14 +155,6 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
    * composer records and view exceptions live on in the other copy, so nothing keyed by the id is stopped or dropped
    * here. An open session reads the folder its route named, which may be this copy by now, so it closes first, as
    * choosing a folder does. */
-  const handleDeleteProjectCopy = useCallback(
-    async (projectId: string, locator: ProjectLocator): Promise<PermanentDeleteOutcome> => {
-      await closeProjectSession(projectId);
-      return permanentlyDeleteProject(projectId, locator);
-    },
-    [closeProjectSession, permanentlyDeleteProject],
-  );
-
   const handleDuplicateProject = useCallback(
     async (projectId: string): Promise<CreatedProject> => duplicateProject(projectId),
     [duplicateProject],
@@ -198,6 +191,10 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
     conflicts: listing.conflicts,
     recoveries: listing.recoveries,
     workspaceBindingRepairs: listing.workspaceBindingRepairs,
+    /* Copies whose folder is away, each by its place: a cloud row of its project says where it is (OQ5). */
+    awayCopies: listing.awayCopies ?? noAwayCopies,
+    /* Copies the listing does not hold for a reason it does not know: never called away (OQ5). */
+    unknownCopies: listing.unknownCopies ?? noAwayCopies,
     /* The worker window counts as loading (P67): the query is disabled until
      * the object store is up, and a disabled query is pending-but-not-loading,
      * so without this every consumer reads an empty listing that never ran as
@@ -221,7 +218,6 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
     deleteProject: handleDeleteProject,
     restoreProject: handleRestoreProject,
     permanentlyDeleteProject: handlePermanentlyDeleteProject,
-    deleteProjectCopy: handleDeleteProjectCopy,
     duplicateProject: handleDuplicateProject,
     adoptProject: handleAdoptProject,
     repairProject: handleRepairProject,

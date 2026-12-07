@@ -75,7 +75,11 @@ beforeEach(() => {
 vi.mock('#hooks/use-project-manager.js', () => ({ useProjectManager: () => dependencies }));
 vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: () => ({ recordFiles: dependencies.client }) }));
 vi.mock('#hooks/active-chat-provider.js', () => ({
-  useActiveChatSession: () => ({ activeChatId: 'mounted', ...dependencies.activeSession }),
+  useActiveChatSession: () => ({
+    activeChatId: 'mounted',
+    activeChatKey: dependencies.activeSession?.key,
+    ...dependencies.activeSession,
+  }),
   useChatComposer: () => ({ draftActorRef: dependencies.activeSession?.draftActorRef }),
 }));
 vi.mock('#hooks/use-cad-agent-config.js', () => ({
@@ -194,7 +198,7 @@ it('should render first held reasoning through production ChatMessage before dur
     close: async () => undefined,
   }));
   const message = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hi' }] } as const;
-  const unadmit = publishChatTurnAdmission('mounted', async (gesture) => ({
+  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: 'mounted' }, async (gesture) => ({
     runId: 'run',
     leaseTurnId: undefined,
     request: {
@@ -275,7 +279,7 @@ it('should render first held reasoning through production ChatMessage before dur
     expect(session.draftActorRef.getSnapshot().context.messageEdits[assistant.id]).toBeUndefined();
     /* A thought rests closed while it streams; the reader opens it to see the delivered text. */
     const rendered = within(await screen.findByTestId(`message-${assistant.id}`));
-    await userEvent.click(await rendered.findByRole('button', { name: 'Thinking…' }));
+    await userEvent.click(await rendered.findByRole('button', { name: /^Thinking/u }));
     await vi.waitFor(() => {
       expect(rendered.getByText('Unique mounted held reasoning')).toBeVisible();
     });

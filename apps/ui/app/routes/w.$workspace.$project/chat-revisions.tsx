@@ -228,7 +228,8 @@ const useAgentWorkHere = (status: RevisionStatusProjection | undefined): string 
       store
         .observedChatIdsOf(projectId)
         .filter((chatId) => {
-          const projection = store.getProjection(chatId);
+          /* This working copy's chat (project identity W8). */
+          const projection = store.getProjection({ routeKey: projectId, chatId });
           return projection !== undefined && workingPhases.has(selectRunPhase(projection));
         })
         .join('|'),

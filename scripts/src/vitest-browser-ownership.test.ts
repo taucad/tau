@@ -362,6 +362,7 @@ describe('Vitest Browser test-runner ownership', () => {
         'apps/ui/app/hooks/attachment-image.vitest.browser.config.ts',
         'apps/ui/app/machines/project-open.vitest.browser.config.ts',
         'apps/ui/app/offline/precache-cache-lock.vitest.browser.config.ts',
+        'apps/ui/app/routes/w.$workspace.$project/chat-activity-feed.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-history.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-print.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-viewer.vitest.browser.config.ts',

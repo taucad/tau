@@ -1,19 +1,13 @@
-import { createContext, use, useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader } from '@taucad/ui/components/loader';
-import { ChevronRight, Wrench } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { createContext, use, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
 
 /** What a row learns from the activity group it sits in. */
 export type ActivityRow = {
-  /** The group's only row: it stands as the group's own line, outside any container. */
-  readonly isSole: boolean;
   /** The turn has ended, so a row left running draws no motion. */
   readonly isSettled: boolean;
-  /** Registers one open row with the group; the returned function releases it. */
-  readonly holdOpen: () => () => void;
 };
 
 const ActivityRowContext = createContext<ActivityRow | undefined>(undefined);
@@ -26,20 +20,6 @@ const ActivityRowContext = createContext<ActivityRow | undefined>(undefined);
 export const useActivityRow = (): ActivityRow | undefined => use(ActivityRowContext);
 
 /**
- * Tells the surrounding activity group that this row's disclosure is open, so a reader who opened the only row keeps
- * it in view when the group gains a second row and a header.
- *
- * @param isOpen - Whether the row's own disclosure is open.
- * @returns The group's facts, or `undefined` for a row that stands outside every group.
- */
-export const useActivityRowDisclosure = (isOpen: boolean): ActivityRow | undefined => {
-  const row = use(ActivityRowContext);
-  const holdOpen = row?.holdOpen;
-  useEffect(() => (isOpen ? holdOpen?.() : undefined), [isOpen, holdOpen]);
-  return row;
-};
-
-/**
  * Detaches descendants from the surrounding activity group: a disclosure nested inside a row's detail is not a row.
  *
  * @param properties - The detail to detach.
@@ -49,35 +29,98 @@ export function ActivityRowBoundary({ children }: { readonly children: React.Rea
   return <ActivityRowContext value={undefined}>{children}</ActivityRowContext>;
 }
 
-/** The surface an opened activity line reveals: the group's rows, or a lone row's detail. */
+/** The surface an opened activity line reveals: the group's rows, or a thought's text. */
 export const activityContainerClassName = 'mt-0.5 mb-1.5 overflow-hidden rounded-lg border bg-background';
 
 /** The shared disclosure chevron: always visible, because a touch screen has no hover to reveal it. */
 export const activityChevronClassName =
-  'size-3 shrink-0 opacity-60 transition-[opacity,transform] duration-200 group-hover/chat-tool-trigger:opacity-100 group-focus-visible/chat-tool-trigger:opacity-100 motion-reduce:transition-none';
+  'size-3.5 shrink-0 opacity-60 transition-[opacity,transform] duration-200 group-hover/chat-tool-trigger:opacity-100 group-focus-visible/chat-tool-trigger:opacity-100 motion-reduce:transition-none';
+
+/** One activity line's trigger: a muted, full-width, text-first row at the transcript's body size that lights on hover. */
+export const activityLineClassName =
+  'group/chat-tool-trigger -ml-2 flex w-full min-w-0 items-center justify-start gap-1.5 overflow-hidden text-sm font-normal text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent pointer-coarse:min-h-8';
+
+type ChatActivityLineContentProps = {
+  /** What the line says: a past-tense summary at rest, the present-tense action while live. */
+  readonly label: React.ReactNode;
+  /** The live slot before the label: the working spinner or the waiting glyph. Settled lines have none. */
+  readonly leading?: React.ReactNode;
+  /** Read after the label and before the chevron, never truncated: the turn's elapsed time while live. */
+  readonly meta?: React.ReactNode;
+  /** Held at the line's far edge: a preview of what the line holds, such as its latest images. */
+  readonly trailing?: React.ReactNode;
+  /** Whether the line opens; a line that holds nothing has no chevron. */
+  readonly isCollapsible?: boolean;
+};
+
+/**
+ * The anatomy every activity line shares, in reading order: live slot, label, time, chevron, preview.
+ *
+ * The chevron follows the words, so it moves with them instead of sitting at an edge the eye has to travel to; the
+ * preview sits at the far edge, where it never pushes the words.
+ *
+ * @param properties - The line's parts.
+ * @returns The line's content, for a trigger or a static row.
+ */
+export function ChatActivityLineContent({
+  label,
+  leading,
+  meta,
+  trailing,
+  isCollapsible = true,
+}: ChatActivityLineContentProps): React.JSX.Element {
+  return (
+    <>
+      {leading}
+      <span data-slot='activity-line-label' className='min-w-0 truncate'>
+        {label}
+      </span>
+      {meta}
+      {isCollapsible ? (
+        <ChevronRight
+          aria-hidden='true'
+          className={cn(activityChevronClassName, 'group-data-[state=open]/chat-tool-trigger:rotate-90')}
+        />
+      ) : undefined}
+      {trailing === undefined || trailing === null ? undefined : (
+        <span data-slot='activity-line-trailing' className='ml-auto flex shrink-0 items-center gap-1 pl-2'>
+          {trailing}
+        </span>
+      )}
+    </>
+  );
+}
 
 type ChatActivityGroupProps = {
+  /** The group's past-tense summary ("Read files, ran commands"): its words unless `label` replaces them, and its rows' region name. */
   readonly summary: string;
   /** The rows, each wrapped in a {@link ChatActivityRow}. */
   readonly children: React.ReactNode;
-  readonly icon?: LucideIcon;
-  /** A row inside is still running; a collapsed header shows that instead of its family icon. */
-  readonly hasActiveRows?: boolean;
-  /** The group holds exactly one row, which then stands as the group's line and names itself. */
-  readonly isSole?: boolean;
+  /** What the line shows instead of the summary: the live, present-tense action of the turn's trailing group. */
+  readonly label?: React.ReactNode;
+  /** The live slot before the label; a settled group has none. */
+  readonly leading?: React.ReactNode;
+  /** Read after the label, before the chevron: the turn's elapsed time while live. */
+  readonly meta?: React.ReactNode;
+  /** Held at the line's far edge: the group's latest images. */
+  readonly trailing?: React.ReactNode;
+  /** Beside the trigger, never inside it: the live line's polite status, so the button keeps its visible words as its name. */
+  readonly announcement?: React.ReactNode;
   /** The turn has ended; rows left running draw no motion. */
   readonly isSettled?: boolean;
   /** The group's root, for a host that points at this group (the product tour). */
   readonly anchorRef?: React.Ref<HTMLDivElement>;
-  /** Called when the person opens the group, or its only row. */
+  /** Called when the person opens the group. */
   readonly onOpen?: () => void;
 };
 
 /**
- * One muted line over a chronological group of activity rows.
+ * One muted line over a chronological group of activity rows, however many rows it holds.
  *
- * The line never opens itself: running, failed, finished and reloaded groups all rest closed, so a turn keeps its
- * height while tools arrive. Opening it reveals one bordered container with a row per item.
+ * Every group has the same shape, one row or twenty: a line that names what happened and a bordered container of rows
+ * that only the reader opens. Running, failed, finished and reloaded groups all rest closed, so a turn keeps its
+ * height while tools arrive. The turn's trailing group, while the turn is live, is the chat's one live line: the same
+ * line with the working spinner before it, the present-tense action as its words and the elapsed time after them.
  *
  * @param properties - The summary, rows and live state of the group.
  * @returns The group's line and, once the person opens it, its rows.
@@ -85,84 +128,49 @@ type ChatActivityGroupProps = {
 export function ChatActivityGroup({
   summary,
   children,
-  icon: Icon = Wrench,
-  hasActiveRows = false,
-  isSole = false,
+  label,
+  leading,
+  meta,
+  trailing,
+  announcement,
   isSettled = false,
   anchorRef,
   onOpen,
 }: ChatActivityGroupProps): React.JSX.Element {
-  const [userOpen, setUserOpen] = useState<boolean | undefined>(undefined);
-  const [openRows, setOpenRows] = useState(0);
-  const [wasSole, setWasSole] = useState(isSole);
-  if (wasSole !== isSole) {
-    setWasSole(isSole);
-    /* A reader inside the only row keeps it: the group that forms around it starts open. */
-    if (wasSole && openRows > 0 && userOpen === undefined) {
-      setUserOpen(true);
-    }
-  }
-  const isOpen = userOpen ?? false;
-  const isBusy = hasActiveRows && !isOpen;
-  const hasOpenSoleRow = isSole && openRows > 0;
-
-  useEffect(() => {
-    if (hasOpenSoleRow) {
-      onOpen?.();
-    }
-  }, [hasOpenSoleRow, onOpen]);
-
-  const holdOpen = useCallback(() => {
-    setOpenRows((count) => count + 1);
-    return () => {
-      setOpenRows((count) => count - 1);
-    };
-  }, []);
-  const row = useMemo<ActivityRow>(() => ({ isSole, isSettled, holdOpen }), [isSole, isSettled, holdOpen]);
+  const [isOpen, setIsOpen] = useState(false);
+  const isLive = leading !== undefined;
 
   return (
-    <ActivityRowContext value={row}>
+    <ActivityRowContext value={isSettled ? settledRow : liveRow}>
       <Collapsible
         ref={anchorRef}
-        open={isSole || isOpen}
+        open={isOpen}
         data-slot='activity-group'
+        data-live={isLive || undefined}
+        /* A width container, so the line's preview can show fewer images in a narrow pane. */
+        className='@container/activity-line'
         onOpenChange={(isNowOpen) => {
-          setUserOpen(isNowOpen);
+          setIsOpen(isNowOpen);
           if (isNowOpen) {
             onOpen?.();
           }
         }}
       >
-        {isSole ? undefined : (
-          <CollapsibleTrigger asChild>
-            <Button
-              variant='ghost'
-              size='xs'
-              aria-busy={isBusy || undefined}
-              className='group/chat-tool-trigger -ml-2 flex w-full min-w-0 items-center justify-start gap-1.5 overflow-hidden font-normal text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent pointer-coarse:min-h-8'
-            >
-              {isBusy ? (
-                <Loader data-slot='activity-group-spinner' className='size-3 shrink-0' />
-              ) : (
-                <Icon aria-hidden='true' className='size-3 shrink-0' />
-              )}
-              <span className='min-w-0 truncate'>{summary}</span>
-              <ChevronRight
-                aria-hidden='true'
-                className={cn(activityChevronClassName, 'group-data-[state=open]/chat-tool-trigger:rotate-90')}
-              />
-            </Button>
-          </CollapsibleTrigger>
-        )}
+        <CollapsibleTrigger asChild>
+          <Button variant='ghost' size='xs' aria-busy={isLive || undefined} className={activityLineClassName}>
+            <ChatActivityLineContent label={label ?? summary} leading={leading} meta={meta} trailing={trailing} />
+          </Button>
+        </CollapsibleTrigger>
+        {announcement}
         <CollapsibleContent>
           <div
-            role={isSole ? undefined : 'region'}
-            aria-label={isSole ? undefined : `${summary} details`}
+            role='region'
+            aria-label={`${summary} details`}
             data-slot='activity-rows'
             className={cn(
               'flex min-w-0 flex-col',
-              !isSole && activityContainerClassName,
-              !isSole && '[&>:not(:empty)~:not(:empty)]:border-t',
+              activityContainerClassName,
+              '[&>:not(:empty)~:not(:empty)]:border-t',
             )}
           >
             {children}
@@ -173,16 +181,18 @@ export function ChatActivityGroup({
   );
 }
 
+const settledRow: ActivityRow = { isSettled: true };
+const liveRow: ActivityRow = { isSettled: false };
+
 /**
- * One item of an activity group. Inside the container it is a padded cell; as the group's only row it is the line.
+ * One item of an activity group: a padded cell of the group's container.
  *
  * @param properties - The row's own line and detail.
  * @returns The row.
  */
 export function ChatActivityRow({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-  const row = use(ActivityRowContext);
   return (
-    <div data-slot='activity-row' className={cn('min-w-0', row?.isSole === false && 'px-2.5 py-0.5 empty:hidden')}>
+    <div data-slot='activity-row' className='min-w-0 px-2.5 py-0.5 empty:hidden'>
       {children}
     </div>
   );

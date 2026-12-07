@@ -763,7 +763,7 @@ describe('a project-id address held only by copies the library does not list', (
 
     expect(screen.getByRole('button', { name: 'Reconnect' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Download another copy' })).toBeNull();
-    expect(screen.getByText(/Drive\/twin-shaft/u)).not.toHaveTextContent(/download/iu);
+    expect(screen.getByText(/Drive\/twin-shaft/u)).not.toMatchTextContent(/download/iu);
   });
 
   /* Re-review N5: the folder's permission is asked within the click, before the open lists anything. */

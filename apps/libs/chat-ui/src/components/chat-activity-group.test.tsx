@@ -1,14 +1,12 @@
 // @vitest-environment jsdom
-import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { BookOpen } from 'lucide-react';
 import {
   ChatActivityGroup,
+  ChatActivityLineContent,
   ChatActivityRow,
   useActivityRow,
-  useActivityRowDisclosure,
 } from '#components/chat-activity-group.js';
 import {
   ChatToolCard,
@@ -17,134 +15,108 @@ import {
   ChatToolCardTitle,
 } from '#components/chat-tool-card.js';
 
-const renderGroup = (options: { readonly summary?: string; readonly running?: boolean } = {}) =>
+const renderGroup = (options: { readonly summary?: string; readonly rows?: number } = {}) =>
   render(
-    <ChatActivityGroup
-      summary={options.summary ?? 'Read files, ran commands'}
-      icon={BookOpen}
-      hasActiveRows={options.running}
-    >
-      <ChatActivityRow>
-        <div data-testid='first-row'>Read main.scad</div>
-      </ChatActivityRow>
-      <ChatActivityRow>
-        <div data-testid='second-row'>Run numerical verification</div>
-      </ChatActivityRow>
+    <ChatActivityGroup summary={options.summary ?? 'Read files, ran commands'}>
+      {Array.from({ length: options.rows ?? 2 }, (_, index) => (
+        <ChatActivityRow key={index}>
+          <div data-testid={`row-${String(index)}`}>Row {index}</div>
+        </ChatActivityRow>
+      ))}
     </ChatActivityGroup>,
   );
-
-/** A row with its own disclosure, as a tool card or a thought is. */
-function DisclosureRow({ name }: { readonly name: string }): React.JSX.Element {
-  const [isOpen, setIsOpen] = useState(false);
-  const row = useActivityRowDisclosure(isOpen);
-  return (
-    <div>
-      <button
-        type='button'
-        aria-expanded={isOpen}
-        data-sole={String(row?.isSole)}
-        onClick={() => {
-          setIsOpen((open) => !open);
-        }}
-      >
-        {name}
-      </button>
-      {isOpen ? <p>{name} detail</p> : undefined}
-    </div>
-  );
-}
 
 function SettledProbe(): React.JSX.Element {
   return <span data-testid='settled'>{String(useActivityRow()?.isSettled)}</span>;
 }
 
 describe('ChatActivityGroup', () => {
-  it('rests closed while its rows run, so a working turn keeps one line', () => {
-    renderGroup({ running: true, summary: 'Reading files' });
-    const trigger = screen.getByRole('button', { name: 'Reading files' });
+  it('names a single row with a summary line too, so every group has one shape', async () => {
+    const user = userEvent.setup();
+    renderGroup({ summary: 'Ran commands', rows: 1 });
+    const trigger = screen.getByRole('button', { name: 'Ran commands' });
 
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByTestId('first-row')).not.toBeInTheDocument();
-  });
-
-  it('spins a collapsed header while a row runs and keeps the family icon when open or settled (S08, S12)', async () => {
-    const user = userEvent.setup();
-    const { container, rerender } = renderGroup({ running: true, summary: 'Reading files' });
-    const trigger = screen.getByRole('button', { name: 'Reading files' });
-    const spinner = () => container.querySelector('[data-slot="activity-group-spinner"]');
-
-    expect(spinner()).toHaveClass('spin-glyph');
-    expect(trigger).toHaveAttribute('aria-busy', 'true');
-    expect(container.querySelector('.lucide-book-open')).toBeNull();
+    expect(screen.queryByTestId('row-0')).not.toBeInTheDocument();
 
     await user.click(trigger);
-    expect(spinner()).toBeNull();
-    expect(trigger).not.toHaveAttribute('aria-busy');
-    expect(container.querySelector('.lucide-book-open')).not.toBeNull();
-
-    await user.click(trigger);
-    rerender(
-      <ChatActivityGroup summary='Read files' icon={BookOpen} hasActiveRows={false}>
-        <ChatActivityRow>one</ChatActivityRow>
-        <ChatActivityRow>two</ChatActivityRow>
-      </ChatActivityGroup>,
-    );
-    expect(spinner()).toBeNull();
-    expect(screen.getByRole('button', { name: 'Read files' })).not.toHaveAttribute('aria-busy');
+    const details = screen.getByRole('region', { name: 'Ran commands details' });
+    expect(details).toHaveClass('rounded-lg', 'border');
+    expect(details.querySelectorAll('[data-slot="activity-row"]')).toHaveLength(1);
   });
 
-  it('keeps the chevron visible without hover, for a screen that has none', () => {
-    const { container } = renderGroup();
-    const trigger = screen.getByRole('button', { name: 'Read files, ran commands' });
-
-    expect(container.querySelector('.lucide-book-open')).toHaveClass('size-3', 'shrink-0');
-    expect(trigger).toHaveClass('items-center', 'gap-1.5', 'text-xs', 'font-normal');
-    expect(trigger.querySelector('.lucide-chevron-right')).not.toHaveClass('opacity-0');
-  });
-
-  it('opens into one bordered container with a cell per row', async () => {
-    const user = userEvent.setup();
+  it('is text-first at rest: no glyph before the words, the chevron straight after them', () => {
     renderGroup();
     const trigger = screen.getByRole('button', { name: 'Read files, ran commands' });
+    const children = [...trigger.children];
 
-    expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByTestId('first-row')).not.toBeInTheDocument();
-
-    await user.click(trigger);
-
-    const details = screen.getByRole('region', { name: 'Read files, ran commands details' });
-    expect(details).toHaveClass('rounded-lg', 'border');
-    expect(details).not.toHaveClass('max-h-80', 'overflow-y-auto');
-    expect(details.querySelectorAll('[data-slot="activity-row"]')).toHaveLength(2);
-    expect(screen.getByTestId('second-row')).toBeInTheDocument();
+    expect(trigger).toHaveClass('items-center', 'gap-1.5', 'text-xs', 'font-normal');
+    expect(trigger).not.toHaveAttribute('aria-busy');
+    expect(children[0]).toHaveAttribute('data-slot', 'activity-line-label');
+    expect(children[1]).toHaveClass('lucide-chevron-right');
+    expect(children[1]).not.toHaveClass('opacity-0');
   });
 
-  it('stays as the reader left it through live summary updates and completion', async () => {
-    const user = userEvent.setup();
-    const { rerender } = renderGroup({ running: true, summary: 'Reading files' });
+  it('as the live line, reads spinner, present-tense words and qualifier, time, then the chevron', () => {
+    render(
+      <ChatActivityGroup
+        summary='Reading files'
+        label='Reading files'
+        detail='in 3 steps'
+        leading={<span data-testid='spinner' />}
+        meta={<span data-testid='elapsed'>1m 4s</span>}
+      >
+        <ChatActivityRow>one</ChatActivityRow>
+      </ChatActivityGroup>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Reading files in 3 steps 1m 4s' });
+    const slots = [...trigger.children].map((child) =>
+      child instanceof HTMLElement ? (child.dataset['testid'] ?? child.dataset['slot']) : child.tagName.toLowerCase(),
+    );
 
+    expect(trigger).toHaveAttribute('aria-busy', 'true');
+    expect(slots).toEqual(['spinner', 'activity-line-label', 'elapsed', 'svg']);
+    expect(screen.getByText('in 3 steps')).toHaveClass('text-muted-foreground/80');
+  });
+
+  it('holds a preview at the far edge, after the chevron', () => {
+    render(
+      <ChatActivityGroup summary='Captured images' trailing={<span data-testid='thumbs' />}>
+        <ChatActivityRow>one</ChatActivityRow>
+      </ChatActivityGroup>,
+    );
+    const trailing = screen.getByTestId('thumbs').parentElement;
+
+    expect(trailing).toHaveAttribute('data-slot', 'activity-line-trailing');
+    expect(trailing).toHaveClass('ml-auto');
+    expect(trailing?.previousElementSibling).toHaveClass('lucide-chevron-right');
+  });
+
+  it('stays as the reader left it through live label updates and completion', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <ChatActivityGroup summary='Read files' label='Reading files' leading={<span />}>
+        <ChatActivityRow key='a'>one</ChatActivityRow>
+      </ChatActivityGroup>,
+    );
     await user.click(screen.getByRole('button', { name: 'Reading files' }));
     rerender(
-      <ChatActivityGroup summary='Reading files, running commands' icon={BookOpen} hasActiveRows>
-        <ChatActivityRow>one</ChatActivityRow>
-        <ChatActivityRow>two</ChatActivityRow>
-        <ChatActivityRow>three</ChatActivityRow>
+      <ChatActivityGroup summary='Read files, ran commands' label='Running commands' leading={<span />}>
+        <ChatActivityRow key='a'>one</ChatActivityRow>
+        <ChatActivityRow key='b'>two</ChatActivityRow>
       </ChatActivityGroup>,
     );
-    expect(screen.getByRole('button', { name: 'Reading files, running commands' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    expect(screen.getByRole('button', { name: 'Running commands' })).toHaveAttribute('aria-expanded', 'true');
 
-    await user.click(screen.getByRole('button', { name: 'Reading files, running commands' }));
     rerender(
-      <ChatActivityGroup summary='Read files, ran commands' icon={BookOpen} isSettled>
-        <ChatActivityRow>one</ChatActivityRow>
-        <ChatActivityRow>two</ChatActivityRow>
-        <ChatActivityRow>three</ChatActivityRow>
+      <ChatActivityGroup summary='Read files, ran commands' isSettled>
+        <ChatActivityRow key='a'>one</ChatActivityRow>
+        <ChatActivityRow key='b'>two</ChatActivityRow>
       </ChatActivityGroup>,
     );
-    expect(screen.getByRole('button', { name: 'Read files, ran commands' })).toHaveAttribute('aria-expanded', 'false');
+    const settled = screen.getByRole('button', { name: 'Read files, ran commands' });
+    expect(settled).toHaveAttribute('aria-expanded', 'true');
+    expect(settled).not.toHaveAttribute('aria-busy');
   });
 
   it('supports keyboard disclosure through the native trigger', async () => {
@@ -159,110 +131,43 @@ describe('ChatActivityGroup', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('lets its only row stand as the line, with no summary header or container', () => {
-    render(
-      <ChatActivityGroup isSole summary='Ran commands' icon={BookOpen}>
-        <ChatActivityRow>
-          <DisclosureRow name='Ran pnpm test' />
-        </ChatActivityRow>
-      </ChatActivityGroup>,
-    );
-
-    expect(screen.queryByRole('button', { name: 'Ran commands' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('region')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Ran pnpm test' })).toHaveAttribute('data-sole', 'true');
-  });
-
-  it('forms closed around an untouched only row when a second row arrives', () => {
-    const { rerender } = render(
-      <ChatActivityGroup isSole summary='Running commands' icon={BookOpen}>
-        <ChatActivityRow key='a'>
-          <DisclosureRow name='Ran pnpm test' />
-        </ChatActivityRow>
-      </ChatActivityGroup>,
-    );
-    rerender(
-      <ChatActivityGroup summary='Ran commands, reading files' icon={BookOpen}>
-        <ChatActivityRow key='a'>
-          <DisclosureRow name='Ran pnpm test' />
-        </ChatActivityRow>
-        <ChatActivityRow key='b'>
-          <DisclosureRow name='Read main.scad' />
-        </ChatActivityRow>
-      </ChatActivityGroup>,
-    );
-
-    expect(screen.getByRole('button', { name: 'Ran commands, reading files' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
-    expect(screen.queryByRole('button', { name: 'Ran pnpm test' })).not.toBeInTheDocument();
-  });
-
-  it('keeps a row the reader opened in view when the group forms around it', async () => {
-    const user = userEvent.setup();
-    const { rerender } = render(
-      <ChatActivityGroup isSole summary='Running commands' icon={BookOpen}>
-        <ChatActivityRow key='a'>
-          <DisclosureRow name='Ran pnpm test' />
-        </ChatActivityRow>
-      </ChatActivityGroup>,
-    );
-    await user.click(screen.getByRole('button', { name: 'Ran pnpm test' }));
-    rerender(
-      <ChatActivityGroup summary='Ran commands, reading files' icon={BookOpen}>
-        <ChatActivityRow key='a'>
-          <DisclosureRow name='Ran pnpm test' />
-        </ChatActivityRow>
-        <ChatActivityRow key='b'>
-          <DisclosureRow name='Read main.scad' />
-        </ChatActivityRow>
-      </ChatActivityGroup>,
-    );
-
-    expect(screen.getByRole('button', { name: 'Ran commands, reading files' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
-    expect(screen.getByText('Ran pnpm test detail')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Read main.scad' })).toHaveAttribute('aria-expanded', 'false');
-
-    /* Closing the row the reader opened does not fold the group they are now reading. */
-    await user.click(screen.getByRole('button', { name: 'Ran pnpm test' }));
-    expect(screen.getByRole('button', { name: 'Ran commands, reading files' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
-  });
-
-  it('reports an opened only row to the host, as it reports an opened group', async () => {
+  it('reports an opened group to the host', async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     render(
-      <ChatActivityGroup isSole summary='Ran tests' icon={BookOpen} onOpen={onOpen}>
-        <ChatActivityRow>
-          <DisclosureRow name='Ran 4 tests' />
-        </ChatActivityRow>
+      <ChatActivityGroup summary='Ran tests' onOpen={onOpen}>
+        <ChatActivityRow>one</ChatActivityRow>
       </ChatActivityGroup>,
     );
     expect(onOpen).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: 'Ran 4 tests' }));
+    await user.click(screen.getByRole('button', { name: 'Ran tests' }));
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
   it('tells its rows when the turn has ended', async () => {
     const user = userEvent.setup();
     render(
-      <ChatActivityGroup isSettled summary='Ran commands' icon={BookOpen}>
+      <ChatActivityGroup isSettled summary='Ran commands'>
         <ChatActivityRow>
           <SettledProbe />
         </ChatActivityRow>
-        <ChatActivityRow>two</ChatActivityRow>
       </ChatActivityGroup>,
     );
     await user.click(screen.getByRole('button', { name: 'Ran commands' }));
     expect(screen.getByTestId('settled')).toHaveTextContent('true');
+  });
+});
+
+describe('ChatActivityLineContent', () => {
+  it('draws no chevron for a line that holds nothing', () => {
+    const { container } = render(
+      <div>
+        <ChatActivityLineContent label='Writing response' isCollapsible={false} />
+      </div>,
+    );
+    expect(container.querySelector('.lucide-chevron-right')).toBeNull();
+    expect(screen.getByText('Writing response')).toHaveAttribute('data-slot', 'activity-line-label');
   });
 });
 
@@ -278,12 +183,14 @@ describe('ChatToolCard inside an activity group', () => {
     </ChatToolCard>
   );
 
-  it('never opens itself, whatever default the card asks for', () => {
+  it('never opens itself, whatever default the card asks for', async () => {
+    const user = userEvent.setup();
     render(
-      <ChatActivityGroup isSole summary='Commands failed' icon={BookOpen}>
+      <ChatActivityGroup summary='Commands failed'>
         <ChatActivityRow>{card({ status: 'error', isDefaultOpen: true })}</ChatActivityRow>
       </ChatActivityGroup>,
     );
+    await user.click(screen.getByRole('button', { name: 'Commands failed' }));
 
     expect(screen.getByRole('button', { name: 'Ran pnpm test' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('exit 1')).not.toBeInTheDocument();
@@ -294,49 +201,18 @@ describe('ChatToolCard inside an activity group', () => {
     expect(screen.getByText('exit 1')).toBeInTheDocument();
   });
 
-  it('opens an only row into the bordered surface a group opens into', async () => {
+  it('draws no shimmer for a call a settled turn left running', async () => {
     const user = userEvent.setup();
-    render(
-      <ChatActivityGroup isSole summary='Ran commands' icon={BookOpen}>
-        <ChatActivityRow>{card()}</ChatActivityRow>
-      </ChatActivityGroup>,
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Ran pnpm test' }));
-    expect(screen.getByText('exit 1').parentElement).toHaveClass('rounded-lg', 'border');
-  });
-
-  it('keeps the classes its caller set on a bordered card that is the only row', async () => {
-    const user = userEvent.setup();
-    render(
-      <ChatActivityGroup isSole summary='Ran commands' icon={BookOpen}>
-        <ChatActivityRow>
-          <ChatToolCard>
-            <ChatToolCardHeader>
-              <ChatToolCardTitle>Report</ChatToolCardTitle>
-            </ChatToolCardHeader>
-            <ChatToolCardContent className='max-h-48 overflow-y-auto'>
-              <p>Long report</p>
-            </ChatToolCardContent>
-          </ChatToolCard>
-        </ChatActivityRow>
-      </ChatActivityGroup>,
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Report' }));
-    expect(screen.getByText('Long report').parentElement).toHaveClass('max-h-48', 'overflow-y-auto');
-  });
-
-  it('draws no spinner for a call a settled turn left running', () => {
     const { container, rerender } = render(
-      <ChatActivityGroup isSole summary='Running commands' icon={BookOpen}>
+      <ChatActivityGroup summary='Running commands'>
         <ChatActivityRow key='a'>{card({ status: 'loading' })}</ChatActivityRow>
       </ChatActivityGroup>,
     );
+    await user.click(screen.getByRole('button', { name: 'Running commands' }));
     expect(container.querySelector('.animate-shiny-text, [class*="shiny"]')).not.toBeNull();
 
     rerender(
-      <ChatActivityGroup isSole isSettled summary='Running commands' icon={BookOpen}>
+      <ChatActivityGroup isSettled summary='Running commands'>
         <ChatActivityRow key='a'>{card({ status: 'loading' })}</ChatActivityRow>
       </ChatActivityGroup>,
     );

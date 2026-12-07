@@ -99,6 +99,8 @@ const TurnGroup = memo(function ({
           />
         </ChatMessageBoundary>
       ))}
+      {/* The latest turn ends on its live line until its answer streams and draws the line itself. */}
+      {isLast ? <ChatMessagePlanning className='mx-4' /> : null}
       {/* A turn that stopped ends on the host's line, above the latest turn's card (agent prose policy rule 14). */}
       <ChatTurnEnding messageIds={messageIds} isLatestTurn={isLast} className='mx-4' />
       {isLast ? <ChatError className='mx-4' /> : null}
@@ -596,9 +598,8 @@ const ExpandedChatHistory = memo(function ({
                         isVisible={!atBottom}
                         onScrollToBottom={scrollToBottom}
                       />
-                      {/* The chat's physical residual (R1, R6, R8): its line and its action, above the activity row. */}
+                      {/* The chat's physical residual (R1, R6, R8): its line and its action, above the trays. */}
                       <ChatResidual key={`${activeChatId}:residual`} className='mb-2' />
-                      <ChatMessagePlanning key={activeChatId} className='mb-3 px-3' />
                       <div className={cn(chatComposerTrayClassName, reservedTrayClassName)}>
                         <ChatTodoList
                           key={activeChatId}

@@ -384,19 +384,20 @@ const activityUxScript: readonly GatewayScriptTurn[] = [
  * The reasoning disclosure, as the product renders it today: one trigger
  * `Button` named by the thought and one `role='region'` body named
  * `<label> details` (`chat-message-reasoning.tsx:78-101`). The label is
- * `Thinking…` while the last block is still streaming and `Thought briefly` /
+ * `Thinking` while the last block is still streaming and `Thought briefly` /
  * `Thought for N seconds` once it has ended (`:68-69`), so both locators admit
  * either spelling.
  */
 const reasoningTrigger = selectors.getByRole('button', {
-  name: /^(?:Thinking…|Thought (?:briefly|for \d+ seconds?))$/u,
+  name: /^(?:Thinking|Thought (?:briefly|for \d+ seconds?))$/u,
 });
 const reasoningBody = selectors.getByRole('region', {
-  name: /^(?:Thinking…|Thought (?:briefly|for \d+ seconds?)) details$/u,
+  name: /^(?:Thinking|Thought (?:briefly|for \d+ seconds?)) details$/u,
 });
-/* A streaming thought names itself `Thinking…` and rests closed until the reader opens it (#2816: only the reader
- * opens a transcript disclosure), so its live text is read through this line. */
-const liveReasoningTrigger = selectors.getByRole('button', { name: 'Thinking…', exact: true });
+/* A streaming thought names itself `Thinking` and rests closed until the reader opens it (#2816: only the reader
+ * opens a transcript disclosure), so its live text is read through this line. As the live turn's trailing group its
+ * line is the live line; its elapsed time is a timer, which never contributes to the button's name. */
+const liveReasoningTrigger = selectors.getByRole('button', { name: 'Thinking', exact: true });
 
 /** Wait for the streaming thought's closed line, then open it as a reader does. */
 const openLiveReasoning = async (): Promise<void> => {

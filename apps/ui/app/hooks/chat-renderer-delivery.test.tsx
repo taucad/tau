@@ -275,7 +275,7 @@ it('should render first held reasoning through production ChatMessage before dur
     expect(session.draftActorRef.getSnapshot().context.messageEdits[assistant.id]).toBeUndefined();
     /* A thought rests closed while it streams; the reader opens it to see the delivered text. */
     const rendered = within(await screen.findByTestId(`message-${assistant.id}`));
-    await userEvent.click(await rendered.findByRole('button', { name: 'Thinking…' }));
+    await userEvent.click(await rendered.findByRole('button', { name: /^Thinking/u }));
     await vi.waitFor(() => {
       expect(rendered.getByText('Unique mounted held reasoning')).toBeVisible();
     });

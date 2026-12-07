@@ -1,8 +1,8 @@
-import { ChevronRight, ListCollapse } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
-import { activityChevronClassName } from '#components/chat-activity-group.js';
+import { activityChevronClassName, activityLineClassName } from '#components/chat-activity-group.js';
 
 type ChatWorkedFoldProps = {
   /** Every tool family the narrative ran, as an activity summary reads it ("Read files, ran commands"). */
@@ -30,12 +30,8 @@ export function ChatWorkedFold({ summary, children, elapsed, shortfall }: ChatWo
   return (
     <Collapsible data-slot='worked-fold'>
       <CollapsibleTrigger asChild>
-        <Button
-          variant='ghost'
-          size='xs'
-          className='group/chat-tool-trigger -ml-2 flex w-full min-w-0 items-center justify-start gap-1.5 overflow-hidden font-normal text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent pointer-coarse:min-h-8'
-        >
-          <ListCollapse aria-hidden='true' className='size-3 shrink-0' />
+        {/* Text-first like every settled activity line: the leading slot belongs to the live line alone. */}
+        <Button variant='ghost' size='xs' className={activityLineClassName}>
           {/* The time and the shortfall never truncate; the summary gives way first. */}
           <span className='flex min-w-0'>
             <span className='shrink-0 font-medium'>{elapsed === undefined ? 'Worked' : `Worked for ${elapsed}`}</span>

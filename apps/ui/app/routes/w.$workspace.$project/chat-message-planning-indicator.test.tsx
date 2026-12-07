@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { messageRole } from '@taucad/chat/constants';
 import type { MyUIMessage } from '@taucad/chat';
-import { ChatMessagePlanning } from '#routes/w.$workspace.$project/chat-message-planning.js';
+import { ChatMessageLiveLine, ChatMessagePlanning } from '#routes/w.$workspace.$project/chat-message-planning.js';
 import { useChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types';
@@ -75,10 +75,20 @@ beforeEach(() => {
 });
 
 describe('ChatMessagePlanning', () => {
-  it('should stay visible while response text streams', () => {
+  it('should hand the live line to the streaming answer, which keeps it while its text streams', () => {
     setChat('streaming', [user('u1'), assistant('a1', [{ type: 'text', text: 'Drafting', state: 'streaming' }])]);
+    const tail = render(<ChatMessagePlanning />);
+    expect(indicator()).toBeNull();
+    tail.unmount();
+    render(<ChatMessageLiveLine />);
+    expect(indicator()).toHaveTextContent('Writing response');
+  });
+
+  it('should draw the live line at the turn tail before any answer streams', () => {
+    setChat('submitted', [user('u1')]);
     render(<ChatMessagePlanning />);
-    expect(indicator()).toHaveTextContent('Writing response…');
+    expect(indicator()).toHaveTextContent('Planning next moves');
+    expect(document.querySelector('[data-slot="activity-live-line"]')).not.toBeNull();
   });
 
   it('should keep elapsed time across activity changes and remounts, then clean up on completion', () => {
@@ -86,21 +96,21 @@ describe('ChatMessagePlanning', () => {
     try {
       vi.setSystemTime(50_000);
       setChat('submitted', [user('u1')]);
-      const view = render(<ChatMessagePlanning />);
+      const view = render(<ChatMessageLiveLine />);
       expect(screen.getByRole('timer')).toHaveTextContent('50s');
       act(() => {
         vi.advanceTimersByTime(11_000);
       });
       setChat('streaming', [user('u1'), assistant('a1', [{ type: 'text', text: 'Draft', state: 'streaming' }])]);
-      view.rerender(<ChatMessagePlanning />);
+      view.rerender(<ChatMessageLiveLine />);
       expect(screen.getByRole('timer')).toHaveTextContent('1m 1s');
       expect(indicator()).not.toContainElement(screen.getByRole('timer'));
       view.unmount();
       expect(vi.getTimerCount()).toBe(0);
-      const restored = render(<ChatMessagePlanning />);
+      const restored = render(<ChatMessageLiveLine />);
       expect(screen.getByRole('timer')).toHaveTextContent('1m 1s');
       setRun('done');
-      restored.rerender(<ChatMessagePlanning />);
+      restored.rerender(<ChatMessageLiveLine />);
       expect(indicator()).toBeNull();
       expect(screen.queryByRole('timer')).toBeNull();
       expect(vi.getTimerCount()).toBe(0);
@@ -132,16 +142,16 @@ describe('ChatMessagePlanning', () => {
   it('should keep the timer visible during approval and reconnect waits', () => {
     setChat('streaming', [user('u1'), assistant('a1', [tool('approval-requested')])]);
     setRun('approval');
-    const view = render(<ChatMessagePlanning />);
+    const view = render(<ChatMessageLiveLine />);
     expect(indicator()).toHaveTextContent('Waiting for approval');
     expect(screen.getByRole('timer')).toBeVisible();
     setRun('reconnecting');
-    view.rerender(<ChatMessagePlanning />);
-    expect(indicator()).toHaveTextContent('Reconnecting…');
+    view.rerender(<ChatMessageLiveLine />);
+    expect(indicator()).toHaveTextContent('Reconnecting');
   });
 });
 
-it('should show explicitly tagged progress, then clear it for a new request and terminal run', () => {
+it('should not echo tagged commentary, then clear the line for a new request and terminal run', () => {
   const text = 'Checking the mounting holes and wall thickness.';
   setChat('streaming', [
     user('u1'),
@@ -154,14 +164,15 @@ it('should show explicitly tagged progress, then clear it for a new request and 
       },
     ]),
   ]);
-  const view = render(<ChatMessagePlanning />);
-  expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent(text);
+  const view = render(<ChatMessageLiveLine />);
+  expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Planning next moves');
+  expect(screen.getByRole('status', { name: 'Current activity' })).not.toHaveTextContent(text);
   setChat('submitted', [...mockSelectorState.messages, user('u2')]);
-  view.rerender(<ChatMessagePlanning />);
-  expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Planning next moves…');
+  view.rerender(<ChatMessageLiveLine />);
+  expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Planning next moves');
   setRun('stopped');
   setChat('ready', mockSelectorState.messages);
-  view.rerender(<ChatMessagePlanning />);
+  view.rerender(<ChatMessageLiveLine />);
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
   expect(screen.queryByRole('timer')).not.toBeInTheDocument();
 });

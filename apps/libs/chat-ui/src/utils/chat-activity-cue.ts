@@ -9,7 +9,10 @@ import {
   isActivityPartActive,
 } from '#utils/assistant-message-activity.js';
 
-/** The current activity shown beside the composer. */
+/**
+ * The turn's current activity, as the transcript's one live line words it: present tense, no trailing ellipsis (the
+ * spinner beside it already says it is under way).
+ */
 export type ChatActivityCue = Readonly<{
   kind: 'working' | 'waiting' | 'reconnecting';
   sentence: string;
@@ -35,7 +38,7 @@ export const selectChatActivityCue = ({
   queued,
 }: ChatActivityFacts): ChatActivityCue | undefined => {
   if (runState === 'reconnecting') {
-    return { kind: 'reconnecting', sentence: 'Reconnecting…' };
+    return { kind: 'reconnecting', sentence: 'Reconnecting' };
   }
   /* Nothing runs for it yet, and it goes on its own once the host can take it: the send is queued, and says why. */
   if (queued !== undefined) {
@@ -103,7 +106,7 @@ const selectPartActivity = (parts: readonly MyMessagePart[]): ChatActivityCue =>
     return { kind: 'working', sentence: describeActivity([tool]) };
   }
   const tail = parts[findLastMeaningfulPartIndex(parts)];
-  // Only explicitly typed summaries can supersede commentary; raw thoughts cannot.
+  // Only explicitly typed summaries name the work; raw thoughts never do.
   const latestAction = parts.findLast(
     (part) =>
       part.type === 'text' ||
@@ -120,22 +123,16 @@ const selectPartActivity = (parts: readonly MyMessagePart[]): ChatActivityCue =>
       }
     }
   }
-  if (
-    latestAction?.type === 'text' &&
-    latestAction.providerMetadata?.['common']?.['messagePhase'] === 'commentary' &&
-    latestAction.text.trim() !== ''
-  ) {
-    return { kind: 'working', sentence: latestAction.text };
-  }
+  /* Commentary is not repeated: the live line sits directly under the paragraph it would echo. */
   if (tail?.type === 'reasoning' && tail.state === 'streaming') {
-    return { kind: 'working', sentence: 'Thinking…' };
+    return { kind: 'working', sentence: 'Thinking' };
   }
   if (
     tail?.type === 'text' &&
     tail.state === 'streaming' &&
     tail.providerMetadata?.['common']?.['streamState'] !== 'checkpoint'
   ) {
-    return { kind: 'working', sentence: 'Writing response…' };
+    return { kind: 'working', sentence: 'Writing response' };
   }
-  return { kind: 'working', sentence: 'Planning next moves…' };
+  return { kind: 'working', sentence: 'Planning next moves' };
 };

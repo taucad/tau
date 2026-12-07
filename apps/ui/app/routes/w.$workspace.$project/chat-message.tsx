@@ -1,19 +1,5 @@
 import { Heading } from '@taucad/ui/components/heading';
 import { ChatMessageSurface } from '@taucad/chat-ui/components/chat-message-surface';
-import {
-  BookOpen,
-  Box,
-  Camera,
-  Globe,
-  ListChecks,
-  ListTodo,
-  MessageCircle,
-  Pencil,
-  Search,
-  Terminal,
-  Wrench,
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
 import { memo, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 import { messageRole } from '@taucad/chat/constants';
@@ -25,9 +11,10 @@ import { useChatActions, useChatSelector } from '#hooks/use-chat.js';
 import { useCadChatClient } from '#chat-clients/use-cad-chat-client.js';
 import { serializeMessage } from '#utils/chat.utils.js';
 import { parseInlineReferences } from '@taucad/chat-ui/utils/at-reference.utils';
-import type { ActivityFamily, ActivityGroup, AggregatedGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
+import type { ActivityGroup, AggregatedGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
 import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
 import {
+  classifyActivityPart,
   groupAssistantParts,
   findLastMeaningfulPartIndex,
   isActivityPartActive,
@@ -49,7 +36,7 @@ import { ChatMessageDataUsage } from '#routes/w.$workspace.$project/chat-message
 import { ChatMessageContextCompaction } from '#routes/w.$workspace.$project/chat-message-context-compaction.js';
 import { ChatMessageRating } from '#routes/w.$workspace.$project/chat-message-rating.js';
 import { ChatMessageText } from '#routes/w.$workspace.$project/chat-message-text.js';
-import { ChatMessageMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
+import { ChatMessageMedia, ChatMessageMediaThumbnails } from '#routes/w.$workspace.$project/chat-message-media.js';
 import { CopyButton } from '@taucad/ui/components/copy-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { formatAbsoluteTime, formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
@@ -57,6 +44,15 @@ import { cn } from '@taucad/ui/utils/cn';
 import { When } from '@taucad/ui-kit/utils/when';
 import { ChatTextarea } from '#components/chat/chat-textarea.js';
 import { formatElapsed } from '#components/chat/chat-activity-status.js';
+import {
+  ChatMessageLiveLine,
+  LiveActivityAnnouncement,
+  LiveActivityLabel,
+  LiveActivityLeading,
+  LiveActivityMeta,
+} from '#routes/w.$workspace.$project/chat-message-planning.js';
+import type { ChatMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
+import { screenshotMedia } from '#routes/w.$workspace.$project/chat-message-tool-screenshot.js';
 import { chatInputTextClassName } from '@taucad/chat-ui/components/chat-input-styles';
 import { parseLateAnswerMessage } from '@taucad/chat';
 import { ChatLateAnswer } from '#components/chat/chat-late-answer.js';
@@ -68,7 +64,7 @@ import {
   unknownPartRenderer,
 } from '#routes/w.$workspace.$project/chat-message-tool-renderers.js';
 import type { ToolPartRenderer, ToolPartRenderers } from '#routes/w.$workspace.$project/chat-message-tool-renderers.js';
-import { sanitizeAgentPath } from '#routes/w.$workspace.$project/chat-message-tool-external.js';
+import { externalPartMedia, sanitizeAgentPath } from '#routes/w.$workspace.$project/chat-message-tool-external.js';
 import { annotationsOf, emptyAnnotations } from '@taucad/chat/annotations';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
 import { ChatMessageFileAttachments } from '#routes/w.$workspace.$project/chat-message-file.js';
@@ -199,6 +195,8 @@ type PartRenderContext = {
   readonly isMessageActive: boolean;
   /** The chat's task list, given only to the group whose part carries it. */
   readonly taskList?: TaskList | undefined;
+  /** Given only to the trailing group of a live turn: that group's line is the chat's one live line. */
+  readonly isLive?: boolean;
 };
 
 /** A part's key within its message: its tool call id, or its place for a part that has none. */
@@ -383,10 +381,6 @@ function renderAssistantPartContent(
   }
 }
 
-/** A trailing thought still open in the active group: its spinner is the group's only motion once collapsed (resting block R3). */
-const isStreamingThought = (part: MyMessagePart | undefined): boolean =>
-  part?.type === 'reasoning' && part.state === 'streaming' && part.text.trim() !== '';
-
 function renderActivityGroup(
   group: ActivityGroup,
   groupIndex: number,
@@ -421,29 +415,57 @@ function renderActivityGroup(
         key={`${context.messageId}-reasoning-${group.partIndices[0] ?? groupIndex}`}
         parts={reasoningParts}
         isMessageActive={context.isActiveGroup}
+        isLive={context.isLive === true}
       />
     );
   }
 
   const ActivityGroup = group.families.includes('test') ? TestActivityGroup : ChatActivityGroup;
-  const rows = renderActivityRows(group, context);
+  const isLive = context.isLive === true;
+  const toolParts = group.parts.filter((part) => classifyActivityPart(part) === 'research');
+  /* A tool running now names the step; between steps (thinking, planning) the live line reads like the turn's own. */
+  const isToolRunning = isLive && toolParts.some((part) => isActivityPartActive(part));
+  const steps = toolParts.length;
+  /* The same element live and settled, so the line keeps its open state, and its rows theirs, as the turn ends; only
+   * the live slots, which read the turn's activity themselves, come and go. */
   return (
     <ActivityGroup
       key={`${context.messageId}-group-${groupIndex}`}
       summary={group.summary}
-      icon={activityIcons[group.families[0] ?? 'other']}
-      // One row names itself better than a summary of one, and opens straight to its detail.
-      isSole={rows.length === 1}
       isSettled={!context.isMessageActive}
-      hasActiveRows={
-        (context.isMessageActive && group.parts.some((part) => isActivityPartActive(part))) ||
-        (context.isActiveGroup && isStreamingThought(group.parts.at(-1)))
-      }
+      {...(isLive
+        ? {
+            label: <LiveActivityLabel fallback={group.summary} />,
+            leading: <LiveActivityLeading />,
+            meta: <LiveActivityMeta />,
+            announcement: <LiveActivityAnnouncement />,
+            ...(isToolRunning ? { detail: `in ${String(steps)} ${steps === 1 ? 'step' : 'steps'}` } : {}),
+          }
+        : {})}
+      trailing={<ChatMessageMediaThumbnails media={activityGroupMedia(group.parts)} />}
     >
-      {rows}
+      {renderActivityRows(group, context)}
     </ActivityGroup>
   );
 }
+
+/**
+ * Every image a group's calls produced, in the order they were made: captures and an external agent's media.
+ *
+ * @param parts - The group's parts.
+ * @returns The media, oldest first.
+ */
+const activityGroupMedia = (parts: readonly MyMessagePart[]): readonly ChatMedia[] =>
+  parts.flatMap((part) => {
+    if (!isToolMessagePart(part)) {
+      return [];
+    }
+    const { rendering } = admitToolPart(part);
+    if (rendering?.kind === 'tool' && rendering.name === 'screenshot') {
+      return rendering.part.state === 'output-available' ? screenshotMedia(rendering.part.output) : [];
+    }
+    return rendering?.kind === 'dynamic' ? externalPartMedia(rendering.part) : [];
+  });
 
 const reportTestRowOpened = (): void => {
   reportTourAction('verify');
@@ -498,28 +520,13 @@ function renderActivityRows(group: AggregatedGroup, context: PartRenderContext):
   return rows;
 }
 
-const activityIcons: Record<ActivityFamily, LucideIcon> = {
-  skill: Wrench,
-  read: BookOpen,
-  search: Search,
-  'web-search': Search,
-  'web-read': Globe,
-  execute: Terminal,
-  edit: Pencil,
-  render: Box,
-  screenshot: Camera,
-  test: ListChecks,
-  chat: MessageCircle,
-  plan: ListTodo,
-  other: Wrench,
-};
-
 const AssistantActivityGroup = memo(function AssistantActivityGroup({
   group,
   groupIndex,
   messageId,
   isActiveGroup,
   isMessageActive,
+  isLive,
   taskList,
 }: {
   readonly group: ActivityGroup;
@@ -527,12 +534,14 @@ const AssistantActivityGroup = memo(function AssistantActivityGroup({
   readonly messageId: string;
   readonly isActiveGroup: boolean;
   readonly isMessageActive: boolean;
+  readonly isLive: boolean;
   readonly taskList?: TaskList | undefined;
 }): React.JSX.Element | undefined {
   return renderActivityGroup(group, groupIndex, {
     messageId,
     isActiveGroup,
     isMessageActive,
+    isLive,
     taskList,
   });
 });
@@ -632,6 +641,9 @@ function AssistantParts({
       ?.focus({ preventScroll: true });
   }, [fold]);
   const groupIndices = useMemo(() => new Map(groups.map((group, index) => [group, index])), [groups]);
+  /* While the turn is live its trailing thought or run of tool calls is the live line itself (never a second line). */
+  const lastGroup = groups.at(-1);
+  const liveGroup = isMessageActive && lastGroup?.kind === 'aggregated' ? lastGroup : undefined;
   const renderGroup = (group: ActivityGroup): React.JSX.Element => {
     const groupIndex = groupIndices.get(group)!;
     return (
@@ -642,6 +654,7 @@ function AssistantParts({
         messageId={messageId}
         isActiveGroup={groupIndex === lastGroupIndex && isMessageActive}
         isMessageActive={isMessageActive}
+        isLive={group === liveGroup}
         taskList={group.kind === 'singleton' && group.part === latestTaskList?.part ? latestTaskList : undefined}
       />
     );
@@ -658,7 +671,11 @@ function AssistantParts({
       onBlurCapture={noteBlur}
     >
       {fold === undefined
-        ? groups.map((group) => renderGroup(group))
+        ? [
+            ...groups.map((group) => renderGroup(group)),
+            /* Nothing at the tail can hold the live line (streaming words, a task card, nothing yet): it stands alone. */
+            isMessageActive && liveGroup === undefined ? <ChatMessageLiveLine key='live-line' /> : null,
+          ]
         : [
             ...fold.leading.map((group) => renderGroup(group)),
             <ChatWorkedFold key='worked-fold' summary={fold.summary} elapsed={elapsed} shortfall={fold.shortfall}>

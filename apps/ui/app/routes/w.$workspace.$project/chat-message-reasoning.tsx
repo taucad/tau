@@ -1,7 +1,6 @@
 import type { ReasoningUIPart } from 'ai';
 import { Loader } from '@taucad/ui/components/loader';
 import { useMemo, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
 import { getReasoningEndedAtMs, getReasoningStartedAtMs } from '@taucad/chat';
 import { normalizeLatexDelimiters } from '@taucad/agent-host';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
@@ -9,16 +8,25 @@ import { Button } from '@taucad/ui/components/button';
 import { ThoughtBubble } from '@taucad/ui-kit/icons/thought-bubble';
 import { MarkdownViewerChat } from '@taucad/chat-surfaces/components/markdown/markdown-viewer-chat';
 import {
-  activityChevronClassName,
+  ChatActivityLineContent,
   activityContainerClassName,
-  useActivityRowDisclosure,
+  activityLineClassName,
+  useActivityRow,
 } from '@taucad/chat-ui/components/chat-activity-group';
+import {
+  LiveActivityAnnouncement,
+  LiveActivityLabel,
+  LiveActivityLeading,
+  LiveActivityMeta,
+} from '#routes/w.$workspace.$project/chat-message-planning.js';
 import { cn } from '@taucad/ui/utils/cn';
 
 type ChatMessageReasoningProperties = {
   readonly parts: readonly ReasoningUIPart[];
-  /** The thought is the turn's live tail: it names itself "Thinking…" and streams. */
+  /** The thought is the turn's live tail: it names itself "Thinking" and streams. */
   readonly isMessageActive: boolean;
+  /** The thought is the live turn's trailing group, so its line is the chat's one live line. */
+  readonly isLive?: boolean;
 };
 
 /** Union valid completed reasoning intervals so overlap is never double counted. */
@@ -64,21 +72,32 @@ const thoughtLabel = (parts: readonly ReasoningUIPart[]): string => {
  * One collapsible, chronological reasoning body shared by Tau and ACP agents.
  *
  * A thought rests closed whether it streams, ends a turn or was reloaded: only the reader opens it. It is a row
- * inside an activity container, and one line with its own bordered detail anywhere else.
+ * inside an activity container, and one text-first line with its own bordered detail anywhere else; as the live
+ * turn's trailing group that line is the chat's live line ("Thinking 1m 12s").
  */
 export function ChatMessageReasoning({
   parts,
   isMessageActive,
+  isLive = false,
 }: ChatMessageReasoningProperties): React.JSX.Element | undefined {
   'use no memo';
 
   const visibleParts = useMemo(() => parts.filter((part) => part.text.trim() !== ''), [parts]);
   const [isOpen, setIsOpen] = useState(false);
-  const row = useActivityRowDisclosure(isOpen);
-  const isContained = row?.isSole === false;
+  const isContained = useActivityRow() !== undefined;
   /* A streaming thought names itself; the duration only exists once it ends (R6). */
   const isThinking = isMessageActive && visibleParts.at(-1)?.state === 'streaming';
-  const label = isThinking ? 'Thinking…' : thoughtLabel(visibleParts);
+  const label = isThinking ? 'Thinking' : thoughtLabel(visibleParts);
+  /* A row keeps the thought glyph that marks it among tool rows; a top-level line is text-first like every line. */
+  const leading = isLive ? (
+    <LiveActivityLeading />
+  ) : isContained ? (
+    isThinking ? (
+      <Loader className='size-3 shrink-0' />
+    ) : (
+      <ThoughtBubble aria-hidden='true' className='size-3 shrink-0' />
+    )
+  ) : undefined;
 
   if (visibleParts.length === 0) {
     return undefined;
@@ -87,23 +106,15 @@ export function ChatMessageReasoning({
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
       <CollapsibleTrigger asChild>
-        <Button
-          variant='ghost'
-          size='xs'
-          className='group/chat-tool-trigger -ml-2 flex w-full min-w-0 items-center justify-start gap-1.5 overflow-hidden font-normal text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent pointer-coarse:min-h-8'
-        >
-          {isThinking ? (
-            <Loader className='size-3 shrink-0' />
-          ) : (
-            <ThoughtBubble aria-hidden='true' className='size-3 shrink-0' />
-          )}
-          <span className='min-w-0 truncate'>{label}</span>
-          <ChevronRight
-            aria-hidden='true'
-            className={cn(activityChevronClassName, 'group-data-[state=open]/chat-tool-trigger:rotate-90')}
+        <Button variant='ghost' size='xs' aria-busy={isLive || undefined} className={activityLineClassName}>
+          <ChatActivityLineContent
+            leading={leading}
+            label={isLive ? <LiveActivityLabel fallback={label} /> : label}
+            meta={isLive ? <LiveActivityMeta /> : undefined}
           />
         </Button>
       </CollapsibleTrigger>
+      {isLive ? <LiveActivityAnnouncement /> : undefined}
       <CollapsibleContent>
         <div
           role='region'

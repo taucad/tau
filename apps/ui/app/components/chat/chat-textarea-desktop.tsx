@@ -38,6 +38,9 @@ import { ChatTextareaBorderBeam } from '@taucad/chat-ui/components/chat-textarea
 import { ChatTextareaAttachmentRail } from '#components/chat/chat-textarea-image-strip.js';
 import type { TileMarkupInput } from '#components/chat/chat-textarea-image-strip.js';
 import { ChatTextareaSubmitButton, sendNowKeyCombination } from '#components/chat/chat-textarea-submit-button.js';
+import type { ChatFollowUpMode } from '#components/chat/chat-textarea-submit-button.js';
+import { useCookie } from '#hooks/use-cookie.js';
+import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import type { ChatAttachmentAddOptions, ChatTextareaDragKind } from '#components/chat/chat-textarea-types.js';
 import { ChatDropOverlay, useChatDropZone } from '#components/chat/chat-drop-zone.js';
@@ -961,6 +964,10 @@ export const ChatTextareaDesktop = memo(function ({
 
   const dictationActive = dictation.phase !== 'idle';
   const dictationPending = dictationActive && dictation.phase !== 'recording';
+  const hasDraft = inputText.trim().length > 0 || attachments.length > 0 || hasCommentWords;
+  /* The same setting the chat client reads to decide whether a send during a turn interrupts it: the button names it. */
+  const [isQueueingFollowUps] = useCookie(cookieName.chatQueueFollowUps, false);
+  const followUpMode: ChatFollowUpMode = isQueueingFollowUps ? 'queue' : 'steer';
   const sendRefusal = dictationPending
     ? 'Wait for dictation to finish'
     : sendRefusalOf({
@@ -1111,6 +1118,8 @@ export const ChatTextareaDesktop = memo(function ({
           acpSessionData={acpSessionData}
           status={status}
           canStop={canStop}
+          hasDraft={hasDraft}
+          followUpMode={followUpMode}
           focusEditor={focusEditor}
           handleAtButtonClick={handleAtButtonClick}
           handleFileSelect={handleFileSelect}
@@ -1298,6 +1307,8 @@ export const ChatTextareaBar = memo(function ({
   acpSessionData,
   status,
   canStop = false,
+  hasDraft = false,
+  followUpMode = 'steer',
   focusEditor,
   handleAtButtonClick,
   handleFileSelect,
@@ -1326,6 +1337,9 @@ export const ChatTextareaBar = memo(function ({
   readonly acpSessionData?: AcpSessionData;
   readonly status: string;
   readonly canStop?: boolean;
+  /** The draft holds something to send: while a turn runs, Send's place goes to the follow-up action. */
+  readonly hasDraft?: boolean;
+  readonly followUpMode?: ChatFollowUpMode;
   readonly focusEditor: () => void;
   readonly handleAtButtonClick: () => void;
   readonly handleFileSelect: () => void;
@@ -1435,6 +1449,8 @@ export const ChatTextareaBar = memo(function ({
         <ChatTextareaSubmitButton
           status={status}
           canStop={canStop}
+          hasDraft={hasDraft}
+          followUpMode={followUpMode}
           isSubmitting={isSubmitting}
           isDictating={isDictating}
           canResume={canResume}

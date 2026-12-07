@@ -9,6 +9,9 @@ const renderButton = (properties: {
   readonly status?: string;
   readonly canStop?: boolean;
   readonly canResume?: boolean;
+  readonly hasDraft?: boolean;
+  readonly isDictating?: boolean;
+  readonly followUpMode?: 'steer' | 'queue';
   readonly refusal?: string;
   readonly describedBy?: string;
   readonly onSubmit?: () => void;
@@ -21,6 +24,9 @@ const renderButton = (properties: {
         status={properties.status ?? 'ready'}
         canStop={properties.canStop}
         canResume={properties.canResume}
+        hasDraft={properties.hasDraft}
+        isDictating={properties.isDictating}
+        followUpMode={properties.followUpMode}
         isSubmitting={false}
         refusal={properties.refusal}
         describedBy={properties.describedBy}
@@ -59,6 +65,46 @@ describe('ChatTextareaSubmitButton', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(onCancel).toHaveBeenCalledOnce();
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('should keep the single Stop while a turn runs and the draft is empty', () => {
+    renderButton({ status: 'streaming', hasDraft: false, followUpMode: 'queue' });
+
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Queue' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Steer' })).not.toBeInTheDocument();
+  });
+
+  it('should offer Steer beside Stop while a turn runs with a draft and Queue follow-ups is off', async () => {
+    const onSubmit = vi.fn();
+    const onCancel = vi.fn();
+    renderButton({ status: 'streaming', hasDraft: true, followUpMode: 'steer', onSubmit, onCancel });
+
+    const steer = screen.getByRole('button', { name: 'Steer' });
+    expect(steer).toHaveTextContent('Steer');
+    expect(steer).toHaveAttribute('data-follow-up', 'steer');
+    await userEvent.click(steer);
+    expect(onSubmit).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it('should offer Queue while a turn runs with a draft and Queue follow-ups is on', async () => {
+    const onSubmit = vi.fn();
+    renderButton({ status: 'ready', canStop: true, hasDraft: true, followUpMode: 'queue', onSubmit });
+
+    const queue = screen.getByRole('button', { name: 'Queue' });
+    expect(queue).toHaveTextContent('Queue');
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    await userEvent.click(queue);
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
+  it('should offer the follow-up alone while dictating, never a second Stop', () => {
+    renderButton({ status: 'streaming', isDictating: true, followUpMode: 'queue' });
+
+    expect(screen.getByRole('button', { name: 'Queue' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
   });
 
   it('should be named Send and send when nothing refuses it (F1)', async () => {

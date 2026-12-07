@@ -4131,14 +4131,24 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * The hold is never given up with a remote it should restore left behind: where the host cannot name the project's
    * cloud address (safe mode, no API address), a record that names a remote, or cannot be parsed, is kept and the
    * choice refused `CLOUD_UNNAMED`, which the page shows (W9).
+   *
+   * Crash-safe against a separation under way (W9 review N1): a record naming one is first rewritten without it, then
+   * the remote is restored, then the record is deleted, so a crash at any step leaves the copy held under its own
+   * project, never a separation to finish over the original's remote. A session whose directory names another project
+   * now, or whose record names the project the directory became, is refused `PROJECT_CHANGED` (W9 review N2).
    */
   const keepInSync = async (): Promise<void> =>
     underOpenLock(async () => {
+      /* A stale session never restores its project's remote into a directory that left it (W9 review N2). */
+      await refuseAnotherProject();
       await openingStep();
       const files = controlPlaneFiles(await liveFiles());
       const hold = await readCloudHold(files);
       if (hold === undefined) {
         return;
+      }
+      if (hold.separated !== undefined && hold.separated === (await identityOnDisk())) {
+        throw new RevisionPortError('PROJECT_CHANGED', 'This copy is a separate project now. Open it again.');
       }
       const cloud = cloudUrlOrNone();
       const restore =
@@ -4147,13 +4157,19 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           : hold.remote !== undefined && (cloud === undefined || sameRemoteUrl(hold.remote.url, cloud))
             ? { name: hold.remote.name }
             : undefined;
-      if (restore !== undefined) {
-        if (cloud === undefined) {
-          throw new RevisionPortError(
-            'CLOUD_UNNAMED',
-            'Tau Cloud cannot be reached from this window, so this copy stays held. Reload Tau normally, then choose again.',
-          );
-        }
+      if (restore !== undefined && cloud === undefined) {
+        throw new RevisionPortError(
+          'CLOUD_UNNAMED',
+          'Tau Cloud cannot be reached from this window, so this copy stays held. Reload Tau normally, then choose again.',
+        );
+      }
+      /* The record stops naming a separation before the remote returns, so a crash between them never leaves a
+       * separation to finish over the original's remote (W9 review N1): the copy stays held until the delete. */
+      if (hold.separated !== undefined) {
+        const { separated: _separated, ...kept } = hold;
+        await writeCloudHold(files, kept);
+      }
+      if (restore !== undefined && cloud !== undefined) {
         await options.port.setRemote({ name: restore.name, url: cloud });
       }
       const log = openingLog();

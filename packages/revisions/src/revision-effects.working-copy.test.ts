@@ -1104,16 +1104,114 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
     );
   });
 
+  /*
+   * W9 review N1: Keep in sync over a separation under way, cut short at each of its steps. The record stops naming the
+   * separation before the remote comes back, so at every point the copy is its own project, held, and the separation
+   * is never finished over the original's remote; a second Keep in sync completes it.
+   */
+  it.each(['rewrite', 'setRemote', 'delete'] as const)(
+    'should leave the copy held under its own project, never a separation to finish, after a crash at %s',
+    async (step) => {
+      const { copy, actors } = await heldCopy();
+      await actors.separateCopy(otherProject);
+      const files = new NodeFsProvider(copy);
+      let crash = true;
+      const crashing = new Proxy(files, {
+        get: (target, property) => {
+          if (property === 'writeFile' && step === 'rewrite') {
+            return async (path: string, ...rest: unknown[]) => {
+              if (crash && path.startsWith(`${cloudHoldPath}.`)) {
+                crash = false;
+                throw new Error('crashed at rewrite');
+              }
+              return (target.writeFile as (...args: unknown[]) => Promise<void>)(path, ...rest);
+            };
+          }
+          if (property === 'unlink' && step === 'delete') {
+            return async (path: string) => {
+              if (crash && path === cloudHoldPath) {
+                crash = false;
+                throw new Error('crashed at delete');
+              }
+              return target.unlink(path);
+            };
+          }
+          const value: unknown = Reflect.get(target, property, target);
+          return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+        },
+      });
+      const keeping = open(copy, { filesystem: () => crashing }, (inner) => ({
+        ...inner,
+        setRemote: async (input) => {
+          if (crash && step === 'setRemote') {
+            crash = false;
+            throw new Error('crashed at setRemote');
+          }
+          return inner.setRemote(input);
+        },
+      }));
+
+      await expect(keeping.actors.keepInSync()).rejects.toThrow(`crashed at ${step}`);
+
+      /* Cut short before its rewrite, the record still names the separation: the row's mark is gone already, so the
+       * library finishes nothing, and the copy is held under its own project as before. */
+      expect(JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'))).toStrictEqual({
+        version: 1,
+        remote: { name: 'tau', url: cloudUrl(projectId) },
+        ...(step === 'rewrite' ? { separated: otherProject } : {}),
+      });
+      expect(await readFile(join(copy, '.tau/project.json'), 'utf8').catch(() => '')).not.toContain(otherProject);
+      /* Its identity is never the separation's (the library reads no separation on disk), and every cloud call waits. */
+      const again = open(copy);
+      await expect(run(again.actors.sync.push, { remote: 'tau', branch: 'main', leases: {} })).rejects.toMatchObject({
+        code: 'CLOUD_HELD',
+      });
+      await again.actors.keepInSync();
+      expect(await files.exists(cloudHoldPath)).toBe(false);
+      await expect(again.port.listRemotes()).resolves.toStrictEqual([
+        expect.objectContaining({ name: 'tau', url: cloudUrl(projectId) }),
+      ]);
+    },
+  );
+
+  /* W9 review N3: the unlink at open never runs while a hold exists; the hold's own record and choice govern it. */
+  it('should unlink no remote at open while the copy is held, whatever project its address names', async () => {
+    const { copy } = await heldCopy();
+    const files = new NodeFsProvider(copy);
+    await files.writeFile('.tau/project.json', `${JSON.stringify({ version: 1, projectId })}\n`);
+    const elsewhere = cloudUrl(otherProject);
+    await createIsomorphicGitRevisionPort({ filesystem: files }).setRemote({ name: 'origin', url: elsewhere });
+    const again = open(copy);
+
+    await run(again.actors.remote.readRemote, { projectId });
+
+    expect(await files.exists(cloudHoldPath)).toBe(true);
+    await expect(again.port.listRemotes()).resolves.toContainEqual(
+      expect.objectContaining({ name: 'origin', url: elsewhere }),
+    );
+  });
+
+  /* W9 review N2: two sessions of one copy; the first separates it, the second, still on the original, keeps in sync. */
+  it('should refuse Keep in sync from a stale session once the copy became a separate project', async () => {
+    const { copy, port, actors: stale } = await heldCopy();
+    const separating = open(copy);
+    await separating.actors.separateCopy(otherProject);
+    await new NodeFsProvider(copy).writeFile(
+      '.tau/project.json',
+      `${JSON.stringify({ version: 1, projectId: otherProject })}\n`,
+    );
+
+    await expect(stale.keepInSync()).rejects.toMatchObject({ code: 'PROJECT_CHANGED' });
+
+    expect(JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'))).toMatchObject({ separated: otherProject });
+    await expect(port.listRemotes()).resolves.toStrictEqual([]);
+  });
+
   it('should publish nothing into the original’s cloud from a copy named for its separation after Keep in sync (W9 review H1)', async () => {
     const { copy, actors } = await heldCopy();
     await actors.separateCopy(otherProject);
     /* The identity write failed; the person chose Keep in sync, which restored the original's remote. */
     await actors.keepInSync();
-    /* An older resume then wrote the separation's identity anyway. */
-    await new NodeFsProvider(copy).writeFile(
-      '.tau/project.json',
-      `${JSON.stringify({ version: 1, projectId: otherProject })}\n`,
-    );
     const reached = vi.fn();
     const separated = open(copy, { projectId: otherProject }, (inner) => ({
       ...inner,

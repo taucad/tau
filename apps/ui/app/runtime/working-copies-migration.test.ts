@@ -21,6 +21,8 @@ import { ChangeEventBus, MountTable, ProviderRegistry, ResourceQueue, WorkspaceF
 import type { ProjectRouteVerification } from '@taucad/filesystem';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import * as workerThreads from 'node:worker_threads';
+import { createIsomorphicGitRevisionPort } from '@taucad/revisions';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
 import { composerRecordPaths } from '@taucad/chat-ui/db/composer-record-store';
@@ -29,6 +31,8 @@ import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-ro
 import type * as LibraryStorage from '@taucad/project-library/runtime/project-library-storage';
 import type { ProjectLibraryRootFacade } from '@taucad/project-library/types/project-library-io.types';
 import type { ObjectStoreWorker } from '#hooks/object-store.worker.js';
+import { createCheckoutRoutes, createWorkerRevisionRegistry } from '#machines/file-manager.worker.revisions.js';
+import type { WorkerProjectRevisions } from '#machines/file-manager.worker.revisions.js';
 import type * as ChatFileStorage from '#db/chat-file-storage.js';
 import type * as CloudIntent from '#lib/tau-cloud-intent.js';
 import {
@@ -44,6 +48,7 @@ import {
   keepHandlesByReference,
   pairDirectory,
   pairTimes,
+  profileEpoch,
   writeProfileRoots,
 } from '#runtime/working-copies-migration.fixture.js';
 import type { DiagnosticPair, ProfileRoots } from '#runtime/working-copies-migration.fixture.js';
@@ -60,6 +65,10 @@ vi.mock('comlink', async (importOriginal) => ({
 }));
 
 const fsHandles = `${appMetaConfig.databasePrefix}fs-handles`;
+
+/* Node's own Web Locks manager, the browser's API: jsdom has none. */
+// oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- Node's typings predate `worker_threads.locks`.
+const nodeLocks = (workerThreads as unknown as Readonly<{ locks: LockManager }>).locks;
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Seeding the pre-W7 profile. */
@@ -124,7 +133,7 @@ const seedRouteStoreV4 = async (roots: ProfileRoots): Promise<void> => {
     workspaceId: folderWorkspaceId,
     name: folderName,
     slug: folderName,
-    lastConnectedAt: Date.UTC(2026, 10, 17, 9, 0, 0),
+    lastConnectedAt: profileEpoch - 2 * 86_400_000,
   });
   tx.objectStore('handles').put(roots.workspace, folderWorkspaceId);
   tx.objectStore('meta').put({ key: 'home-storage-backend', backend: 'opfs' });
@@ -177,6 +186,7 @@ const seedDeviceState = async (roots: ProfileRoots, worker: ObjectStoreWorker): 
 type Profile = Readonly<{
   roots: ProfileRoots;
   service: WorkspaceFileService;
+  mounts: MountTable;
   store: typeof HandleStore;
   storage: typeof LibraryStorage;
   worker: ObjectStoreWorker;
@@ -242,7 +252,7 @@ const startProfile = async (): Promise<Profile> => {
       return rows.map(({ workingCopyId, projectId }) => ({ workingCopyId, projectId }));
     },
   });
-  return { roots, service, store, storage, worker, chats, cloudIntent, fileManager, released: [] };
+  return { roots, service, mounts, store, storage, worker, chats, cloudIntent, fileManager, released: [] };
 };
 
 /** One discovery pass, as `ProjectLibrary` runs it, then the listing it publishes. */
@@ -495,7 +505,7 @@ describe('W11: two working copies of one project are live at once (I7)', () => {
     const twinDirectory = pairDirectory(pair, 'workspace');
 
     /* A chat written through each key lands in that copy's directory only. */
-    const now = Date.UTC(2026, 11, 1);
+    const now = profileEpoch + 86_400_000;
     await profile.chats.putChatRecord(migrated.workingCopyId, {
       id: 'chat_writtenhome',
       resourceId: pair.projectId,
@@ -535,5 +545,141 @@ describe('W11: two working copies of one project are live at once (I7)', () => {
     const mintedLayout = await profile.worker.getEditorState(minted.workingCopyId);
     expect(migratedLayout?.activePaneId).toBe(layoutOf(pair).activePaneId);
     expect(mintedLayout?.activePaneId).toBe('twin');
+  });
+
+  /** Open both copies of a pair as the file worker does: one revision root per key, over the copy's own route. */
+  const openRevisions = async (pair: DiagnosticPair) => {
+    const rows = await rowsByPlace(profile.store);
+    const migrated = rows.get(home(pair))!;
+    const minted = rows.get(twin(pair))!;
+    /* The copy's route is mounted once it is verified, as an open verifies it first. */
+    for (const row of [migrated, minted]) {
+      // oxlint-disable-next-line no-await-in-loop -- two routes, verified in turn.
+      await profile.service.verifyProjectRoute({ routeId: row.workingCopyId, projectId: row.projectId });
+    }
+    const checkoutRoutes = createCheckoutRoutes({ mountTable: profile.mounts, fileService: profile.service });
+    const registry = createWorkerRevisionRegistry({
+      createPort: (copy) =>
+        createIsomorphicGitRevisionPort({
+          filesystem: profile.service.createRootedFileSystem(`/projects/${copy.key}`, undefined, {
+            placeholders: 'raw',
+          }),
+          checkouts: checkoutRoutes(copy),
+        }),
+      filesystem: (root) => profile.service.createRootedFileSystem(root, undefined, { placeholders: 'raw' }),
+      observe: () => () => undefined,
+    });
+    const connect = (row: WorkingCopyRow): void => {
+      const channel = new MessageChannel();
+      registry.connect(channel.port1, { workingCopyId: row.workingCopyId, projectId: row.projectId });
+      channel.port2.start();
+      channel.port2.postMessage({ command: 'setActor', actor: { kind: 'user', id: 'usr_page', name: 'Page Person' } });
+    };
+    const rootOf = async (row: WorkingCopyRow): Promise<WorkerProjectRevisions> =>
+      vi.waitFor(
+        async () => {
+          const root = registry.roots().get(row.workingCopyId);
+          expect(root).toBeDefined();
+          return root!;
+        },
+        { timeout: 10_000 },
+      );
+    return { migrated, minted, connect, rootOf };
+  };
+
+  it("should open each copy's revisions under its own key's lock, the two at once (I7)", async () => {
+    const requested: string[] = [];
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: async (name: string, ...rest: unknown[]) => {
+          requested.push(name);
+          // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the real manager's own overloads.
+          return (nodeLocks.request as (...args: unknown[]) => Promise<unknown>)(name, ...rest);
+        },
+        query: async () => nodeLocks.query(),
+      },
+    });
+    try {
+      const pair = diagnosticPairs[3]!;
+      const { migrated, minted, connect, rootOf } = await openRevisions(pair);
+      const openLock = (row: WorkingCopyRow): string => `tau:revisions-open:${row.workingCopyId}`;
+
+      /* The migrated copy's open step is held for as long as this test says; the twin's open is not kept waiting. */
+      const released = Promise.withResolvers<void>();
+      const holding = Promise.withResolvers<void>();
+      const held = nodeLocks.request(openLock(migrated), async () => {
+        holding.resolve();
+        await released.promise;
+      });
+      await holding.promise;
+      connect(migrated);
+      connect(minted);
+      const twinRoot = await rootOf(minted);
+      await vi.waitFor(
+        async () => {
+          expect(twinRoot.status()).toMatchObject({ checkoutRoot: `/projects/${minted.workingCopyId}` });
+          const snapshot = await nodeLocks.query();
+          expect(snapshot.held?.map((lock) => lock.name)).toContain(openLock(migrated));
+          expect(requested).toContain(openLock(minted));
+        },
+        { timeout: 10_000 },
+      );
+      released.resolve();
+      await held;
+      const homeRoot = await rootOf(migrated);
+      await vi.waitFor(
+        () => {
+          expect(homeRoot.status()).toMatchObject({ checkoutRoot: `/projects/${migrated.workingCopyId}` });
+        },
+        { timeout: 10_000 },
+      );
+      /* Every lock either copy names is its own key's: the project id names none of the twin's. */
+      const keyed = requested.filter((name) => name.startsWith('tau:revisions-'));
+      expect(keyed.filter((name) => name.includes(minted.workingCopyId)).length).toBeGreaterThan(0);
+      expect(keyed.every((name) => name.includes(minted.workingCopyId) || name.includes(migrated.workingCopyId))).toBe(
+        true,
+      );
+    } finally {
+      Reflect.deleteProperty(navigator, 'locks');
+    }
+  });
+
+  it("should give each copy's branch a linked checkout of its own, beside its own directory (I7, I14)", async () => {
+    const pair = diagnosticPairs[3]!;
+    const { migrated, minted, connect, rootOf } = await openRevisions(pair);
+    connect(migrated);
+    connect(minted);
+    const homeRoot = await rootOf(migrated);
+    const twinRoot = await rootOf(minted);
+    for (const root of [homeRoot, twinRoot]) {
+      // oxlint-disable-next-line no-await-in-loop -- one copy at a time: a branch needs a recorded revision.
+      await root.saveRevision();
+    }
+
+    const homeBranch = await homeRoot.createBranch('feature');
+    const twinBranch = await twinRoot.createBranch('feature');
+
+    expect(homeBranch.checkoutRoot).toBe(`/checkouts/${migrated.workingCopyId}/${homeBranch.checkoutId}`);
+    expect(twinBranch.checkoutRoot).toBe(`/checkouts/${minted.workingCopyId}/${twinBranch.checkoutId}`);
+    /* A file written in the twin's checkout reaches neither the migrated copy's checkout nor its directory. */
+    await profile.service
+      .createRootedFileSystem(twinBranch.checkoutRoot)
+      .writeFile('main.ts', '// edited in the twin checkout\n');
+    expect(await profile.service.createRootedFileSystem(homeBranch.checkoutRoot).readFile('main.ts', 'utf8')).toBe(
+      `// ${pairDirectory(pair, 'home')}\n`,
+    );
+    const homeFiles = [...profile.roots.home.snapshot().keys()];
+    const twinFiles = [...profile.roots.workspace.snapshot().keys()];
+    /* Each copy records its checkout in its own `.git` and keeps its tree in its own storage root (OQ6). */
+    const treeOf = (root: WorkerProjectRevisions): string =>
+      root.status().branches.find((branch) => branch.name === 'feature')?.checkoutTree ?? '';
+    expect(treeOf(homeRoot)).not.toBe(treeOf(twinRoot));
+    expect(homeFiles).toContain(`${pairDirectory(pair, 'home')}/.git/tau-checkouts/${homeBranch.checkoutId}.json`);
+    expect(twinFiles).toContain(`${pairDirectory(pair, 'workspace')}/.git/tau-checkouts/${twinBranch.checkoutId}.json`);
+    expect(homeFiles).toContain(`${treeOf(homeRoot)}/main.ts`);
+    expect(twinFiles).toContain(`${treeOf(twinRoot)}/main.ts`);
+    expect(homeFiles.some((path) => path.startsWith(`${treeOf(twinRoot)}/`))).toBe(false);
+    expect(twinFiles.some((path) => path.startsWith(`${treeOf(homeRoot)}/`))).toBe(false);
   });
 });

@@ -323,7 +323,7 @@ export const diagnosticPairs: readonly DiagnosticPair[] = [
     projectId: pairId(1),
     cloud: 'connected',
     earlier: 'home',
-    lagMinutes: 88,
+    lagMinutes: 90,
     homeTau: ['artifacts', 'chats', 'index', 'parameters', 'project.json', 'runs', 'workbench'],
     workspaceTau: ['chats', 'index', 'parameters', 'project.json', 'runs', 'workbench'],
     homeGit: { current: [device(1)], cloudRemote: true },
@@ -336,7 +336,7 @@ export const diagnosticPairs: readonly DiagnosticPair[] = [
     projectId: pairId(2),
     cloud: 'none',
     earlier: 'home',
-    lagMinutes: 594,
+    lagMinutes: 570,
     homeTau: ['artifacts', 'chats', 'export', 'index', 'parameters', 'project.json', 'runs', 'workbench'],
     workspaceTau: ['chats', 'index', 'parameters', 'project.json', 'runs', 'workbench'],
     homeGit: { current: [device(3)] },
@@ -349,7 +349,7 @@ export const diagnosticPairs: readonly DiagnosticPair[] = [
     projectId: pairId(3),
     cloud: 'connected',
     earlier: 'home',
-    lagMinutes: 541,
+    lagMinutes: 550,
     homeTau: ['chats', 'index', 'parameters', 'project.json', 'workbench'],
     workspaceTau: ['chats', 'index', 'parameters', 'project.json', 'workbench'],
     homeGit: { current: [device(6)], retired: [device(5)], cloudRemote: true },
@@ -362,7 +362,7 @@ export const diagnosticPairs: readonly DiagnosticPair[] = [
     projectId: pairId(4),
     cloud: 'none',
     earlier: 'home',
-    lagMinutes: 2270,
+    lagMinutes: 2250,
     homeTau: ['chats', 'index', 'parameters', 'project.json', 'workbench'],
     workspaceTau: ['chats', 'index', 'parameters', 'project.json', 'workbench'],
     workspaceInTrash: false,
@@ -373,7 +373,7 @@ export const diagnosticPairs: readonly DiagnosticPair[] = [
     projectId: pairId(5),
     cloud: 'deleted',
     earlier: 'workspace',
-    lagMinutes: 476,
+    lagMinutes: 460,
     homeTau: ['chats', 'index', 'parameters', 'project.json', 'workbench'],
     workspaceTau: [
       'artifacts',
@@ -399,8 +399,13 @@ export const diagnosticShape = { home: 84, workspace: 302, pairs: diagnosticPair
 export const folderWorkspaceId = 'wsp_migrationprofile00000';
 export const folderName = 'connected-folder';
 
-/** Synthetic times: the latest twin was written at `profileEpoch`, the rest relative to it. @public */
-export const profileEpoch = Date.UTC(2026, 10, 19, 21, 0, 0);
+/**
+ * Synthetic times: the latest twin was written at `profileEpoch`, an arbitrary instant, and the rest relative to it.
+ * Each lag is rounded, and chosen so every copy keeps the place the diagnostic gave it among the other copies' times.
+ *
+ * @public
+ */
+export const profileEpoch = Date.UTC(2030, 0, 1);
 
 /** A pair's two copies' identity times, by the diagnostic's earlier and lag columns. */
 export const pairTimes = (pair: DiagnosticPair, index: number): Readonly<{ home: number; workspace: number }> => {

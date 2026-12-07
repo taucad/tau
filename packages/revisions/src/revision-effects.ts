@@ -1089,7 +1089,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       throw error;
     }
   };
-  const fetchLargeObjects = guarded.fetchLargeObjects;
+  const { fetchLargeObjects } = guarded;
   const port: RevisionPort = Object.freeze({
     ...options.port,
     listRemoteRefs: async (
@@ -4066,7 +4066,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       hold = undefined;
     }
     if (hold === undefined && (await owedHere())) {
-      const cloud = (await options.port.listRemotes()).find((remote) => isCloudRemote(remote));
+      const remotes = await options.port.listRemotes();
+      const cloud = remotes.find((remote) => isCloudRemote(remote));
       /* Another client may have written its record since this one read: its record stands, remote and all. */
       hold = (await readCloudHold(files)) ?? {
         version: 1,
@@ -4097,7 +4098,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       await removeCloudRemotes();
       if (hold.completing === true) {
         /* A remote another client's record named survives this one's write (W9). */
-        const remote = hold.remote ?? (await readCloudHold(files))?.remote;
+        const reread = hold.remote === undefined ? await readCloudHold(files) : undefined;
+        const remote = hold.remote ?? reread?.remote;
         const { completing: _done, remote: _remote, ...rest } = hold;
         hold = { ...rest, ...(remote === undefined ? {} : { remote }) };
         await writeCloudHold(files, hold);
@@ -4173,7 +4175,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         await options.port.setRemote({ name: restore.name, url: cloud });
       }
       const log = openingLog();
-      if ((await log.currentDevices()).size === 0) {
+      const ownCurrent = await log.currentDevices();
+      if (ownCurrent.size === 0) {
         await log.deviceFor(undefined);
       }
       await deleteCloudHold(files);
@@ -4197,23 +4200,24 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     underOpenLock(async () => {
       const files = controlPlaneFiles(await liveFiles());
       /* A separation this session's project already finished (its identity names it): nothing more is owed here. */
-      if ((await readCloudHold(files))?.separated === projectId) {
+      const finished = await readCloudHold(files);
+      if (finished?.separated === projectId) {
         await openingStep();
         return projectId;
       }
       await openingStep();
       const earlier = await readCloudHold(files);
       const becomes = earlier?.separated ?? proposed;
+      const remotes = earlier?.remote === undefined ? await options.port.listRemotes() : [];
       const remote =
         earlier?.remote ??
-        (await options.port.listRemotes())
-          .filter((candidate) => isCloudRemote(candidate))
-          .map(({ name, url }) => ({ name, url }))[0];
+        remotes.filter((candidate) => isCloudRemote(candidate)).map(({ name, url }) => ({ name, url }))[0];
       await writeCloudHold(files, { version: 1, ...(remote === undefined ? {} : { remote }), separated: becomes });
       await removeCloudRemotes();
       const log = openingLog();
       await retireCurrent(log);
-      if ((await log.currentDevices()).size === 0) {
+      const ownCurrent = await log.currentDevices();
+      if (ownCurrent.size === 0) {
         await log.deviceFor(undefined);
       }
       await reportOpened(log, true);

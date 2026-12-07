@@ -922,7 +922,8 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
     );
     expect(opened.at(-1)?.held).toBe(false);
     /* Released: its devices stay rotated, never the source's again (I9). */
-    expect((await devicesOf(copy)).devices[testPerson.id]).not.toBe(sourceDevice);
+    const released = await devicesOf(copy);
+    expect(released.devices[testPerson.id]).not.toBe(sourceDevice);
     /* A second Keep in sync, from another tab, finds nothing to do. */
     await actors.keepInSync();
     await expect(port.listRemotes()).resolves.toHaveLength(1);
@@ -970,7 +971,8 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
       separated: otherProject,
     });
     await expect(port.listRemotes()).resolves.toStrictEqual([]);
-    expect((await devicesOf(copy)).devices[testPerson.id]).not.toBe(before[testPerson.id]);
+    const rotated = await devicesOf(copy);
+    expect(rotated.devices[testPerson.id]).not.toBe(before[testPerson.id]);
     expect(opened.at(-1)?.held).toBe(true);
 
     /* The identity write did not happen yet: an open as the old project is still held, and restores nothing. */

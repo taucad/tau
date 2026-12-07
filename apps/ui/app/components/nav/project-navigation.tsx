@@ -201,7 +201,7 @@ export function ProjectNavigation({ className }: { readonly className?: string }
         >
           {isAwaitingListing
             ? skeletonWidths.map((width, index) => (
-                // eslint-disable-next-line react/no-array-index-key -- one page of fixed placeholder rows
+                // oxlint-disable-next-line react/no-array-index-key -- one page of fixed placeholder rows
                 <SidebarMenuItem key={index} aria-hidden data-testid='project-navigation-skeleton'>
                   {/* A bar where a project name will be, at the name's height, on the content edge. */}
                   <div className='flex h-7 items-center pl-2 max-md:h-10 max-md:pl-2.75'>

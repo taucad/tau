@@ -138,6 +138,7 @@ describe('canvas Vite config', () => {
       resolve(canvas, 'canvas.aliases.json'),
       JSON.stringify({
         '@tau-before/#lib/warmup.js': relative(repoRoot, resolve(canvas, 'before-fixtures.tsx')),
+        '@tau-before/@taucad/ui/hooks/use-mobile': relative(repoRoot, resolve(canvas, 'before-fixtures.tsx')),
       }),
     );
     const files = {
@@ -146,6 +147,8 @@ describe('canvas Vite config', () => {
       'apps/ui/package.json': '{}',
       'packages/ui/src/components/button.tsx': '',
       'packages/ui/src/utils/cn.ts': '',
+      'packages/ui/src/hooks/use-mobile.ts': '',
+      'libs/grammars/src/index.ts': '',
       'node_modules/.keep': '',
     };
     for (const [path, content] of Object.entries(files)) {
@@ -174,6 +177,12 @@ describe('canvas Vite config', () => {
       expect(await resolveFrom('@taucad/ui/components/button', oldRow)).toBe(pinnedButton);
       expect(await resolveFrom('#lib/warmup.js', oldRow)).toBe(resolve(canvas, 'before-fixtures.tsx'));
       expect(await resolveFrom('#utils/cn.js', pinnedButton)).toBe(resolve(pinned, 'packages/ui/src/utils/cn.ts'));
+      // A pinned hook fixture applies after the running `@taucad/ui` alias; the pinned graph keeps its own grammars.
+      expect(await resolveFrom('@taucad/ui/hooks/use-mobile', oldRow)).toBe(resolve(canvas, 'before-fixtures.tsx'));
+      expect(await resolveFrom('@taucad/grammars', oldRow)).toBe(resolve(pinned, 'libs/grammars/src/index.ts'));
+      expect(await resolveFrom('@taucad/grammars', resolve(canvas, 'main.tsx'))).toBe(
+        resolve(repoRoot, 'libs/grammars/src/index.ts'),
+      );
       expect(await resolveFrom('@taucad/ui/components/button', resolve(canvas, 'main.tsx'))).toBe(
         resolve(repoRoot, 'packages/ui/src/components/button.tsx'),
       );

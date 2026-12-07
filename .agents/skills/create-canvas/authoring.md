@@ -85,7 +85,8 @@ the printed named URL then includes `:1355`. Reuse a running proxy's settings.
 The regression check exercises
 both production compilation and live-browser component geometry.
 `canvas:typecheck` runs tsgo over the canvas with the runner's module map and
-fails only on diagnostics inside the canvas; Vite's build does not typecheck.
+fails only on diagnostics inside the canvas; Vite's build does not typecheck. A canvas with
+`@tau-before/` imports typechecks with the same `TAU_CANVAS_BEFORE_ROOT`.
 
 ## Scene contract
 

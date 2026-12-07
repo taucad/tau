@@ -210,7 +210,7 @@ const resolvePinnedSubpath = (before: BeforeCheckout, source: string, importer: 
  */
 const beforePlugin = (
   before: BeforeCheckout | undefined,
-  runningUiRoot: string,
+  running: { readonly uiRoot: string; readonly grammars: string },
   resolveFixture: (source: string) => string | undefined,
 ): Plugin => ({
   name: 'tau-canvas-before',
@@ -227,9 +227,15 @@ const beforePlugin = (
     if (before === undefined || !importer?.startsWith(`${before.root}${sep}`)) {
       return undefined;
     }
-    // The running checkout's `@taucad/ui` alias has already rewritten the specifier to its source path.
-    if (source === runningUiRoot || source.startsWith(`${runningUiRoot}${sep}`)) {
-      return this.resolve(`${before.uiRoot}${source.slice(runningUiRoot.length)}`, importer, { skipSelf: true });
+    // The running checkout's `@taucad/ui` and `@taucad/grammars` aliases have already rewritten the specifier to its
+    // source path; a pinned hook fixture still matches its logical `@taucad/ui/...` key.
+    if (source === running.uiRoot || source.startsWith(`${running.uiRoot}${sep}`)) {
+      const subpath = source.slice(running.uiRoot.length);
+      const hookFixture = resolveFixture(`${beforeSpecifierPrefix}@taucad/ui${subpath.split(sep).join('/')}`);
+      return hookFixture ?? this.resolve(`${before.uiRoot}${subpath}`, importer, { skipSelf: true });
+    }
+    if (source === running.grammars) {
+      return resolve(before.root, relative(repoRoot, running.grammars));
     }
     if (source === 'package.json' && importer.startsWith(`${before.appRoot}${sep}`)) {
       return resolve(before.appRoot, '../package.json');
@@ -251,6 +257,7 @@ export const createCanvasConfig = (
   const root = resolveCanvasRoot(canvasRoot, allowedRoot);
   const appRoot = resolve(repoRoot, 'apps/ui/app');
   const uiRoot = resolve(repoRoot, 'packages/ui/src');
+  const grammarsEntry = resolve(repoRoot, 'libs/grammars/src/index.ts');
   const sourceRoots = [appRoot, realpathSync(allowedRoot)];
   // A linked worktree's `docs/research` resolves into the owning checkout's Brain, outside
   // this checkout, so a canvas's own fixtures may live under the resolved artifacts root.
@@ -365,7 +372,7 @@ export const createCanvasConfig = (
         { find: '@taucad/ui', replacement: resolve(repoRoot, 'packages/ui/src') },
         // Tau's Lezer grammars, which highlight every sketch language in the API guide renderer.
         // Exact match: a string alias would also rewrite the app's `@taucad/grammars/openscad` imports.
-        { find: /^@taucad\/grammars$/, replacement: resolve(repoRoot, 'libs/grammars/src/index.ts') },
+        { find: /^@taucad\/grammars$/, replacement: grammarsEntry },
         // The shared API design guide renderer (create-api skill).
         { find: '@tau/api-guide', replacement: resolve(import.meta.dirname, '../canvas/api-guide.tsx') },
         { find: 'react', replacement: resolve(repoRoot, 'scripts/node_modules/react') },
@@ -373,7 +380,7 @@ export const createCanvasConfig = (
       ],
     },
     plugins: [
-      beforePlugin(before, uiRoot, resolveFixture),
+      beforePlugin(before, { uiRoot, grammars: grammarsEntry }, resolveFixture),
       {
         name: 'tau-canvas-styles',
         enforce: 'pre',

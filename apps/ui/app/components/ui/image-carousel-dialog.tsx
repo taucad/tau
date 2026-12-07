@@ -187,11 +187,11 @@ type ControlPlacement =
  * @returns Where the column stands.
  */
 function placeControls(content: HTMLElement | undefined, image: HTMLImageElement | undefined): ControlPlacement {
-  if (!content || !image) {
+  if (!image) {
     return { kind: 'corner' };
   }
   const { offsetWidth: width, offsetHeight: height } = image;
-  if (width === 0 || height === 0) {
+  if (!content || width === 0 || height === 0) {
     return { kind: 'pending' };
   }
   const box = content.getBoundingClientRect();
@@ -232,10 +232,40 @@ function ImageCarouselDialog({
   const [carouselApi, setCarouselApi] = React.useState<CarouselApi>();
   const contentReference = React.useRef<HTMLDivElement>(null);
   const [activeImage, setActiveImage] = React.useState<HTMLImageElement>();
-  const setActiveImageElement = React.useCallback<React.RefCallback<HTMLImageElement>>((element) => {
-    setActiveImage(element ?? undefined);
-  }, []);
   const [placement, setPlacement] = React.useState<ControlPlacement>({ kind: 'pending' });
+  /*
+   * The shown slide's picture: the control column follows it as it loads or resizes (the viewport resizing resizes it
+   * and the content box) and as the slide changes. A ref callback, not an effect: the observer lives exactly as long
+   * as the picture is mounted, and mark up unmounts the slides.
+   */
+  const observeActiveImage = React.useCallback<React.RefCallback<HTMLImageElement>>((image) => {
+    if (!image) {
+      return undefined;
+    }
+    setActiveImage(image);
+    // Children's refs attach before their parents', so the content box may only be known at the first observation.
+    let observedContent: HTMLElement | undefined;
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? undefined
+        : new ResizeObserver(() => {
+            place();
+          });
+    const place = (): void => {
+      const content = contentReference.current ?? undefined;
+      if (content && content !== observedContent) {
+        observedContent = content;
+        observer?.observe(content);
+      }
+      setPlacement(placeControls(content, image));
+    };
+    observer?.observe(image);
+    place();
+    return () => {
+      observer?.disconnect();
+      setActiveImage((current) => (current === image ? undefined : current));
+    };
+  }, []);
   const clampedInitialIndex = clampImageIndex(initialIndex, items.length);
   const [activeIndex, setActiveIndex] = React.useState(clampedInitialIndex);
   const [previousState, setPreviousState] = React.useState({ isOpen, clampedInitialIndex, itemCount: items.length });
@@ -295,34 +325,6 @@ function ImageCarouselDialog({
     });
   }, [isOpen]);
 
-  // The column follows the shown picture: as it loads or resizes, the viewport resizes, or the slide changes.
-  React.useLayoutEffect(() => {
-    if (!isOpen || isMarkingUp) {
-      return undefined;
-    }
-    let frame = 0;
-    const place = (): void => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        setPlacement(placeControls(contentReference.current ?? undefined, activeImage));
-      });
-    };
-    setPlacement(placeControls(contentReference.current ?? undefined, activeImage));
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place);
-    if (activeImage) {
-      observer?.observe(activeImage);
-    }
-    if (contentReference.current) {
-      observer?.observe(contentReference.current);
-    }
-    window.addEventListener('resize', place);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer?.disconnect();
-      window.removeEventListener('resize', place);
-    };
-  }, [activeImage, isMarkingUp, isOpen]);
-
   React.useEffect(() => {
     if (!carouselApi) {
       return;
@@ -345,6 +347,9 @@ function ImageCarouselDialog({
     return undefined;
   }
 
+  // With no picture shown (its bytes are not on this device), the column keeps to the corner.
+  const controls: ControlPlacement = activeImage ? placement : { kind: 'corner' };
+
   return (
     <Dialog open={isOpen} modal={false} onOpenChange={onOpenChange}>
       {canUseDocument ? (
@@ -365,10 +370,10 @@ function ImageCarouselDialog({
             <div
               className={cn(
                 'fixed z-2 flex flex-col items-center gap-2',
-                placement.kind === 'beside' ? undefined : 'top-4 right-4',
-                placement.kind === 'pending' && 'invisible',
+                controls.kind === 'beside' ? undefined : 'top-4 right-4',
+                controls.kind === 'pending' && 'invisible',
               )}
-              style={placement.kind === 'beside' ? { left: placement.left, top: placement.top } : undefined}
+              style={controls.kind === 'beside' ? { left: controls.left, top: controls.top } : undefined}
               data-image-carousel-overlay-control=''
               data-shortcut-scope='image-carousel'
               {...dialogProps}
@@ -449,7 +454,7 @@ function ImageCarouselDialog({
                             item={item}
                             {...(index === clampedActiveIndex
                               ? {
-                                  imageRef: setActiveImageElement,
+                                  imageRef: observeActiveImage,
                                 }
                               : {})}
                             onError={() => {

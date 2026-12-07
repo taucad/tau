@@ -24,6 +24,7 @@ import {
 } from '#components/dropdown-menu.js';
 import { DropdownMenuSliderItem } from '#components/menu-slider-item.js';
 import { ResponsiveSurfaceProvider } from '#hooks/use-mobile.js';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#components/tooltip.js';
 
 type MenuProperties = {
   readonly isResponsive?: boolean;
@@ -333,6 +334,43 @@ describe('responsive dropdown menu', () => {
     await waitFor(() => {
       expect(trigger).toHaveFocus();
     });
+  });
+
+  it('should skip a tooltip trigger on open focus, so its tooltip waits for the person', async () => {
+    const user = userEvent.setup();
+    render(
+      onPhone(
+        <TooltipProvider>
+          <DropdownMenu isResponsive>
+            <DropdownMenuTrigger asChild>
+              <button type='button'>Account</button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent drawerTitle='Account'>
+              <div>
+                Monthly credits
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button type='button' aria-label='About monthly credits'>
+                      i
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Used before purchased credits.</TooltipContent>
+                </Tooltip>
+              </div>
+              <DropdownMenuItem>Files</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </TooltipProvider>,
+      ),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Account' }));
+    const files = await screen.findByRole('button', { name: 'Files' });
+    await waitFor(() => {
+      expect(files).toHaveFocus();
+    });
+    expect(screen.getByRole('button', { name: 'About monthly credits' })).not.toHaveFocus();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('should return focus to the trigger even when the menu prevents its close auto-focus, if nothing took it', async () => {

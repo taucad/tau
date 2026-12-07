@@ -246,6 +246,16 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
     const rows = await uncountedRows();
     return registeredRows.get(key) ?? rows.find((candidate) => candidate.workingCopyId === key);
   },
+  /* The rows a pass compares a planned drop with, read uncounted (W9). */
+  async getWorkingCopyRows(workingCopyIds: readonly string[]) {
+    const rows = await uncountedRows();
+    return new Map(
+      workingCopyIds.flatMap((key) => {
+        const row = registeredRows.get(key) ?? rows.find((candidate) => candidate.workingCopyId === key);
+        return row === undefined ? [] : [[key, row] as const];
+      }),
+    );
+  },
   async getWorkingCopiesOfProject(projectId: string) {
     const rows = await uncountedRows();
     return rows.filter((row) => row.projectId === projectId);
@@ -730,8 +740,10 @@ describe('useProjectManager discovery (I7, I9)', () => {
     });
 
     it('I9: should let a pass still in flight end before redoing the writes it skipped', async () => {
-      /* Each pass reads the rows twice since W7, once to plan and once to list. */
+      /* Each pass reads the rows twice since W7, once to plan and once to list; the library's start reads them once
+       * more after its first pass, for a separation a crash cut short (W9). */
       mockGetAllProjectFileSystemConfigs
+        .mockResolvedValueOnce([projectConfig])
         .mockResolvedValueOnce([projectConfig])
         .mockResolvedValueOnce([projectConfig])
         .mockResolvedValueOnce([orphanConfig])

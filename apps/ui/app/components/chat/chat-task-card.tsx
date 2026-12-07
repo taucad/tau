@@ -3,9 +3,12 @@ import { CircleCheck, CircleDashed } from 'lucide-react';
 import type { TodoItem, TodoItemStatus } from '@taucad/chat';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
-import { TaskInProgressLoader, todoStatusLabels } from '#components/chat/chat-todo-list.js';
+import { TaskInProgressIcon, todoStatusLabels } from '#components/chat/chat-todo-list.js';
 
-/** The card's glyph and text styling per status: only the in-progress spinner moves, at half the usual speed. */
+/**
+ * The card's glyph and text styling per status: only the in-progress spinner moves, at half the usual speed, and only
+ * while the agent works.
+ */
 const statusStyles: Record<
   TodoItemStatus,
   {
@@ -22,7 +25,7 @@ const statusStyles: Record<
     text: 'text-muted-foreground/70 line-through group-hover/task:text-foreground group-hover/task:no-underline',
   },
   // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
-  in_progress: { Icon: TaskInProgressLoader, icon: 'text-foreground', text: 'text-foreground' },
+  in_progress: { Icon: TaskInProgressIcon, icon: 'text-foreground', text: 'text-foreground' },
   pending: { Icon: CircleDashed, icon: 'text-muted-foreground', text: 'text-foreground' },
 };
 
@@ -60,7 +63,7 @@ const collapsedWindow = (items: readonly TodoItem[]): readonly TodoItem[] => {
  * The chat's latest task list, from any agent, standing on its own in the transcript.
  *
  * Only the chat's latest list draws this card. Each item shows a dashed ring for pending, a half-speed spinner for in
- * progress, and a muted filled tick with muted, struck-through text for done, which reads plainly while pointed at.
+ * progress while the agent works (a still ellipsis ring once it is not), and a muted filled tick with muted, struck-through text for done, which reads plainly while pointed at.
  * Only done items are muted. A list longer than {@link collapsedItemLimit} closes to {@link collapsedWindow}: every item
  * in progress with its neighbours, at least that many, with "Show n more" below to open the rest and "Show less" to
  * close it.

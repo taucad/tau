@@ -23,7 +23,7 @@ import {
   drawerBarTitleClass,
 } from '@taucad/ui/components/drawer';
 import { cn } from '@taucad/ui/utils/cn';
-import { TaskInProgressLoader, todoStatusLabels } from '#components/chat/chat-todo-list.js';
+import { TaskInProgressIcon, todoStatusLabels } from '#components/chat/chat-todo-list.js';
 import { useChatSelector } from '#hooks/use-chat.js';
 import { TitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
 
@@ -75,7 +75,7 @@ function TaskStep({ item, isLast }: { readonly item: TodoItem; readonly isLast: 
         )}
       >
         {item.status === 'done' ? <Check className='size-3.5' /> : null}
-        {item.status === 'in_progress' ? <TaskInProgressLoader className='size-3.5' /> : null}
+        {item.status === 'in_progress' ? <TaskInProgressIcon isBare className='size-3.5' /> : null}
       </span>
       <span
         className={cn(

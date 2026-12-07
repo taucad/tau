@@ -1,6 +1,7 @@
 import { chatComposerTrayHeaderClassName } from '@taucad/chat-ui/components/chat-input-styles';
 import { useCallback, useMemo, useState } from 'react';
-import { ChevronRight, Circle, CircleCheck, ListChecks } from 'lucide-react';
+// oxlint-disable-next-line no-restricted-imports -- `Ellipsis` is a task status glyph inside its own ring, not a More button.
+import { ChevronRight, Circle, CircleCheck, CircleEllipsis, Ellipsis, ListChecks } from 'lucide-react';
 import { Loader } from '@taucad/ui/components/loader';
 import { parseTodoList, todoListPath } from '@taucad/chat';
 import type { TodoItem, TodoItemStatus } from '@taucad/chat';
@@ -9,6 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/
 import { cn } from '@taucad/ui/utils/cn';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { useChatContext } from '#hooks/use-chat.js';
+import { useOptionalChatComposer } from '#hooks/active-chat-provider.js';
 import { useFileContent } from '@taucad/files-ui/hooks/use-file-content';
 
 const collapsedStorageKey = (chatId: string): string => `tau:chat-todo-collapsed:${chatId}`;
@@ -49,6 +51,31 @@ export function TaskInProgressLoader({
   return <Loader {...props} className={cn('[--spin-glyph-duration:2s]', className)} />;
 }
 
+/**
+ * The glyph of a task in progress: the half-speed spinner only while the chat's agent is working, else a still circle
+ * with an ellipsis. A run that is stopped, paused on the person, failed or out of usage leaves its tasks in progress,
+ * and a spinner there would claim work that is not happening.
+ *
+ * @param props - Optional classes, the hidden flag, and `isBare` for a marker that draws its own ring.
+ * @returns The spinner while the agent works, else the still glyph.
+ */
+export function TaskInProgressIcon({
+  className,
+  isBare = false,
+  ...props
+}: {
+  readonly className?: string;
+  readonly isBare?: boolean;
+  readonly 'aria-hidden'?: 'true';
+}): React.JSX.Element {
+  const isWorking = useOptionalChatComposer()?.agentActivity === 'working';
+  if (isWorking) {
+    return <TaskInProgressLoader {...props} className={className} />;
+  }
+  const Idle = isBare ? Ellipsis : CircleEllipsis;
+  return <Idle {...props} data-slot='task-in-progress-idle' className={className} />;
+}
+
 /** Status glyphs of the list above the composer. */
 const todoStatusIcons: Record<
   TodoItemStatus,
@@ -56,7 +83,7 @@ const todoStatusIcons: Record<
 > = {
   pending: Circle,
   // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
-  in_progress: TaskInProgressLoader,
+  in_progress: TaskInProgressIcon,
   done: CircleCheck,
 };
 

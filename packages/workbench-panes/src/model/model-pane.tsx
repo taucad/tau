@@ -101,10 +101,14 @@ function modelHeaderSize(isCoarse = isCoarsePointer()): number {
   return isCoarse ? 52 : paneviewHeaderSize;
 }
 
-/* The header box that matches {@link modelHeaderSize} under a coarse pointer. */
-const coarseHeaderClassName =
+/* The header box that matches {@link modelHeaderSize} under a coarse pointer. Its 1px edge is an inset shadow there,
+   not a border, so the disclosure button inside fills the whole 44px box, open or closed (Rules 1 and 2). */
+const coarseHeaderClassName = cn(
   // oxlint-disable-next-line tau-lint/no-arbitrary-pixel-size -- Dockview allocates modelHeaderSize physical pixels, including the shared gap.
-  'pointer-coarse:[&_[data-slot=paneview-header]]:h-[calc(52px-var(--pane-unit-gap))]!';
+  'pointer-coarse:[&_[data-slot=paneview-header]]:h-[calc(52px-var(--pane-unit-gap))]!',
+  'pointer-coarse:[&_[data-slot=paneview-header]]:border-0!',
+  'pointer-coarse:[&_[data-slot=paneview-header][data-state=open]]:shadow-[inset_0_1px_var(--border),inset_1px_0_var(--border),inset_-1px_0_var(--border)]!',
+);
 
 /** The smallest body of the Properties section, in px. */
 const propertiesMinimumBodySize = 160;
@@ -226,6 +230,8 @@ export function ModelPane({ onRequestOpen }: { readonly onRequestOpen?: () => vo
             aria-label='Filter parts'
             placeholder='Filter parts…'
             value={query}
+            /* A coarse pointer's tap host: 4px above and below, to 44, over the gap under it (Rule 1). */
+            containerClassName='touch-reach-y-1 pointer-coarse:z-1'
             className='h-7 min-w-0 bg-background md:pointer-coarse:h-10'
             onChange={(event) => {
               setQuery(event.target.value);

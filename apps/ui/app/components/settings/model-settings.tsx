@@ -77,6 +77,7 @@ export function ModelSettings(): React.JSX.Element {
         ) : (
           <SearchInput
             aria-label='Search models'
+            controlSize='chrome'
             value={search}
             onClear={() => {
               setSearch('');

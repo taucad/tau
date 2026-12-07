@@ -933,6 +933,8 @@ export function ParametersPane(): React.JSX.Element | undefined {
               aria-label='Filter parameters'
               placeholder='Filter parameters…'
               value={filterTerm}
+              /* A coarse pointer's tap host: 4px above and below, to 44, over the gap under it (Rule 1). */
+              containerClassName='touch-reach-y-1 pointer-coarse:z-1'
               className='h-7 min-w-0 bg-background md:pointer-coarse:h-10'
               onChange={(event) => {
                 setFilterTerm(event.target.value);

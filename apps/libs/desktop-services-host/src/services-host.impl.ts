@@ -47,6 +47,8 @@ import { composeView } from '@taucad/filesystem/composed-view';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import type { EmitterPort, ImportSourceGrant } from '@taucad/filesystem/backend/node';
 import { serveAgentChannel } from '@taucad/agent-host/launcher';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { DesktopShell } from '#services-host-shell.js';
 import type { HostEvidence } from '@taucad/agent-observability/host-evidence';
 import { desktopChatObserver, desktopHostBuild } from '#services-host-evidence.js';
@@ -174,7 +176,7 @@ type MachineHostServices = Readonly<{
  * The project a renderer's agent frame names (project identity W8): the project id, which everything the API or the
  * repository reads names, and the working copy's route key, which names the copy's queue and its rating address.
  */
-type FramedProject = Readonly<{ projectId: string; routeKey: string }>;
+type FramedProject = Readonly<{ projectId: ProjectId; routeKey: WorkingCopyId }>;
 
 type RuntimeFileSystemDisposer = {
   drain(): Promise<void>;
@@ -725,7 +727,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
    * dispatches into is per root and one desktop app opens many projects: the
    * route belongs to the root's actor, and each host it opens mounts its own. */
   const mcpEndpoints = new Map<string, HostMcpEndpoint>();
-  /** Each open project host's agent-observability evidence, by the renderer's project id, for the ratings main relays. */
+  /** Each open project host's agent-observability evidence, by its copy's route key, for the ratings main relays. */
   const chatEvidence = new Map<string, HostEvidence>();
   let mcpServer: Server | undefined;
   let mcpOrigin = '';
@@ -1287,6 +1289,12 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     };
 
   /**
+   * The roots each copy's hosts asked a runtime client for, by its actor's MCP route: the copies of one project share
+   * the area their trees are in (OQ6), so an actor that goes closes only the clients of its own trees.
+   */
+  const copyRuntimeRoots = new Map<string, Set<string>>();
+
+  /**
    * One project's host options, read each time its actor opens a host.
    *
    * @param workspaceRoot - The project root, canonical.
@@ -1312,9 +1320,14 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
        * `request_job` records names it, and the artifact reader finds the
        * project by it. */
       projectId,
+      /* The working copy the host routes: its live checkout is `/projects/<routeKey>` and a linked one
+       * `/checkouts/<routeKey>/<id>`, as the page mounts them (project identity W8). */
+      workingCopyId: routeKey,
       /* Desktop projects are immediate children of their connected workspace.
-       * Keep linked worktrees in that workspace's private area, which is the
-       * physical location a `/checkouts/<key>/<id>` route mounts. */
+       * Keep linked worktrees in that workspace's private area by project id,
+       * shared by every copy of the project there as on the browser leg: each
+       * tree carries its owner's marker, and a job's artifact read looks here
+       * by the project id it records (OQ6). */
       checkoutsDirectory: join(dirname(workspaceRoot), '.tau', 'checkouts', projectId),
       /* Where the page mounts each linked checkout's route from: the tree a worktree's registry records (OQ6). */
       checkoutsInRoot: `.tau/checkouts/${projectId}`,
@@ -1327,7 +1340,10 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       },
       /* Rooted per run, exactly as the daemon does it: a candidate turn's kernel
        * and GeoSpec tools read the checkout its file tools write. */
-      runtimeClient: async (root) => agentRuntimeClients.get(root),
+      runtimeClient: async (root) => {
+        copyRuntimeRoots.set(route, (copyRuntimeRoots.get(route) ?? new Set()).add(root));
+        return agentRuntimeClients.get(root);
+      },
       geospecRunner: async (root) => {
         if (!requestGeometryPort) {
           throw new Error('The desktop services host has no isolated geometry runner broker.');
@@ -1624,9 +1640,15 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       void settleRetired();
       mcpEndpoints.delete(route);
       machines.close();
+      /* The project's area of trees is shared by every copy of it in the workspace (OQ6): only this copy's trees. */
       const checkoutsRoot = resolve(join(dirname(workspaceRoot), '.tau', 'checkouts', projectId));
+      const ownRoots = copyRuntimeRoots.get(route);
+      copyRuntimeRoots.delete(route);
       for (const root of runtimeClients.keys()) {
-        if (root === workspaceRoot || root === checkoutsRoot || root.startsWith(`${checkoutsRoot}${sep}`)) {
+        if (
+          root === workspaceRoot ||
+          (ownRoots?.has(root) === true && (root === checkoutsRoot || root.startsWith(`${checkoutsRoot}${sep}`)))
+        ) {
           closeRuntimeClients(async () => runtimeClients.close(root));
         }
       }
@@ -2008,16 +2030,20 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       port.close();
       return;
     }
-    const projectId = context?.['projectId'];
-    if (typeof projectId !== 'string' || projectId === '') {
-      log('agent-host.invalid-project-id', { projectId });
+    const framedProjectId = context?.['projectId'];
+    /* The working copy's route key (project identity W8); a renderer that predates it sends the one id, which then
+     * names both. A minted `wc_` key, or the project id itself on a migrated copy (OQ3, I15). */
+    const framedRouteKey = context?.['routeKey'];
+    const keys = workingCopyKeysSchema.safeParse({
+      workingCopyId: typeof framedRouteKey === 'string' && framedRouteKey !== '' ? framedRouteKey : framedProjectId,
+      projectId: framedProjectId,
+    });
+    if (!keys.success) {
+      log('agent-host.invalid-project-id', { projectId: framedProjectId, routeKey: framedRouteKey });
       port.close();
       return;
     }
-    /* The working copy's route key (project identity W8); a renderer that predates it sends the one id, which then
-     * names both. */
-    const framedRouteKey = context?.['routeKey'];
-    const routeKey = typeof framedRouteKey === 'string' && framedRouteKey !== '' ? framedRouteKey : projectId;
+    const { projectId, workingCopyId: routeKey } = keys.data;
     if (internalChannel === undefined) {
       /* The agent's tools, revisions and parameter actors all read through the
        * utility's one authority; production always has it. */

@@ -194,7 +194,7 @@ export function WorkspaceLocationTrigger({
 /* A form's field stands alone between its label and its help line: 4px of block reach takes the 36px phone trigger
    to a 44px tap (Rule 1). */
 const selectorClassName = (variant: 'toolbar' | 'field'): string =>
-  cn('flex min-w-0 items-center gap-1', variant === 'field' && 'w-full touch-reach-y-1');
+  cn('flex min-w-0 items-center gap-1', variant === 'field' && 'w-full touch-reach-y-1.5');
 
 /**
  * The chip for the location the person last saw, drawn before the locations are probed. It is inert:

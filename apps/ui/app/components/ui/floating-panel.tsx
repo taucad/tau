@@ -38,7 +38,9 @@ const floatingPanelContentHeaderVariants = cva(
     'group/floating-panel-content-header',
     'flex shrink-0 items-center justify-between',
     'h-9',
-    isDesktopTarget() ? '[app-region:drag] [&_button]:[app-region:no-drag]' : 'max-md:h-10',
+    /* In the web build under a coarse pointer from `md` the row is 44 px above its hairline, so a header's 28 px
+     * controls reach 44 (Rule 1, OP27); a fine pointer keeps 36. */
+    isDesktopTarget() ? '[app-region:drag] [&_button]:[app-region:no-drag]' : 'max-md:h-10 md:pointer-coarse:h-11.25',
     'border-b bg-sidebar py-0.5',
     /* The header owns the fade its title may use (`fade-label`): the row widens the mask once its
      * actions are reachable, and the actions' scrim resolves against this background. */

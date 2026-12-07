@@ -1,7 +1,9 @@
 // @vitest-environment node
 /**
  * The probe's Rules 1–3 on hand-built reports: a list row's 40px fill (Rule 11, OP25, OP40) and the push-reveal's
- * named page strip are the two shapes the sizes admit beyond 44, 36 and 24, and a disabled control is not sized.
+ * named page strip are the two shapes the sizes admit beyond 44, 36 and 24, and a disabled control is not sized. A
+ * control behind an open modal layer or cut by the viewport takes no tap where it stands, so no rule holds it, and a
+ * segment is sized by its track.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -23,6 +25,8 @@ const control = (overrides: Partial<ProbedControl> & Pick<ProbedControl, 'name' 
   disabled: false,
   listRow: false,
   scrim: false,
+  background: false,
+  clipped: false,
   excluded: false,
   ...overrides,
 });
@@ -84,5 +88,34 @@ describe('ruleViolations', () => {
     expect(
       ruleViolations(report(control({ name: 'Search projects', drawn: box(100, 32, 472), hit: box(100, 32, 472) }))),
     ).toEqual(['Rule 1 "Search projects": hit box 472×32', 'Rule 2 "Search projects": drawn 32px high']);
+  });
+
+  it('should not hold a control behind an open modal layer, but should hold the same control in front of it', () => {
+    const toggle = { name: 'Toggle Sidebar', drawn: box(4, 28, 28), hit: box(0, 40, 28) };
+    expect(ruleViolations(report(control({ ...toggle, background: true })))).toEqual([]);
+    expect(ruleViolations(report(control(toggle)))).toEqual([
+      'Rule 1 "Toggle Sidebar": hit box 28×40',
+      'Rule 2 "Toggle Sidebar": drawn 28px high',
+    ]);
+  });
+
+  it('should not hold a control the viewport cuts, but should hold the same control inside it', () => {
+    const remix = {
+      name: 'Remix',
+      drawn: box(621, 36, 112),
+      hit: box(617, 40, 112),
+      edgesReach: [true, false, false, false],
+    } as const;
+    expect(ruleViolations(report(control({ ...remix, clipped: true })))).toEqual([]);
+    expect(ruleViolations(report(control(remix)))).toEqual([
+      'Rule 1 "Remix": hit box 112×40',
+      'Rule 1 "Remix": a tap inside its drawn box reaches another control',
+    ]);
+  });
+
+  it('should size a segment by its 36px track, and a segment outside a track by itself', () => {
+    const segment = { name: 'Replicad', drawn: box(143, 30, 130), hit: box(136, 44, 130) };
+    expect(ruleViolations(report(control({ ...segment, trackHeight: 36 })))).toEqual([]);
+    expect(ruleViolations(report(control(segment)))).toEqual(['Rule 2 "Replicad": drawn 30px high']);
   });
 });

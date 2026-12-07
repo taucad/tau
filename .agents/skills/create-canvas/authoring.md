@@ -48,6 +48,14 @@ production source. This optional map is not another Vite configuration. Importin
 a component with service effects requires a local fixture that prevents external
 calls; do not connect the canvas to a real project/account merely to render it.
 
+A before-and-after canvas whose "after" has shipped keeps its "before" frames on real code by pinning
+them to an older Tau commit: check that commit out in a second worktree, run `pnpm install` there, and
+set `TAU_CANVAS_BEFORE_ROOT` to it. A canvas module then imports `@tau-before/<specifier>` (for example
+`@tau-before/@taucad/ui/components/button` or `@tau-before/#components/nav/nav-main.js`), which resolves
+inside the pinned checkout with its own `@taucad/ui`, `#` imports and dependencies; React stays the
+running checkout's, so the pinned subtree needs the pinned providers (tooltip, router, sidebar). A
+`canvas.aliases.json` key prefixed `@tau-before/` replaces an import in the pinned graph only.
+
 ```bash
 TAU_CANVAS_PATH=docs/research/artifacts/<subject>/canvas \
   pnpm exec portless run --name <subject>-canvas pnpm run canvas:dev
@@ -77,7 +85,8 @@ the printed named URL then includes `:1355`. Reuse a running proxy's settings.
 The regression check exercises
 both production compilation and live-browser component geometry.
 `canvas:typecheck` runs tsgo over the canvas with the runner's module map and
-fails only on diagnostics inside the canvas; Vite's build does not typecheck.
+fails only on diagnostics inside the canvas; Vite's build does not typecheck. A canvas with
+`@tau-before/` imports typechecks with the same `TAU_CANVAS_BEFORE_ROOT`.
 
 ## Scene contract
 

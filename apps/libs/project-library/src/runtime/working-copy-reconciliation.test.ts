@@ -262,6 +262,24 @@ describe('reconcileWorkingCopies: an ambiguous move (OQ23)', () => {
     expect(decided(result).repoint.toSorted()).toEqual([`${key('a')}->dos`, `${key('b')}->uno`]);
   });
 
+  /* CodeRabbit on taucad/tau#3397: a new directory whose devices could not be read may be the renamed original, so the
+   * readable byte copy beside it is no unique match. The group waits, its row and device state kept, for a pass that
+   * reads it. */
+  it('should hold back a move whose candidates include one whose devices could not be read', () => {
+    const rows = [row(key('a'), projectP, 'one', 'home', { recordDevices: { current: ['d-a'], retired: [] } })];
+    /* `uno` is the renamed original, unread; `dos` a byte copy carrying the same device. */
+    const evidence = new Map([['opfs\u0000dos', devices(['d-a'])]]);
+
+    const result = reconcileWorkingCopies(
+      input(rows, [valid(projectP, at('uno')), valid(projectP, at('dos'))], {
+        probes: { [key('a')]: 'vacant' },
+        evidence,
+      }),
+    );
+
+    expect(decided(result)).toEqual({ ...none, blocked: ['uno', 'dos'] });
+  });
+
   it('should degrade what still ties to gone plus new', () => {
     const rows = [row(key('a'), projectP, 'one'), row(key('b'), projectP, 'two')];
 

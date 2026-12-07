@@ -257,27 +257,42 @@ export const reconcileWorkingCopies = (input: ReconcileInput): Reconciliation =>
   }
   const repoints: Array<{ row: WorkingCopyRow; entry: ValidEntry }> = [];
   const paired = new Set<ValidEntry>();
+  const deferred = new Set<WorkingCopyRow>();
+  const { evidence } = input;
   for (const projectId of new Set(movable.map((row) => row.projectId))) {
-    const pairs = pairMoves(
-      movable.filter((row) => row.projectId === projectId),
-      fresh.filter((entry) => entry.projectId === projectId),
-      input.evidence,
-    );
-    for (const [row, entry] of pairs) {
+    const rows = movable.filter((row) => row.projectId === projectId);
+    const candidates = fresh.filter((entry) => entry.projectId === projectId);
+    /* Devices pair a move only when every candidate's were read: one that could not be read may be the moved copy
+     * itself, so the group waits for a later pass, its rows and device state kept and its directories held back
+     * (unknown is never absent). The one-with-one move needs no devices. */
+    if (
+      evidence !== undefined &&
+      !(rows.length === 1 && candidates.length === 1) &&
+      rows.some((row) => row.recordDevices !== undefined) &&
+      candidates.some((entry) => !evidence.has(entryPlace(entry)))
+    ) {
+      for (const row of rows) {
+        deferred.add(row);
+      }
+      blocked.push(...candidates);
+      continue;
+    }
+    for (const [row, entry] of pairMoves(rows, candidates, evidence)) {
       repoints.push({ row, entry });
       paired.add(entry);
     }
   }
   const repointed = new Set(repoints.map(({ row }) => row));
   for (const row of movable) {
-    if (!repointed.has(row)) {
+    if (!repointed.has(row) && !deferred.has(row)) {
       drops.push({ row, reason: isDangling(input, row) ? 'dangling' : 'gone' });
     }
   }
+  const held = new Set(blocked);
   return {
     known,
     repoints,
-    registrations: fresh.filter((entry) => !paired.has(entry)).map((entry) => ({ entry })),
+    registrations: fresh.filter((entry) => !paired.has(entry) && !held.has(entry)).map((entry) => ({ entry })),
     drops,
     blocked,
   };

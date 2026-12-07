@@ -21,7 +21,7 @@ afterEach(() => {
 
 /* Project identity W9 (OQ22): the key a separated migrated row leaves names a project it left; nothing stays under it. */
 describe('releaseWorkingCopyDeviceStores', () => {
-  it('should release the route-keyed stores and the evidence databases of one key, and nothing of another', () => {
+  it('should release the route-keyed stores and the evidence databases of one key, and nothing of another', async () => {
     const deleted: string[] = [];
     vi.stubGlobal('indexedDB', {
       deleteDatabase: (name: string) => {
@@ -42,7 +42,7 @@ describe('releaseWorkingCopyDeviceStores', () => {
     }
     globalThis.localStorage.setItem(`${machineSelectionStoragePrefix}not json`, 'machine-3');
 
-    releaseWorkingCopyDeviceStores(key);
+    await releaseWorkingCopyDeviceStores(key);
 
     expect(githubProjectBinding.get(key)).toBeUndefined();
     expect(globalThis.localStorage.getItem(`${revisionPinStoragePrefix}${key}`)).toBeNull();

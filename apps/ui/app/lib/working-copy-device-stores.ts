@@ -8,6 +8,7 @@
  */
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
 
 /** The workbench's *Switch* pin is stored at this prefix and the route's key (`chat-revisions-pin.ts`). @public */
 export const revisionPinStoragePrefix = 'tau:revisions-pin:';
@@ -49,13 +50,15 @@ export const evidenceDatabaseNames = (workingCopyId: WorkingCopyId): readonly st
 
 /**
  * Release everything this app keeps by one working copy's key: its GitHub binding, revisions pin and machine selection,
- * and its agent-evidence databases. Storage that is absent or refuses releases nothing and throws nothing; a database a
- * worker still holds open is deleted once it closes.
+ * and its agent-evidence databases, through the evidence queue's own store module (read only when a key is released).
+ * Storage that is absent or refuses releases nothing and rejects nothing; a database a worker still holds open is
+ * deleted once it closes.
  *
  * @param workingCopyId - The key.
+ * @returns Settles once every release was asked for.
  * @public
  */
-export const releaseWorkingCopyDeviceStores = (workingCopyId: WorkingCopyId): void => {
+export const releaseWorkingCopyDeviceStores = async (workingCopyId: WorkingCopyId): Promise<void> => {
   try {
     githubProjectBinding.remove(workingCopyId);
     const storage = globalThis.localStorage;
@@ -69,9 +72,19 @@ export const releaseWorkingCopyDeviceStores = (workingCopyId: WorkingCopyId): vo
   if (typeof indexedDB === 'undefined') {
     return;
   }
+  let deleteDatabase: (name: string) => void;
+  try {
+    ({ deleteIndexedDbPendingStore: deleteDatabase } = await loadCode(
+      async () => import('@taucad/agent-observability/pending-stores'),
+      { optional: true },
+    ));
+  } catch {
+    /* A module that could not be read leaves the unsent queues, which the next release asks for again. */
+    return;
+  }
   for (const name of evidenceDatabaseNames(workingCopyId)) {
     try {
-      indexedDB.deleteDatabase(name);
+      deleteDatabase(name);
     } catch {
       /* A refused delete leaves an unsent queue the next release asks for again. */
     }

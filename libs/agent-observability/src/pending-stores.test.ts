@@ -1,10 +1,10 @@
 import { IDBFactory } from 'fake-indexeddb';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Evidence } from '#contract.js';
 import type { PendingEvidenceStore } from '#delivery.js';
 import { createEvidenceOutbox, memoryPendingStore } from '#delivery.js';
 import { evidenceKeys } from '#identity.js';
-import { filePendingStore, indexedDbPendingStore } from '#pending-stores.js';
+import { deleteIndexedDbPendingStore, filePendingStore, indexedDbPendingStore } from '#pending-stores.js';
 import { projectRun } from '#projection.js';
 
 const at = Date.parse('2026-10-29T00:00:00.000Z');
@@ -113,6 +113,36 @@ describe.each(stores)('%s pending store', (_, create) => {
     expect(await outbox.drain()).toEqual({ stop: 'empty' });
     expect(sent).toEqual(evidence);
     expect(await store.size()).toEqual({ items: 0, bytes: 0 });
+  });
+});
+
+describe('deleteIndexedDbPendingStore', () => {
+  it('deletes the database of a store by its name and leaves the others', async () => {
+    const factory = new IDBFactory();
+    const opened = await Promise.all(
+      ['pending-released', 'pending-kept'].map(
+        async (name) =>
+          new Promise<IDBDatabase>((resolve, reject) => {
+            const request = factory.open(name, 1);
+            request.addEventListener('success', () => {
+              resolve(request.result);
+            });
+            request.addEventListener('error', () => {
+              reject(request.error ?? new Error('open failed'));
+            });
+          }),
+      ),
+    );
+    for (const database of opened) {
+      database.close();
+    }
+
+    deleteIndexedDbPendingStore('pending-released', factory);
+
+    await vi.waitFor(async () => {
+      const databases = await factory.databases();
+      expect(databases.map((database) => database.name)).toEqual(['pending-kept']);
+    });
   });
 });
 

@@ -386,6 +386,93 @@ describe('a working copy beside its project', () => {
     expect(fetched).not.toHaveBeenCalled();
   });
 
+  it('should refuse a fetch whose directory changed project after its listing, by the fetch’s own check (R6, W9)', async () => {
+    const root = await syncedProject();
+    const fetched = vi.fn();
+    const { files, actors } = open(root, {}, (inner) => ({
+      ...inner,
+      /* The listing is answered as the remote would, with no request; another client separates the folder after it. */
+      listRemoteRefs: async () => {
+        await files.writeFile(
+          '.tau/project.json',
+          `${JSON.stringify({ version: 1, projectId: 'proj_W4OtherAAAAAAAAAAAAAA' })}\n`,
+        );
+        return [{ name: 'refs/heads/main', head: revisionId('b'.repeat(40)) }];
+      },
+      fetch: async (input) => {
+        fetched(input.remote);
+        return inner.fetch(input);
+      },
+    }));
+
+    await expect(
+      run(actors.sync.fetch, {
+        remote: 'tau',
+        branch: 'main',
+        deadlineMilliseconds: 25_000,
+      }),
+    ).rejects.toMatchObject({ code: 'PROJECT_CHANGED' });
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('should reach no cloud repository of another project through its `tau` remote (W9 review H1)', async () => {
+    const root = await syncedProject();
+    const separatedId = projectIdSchema.parse('proj_W9SeparatedDDDDDDDDDD');
+    /* The copy now names the project it became, while its `tau` remote is still the original's. */
+    await new NodeFsProvider(root).writeFile(
+      '.tau/project.json',
+      `${JSON.stringify({ version: 1, projectId: separatedId })}\n`,
+    );
+    const reached = vi.fn();
+    const { actors } = open(root, { projectId: separatedId }, (inner) => ({
+      ...inner,
+      listRemoteRefs: async (...args) => {
+        reached('list');
+        return inner.listRemoteRefs(...args);
+      },
+      fetch: async (input) => {
+        reached('fetch');
+        return inner.fetch(input);
+      },
+      push: async () => {
+        reached('push');
+        return { refs: [] };
+      },
+    }));
+
+    await expect(run(actors.sync.push, { remote: 'tau', branch: 'main', leases: {} })).rejects.toMatchObject({
+      code: 'PROJECT_CHANGED',
+    });
+    await expect(
+      run(actors.sync.fetch, {
+        remote: 'tau',
+        branch: 'main',
+        deadlineMilliseconds: 25_000,
+      }),
+    ).rejects.toMatchObject({ code: 'PROJECT_CHANGED' });
+    expect(reached).not.toHaveBeenCalled();
+  });
+
+  it('should keep a `tau` remote saved under an earlier API address that names this project (W9 review H1)', async () => {
+    const root = await syncedProject();
+    const pushed = vi.fn();
+    const { port, actors } = open(root, {}, (inner) => ({
+      ...inner,
+      push: async (input) => {
+        pushed(input.remote);
+        return { refs: [] };
+      },
+    }));
+    await port.setRemote({
+      name: 'tau',
+      url: `https://api.old.tau.new/v1/git/${projectId}.git`,
+    });
+
+    await run(actors.sync.push, { remote: 'tau', branch: 'main', leases: {} });
+
+    expect(pushed).toHaveBeenCalled();
+  });
+
   it('should tell its host the copy is held when a cloud call is refused, though its open said it was not (W9)', async () => {
     const root = await syncedProject();
     const heldNow = vi.fn();
@@ -903,6 +990,50 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
     await expect(port.listRemotes()).resolves.toContainEqual(
       expect.objectContaining({ name: 'tau', url: cloudUrl(projectId) }),
     );
+  });
+
+  it('should publish nothing into the original’s cloud from a copy named for its separation after Keep in sync (W9 review H1)', async () => {
+    const { copy, actors } = await heldCopy();
+    await actors.separateCopy(otherProject);
+    /* The identity write failed; the person chose Keep in sync, which restored the original's remote. */
+    await actors.keepInSync();
+    /* An older resume then wrote the separation's identity anyway. */
+    await new NodeFsProvider(copy).writeFile(
+      '.tau/project.json',
+      `${JSON.stringify({ version: 1, projectId: otherProject })}\n`,
+    );
+    const reached = vi.fn();
+    const separated = open(copy, { projectId: otherProject }, (inner) => ({
+      ...inner,
+      listRemoteRefs: async (...args) => {
+        reached('list');
+        return inner.listRemoteRefs(...args);
+      },
+      fetch: async (input) => {
+        reached('fetch');
+        return inner.fetch(input);
+      },
+      push: async () => {
+        reached('push');
+        return { refs: [] };
+      },
+    }));
+
+    await expect(
+      run(separated.actors.sync.push, {
+        remote: 'tau',
+        branch: 'main',
+        leases: {},
+      }),
+    ).rejects.toMatchObject({ code: 'PROJECT_CHANGED' });
+    await expect(
+      run(separated.actors.sync.fetch, {
+        remote: 'tau',
+        branch: 'main',
+        deadlineMilliseconds: 25_000,
+      }),
+    ).rejects.toMatchObject({ code: 'PROJECT_CHANGED' });
+    expect(reached).not.toHaveBeenCalled();
   });
 
   it('should keep the hold and refuse Keep in sync where the cloud address cannot be named (W9)', async () => {

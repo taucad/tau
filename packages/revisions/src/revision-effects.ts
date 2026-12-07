@@ -1090,7 +1090,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       remote: Parameters<RevisionPort['listRemoteRefs']>[0],
       input?: Parameters<RevisionPort['listRemoteRefs']>[1],
     ) => {
-      await refuseAnotherProject();
+      await refuseAnotherProject(remote);
       return transport(input?.signal, async (signal) =>
         heard(async () => guarded.listRemoteRefs(remote, { ...input, signal })),
       );
@@ -1098,11 +1098,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     /* A fetch, and the listing it starts with, name the project the directory holds now, as a push does (R6): a stale
      * tab never fetches the cloud of the project a separation left. */
     fetch: async (input: Parameters<RevisionPort['fetch']>[0]) => {
-      await refuseAnotherProject();
+      await refuseAnotherProject(input.remote);
       return transport(input.signal, async (signal) => heard(async () => guarded.fetch({ ...input, signal })));
     },
     push: async (input: Parameters<RevisionPort['push']>[0]) => {
-      await refuseAnotherProject();
+      await refuseAnotherProject(input.remote);
       return transport(input.signal, async (signal) => heard(async () => guarded.push({ ...input, signal })));
     },
     setRemote: async (input: Parameters<RevisionPort['setRemote']>[0]) => heard(async () => guarded.setRemote(input)),
@@ -1807,6 +1807,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     const remotes = await port.listRemotes();
     const tau = remotes.find((remote) => remote.kind === 'tau');
     if (tau !== undefined) {
+      await refuseAnotherProject(tau);
       return tau.name;
     }
     const url = options.remoteUrl?.(projectId);
@@ -3925,9 +3926,16 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * it. A directory with no record says nothing new; a record that cannot be read or parsed refuses, as one naming
    * another project does.
    *
-   * @throws RevisionPortError `PROJECT_CHANGED` unless the directory still names the project, or names none.
+   * The cloud remote it reaches is this project's too (W9 review H1): a `tau` remote whose address names another project
+   * (a copy kept in sync with its original after its separation began, then given the new identity) is refused the
+   * same way. Compared by the project the address names, so a remote saved under an earlier API address still serves;
+   * an address that names no project must be the one the host names for this project, where it names one.
+   *
+   * @param remote - The remote the call reaches, when it reaches one.
+   * @throws RevisionPortError `PROJECT_CHANGED` unless the directory still names the project, or names none, and the
+   *   cloud remote is the project's own.
    */
-  const refuseAnotherProject = async (): Promise<void> => {
+  const refuseAnotherProject = async (remote?: string | Readonly<{ name: string; url?: string }>): Promise<void> => {
     let text: string;
     try {
       /* `.tau/project.json`: the directory's identity record (`@taucad/project-core`'s `projectIdentityPath`). */
@@ -3952,6 +3960,24 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         'PROJECT_CHANGED',
         'This folder now holds another project. Open it again to keep working on it.',
       );
+    }
+    const name = typeof remote === 'string' ? remote : remote?.name;
+    if (name === undefined || remoteKindOf(name) !== 'tau') {
+      return;
+    }
+    let url = typeof remote === 'string' ? undefined : remote?.url;
+    if (url === undefined) {
+      const remotes = await options.port.listRemotes();
+      url = remotes.find((candidate) => candidate.name === name)?.url;
+    }
+    const own = cloudUrlOrNone();
+    const names = url === undefined ? undefined : /\/v1\/git\/([\w-]+)\.git\/?$/u.exec(url)?.[1];
+    if (
+      url !== undefined &&
+      names !== projectId &&
+      (names !== undefined || (own !== undefined && !sameRemoteUrl(url, own)))
+    ) {
+      throw new RevisionPortError('PROJECT_CHANGED', 'This folder’s cloud remote is another project’s. Open it again.');
     }
   };
 

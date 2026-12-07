@@ -1834,6 +1834,7 @@ const sessionKeyDigits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqr
  * @param relativeDirectory - The directory under it.
  * @returns The key.
  */
+/* oxlint-disable no-bitwise -- FNV-1a is a hash of 64-bit words: its xor, mask and shifts are bit operations. */
 const sessionWorkingCopyId = (storageRootKey: string, relativeDirectory: string): WorkingCopyId => {
   const place = placeKey(storageRootKey, relativeDirectory);
   const prime = 0x1_00_00_00_01_b3n;
@@ -1853,6 +1854,7 @@ const sessionWorkingCopyId = (storageRootKey: string, relativeDirectory: string)
   }
   return workingCopyIdSchema.parse(`wc_${digits}`);
 };
+/* oxlint-enable no-bitwise -- End of the hash. */
 
 /**
  * A project's library state read from its own files, with nothing written: what a start without its library database

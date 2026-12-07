@@ -501,7 +501,7 @@ describe('responsive dropdown menu parts in a drawer', () => {
     expect(drawer.querySelector('[data-slot=dropdown-menu-drawer-items]')).toHaveAttribute('data-density', 'sheet');
   });
 
-  it('should keep a sub-view’s Back row in a card of its own, above its items’ card', async () => {
+  it('should name a sub-view in the drawer header, with Back in place of Close and its items in one card', async () => {
     const drawer = await openWith(
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>Units</DropdownMenuSubTrigger>
@@ -514,11 +514,21 @@ describe('responsive dropdown menu parts in a drawer', () => {
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Units' }));
 
+    const bar = drawer.querySelector('[data-slot=drawer-bar]')!;
+    expect(within(bar as HTMLElement).getByRole('button', { name: 'Back to View' })).toHaveAttribute(
+      'data-slot',
+      'drawer-action',
+    );
+    expect(within(bar as HTMLElement).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    expect(bar.textContent).toContain('Units');
     const view = drawer.querySelector('[data-slot=dropdown-menu-sub-content]')!;
     const cards = [...view.querySelectorAll('[data-slot=dropdown-menu-drawer-card]')];
-    expect(cards).toHaveLength(2);
-    expect(within(cards[0] as HTMLElement).getByRole('button', { name: 'Back to View' })).toBeInTheDocument();
-    expect(cards[1]?.textContent).toBe('MillimetresInches');
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.textContent).toBe('MillimetresInches');
+
+    fireEvent.click(within(bar as HTMLElement).getByRole('button', { name: 'Back to View' }));
+    expect(within(bar as HTMLElement).getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(bar.textContent).toContain('View');
   });
 
   it('should give checkbox, radio and switch rows roles that need no menu parent', async () => {
@@ -609,6 +619,10 @@ describe('responsive dropdown menu parts in a drawer', () => {
     expect(row).toHaveAttribute('data-drawer-row');
     expect(drawer.querySelector('[data-slot=dropdown-menu-drawer-items]')).toContainElement(row as HTMLElement);
     expect(screen.getByRole('dialog', { name: 'View' })).toBeInTheDocument();
+    // Its options are the card's segmented capsule track (Rule 4), named by the row's label.
+    const group = within(drawer).getByRole('radiogroup', { name: 'Units' });
+    expect(group).toHaveAttribute('data-slot', 'toggle-group');
+    expect(group).not.toHaveAttribute('data-variant', 'outline');
   });
 
   it('should render a slider item as a drawer row whose drag scrubs instead of moving the sheet', async () => {
@@ -637,7 +651,7 @@ describe('responsive dropdown menu parts in a drawer', () => {
     expect(screen.getByRole('dialog', { name: 'View' })).toBeInTheDocument();
   });
 
-  it('should open a submenu as a sub-view with a Back row, and close the drawer when one of its items is chosen', async () => {
+  it('should open a submenu as a sub-view with Back in the header, and close the drawer when one of its items is chosen', async () => {
     const onSelect = vi.fn<(event: Event) => void>();
     const drawer = await openWith(
       <>
@@ -660,9 +674,8 @@ describe('responsive dropdown menu parts in a drawer', () => {
     expect(within(drawer).queryByRole('button', { name: /STL/u })).not.toBeInTheDocument();
 
     fireEvent.click(trigger);
-    // The sub-view replaces the items in the same drawer: one surface, its Back row named for where it goes.
+    // The sub-view replaces the items in the same drawer: one surface, its header's Back named for where it goes.
     const back = within(drawer).getByRole('button', { name: 'Back to View' });
-    expect(back).toMatchTextContent(/^Back$/u);
     expect(within(drawer).getByRole('group', { name: 'Export' })).toBeVisible();
     expect(within(drawer).queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);

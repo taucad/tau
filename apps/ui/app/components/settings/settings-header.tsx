@@ -206,7 +206,7 @@ export function SettingsHeaderSearch({
           }
         }}
       />
-      <Button type='button' variant='ghost' controlSize='chrome' className='shrink-0' onClick={cancel}>
+      <Button type='button' variant='ghost' controlSize='chrome' shape='round' className='shrink-0' onClick={cancel}>
         Cancel
       </Button>
     </form>

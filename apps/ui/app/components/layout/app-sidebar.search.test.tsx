@@ -145,8 +145,11 @@ describe('sidebar search trigger', () => {
       const palette = await screen.findByRole('dialog', { name: 'Search' });
       expect(palette).toHaveAttribute('data-slot', 'command-palette-sheet');
       expect(search).toHaveAttribute('aria-expanded', 'true');
-      // Docked under the status bar (OP95).
-      expect(palette).toHaveClass('h-[calc(100dvh-env(safe-area-inset-top))]');
+      // Docked under the status bar (OP95), sized to the visual viewport so the keyboard never pans the field away.
+      expect(palette).toHaveClass(
+        'top-[calc(var(--visual-viewport-top,0px)+env(safe-area-inset-top))]!',
+        'h-[calc(var(--visual-viewport-height,100dvh)-env(safe-area-inset-top))]!',
+      );
       const field = within(palette).getByRole('combobox', { name: 'Search projects and commands' });
       expect(field).toHaveAttribute('placeholder', 'Search projects and commands');
       await waitFor(() => {

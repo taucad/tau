@@ -62,6 +62,7 @@ import {
 import { useAppRuntime, useOptionalAppRuntime } from '#runtime/app-runtime-provider.js';
 import { publishRoute } from '#lib/sentry-context.lib.js';
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import { useVisualViewportVariables } from '@taucad/ui/hooks/use-visual-viewport';
 
 /**
  * The root loader's data. It carries nothing about the visitor: per-visitor view facts reach the page through the
@@ -283,6 +284,9 @@ export function ProductApp(): React.JSX.Element {
 
 function ProductShell(): React.JSX.Element {
   const navigate = useNavigate();
+  /* One publisher of `--visual-viewport-height` and `--visual-viewport-top` for every search surface (Mobile UI Policy,
+     Rule 5): iOS Safari pans the visual viewport for the keyboard and never resizes the layout viewport. */
+  useVisualViewportVariables();
   useEffect(
     () =>
       onDesktopMachineNavigation((route) => {

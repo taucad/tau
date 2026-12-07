@@ -1417,7 +1417,8 @@ export const openAgentHostChannel = async (
  * ({@link assertOriginServesProject}). Every other placement names its own workspace on the wire.
  *
  * @param hostId - The placement to dial.
- * @param projectId - The project the channel is for.
+ * @param projectId - The route key of the working copy the channel is for; the origin is told the project id its row
+ *   read at the folder.
  * @param options - Dial overrides, for tests.
  * @returns An open channel client.
  * @public
@@ -1434,8 +1435,16 @@ export const openProjectAgentHostChannel = async (
     return openAgentHostChannel(hostId, { ...dial, projectId, workspaceRoot: await desktopWorkspaceRoot(projectId) });
   }
   if (hostId === 'origin') {
-    const workspaceRoot = projectDiskRoot(await (readConfig ?? getProjectFileSystemConfig)(projectId));
-    return openAgentHostChannel(hostId, workspaceRoot === undefined ? dial : { ...dial, projectId, workspaceRoot });
+    const config = await (readConfig ?? getProjectFileSystemConfig)(projectId);
+    const workspaceRoot = projectDiskRoot(config);
+    /* The daemon checks the folder's own project id, which the row read there; a minted copy's route key is the
+     * device's name for the copy and never the folder's (project identity W7). */
+    return openAgentHostChannel(
+      hostId,
+      workspaceRoot === undefined || config === undefined
+        ? dial
+        : { ...dial, projectId: config.projectId, workspaceRoot },
+    );
   }
   return openAgentHostChannel(hostId, dial);
 };

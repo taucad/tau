@@ -9,10 +9,10 @@ import {
   Square,
   Trash2,
   Undo2,
-  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { annotationLimits, numberAfterRemoval } from '@taucad/chat/annotations';
 import type {
   AnnotatedImage,
@@ -1163,7 +1163,7 @@ export function ImageMarkup({
               {finishLabel}
             </Button>
             <ToolButton label='Close' onClick={cancel}>
-              <X />
+              <CloseIcon />
             </ToolButton>
           </div>
         </div>

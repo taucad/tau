@@ -5,7 +5,8 @@
  */
 
 import { Fragment, useCallback, useRef, useState } from 'react';
-import { Compass, X } from 'lucide-react';
+import { Compass } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { useActorRef, useSelector } from '@xstate/react';
 import { effectivePreset } from '@taucad/preferences';
 import { Button } from '@taucad/ui/components/button';
@@ -292,7 +293,7 @@ function TourTipCard({ tip, arrival, hasTestRun, registry, send, fillComposer }:
             className='touch-reach-2'
             onClick={close}
           >
-            <X />
+            <CloseIcon />
           </Button>
         </div>
         <TipBody

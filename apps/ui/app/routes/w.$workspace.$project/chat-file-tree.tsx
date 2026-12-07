@@ -1,13 +1,13 @@
 import { useProjectAvailability } from '#hooks/use-project-availability.js';
 import { ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { memo, useCallback } from 'react';
-import { XIcon } from 'lucide-react';
 import { FloatingPanel, FloatingPanelClose } from '#components/ui/floating-panel.js';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import { ChatEditorFileTree } from '#routes/w.$workspace.$project/chat-editor-file-tree.js';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 const toggleFileTreeKeyCombination = projectWorkspaceKeyCombinations.files;
 
@@ -84,7 +84,7 @@ export const ChatFileTree = memo(function (props: {
       closeButton={
         <FloatingPanelClose
           label='Close Files'
-          icon={XIcon}
+          icon={CloseIcon}
           tooltipContent={(isOpen) => (
             <div className='flex items-center gap-2'>
               {isOpen ? 'Close' : 'Open'} Files

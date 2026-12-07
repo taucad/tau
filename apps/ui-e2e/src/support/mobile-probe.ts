@@ -51,6 +51,11 @@ export type IntendedDesktopChange = Readonly<{
    * popover's `0 16px 32px -12px` (offset 16, blur 32, spread -12) reaches 20px to its sides and 36px below it.
    */
   outset?: number;
+  /**
+   * The region is a part drawn inside a control (a glyph, D26): it is exempt from the comparison, but the control
+   * whose centre it holds stays in the hover and focus sweep.
+   */
+  keepsSweep?: boolean;
 }>;
 
 /** One state of a surface: how to reach it, from a fresh page at `path`. */

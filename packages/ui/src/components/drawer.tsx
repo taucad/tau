@@ -1,7 +1,8 @@
 import { useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, XIcon } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
+import { CloseIcon } from '#components/close-icon.js';
 import { Drawer as DrawerPrimitive } from 'vaul';
 import { Button } from '#components/button.js';
 import { ControlSurface } from '#components/control-surface.js';
@@ -1687,7 +1688,7 @@ function DrawerPushPage({
     end ??
     (close ? (
       <DrawerAction type='button' aria-label='Close' onKeyDown={keepHeaderEnter} onClick={close}>
-        <XIcon aria-hidden className='size-5' strokeWidth={1.5} />
+        <CloseIcon aria-hidden className='size-5' strokeWidth={1.5} />
       </DrawerAction>
     ) : (
       <span aria-hidden className='size-11' />

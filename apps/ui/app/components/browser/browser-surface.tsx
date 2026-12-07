@@ -12,8 +12,8 @@ import {
   RotateCw,
   Search,
   ShieldAlert,
-  X,
 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
 import { Input } from '@taucad/ui/components/input';
@@ -170,7 +170,7 @@ export function BrowserSurface({
             action(tab?.isLoading ? 'stop' : 'reload');
           }}
         >
-          {tab?.isLoading ? <X /> : <RotateCw />}
+          {tab?.isLoading ? <CloseIcon /> : <RotateCw />}
         </Button>
         <form
           className='min-w-0 flex-1'
@@ -394,7 +394,7 @@ export function BrowserSurface({
               focusAddress();
             }}
           >
-            <X />
+            <CloseIcon />
           </Button>
         </form>
       ) : null}
@@ -473,7 +473,7 @@ export function BrowserSurface({
                 setPanel('page');
               }}
             >
-              <X />
+              <CloseIcon />
             </Button>
           </div>
           {panel === 'settings' ? <BrowserSettingsSurface settings={snapshot.settings} command={command} /> : null}

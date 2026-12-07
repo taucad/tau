@@ -2,7 +2,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
-import { X } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@taucad/ui/components/drawer';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
@@ -13,6 +12,7 @@ import {
   FloatingPanelContentHeaderActions,
   FloatingPanelContentTitle,
 } from '#components/ui/floating-panel.js';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => true }));
 
@@ -47,7 +47,7 @@ function DockedPanel({
               <FloatingPanelContentTitle>Parameters</FloatingPanelContentTitle>
               {headerExtra}
               <FloatingPanelContentHeaderActions>
-                <FloatingPanelClose icon={X} tooltipContent={() => 'Close panel'} />
+                <FloatingPanelClose icon={CloseIcon} tooltipContent={() => 'Close panel'} />
               </FloatingPanelContentHeaderActions>
             </FloatingPanelContentHeader>
           </FloatingPanel>

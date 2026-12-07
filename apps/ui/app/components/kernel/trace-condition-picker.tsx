@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
-import { ChevronDown, Clock, Tag, Circle, Plus, X, Trash2 } from 'lucide-react';
+import { ChevronDown, Clock, Tag, Circle, Plus, Trash2 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -180,7 +181,7 @@ function ConditionRow({
       )}
 
       <Button type='button' variant='ghost' size='icon-sm' aria-label='Remove filter' onClick={onRemove}>
-        <X className='size-3' />
+        <CloseIcon className='size-3' />
       </Button>
     </div>
   );

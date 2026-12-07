@@ -1,5 +1,6 @@
 import { Heading } from '@taucad/ui/components/heading';
-import { FolderOpen, House, MemoryStick, XIcon } from 'lucide-react';
+import { FolderOpen, House, MemoryStick } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { useCallback } from 'react';
 import { useSelector } from '@xstate/react';
 import type { FileSystemBackend } from '@taucad/types';
@@ -145,7 +146,7 @@ export function ChatDetails({
           <FloatingPanelContentHeaderActions>
             <FloatingPanelClose
               label='Close Details'
-              icon={XIcon}
+              icon={CloseIcon}
               tooltipContent={(isOpen) => (
                 <div className='flex items-center gap-2'>
                   {isOpen ? 'Close' : 'Open'} Details

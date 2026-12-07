@@ -1,8 +1,8 @@
-import { X } from 'lucide-react';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { nestedActionVariants } from '@taucad/ui/components/nested-action.variants';
 import { cn } from '@taucad/ui/utils/cn';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 /**
  * Props for {@link WorkbenchTab}.
@@ -129,7 +129,7 @@ export function WorkbenchTab({
             }
       }
     >
-      <X className='size-3.5' />
+      <CloseIcon className='size-3.5' />
     </span>
   ) : null;
 

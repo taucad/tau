@@ -6,7 +6,6 @@ import { Virtuoso } from 'react-virtuoso';
 import type { ScrollerProps, VirtuosoHandle } from 'react-virtuoso';
 import { useLocation } from 'react-router';
 import { projectChatIdFromSearch } from '@taucad/files-ui/utils/project-url.utils';
-import { XIcon } from 'lucide-react';
 import { ChatMessagePlanning } from '#routes/w.$workspace.$project/chat-message-planning.js';
 import { ChatMessage } from '#routes/w.$workspace.$project/chat-message.js';
 import { ChatMessageBoundary } from '#routes/w.$workspace.$project/chat-part.js';
@@ -70,6 +69,7 @@ import type { OpenWait } from '#hooks/use-wait-start.js';
 import { WaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import type { WaitClock } from '@taucad/ui/hooks/use-wait-clock';
 import { DrawerPinnedBottom, useIsInsideDrawer } from '@taucad/ui/components/drawer';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 /**
  * The composer's place: in the phone's docked chat drawer the drawer's bottom-pinned slot (OP83, A12), which keeps it on
@@ -520,7 +520,7 @@ const ExpandedChatHistory = memo(function ({
                       closeButton={
                         <FloatingPanelClose
                           label='Close Chat'
-                          icon={XIcon}
+                          icon={CloseIcon}
                           tooltipContent={(isOpen) => (
                             <div className='flex items-center gap-2'>
                               {isOpen ? 'Close' : 'Open'} Chat

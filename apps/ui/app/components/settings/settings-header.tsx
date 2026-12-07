@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, Search, X } from 'lucide-react';
+import { ChevronLeft, Search } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Button } from '@taucad/ui/components/button';
 import { DrawerAction } from '@taucad/ui/components/drawer';
 import { HeaderBar } from '@taucad/ui/components/header-bar';
@@ -105,7 +106,7 @@ export function SettingsSheetHeader({
             {end}
             <div ref={endSlotRef} data-slot='settings-header-end-slot' className='contents' />
             <DrawerAction type='button' aria-label='Close settings' data-settings-close='' onClick={close}>
-              <X aria-hidden className='size-5' strokeWidth={1.5} />
+              <CloseIcon aria-hidden className='size-5' strokeWidth={1.5} />
             </DrawerAction>
           </>
         }

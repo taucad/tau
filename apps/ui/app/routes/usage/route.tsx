@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MetaFunction } from 'react-router';
 import { PageHeader } from '#components/layout/page-header.js';
 import { PageContent } from '#components/layout/page-content.js';
-import { Funnel, RefreshCw, X } from 'lucide-react';
+import { Funnel, RefreshCw } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Badge } from '@taucad/ui/components/badge';
 import { Button } from '@taucad/ui/components/button';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
@@ -267,7 +268,7 @@ function UsageContent(): React.JSX.Element {
             />
             {hasActiveFilters ? (
               <Button variant='ghost' size='sm' className='gap-2' onClick={clearFilters}>
-                <X className='size-3.5' />
+                <CloseIcon className='size-3.5' />
                 Clear filters
               </Button>
             ) : undefined}

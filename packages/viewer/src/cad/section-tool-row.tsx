@@ -2,7 +2,8 @@ import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { useSelector } from '@xstate/react';
-import { ArrowLeftRight, FlipHorizontal, PieChart, Plus, X } from 'lucide-react';
+import { ArrowLeftRight, FlipHorizontal, PieChart, Plus } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import type { LucideIcon } from 'lucide-react';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import { Button } from '@taucad/ui/components/button';
@@ -349,7 +350,7 @@ const SectionChip = memo(function SectionChip({ cutId }: CutProps): React.ReactN
           graphicsRef.send({ type: 'removeSectionCut', payload: cutId });
         }}
       >
-        <X />
+        <CloseIcon />
       </Button>
     </div>
   );

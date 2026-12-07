@@ -1,6 +1,7 @@
 import { memo, useCallback, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
-import { Mic, Square, X } from 'lucide-react';
+import { Mic, Square } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Button } from '@taucad/ui/components/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { Loader } from '@taucad/ui/components/loader';
@@ -85,7 +86,7 @@ export const DictationControl = memo(function ({
               onCancel();
             }}
           >
-            <X aria-hidden='true' className='size-4' />
+            <CloseIcon aria-hidden='true' className='size-4' />
           </Button>
         </TooltipTrigger>
         <TooltipContent>Cancel dictation</TooltipContent>

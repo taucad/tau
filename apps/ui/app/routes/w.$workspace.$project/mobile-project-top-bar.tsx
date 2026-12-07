@@ -14,7 +14,8 @@
  * the desktop cannot disagree about save state (one owner, RA11).
  */
 import { useCallback, useId, useRef, useState } from 'react';
-import { Check, CircleAlert, GitBranch, GitMerge, History, Info, X } from 'lucide-react';
+import { Check, CircleAlert, GitBranch, GitMerge, History, Info } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import type { LucideIcon } from 'lucide-react';
 import { useSelector } from '@xstate/react';
 import { Button } from '@taucad/ui/components/button';
@@ -392,7 +393,7 @@ function ProjectSheet({
           <Tooltip>
             <TooltipTrigger asChild>
               <DrawerAction ref={closeRef} aria-label='Close project sheet' onClick={close}>
-                <X aria-hidden className='size-4' />
+                <CloseIcon aria-hidden className='size-4' />
               </DrawerAction>
             </TooltipTrigger>
             <TooltipContent>Close project sheet</TooltipContent>

@@ -2957,10 +2957,18 @@ export async function repairWorkspaceBindings(options: {
             return { repairedProjectCount: 0, removedWorkspaceIds: [], skipped };
           }
 
+          /* Each row is moved on its stored value, as `putMovedRows` does, so a field this build does not know is kept
+           * (FW7 review R1). The values were read in this transaction, so they are the rows as they are now. */
+          const storedByKey = new Map(
+            rawConfigs.flatMap((config) => {
+              const row = readWorkingCopyRow(config);
+              return row === undefined ? [] : [[row.workingCopyId as string, config] as const];
+            }),
+          );
           for (const repair of options.repairs) {
             const current = configByKeyOf(configs).get(repair.workingCopyId)!;
             configsStore.put(
-              storedRow({
+              movedRow(storedByKey.get(repair.workingCopyId), {
                 ...current,
                 backend: 'webaccess',
                 workspaceId: options.canonicalWorkspaceId,

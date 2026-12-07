@@ -159,4 +159,40 @@ describe('buildProjectListing', () => {
       { workingCopyId: aliasKey, projectId: projectQ, place: 'Drive/twin-shaft-2', unsyncedAtClose: true },
     ]);
   });
+
+  /* Re-review N2: a copy whose directory the pass read and found invalid by its bytes is marked, so the open may offer
+   * another copy beside it when asked; a read that failed is not. */
+  it('should mark an unknown copy whose directory the pass read as invalid, and only by its bytes', async () => {
+    const invalidKey = workingCopyIdSchema.parse(`wc_${'i'.repeat(21)}`);
+    const unreadableKey = workingCopyIdSchema.parse(`wc_${'u'.repeat(21)}`);
+    const homeRowAt = (workingCopyId: typeof invalidKey, providerBasePath: string): WorkingCopyRow => ({
+      backend: 'opfs',
+      providerBasePath,
+      workingCopyId,
+      projectId: projectQ,
+      origin: 'discovered',
+    });
+    rowsRead.mockResolvedValueOnce([listedRow, homeRowAt(invalidKey, 'broken'), homeRowAt(unreadableKey, 'locked')]);
+    const recordFiles = mock<Parameters<typeof buildProjectListing>[0]['recordFiles']>();
+    const locatorAt = (relativeDirectory: string) =>
+      ({ backend: 'opfs', storageRootKey: homeKey, relativeDirectory }) as const;
+
+    const listing = await buildProjectListing(
+      { recordFiles, worker },
+      {
+        ...discovery,
+        entries: [
+          ...discovery.entries,
+          { status: 'invalid', locator: locatorAt('broken'), issue: { code: 'manifest-invalid-json', message: 'x' } },
+          { status: 'invalid', locator: locatorAt('locked'), issue: { code: 'manifest-unreadable', message: 'busy' } },
+        ],
+      },
+      () => [],
+    );
+
+    expect(listing.unknownCopies).toEqual([
+      { workingCopyId: invalidKey, projectId: projectQ, place: 'Home/broken', invalid: true },
+      { workingCopyId: unreadableKey, projectId: projectQ, place: 'Home/locked' },
+    ]);
+  });
 });

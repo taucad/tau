@@ -146,7 +146,22 @@ export type AwayCopyEntry = Readonly<{
   place: string;
   /** Its last session ended with changes the cloud had not taken (OQ5). */
   unsyncedAtClose?: true;
+  /**
+   * An unknown copy whose directory the pass read and found to hold an invalid project, as its bytes determine it (a
+   * manifest or identity that is malformed or names another project), not a read that failed. Only such a copy lets
+   * the open offer another copy beside it, and only when the person asks (I11).
+   */
+  invalid?: true;
 }>;
+
+/**
+ * Whether an invalid discovery entry is a fact about the directory's bytes. A manifest that could not be read and an
+ * identity that could not be read or established are uncertainty: the next pass may read them.
+ */
+const isByteDeterminedInvalid = (entry: LibraryDiscoveryEntry): boolean =>
+  entry.status === 'invalid' &&
+  entry.issue.code !== 'manifest-unreadable' &&
+  entry.issue.code !== 'identity-unavailable';
 
 /**
  * Disk-side library-state recoveries after IndexedDB eviction issued at once. They read through the background lane
@@ -2004,6 +2019,15 @@ export const buildProjectListing = async (
    * is one folder with it (OQ10), is unlisted for a reason this listing does not know, so it is unknown, never away. */
   const listedKeys = new Set(listed.map(({ workingCopyId }) => workingCopyId));
   const rootStatus = new Map(discovery.roots.map((root) => [persistentStorageRootKey(root.root), root] as const));
+  const invalidKeys = new Set(
+    discovery.entries.flatMap((entry) => {
+      if (!isByteDeterminedInvalid(entry)) {
+        return [];
+      }
+      const row = rowAt.get(locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory));
+      return row === undefined ? [] : [row.workingCopyId];
+    }),
+  );
   const awayCopies: AwayCopyEntry[] = [];
   const unknownCopies: AwayCopyEntry[] = [];
   for (const row of rows) {
@@ -2022,6 +2046,7 @@ export const buildProjectListing = async (
           : undefined,
       ),
       ...(row.unsyncedAtClose === true ? { unsyncedAtClose: true } : {}),
+      ...(!away && invalidKeys.has(row.workingCopyId) ? { invalid: true } : {}),
     });
   }
   const conflicts: ProjectDiscoveryConflict[] = discovery.entries.filter(

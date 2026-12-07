@@ -149,19 +149,16 @@ export function useFirstUnseenMessageId(chatId: string): string | undefined {
 export const FirstUnseenMessageContext = createContext<string | undefined>(undefined);
 
 /**
- * The dividers before one message: its time divider, when it opens the thread or follows a long pause, then the
- * `New` divider, when it is the first message the reader has not seen.
+ * The divider before one message: `New` when it is the first message the reader has not seen, else its time divider
+ * when it opens the thread or follows a long pause. Where both apply, `New` alone stands: one divider, never two stacked.
  *
  * @param properties - The message.
- * @returns The dividers, or nothing.
+ * @returns The divider, or nothing.
  */
 export function ChatMessageDividers({ messageId }: { readonly messageId: string }): React.ReactNode {
   const time = useChatSelector((state) => transcriptTimeDividers(state.messages).get(messageId));
-  const isFirstUnseen = use(FirstUnseenMessageContext) === messageId;
-  return (
-    <>
-      {time === undefined ? null : <ChatTranscriptDivider tone='time' label={formatDayTime(time)} className='mx-4' />}
-      {isFirstUnseen ? <ChatTranscriptDivider tone='new' label='New' className='mx-4' /> : null}
-    </>
-  );
+  if (use(FirstUnseenMessageContext) === messageId) {
+    return <ChatTranscriptDivider tone='new' label='New' className='mx-4' />;
+  }
+  return time === undefined ? null : <ChatTranscriptDivider tone='time' label={formatDayTime(time)} className='mx-4' />;
 }

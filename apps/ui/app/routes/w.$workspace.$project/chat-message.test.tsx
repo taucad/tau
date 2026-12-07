@@ -235,7 +235,6 @@ vi.mock('@taucad/chat-ui/components/chat-activity-group', async (importOriginal)
     children,
     summary,
     label,
-    detail,
     leading,
     meta,
     isSettled,
@@ -243,7 +242,6 @@ vi.mock('@taucad/chat-ui/components/chat-activity-group', async (importOriginal)
     readonly children: React.ReactNode;
     readonly summary: string;
     readonly label?: React.ReactNode;
-    readonly detail?: string;
     readonly leading?: React.ReactNode;
     readonly meta?: React.ReactNode;
     readonly isSettled?: boolean;
@@ -252,7 +250,6 @@ vi.mock('@taucad/chat-ui/components/chat-activity-group', async (importOriginal)
       data-testid='chat-activity-group'
       data-summary={summary}
       data-live={String(leading !== undefined)}
-      data-detail={detail}
       data-settled={String(isSettled ?? false)}
     >
       <div data-testid='chat-activity-group-line'>
@@ -613,14 +610,12 @@ describe('ChatMessage activity composition', () => {
 
     const group = screen.getByTestId('chat-activity-group');
     expect(group).toHaveAttribute('data-live', 'true');
-    /* No tool runs now, so the line reads as the turn's own activity, without a step count. */
-    expect(group).not.toHaveAttribute('data-detail');
     expect(within(screen.getByTestId('chat-activity-group-line')).getByTestId('live-label')).toBeInTheDocument();
     expect(screen.getByTestId('live-meta')).toBeInTheDocument();
     expect(screen.queryByTestId('live-line')).toBeNull();
   });
 
-  it('counts the steps of the live group while one of its tools runs', () => {
+  it('names the running tool on the live line, with no step count', () => {
     const message: MyUIMessage = {
       id: 'msg-live-steps',
       role: 'assistant',
@@ -639,7 +634,9 @@ describe('ChatMessage activity composition', () => {
 
     render(<ChatMessage messageId={message.id} />);
 
-    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-detail', 'in 2 steps');
+    const group = screen.getByTestId('chat-activity-group');
+    expect(group).toHaveAttribute('data-live', 'true');
+    expect(group.textContent).not.toMatch(/steps?/u);
   });
 
   it('draws the live line on its own under streaming words, and only for the latest message', () => {

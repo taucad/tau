@@ -93,7 +93,7 @@ describe('selectChatActivityCue', () => {
       })?.sentence,
     ).toBe('Planning next moves');
   });
-  it('should use a generic thought label and distinguish writing from a resting checkpoint', () => {
+  it('should use a generic thought label, and say nothing while the answer streams but plan at a resting checkpoint', () => {
     expect(
       selectChatActivityCue({
         runState: 'working',
@@ -106,8 +106,8 @@ describe('selectChatActivityCue', () => {
         runState: 'working',
         chatStatus: 'streaming',
         parts: [{ type: 'text', text: 'Result', state: 'streaming' }],
-      })?.sentence,
-    ).toBe('Writing response');
+      }),
+    ).toBeUndefined();
     expect(
       selectChatActivityCue({
         runState: 'working',
@@ -172,8 +172,8 @@ it.each(['final_answer', 'partial_answer', 'future_phase', undefined])(
             providerMetadata: { common: phase === undefined ? {} : { messagePhase: phase } },
           },
         ],
-      })?.sentence,
-    ).toBe('Writing response');
+      }),
+    ).toBeUndefined();
   },
 );
 
@@ -296,6 +296,6 @@ it('should prefer active tools and not resurrect summaries after a later tool or
       runState: 'working',
       chatStatus: 'streaming',
       parts: [summary, { type: 'text', text: 'Answer', state: 'streaming' }],
-    })?.sentence,
-  ).toBe('Writing response');
+    }),
+  ).toBeUndefined();
 });

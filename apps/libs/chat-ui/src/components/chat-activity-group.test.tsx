@@ -57,26 +57,24 @@ describe('ChatActivityGroup', () => {
     expect(children[1]).not.toHaveClass('opacity-0');
   });
 
-  it('as the live line, reads spinner, present-tense words and qualifier, time, then the chevron', () => {
+  it('as the live line, reads spinner, present-tense words, time, then the chevron', () => {
     render(
       <ChatActivityGroup
         summary='Reading files'
         label='Reading files'
-        detail='in 3 steps'
         leading={<span data-testid='spinner' />}
         meta={<span data-testid='elapsed'>1m 4s</span>}
       >
         <ChatActivityRow>one</ChatActivityRow>
       </ChatActivityGroup>,
     );
-    const trigger = screen.getByRole('button', { name: 'Reading files in 3 steps 1m 4s' });
+    const trigger = screen.getByRole('button', { name: 'Reading files 1m 4s' });
     const slots = [...trigger.children].map((child) =>
       child instanceof HTMLElement ? (child.dataset['testid'] ?? child.dataset['slot']) : child.tagName.toLowerCase(),
     );
 
     expect(trigger).toHaveAttribute('aria-busy', 'true');
     expect(slots).toEqual(['spinner', 'activity-line-label', 'elapsed', 'svg']);
-    expect(screen.getByText('in 3 steps')).toHaveClass('text-muted-foreground/80');
   });
 
   it('holds a preview at the far edge, after the chevron', () => {
@@ -163,11 +161,11 @@ describe('ChatActivityLineContent', () => {
   it('draws no chevron for a line that holds nothing', () => {
     const { container } = render(
       <div>
-        <ChatActivityLineContent label='Writing response' isCollapsible={false} />
+        <ChatActivityLineContent label='Planning next moves' isCollapsible={false} />
       </div>,
     );
     expect(container.querySelector('.lucide-chevron-right')).toBeNull();
-    expect(screen.getByText('Writing response')).toHaveAttribute('data-slot', 'activity-line-label');
+    expect(screen.getByText('Planning next moves')).toHaveAttribute('data-slot', 'activity-line-label');
   });
 });
 

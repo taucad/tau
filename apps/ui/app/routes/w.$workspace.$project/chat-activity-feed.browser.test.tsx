@@ -341,7 +341,7 @@ describe('Activity feed screenshots', () => {
     await shoot('02b-images-collapsed-narrow');
   });
 
-  it('03: the live line is the trailing group: spinner, present tense, steps, time, chevron, latest images', async () => {
+  it('03: the live line is the trailing group: spinner, present tense, time, chevron, latest images', async () => {
     mount({
       messages: [
         request(72 * second),
@@ -357,15 +357,15 @@ describe('Activity feed screenshots', () => {
     });
     expect(liveLines()).toHaveLength(1);
     const line = document.querySelector<HTMLElement>('[data-slot="activity-group"][data-live] > button')!;
-    expect(line).toHaveAccessibleName('Reading files in 3 steps');
+    expect(line).toHaveAccessibleName('Reading files');
     expect(line.querySelector('[data-slot="activity-elapsed"]')?.textContent).toMatch(/^1m 1\ds$/u);
     expect(line).toHaveAttribute('aria-busy', 'true');
     await shoot('03-live-tool-running');
-    await open('Reading files in 3 steps');
+    await open('Reading files');
     await shoot('03-live-tool-running-expanded');
   });
 
-  it('04: between steps the same line says what the turn is doing, without a step count', async () => {
+  it('04: between tool calls the same line says what the turn is doing', async () => {
     mount({
       messages: [
         request(367 * second),
@@ -396,7 +396,7 @@ describe('Activity feed screenshots', () => {
     await shoot('05-live-thought-only');
   });
 
-  it('06: while the answer streams, its words lead and the live line stands alone beneath them', async () => {
+  it('06: while the answer streams, its own words are the only sign of work: no line beneath them', async () => {
     mount({
       messages: [
         request(125 * second),
@@ -409,11 +409,12 @@ describe('Activity feed screenshots', () => {
       status: 'streaming',
       run: 'working',
     });
-    expect(liveLines()).toHaveLength(1);
+    expect(liveLines()).toHaveLength(0);
+    expect(document.querySelector('[data-slot="activity-live-line"]')).toBeNull();
     expect(screen.getByRole('button', { name: 'Read files, captured images' })).not.toHaveAttribute('aria-busy');
     // The answer being written has no copy or time row yet: it comes with the turn's end.
     expect(screen.queryByRole('button', { name: 'Copy message' })).toBeNull();
-    await shoot('06-live-writing-response');
+    await shoot('06-answer-streaming');
   });
 
   it('07: a turn waiting on the person pauses its line', async () => {
@@ -552,13 +553,12 @@ describe('Activity feed screenshots', () => {
     };
   };
 
-  it('11: dividers date the thread, a long pause, and where the unseen messages begin', async () => {
+  it('11: dividers date the thread and a long pause; where the unseen messages begin, New stands alone', async () => {
     mount(threadAcrossDays());
     const dividers = screen.getAllByRole('separator').map((divider) => divider.getAttribute('aria-label'));
     expect(dividers).toEqual([
       expect.stringMatching(/^\w+day, \w{3} \d{1,2} at 10:26 AM$/u),
       'Yesterday at 10:14 AM',
-      'Today at 6:51 AM',
       'New',
     ]);
     await shoot('11-dividers');

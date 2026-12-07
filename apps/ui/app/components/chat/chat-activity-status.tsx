@@ -153,7 +153,7 @@ type ChatActivityStatusProperties = {
 };
 
 /**
- * The transcript's live line when nothing it holds can open: the turn is starting, writing its answer, between steps or
+ * The transcript's live line when nothing it holds can open: the turn is starting, between steps or
  * waiting on someone. It has the anatomy of every activity line, so it reads as the same line an open-able group shows
  * while live. Also used by the design canvas.
  *

@@ -43,8 +43,6 @@ export const activityLineClassName =
 type ChatActivityLineContentProps = {
   /** What the line says: a past-tense summary at rest, the present-tense action while live. */
   readonly label: React.ReactNode;
-  /** A muted qualifier read after the label ("in 3 steps"); it truncates with the label. */
-  readonly detail?: string;
   /** The live slot before the label: the working spinner or the waiting glyph. Settled lines have none. */
   readonly leading?: React.ReactNode;
   /** Read after the label and before the chevron, never truncated: the turn's elapsed time while live. */
@@ -56,7 +54,7 @@ type ChatActivityLineContentProps = {
 };
 
 /**
- * The anatomy every activity line shares, in reading order: live slot, label and qualifier, time, chevron, preview.
+ * The anatomy every activity line shares, in reading order: live slot, label, time, chevron, preview.
  *
  * The chevron follows the words, so it moves with them instead of sitting at an edge the eye has to travel to; the
  * preview sits at the far edge, where it never pushes the words.
@@ -66,7 +64,6 @@ type ChatActivityLineContentProps = {
  */
 export function ChatActivityLineContent({
   label,
-  detail,
   leading,
   meta,
   trailing,
@@ -77,9 +74,6 @@ export function ChatActivityLineContent({
       {leading}
       <span data-slot='activity-line-label' className='min-w-0 truncate'>
         {label}
-        {detail === undefined || detail === '' ? undefined : (
-          <span className='text-muted-foreground/80'> {detail}</span>
-        )}
       </span>
       {meta}
       {isCollapsible ? (
@@ -104,8 +98,6 @@ type ChatActivityGroupProps = {
   readonly children: React.ReactNode;
   /** What the line shows instead of the summary: the live, present-tense action of the turn's trailing group. */
   readonly label?: React.ReactNode;
-  /** A muted qualifier after the label ("in 3 steps"). */
-  readonly detail?: string;
   /** The live slot before the label; a settled group has none. */
   readonly leading?: React.ReactNode;
   /** Read after the label, before the chevron: the turn's elapsed time while live. */
@@ -137,7 +129,6 @@ export function ChatActivityGroup({
   summary,
   children,
   label,
-  detail,
   leading,
   meta,
   trailing,
@@ -167,13 +158,7 @@ export function ChatActivityGroup({
       >
         <CollapsibleTrigger asChild>
           <Button variant='ghost' size='xs' aria-busy={isLive || undefined} className={activityLineClassName}>
-            <ChatActivityLineContent
-              label={label ?? summary}
-              {...(detail === undefined ? {} : { detail })}
-              leading={leading}
-              meta={meta}
-              trailing={trailing}
-            />
+            <ChatActivityLineContent label={label ?? summary} leading={leading} meta={meta} trailing={trailing} />
           </Button>
         </CollapsibleTrigger>
         {announcement}

@@ -14,10 +14,8 @@ import { parseInlineReferences } from '@taucad/chat-ui/utils/at-reference.utils'
 import type { ActivityGroup, AggregatedGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
 import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
 import {
-  classifyActivityPart,
   groupAssistantParts,
   findLastMeaningfulPartIndex,
-  isActivityPartActive,
   splitWorkingNarrative,
 } from '@taucad/chat-ui/utils/assistant-message-activity';
 import { AtReferenceChip } from '@taucad/chat-surfaces/components/chat/at-reference-chip';
@@ -422,10 +420,6 @@ function renderActivityGroup(
 
   const ActivityGroup = group.families.includes('test') ? TestActivityGroup : ChatActivityGroup;
   const isLive = context.isLive === true;
-  const toolParts = group.parts.filter((part) => classifyActivityPart(part) === 'research');
-  /* A tool running now names the step; between steps (thinking, planning) the live line reads like the turn's own. */
-  const isToolRunning = isLive && toolParts.some((part) => isActivityPartActive(part));
-  const steps = toolParts.length;
   /* The same element live and settled, so the line keeps its open state, and its rows theirs, as the turn ends; only
    * the live slots, which read the turn's activity themselves, come and go. */
   return (
@@ -439,7 +433,6 @@ function renderActivityGroup(
             leading: <LiveActivityLeading />,
             meta: <LiveActivityMeta />,
             announcement: <LiveActivityAnnouncement />,
-            ...(isToolRunning ? { detail: `in ${String(steps)} ${steps === 1 ? 'step' : 'steps'}` } : {}),
           }
         : {})}
       trailing={<ChatMessageMediaThumbnails media={activityGroupMedia(group.parts)} />}
@@ -673,7 +666,8 @@ function AssistantParts({
       {fold === undefined
         ? [
             ...groups.map((group) => renderGroup(group)),
-            /* Nothing at the tail can hold the live line (streaming words, a task card, nothing yet): it stands alone. */
+            /* Nothing at the tail can hold the live line (a task card, a checkpoint, nothing yet): it stands alone. While the
+             * answer's words stream it draws nothing: the words say the turn is writing. */
             isMessageActive && liveGroup === undefined ? <ChatMessageLiveLine key='live-line' /> : null,
           ]
         : [

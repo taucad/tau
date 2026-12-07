@@ -59,10 +59,10 @@ export function ChatMessagePlanning({ className }: { readonly className?: string
 }
 
 /**
- * A streaming answer's live line when nothing at its tail can hold it: its words are streaming, or a task card or
- * nothing visible ends it.
+ * A streaming answer's live line when nothing at its tail can hold it: a task card, a resting checkpoint or nothing
+ * visible ends it. While its words stream there is no cue, so no line: the words themselves say the turn is writing.
  *
- * @returns The line, or nothing once the turn has settled.
+ * @returns The line, or nothing while the answer streams or once the turn has settled.
  */
 export function ChatMessageLiveLine(): React.JSX.Element | undefined {
   const { cue, startedAt } = useChatActivity();

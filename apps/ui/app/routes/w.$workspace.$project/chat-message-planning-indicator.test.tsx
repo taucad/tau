@@ -75,13 +75,14 @@ beforeEach(() => {
 });
 
 describe('ChatMessagePlanning', () => {
-  it('should hand the live line to the streaming answer, which keeps it while its text streams', () => {
+  it('should draw no live line while the answer streams: its own words say the turn is writing', () => {
     setChat('streaming', [user('u1'), assistant('a1', [{ type: 'text', text: 'Drafting', state: 'streaming' }])]);
     const tail = render(<ChatMessagePlanning />);
     expect(indicator()).toBeNull();
     tail.unmount();
     render(<ChatMessageLiveLine />);
-    expect(indicator()).toHaveTextContent('Writing response');
+    expect(indicator()).toBeNull();
+    expect(screen.queryByRole('timer')).toBeNull();
   });
 
   it('should draw the live line at the turn tail before any answer streams', () => {

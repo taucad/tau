@@ -94,7 +94,7 @@ const hasReasoningSummary = (part: MyMessagePart): boolean => {
   return typeof summary === 'string' && summary.trim() !== '';
 };
 
-const selectPartActivity = (parts: readonly MyMessagePart[]): ChatActivityCue => {
+const selectPartActivity = (parts: readonly MyMessagePart[]): ChatActivityCue | undefined => {
   const pendingApproval = parts.some((part) => Reflect.get(part, 'state') === 'approval-requested');
   if (pendingApproval) {
     return { kind: 'waiting', sentence: 'Waiting for approval' };
@@ -132,7 +132,8 @@ const selectPartActivity = (parts: readonly MyMessagePart[]): ChatActivityCue =>
     tail.state === 'streaming' &&
     tail.providerMetadata?.['common']?.['streamState'] !== 'checkpoint'
   ) {
-    return { kind: 'working', sentence: 'Writing response' };
+    /* The answer's own streaming words say the turn is writing: no line beneath them, as in Claude. */
+    return undefined;
   }
   return { kind: 'working', sentence: 'Planning next moves' };
 };

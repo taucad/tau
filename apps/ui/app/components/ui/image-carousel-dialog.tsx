@@ -260,9 +260,12 @@ function ImageCarouselDialog({
       setPlacement(placeControls(content, image));
     };
     observer?.observe(image);
+    // A width-only resize can leave a narrow picture and the content box their size while both move.
+    globalThis.addEventListener('resize', place);
     place();
     return () => {
       observer?.disconnect();
+      globalThis.removeEventListener('resize', place);
       setActiveImage((current) => (current === image ? undefined : current));
     };
   }, []);
@@ -315,15 +318,16 @@ function ImageCarouselDialog({
     }
   }, [isOpen, items.length, onOpenChange]);
 
+  // The carousel takes focus as the viewer opens, and again as mark up returns to it.
   React.useEffect(() => {
-    if (!isOpen) {
+    if (!isOpen || isMarkingUp) {
       return;
     }
 
     requestAnimationFrame(() => {
       carouselReference.current?.focus();
     });
-  }, [isOpen]);
+  }, [isOpen, isMarkingUp]);
 
   React.useEffect(() => {
     if (!carouselApi) {

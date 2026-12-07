@@ -321,6 +321,27 @@ describe('draftMachine', () => {
       actor.stop();
     });
 
+    it('should keep the annotations of bytes another attachment still holds when one copy goes', async () => {
+      const { actor } = createHarness();
+      actor.start();
+      actor.send({ type: 'addDraftAttachment', dataUrl: pngA, model: imageOnlyModel });
+      actor.send({ type: 'addDraftAttachment', dataUrl: pngA, model: imageOnlyModel });
+      await waitFor(actor, (s) => s.context.draftAttachments.length === 2);
+      const url = attachmentUrl(actor.getSnapshot().context.draftAttachments[0]!);
+      const annotations = {
+        version: 1 as const,
+        comments: [{ number: 1, text: 'On A', image: 'a', at: [0.1, 0.1] as [number, number] }],
+        images: [{ id: 'a', width: 10, height: 10, attachment: url, marks: [] }],
+      };
+      actor.send({ type: 'setDraftAnnotations', annotations });
+      actor.send({ type: 'removeDraftAttachment', index: 1 });
+      expect(actor.getSnapshot().context.draftAttachments).toHaveLength(1);
+      expect(actor.getSnapshot().context.draftAnnotations).toEqual(annotations);
+      actor.send({ type: 'removeDraftAttachment', index: 0 });
+      expect(actor.getSnapshot().context.draftAnnotations?.comments ?? []).toEqual([]);
+      actor.stop();
+    });
+
     it('should clear draft (text, images, tool choice)', () => {
       const { actor } = createHarness();
       actor.start();

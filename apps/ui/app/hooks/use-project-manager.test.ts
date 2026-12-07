@@ -4765,9 +4765,9 @@ describe('useProjectManager.createProject', () => {
   });
 
   /* Review R4: *Open* is offered from a 30 s cache against an asynchronous
-     discovery pass, so the same row can be clicked twice. Two local projects
-     under one id is a `duplicate-id` conflict neither of them recovers from, so
-     the refusal belongs at the owner rather than in the one caller. */
+     discovery pass, so the same row can be clicked twice. A second copy is made
+     only when the person asks for one (OQ5), so the refusal of an unasked
+     second copy belongs at the owner rather than in the one caller. */
   it('refuses an id this device already holds', async () => {
     mockGetProjectFileSystemConfig.mockResolvedValue({
       projectId: 'proj_ccccccccccccccccccccc',

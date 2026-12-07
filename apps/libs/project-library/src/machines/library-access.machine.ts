@@ -27,9 +27,9 @@
  * 3. `superseded` or a moved epoch reads again; `unavailable` answers; `verified` reads `ensureProjectLibraryState`
  *    and answers `ready` or `trashed`;
  * 4. otherwise ask discovery for a pass (a current listing serves without one) and classify its entries: `valid`
- *    reads `ensureProjectLibraryState`; `route-blocked` answers `unavailable`; `duplicate-id` answers `conflict`;
- *    otherwise `getProjectFileSystemConfig` reads the route config and classifies it against the pass as
- *    `unavailable`, `conflict` or `missing`.
+ *    reads `ensureProjectLibraryState`; `route-blocked` answers `unavailable`; otherwise `getProjectFileSystemConfig`
+ *    reads the route config and classifies it against the pass as `unavailable`, `conflict` or `missing`. No status
+ *    names a copy of a shared id (I1): every copy is `valid`, and only the route's own directory answers for it.
  *
  * A port that rejects answers `error{message}`. The fence inputs (the discovery epoch and whether its listing is
  * current, the journal's readiness, the recovery set and each row start) are owned by the discovery and recovery
@@ -643,10 +643,6 @@ export const libraryAccessQueryMachine = setup({
               }
               if (ofProject.some((entry) => entry.status === 'route-blocked')) {
                 const step = fencedAnswer(read, io, { status: 'unavailable' });
-                return { ...step, context: { ...patch, ...step.context } };
-              }
-              if (ofProject.some((entry) => entry.status === 'duplicate-id')) {
-                const step = fencedAnswer(read, io, { status: 'conflict' });
                 return { ...step, context: { ...patch, ...step.context } };
               }
               return { target: '#library-access-query.classifying', context: patch };

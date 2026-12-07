@@ -102,8 +102,6 @@ import type {
 
 export type ProjectDiscoveryConflict =
   | Extract<LibraryDiscoveryEntry, { status: 'adoption-required' }>
-  /** A copy no route binds, with its workspace's name when the listing could read it. */
-  | (Extract<LibraryDiscoveryEntry, { status: 'duplicate-id' }> & { readonly workspaceName?: string })
   | Extract<LibraryDiscoveryEntry, { status: 'route-blocked' }>
   | Extract<LibraryDiscoveryEntry, { status: 'invalid' }>;
 
@@ -363,14 +361,13 @@ export const locatorToPendingStorage = (locator: ProjectLocator): PendingProject
   };
 };
 
-/** The occurrences of a project id a pass found: its valid, duplicate and route-blocked directories. */
-export type ProjectOccurrence = Extract<LibraryDiscoveryEntry, { status: 'valid' | 'duplicate-id' | 'route-blocked' }>;
+/** The occurrences of a project id a pass found: its valid and route-blocked directories. */
+export type ProjectOccurrence = Extract<LibraryDiscoveryEntry, { status: 'valid' | 'route-blocked' }>;
 
 export const projectOccurrences = (discovery: LibraryDiscoveryResult, projectId: string): ProjectOccurrence[] =>
   discovery.entries.filter(
     (entry): entry is ProjectOccurrence =>
-      (entry.status === 'valid' || entry.status === 'duplicate-id' || entry.status === 'route-blocked') &&
-      entry.projectId === projectId,
+      (entry.status === 'valid' || entry.status === 'route-blocked') && entry.projectId === projectId,
   );
 
 /**
@@ -860,35 +857,6 @@ export type DiscoveryScan = Readonly<{
   rows: readonly WorkingCopyRow[];
   quarantinedLocators: ReadonlyMap<string, string>;
 }>;
-
-/**
- * Mark each copy of a shared id that no route binds `duplicate-id`, and keep every other entry as it is. Only a start
- * with no library database reads it now (R7): with no row store there is no row to name each copy by, so every copy of
- * a shared id is a conflict there. A pass with its rows registers every copy as a row of its own (W7).
- *
- * @param entries - A pass's entries.
- * @param binds - Whether a route binds this copy of its id.
- * @returns The entries, each copy of a shared id that no route binds marked `duplicate-id`.
- */
-export const markUnboundCopies = (
-  entries: readonly LibraryDiscoveryEntry[],
-  binds: (entry: Extract<LibraryDiscoveryEntry, { status: 'valid' | 'duplicate-id' }>) => boolean,
-): LibraryDiscoveryEntry[] => {
-  const occurrenceCount = new Map<string, number>();
-  for (const entry of entries) {
-    if (entry.status === 'valid' || entry.status === 'duplicate-id' || entry.status === 'route-blocked') {
-      occurrenceCount.set(entry.projectId, (occurrenceCount.get(entry.projectId) ?? 0) + 1);
-    }
-  }
-  return entries.map((entry): LibraryDiscoveryEntry => {
-    if (entry.status !== 'valid' && entry.status !== 'duplicate-id') {
-      return entry;
-    }
-    return (occurrenceCount.get(entry.projectId) ?? 0) > 1 && !binds(entry)
-      ? { ...entry, status: 'duplicate-id' }
-      : { ...entry, status: 'valid' };
-  });
-};
 
 /**
  * Read the roots and the working-copy rows. A directory an unfinished operation claims for its own project is hidden
@@ -1804,16 +1772,22 @@ export const buildDiscoveryOnlyListing = async (
   recordFiles: ProjectLibraryFileClient,
   listing: LibraryDiscoveryResult,
 ): Promise<ProjectListing> => {
-  /* With no library database there is no route row to bind a copy, so every copy of a shared id is a conflict. */
-  const discovery = { ...listing, entries: markUnboundCopies(listing.entries, () => false) };
-  const validEntries = discovery.entries.filter(
+  const validEntries = listing.entries.filter(
     (entry): entry is Extract<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
   );
+  /* With no row store there is no row to name a copy by. A project one directory holds keeps the key its project id
+   * names, which the route without a database resolves; each directory of an id several hold lists under a key derived
+   * from its place for the session, never written anywhere (I1). */
+  const copies = Map.groupBy(validEntries, (entry) => entry.projectId);
+  const keyOf = ({ projectId, locator }: (typeof validEntries)[number]): WorkingCopyId =>
+    (copies.get(projectId)?.length ?? 0) > 1
+      ? sessionWorkingCopyId(locator.storageRootKey, locator.relativeDirectory)
+      : migratedWorkingCopyId(projectId);
   const [workspaces, states] = await Promise.all([
     listWorkspaces().catch((): Workspace[] => []),
     Promise.all(
-      validEntries.map(async ({ projectId }) =>
-        readLibraryStateFromDisk(recordFiles, { workingCopyId: migratedWorkingCopyId(projectId), projectId }),
+      validEntries.map(async (entry) =>
+        readLibraryStateFromDisk(recordFiles, { workingCopyId: keyOf(entry), projectId: entry.projectId }),
       ),
     ),
   ]);
@@ -1831,12 +1805,43 @@ export const buildDiscoveryOnlyListing = async (
   });
   return {
     projects,
-    conflicts: discovery.entries.filter(
+    conflicts: listing.entries.filter(
       (entry): entry is Exclude<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid',
     ),
     recoveries: [],
     workspaceBindingRepairs: [],
   };
+};
+
+/** Base-62 digits, for a session key's 21 characters after its `wc_` prefix. */
+const sessionKeyDigits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+
+/**
+ * A working-copy key for a directory with no row, derived from its place, so it is the same for the session and never
+ * stored (project identity I1, R7): two 64-bit FNV-1a hashes of the place, read as 21 base-62 digits.
+ *
+ * @param storageRootKey - The directory's root.
+ * @param relativeDirectory - The directory under it.
+ * @returns The key.
+ */
+const sessionWorkingCopyId = (storageRootKey: string, relativeDirectory: string): WorkingCopyId => {
+  const place = placeKey(storageRootKey, relativeDirectory);
+  const prime = 0x1_00_00_00_01_b3n;
+  const mask = (1n << 64n) - 1n;
+  let low = 0xcb_f2_9c_e4_84_22_23_25n;
+  let high = 0x84_22_23_25_cb_f2_9c_e4n;
+  for (const unit of place) {
+    const code = BigInt(unit.codePointAt(0) ?? 0);
+    low = ((low ^ code) * prime) & mask;
+    high = ((high ^ (code + 1n)) * prime) & mask;
+  }
+  let value = (high << 64n) | low;
+  let digits = '';
+  for (let index = 0; index < 21; index += 1) {
+    digits += sessionKeyDigits[Number(value % 62n)];
+    value /= 62n;
+  }
+  return workingCopyIdSchema.parse(`wc_${digits}`);
 };
 
 /**
@@ -1964,17 +1969,9 @@ export const buildProjectListing = async (
           },
         ],
   );
-  const conflicts: ProjectDiscoveryConflict[] = discovery.entries
-    .filter((entry): entry is Exclude<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid')
-    .map((entry) => {
-      const { locator } = entry;
-      // A copy's card names both folders, so it needs its workspace's name as a project's card does (W0).
-      const workspaceName =
-        entry.status === 'duplicate-id' && locator.backend === 'webaccess'
-          ? workspaces.find((workspace) => workspace.workspaceId === locator.workspaceId)?.name
-          : undefined;
-      return workspaceName === undefined ? entry : { ...entry, workspaceName };
-    });
+  const conflicts: ProjectDiscoveryConflict[] = discovery.entries.filter(
+    (entry): entry is Exclude<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid',
+  );
   return {
     projects,
     conflicts,

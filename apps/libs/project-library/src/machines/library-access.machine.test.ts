@@ -61,7 +61,7 @@ const valid = (projectId: string, marked = true): RouteDiscoveryEntry =>
     locator: { backend: 'indexeddb', storageRootKey: 'home', relativeDirectory: projectId },
   }) as unknown as RouteDiscoveryEntry;
 
-const entry = (status: 'route-blocked' | 'duplicate-id', projectId: string): RouteDiscoveryEntry =>
+const entry = (status: 'route-blocked', projectId: string): RouteDiscoveryEntry =>
   ({ status, projectId, routeKey: projectId }) as unknown as RouteDiscoveryEntry;
 
 const pass = (epoch: number, entries: readonly RouteDiscoveryEntry[] = [], cached = false): AccessPass => ({
@@ -197,18 +197,19 @@ describe('libraryAccess', () => {
       expect(harness.config.calls).toHaveLength(1);
     });
 
-    it.each([
-      ['route-blocked', 'unavailable'],
-      ['duplicate-id', 'conflict'],
-    ] as const)('should answer a %s entry as %s without reading the route config', async (status, answer) => {
-      const harness = start();
-      settledLibrary(harness);
-      ask(harness);
-      await resolve(harness.verify, { status: 'discovery-required' });
-      await resolve(harness.discovery, pass(1, [entry(status, 'p1')]));
-      expect(harness.answers('q1')).toEqual([{ status: answer }]);
-      expect(harness.config.calls).toHaveLength(0);
-    });
+    /* No status names a copy of a shared id (I1): the route's own directory, when it is blocked, answers. */
+    it.each([['route-blocked', 'unavailable']] as const)(
+      'should answer a %s entry as %s without reading the route config',
+      async (status, answer) => {
+        const harness = start();
+        settledLibrary(harness);
+        ask(harness);
+        await resolve(harness.verify, { status: 'discovery-required' });
+        await resolve(harness.discovery, pass(1, [entry(status, 'p1')]));
+        expect(harness.answers('q1')).toEqual([{ status: answer }]);
+        expect(harness.config.calls).toHaveLength(0);
+      },
+    );
 
     it.each(['unavailable', 'conflict', 'missing'] as const)(
       'should answer %s as the route config classifies it',
@@ -601,7 +602,7 @@ describe('libraryAccess', () => {
       expect(harness.verify.calls).toHaveLength(2);
     });
 
-    it.each(['route-blocked', 'duplicate-id'] as const)(
+    it.each(['route-blocked'] as const)(
       'should read again for a recovery that started during a pass that found a %s entry',
       async (status) => {
         const harness = start();

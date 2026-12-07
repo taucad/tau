@@ -6,20 +6,43 @@
  *
  * @module
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding';
 
-/** The workbench's *Switch* pin, by the route's key (`chat-revisions-pin.ts`). @public */
-export const revisionPinStorageKey = (workingCopyId: string): string => `tau:revisions-pin:${workingCopyId}`;
+/** The workbench's *Switch* pin is stored at this prefix and the route's key (`chat-revisions-pin.ts`). @public */
+export const revisionPinStoragePrefix = 'tau:revisions-pin:';
 
-/** The Print pane's selected machine, by the route's key (`use-machines-selection.ts`). @public */
-export const machineSelectionStorageKey = (workingCopyId: string): string =>
-  `tau:print:selected-machine:${workingCopyId}`;
+/**
+ * The Print pane's selected machine is stored at this prefix and the JSON pair of the host authority and the route's
+ * key (`use-machines-selection.ts`). @public
+ */
+export const machineSelectionStoragePrefix = 'tau:print:selected-machine:';
+
+/* Every machine selection stored for this key, on any host authority. */
+const machineSelectionKeysOf = (storage: Storage, workingCopyId: WorkingCopyId): readonly string[] => {
+  const keys: string[] = [];
+  for (let index = 0; index < storage.length; index += 1) {
+    const stored = storage.key(index);
+    if (stored?.startsWith(machineSelectionStoragePrefix) !== true) {
+      continue;
+    }
+    try {
+      const pair: unknown = JSON.parse(stored.slice(machineSelectionStoragePrefix.length));
+      if (Array.isArray(pair) && pair[1] === workingCopyId) {
+        keys.push(stored);
+      }
+    } catch {
+      /* Not a key this pane wrote. */
+    }
+  }
+  return keys;
+};
 
 /**
  * The copy's agent-evidence queues, one IndexedDB database each (`@taucad/agent-host-ui`'s `agent-host-evidence.ts`,
  * whose `defaultStore` names them so). @public
  */
-export const evidenceDatabaseNames = (workingCopyId: string): readonly string[] => [
+export const evidenceDatabaseNames = (workingCopyId: WorkingCopyId): readonly string[] => [
   `tau-agent-evidence:${workingCopyId}`,
   `tau-agent-evidence-feedback:${workingCopyId}`,
 ];
@@ -32,11 +55,14 @@ export const evidenceDatabaseNames = (workingCopyId: string): readonly string[] 
  * @param workingCopyId - The key.
  * @public
  */
-export const releaseWorkingCopyDeviceStores = (workingCopyId: string): void => {
+export const releaseWorkingCopyDeviceStores = (workingCopyId: WorkingCopyId): void => {
   try {
     githubProjectBinding.remove(workingCopyId);
-    globalThis.localStorage.removeItem(revisionPinStorageKey(workingCopyId));
-    globalThis.localStorage.removeItem(machineSelectionStorageKey(workingCopyId));
+    const storage = globalThis.localStorage;
+    storage.removeItem(`${revisionPinStoragePrefix}${workingCopyId}`);
+    for (const stored of machineSelectionKeysOf(storage, workingCopyId)) {
+      storage.removeItem(stored);
+    }
   } catch {
     /* A private window or cleared site data: nothing was kept. */
   }

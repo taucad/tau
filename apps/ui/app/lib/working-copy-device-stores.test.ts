@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding';
+import { generateWorkingCopyId, migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import {
-  machineSelectionStorageKey,
+  machineSelectionStoragePrefix,
   releaseWorkingCopyDeviceStores,
-  revisionPinStorageKey,
+  revisionPinStoragePrefix,
 } from '#lib/working-copy-device-stores.js';
 
-const key = 'proj_W9DeviceStoresAAAAAA';
-const other = 'wc_W9DeviceStoresOtherAAA';
+const key = migratedWorkingCopyId(projectIdSchema.parse('proj_W9DeviceStoresAAAAAAA'));
+const other = generateWorkingCopyId();
+
+/* As `use-machines-selection.ts` writes it: the route's key qualified by the host authority it was chosen on. */
+const selectionKey = (hostId: string, copy: string): string =>
+  `${machineSelectionStoragePrefix}${JSON.stringify([hostId, copy])}`;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -31,18 +36,23 @@ describe('releaseWorkingCopyDeviceStores', () => {
         repositoryUrl: 'https://github.com/acme/gearbox',
         generation: 1,
       });
-      globalThis.localStorage.setItem(revisionPinStorageKey(copy), 'checkout-1');
-      globalThis.localStorage.setItem(machineSelectionStorageKey(copy), 'machine-1');
+      globalThis.localStorage.setItem(`${revisionPinStoragePrefix}${copy}`, 'checkout-1');
+      globalThis.localStorage.setItem(selectionKey('', copy), 'machine-1');
+      globalThis.localStorage.setItem(selectionKey('host-1', copy), 'machine-2');
     }
+    globalThis.localStorage.setItem(`${machineSelectionStoragePrefix}not json`, 'machine-3');
 
     releaseWorkingCopyDeviceStores(key);
 
     expect(githubProjectBinding.get(key)).toBeUndefined();
-    expect(globalThis.localStorage.getItem(revisionPinStorageKey(key))).toBeNull();
-    expect(globalThis.localStorage.getItem(machineSelectionStorageKey(key))).toBeNull();
+    expect(globalThis.localStorage.getItem(`${revisionPinStoragePrefix}${key}`)).toBeNull();
+    expect(globalThis.localStorage.getItem(selectionKey('', key))).toBeNull();
+    expect(globalThis.localStorage.getItem(selectionKey('host-1', key))).toBeNull();
     expect(deleted).toEqual([`tau-agent-evidence:${key}`, `tau-agent-evidence-feedback:${key}`]);
     expect(githubProjectBinding.get(other)).toBeDefined();
-    expect(globalThis.localStorage.getItem(revisionPinStorageKey(other))).toBe('checkout-1');
-    expect(globalThis.localStorage.getItem(machineSelectionStorageKey(other))).toBe('machine-1');
+    expect(globalThis.localStorage.getItem(`${revisionPinStoragePrefix}${other}`)).toBe('checkout-1');
+    expect(globalThis.localStorage.getItem(selectionKey('', other))).toBe('machine-1');
+    expect(globalThis.localStorage.getItem(selectionKey('host-1', other))).toBe('machine-2');
+    expect(globalThis.localStorage.getItem(`${machineSelectionStoragePrefix}not json`)).toBe('machine-3');
   });
 });

@@ -56,7 +56,11 @@ import {
   setWorkingCopyHolds,
   settleUpgradeDroppedWorkingCopies,
 } from '@taucad/files-ui/filesystem/handle-store';
-import { knownWorkingCopy, workingCopyPlace } from '@taucad/files-ui/filesystem/working-copy-row';
+import {
+  knownWorkingCopy,
+  workingCopyLocatorKey,
+  workingCopyPlace,
+} from '@taucad/files-ui/filesystem/working-copy-row';
 import type { CloudHeld, OwnRecordDevices, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type {
   ProjectFileSystemConfig,
@@ -950,8 +954,17 @@ export type DiscoveryUpsert =
   | Readonly<{ kind: 'hold'; workingCopyId: WorkingCopyId; cloudHeld: CloudHeld }>
   /** Configs the store upgrade dropped, settled: their device state swept with the deletes, or their key kept. */
   | Readonly<{ kind: 'settle-dropped'; workingCopyIds: readonly WorkingCopyId[] }>
-  /** A known copy whose git config the pass read naming a cloud repository, or not, unlike its row (OQ7). */
-  | Readonly<{ kind: 'facts'; workingCopyId: WorkingCopyId; cloudRemote: boolean }>;
+  /**
+   * A known copy whose git config the pass read naming a cloud repository, or not, unlike its row (OQ7). `seen` is the
+   * row as the pass placed it, its locator key after any re-point and its cloud remote: the write applies only while the
+   * stored row still matches both, so a pass never overwrites what the copy's session stored since.
+   */
+  | Readonly<{
+      kind: 'facts';
+      workingCopyId: WorkingCopyId;
+      cloudRemote: boolean;
+      seen: Readonly<{ locator: string; cloudRemote: boolean | undefined }>;
+    }>;
 
 /** What planning reads beyond the scan: the worker, storage's probe, and a directory's own evidence. */
 export type DiscoveryPlanPorts = Readonly<{
@@ -1126,14 +1139,21 @@ const cloudRemoteOf = (read: CopyEvidence | undefined): { readonly cloudRemote?:
  * row takes what was read, in the pass's own write and only when it changed.
  */
 const cloudRemoteFacts = (
-  copies: ReadonlyArray<Readonly<{ row: WorkingCopyRow }>>,
+  copies: ReadonlyArray<Readonly<{ row: WorkingCopyRow; placed: WorkingCopyRow }>>,
   evidenceAt: (row: WorkingCopyRow) => CopyEvidence | undefined,
 ): DiscoveryUpsert[] =>
-  copies.flatMap(({ row }): DiscoveryUpsert[] => {
+  copies.flatMap(({ row, placed }): DiscoveryUpsert[] => {
     const cloudRemote = evidenceAt(row)?.cloudRepository;
     return cloudRemote === undefined || cloudRemote === row.cloudRemote
       ? []
-      : [{ kind: 'facts', workingCopyId: row.workingCopyId, cloudRemote }];
+      : [
+          {
+            kind: 'facts',
+            workingCopyId: row.workingCopyId,
+            cloudRemote,
+            seen: { locator: workingCopyLocatorKey(placed), cloudRemote: row.cloudRemote },
+          },
+        ];
   });
 
 /**
@@ -1314,7 +1334,15 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
       },
     });
   }
-  upserts.push(...cloudRemoteFacts([...reconciliation.known, ...reconciliation.repoints], evidenceAt));
+  upserts.push(
+    ...cloudRemoteFacts(
+      [
+        ...reconciliation.known.map(({ row }) => ({ row, placed: row })),
+        ...reconciliation.repoints.map(({ row, entry }) => ({ row, placed: repointedRow(row, entry.locator) })),
+      ],
+      evidenceAt,
+    ),
+  );
   /* A copy compared again is compared with the earlier copies only: not with another copy compared again, nor with one
    * held from the cloud, whose devices it rotated away from its source; and only with one whose devices are known, so
    * a sibling whose folder went away holds nothing it did not hold before. Its current devices are compared with each
@@ -1472,7 +1500,9 @@ export const applyDiscovery = async (
   const repoints = applied.flatMap((upsert) => (upsert.kind === 'repoint' ? [upsert.row] : []));
   const registrations = applied.flatMap((upsert) => (upsert.kind === 'register' ? [upsert.registration] : []));
   const facts = applied.flatMap((upsert) =>
-    upsert.kind === 'facts' ? [{ workingCopyId: upsert.workingCopyId, cloudRemote: upsert.cloudRemote }] : [],
+    upsert.kind === 'facts'
+      ? [{ workingCopyId: upsert.workingCopyId, cloudRemote: upsert.cloudRemote, seen: upsert.seen }]
+      : [],
   );
   if (repoints.length > 0 || deletes.length > 0 || facts.length > 0) {
     /* The facts go in the moves' own transaction: a pass adds no write of its own for them (OQ7). */

@@ -8,6 +8,7 @@ import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/proje
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import type * as HandleStore from '#filesystem/handle-store.js';
 import type * as WorkingCopyRowModule from '#filesystem/working-copy-row.js';
+import { workingCopyLocatorKey } from '#filesystem/working-copy-row.js';
 
 vi.mock('@taucad/ui-core/lib/build-target', () => ({ isDesktopTarget: false }));
 
@@ -503,6 +504,69 @@ describe('fs-handles v5: the working-copies store', () => {
       const after = await rawAll('workingCopies');
       const raw = after.find((value) => (value as { workingCopyId: string }).workingCopyId === known!.workingCopyId);
       expect(raw).toMatchObject({ identityHead: { size: 3 } });
+    });
+
+    /* A pass read the copy's git config before the copy's own session, or another tab, stored a newer fact: the pass's
+     * write carries the row as it saw it and applies only while the stored row still matches. */
+    it('should not let a pass’s fact overwrite a row that changed since the pass saw it', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+      const seen = { locator: workingCopyLocatorKey(row!), cloudRemote: undefined };
+      /* The copy's session learned it has a cloud remote after the pass read none. */
+      await store.setWorkingCopyFacts([{ workingCopyId: row!.workingCopyId, cloudRemote: true }]);
+
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [],
+        deletes: [],
+        facts: [{ workingCopyId: row!.workingCopyId, cloudRemote: false, seen }],
+      });
+
+      expect(await store.getProjectFileSystemConfig(row!.workingCopyId)).toMatchObject({ cloudRemote: true });
+    });
+
+    it('should not let a pass’s fact land on a row that moved since the pass saw it', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+      const seen = { locator: workingCopyLocatorKey(row!), cloudRemote: undefined };
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [{ ...row!, providerBasePath: 'elsewhere' }],
+        deletes: [],
+      });
+
+      await store.setWorkingCopyFacts([{ workingCopyId: row!.workingCopyId, cloudRemote: true, seen }]);
+
+      const unchanged = await store.getProjectFileSystemConfig(row!.workingCopyId);
+      expect(unchanged?.cloudRemote).toBeUndefined();
+
+      await store.setWorkingCopyFacts([
+        {
+          workingCopyId: row!.workingCopyId,
+          cloudRemote: true,
+          seen: { locator: workingCopyLocatorKey({ ...row!, providerBasePath: 'elsewhere' }), cloudRemote: undefined },
+        },
+      ]);
+      expect(await store.getProjectFileSystemConfig(row!.workingCopyId)).toMatchObject({ cloudRemote: true });
+    });
+
+    /* Another tab registered the directory first and the copy's session has stored its own fact since: the later
+     * registration read the directory when no row named it, so it fills only an unknown cloud remote. */
+    it('should not let a registration’s cloud remote overwrite a row already at the directory', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+      await store.setWorkingCopyFacts([{ workingCopyId: row!.workingCopyId, cloudRemote: true }]);
+
+      await register(store, [{ location: home(projectA, 'one'), origin: 'discovered', cloudRemote: false }]);
+
+      expect(await store.getProjectFileSystemConfig(row!.workingCopyId)).toMatchObject({ cloudRemote: true });
+    });
+
+    it('should fill an unknown cloud remote from a registration over a row already at the directory', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+
+      await register(store, [{ location: home(projectA, 'one'), origin: 'discovered', cloudRemote: false }]);
+
+      expect(await store.getProjectFileSystemConfig(row!.workingCopyId)).toMatchObject({ cloudRemote: false });
     });
 
     it('should write a fact only when it changed, and skip a row that is not there', async () => {

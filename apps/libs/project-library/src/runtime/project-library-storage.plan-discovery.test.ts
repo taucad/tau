@@ -10,6 +10,7 @@ import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { projectToManifest } from '@taucad/types';
 import type { ProjectLocator, ProjectProbeLocation } from '@taucad/filesystem';
 import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
+import { workingCopyLocatorKey } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { LibraryDiscoveryEntry, LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import type { CopyEvidence } from '#runtime/working-copy-reconciliation.js';
 import type { ProjectLibraryObjectStore } from '#types/project-library-io.types.js';
@@ -570,8 +571,34 @@ describe('planDiscovery: a copy’s cloud remote (OQ7)', () => {
         .filter((upsert) => upsert.kind === 'facts')
         .toSorted((a, b) => a.workingCopyId.localeCompare(b.workingCopyId)),
     ).toEqual([
-      { kind: 'facts', workingCopyId: changed.workingCopyId, cloudRemote: false },
-      { kind: 'facts', workingCopyId: unknown.workingCopyId, cloudRemote: true },
+      {
+        kind: 'facts',
+        workingCopyId: changed.workingCopyId,
+        cloudRemote: false,
+        seen: { locator: workingCopyLocatorKey(changed), cloudRemote: true },
+      },
+      {
+        kind: 'facts',
+        workingCopyId: unknown.workingCopyId,
+        cloudRemote: true,
+        seen: { locator: workingCopyLocatorKey(unknown), cloudRemote: undefined },
+      },
+    ]);
+  });
+
+  /* A fact is written only over the row the pass saw: a re-pointed row is seen at the place the pass moves it to. */
+  it('should name a re-pointed copy’s fact by the row at its new place', async () => {
+    const moving = row(key('m'), projectQ, 'old', { cloudRemote: false });
+
+    const upserts = await plan([moving], [valid(projectQ, 'moved')], ports({ moved: evidence(true) }));
+
+    expect(upserts.filter((upsert) => upsert.kind === 'facts')).toEqual([
+      {
+        kind: 'facts',
+        workingCopyId: moving.workingCopyId,
+        cloudRemote: true,
+        seen: { locator: workingCopyLocatorKey({ ...moving, providerBasePath: 'moved' }), cloudRemote: false },
+      },
     ]);
   });
 
@@ -589,14 +616,19 @@ describe('planDiscovery: a copy’s cloud remote (OQ7)', () => {
     const fileManager = { workspace: { syncProjectRoots } } as unknown as Parameters<typeof applyDiscovery>[0];
 
     await applyDiscovery(fileManager, async () => worker, {
-      writes: { upserts: [{ kind: 'facts', workingCopyId: key('c'), cloudRemote: false }], deletes: [] },
+      writes: {
+        upserts: [
+          { kind: 'facts', workingCopyId: key('c'), cloudRemote: false, seen: { locator: 'l', cloudRemote: true } },
+        ],
+        deletes: [],
+      },
       stopped: () => false,
     });
 
     expect(configChangesApplied).toHaveBeenCalledExactlyOnceWith({
       upserts: [],
       deletes: [],
-      facts: [{ workingCopyId: key('c'), cloudRemote: false }],
+      facts: [{ workingCopyId: key('c'), cloudRemote: false, seen: { locator: 'l', cloudRemote: true } }],
     });
     expect(syncProjectRoots).not.toHaveBeenCalled();
   });

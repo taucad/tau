@@ -2397,6 +2397,12 @@ export type WorkingCopyFacts = Readonly<{
   workingCopyId: WorkingCopyId;
   cloudRemote?: boolean;
   unsyncedAtClose?: boolean;
+  /**
+   * The row as the writer saw it when it learned the facts: its locator key and its cloud remote. When given, the facts
+   * are written only while the stored row still matches both, so a fact read earlier (a discovery pass's) never
+   * overwrites what a copy's own session, or another tab, stored since. A writer that reads the copy live leaves it out.
+   */
+  seen?: Readonly<{ locator: string; cloudRemote: boolean | undefined }>;
 }>;
 
 /**
@@ -2404,11 +2410,15 @@ export type WorkingCopyFacts = Readonly<{
  * nothing, and a key with no row is skipped. The stored value is spread, so a field this build does not know stays.
  */
 const putChangedFacts = async (store: IDBObjectStore, facts: readonly WorkingCopyFacts[]): Promise<void> => {
-  for (const { workingCopyId, ...fact } of facts) {
+  for (const { workingCopyId, seen, ...fact } of facts) {
     // oxlint-disable-next-line no-await-in-loop -- one transaction: each row is read before it is rewritten.
     const stored: unknown = await readRequest(store.get(workingCopyId));
     const row = readWorkingCopyRow(stored);
     if (row === undefined) {
+      continue;
+    }
+    if (seen !== undefined && (workingCopyLocatorKey(row) !== seen.locator || row.cloudRemote !== seen.cloudRemote)) {
+      /* The row moved, or its facts changed, since the writer read it: what the writer learned is older. */
       continue;
     }
     const changed = {
@@ -2697,7 +2707,8 @@ const mergedHold = (held: CloudHeld | undefined, added: CloudHeld | undefined): 
 
 /**
  * What a registration writes over a row of the same project already at its directory: a hold only on a copy that has
- * never opened (holds only ever add) and the cloud remote the pass read, or nothing (`put` absent) when it adds neither.
+ * never opened (holds only ever add) and the cloud remote the pass read only where the row's is unknown, or nothing
+ * (`put` absent) when it adds neither.
  * The stored value is spread, so a field this build does not know stays (FW7 review R1).
  */
 const registeredOver = (
@@ -2707,7 +2718,10 @@ const registeredOver = (
 ): Readonly<{ put?: Record<string, unknown>; row: WorkingCopyRow }> => {
   const cloudHeld =
     existing.recordDevices === undefined ? mergedHold(existing.cloudHeld, registration.cloudHeld) : existing.cloudHeld;
-  const { cloudRemote = existing.cloudRemote } = registration;
+  /* The pass read the directory when no row named it, so a row there now was written since, by another tab's
+   * registration or by the copy's own session: its cloud remote is newer than the pass's, and only an unknown one is
+   * filled in. */
+  const cloudRemote = existing.cloudRemote ?? registration.cloudRemote;
   if (cloudHeld === existing.cloudHeld && cloudRemote === existing.cloudRemote) {
     return { row: existing };
   }

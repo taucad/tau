@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { projectIdSchema, projectToManifest } from '@taucad/types';
 import { migratedWorkingCopyId, workingCopyIdSchema } from '@taucad/project-core/project-id';
-import { projectLibraryEntryToListItem } from '#types/project-library.types.js';
+import {
+  UnknownWorkingCopyError,
+  projectLibraryEntryToListItem,
+  routeIdOf,
+  routeKeysOf,
+} from '#types/project-library.types.js';
 import type { ProjectLibraryEntry } from '#types/project-library.types.js';
 
 const entry: ProjectLibraryEntry = {
@@ -29,5 +34,27 @@ describe('projectLibraryEntryToListItem', () => {
     const minted = { ...entry, library: { ...entry.library, workingCopyId } };
 
     expect(projectLibraryEntryToListItem(minted)).toMatchObject({ id: workingCopyId, projectId: entry.projectId });
+  });
+});
+
+describe('a route key this realm cannot resolve (W7)', () => {
+  const minted = 'wc_NeverReadHereAAAAAAAA';
+
+  it('should answer a minted key no row read here holds as an unknown working copy, never a parse failure', () => {
+    expect(() => routeKeysOf(minted)).toThrow(UnknownWorkingCopyError);
+    expect(() => routeKeysOf('not a key')).toThrow(expect.objectContaining({ routeKey: 'not a key' }));
+  });
+
+  it("should still name a migrated row's keys by its project id", () => {
+    expect(routeKeysOf('proj_aaaaaaaaaaaaaaaaaaaaa')).toEqual({
+      routeId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+      projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+    });
+  });
+
+  it('should read the working-copy key from the route key alone, with no row', () => {
+    expect(routeIdOf(minted)).toBe(minted);
+    expect(routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa')).toBe('proj_aaaaaaaaaaaaaaaaaaaaa');
+    expect(() => routeIdOf('not a key')).toThrow(UnknownWorkingCopyError);
   });
 });

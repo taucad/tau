@@ -1,0 +1,530 @@
+// oxlint-disable-next-line import/no-unassigned-import -- side-effect import polyfills IndexedDB for tests
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import { describe, expect, it, vi } from 'vitest';
+import { idPrefix } from '@taucad/types/constants';
+
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
+import type * as HandleStore from '#filesystem/handle-store.js';
+import type * as WorkingCopyRowModule from '#filesystem/working-copy-row.js';
+
+vi.mock('@taucad/ui-core/lib/build-target', () => ({ isDesktopTarget: false }));
+
+/** A fixed id of a prefix, as `@taucad/ids/testing` spells one: the prefix and 21 copies of one letter. */
+const examplePrefixedId = (prefix: string, letter: string): string => `${prefix}_${letter.repeat(21)}`;
+
+const dbName = `${appMetaConfig.databasePrefix}fs-handles`;
+const projectA = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'a'));
+const projectB = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'b'));
+const mintedKey = workingCopyIdSchema.parse(examplePrefixedId(idPrefix.workingCopy, 'k'));
+
+type V4Config = Readonly<Record<string, unknown>>;
+
+const requestDone = async <T>(request: IDBRequest<T>): Promise<T> =>
+  new Promise((resolve, reject) => {
+    request.addEventListener('success', () => {
+      resolve(request.result);
+    });
+    request.addEventListener('error', () => {
+      reject(request.error ?? new Error('request failed'));
+    });
+  });
+
+const open = async (version?: number, upgrade?: (db: IDBDatabase) => void): Promise<IDBDatabase> =>
+  new Promise((resolve, reject) => {
+    const request = version === undefined ? indexedDB.open(dbName) : indexedDB.open(dbName, version);
+    request.addEventListener('upgradeneeded', () => upgrade?.(request.result));
+    request.addEventListener('success', () => {
+      resolve(request.result);
+    });
+    request.addEventListener('error', () => {
+      reject(request.error ?? new Error('open failed'));
+    });
+  });
+
+const writeAll = async (db: IDBDatabase, store: string, values: readonly unknown[]): Promise<void> => {
+  const tx = db.transaction(store, 'readwrite');
+  for (const value of values) {
+    tx.objectStore(store).put(value);
+  }
+  await new Promise<void>((resolve, reject) => {
+    tx.addEventListener('complete', () => {
+      resolve();
+    });
+    tx.addEventListener('error', () => {
+      reject(tx.error ?? new Error('write failed'));
+    });
+  });
+};
+
+/** A fresh profile; with `v4`, one an older build left at version 4 holding these route rows. */
+const loadStore = async (
+  v4?: readonly V4Config[],
+): Promise<typeof HandleStore & Pick<typeof WorkingCopyRowModule, 'knownWorkingCopy'>> => {
+  globalThis.indexedDB = new IDBFactory();
+  if (v4 !== undefined) {
+    const db = await open(4, (created) => {
+      created.createObjectStore('handles');
+      created.createObjectStore('configs', { keyPath: 'projectId' });
+      created.createObjectStore('workspaces', { keyPath: 'workspaceId' });
+      created.createObjectStore('meta', { keyPath: 'key' });
+    });
+    await writeAll(db, 'configs', v4);
+    db.close();
+  }
+  vi.resetModules();
+  const store = await import('#filesystem/handle-store.js');
+  const { knownWorkingCopy } = await import('#filesystem/working-copy-row.js');
+  await store.pinHomeStorageBackend('indexeddb');
+  return { ...store, knownWorkingCopy };
+};
+
+type Store = Awaited<ReturnType<typeof loadStore>>;
+
+/** Each registration's row, or `undefined` for one skipped. */
+const register = async (
+  store: Pick<Store, 'registerWorkingCopies'>,
+  registrations: Parameters<Store['registerWorkingCopies']>[0],
+): Promise<Array<WorkingCopyRowModule.WorkingCopyRow | undefined>> => {
+  const outcomes = await store.registerWorkingCopies(registrations);
+  return outcomes.map((outcome) => ('row' in outcome ? outcome.row : undefined));
+};
+
+/** A row's hold, read back. */
+const holdOf = async (store: Pick<Store, 'getProjectFileSystemConfig'>, key: string) => {
+  const row = await store.getProjectFileSystemConfig(key);
+  return row?.cloudHeld;
+};
+
+const rawAll = async (store: string): Promise<unknown[]> => {
+  const db = await open();
+  try {
+    const rows: unknown[] = await requestDone(db.transaction(store, 'readonly').objectStore(store).getAll());
+    return rows;
+  } finally {
+    db.close();
+  }
+};
+
+const rawPut = async (value: unknown): Promise<void> => {
+  const db = await open();
+  try {
+    await writeAll(db, 'workingCopies', [value]);
+  } finally {
+    db.close();
+  }
+};
+
+const home = (projectId: string, providerBasePath: string): HandleStore.ProjectFileSystemConfig => ({
+  projectId,
+  backend: 'indexeddb',
+  providerBasePath,
+});
+
+describe('fs-handles v5: the working-copies store', () => {
+  describe('the upgrade from v4 (OQ13)', () => {
+    it('should copy each route row as a migrated row keyed by its project id and leave configs in place', async () => {
+      const v4 = [home(projectA, 'alpha'), home(projectB, '/beta')];
+      const store = await loadStore(v4);
+
+      const rows = await store.getAllProjectFileSystemConfigs();
+
+      expect(rows.toSorted((left, right) => left.projectId.localeCompare(right.projectId))).toEqual([
+        {
+          backend: 'indexeddb',
+          providerBasePath: 'alpha',
+          projectId: projectA,
+          workingCopyId: projectA,
+          origin: 'migrated',
+        },
+        {
+          backend: 'indexeddb',
+          providerBasePath: 'beta',
+          projectId: projectB,
+          workingCopyId: projectB,
+          origin: 'migrated',
+        },
+      ]);
+      /* The route of a migrated row is exactly the directory the old route bound (Route resolution). */
+      const { projects } = await store.getProjectRootConfigs();
+      expect(projects.map(({ routeId, projectId }) => [routeId, projectId])).toEqual(
+        expect.arrayContaining([
+          [projectA, projectA],
+          [projectB, projectB],
+        ]),
+      );
+      /* `configs` is kept, as written, for one release: the source to repair from. */
+      expect(await rawAll('configs')).toEqual(expect.arrayContaining(v4));
+    });
+
+    it('should keep the first of two route rows naming one directory, never aborting the upgrade', async () => {
+      const store = await loadStore([home(projectA, 'shared'), home(projectB, 'shared')]);
+
+      const rows = await store.getAllProjectFileSystemConfigs();
+
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ providerBasePath: 'shared', origin: 'migrated' });
+    });
+
+    it('should record the route row it did not carry, so a pass can sweep its device state, until settled', async () => {
+      const store = await loadStore([home(projectA, 'shared'), home(projectB, 'shared')]);
+      const [kept] = await store.getAllProjectFileSystemConfigs();
+      const droppedId = kept!.projectId === projectA ? projectB : projectA;
+
+      const dropped = await store.getUpgradeDroppedWorkingCopies();
+
+      expect(dropped).toEqual([{ ...home(droppedId, 'shared'), workingCopyId: droppedId, origin: 'migrated' }]);
+      await store.settleUpgradeDroppedWorkingCopies(dropped.map(({ workingCopyId }) => workingCopyId));
+      expect(await store.getUpgradeDroppedWorkingCopies()).toEqual([]);
+    });
+
+    it('should carry no route row whose project id does not parse', async () => {
+      const store = await loadStore([{ projectId: 'not-a-project', backend: 'indexeddb', providerBasePath: 'x' }]);
+
+      expect(await store.getAllProjectFileSystemConfigs()).toEqual([]);
+    });
+  });
+
+  describe('the two indexes (I2)', () => {
+    it('should hold any number of rows for one project and refuse a second row for one directory', async () => {
+      const store = await loadStore();
+      const [first] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+      const [second] = await register(store, [{ location: home(projectA, 'two'), origin: 'discovered' }]);
+
+      const copies = await store.getWorkingCopiesOfProject(projectA);
+      expect(copies.map(({ workingCopyId }) => workingCopyId).toSorted()).toEqual(
+        [first!.workingCopyId, second!.workingCopyId].toSorted(),
+      );
+      await expect(
+        store.setProjectFileSystemConfig({ ...second!, workingCopyId: mintedKey, providerBasePath: 'one' }),
+      ).rejects.toThrow();
+      expect(await store.getAllProjectFileSystemConfigs()).toHaveLength(2);
+    });
+  });
+
+  describe('reading a row', () => {
+    it('should ignore a field it does not know and never reject a row for it (FW7 review R1)', async () => {
+      const store = await loadStore();
+      await rawPut({
+        ...home(projectA, 'alpha'),
+        workingCopyId: mintedKey,
+        origin: 'discovered',
+        locator: 'indexeddb\u0000\u0000alpha',
+        identityHead: { size: 3, mtimeMs: 4 },
+      });
+
+      const row = await store.getProjectFileSystemConfig(mintedKey);
+
+      expect(row).toEqual({ ...home(projectA, 'alpha'), workingCopyId: mintedKey, origin: 'discovered' });
+      /* A write that is not a re-point keeps it: the stored value is spread. */
+      await store.recordWorkingCopyOpened(mintedKey, { recordDevices: { current: ['d1'], retired: [] } });
+      expect(await rawAll('workingCopies')).toEqual([
+        expect.objectContaining({ identityHead: { size: 3, mtimeMs: 4 } }),
+      ]);
+    });
+
+    it('should read a key shaped like a project id only on a migrated row (OQ3, I15)', async () => {
+      const store = await loadStore();
+      await rawPut({ ...home(projectA, 'a'), workingCopyId: projectA, origin: 'discovered', locator: 'x' });
+      expect(await store.getAllProjectFileSystemConfigs()).toEqual([]);
+
+      await rawPut({ ...home(projectB, 'b'), workingCopyId: projectA, origin: 'migrated', locator: 'y' });
+      expect(await store.getAllProjectFileSystemConfigs()).toEqual([]);
+    });
+
+    it('should remember the keys of every row it read, for a surface that holds only a route key', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+      vi.resetModules();
+
+      await store.getAllProjectFileSystemConfigs();
+
+      expect(store.knownWorkingCopy(row!.workingCopyId)).toEqual({
+        workingCopyId: row!.workingCopyId,
+        projectId: projectA,
+      });
+    });
+  });
+
+  describe('registration (OQ3, OQ21, OQ23)', () => {
+    it('should mint a key with its own prefix for a new directory', async () => {
+      const store = await loadStore();
+
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+
+      expect(workingCopyIdSchema.safeParse(row!.workingCopyId).success).toBe(true);
+      expect(row).toMatchObject({ projectId: projectA, origin: 'discovered', providerBasePath: 'one' });
+    });
+
+    it('should read by locator and add in one transaction, so two tabs agree on one key', async () => {
+      const store = await loadStore();
+      /* A second tab: its own module, so its own database connection and its own in-page write chain; only the store's
+       * one transaction orders the two registrations. */
+      vi.resetModules();
+      const otherTab = await import('#filesystem/handle-store.js');
+      const registration = { location: home(projectA, 'one'), origin: 'discovered' } as const;
+
+      const [[first], [second]] = await Promise.all([
+        register(store, [registration]),
+        register(otherTab, [registration]),
+      ]);
+
+      expect(second!.workingCopyId).toBe(first!.workingCopyId);
+      expect(await store.getAllProjectFileSystemConfigs()).toHaveLength(1);
+      expect(await otherTab.getAllProjectFileSystemConfigs()).toHaveLength(1);
+    });
+
+    it('should add a hold to a row already there that has never opened, and leave an opened one', async () => {
+      const store = await loadStore();
+      const [fresh, opened] = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered' },
+        { location: home(projectA, 'two'), origin: 'discovered', cloudHeld: { devices: ['d0'] } },
+      ]);
+      await store.recordWorkingCopyOpened(opened!.workingCopyId, { recordDevices: { current: ['d1'], retired: [] } });
+
+      const outcomes = await store.registerWorkingCopies([
+        { location: home(projectA, 'one'), origin: 'discovered', cloudHeld: { devices: ['d1'] } },
+        { location: home(projectA, 'two'), origin: 'discovered', cloudHeld: { devices: ['d1'] } },
+      ]);
+
+      expect(outcomes.map(({ status }) => status)).toEqual(['existing', 'existing']);
+      expect(await holdOf(store, fresh!.workingCopyId)).toEqual({ devices: ['d1'] });
+      expect(await holdOf(store, opened!.workingCopyId)).toBeUndefined();
+      /* Holds only add: a registration with none leaves the one there. */
+      await store.registerWorkingCopies([{ location: home(projectA, 'one'), origin: 'discovered' }]);
+      expect(await holdOf(store, fresh!.workingCopyId)).toEqual({ devices: ['d1'] });
+    });
+
+    it('should skip a directory another project’s row names, and let only a create replace that row', async () => {
+      const store = await loadStore();
+      const [stale] = await register(store, [{ location: home(projectB, 'one'), origin: 'discovered' }]);
+
+      const [discovered] = await store.registerWorkingCopies([
+        { location: home(projectA, 'one'), origin: 'discovered' },
+      ]);
+      expect(discovered).toEqual({ status: 'skipped', occupant: stale });
+      expect(await store.getAllProjectFileSystemConfigs()).toEqual([stale]);
+
+      const [created] = await store.registerWorkingCopies([
+        { location: home(projectA, 'one'), origin: 'created', recoveredKey: mintedKey },
+      ]);
+      expect(created).toMatchObject({
+        status: 'registered',
+        row: { workingCopyId: mintedKey, projectId: projectA },
+        replaced: stale!.workingCopyId,
+      });
+      const rows = await store.getAllProjectFileSystemConfigs();
+      expect(rows.map(({ workingCopyId }) => workingCopyId)).toEqual([mintedKey]);
+      expect(store.knownWorkingCopy(stale!.workingCopyId)).toBeUndefined();
+      /* Recorded in the same transaction, marked replaced, so a release that fails after it commits is reached by a
+       * retry; and while no row holds its key. */
+      expect(await store.getUpgradeDroppedWorkingCopies()).toEqual([{ ...stale, reason: 'replaced' }]);
+      expect(await store.getHeldWorkingCopyKeys([stale!.workingCopyId, mintedKey])).toEqual(new Set([mintedKey]));
+    });
+
+    it('should never give a create a directory another tab registered first under a minted key', async () => {
+      const store = await loadStore();
+      /* A second tab: its own module, so its own connection. Its pass found the create's committed directory before
+       * the create's commit registered it, and registered it under a minted key. Its open is stored on the row only
+       * after the open, so a row with no devices may still be open there: the commit is refused the directory. */
+      vi.resetModules();
+      const otherTab = await import('#filesystem/handle-store.js');
+      const [minted] = await register(otherTab, [
+        { location: home(projectA, 'one'), origin: 'discovered', cloudHeld: { devices: ['d0'] } },
+      ]);
+      expect(minted!.workingCopyId).not.toBe(mintedKey);
+
+      const [committed] = await store.registerWorkingCopies([
+        { location: home(projectA, 'one'), origin: 'created', recoveredKey: mintedKey },
+      ]);
+
+      expect(committed).toEqual({ status: 'existing', row: minted });
+      expect(await otherTab.getAllProjectFileSystemConfigs()).toEqual([minted]);
+      expect(await store.getUpgradeDroppedWorkingCopies()).toEqual([]);
+    });
+
+    it('should keep a row another tab registered at a create’s directory, opened or created', async () => {
+      const store = await loadStore();
+      vi.resetModules();
+      const otherTab = await import('#filesystem/handle-store.js');
+      const [opened, created] = await register(otherTab, [
+        { location: home(projectA, 'one'), origin: 'discovered' },
+        { location: home(projectA, 'two'), origin: 'created' },
+      ]);
+      await otherTab.recordWorkingCopyOpened(opened!.workingCopyId, {
+        recordDevices: { current: ['d1'], retired: [] },
+      });
+
+      const outcomes = await store.registerWorkingCopies([
+        { location: home(projectA, 'one'), origin: 'created', recoveredKey: mintedKey },
+        { location: home(projectA, 'two'), origin: 'created', recoveredKey: mintedKey },
+      ]);
+
+      expect(outcomes).toMatchObject([
+        { status: 'existing', row: { workingCopyId: opened!.workingCopyId } },
+        { status: 'existing', row: { workingCopyId: created!.workingCopyId } },
+      ]);
+    });
+
+    it('should skip a directory whose stored row it cannot read and register the rest of the batch', async () => {
+      const store = await loadStore();
+      const unreadable = {
+        ...home(projectA, 'one'),
+        workingCopyId: mintedKey,
+        origin: 'a later origin',
+        locator: 'indexeddb\u0000\u0000one',
+      };
+      await rawPut(unreadable);
+
+      const outcomes = await store.registerWorkingCopies([
+        { location: home(projectA, 'one'), origin: 'discovered' },
+        { location: home(projectA, 'two'), origin: 'discovered' },
+      ]);
+
+      expect(outcomes.map(({ status }) => status)).toEqual(['skipped', 'registered']);
+      expect(await rawAll('workingCopies')).toContainEqual(unreadable);
+      expect(await rawAll('workingCopies')).toHaveLength(2);
+    });
+
+    it('should take back a key the library-state row still holds, and mint when a live row holds it', async () => {
+      const store = await loadStore();
+      const [recovered] = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered', recoveredKey: mintedKey },
+      ]);
+      const [minted] = await register(store, [
+        { location: home(projectA, 'two'), origin: 'discovered', recoveredKey: mintedKey },
+      ]);
+
+      expect(recovered!.workingCopyId).toBe(mintedKey);
+      expect(minted!.workingCopyId).not.toBe(mintedKey);
+    });
+
+    it("should bring a recovered project-id key back as a migrated row's (OQ21)", async () => {
+      const store = await loadStore();
+      const recoveredKey = store.migratedWorkingCopyRow(home(projectA, 'one')).workingCopyId;
+
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered', recoveredKey }]);
+
+      expect(row).toMatchObject({ workingCopyId: projectA, origin: 'migrated' });
+    });
+  });
+
+  describe('byte-copy evidence on the row (OQ19, OQ20)', () => {
+    it('should store own record devices at an open and drop the hold the open has settled', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered', cloudHeld: { devices: ['d0'] } },
+      ]);
+
+      await store.recordWorkingCopyOpened(row!.workingCopyId, { recordDevices: { current: ['d1'], retired: ['d0'] } });
+
+      const read = await store.getProjectFileSystemConfig(row!.workingCopyId);
+      expect(read?.recordDevices).toEqual({ current: ['d1'], retired: ['d0'] });
+      expect(read?.cloudHeld).toBeUndefined();
+    });
+
+    it('should add a hold only on a copy that has never opened here, and never clear one', async () => {
+      const store = await loadStore();
+      const [fresh, opened] = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered', cloudHeld: { devices: ['d0'] } },
+        { location: home(projectA, 'two'), origin: 'discovered' },
+      ]);
+      await store.recordWorkingCopyOpened(opened!.workingCopyId, { recordDevices: { current: ['d1'], retired: [] } });
+
+      await store.setWorkingCopyHolds([
+        { workingCopyId: fresh!.workingCopyId, cloudHeld: { devices: ['d1'] } },
+        { workingCopyId: opened!.workingCopyId, cloudHeld: { devices: ['d1'] } },
+      ]);
+
+      const heldRow = await store.getProjectFileSystemConfig(fresh!.workingCopyId);
+      const openedRow = await store.getProjectFileSystemConfig(opened!.workingCopyId);
+      expect(heldRow?.cloudHeld).toEqual({ devices: ['d0', 'd1'] });
+      expect(openedRow?.cloudHeld).toBeUndefined();
+    });
+
+    it('should read a stored hold it cannot parse as a hold with no devices', async () => {
+      const store = await loadStore();
+      await rawPut({
+        ...home(projectA, 'a'),
+        workingCopyId: mintedKey,
+        origin: 'discovered',
+        locator: 'x',
+        cloudHeld: 7,
+      });
+
+      const row = await store.getProjectFileSystemConfig(mintedKey);
+      expect(row?.cloudHeld).toEqual({ devices: [] });
+    });
+  });
+
+  /* A re-point (a pass's move, a reconnect's swap, Locate) writes a row it read earlier: it moves the row and keeps what
+   * the copy's own events recorded on it since (CodeRabbit on taucad/tau#3397). */
+  describe('moving a row', () => {
+    it('should keep a hold written after the mover read the row, and not restore one an open cleared', async () => {
+      const store = await loadStore();
+      const [held, opened] = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered' },
+        { location: home(projectA, 'two'), origin: 'discovered', cloudHeld: { devices: ['d0'] } },
+      ]);
+      const readHeld = await store.getProjectFileSystemConfig(held!.workingCopyId);
+      const readOpened = await store.getProjectFileSystemConfig(opened!.workingCopyId);
+      /* Another tab, meanwhile: a pass holds the first copy, and the second opens. */
+      await store.setWorkingCopyHolds([{ workingCopyId: held!.workingCopyId, cloudHeld: { devices: ['d1'] } }]);
+      await store.recordWorkingCopyOpened(opened!.workingCopyId, { recordDevices: { current: ['d2'], retired: [] } });
+
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [
+          { ...readHeld!, providerBasePath: 'one-moved' },
+          { ...readOpened!, providerBasePath: 'two-moved' },
+        ],
+        deletes: [],
+      });
+
+      const movedHeld = await store.getProjectFileSystemConfig(held!.workingCopyId);
+      const movedOpened = await store.getProjectFileSystemConfig(opened!.workingCopyId);
+      expect(movedHeld).toMatchObject({ providerBasePath: 'one-moved', cloudHeld: { devices: ['d1'] } });
+      expect(movedOpened).toMatchObject({ providerBasePath: 'two-moved', recordDevices: { current: ['d2'] } });
+      expect(movedOpened?.cloudHeld).toBeUndefined();
+    });
+
+    it('should keep a stored field this build does not know, and its locator, on the moved row', async () => {
+      const store = await loadStore();
+      await rawPut({
+        ...home(projectA, 'a'),
+        workingCopyId: mintedKey,
+        origin: 'discovered',
+        locator: 'indexeddb\u0000\u0000a',
+        identityHead: 'h1',
+      });
+      const read = await store.getProjectFileSystemConfig(mintedKey);
+
+      await store.setProjectFileSystemConfig({ ...read!, providerBasePath: 'b' });
+
+      expect(await rawAll('workingCopies')).toEqual([
+        expect.objectContaining({ providerBasePath: 'b', locator: 'indexeddb\u0000\u0000b', identityHead: 'h1' }),
+      ]);
+    });
+
+    it('should move two rows that exchange directories in one write', async () => {
+      const store = await loadStore();
+      const [first, second] = await register(store, [
+        { location: home(projectA, 'alpha'), origin: 'discovered' },
+        { location: home(projectB, 'beta'), origin: 'discovered' },
+      ]);
+
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [
+          { ...first!, providerBasePath: 'beta' },
+          { ...second!, providerBasePath: 'alpha' },
+        ],
+        deletes: [],
+      });
+
+      const movedFirst = await store.getProjectFileSystemConfig(first!.workingCopyId);
+      const movedSecond = await store.getProjectFileSystemConfig(second!.workingCopyId);
+      expect(movedFirst?.providerBasePath).toBe('beta');
+      expect(movedSecond?.providerBasePath).toBe('alpha');
+    });
+  });
+});

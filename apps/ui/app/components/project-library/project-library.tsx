@@ -369,7 +369,6 @@ export function ProjectLibrary({
     deleteProjectCopy,
     adoptProject,
     repairProject,
-    chooseProjectDirectory,
     updateName,
     isLoading,
   } = useProjects({ scope: showDeleted ? 'trash' : 'live' });
@@ -581,21 +580,6 @@ export function ProjectLibrary({
       }
     },
     [repairProject],
-  );
-
-  const handleChooseDirectory = useCallback(
-    async (locator: ProjectLocator, projectId: string, name: string): Promise<void> => {
-      try {
-        await chooseProjectDirectory(locator, projectId);
-        toast.success(`Tau now opens ${name} from this folder`);
-      } catch (error) {
-        toast.error(`Could not open ${name} from this folder`, {
-          description: error instanceof Error ? error.message : undefined,
-        });
-        console.error('Error choosing project directory:', error);
-      }
-    },
-    [chooseProjectDirectory],
   );
 
   /* FW3, "cancel and say so": a delete that removed nothing because no other copy holds the project says so where the
@@ -912,17 +896,8 @@ export function ProjectLibrary({
                     Adopt
                   </Button>
                 )}
-                {conflict.status === 'duplicate-id' && (
-                  <Button
-                    size='sm'
-                    variant='outline'
-                    onClick={async () =>
-                      handleChooseDirectory(conflict.locator, conflict.projectId, conflict.manifest.name)
-                    }
-                  >
-                    Use this folder
-                  </Button>
-                )}
+                {/* *Use this folder* is gone (W7): every copy of an id has its own row now, so there is no one route to
+                 * re-bind. W9 offers per-copy rows and *Make a separate project* here. */}
                 {conflict.status === 'duplicate-id' && (
                   <Button
                     size='sm'
@@ -1140,8 +1115,8 @@ export function ProjectLibrary({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this copy of “{shownCopyDelete?.target.manifest.name}”?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently deletes the folder {shownCopyFolder}, with every file and chat inside it. The other copy
-              stays, and so does this project’s state on this device. This action cannot be undone.
+              This permanently deletes the folder {shownCopyFolder}, with every file and chat inside it, and this copy’s
+              layout and drafts on this device. The other copy stays, with its own. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <DialogCommandFooter

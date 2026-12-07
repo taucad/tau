@@ -78,7 +78,6 @@ const createUseProjectsResult = () => ({
   updateName: vi.fn(),
   adoptProject: vi.fn(async () => undefined),
   repairProject: vi.fn(async () => undefined),
-  chooseProjectDirectory: vi.fn(async () => undefined),
   deleteProjectCopy: vi.fn(async (): Promise<PermanentDeleteOutcome> => ({ status: 'deleted' })),
 });
 let mockUseProjectsResult = createUseProjectsResult();
@@ -1145,46 +1144,6 @@ describe('ProjectLibrary', () => {
     });
   });
 
-  it('lets a person choose which copied folder a project opens from', async () => {
-    const locator = {
-      backend: 'webaccess',
-      storageRootKey: 'webaccess:wsp_alpha',
-      relativeDirectory: 'relief-copy',
-      workspaceId: 'wsp_alpha',
-    } as const;
-    const manifest = createProjectFixture({
-      id: 'proj_ccccccccccccccccccccc',
-      name: 'Relief',
-      description: '',
-      tags: [],
-      assets: { main: { entryPath: 'main.cs' } },
-    });
-    mockUseProjectsResult = {
-      ...createUseProjectsResult(),
-      conflicts: [
-        {
-          status: 'duplicate-id',
-          projectId: projectIdSchema.parse(manifest.id),
-          manifest: projectToManifest(manifest),
-          locator,
-        },
-      ],
-    };
-
-    render(
-      <TestRouter>
-        <TooltipProvider>
-          <ProjectLibrary />
-        </TooltipProvider>
-      </TestRouter>,
-    );
-    screen.getByRole('button', { name: 'Use this folder' }).click();
-
-    await vi.waitFor(() => {
-      expect(mockUseProjectsResult.chooseProjectDirectory).toHaveBeenCalledExactlyOnceWith(locator, manifest.id);
-    });
-  });
-
   it('names both folders of a copied project with their times, and deletes only the chosen copy once confirmed', async () => {
     const copyLocator = {
       backend: 'webaccess',
@@ -1232,11 +1191,16 @@ describe('ProjectLibrary', () => {
     expect(card.getByText(`${home} · relief · changed ${formatRelativeTime(boundChangedAt)}`)).toBeInTheDocument();
     expect(card.getByText('This copy')).toBeInTheDocument();
     expect(card.getByText('Tau opens')).toBeInTheDocument();
-    expect(card.getByRole('button', { name: 'Use this folder' })).toBeInTheDocument();
+    /* W7 removed **Use this folder**: each copy is its own working copy, so there is no directory to choose. */
+    expect(card.queryByRole('button', { name: 'Use this folder' })).not.toBeInTheDocument();
 
     await userEvent.click(card.getByRole('button', { name: 'Delete this copy' }));
     const dialog = within(await screen.findByRole('alertdialog'));
     expect(dialog.getByText(/relief-copy/u)).toBeInTheDocument();
+    /* The deleted copy's own device state goes with it (W7); only the other copy keeps its own. */
+    expect(
+      dialog.getByText(/this copy’s layout and drafts on this device\. The other copy stays, with its own\./u),
+    ).toBeInTheDocument();
     expect(mockUseProjectsResult.deleteProjectCopy).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole('button', { name: 'Delete this copy' }));
 

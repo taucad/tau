@@ -46,7 +46,7 @@ test('trashes a closed project with chats from the library, lists only the Trash
   await expect
     .poll(
       async () => {
-        const evidence = await readProjectLibraryEvidence(configB.projectId);
+        const evidence = await readProjectLibraryEvidence(configB.workingCopyId);
         return evidence.deletedAt;
       },
       { timeout: 30_000 },
@@ -70,9 +70,9 @@ test('trashes a closed project with chats from the library, lists only the Trash
     .poll(
       async () => {
         const state = await readProjectStorageState();
-        return state.configs.map((config) => config.projectId);
+        return state.configs.map((config) => config.workingCopyId);
       },
       { timeout: 30_000 },
     )
-    .not.toContain(configB.projectId);
+    .not.toContain(configB.workingCopyId);
 });

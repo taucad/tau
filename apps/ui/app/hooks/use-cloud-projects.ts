@@ -26,6 +26,7 @@ import {
   canOpenCloudProject,
   deletionStoragePrefix,
   getCloudDeletionState,
+  intentProjectOf,
   readDeletionReceipts,
   tauCloudIntent,
 } from '#lib/tau-cloud-intent.js';
@@ -765,7 +766,7 @@ const runCloudOpen = async (input: CloudOpenContinuation): Promise<boolean> => {
     const owed = (): boolean =>
       signal?.aborted !== true &&
       /* The route's own check, shared by every caller: a gesture's assertion does not outlive a deletion. */
-      getCloudDeletionState(projectId) === undefined &&
+      getCloudDeletionState(intentProjectOf(projectId)) === undefined &&
       getRevisionSessionUser()?.id === account &&
       tauCloudIntent.get(projectId) === 'open' &&
       canOpenCloudProject(projectId) &&
@@ -886,7 +887,7 @@ export const useTauCloudIntentConnection = ({
   );
   useEffect(() => {
     if (
-      getCloudDeletionState(projectId) !== undefined ||
+      getCloudDeletionState(intentProjectOf(projectId)) !== undefined ||
       getRevisionSessionUser()?.id !== account ||
       tauCloudIntent.get(projectId) !== intent
     ) {

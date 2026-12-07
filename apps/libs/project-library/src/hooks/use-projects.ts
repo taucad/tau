@@ -36,7 +36,6 @@ export type ProjectsInputs = Readonly<{
     | 'duplicateProject'
     | 'adoptProject'
     | 'repairProject'
-    | 'chooseProjectDirectory'
     | 'verifyProjectQuiescent'
     | 'leaseQuiescentProject'
     | 'closeProjectSession'
@@ -69,7 +68,6 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
     duplicateProject,
     adoptProject,
     repairProject,
-    chooseProjectDirectory,
     verifyProjectQuiescent: requireQuiescentProject,
     leaseQuiescentProject,
     closeProjectSession,
@@ -181,15 +179,6 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
     [repairProject],
   );
 
-  const handleChooseProjectDirectory = useCallback(
-    async (locator: ProjectLocator, projectId: string): Promise<void> => {
-      // An open session reads the folder the route named when it opened.
-      await closeProjectSession(projectId);
-      await chooseProjectDirectory(locator, projectId);
-    },
-    [chooseProjectDirectory, closeProjectSession],
-  );
-
   const handleUpdateName = useCallback(
     async (projectId: string, name: string) => {
       /* A written rename refetches the listing and the project's queries in the library (D9). */
@@ -236,7 +225,6 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
     duplicateProject: handleDuplicateProject,
     adoptProject: handleAdoptProject,
     repairProject: handleRepairProject,
-    chooseProjectDirectory: handleChooseProjectDirectory,
     updateName: handleUpdateName,
   };
 }

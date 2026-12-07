@@ -11,8 +11,9 @@
  *   app, its client libraries, `packages/*` and `libs/*`, whatever its prefix, and every
  *   object store of any IndexedDB database whose key path names a project, is on an allowlist that cites its row.
  *
- * A route's key is still its project id's migrated key until W7 mints keys; a builder fed the route's key is keyed by
- * working copy, as every store re-keyed by W5 (or, for the route lock of row 3, by W2) is.
+ * A route's key is its working copy's: a migrated row's key is its project id, every newer row's a key W7 mints. A
+ * builder fed the route's key is keyed by working copy, as every store re-keyed by W5 (or, for the route lock of row 3,
+ * by W2) is.
  */
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import polyfills IndexedDB for tests
 import 'fake-indexeddb/auto';
@@ -92,8 +93,8 @@ const workingCopyRows = new Set([13, 14, 15, 16, 17, 19, 22]);
 /**
  * What a project-id-named value in a device-state key names.
  *
- * Until W7 mints keys, a route's key is its project id's migrated key and is still often named `projectId`: such a key is
- * keyed by working copy, under the audit row that re-keyed it.
+ * A route's key is still often named `projectId` where its value was a migrated key before W7: such a key is keyed by
+ * working copy, under the audit row that re-keyed it.
  */
 type ProjectNamedKeying =
   /** The route's key, its working copy's (a row W5 re-keyed). */
@@ -102,8 +103,11 @@ type ProjectNamedKeying =
   | Readonly<{ by: 'working-copy'; auditRow: number; rekeyedBy: string }>
   /** The project's id, for state every copy shares: an audit row in {@link sharedRows}. */
   | Readonly<{ by: 'project'; auditRow: number }>
-  /** The project's id, owed to a later work package of the blueprint (never a row W5 re-keys). */
-  | Readonly<{ by: 'project'; auditRow: number; pending: 'W7'; reason: string }>
+  /**
+   * The project's id, ruled by W7 outside the shared rows: the identity lock every write through any copy also claims,
+   * and the route store kept unread for one release (OQ13). Nothing is owed to W7 any more.
+   */
+  | Readonly<{ by: 'project'; auditRow: 1 | 3; ruledBy: 'W7'; reason: string }>
   /** Not device state: a value the scan reads that is no storage key, database name or lock name. */
   | Readonly<{ by: 'none'; reason: string }>;
 
@@ -113,13 +117,13 @@ const earlierWorkingCopyRows: ReadonlyMap<number, string> = new Map([[3, 'W2']])
 /**
  * Why the authority's identity lock is keyed by project id. Row 3 re-keys the route lock to follow the route id, and
  * the blueprint keeps no lock by project id outside rows 9, 18, 20, 21 and 25 to 27 (I3). Yet `project:<projectId>`,
- * held beside `project:<routeId>` by every operation on a copy's identity (`projectLocks`, the orphan sweep, the probe
- * and the pending commit in `project-directories.ts`), is what serializes two copies' deletes of one id; it is the
- * same lock as the route's only while every route id is its project id's migrated key. W7 owes the choice: a write
- * through a route also claims `project:<projectId>`, or an identity write through a route is refused.
+ * held beside `project:<routeId>` by every operation on a copy's identity (`projectLocks`, the probe and the pending
+ * commit in `project-directories.ts`), is what serializes two copies' deletes of one id. W7 chose: a write through a
+ * route also claims `project:<projectId>` (`_projectLockOwners` in `mutation-pipeline.ts`), so the lock is shared by
+ * every copy of the id by design.
  */
 const identityLock =
-  "the identity lock every operation on a copy's identity holds beside its route lock; W7 must make a write through a route also claim it, or refuse identity writes through a route";
+  "the identity lock every operation on a copy's identity holds beside its route lock, and every write through any copy's route also claims (W7)";
 
 /**
  * Every device-state key carrying a project-id-named value, by file and key text (whitespace collapsed). A storage key,
@@ -151,25 +155,17 @@ const projectNamedKeys: Readonly<Record<string, ProjectNamedKeying>> = {
     auditRow: 22,
   },
   // oxlint-disable-next-line no-template-curly-in-string -- the key quotes its source's template literal
-  /* The route lock: `_projectLockOwner` returns the route's id, so this names the working copy (row 3, re-keyed by W2). */
-  // oxlint-disable-next-line no-template-curly-in-string -- the key quotes its source's template literal
-  'packages/filesystem/src/mutation-pipeline.ts `project:${projectId}`': {
-    by: 'working-copy',
-    auditRow: 3,
-    rekeyedBy: 'W2',
-  },
-  // oxlint-disable-next-line no-template-curly-in-string -- the key quotes its source's template literal
   'packages/filesystem/src/project-directories.ts `project:${projectId}`': {
     by: 'project',
     auditRow: 3,
-    pending: 'W7',
+    ruledBy: 'W7',
     reason: identityLock,
   },
   // oxlint-disable-next-line no-template-curly-in-string -- the key quotes its source's template literal
   'packages/filesystem/src/project-directories.ts `project:${keys.projectId}`': {
     by: 'project',
     auditRow: 3,
-    pending: 'W7',
+    ruledBy: 'W7',
     reason: identityLock,
   },
 };
@@ -179,8 +175,9 @@ const projectNamedKeyPaths: Readonly<Record<string, ProjectNamedKeying>> = {
   'apps/libs/files-ui/src/filesystem/handle-store.ts configsStoreName': {
     by: 'project',
     auditRow: 1,
-    pending: 'W7',
-    reason: 'the route store: W7 replaces it with `workingCopies`, keyed by `workingCopyId` (OQ13)',
+    ruledBy: 'W7',
+    reason:
+      'the pre-W7 route store, kept unread for one release and dropped by a later version (OQ13): the v5 upgrade copies it into `workingCopies`, keyed by `workingCopyId`, and no code reads or writes it after',
   },
 };
 
@@ -430,11 +427,8 @@ const disallowed = (keying: ProjectNamedKeying): string | undefined => {
     }
     return workingCopyRows.has(keying.auditRow) ? undefined : `row ${row} is not one W5 re-keys`;
   }
-  if ('pending' in keying) {
-    if (keying.reason.trim() === '') {
-      return `row ${row} says what ${keying.pending} owes`;
-    }
-    return workingCopyRows.has(keying.auditRow) ? `row ${row} is W5's own` : undefined;
+  if ('ruledBy' in keying) {
+    return keying.reason.trim() === '' ? `row ${row} says what ${keying.ruledBy} ruled` : undefined;
   }
   return sharedRows.has(keying.auditRow) ? undefined : `row ${row} is not shared by every copy`;
 };

@@ -70,7 +70,7 @@ import {
 import { createGeoSpecWorkerRpcClient } from '#workers/geospec-runner.client.js';
 import { createIdleRuntimeClient } from '#workers/idle-runtime-client.js';
 import { createWorkerEvidence } from '@taucad/agent-host-ui/workers/agent-host-evidence';
-import { routeKeysOf } from '@taucad/project-library/types/project-library.types';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { HostEvidence, RatingAnswer, RunRating } from '@taucad/agent-observability/host-evidence';
 import { readBuildRelease, unknownBuildRelease } from '#lib/build-identity.js';
 import { forwardOperations } from '#telemetry/worker-forwarding.js';
@@ -1259,9 +1259,12 @@ const composeProjectHost = async (
   });
   /* Only for a signed-in account; the server's answer, never this flag, decides whether anything is sent. */
   if (provide.principal !== undefined) {
-    /* The route's key names the working copy whose queues these are, and the API knows its project id. Left for W7:
-     * the authority carries both once the route resolves a minted key; until then the key is its id's migrated key. */
-    const { routeId, projectId } = routeKeysOf(provide.authority.projectId);
+    /* The route's key names the working copy whose queues these are, and the API knows its project id: the row's own,
+     * which the project storage carries beside the route's key (W7), read as one pair (I15). */
+    const { workingCopyId: routeId, projectId } = workingCopyKeysSchema.parse({
+      workingCopyId: provide.authority.projectId,
+      projectId: provide.projectStorage.projectId,
+    });
     evidence = createWorkerEvidence({
       apiBaseUrl: provide.gatewayBaseUrl.replace(/\/+$/u, ''),
       principal: provide.principal,

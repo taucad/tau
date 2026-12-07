@@ -52,6 +52,7 @@
     "./filesystem/observe-home-project-saves": "./src/filesystem/observe-home-project-saves.ts",
     "./filesystem/orphaned-project-route": "./src/filesystem/orphaned-project-route.ts",
     "./filesystem/use-persistent-storage-status": "./src/filesystem/use-persistent-storage-status.ts",
+    "./filesystem/working-copy-row": "./src/filesystem/working-copy-row.ts",
     "./hooks/use-file-content": "./src/hooks/use-file-content.ts",
     "./hooks/use-file-services": "./src/hooks/use-file-services.tsx",
     "./hooks/use-file-tree": "./src/hooks/use-file-tree.ts",

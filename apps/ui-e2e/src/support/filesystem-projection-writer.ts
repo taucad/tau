@@ -2,7 +2,7 @@
 import type { ProjectionDirectoryReceipt } from './projection-fixture-validation.ts';
 import { parseProjectManifestBytes, convertLegacyProjectManifestBytes } from '@taucad/project-core';
 import { parseProjectIdentityBytes, projectIdentityPath } from '@taucad/project-core/identity';
-import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { parseEventLog, parseLogEvent, reduceEventLog } from '@taucad/agent-host';
 import type { AgentLogEvent } from '@taucad/agent-host';
 import { base64ToUint8Array, uint8ArrayToBase64 } from 'uint8array-extras';
@@ -17,16 +17,26 @@ import type { FileSystemBridgeRootedProxy, FileSystemBridgeWorkspaceProxy } from
 
 /** Physical authority selected by the running application's persisted project configuration. */
 export type ProjectionWriterProject = {
+  /**
+   * The working copy's row key (W7), which names the route the app serves the directory at: a peer's change notice
+   * names its logical path, so the writer mounts where the app does. Absent, the project id's migrated key, as for a
+   * closure captured before W7.
+   */
+  readonly workingCopyId?: string;
   readonly projectId: string;
   readonly backend: 'opfs' | 'indexeddb';
   readonly providerBasePath: string;
   readonly databasePrefix: string;
 };
 
-/** A project's route as the app configures it: at its project id's migrated key (project identity W2). */
+/** A project's route as the app configures it: at its row's key, or a closure's migrated key (W7). */
 const routeConfigOf = (project: ProjectionWriterProject) => {
   const projectId = projectIdSchema.parse(project.projectId);
-  return { ...project, projectId, routeId: migratedWorkingCopyId(projectId) };
+  const routeId =
+    project.workingCopyId === undefined
+      ? migratedWorkingCopyId(projectId)
+      : workingCopyKeysSchema.parse({ workingCopyId: project.workingCopyId, projectId }).workingCopyId;
+  return { ...project, projectId, routeId };
 };
 
 /** Evidence from the actual mutation pipeline, rather than a fabricated cross-tab notification. */
@@ -62,8 +72,9 @@ export const writeProjectionFile = async (
     mountTable: mounts,
   });
   try {
-    await service.configureProjectRoots({ projects: [routeConfigOf(project)], roots: [] });
-    const mount = mounts.listMounts().find((candidate) => candidate.routeId === project.projectId);
+    const route = routeConfigOf(project);
+    await service.configureProjectRoots({ projects: [route], roots: [] });
+    const mount = mounts.listMounts().find((candidate) => candidate.routeId === route.routeId);
     if (!mount?.storageRootKey) {
       throw new Error('The configured project has no resolved physical authority.');
     }
@@ -280,8 +291,9 @@ export const exportProjectionClosure = async (
     mountTable: mounts,
   });
   try {
-    await service.configureProjectRoots({ projects: [routeConfigOf(project)], roots: [] });
-    const mount = mounts.listMounts().find((candidate) => candidate.routeId === project.projectId);
+    const route = routeConfigOf(project);
+    await service.configureProjectRoots({ projects: [route], roots: [] });
+    const mount = mounts.listMounts().find((candidate) => candidate.routeId === route.routeId);
     if (!mount?.storageRootKey) {
       throw new Error('Projection closure has no resolved physical authority.');
     }
@@ -334,8 +346,9 @@ export const importProjectionClosure = async (closure: ProjectionClosure): Promi
     mountTable: mounts,
   });
   try {
-    await service.configureProjectRoots({ projects: [routeConfigOf(closure.project)], roots: [] });
-    const mount = mounts.listMounts().find((candidate) => candidate.routeId === closure.project.projectId);
+    const route = routeConfigOf(closure.project);
+    await service.configureProjectRoots({ projects: [route], roots: [] });
+    const mount = mounts.listMounts().find((candidate) => candidate.routeId === route.routeId);
     if (!mount?.storageRootKey) {
       throw new Error('Projection import has no resolved physical authority.');
     }
@@ -553,9 +566,10 @@ export const openProjectionDirectoryImport = async (
     await waitForWorkerReady(worker, admission.signal);
     workspace = createFileSystemBridgeProxy(createFileSystemBridge(worker));
     await workspace.ready;
-    await workspace.configureProjectRoots({ projects: [routeConfigOf(receipt.project)], roots: [] });
-    await service.configureProjectRoots({ projects: [routeConfigOf(receipt.project)], roots: [] });
-    const mount = mounts.listMounts().find((candidate) => candidate.routeId === receipt.project.projectId);
+    const route = routeConfigOf(receipt.project);
+    await workspace.configureProjectRoots({ projects: [route], roots: [] });
+    await service.configureProjectRoots({ projects: [route], roots: [] });
+    const mount = mounts.listMounts().find((candidate) => candidate.routeId === route.routeId);
     if (!mount?.storageRootKey) {
       throw new Error('Raw projection import has no rooted physical authority.');
     }

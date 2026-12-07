@@ -31,6 +31,7 @@ import { localAgentHostId, openProjectAgentHostChannel } from '#lib/agent-host-p
 import { reportUiError } from '#lib/error-reporting.js';
 import { pageTelemetry } from '#telemetry/runtime-telemetry.js';
 import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
+import { knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
 
 /* Every service is read when it is used, so a module mock or a stubbed `window.ENV` is seen as it stands then. */
 /*
@@ -41,10 +42,14 @@ import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 const revisionClients = createRevisionClients({
   hostServesRevisions: () => localAgentHostId() !== undefined,
   /*
-   * W5/W7 obligation: a client is keyed by its project route's key, which is its project id's migrated key until the
-   * working-copies store mints keys (W7); W7 sends the row's keys and its `cloudHeld` here. Nothing is held before W7.
+   * A client is keyed by its project route's key: the row's key, whose project id and byte-copy hold (`cloudHeld`) the
+   * row this realm read holds (W7). A key no row read here holds is a migrated row's project id.
    */
   copyOf: (key) => {
+    const known = knownWorkingCopy(key);
+    if (known !== undefined) {
+      return known;
+    }
     const keys = workingCopyKeysSchema.safeParse({ workingCopyId: key, projectId: key });
     return keys.success ? keys.data : undefined;
   },

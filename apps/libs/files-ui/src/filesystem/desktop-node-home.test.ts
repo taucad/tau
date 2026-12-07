@@ -180,7 +180,11 @@ describe('picked node workspaces', () => {
       projects: [],
       roots: [{ backend: 'node', path: homeRoot }],
     });
-    expect(await handleStore.getProjectFileSystemConfig(config.projectId)).toEqual(config);
+    expect(await handleStore.getProjectFileSystemConfig(config.projectId)).toEqual({
+      ...config,
+      workingCopyId: config.projectId,
+      origin: 'migrated',
+    });
     expect(await handleStore.getWorkspaceMetadata(entry.workspaceId)).toMatchObject({ path: picked });
     grantedPaths.add(picked);
     expect(await handleStore.createNodeWorkspace(picked)).toMatchObject({

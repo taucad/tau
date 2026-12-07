@@ -375,6 +375,10 @@ export class WorkspaceFileService {
       /* The roots a configured project route names, admitted or not yet: of two roots that are one folder, the one that
        * holds rows is the one read (project identity OQ10, review M2 c). */
       routedRoots: () => new Set(this._stagedRoutes.projects.map((route) => route.storageRootKey)),
+      routesAt: (storageRootKey, directory) =>
+        this._stagedRoutes.projects.flatMap((route) =>
+          route.storageRootKey === storageRootKey && route.providerBasePath === directory ? [route.prefix] : [],
+        ),
       rootChannels: (storageRootKey) => this._externalChanges.channels(storageRootKey),
       validateRoot: async (storageRootKey) => this._externalChanges.validate(storageRootKey),
       channelsArmed: async (storageRootKey) => this._externalChanges.armed(storageRootKey),
@@ -2128,12 +2132,14 @@ export class WorkspaceFileService {
   /** Mount one staged route on its provider unless an identical mount is already there. */
   private _mountRoute(entry: StagedRouteMount, provider: FileSystemProvider): boolean {
     const { prefix, config, storageRootKey, providerBasePath } = entry;
+    const projectId = entry.kind === 'project' ? config.projectId : undefined;
     const existing = this._mountTable.getExactMount(prefix);
     if (
       existing?.provider === provider &&
       existing.backend === config.backend &&
       existing.storageRootKey === storageRootKey &&
-      existing.providerBasePath === providerBasePath
+      existing.providerBasePath === providerBasePath &&
+      existing.projectId === projectId
     ) {
       return false;
     }
@@ -2142,6 +2148,7 @@ export class WorkspaceFileService {
       storageRootKey,
       providerBasePath,
       class: 'authored',
+      ...(projectId === undefined ? {} : { projectId }),
     });
     return true;
   }

@@ -483,7 +483,7 @@ describe('live reasoning and activity', () => {
       const labelBounds = label.getBoundingClientRect();
       return {
         centerDelta: Math.abs(iconBounds.y + iconBounds.height / 2 - (labelBounds.y + labelBounds.height / 2)),
-        usesExactToken: icon.classList.contains('size-3'),
+        usesExactToken: icon.classList.contains('size-3.5'),
       };
     });
     expect(alignment?.usesExactToken).toBe(true);

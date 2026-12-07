@@ -4084,11 +4084,18 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     }
     if (hold === undefined) {
       /* Not held, yet linked to another project's cloud repository (a separated copy that kept its original's): the
-       * link goes, so the copy reads as not backed up and Back up connects its own (W9 review N3). A stale session,
-       * whose directory names another project now, unlinks nothing. */
+       * link goes, so the copy reads as not backed up and Back up connects its own (W9 review N3). Only where that is
+       * safe: the identity record names this project (a stale session, or a folder with no record, unlinks nothing),
+       * and `.git` is a real directory, so the config is the copy's own. A `.git` pointer file (a person's linked
+       * worktree) shares its main repository's remotes, which are never removed; the refusal stands there. */
       const remotes = await options.port.listRemotes();
       const linked = remotes.filter((remote) => (cloudProjectOf(remote.url) ?? projectId) !== projectId);
-      if (linked.length > 0 && (await identityOnDisk()) === projectId) {
+      const ownGitDirectory = async (): Promise<boolean> => {
+        const live = await liveFiles();
+        const entry = await live.lstat('.git').catch(() => undefined);
+        return entry?.type === 'dir';
+      };
+      if (linked.length > 0 && (await identityOnDisk()) === projectId && (await ownGitDirectory())) {
         for (const remote of linked) {
           // oxlint-disable-next-line no-await-in-loop -- a store holds one cloud remote.
           await options.port.removeRemote(remote.name);

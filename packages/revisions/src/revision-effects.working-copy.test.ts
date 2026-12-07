@@ -554,6 +554,67 @@ describe('a working copy beside its project', () => {
     ]);
   });
 
+  /*
+   * A person's own linked worktree (`git worktree add`): its `.git` is a pointer file, and the remotes a git that
+   * follows it reaches are the main repository's. An identity record there (a host gave the folder an id of its own)
+   * names the session's project, yet no remote is the copy's own to remove: the open leaves them, and a push through
+   * one is refused.
+   */
+  it('should unlink nothing at open where `.git` is a pointer file, though the identity record names this project (W9)', async () => {
+    const main = await syncedProject();
+    const parent = await mkdtemp(join(tmpdir(), 'tau-working-copy-worktree-'));
+    roots.push(parent);
+    const separatedId = projectIdSchema.parse('proj_W9SeparatedDDDDDDDDDD');
+    const worktree = new NodeFsProvider(parent);
+    await worktree.writeFile('.git', `gitdir: ${join(main, '.git', 'worktrees', 'feature')}\n`);
+    await worktree.writeFile('.tau/project.json', `${JSON.stringify({ version: 1, projectId: separatedId })}\n`);
+    const shared = createIsomorphicGitRevisionPort({ filesystem: new NodeFsProvider(main) });
+    const removed = vi.fn();
+    const { actors } = open(parent, { projectId: separatedId }, () => ({
+      ...shared,
+      removeRemote: async (name) => {
+        removed(name);
+        return shared.removeRemote(name);
+      },
+    }));
+
+    await run(actors.remote.readRemote, { projectId: separatedId }).catch(() => undefined);
+
+    expect(removed).not.toHaveBeenCalled();
+    await expect(shared.listRemotes()).resolves.toStrictEqual([
+      expect.objectContaining({ name: 'tau', url: cloudUrl(projectId) }),
+    ]);
+    await expect(run(actors.sync.push, { remote: 'tau', branch: 'main', leases: {} })).rejects.toMatchObject({
+      code: 'PROJECT_CHANGED',
+    });
+  });
+
+  it('should unlink nothing at open in a folder with no identity record, and refuse its mismatched remote (W9)', async () => {
+    const root = await syncedProject();
+    await rm(join(root, '.tau', 'project.json'));
+    const separatedId = projectIdSchema.parse('proj_W9SeparatedDDDDDDDDDD');
+    const removed = vi.fn();
+    const { port, actors } = open(root, { projectId: separatedId }, (inner) => ({
+      ...inner,
+      removeRemote: async (name) => {
+        removed(name);
+        return inner.removeRemote(name);
+      },
+    }));
+
+    await run(actors.remote.readRemote, { projectId: separatedId });
+
+    expect(removed).not.toHaveBeenCalled();
+    await expect(port.listRemotes()).resolves.toStrictEqual([
+      expect.objectContaining({ name: 'tau', url: cloudUrl(projectId) }),
+    ]);
+    await expect(run(actors.sync.push, { remote: 'tau', branch: 'main', leases: {} })).rejects.toMatchObject({
+      code: 'PROJECT_CHANGED',
+      message:
+        'This copy is still linked to another project’s cloud backup. Reopen it, then choose Back up to the cloud.',
+    });
+  });
+
   it('should keep, at open, a remote naming this project, and unlink nothing for a stale session (W9 review N3)', async () => {
     const root = await syncedProject();
     const stale = open(root, { projectId: projectIdSchema.parse('proj_W9SeparatedDDDDDDDDDD') });

@@ -335,7 +335,15 @@ test.each(phoneViewports)(
   'shows one activity line for a streaming run and no second cue on Chat from another surface at $width×$height (WB-08)',
   async (viewport) => {
     await openPhone(viewport, '/__e2e/chat-attachments');
-    await target.installAgentHostGatewayFixture([{ text: 'Thickening the wall now.', gated: true, usage }]);
+    /* Parked on its thought: a streaming answer has no live line beneath its words, so the run waits while it thinks. */
+    await target.installAgentHostGatewayFixture([
+      {
+        reasoningChunks: ['Planning a thicker wall.'],
+        textChunks: ['Thickening the wall now.'],
+        gateChunks: true,
+        usage,
+      },
+    ]);
     await tapDestination('Chat');
     await target.expectVisible(composer(), 60_000);
     await moveSheet('Home', detents.half);
@@ -354,6 +362,9 @@ test.each(phoneViewports)(
     await target.expectCount(navButton('Chat').getByCss('[data-slot="destination-cue"]'), 0);
     expect(await target.getAttribute(navButton('Chat'), 'aria-describedby')).toBeNull();
 
+    // One release per scripted delta: the thought, then the answer.
+    await target.releaseAgentHostGatewayFixture();
+    await target.waitForAgentHostGatewayGate({ kind: 'stream' });
     await target.releaseAgentHostGatewayFixture();
     await tapDestination('Chat');
     await target.expectVisible(selectors.getByText('Thickening the wall now.', { exact: true }), 120_000);

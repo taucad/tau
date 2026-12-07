@@ -45,16 +45,19 @@ export const transcriptTimeDividers = (messages: readonly MyUIMessage[]): Readon
 };
 
 /**
- * The first message that arrived after the reader last saw the chat, where the `New` divider goes. None once the
- * reader has written since: their own request says they have caught up.
+ * The first message that arrived after the reader last saw the chat, where the `New` divider goes: one that began or
+ * finished between their last look and the moment they came back. A turn they watch finish is not new to them. None once
+ * the reader has written since: their own request says they have caught up.
  *
  * @param messages - The transcript, in order.
  * @param seenAt - When the reader last had the chat in front of them, if this device knows.
+ * @param watchedFrom - When the reader came back to the chat; what moves after it, they watched. Defaults to never.
  * @returns The message's id, or `undefined` when nothing is new.
  */
 export const firstUnseenMessageId = (
   messages: readonly MyUIMessage[],
   seenAt: number | undefined,
+  watchedFrom = Number.POSITIVE_INFINITY,
 ): string | undefined => {
   if (seenAt === undefined) {
     return undefined;
@@ -63,7 +66,12 @@ export const firstUnseenMessageId = (
   if (messages.some((message) => message.role === messageRole.user && isAfter(message))) {
     return undefined;
   }
-  return messages.find((message) => message.role !== messageRole.user && isAfter(message))?.id;
+  const isUnwatched = (at: unknown): boolean => typeof at === 'number' && at > seenAt && at <= watchedFrom;
+  return messages.find(
+    (message) =>
+      message.role !== messageRole.user &&
+      (isUnwatched(message.metadata?.createdAt) || isUnwatched(message.metadata?.endedAt)),
+  )?.id;
 };
 
 const readSeen = (chatId: string): number | undefined => {
@@ -84,18 +92,26 @@ const writeSeen = (chatId: string, at: number): void => {
 };
 
 /**
- * Where the `New` divider goes in the open chat. While the chat is open and the page visible, this device records
- * that the reader is looking (on mount, as messages move, and as the page hides or the chat closes). The divider marks the
- * first message that moved after the last such record: when the chat opens, and each time the page comes back into view.
+ * Where the `New` divider goes in the open chat. While the chat is shown and the page visible, this device records that
+ * the reader is looking (as it comes into view, as messages move, and as it leaves view or closes). The divider marks
+ * the first message that moved between the last such record and the reader's return, so a turn they watch finish is
+ * not marked.
  *
  * @param chatId - The open chat.
+ * @param isShown - Whether the chat is on screen; a hidden lane stays mounted but records nothing.
  * @returns The first unseen message's id, or `undefined`.
  */
-export function useFirstUnseenMessageId(chatId: string): string | undefined {
-  const [seen, setSeen] = useState(() => ({ chatId, at: readSeen(chatId) }));
-  const seenAt = seen.chatId === chatId ? seen.at : readSeen(chatId);
-  if (seen.chatId !== chatId) {
-    setSeen({ chatId, at: seenAt });
+export function useFirstUnseenMessageId(chatId: string, isShown = true): string | undefined {
+  /* `since` is when the current look began; never while nobody looks (a hidden lane or page, or a chat just taken). */
+  const [seen, setSeen] = useState(() => ({
+    chatId,
+    at: readSeen(chatId),
+    since: isShown && document.visibilityState === 'visible' ? Date.now() : Number.POSITIVE_INFINITY,
+  }));
+  // Another chat: its last look now; the effect below starts the watch as it takes the new chat.
+  const current = seen.chatId === chatId ? seen : { chatId, at: readSeen(chatId), since: Number.POSITIVE_INFINITY };
+  if (current !== seen) {
+    setSeen(current);
   }
   const messages = useChatSelector((state) => state.messages);
   const latestAt = useMemo(() => {
@@ -107,37 +123,64 @@ export function useFirstUnseenMessageId(chatId: string): string | undefined {
   }, [messages]);
 
   useEffect(() => {
+    if (!isShown) {
+      return undefined;
+    }
+    const isWatching = (): boolean => document.visibilityState === 'visible';
+    /* The reader is back: the marker counts from their last look to now. Read before the write below. */
+    const watch = (): void => {
+      const at = readSeen(chatId);
+      const now = Date.now();
+      setSeen({ chatId, at, since: now });
+      writeSeen(chatId, now);
+    };
+    /* A look already under way (the lane mounted in view) keeps its start, so mounting renders once. */
+    const resume = (): void => {
+      const at = readSeen(chatId);
+      const now = Date.now();
+      setSeen((previous) =>
+        previous.chatId === chatId && previous.since !== Number.POSITIVE_INFINITY
+          ? previous
+          : { chatId, at, since: now },
+      );
+      writeSeen(chatId, now);
+    };
     const mark = (): void => {
-      if (document.visibilityState === 'visible') {
+      if (isWatching()) {
         writeSeen(chatId, Date.now());
       }
     };
     const onVisibility = (): void => {
-      if (document.visibilityState === 'visible') {
-        setSeen({ chatId, at: readSeen(chatId) });
-        mark();
+      if (isWatching()) {
+        watch();
       } else {
         writeSeen(chatId, Date.now());
       }
     };
-    mark();
+    if (isWatching()) {
+      resume();
+    }
     document.addEventListener('visibilitychange', onVisibility);
     globalThis.addEventListener('pagehide', mark);
     return () => {
       mark();
+      setSeen((previous) => ({ ...previous, since: Number.POSITIVE_INFINITY }));
       document.removeEventListener('visibilitychange', onVisibility);
       globalThis.removeEventListener('pagehide', mark);
     };
-  }, [chatId]);
+  }, [chatId, isShown]);
 
   /* A message that moves while the reader watches is seen as it moves. */
   useEffect(() => {
-    if (latestAt > 0 && document.visibilityState === 'visible') {
+    if (isShown && latestAt > 0 && document.visibilityState === 'visible') {
       writeSeen(chatId, Date.now());
     }
-  }, [chatId, latestAt]);
+  }, [chatId, isShown, latestAt]);
 
-  return useMemo(() => firstUnseenMessageId(messages, seenAt), [messages, seenAt]);
+  return useMemo(
+    () => firstUnseenMessageId(messages, current.at, current.since),
+    [messages, current.at, current.since],
+  );
 }
 
 /** The open chat's first unseen message, handed from the transcript to its rows. */

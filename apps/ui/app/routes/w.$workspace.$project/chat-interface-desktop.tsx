@@ -306,6 +306,7 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
                             headerClassName={chatLaneInsets.header}
                             archiveClassName={chatLaneInsets.archive}
                             isExpanded={desktopLayout.chatOpen}
+                            isShown={chatVisible}
                             setIsExpanded={(value) => {
                               setChatOpen(typeof value === 'function' ? value(desktopLayout.chatOpen) : value);
                             }}

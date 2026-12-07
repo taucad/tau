@@ -639,7 +639,7 @@ describe('ChatMessage activity composition', () => {
     expect(group.textContent).not.toMatch(/steps?/u);
   });
 
-  it('draws the live line on its own under streaming words, and only for the latest message', () => {
+  it('draws the live line on its own under a resting checkpoint, and only for the latest message', () => {
     const earlier: MyUIMessage = {
       id: 'msg-earlier',
       role: 'assistant',
@@ -656,7 +656,8 @@ describe('ChatMessage activity composition', () => {
           input: { targetFile: 'main.scad' },
           output: { content: '', size: 0, contentKind: 'text', totalLines: 0 },
         },
-        { type: 'text', text: 'Drafting the answer', state: 'streaming' },
+        // A finished checkpoint mid-turn: the line ("Planning next moves") follows it. Streaming answer words draw none.
+        { type: 'text', text: 'Checked the file', state: 'done' },
       ],
     };
     setMessages([earlier, message], 'streaming');
@@ -664,9 +665,7 @@ describe('ChatMessage activity composition', () => {
     const { unmount } = render(<ChatMessage messageId={message.id} />);
     expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-live', 'false');
     const line = screen.getByTestId('live-line');
-    expect(screen.getByText('Drafting the answer').compareDocumentPosition(line)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
+    expect(screen.getByText('Checked the file').compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     unmount();
 
     render(<ChatMessage messageId={earlier.id} />);

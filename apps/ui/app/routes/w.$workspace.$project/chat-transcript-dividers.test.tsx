@@ -86,8 +86,8 @@ describe('firstUnseenMessageId', () => {
 describe('useFirstUnseenMessageId', () => {
   let visibility: DocumentVisibilityState = 'visible';
 
-  function Probe(): React.JSX.Element {
-    return <span data-testid='first'>{useFirstUnseenMessageId('chat-1') ?? 'none'}</span>;
+  function Probe({ isShown = true }: { readonly isShown?: boolean }): React.JSX.Element {
+    return <span data-testid='first'>{useFirstUnseenMessageId('chat-1', isShown) ?? 'none'}</span>;
   }
 
   const setVisibility = (state: DocumentVisibilityState): void => {
@@ -144,5 +144,48 @@ describe('useFirstUnseenMessageId', () => {
     chat.messages = [...chat.messages, message('c', 'assistant', { createdAt: 101 * minute })];
     rerender(<Probe />);
     expect(screen.getByTestId('first')).toHaveTextContent('none');
+  });
+
+  it('marks nothing for a turn that began before the last look and finishes while the reader watches', () => {
+    globalThis.localStorage.setItem(chatSeenStorageKey('chat-1'), String(95 * minute));
+    const running = message('c', 'assistant', { createdAt: 94 * minute });
+    chat.messages = [...chat.messages, running];
+    const { rerender } = render(<Probe />);
+    expect(screen.getByTestId('first')).toHaveTextContent('none');
+
+    vi.setSystemTime(101 * minute);
+    chat.messages = [
+      ...chat.messages.slice(0, -1),
+      message('c', 'assistant', { createdAt: 94 * minute, endedAt: 101 * minute }),
+    ];
+    rerender(<Probe />);
+    expect(screen.getByTestId('first')).toHaveTextContent('none');
+  });
+
+  it('keeps an unread marker where it is while a later answer arrives in view', () => {
+    globalThis.localStorage.setItem(chatSeenStorageKey('chat-1'), String(95 * minute));
+    chat.messages = [...chat.messages, message('c', 'assistant', { createdAt: 97 * minute, endedAt: 98 * minute })];
+    const { rerender } = render(<Probe />);
+    expect(screen.getByTestId('first')).toHaveTextContent('c');
+
+    vi.setSystemTime(105 * minute);
+    chat.messages = [...chat.messages, message('d', 'assistant', { createdAt: 104 * minute, endedAt: 105 * minute })];
+    rerender(<Probe />);
+    expect(screen.getByTestId('first')).toHaveTextContent('c');
+  });
+
+  it('records nothing while the chat lane is hidden, and marks what arrived once it is shown', () => {
+    globalThis.localStorage.setItem(chatSeenStorageKey('chat-1'), String(95 * minute));
+    const { rerender } = render(<Probe isShown={false} />);
+    expect(Number(globalThis.localStorage.getItem(chatSeenStorageKey('chat-1')))).toBe(95 * minute);
+
+    vi.setSystemTime(130 * minute);
+    chat.messages = [...chat.messages, message('c', 'assistant', { createdAt: 120 * minute, endedAt: 125 * minute })];
+    rerender(<Probe isShown={false} />);
+    expect(Number(globalThis.localStorage.getItem(chatSeenStorageKey('chat-1')))).toBe(95 * minute);
+
+    rerender(<Probe isShown />);
+    expect(screen.getByTestId('first')).toHaveTextContent('c');
+    expect(Number(globalThis.localStorage.getItem(chatSeenStorageKey('chat-1')))).toBe(130 * minute);
   });
 });

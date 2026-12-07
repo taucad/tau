@@ -208,7 +208,7 @@ const answer = (
       createdAt: Date.now() - (options.startedAgo ?? 0),
       ...(options.endedAt === undefined ? {} : { endedAt: options.endedAt }),
     },
-  } as unknown as MyUIMessage;
+  };
 };
 
 type Scene = Readonly<{
@@ -431,7 +431,7 @@ describe('Activity feed screenshots', () => {
             input: { command: 'pnpm format' },
             approval: { id: 'approval-1' },
             toolMetadata: { tau: { kind: 'execute', title: 'pnpm format' } },
-          } as unknown as MyMessagePart,
+          } satisfies MyMessagePart,
         ]),
       ],
       status: 'streaming',
@@ -560,7 +560,7 @@ describe('Activity feed screenshots', () => {
     mount(threadAcrossDays());
     const dividers = screen.getAllByRole('separator').map((divider) => divider.getAttribute('aria-label'));
     expect(dividers).toEqual([
-      expect.stringMatching(/^\w+day, \w{3} \d{1,2} at 10:26 AM$/u),
+      expect.stringMatching(/^\w+day, \w{3} \d{1,2}(?:, \d{4})? at 10:26 AM$/u),
       'Yesterday at 10:14 AM',
       'New',
     ]);

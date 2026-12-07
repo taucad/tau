@@ -296,6 +296,8 @@ type ChatHistoryProps = {
   /** Classes for the archived-chats view, which has no header row to take that inset. */
   readonly archiveClassName?: string;
   readonly isExpanded?: boolean;
+  /** Whether the chat is on screen: a hidden desktop lane stays mounted, and records no look at the chat. */
+  readonly isShown?: boolean;
   readonly setIsExpanded?: (value: boolean | ((current: boolean) => boolean)) => void;
 };
 
@@ -332,6 +334,7 @@ const ExpandedChatHistory = memo(function ({
   className,
   headerClassName,
   isExpanded,
+  isShown = true,
   setIsExpanded,
   formattedKeyCombination,
 }: ChatHistoryProps & { readonly formattedKeyCombination: string }) {
@@ -424,7 +427,7 @@ const ExpandedChatHistory = memo(function ({
   );
 
   const groups = useChatSelector((state) => state.turnGroups);
-  const firstUnseenMessageId = useFirstUnseenMessageId(activeChatId);
+  const firstUnseenMessageId = useFirstUnseenMessageId(activeChatId, isShown);
   const transcript = useChatSelector((state) => state.transcript);
   /* A new project's first message on its way from Home (WP-12 with WP-07 step 5) holds the first row's place until
    * the transcript draws a measured row: through the load, an empty answer before the seed, and Virtuoso's probe. */

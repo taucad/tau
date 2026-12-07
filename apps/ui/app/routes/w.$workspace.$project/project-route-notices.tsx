@@ -210,7 +210,7 @@ const heldCopiesNotice = ({ away, unknown, cloudHeld }: MissingProjectCopies): P
         icon: FolderX,
         tone: 'neutral',
         title: 'This project can’t be opened from this device',
-        description: `${copiesIn(unknown)}, and Tau can’t read it as a project. See what’s wrong in the project library, or download another copy from Tau Cloud.`,
+        description: `${copiesIn(unknown)}, and Tau can’t read it as a project. See what’s wrong in the project library, or download another copy from the cloud.`,
         actions: [{ ...showInLibraryAction, isPrimary: true }, downloadCopyAction],
       };
     }
@@ -240,7 +240,7 @@ const heldCopiesNotice = ({ away, unknown, cloudHeld }: MissingProjectCopies): P
     title: 'This project is in a folder that isn’t connected',
     description: `${copiesIn(away)}. ${
       cloudHeld
-        ? 'Reconnect the folder to open it, or download another copy from Tau Cloud.'
+        ? 'Reconnect the folder to open it, or download another copy from the cloud.'
         : 'Reconnect the folder to open it.'
     }${unsynced ? ' That copy may hold changes that aren’t backed up.' : ''}`,
     actions: [

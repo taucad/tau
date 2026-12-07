@@ -31,7 +31,6 @@ import {
   DropdownMenuToggleGroupItem,
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
-import { DrawerGroup, DrawerGroupLabel } from '@taucad/ui/components/drawer';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { AxisLabel } from '#cad/section-tool-row.jsx';
@@ -549,6 +548,8 @@ function ResetViewerSettingsButton({
       controlSize='control'
       data-slot='viewer-settings-reset'
       aria-label='Reset viewer settings'
+      // Drawn 36px in the 60px header: 4px above and below give its tap 44px (Rule 1).
+      className='touch-reach-y-1'
       disabled={!isChanged}
       onClick={onReset}
     >
@@ -558,25 +559,18 @@ function ResetViewerSettingsButton({
 }
 
 /**
- * One section of the root view: on a phone's drawer a muted label over a `DrawerGroup` card of its rows (OP65, Rule 5),
- * in the menu a label over its rows, a separator before every section but the first.
+ * One section of the root view: a label over its rows, a separator before every section but the first. It is called
+ * as a function, so the menu sees a fragment of its parts: on a phone's drawer the menu's own grouping then draws the
+ * label as the muted label over one card of the section's rows (OP2, OP65, Rule 5), as every responsive menu does.
+ *
+ * @param section - The section's label, whether it is the first and its rows.
+ * @returns The section's separator, label and rows.
  */
-function ViewerSettingsSection({
+function viewerSettingsSection({
   label,
   isFirst = false,
-  isDrawer,
   children,
-}: Readonly<{ label: string; isFirst?: boolean; isDrawer: boolean; children: React.ReactNode }>): React.JSX.Element {
-  if (isDrawer) {
-    return (
-      <>
-        <DrawerGroupLabel aria-hidden='true'>{label}</DrawerGroupLabel>
-        <DrawerGroup role='group' aria-label={label}>
-          {children}
-        </DrawerGroup>
-      </>
-    );
-  }
+}: Readonly<{ label: string; isFirst?: boolean; children: React.ReactNode }>): React.JSX.Element {
   return (
     <>
       {isFirst ? undefined : <DropdownMenuSeparator />}
@@ -718,86 +712,102 @@ export function ViewerSettings({
           isClosingFromPointerRef.current = false;
         }}
       >
-        {!is2dGeometry && (
-          <ViewerSettingsSection isFirst label='Model' isDrawer={isDrawer}>
-            <DropdownMenuSwitchItem
-              icon={<Box />}
-              description={sourceLine(marks['display.surfaces'])}
-              isChecked={enableSurfaces}
-              onIsCheckedChange={handlers.surfaces}
-            >
-              Surfaces
-            </DropdownMenuSwitchItem>
-            <DropdownMenuSwitchItem
-              icon={<Spline />}
-              description={sourceLine(marks['display.lines'])}
-              isChecked={enableLines}
-              onIsCheckedChange={handlers.lines}
-            >
-              Edges
-            </DropdownMenuSwitchItem>
-            <DropdownMenuSwitchItem
-              icon={<Sparkles />}
-              description={sourceLine(
-                marks['display.matcap'],
-                `Lighting effects are ${enableMatcap ? 'inactive' : 'active'}`,
-              )}
-              isChecked={enableMatcap}
-              onIsCheckedChange={handlers.matcap}
-            >
-              Matcap{' '}
-              <InfoTooltip>
-                A material that gives models a consistent appearance independent of scene lighting.
-                <br /> Rendering performance is improved with this enabled.
-              </InfoTooltip>
-            </DropdownMenuSwitchItem>
-          </ViewerSettingsSection>
-        )}
-        <ViewerSettingsSection label='Viewport' isFirst={is2dGeometry} isDrawer={isDrawer}>
-          <DropdownMenuSwitchItem
-            className={cn(is2dGeometry && 'hidden')}
-            icon={<Rotate3D />}
-            description={sourceLine(marks['display.gizmo'])}
-            isChecked={enableGizmo}
-            onIsCheckedChange={handlers.gizmo}
-          >
-            Gizmo
-          </DropdownMenuSwitchItem>
-          <DropdownMenuSwitchItem
-            icon={<Grid3X3 />}
-            description={sourceLine(marks['display.grid'])}
-            isChecked={enableGrid}
-            onIsCheckedChange={handlers.grid}
-          >
-            Grid
-          </DropdownMenuSwitchItem>
-          <DropdownMenuSwitchItem
-            icon={<Axis3D />}
-            description={sourceLine(marks['display.axes'])}
-            isChecked={enableAxes}
-            onIsCheckedChange={handlers.axes}
-          >
-            Axes
-          </DropdownMenuSwitchItem>
-          {!is2dGeometry && (
+        {!is2dGeometry &&
+          viewerSettingsSection({
+            isFirst: true,
+            label: 'Model',
+            children: (
+              <>
+                <DropdownMenuSwitchItem
+                  icon={<Box />}
+                  description={sourceLine(marks['display.surfaces'])}
+                  isChecked={enableSurfaces}
+                  onIsCheckedChange={handlers.surfaces}
+                >
+                  Surfaces
+                </DropdownMenuSwitchItem>
+                <DropdownMenuSwitchItem
+                  icon={<Spline />}
+                  description={sourceLine(marks['display.lines'])}
+                  isChecked={enableLines}
+                  onIsCheckedChange={handlers.lines}
+                >
+                  Edges
+                </DropdownMenuSwitchItem>
+                <DropdownMenuSwitchItem
+                  icon={<Sparkles />}
+                  description={sourceLine(
+                    marks['display.matcap'],
+                    `Lighting effects are ${enableMatcap ? 'inactive' : 'active'}`,
+                  )}
+                  isChecked={enableMatcap}
+                  onIsCheckedChange={handlers.matcap}
+                >
+                  Matcap{' '}
+                  <InfoTooltip>
+                    A material that gives models a consistent appearance independent of scene lighting.
+                    <br /> Rendering performance is improved with this enabled.
+                  </InfoTooltip>
+                </DropdownMenuSwitchItem>
+              </>
+            ),
+          })}
+        {viewerSettingsSection({
+          label: 'Viewport',
+          isFirst: is2dGeometry,
+          children: (
             <>
-              <DropdownMenuToggleGroupItem
-                value={upDirection}
-                options={upDirectionOptions}
-                onValueChange={handlers.upDirection}
+              <DropdownMenuSwitchItem
+                className={cn(is2dGeometry && 'hidden')}
+                icon={<Rotate3D />}
+                description={sourceLine(marks['display.gizmo'])}
+                isChecked={enableGizmo}
+                onIsCheckedChange={handlers.gizmo}
               >
-                <ArrowUp />
-                Up Direction
-              </DropdownMenuToggleGroupItem>
-              <FieldOfViewRow />
+                Gizmo
+              </DropdownMenuSwitchItem>
+              <DropdownMenuSwitchItem
+                icon={<Grid3X3 />}
+                description={sourceLine(marks['display.grid'])}
+                isChecked={enableGrid}
+                onIsCheckedChange={handlers.grid}
+              >
+                Grid
+              </DropdownMenuSwitchItem>
+              <DropdownMenuSwitchItem
+                icon={<Axis3D />}
+                description={sourceLine(marks['display.axes'])}
+                isChecked={enableAxes}
+                onIsCheckedChange={handlers.axes}
+              >
+                Axes
+              </DropdownMenuSwitchItem>
+              {!is2dGeometry && (
+                <>
+                  <DropdownMenuToggleGroupItem
+                    value={upDirection}
+                    options={upDirectionOptions}
+                    onValueChange={handlers.upDirection}
+                  >
+                    <ArrowUp />
+                    Up Direction
+                  </DropdownMenuToggleGroupItem>
+                  <FieldOfViewRow />
+                </>
+              )}
+              <GridUnitsRow />
             </>
-          )}
-          <GridUnitsRow />
-        </ViewerSettingsSection>
-        <ViewerSettingsSection label='Rendering' isDrawer={isDrawer}>
-          {operationTimeout ? <TimeoutRow operationTimeout={operationTimeout} /> : undefined}
-          <resetParts.Provider value={resetParts.parts}>{kernelSettings}</resetParts.Provider>
-        </ViewerSettingsSection>
+          ),
+        })}
+        {viewerSettingsSection({
+          label: 'Rendering',
+          children: (
+            <>
+              {operationTimeout ? <TimeoutRow operationTimeout={operationTimeout} /> : undefined}
+              <resetParts.Provider value={resetParts.parts}>{kernelSettings}</resetParts.Provider>
+            </>
+          ),
+        })}
         {isDrawer ? undefined : (
           <ResetViewerSettingsItem isChanged={viewerReset.isChanged} onReset={viewerReset.reset} />
         )}

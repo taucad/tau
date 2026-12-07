@@ -735,9 +735,20 @@ describe('ViewerSettings on a phone', () => {
     expect(list).not.toContainElement(reset);
     expect(reset).not.toHaveAttribute('data-drawer-row');
     expect(reset).toBeEnabled();
-    // OP65: the root view's sections are DrawerGroup cards, each named by its label.
-    const cards = [...drawer.querySelectorAll<HTMLElement>('[data-slot=drawer-group]')];
-    expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual(['Model', 'Viewport', 'Rendering']);
+    // OP2, OP65: the root view's sections are the menu drawer's own cards, side by side on its ground, each under its
+    // label; no card holds another.
+    const sections = [...drawer.querySelectorAll<HTMLElement>('[data-slot=dropdown-menu-drawer-section]')];
+    expect(sections.map((section) => section.querySelector('[data-slot=dropdown-menu-label]')?.textContent)).toEqual([
+      'Model',
+      'Viewport',
+      'Rendering',
+    ]);
+    const cards = sections.map((section) =>
+      section.querySelector<HTMLElement>('[data-slot=dropdown-menu-drawer-card]'),
+    );
+    expect(
+      drawer.querySelector('[data-slot=dropdown-menu-drawer-card] [data-slot=dropdown-menu-drawer-card]'),
+    ).toBeNull();
     expect(cards[0]).toContainElement(within(drawer).getByRole('switch', { name: 'Surfaces' }));
     expect(cards[2]).toContainElement(within(drawer).getByRole('button', { name: 'Kernel settings, Defaults' }));
   });
@@ -780,8 +791,11 @@ describe('ViewerSettings on a phone', () => {
     // A unit is a setting: the drawer and the sub-view stay open.
     expect(within(drawer).getByRole('group', { name: 'Grid & units' })).toBeVisible();
 
-    const back = within(view).getByRole('button', { name: 'Back to Viewer settings' });
-    expect(back).toMatchTextContent(/^Back$/u);
+    // OP19: the header names the sub-view, and its Back is the header's 44px circle in place of Close.
+    const bar = drawer.querySelector<HTMLElement>('[data-slot=drawer-bar]')!;
+    expect(bar).toHaveTextContent('Grid & units');
+    const back = within(bar).getByRole('button', { name: 'Back to Viewer settings' });
+    expect(back).toHaveAttribute('data-slot', 'drawer-action');
     fireEvent.click(back);
     expect(within(drawer).queryByRole('group', { name: 'Grid & units' })).not.toBeInTheDocument();
     await waitFor(() => {
@@ -815,12 +829,12 @@ describe('ViewerSettings on a phone', () => {
     // The menu's one reset restores the kernel's settings too (OP17).
     expect(within(view).queryByRole('button', { name: 'Reset to defaults' })).not.toBeInTheDocument();
 
-    // A preset list nests one level deeper, under its own Back row.
+    // A preset list nests one level deeper; the header's Back then returns to Kernel settings.
     fireEvent.click(within(view).getByRole('button', { name: 'Quality, Draft' }));
     const quality = within(drawer).getByRole('group', { name: 'Quality' });
     fireEvent.click(within(quality).getByRole('radio', { name: 'Fine' }));
     expect(kernelChange).toHaveBeenLastCalledWith(expect.objectContaining({ quality: 'fine' }));
-    fireEvent.click(within(quality).getByRole('button', { name: 'Back to Kernel settings' }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Back to Kernel settings' }));
     expect(within(drawer).getByRole('group', { name: 'Kernel settings' })).toBeVisible();
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Back to Viewer settings' }));

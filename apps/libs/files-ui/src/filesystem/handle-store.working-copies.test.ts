@@ -4,7 +4,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { idPrefix } from '@taucad/types/constants';
 
-import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import type * as HandleStore from '#filesystem/handle-store.js';
 import type * as WorkingCopyRowModule from '#filesystem/working-copy-row.js';
@@ -423,6 +423,42 @@ describe('fs-handles v5: the working-copies store', () => {
       const read = await store.getProjectFileSystemConfig(row!.workingCopyId);
       expect(read?.recordDevices).toEqual({ current: ['d1'], retired: ['d0'] });
       expect(read?.cloudHeld).toBeUndefined();
+    });
+
+    /* W9, OQ22, I15: Make a separate project changes a row's project id in place; a migrated row also gets a key. */
+    it('should give a separated copy its new project id under the same minted key, and forget its cloud facts', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered', cloudHeld: { devices: ['d0'] }, cloudRemote: true },
+      ]);
+
+      const separated = await store.separateWorkingCopy(row!.workingCopyId, projectB);
+
+      expect(separated).toMatchObject({ workingCopyId: row!.workingCopyId, projectId: projectB, cloudRemote: false });
+      expect(separated?.cloudHeld).toBeUndefined();
+      const read = await store.getProjectFileSystemConfig(row!.workingCopyId);
+      expect(read).toMatchObject({ projectId: projectB, providerBasePath: 'one', origin: 'discovered' });
+      expect(await store.getWorkingCopiesOfProject(projectA)).toEqual([]);
+    });
+
+    it('should move a migrated row to a minted key when it separates, leaving nothing keyed by the old id (I15)', async () => {
+      const store = await loadStore([home(projectA, 'one')]);
+
+      const separated = await store.separateWorkingCopy(migratedWorkingCopyId(projectA), projectB);
+
+      expect(separated?.workingCopyId).not.toBe(projectA);
+      expect(separated?.workingCopyId.startsWith(`${idPrefix.workingCopy}_`)).toBe(true);
+      expect(separated).toMatchObject({ projectId: projectB, origin: 'created', providerBasePath: 'one' });
+      expect(await store.getProjectFileSystemConfig(projectA)).toBeUndefined();
+      const rows = await rawAll('workingCopies');
+      expect(rows.map((value) => (value as { workingCopyId: string }).workingCopyId)).toEqual([
+        separated?.workingCopyId,
+      ]);
+    });
+
+    it('should separate nothing for a key with no row', async () => {
+      const store = await loadStore();
+      await expect(store.separateWorkingCopy(mintedKey, projectB)).resolves.toBeUndefined();
     });
 
     it('should add a hold only on a copy that has never opened here, and never clear one', async () => {

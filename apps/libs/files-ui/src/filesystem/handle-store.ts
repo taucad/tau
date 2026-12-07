@@ -41,7 +41,7 @@
 import { Topic } from '@taucad/events';
 import { idPrefix } from '@taucad/types/constants';
 import { generateWorkingCopyId } from '@taucad/project-core/project-id';
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { assertRootedPath } from '@taucad/utils/path';
 import type {
@@ -2925,6 +2925,55 @@ export async function setWorkingCopyHolds(
     return rows;
   });
   rememberWorkingCopies(updated);
+}
+
+/**
+ * **Make a separate project** on one row (project identity W9, OQ22): the row takes the new project id in place and
+ * keeps its directory and key, so the device state its key names stays with it. A migrated row's key is the project id
+ * it is leaving, so it moves to a minted key in the same transaction (I15) and becomes a `created` row; its other device
+ * state is the caller's to move or drop. The row's byte-copy hold and cloud facts are dropped: the copy's own hold record
+ * decides, and it has no cloud remote now.
+ *
+ * @param workingCopyId - The row's key.
+ * @param becomes - The new project id.
+ * @returns The row as stored, or `undefined` when no row has the key.
+ * @public
+ */
+export async function separateWorkingCopy(
+  workingCopyId: WorkingCopyId,
+  becomes: ProjectId,
+): Promise<WorkingCopyRow | undefined> {
+  const separated = await withProjectRootConfigurationMutation(async () =>
+    withDb(async (db) => {
+      const tx = db.transaction(workingCopiesStoreName, 'readwrite');
+      const done = waitForTransaction(tx);
+      const store = tx.objectStore(workingCopiesStoreName);
+      const stored: unknown = await readRequest(store.get(workingCopyId));
+      const row = readWorkingCopyRow(stored);
+      if (row === undefined) {
+        await done;
+        return undefined;
+      }
+      const rekeyed = (row.workingCopyId as string) === row.projectId;
+      const { cloudHeld: _held, unsyncedAtClose: _unsynced, ...kept } = stored as Record<string, unknown>;
+      const next = {
+        ...kept,
+        projectId: becomes,
+        cloudRemote: false,
+        ...(rekeyed ? { workingCopyId: generateWorkingCopyId(), origin: 'created' } : {}),
+      };
+      if (rekeyed) {
+        store.delete(workingCopyId);
+      }
+      store.put(next);
+      await done;
+      return readWorkingCopyRow(next);
+    }),
+  );
+  if (separated !== undefined) {
+    rememberWorkingCopies([separated]);
+  }
+  return separated;
 }
 
 export type WorkspaceBindingRepair = {

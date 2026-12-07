@@ -38,6 +38,7 @@ import {
   getWorkspaceMetadata,
   isNodeWorkspace,
   isNodeWorkspaceConnected,
+  separateWorkingCopy,
   setProjectCreationLocation,
 } from '@taucad/files-ui/filesystem/handle-store';
 import { isOrphanedProjectRoute } from '@taucad/files-ui/filesystem/orphaned-project-route';
@@ -78,6 +79,7 @@ import type {
 } from '#types/project-library-io.types.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
 
 /** What a duplicate's name ends with. */
 const copySuffix = ' (Copy)';
@@ -764,6 +766,65 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       projectId: targetId,
       slugs: { workspaceSlug, projectSlug: directorySlug(providerBasePath) },
     };
+  };
+
+  /**
+   * **Make a separate project** of one working copy, in place (project identity W9, OQ1, OQ22): the copy keeps its
+   * directory, history, files and chats and becomes a new project under a fresh id, so it never syncs into the project
+   * it was a copy of. In order, each step safe to stop after:
+   *
+   * 1. `holdRevisions` (the copy's revision client) holds the copy with no remote to restore, naming the new id, removes
+   *    its cloud remote and rotates its record devices: from here nothing reaches the original's cloud;
+   * 2. the directory's identity record names the new id, and its chats' `resourceId` follow;
+   * 3. the row takes the new id; a migrated row moves to a minted key with its library state and layout, and the old
+   *    key's other device state is dropped (I15);
+   * 4. the project's session closes, so its next open runs under the new id, and that open deletes the hold.
+   *
+   * @param routeKey - The copy's route key.
+   * @param holdRevisions - The revisions half (`RevisionClient.separateCopy`).
+   * @returns The copy's keys afterwards.
+   */
+  public readonly makeSeparateProject = async (
+    routeKey: string,
+    holdRevisions: (becomes: ProjectId) => Promise<void>,
+  ): Promise<Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId }>> => {
+    await this.#host.whenDiscoveryReady();
+    const { routeId } = await resolveRouteKeys(routeKey);
+    const becomes = generateProjectId();
+    await holdRevisions(becomes);
+    const fileManager = await this.#host.facade();
+    await fileManager.recordFiles.writeFile(
+      `/projects/${routeId}/${projectIdentityPath}`,
+      serializeProjectIdentity({ version: 1, projectId: becomes }),
+    );
+    const chatStore = this.#host.chatStore();
+    for (const chat of (await chatStore?.getChatsForResource(routeId, { includeDeleted: true })) ?? []) {
+      // oxlint-disable-next-line no-await-in-loop -- one chat record after another, as the store writes them.
+      await chatStore?.updateChat(routeId, chat.id, { resourceId: becomes });
+    }
+    const row = await separateWorkingCopy(routeId, becomes);
+    if (row === undefined) {
+      throw new Error(`Project locator not found: ${routeKey}`);
+    }
+    const worker = await this.#host.readiedWorker();
+    const state = await worker.getProjectLibraryState(routeId);
+    if (state !== undefined) {
+      await worker.createProjectLibraryState({ ...state, workingCopyId: row.workingCopyId, projectId: becomes });
+    }
+    if (row.workingCopyId !== routeId) {
+      /* OQ22: the layout moves with the library state; everything else the old key names is dropped with it. */
+      const layout = await worker.getEditorState(routeId);
+      if (layout !== undefined) {
+        await worker.updateEditorState({ ...layout, workingCopyId: row.workingCopyId });
+      }
+      await worker.deleteProjectResources(routeId);
+      this.#host.services.cloudIntent.clear(routeId);
+    }
+    this.#host.sessions()?.send({ type: 'close', projectId: routeKey, reason: 'user' });
+    await fileManager.workspace.syncProjectRoots();
+    this.#host.noteLibraryChanged();
+    this.#rowChanged(routeKey);
+    return { workingCopyId: row.workingCopyId, projectId: becomes };
   };
 
   /**

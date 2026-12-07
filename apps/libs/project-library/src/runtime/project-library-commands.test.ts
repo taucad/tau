@@ -23,6 +23,9 @@ import type {
 } from '#runtime/project-library-commands.js';
 import type { ProjectLibraryRootFacade, ProjectLibraryWorker } from '#types/project-library-io.types.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
+import type { ProjectLibraryState } from '#types/project-library.types.js';
+import type { EditorState } from '@taucad/ui-core/types/editor.types';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 
@@ -62,6 +65,12 @@ vi.mock('@taucad/agent-host/browser', () => ({
   },
 }));
 
+/* A separation's row and route (W9): the store's own rows are `handle-store.working-copies.test.ts`. */
+const separation = vi.hoisted(() => ({
+  separate: (..._args: readonly unknown[]): unknown => undefined,
+  routeId: '' as string,
+}));
+
 /* A create's storage: the Home backend, and an allocation that records the name it is asked for. */
 const creation = vi.hoisted(() => ({
   storageResolved: vi.fn(),
@@ -73,14 +82,20 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
     creation.storageResolved();
     return 'opfs';
   },
+  separateWorkingCopy: async (...args: readonly unknown[]) => separation.separate(...args),
 }));
-vi.mock('#runtime/project-library-storage.js', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  allocateProjectBasePath: async (_client: unknown, _root: unknown, name: string) => {
-    creation.allocatedNames.push(name);
-    throw new Error('stop after allocation');
-  },
-}));
+vi.mock('#runtime/project-library-storage.js', async (importOriginal) => {
+  const original = await importOriginal<Record<string, unknown> & { resolveRouteKeys: (key: string) => unknown }>();
+  return {
+    ...original,
+    allocateProjectBasePath: async (_client: unknown, _root: unknown, name: string) => {
+      creation.allocatedNames.push(name);
+      throw new Error('stop after allocation');
+    },
+    resolveRouteKeys: async (routeKey: string) =>
+      separation.routeId === '' ? original.resolveRouteKeys(routeKey) : { routeId: separation.routeId },
+  };
+});
 
 /** A chat's projection, as the stand-in `isCaughtUp` below reads it. */
 type Projection = Readonly<{ caughtUp: boolean }>;
@@ -398,5 +413,124 @@ describe('ProjectCommands.createProject naming (C1)', () => {
     await expect(created).rejects.toThrow('stop after allocation');
     expect(generate).not.toHaveBeenCalled();
     expect(creation.allocatedNames).toEqual(['Pipe Wall Bracket']);
+  });
+});
+
+describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)', () => {
+  type Host = ProjectCommandsHost<ProjectLibraryWorker, Projection>;
+
+  const minted = examplePrefixedId(idPrefix.workingCopy, 'minted');
+  const fresh = examplePrefixedId(idPrefix.workingCopy, 'fresh');
+
+  /** A copy at `routeId`, its row answering `separated`, and a log of every step in the order it ran. */
+  const separateWith = (routeId: string, separated: (becomes: string) => unknown) => {
+    const steps: string[] = [];
+    separation.routeId = routeId;
+    separation.separate = (_key, becomes) => {
+      steps.push('row');
+      return separated(becomes as string);
+    };
+    const fileManager = {
+      recordFiles: {
+        writeFile: async (path: string, data: Uint8Array<ArrayBuffer>) => {
+          steps.push(`identity ${path} ${new TextDecoder().decode(data)}`);
+        },
+      },
+      workspace: { syncProjectRoots: async () => undefined },
+    } as unknown as ProjectLibraryRootFacade;
+    const chats = mock<ChatStorage>({
+      getChatsForResource: async () => [chatOf('c1'), chatOf('c2')],
+    });
+    chats.updateChat.mockImplementation(async (_key: string, chatId: string) => {
+      steps.push(`chat ${chatId}`);
+      return chatOf(chatId);
+    });
+    const worker = mock<ProjectLibraryWorker>({
+      getProjectLibraryState: async (key): Promise<ProjectLibraryState> => ({
+        workingCopyId: key,
+        projectId: projectIdSchema.parse(p1),
+        lastActivityAt: 7,
+      }),
+      getEditorState: async (key) => mock<EditorState>({ workingCopyId: key, focusedChatId: 'c1' }),
+    });
+    const registry = registryOf([p1]);
+    const clear = vi.fn();
+    const host = mock<Host>({
+      services: { ...services, cloudIntent: { set: notCalled, clear } },
+      whenDiscoveryReady: async () => undefined,
+      facade: async () => fileManager,
+      chatStore: () => chats,
+      readiedWorker: async () => worker,
+      sessions: () => registry,
+      refreshListingRows: async () => undefined,
+    });
+    const hold = vi.fn(async (becomes: string) => {
+      steps.push(`hold ${becomes}`);
+    });
+    const commands = new ProjectCommands(host);
+    return { steps, hold, commands, worker, chats, registry, clear, fileManager };
+  };
+
+  afterEach(() => {
+    separation.routeId = '';
+    separation.separate = () => undefined;
+  });
+
+  it('should hold the copy first, then write its new identity, its chats and its row, and close its session', async () => {
+    const { steps, hold, commands, worker, chats, registry, clear } = separateWith(minted, (becomes) => ({
+      workingCopyId: minted,
+      projectId: becomes,
+    }));
+
+    const keys = await commands.makeSeparateProject(p1, hold);
+
+    expect(keys.workingCopyId).toBe(minted);
+    expect(keys.projectId).not.toBe(p1);
+    expect(keys.projectId.startsWith(`${idPrefix.project}_`)).toBe(true);
+    /* Nothing reaches the original's cloud before the copy is held, so the hold comes first (I9). */
+    expect(steps).toEqual([
+      `hold ${keys.projectId}`,
+      `identity /projects/${minted}/.tau/project.json ${JSON.stringify({ version: 1, projectId: keys.projectId })}\n`,
+      'chat c1',
+      'chat c2',
+      'row',
+    ]);
+    expect(chats.updateChat).toHaveBeenCalledWith(minted, 'c1', { resourceId: keys.projectId });
+    expect(worker.createProjectLibraryState).toHaveBeenCalledWith(
+      expect.objectContaining({ workingCopyId: minted, projectId: keys.projectId, lastActivityAt: 7 }),
+    );
+    /* The key did not move: its device state stays where it is. */
+    expect(worker.deleteProjectResources).not.toHaveBeenCalled();
+    expect(worker.updateEditorState).not.toHaveBeenCalled();
+    expect(clear).not.toHaveBeenCalled();
+    expect(registry.sent).toEqual([{ type: 'close', projectId: p1, reason: 'user' }]);
+  });
+
+  it('should move a migrated copy to a minted key with its library state and layout, and drop the rest (I15)', async () => {
+    const migrated = examplePrefixedId(idPrefix.project, 'p1') as unknown as string;
+    const { commands, hold, worker, clear } = separateWith(migrated, (becomes) => ({
+      workingCopyId: fresh,
+      projectId: becomes,
+    }));
+
+    const keys = await commands.makeSeparateProject(p1, hold);
+
+    expect(keys.workingCopyId).toBe(fresh);
+    expect(worker.createProjectLibraryState).toHaveBeenCalledWith(
+      expect.objectContaining({ workingCopyId: fresh, projectId: keys.projectId }),
+    );
+    expect(worker.updateEditorState).toHaveBeenCalledWith(
+      expect.objectContaining({ workingCopyId: fresh, focusedChatId: 'c1' }),
+    );
+    expect(worker.deleteProjectResources).toHaveBeenCalledWith(migrated);
+    expect(clear).toHaveBeenCalledWith(migrated);
+  });
+
+  it('should refuse a copy with no row after holding it, leaving its session open', async () => {
+    const { commands, hold, registry } = separateWith(minted, () => undefined);
+
+    await expect(commands.makeSeparateProject(p1, hold)).rejects.toThrow(`Project locator not found: ${p1}`);
+    expect(hold).toHaveBeenCalledTimes(1);
+    expect(registry.sent).toEqual([]);
   });
 });

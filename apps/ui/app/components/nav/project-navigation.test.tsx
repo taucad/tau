@@ -622,8 +622,10 @@ describe('ProjectNavigation', () => {
     const link = screen.getByRole('link', { name: 'Two' });
     const row = link.closest<HTMLElement>('[data-slot=project-trigger]');
     expect(row).toHaveClass('fade-row', 'h-7');
-    expect(link.querySelector('.fade-label')).toHaveTextContent('Two');
-    expect(row?.querySelector('.truncate')).toBeNull();
+    /* The name hugs its text and is followed by the chevron, the row's only collapse control. */
+    expect(link.querySelector('.truncate')).toHaveTextContent('Two');
+    const toggle = screen.getByRole('button', { name: /^(Expand|Collapse) Two$/u });
+    expect(link.compareDocumentPosition(toggle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     const more = screen.getByRole('button', { name: 'More actions for Two' });
     const newChat = screen.getByRole('button', { name: 'New chat in Two' });
     expect(more.compareDocumentPosition(newChat)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

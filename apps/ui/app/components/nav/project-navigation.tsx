@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useId, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Cloud, Copy, Forward, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, Cloud, Copy, Forward, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useLocation, useNavigate, useNavigation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -540,54 +540,20 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
           className={sidebarRowClass(isEditing)}
           onDoubleClick={isEditing ? undefined : onRename}
         >
-          <Button
-            type='button'
-            variant='ghost'
-            size='icon'
-            /* On a phone the toggle draws the row's 40 px height, so it shares the name's top, and its target stops 1 px
-               past its box, where the name's link starts (OP25, Rule 1). */
-            // eslint-disable-next-line tau-lint/no-phone-control-height -- a list-row control draws the row's 40 px pitch (OP25; the probe's Rule 2 list-row case).
-            className={cn(sidebarRowButtonClass, 'max-md:h-10 max-md:[--touch-reach-inline:1px]')}
-            aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${project.name}`}
-            aria-expanded={isExpanded}
-            aria-controls={chatsId}
-            onClick={() => {
-              void onToggle();
-            }}
-            /* Two quick toggles are a toggle, not a rename. */
-            onDoubleClick={(event) => {
-              event.stopPropagation();
-            }}
-          >
-            {hasMark || isPending ? (
-              /* A loading row keeps its spinner under the pointer that started
-               * it, so only a mark gives the chevron back on hover. */
-              <StatusMark
-                facts={facts}
-                isPending={isPending}
-                className={cn(!isPending && 'group-focus-within/row:hidden group-hover/row:hidden')}
+          {/* The project row reads as a heading over its chats: a smaller, heavier name, then the chevron that alone
+              collapses its chats. Fine pointers keep the name and chevron clear of the actions revealed over the row's
+              end; coarse pointers show the actions in the row. */}
+          <div className='flex min-w-0 flex-1 items-center gap-0.5 pointer-fine:pr-14'>
+            {isEditing ? (
+              <InlineTextEditor
+                value={project.name}
+                variant='ghost'
+                shouldStartEditing
+                className={sidebarRowEditorClass}
+                onSave={onRenameSave}
+                onEditingChange={onEditingChange}
               />
-            ) : null}
-            <ChevronRight
-              aria-hidden
-              className={cn(
-                'size-3.5 transition-transform motion-reduce:transition-none max-md:size-4',
-                isExpanded && 'rotate-90',
-                isPending ? 'hidden' : hasMark && 'hidden group-focus-within/row:block group-hover/row:block',
-              )}
-            />
-          </Button>
-          {isEditing ? (
-            <InlineTextEditor
-              value={project.name}
-              variant='ghost'
-              shouldStartEditing
-              className={sidebarRowEditorClass}
-              onSave={onRenameSave}
-              onEditingChange={onEditingChange}
-            />
-          ) : (
-            <>
+            ) : (
               <SidebarRowLink
                 to={target}
                 name={project.name}
@@ -597,7 +563,50 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                 isPending={isPending}
                 hasTooltip={false}
                 onClick={onOpen}
+                className='flex-none pl-1.5'
+                labelClassName='truncate font-medium md:text-xs'
               />
+            )}
+            <Button
+              type='button'
+              variant='ghost'
+              size='icon'
+              /* On a phone the toggle draws the row's 40 px height, so it shares the name's top, and its target stops 1 px
+                 past its box, clear of the name's link before it (OP25, Rule 1). */
+              // eslint-disable-next-line tau-lint/no-phone-control-height -- a list-row control draws the row's 40 px pitch (OP25; the probe's Rule 2 list-row case).
+              className={cn(sidebarRowButtonClass, 'max-md:h-10 max-md:[--touch-reach-inline:1px]')}
+              aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${project.name}`}
+              aria-expanded={isExpanded}
+              aria-controls={chatsId}
+              onClick={() => {
+                void onToggle();
+              }}
+              /* Two quick toggles are a toggle, not a rename. */
+              onDoubleClick={(event) => {
+                event.stopPropagation();
+              }}
+            >
+              {hasMark || isPending ? (
+                /* A loading row keeps its spinner under the pointer that started
+                 * it, so only a mark gives the chevron back on hover. */
+                <StatusMark
+                  facts={facts}
+                  isPending={isPending}
+                  className={cn(!isPending && 'group-focus-within/row:hidden group-hover/row:hidden')}
+                />
+              ) : null}
+              <ChevronDown
+                aria-hidden
+                className={cn(
+                  'size-3.5 transition-transform motion-reduce:transition-none max-md:size-4',
+                  !isExpanded && '-rotate-90',
+                  isPending ? 'hidden' : hasMark && 'hidden group-focus-within/row:block group-hover/row:block',
+                )}
+              />
+            </Button>
+          </div>
+          {isEditing ? null : (
+            <>
               {/* R13, D13: the row's actions are for the row being reached and sit over the name's dissolved tail, so
                   revealing them never moves the name; a sync exception stays shown in the same slot. */}
               <SidebarRowActions

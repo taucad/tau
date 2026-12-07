@@ -123,7 +123,7 @@ export function SidebarRowActions({
     <span
       data-slot='row-actions'
       className={cn(
-        'fade-action absolute inset-y-0 right-0.5 items-center rounded-r-md bg-(--fade-scrim-into) max-md:right-1 max-md:rounded-r-[calc(var(--spacing)*3)]',
+        'fade-action absolute inset-y-0 right-0.5 items-center gap-1.5 rounded-r-md bg-(--fade-scrim-into) max-md:right-1 max-md:rounded-r-[calc(var(--spacing)*3)]',
         /* Under a coarse pointer the actions always show, so they take their place in the row: the name's link ends
            4 px before them, where their target starts, and a tap on either reaches only it (Rule 1). */
         'pointer-coarse:relative pointer-coarse:right-0 pointer-coarse:shrink-0 max-md:pointer-coarse:pl-[3px]',
@@ -134,8 +134,9 @@ export function SidebarRowActions({
     >
       {hasStatus && shouldReplaceStatus ? <span className={cn('items-center', hideOnReach)}>{status}</span> : null}
       {hasStatus && !shouldReplaceStatus ? status : null}
-      {/* One wrapper either way, so a status coming or going never remounts the actions. */}
-      <span className={cn('items-center', hasStatus ? revealOnReach : 'flex')}>{children}</span>
+      {/* One wrapper either way, so a status coming or going never remounts the actions. Neighbouring actions keep
+          6 px apart, so a pointer aimed at one does not land on the next. */}
+      <span className={cn('items-center gap-1.5', hasStatus ? revealOnReach : 'flex')}>{children}</span>
     </span>
   );
 }
@@ -252,6 +253,8 @@ export function SidebarRowLink({
   hasTooltip = true,
   onClick,
   state,
+  className,
+  labelClassName = 'fade-label flex-1',
 }: {
   readonly to: string;
   readonly name: string;
@@ -262,6 +265,10 @@ export function SidebarRowLink({
   readonly hasTooltip?: boolean;
   readonly onClick?: () => void;
   readonly state?: { readonly openChat: true };
+  /** Classes added to the link, such as a link that hugs its name instead of filling the row. */
+  readonly className?: string;
+  /** The name's classes, in place of the default that fills the link and dissolves at its end. */
+  readonly labelClassName?: string;
 }): React.JSX.Element {
   const link = (
     <Link
@@ -271,14 +278,17 @@ export function SidebarRowLink({
       aria-busy={isPending}
       aria-describedby={sentence === undefined ? undefined : descriptionId}
       /* Under touch the name's link reaches half the row gap above and below, to the 44 px pitch (Rule 1, Rule 11). */
-      className='touch-target flex h-full min-w-0 flex-1 items-center rounded-sm outline-hidden focus-visible:focus-outline max-md:[--touch-reach-block:calc(var(--spacing)*0.5)] md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1)]'
+      className={cn(
+        'touch-target flex h-full min-w-0 flex-1 items-center rounded-sm outline-hidden focus-visible:focus-outline max-md:[--touch-reach-block:calc(var(--spacing)*0.5)] md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1)]',
+        className,
+      )}
       /* Warm the project shell on navigation intent; source panes load their editor when mounted. */
       onPointerEnter={warmProjectWorkspace}
       onPointerDown={warmProjectWorkspace}
       onFocus={warmProjectWorkspace}
       onClick={onClick}
     >
-      <span className='fade-label flex-1'>{name}</span>
+      <span className={labelClassName}>{name}</span>
     </Link>
   );
   if (sentence === undefined) {

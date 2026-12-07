@@ -44,6 +44,11 @@ const fileHandle = (name: string): FileSystemFileHandle => {
   return handle as FileSystemFileHandle;
 };
 
+const directoryHandle = (name: string): FileSystemDirectoryHandle => {
+  const handle = { kind: 'directory', name };
+  return handle as FileSystemDirectoryHandle;
+};
+
 const alphaProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
 const betaProjectId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
 const alphaPhysicalRoot = 'alpha-project';
@@ -538,6 +543,58 @@ describe('WorkspaceFileService external webaccess observation', () => {
     ]);
     expect(events).not.toContainEqual({ type: 'reset' });
     stop();
+  });
+
+  /* A directory carries a subtree: its two ends are summarized, so a filtered recursive watch re-reads it and a file
+   * tree lists the arrival afresh, rather than taking a `directoryCreated` that reads as an empty directory. */
+  it('resummarizes the parents of a moved directory, so a filtered recursive watch re-reads it', async () => {
+    const { service, provider, eventBus } = await createWebAccessService({ native: true });
+    const busEvents: Array<Readonly<{ type: string; path?: string }>> = [];
+    eventBus.subscribe((event) => busEvents.push(event));
+    const events: WatchEvent[] = [];
+    const stop = service
+      .createRootedFileSystem(`/projects/${alphaProjectId}`)
+      .watch({ paths: [''], recursive: true, includes: ['**/*.ts'] }, (event) => events.push(event));
+
+    await provider.writeFile(`${alphaPhysicalRoot}/src/lib/a.ts`, 'a');
+    await provider.rename(`${alphaPhysicalRoot}/src/lib`, `${alphaPhysicalRoot}/src/renamed`);
+    TestFileSystemObserver.instances[0]!.callback([
+      {
+        type: 'moved',
+        changedHandle: directoryHandle('renamed'),
+        relativePathComponents: ['alpha-project', 'src', 'renamed'],
+        relativePathMovedFrom: ['alpha-project', 'src', 'lib'],
+      },
+    ]);
+
+    await vi.waitFor(() => {
+      expect(events).toContainEqual({ type: 'reset' });
+    });
+    expect(busEvents.filter(({ type }) => type === 'directoryCreated' || type === 'directoryDeleted')).toEqual([]);
+    expect(busEvents.filter(({ type }) => type === 'directoryChanged').map(({ path }) => path)).toEqual([
+      `/projects/${alphaProjectId}/src`,
+    ]);
+    stop();
+  });
+
+  it('publishes no Chromium swap file a move lands on', async () => {
+    const { eventBus } = await createWebAccessService({ native: true });
+    const busEvents: Array<Readonly<{ type: string; path?: string }>> = [];
+    eventBus.subscribe((event) => busEvents.push(event));
+
+    TestFileSystemObserver.instances[0]!.callback([
+      {
+        type: 'moved',
+        changedHandle: fileHandle('main.ts.crswap'),
+        relativePathComponents: ['alpha-project', 'main.ts.crswap'],
+        relativePathMovedFrom: ['alpha-project', 'main.ts'],
+      },
+    ]);
+
+    await vi.waitFor(() => {
+      expect(busEvents.length).toBeGreaterThan(0);
+    });
+    expect(busEvents.filter(({ path }) => path?.endsWith('.crswap') === true)).toEqual([]);
   });
 
   it('still resummarizes a native move whose previous path the observer did not report', async () => {

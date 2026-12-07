@@ -985,6 +985,20 @@ export class ExternalChangeIngest {
       this._emitExternalRootSummaries(state);
       return;
     }
+    /* A directory carries a subtree no single event names: a `directoryCreated` reads as an empty directory and an
+     * include filter matches neither end. Each end's parent is resummarized instead, which re-reads the subtree for
+     * every watch that can see it, scoped to where the move happened rather than to the whole root. */
+    if (fact.entry !== 'file' || oldMappings.some(({ kind }) => kind === 'dir')) {
+      const summarized = new Set<string>();
+      for (const mapping of [...oldMappings, ...mappings]) {
+        const parent = parentDirectory(mapping.path);
+        if (!summarized.has(parent)) {
+          summarized.add(parent);
+          this._emitExternalDirectorySummary(mapping, parent);
+        }
+      }
+      return;
+    }
     for (const mapping of oldMappings) {
       if (mapping.kind === undefined) {
         this._emitExternalDirectorySummary(mapping, parentDirectory(mapping.path));
@@ -993,7 +1007,11 @@ export class ExternalChangeIngest {
       }
     }
     for (const mapping of mappings) {
-      this._emitExternalCreation(mapping, fact.entry);
+      /* A swap file is the provider's own transient: its commit back to the real name publishes the write. */
+      const name = mapping.path.split('/').at(-1);
+      if (name === undefined || !isChromiumSwapArtifactName(name)) {
+        this._emitExternalCreation(mapping, fact.entry);
+      }
     }
   }
 

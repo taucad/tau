@@ -453,6 +453,33 @@ describe('a working copy beside its project', () => {
     expect(reached).not.toHaveBeenCalled();
   });
 
+  it('should let a host with no working-copy key sync a clone it named itself through the clone’s remote (D21)', async () => {
+    const root = await syncedProject();
+    const minted = projectIdSchema.parse('proj_D21MintedEEEEEEEEEEEE');
+    /* A cloud host's entrypoint clones the project; the host names the clone by an id of its own. */
+    const files = new NodeFsProvider(root);
+    await files.writeFile('.tau/project.json', `${JSON.stringify({ version: 1, projectId: minted })}\n`);
+    const pushed = vi.fn();
+    const inner = createIsomorphicGitRevisionPort({ filesystem: files });
+    const actors = createRevisionActors({
+      identity: testIdentity,
+      port: {
+        ...inner,
+        push: async (input) => {
+          pushed(input.remote);
+          return { refs: [] };
+        },
+      },
+      projectId: minted,
+      filesystem: () => files,
+      remoteUrl: cloudUrl,
+    });
+
+    await run(actors.sync.push, { remote: 'tau', branch: 'main', leases: {} });
+
+    expect(pushed).toHaveBeenCalledWith('tau');
+  });
+
   it('should keep a `tau` remote saved under an earlier API address that names this project (W9 review H1)', async () => {
     const root = await syncedProject();
     const pushed = vi.fn();

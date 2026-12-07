@@ -3928,8 +3928,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    *
    * The cloud remote it reaches is this project's too (W9 review H1): a `tau` remote whose address names another project
    * (a copy kept in sync with its original after its separation began, then given the new identity) is refused the
-   * same way. Compared by the project the address names, so a remote saved under an earlier API address still serves;
-   * an address that names no project must be the one the host names for this project, where it names one.
+   * same way, on a host that keys its copies by working copy. Compared by the project the address names, never the
+   * whole address, so a remote saved under an earlier API address still serves, and the host is asked nothing more.
    *
    * @param remote - The remote the call reaches, when it reaches one.
    * @throws RevisionPortError `PROJECT_CHANGED` unless the directory still names the project, or names none, and the
@@ -3961,8 +3961,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         'This folder now holds another project. Open it again to keep working on it.',
       );
     }
+    /* Only a host that keys its copies by working copy: its discovery gives a clone with no identity record the id
+     * its cloud remote names (OQ11), and only it separates copies. A host with no working-copy key (the command line,
+     * a cloud host serving the clone its entrypoint made) may name a stock clone by an id of its own (D21). */
     const name = typeof remote === 'string' ? remote : remote?.name;
-    if (name === undefined || remoteKindOf(name) !== 'tau') {
+    if (options.workingCopyId === undefined || name === undefined || remoteKindOf(name) !== 'tau') {
       return;
     }
     let url = typeof remote === 'string' ? undefined : remote?.url;
@@ -3970,13 +3973,9 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       const remotes = await options.port.listRemotes();
       url = remotes.find((candidate) => candidate.name === name)?.url;
     }
-    const own = cloudUrlOrNone();
+    /* The project a cloud repository address names (`tauRemoteUrl`'s `/v1/git/<projectId>.git`), whatever its origin. */
     const names = url === undefined ? undefined : /\/v1\/git\/([\w-]+)\.git\/?$/u.exec(url)?.[1];
-    if (
-      url !== undefined &&
-      names !== projectId &&
-      (names !== undefined || (own !== undefined && !sameRemoteUrl(url, own)))
-    ) {
+    if (names !== undefined && names !== projectId) {
       throw new RevisionPortError('PROJECT_CHANGED', 'This folder’s cloud remote is another project’s. Open it again.');
     }
   };

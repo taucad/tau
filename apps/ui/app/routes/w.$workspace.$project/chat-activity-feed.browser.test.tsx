@@ -360,6 +360,13 @@ describe('Activity feed screenshots', () => {
     expect(line).toHaveAccessibleName('Reading files');
     expect(line.querySelector('[data-slot="activity-elapsed"]')?.textContent).toMatch(/^1m 1\ds$/u);
     expect(line).toHaveAttribute('aria-busy', 'true');
+    // The composer status's gap-3 between the spinner's slot and the words, and the words stay muted when hovered.
+    const glyph = line.querySelector('[data-slot="activity-leading"] > *')!.getBoundingClientRect();
+    const words = line.querySelector('[data-slot="activity-line-label"]')!.getBoundingClientRect();
+    expect(words.left - glyph.right).toBe(12);
+    const resting = getComputedStyle(line).color;
+    await page.elementLocator(line).hover();
+    expect(getComputedStyle(line).color).toBe(resting);
     await shoot('03-live-tool-running');
     await open('Reading files');
     await shoot('03-live-tool-running-expanded');
@@ -384,6 +391,14 @@ describe('Activity feed screenshots', () => {
     expect(screen.getByRole('button', { name: 'Thinking' })).toBeVisible();
     expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Thinking');
     await shoot('04-live-thinking-between-steps');
+    // Opened, every row reads at the line's size and height, the live thought among them.
+    await open('Thinking');
+    const rows = [...document.querySelectorAll('[data-slot="activity-rows"] > [data-slot="activity-row"]')];
+    // Each row's line is the element holding its glyph.
+    const lines = rows.map((row) => row.querySelector('svg')!.parentElement!);
+    expect(new Set(lines.map((element) => getComputedStyle(element).fontSize))).toEqual(new Set(['14px']));
+    expect(new Set(lines.map((element) => element.getBoundingClientRect().height))).toEqual(new Set([24]));
+    await shoot('04-live-thinking-expanded');
   });
 
   it('05: a turn that is only thinking shows the live line on its thought', async () => {

@@ -70,10 +70,15 @@ export function ChatActivityElapsed({
  * @returns The glyph.
  */
 export function ChatActivityLeading({ kind }: { readonly kind: ChatActivityCue['kind'] }): React.JSX.Element {
-  return kind === 'waiting' ? (
-    <CirclePause aria-hidden data-slot='activity-waiting' className='size-4 shrink-0' />
-  ) : (
-    <ChatActivitySpinner size='md' />
+  /* With the line's gap-1.5, a full gap-3 between glyph and words, as the composer status it replaced had. */
+  return (
+    <span data-slot='activity-leading' className='me-1.5 flex shrink-0 items-center'>
+      {kind === 'waiting' ? (
+        <CirclePause aria-hidden data-slot='activity-waiting' className='size-4 shrink-0' />
+      ) : (
+        <ChatActivitySpinner size='md' />
+      )}
+    </span>
   );
 }
 

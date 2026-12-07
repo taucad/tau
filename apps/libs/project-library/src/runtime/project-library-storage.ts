@@ -116,13 +116,23 @@ export type ProjectListing = {
   readonly conflicts: readonly ProjectDiscoveryConflict[];
   readonly recoveries: readonly PendingProjectRecovery[];
   readonly workspaceBindingRepairs: readonly WorkspaceBindingRepairGroup[];
-  /** The working copies this device has a row for that the pass did not list: their folders are away (OQ5). */
+  /**
+   * The working copies this device has a row for that the pass did not list because their folder is away: the pass
+   * found the row's root inaccessible, or the root is not configured here (OQ5). Only these are "not connected".
+   */
   readonly awayCopies?: readonly AwayCopyEntry[];
+  /**
+   * The working copies this device has a row for that the pass did not list for any other reason: a root the pass read
+   * whose directory is invalid, needs adoption, is route-blocked, is hidden by an unfinished operation (DF11), or was
+   * not found. Why is not known here, so such a copy is never called away and never cloned beside (unknown is never
+   * absent).
+   */
+  readonly unknownCopies?: readonly AwayCopyEntry[];
 };
 
 /**
- * A working copy the listing does not hold because its folder is not connected, named by its place so a cloud row of
- * its project can say where the copy is (project identity blueprint OQ5). Read from the rows the listing already reads.
+ * A working copy the listing does not hold, named by its place so a cloud row of its project can say where the copy is
+ * (project identity blueprint OQ5). Read from the rows the listing already reads.
  *
  * @public
  */
@@ -1951,24 +1961,30 @@ export const buildProjectListing = async (
       ...(cloudRemote === undefined ? {} : { cloudRemote }),
     };
   });
-  /* A row the pass did not list is a copy whose folder is away: a cloud row of its project says where it is (OQ5). */
+  /* A row the pass did not list is away only when the pass could not read its root, or the root is not configured: a
+   * cloud row of its project says where it is (OQ5). A row whose root the pass read, or read through another root that
+   * is one folder with it (OQ10), is unlisted for a reason this listing does not know, so it is unknown, never away. */
   const listedKeys = new Set(listed.map(({ workingCopyId }) => workingCopyId));
-  const awayCopies = rows.flatMap((row): AwayCopyEntry[] =>
-    row.backend === 'memory' || listedKeys.has(row.workingCopyId)
-      ? []
-      : [
-          {
-            workingCopyId: row.workingCopyId,
-            projectId: row.projectId,
-            place: workingCopyPlace(
-              row,
-              row.backend === 'webaccess'
-                ? workspaces.find((workspace) => workspace.workspaceId === row.workspaceId)?.name
-                : undefined,
-            ),
-          },
-        ],
-  );
+  const rootStatus = new Map(discovery.roots.map((root) => [persistentStorageRootKey(root.root), root] as const));
+  const awayCopies: AwayCopyEntry[] = [];
+  const unknownCopies: AwayCopyEntry[] = [];
+  for (const row of rows) {
+    if (row.backend === 'memory' || listedKeys.has(row.workingCopyId)) {
+      continue;
+    }
+    const root = rootStatus.get(persistentStorageRootKey(row));
+    const away = root === undefined || (root.status === 'inaccessible' && root.aliasOf === undefined);
+    (away ? awayCopies : unknownCopies).push({
+      workingCopyId: row.workingCopyId,
+      projectId: row.projectId,
+      place: workingCopyPlace(
+        row,
+        row.backend === 'webaccess'
+          ? workspaces.find((workspace) => workspace.workspaceId === row.workspaceId)?.name
+          : undefined,
+      ),
+    });
+  }
   const conflicts: ProjectDiscoveryConflict[] = discovery.entries.filter(
     (entry): entry is Exclude<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid',
   );
@@ -1978,5 +1994,6 @@ export const buildProjectListing = async (
     recoveries: recoveries(),
     workspaceBindingRepairs: workspaceBindingRepairs.map(({ repairs: _repairs, ...group }) => group),
     ...(awayCopies.length === 0 ? {} : { awayCopies }),
+    ...(unknownCopies.length === 0 ? {} : { unknownCopies }),
   };
 };

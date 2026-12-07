@@ -46,6 +46,12 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
 const { buildProjectListing, persistentStorageRootKey } = await import('#runtime/project-library-storage.js');
 
 const homeKey = persistentStorageRootKey({ backend: 'opfs' });
+/* The Drive folder's root, as a pass names it; its handle is never read here. */
+const driveRoot = {
+  backend: 'webaccess',
+  workspaceId: 'w9',
+  directoryHandle: {} as FileSystemDirectoryHandle,
+} as const;
 const manifest = projectToManifest({ name: 'Gearbox', description: '', tags: [], assets: {} });
 const valid = (projectId: typeof projectP, directory: string) =>
   ({
@@ -89,6 +95,64 @@ describe('buildProjectListing', () => {
     const listing = await buildProjectListing({ recordFiles, worker }, discovery, () => []);
 
     expect(listing.awayCopies).toEqual([{ workingCopyId: awayKey, projectId: projectQ, place: 'Drive/twin-shaft' }]);
+    expect(listing.unknownCopies).toBeUndefined();
     expect(rowsRead).toHaveBeenCalledOnce();
+  });
+
+  it('should call a copy away when the pass found its root inaccessible (OQ5)', async () => {
+    const recordFiles = mock<Parameters<typeof buildProjectListing>[0]['recordFiles']>();
+
+    const listing = await buildProjectListing(
+      { recordFiles, worker },
+      {
+        ...discovery,
+        roots: [...discovery.roots, { status: 'inaccessible', root: driveRoot, reason: 'prompt' }],
+      },
+      () => [],
+    );
+
+    expect(listing.awayCopies).toEqual([{ workingCopyId: awayKey, projectId: projectQ, place: 'Drive/twin-shaft' }]);
+    expect(listing.unknownCopies).toBeUndefined();
+  });
+
+  it('should call a copy the pass did not list in a root it read unknown, never away', async () => {
+    /* Home was read whole, yet its row is not listed: its directory is invalid, blocked, hidden or gone. Why is not
+     * known here, so the copy is not "not connected". */
+    const homeKey2 = workingCopyIdSchema.parse(`wc_${'h'.repeat(21)}`);
+    const homeRow: WorkingCopyRow = {
+      backend: 'opfs',
+      providerBasePath: 'twin-shaft',
+      workingCopyId: homeKey2,
+      projectId: projectQ,
+      origin: 'discovered',
+    };
+    /* A folder that is one folder with Home (OQ10): its directories are listed through Home, which was read. */
+    const aliasKey = workingCopyIdSchema.parse(`wc_${'s'.repeat(21)}`);
+    const aliasRow: WorkingCopyRow = { ...awayRow, workingCopyId: aliasKey, providerBasePath: 'twin-shaft-2' };
+    rowsRead.mockResolvedValueOnce([listedRow, homeRow, aliasRow]);
+    const recordFiles = mock<Parameters<typeof buildProjectListing>[0]['recordFiles']>();
+
+    const listing = await buildProjectListing(
+      { recordFiles, worker },
+      {
+        ...discovery,
+        roots: [
+          ...discovery.roots,
+          {
+            status: 'inaccessible',
+            root: driveRoot,
+            reason: 'alias',
+            aliasOf: homeKey,
+          },
+        ],
+      },
+      () => [],
+    );
+
+    expect(listing.awayCopies).toBeUndefined();
+    expect(listing.unknownCopies).toEqual([
+      { workingCopyId: homeKey2, projectId: projectQ, place: 'Home/twin-shaft' },
+      { workingCopyId: aliasKey, projectId: projectQ, place: 'Drive/twin-shaft-2' },
+    ]);
   });
 });

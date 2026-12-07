@@ -174,6 +174,34 @@ describe('the primitive owns a bottom drawer snaps', () => {
     await expect.poll(() => content().dataset['reach']).toBe('full');
   });
 
+  it('should keep its place at 50% when its content outgrows it while open, never showing at the top (OP48, OP62)', async () => {
+    const { rerender } = render(<Sheet count={3} />);
+    await settle();
+    expect(content()).toHaveAttribute('data-reach', 'half');
+    const frames: Array<{ top: number; left: number }> = [];
+    let isSampling = true;
+    const sample = (): void => {
+      const { top, left } = visibleSurface();
+      frames.push({ top, left });
+      if (isSampling) {
+        requestAnimationFrame(sample);
+      }
+    };
+    requestAnimationFrame(sample);
+
+    rerender(<Sheet count={30} />);
+    await expect.poll(() => content().dataset['reach']).toBe('full');
+    await new Promise((resolve) => {
+      setTimeout(resolve, 700);
+    });
+    isSampling = false;
+
+    expect(Math.min(...frames.map((frame) => frame.top))).toBeGreaterThan(418);
+    expect(Math.min(...frames.map((frame) => frame.left))).toBeGreaterThan(7.5);
+    expect(visibleSurface().top).toBeCloseTo(422, 0);
+    expect(content()).toHaveAttribute('data-snap', 'below');
+  });
+
   it('should expand to full width edge to edge with the grabber button, and collapse back to the 50% bubble', async () => {
     render(<Sheet count={30} />);
     await settle();

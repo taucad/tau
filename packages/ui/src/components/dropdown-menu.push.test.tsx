@@ -138,7 +138,7 @@ describe('a responsive menu drawer header end control (OP17)', () => {
     ).not.toBeNull();
   });
 
-  it('should keep the title then Close without one', async () => {
+  it('should put Close at the start and centre the title without one (Rule 6)', async () => {
     const user = userEvent.setup();
     render(
       <ResponsiveSurfaceProvider isMobile container={undefined}>
@@ -147,6 +147,9 @@ describe('a responsive menu drawer header end control (OP17)', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Export' }));
     const drawer = await screen.findByRole('dialog', { name: 'Export' });
-    expect(within(drawer).getByRole('button', { name: 'Close' }).closest('[data-slot=header-bar-start]')).toBeNull();
+    expect(
+      within(drawer).getByRole('button', { name: 'Close' }).closest('[data-slot=header-bar-start]'),
+    ).toBeInTheDocument();
+    expect(within(drawer).getByRole('heading', { name: 'Export' })).toHaveClass('text-center');
   });
 });

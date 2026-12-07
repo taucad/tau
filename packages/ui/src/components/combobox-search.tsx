@@ -191,6 +191,8 @@ export function ComboBoxSearchHeader({
           type='button'
           variant='ghost'
           controlSize='chrome'
+          /* Rule 3: a sheet's text action is a capsule at phone width. */
+          shape='round'
           // eslint-disable-next-line tau-lint/no-button-size-override -- Cancel beside the search field keeps 8 px sides, so the field keeps its width.
           className='shrink-0 px-2'
           onKeyDown={keepEnter}

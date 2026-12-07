@@ -375,7 +375,7 @@ export const menuViewTriggerChevronClass = 'ml-auto size-3.5 shrink-0 text-muted
 
 /**
  * The short horizontal slide a view enters with: from the right when it opens, from the left on a step back, none on
- * the first paint. Motion is skipped when the person prefers reduced motion.
+ * the first paint. Under reduced motion it is a short cross-fade at phone width and nothing on a desktop menu.
  *
  * @public
  *
@@ -389,8 +389,10 @@ export const menuViewTriggerChevronClass = 'ml-auto size-3.5 shrink-0 text-muted
 export const menuViewEnterVariants = cva('', {
   variants: {
     direction: {
-      forward: 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2',
-      back: 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-left-2',
+      /* Under reduced motion a phone's view cross-fades in, with no slide (OP19); a desktop menu's swaps. */
+      forward:
+        'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2 max-md:motion-reduce:view-fade',
+      back: 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-left-2 max-md:motion-reduce:view-fade',
       none: '',
     },
   },

@@ -85,7 +85,7 @@ describe('AppSidebar', () => {
     vi.unstubAllEnvs();
   });
 
-  /* Rule 11, D3: one pinned group of plain rows, New first and never lit as the current page. */
+  /* Rule 11, D3: one pinned group of plain rows, New first and lit as the current page on Home only. */
   it('should lead with New, Search, Projects and More in one group', () => {
     renderSidebar();
     const projects = getNavLink('Projects')!;

@@ -50,7 +50,7 @@ const homeKey = persistentStorageRootKey({ backend: 'opfs' });
 const driveRoot = {
   backend: 'webaccess',
   workspaceId: 'w9',
-  directoryHandle: {} as FileSystemDirectoryHandle,
+  directoryHandle: mock<FileSystemDirectoryHandle>(),
 } as const;
 const manifest = projectToManifest({ name: 'Gearbox', description: '', tags: [], assets: {} });
 const valid = (projectId: typeof projectP, directory: string) =>

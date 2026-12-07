@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { ArrowUp, CornerDownRight, ListPlus, Play, Square } from 'lucide-react';
+import { ArrowUp, ListPlus, Play, Square } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
@@ -43,7 +43,7 @@ const sendActions = {
   },
   steer: {
     props: chatComposerResumeProps,
-    Icon: CornerDownRight,
+    Icon: ArrowUp,
     iconClassName: undefined,
     label: 'Steer',
     isLabelled: true,

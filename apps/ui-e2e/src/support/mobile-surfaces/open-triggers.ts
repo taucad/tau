@@ -12,7 +12,7 @@ import { panePickerSearchChanges, paneTriggerOpenChanges } from './panes.ts';
  * Rule 8's desktop states (WP2): a trigger opened, with the pointer moved off it, on the pages the other manifests
  * describe at rest. The pixel diff shoots each at rest only (nothing is swept while a surface is open), and the probe
  * does not run them. Only the open trigger, and a row lit by the trigger inside it, may differ: D1 for a plain or
- * filled trigger, D2 for a solid one. An expanded collapsible is no trigger, so its state must not differ at all.
+ * filled trigger (a right-clicked sidebar row draws the open ring too), D2 for a solid one. An expanded collapsible is no trigger, so its state must not differ at all.
  */
 
 /** A trigger whose surface is open, as the `trigger-open` variant in `tokens.css` keys it. */
@@ -23,6 +23,9 @@ const solid = ':is(.primary-action, .destructive-action)';
 export const openTriggerChanges: readonly IntendedDesktopChange[] = [
   { id: 'D1', selector: `${openTrigger}:not(${solid})` },
   { id: 'D1', selector: `[data-slot="paneview-header"]:has(${openTrigger})` },
+  /* A floating panel's hover-revealed header actions stay shown while a trigger in them is open (Rule 8), where the
+     base build faded them out once the pointer and the focus moved into the portaled menu. */
+  { id: 'D1', selector: `[data-slot="floating-panel-content-header-actions"]:has(${openTrigger})` },
   { id: 'D2', selector: `${openTrigger}${solid}` },
 ];
 

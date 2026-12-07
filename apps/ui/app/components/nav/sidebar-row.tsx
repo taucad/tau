@@ -41,14 +41,15 @@ import { warmProjectWorkspace } from '#lib/project-workspace-warmup.js';
  * matches it at rest (coarse pointers) and on hover, focus and active. An open
  * menu keeps the row lit (Rule 8): the actions menu through its trigger
  * (`has-trigger-open:`), the context menu through the row itself
- * (`trigger-open:`).
+ * (`trigger-open:`), which also draws the open ring, as every open trigger
+ * does, a selected row included (the ⋯ draws its own).
  *
  * Under touch and at phone width the row takes the sidebar's row metrics (Rule
  * 11, OP25, OP40): a 40 px fill with a 12 px radius and the `sheet` row text on
  * a phone, a 36 px fill under a coarse pointer from `md` up.
  */
 const rowClass = cn(
-  'group/row fade-row flex h-7 w-full min-w-0 items-center gap-1 rounded-md pr-0.5 pl-0.5 text-sm text-sidebar-foreground [--fade-scrim-into:var(--sidebar-background)] focus-within:bg-sidebar-accent focus-within:[--fade-scrim-into:var(--sidebar-accent)] hover:bg-sidebar-accent hover:[--fade-scrim-into:var(--sidebar-accent)] data-[active=true]:bg-sidebar-accent data-[active=true]:[--fade-scrim-into:var(--sidebar-accent)] has-trigger-open:bg-sidebar-accent has-trigger-open:[--fade-scrim-into:var(--sidebar-accent)] trigger-open:bg-sidebar-accent trigger-open:[--fade-scrim-into:var(--sidebar-accent)] pointer-coarse:[--fade-label-size:var(--fade-label-size-actions)]',
+  'group/row fade-row flex h-7 w-full min-w-0 items-center gap-1 rounded-md pr-0.5 pl-0.5 text-sm text-sidebar-foreground [--fade-scrim-into:var(--sidebar-background)] focus-within:bg-sidebar-accent focus-within:[--fade-scrim-into:var(--sidebar-accent)] hover:bg-sidebar-accent hover:[--fade-scrim-into:var(--sidebar-accent)] data-[active=true]:bg-sidebar-accent data-[active=true]:[--fade-scrim-into:var(--sidebar-accent)] has-trigger-open:bg-sidebar-accent has-trigger-open:[--fade-scrim-into:var(--sidebar-accent)] trigger-open:bg-sidebar-accent trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring) trigger-open:[--fade-scrim-into:var(--sidebar-accent)] pointer-coarse:[--fade-label-size:var(--fade-label-size-actions)]',
   'max-md:h-10 max-md:gap-px max-md:rounded-[calc(var(--spacing)*3)] max-md:pl-px max-md:text-(length:--text-row) max-md:leading-(--text-row--line-height)',
   'md:pointer-coarse:h-9 md:pointer-coarse:rounded-[calc(var(--spacing)*3)] md:pointer-coarse:pl-1',
 );

@@ -16,27 +16,42 @@ export type ChatTurnAdmit = (
   signal?: AbortSignal,
 ) => Promise<ChatTurn>;
 
-const admissionsByChat = new Map<string, ChatTurnAdmit>();
+/**
+ * One working copy's chat (project identity W8): two copies of one project can hold the same chat id, and each copy's
+ * chat admits its own turns. The chat session store's `ChatKey` is one.
+ *
+ * @public
+ */
+export type ChatTurnKey = Readonly<{ routeKey: string; chatId: string }>;
+
+/* By route key, then chat id. */
+const admissionsByChat = new Map<string, Map<string, ChatTurnAdmit>>();
 
 /**
- * Publish how this chat admits a turn.
+ * Publish how this working copy's chat admits a turn.
  *
- * @param chatId - The chat these services belong to.
+ * @param chat - The copy's chat these services belong to.
  * @param admit - The admission the chat's session actor invokes.
  * @returns The unpublication, for the publisher's effect cleanup.
  * @public
  */
-export const publishChatTurnAdmission = (chatId: string, admit: ChatTurnAdmit): (() => void) => {
-  admissionsByChat.set(chatId, admit);
+export const publishChatTurnAdmission = (chat: ChatTurnKey, admit: ChatTurnAdmit): (() => void) => {
+  let copy = admissionsByChat.get(chat.routeKey);
+  if (copy === undefined) {
+    copy = new Map();
+    admissionsByChat.set(chat.routeKey, copy);
+  }
+  copy.set(chat.chatId, admit);
   return () => {
-    if (admissionsByChat.get(chatId) === admit) {
-      admissionsByChat.delete(chatId);
+    if (chatTurnAdmit(chat) === admit) {
+      clearChatTurnServices(chat);
     }
   };
 };
 
-/** The admission last published for one chat. @public */
-export const chatTurnAdmit = (chatId: string): ChatTurnAdmit | undefined => admissionsByChat.get(chatId);
+/** The admission last published for one working copy's chat. @public */
+export const chatTurnAdmit = (chat: ChatTurnKey): ChatTurnAdmit | undefined =>
+  admissionsByChat.get(chat.routeKey)?.get(chat.chatId);
 
 /**
  * Forget one chat's turn services, when its session is disposed.
@@ -45,11 +60,15 @@ export const chatTurnAdmit = (chatId: string): ChatTurnAdmit | undefined => admi
  * a chat whose route unmounted mid-admission still has to reach a host. The
  * store owns when the chat itself is gone.
  *
- * @param chatId - The chat whose session was disposed.
+ * @param chat - The working copy's chat whose session was disposed.
  * @public
  */
-export const clearChatTurnServices = (chatId: string): void => {
-  admissionsByChat.delete(chatId);
+export const clearChatTurnServices = (chat: ChatTurnKey): void => {
+  const copy = admissionsByChat.get(chat.routeKey);
+  copy?.delete(chat.chatId);
+  if (copy?.size === 0) {
+    admissionsByChat.delete(chat.routeKey);
+  }
 };
 
 /** Test-only reset of the turn-service registries. @internal */
@@ -115,9 +134,10 @@ const awaitChatTurnHold = async (hold: ChatTurnHold): Promise<void> => {
  */
 export const chatTurnAdmission = fromSafeAsync<
   { readonly type: 'turnAdmitted'; readonly turn: ChatTurn },
-  { readonly chatId: string; readonly gesture: ChatTurnGesture }
+  { readonly chatId: string; readonly routeKey: string; readonly gesture: ChatTurnGesture }
 >(async ({ input, signal }) => {
-  const admit = admissionsByChat.get(input.chatId);
+  /* The copy's own admission: another copy of the project may hold the same chat id (project identity W8). */
+  const admit = chatTurnAdmit(input);
   if (admit === undefined) {
     throw new Error('This chat is not ready to run a turn yet.');
   }

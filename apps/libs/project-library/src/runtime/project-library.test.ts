@@ -57,7 +57,7 @@ const services = (): ProjectLibraryServices => ({
     getKernelProjectTemplate: notCalledSync,
   },
   buildUserMessage: notCalledSync,
-  cloudIntent: { set: notCalledSync },
+  cloudIntent: { set: notCalledSync, clear: () => undefined },
   isCaughtUp: notCalledSync,
 });
 

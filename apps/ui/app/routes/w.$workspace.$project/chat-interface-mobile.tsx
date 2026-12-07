@@ -1,7 +1,6 @@
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { DockviewApi } from 'dockview-react';
-import { XIcon } from 'lucide-react';
 import { ChatHistory } from '#routes/w.$workspace.$project/chat-history.js';
 import { ProjectUnavailableOverlay } from '#routes/w.$workspace.$project/project-unavailable-overlay.js';
 import { ProjectManifestIssueBanner } from '#routes/w.$workspace.$project/project-manifest-issue-banner.js';
@@ -51,6 +50,7 @@ import { useProject } from '#hooks/use-project.js';
 import { useProjectSidebarRow } from '#hooks/use-sidebar-status.js';
 import { MobileProjectTopBar } from '#routes/w.$workspace.$project/mobile-project-top-bar.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 /* B-27, D-UI-16: every panel but the chat is its own chunk, loaded when its surface
  * first opens. Only the active surface is mounted (Terminal survives hiding), so a phone that
@@ -165,7 +165,7 @@ function MobilePane({
         <FloatingPanelContentHeader>
           <FloatingPanelContentTitle>{title}</FloatingPanelContentTitle>
           <FloatingPanelContentHeaderActions>
-            <FloatingPanelClose icon={XIcon} label={`Close ${title}`} tooltipContent={() => `Close ${title}`} />
+            <FloatingPanelClose icon={CloseIcon} label={`Close ${title}`} tooltipContent={() => `Close ${title}`} />
           </FloatingPanelContentHeaderActions>
         </FloatingPanelContentHeader>
         <FloatingPanelContentBody className='flex min-h-0 flex-col overflow-hidden p-0'>

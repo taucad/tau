@@ -1029,7 +1029,7 @@ describe('ActiveChatProvider', () => {
 
   it('reads the chat’s automatic-resume wait from its session machine, and drops it once the run moves on (audit R5)', () => {
     resetAutoResumes();
-    const unpublish = publishChatTurnAdmission('chat_auto_resume', async () => {
+    const unpublish = publishChatTurnAdmission({ routeKey: 'home', chatId: 'chat_auto_resume' }, async () => {
       throw new Error('Refused by the row.');
     });
     const { result } = renderHook(() => ({ waiting: useChatAutoResume(), store: useChatSessionStore() }), {

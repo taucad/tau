@@ -114,6 +114,8 @@ function extractRpcClientErrorCode(execError: unknown): RpcClientErrorCode {
 export type RpcHandlerDependencies = {
   /** Active chat thread identifier (ledger + Socket.IO room correlation). */
   chatId: string;
+  /** The working copy the chat belongs to: its ledger is that copy's chat's (project identity W8). */
+  routeKey: string;
   fileManager: {
     fileManagerRef: { getSnapshot(): { context: { rootDirectory: string } } };
     workbenchFiles: {
@@ -856,7 +858,8 @@ function createBrowserImageClient(
  * to createRpcDispatcher from @taucad/chat/rpc.
  */
 export function createRpcHandlers(deps: RpcHandlerDependencies): RpcHandlers {
-  const { chatId, fileManager, projectRef, headlessImageService, createGeoSpecClient } = deps;
+  const { chatId, routeKey, fileManager, projectRef, headlessImageService, createGeoSpecClient } = deps;
+  const ledgerChat = { routeKey, chatId };
   const operationTimeoutForFile = async (path: string): Promise<number | undefined> => {
     let bytes: Uint8Array<ArrayBuffer>;
     try {
@@ -932,14 +935,14 @@ export function createRpcHandlers(deps: RpcHandlerDependencies): RpcHandlers {
         // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- wire/union `RpcRequest` does not keep `rpcName`↔`args` paired in a fresh object for tsgo; handlers still correlate at runtime
         const result = await dispatcher.dispatch<C['rpcName']>(call as RpcCall<C['rpcName']>);
         if (shouldLedger) {
-          recordRpcOutcome(chatId, rpcCall.toolCallId, { kind: 'success', output: result });
+          recordRpcOutcome(ledgerChat, rpcCall.toolCallId, { kind: 'success', output: result });
         }
 
         return result;
       } catch (execError) {
         if (shouldLedger) {
           const message = execError instanceof Error ? execError.message : String(execError);
-          recordRpcOutcome(chatId, rpcCall.toolCallId, {
+          recordRpcOutcome(ledgerChat, rpcCall.toolCallId, {
             kind: 'error',
             errorCode: extractRpcClientErrorCode(execError),
             message,

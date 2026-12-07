@@ -1,5 +1,6 @@
 import { Fragment, memo, useCallback, useId, useMemo, useState } from 'react';
-import { ChevronDown, Cloud, Copy, Forward, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, Cloud, Copy, Forward, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useLocation, useNavigate, useNavigation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -513,7 +514,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
             closeProject(project.id);
           }}
         >
-          <X aria-hidden />
+          <CloseIcon aria-hidden />
           Close
         </Item>
       )}
@@ -757,7 +758,7 @@ function ProjectsLabel({
                   }
                 }}
               >
-                <X aria-hidden />
+                <CloseIcon aria-hidden />
                 {`Close ${pluralize(idleProjectIds.length, 'idle project')}`}
               </DropdownMenuItem>
             </DropdownMenuContent>

@@ -19,8 +19,8 @@ import {
   SlidersHorizontal,
   SquareTerminal,
   Terminal,
-  X,
 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { DockviewApi } from 'dockview-react';
@@ -233,7 +233,7 @@ export function ChatInterfaceNav({
             <DrawerTitle className={drawerBarTitleClass}>All surfaces</DrawerTitle>
             <DrawerClose asChild>
               <DrawerAction aria-label='Close'>
-                <X aria-hidden className='size-4' />
+                <CloseIcon aria-hidden className='size-4' />
               </DrawerAction>
             </DrawerClose>
           </DrawerBar>

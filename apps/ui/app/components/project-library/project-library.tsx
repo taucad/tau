@@ -80,6 +80,9 @@ import { useResolvedAuth } from '#hooks/use-resolved-auth.js';
 import { assertCloudProjectActive, useCloudProjects } from '#hooks/use-cloud-projects.js';
 import type { CloudListingState, CloudProject } from '#hooks/use-cloud-projects.js';
 import { useOpenCloudProject } from '#hooks/use-open-cloud-project.js';
+import { useAwayCopyPrompt } from '#components/project-library/away-copy-dialog.js';
+import { CopiesMark } from '#components/project-library/copies-mark.js';
+import type { OtherCopy } from '#components/project-library/copies-mark.js';
 import { CloudProjectCard, OnTauCloudMark, isCloudOnly, toLibraryRows } from '#routes/projects_/cloud-projects.js';
 import type { LibraryRow } from '#routes/projects_/cloud-projects.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
@@ -103,9 +106,6 @@ export type ProjectActions = {
 /** Physical directory an unfinished operation is stuck on. */
 const recoveryDirectoryName = (recovery: PendingProjectRecovery): string =>
   recovery.storage.providerBasePath.split('/').findLast(Boolean) ?? recovery.storage.providerBasePath;
-
-/** A copy that shares its project's id with another folder, as the conflict card lists it. */
-type DuplicateCopy = Extract<ProjectDiscoveryConflict, { status: 'duplicate-id' }>;
 
 /** Where a directory lives, as a project card's location row says it: Home, or its workspace folder by name. */
 const locatorPlaceLabel = (locator: ProjectLocator, workspaceName: string | undefined): string =>
@@ -180,18 +180,13 @@ function DialogCommandFooter({
 
 /* What each dialog's target is, so a listing's rebuilt but equal target finds its running command again (FW8). */
 const permanentDeleteKey = (project: ProjectListItem): string => project.id;
-const copyDeleteKey = ({ projectId, locator }: DuplicateCopy): string =>
-  JSON.stringify([projectId, locator.storageRootKey, locator.relativeDirectory]);
 const repairKey = (repair: WorkspaceBindingRepairGroup): string => repair.canonicalWorkspaceId;
 
-/** One folder of a copied project: where it is, its own name, and when its `tau.json` last changed, when known. */
-const copyFolderLabel = (
-  folder: Readonly<{ locator: ProjectLocator; workspaceName?: string; modifiedAt?: number }>,
-): string => {
+/** One folder of a project: where it is and its own name. */
+const copyFolderLabel = (folder: Readonly<{ locator: ProjectLocator; workspaceName?: string }>): string => {
   const { locator } = folder;
   const name = locator.relativeDirectory.split('/').findLast(Boolean) ?? locator.relativeDirectory;
-  const place = `${locatorPlaceLabel(locator, folder.workspaceName)} · ${name}`;
-  return folder.modifiedAt === undefined ? place : `${place} · changed ${formatRelativeTime(folder.modifiedAt)}`;
+  return `${locatorPlaceLabel(locator, folder.workspaceName)} · ${name}`;
 };
 
 /**
@@ -220,9 +215,6 @@ const conflictSummary = (conflict: ProjectDiscoveryConflict): string => {
       return conflict.issue.code === 'manifest-missing'
         ? 'tau.json is missing. Adopt writes a new one so this folder opens as a project again.'
         : 'This folder needs a valid tau.json before it can be opened.';
-    }
-    case 'duplicate-id': {
-      return 'This copied project shares an identity with another directory. Choose which folder Tau opens.';
     }
     case 'route-blocked': {
       return 'This project’s workspace is not connected. Reconnect the folder to open it.';
@@ -311,13 +303,6 @@ export function ProjectLibrary({
     isBusy: isPermanentDeleteBusy,
   } = useDialogCommand(permanentDeleteKey);
   const {
-    session: copyDeleteSession,
-    open: openCopyDelete,
-    close: closeCopyDelete,
-    run: runCopyDelete,
-    isBusy: isCopyDeleteBusy,
-  } = useDialogCommand(copyDeleteKey);
-  const {
     session: repairSession,
     open: openRepair,
     close: closeRepair,
@@ -325,13 +310,11 @@ export function ProjectLibrary({
     isBusy: isRepairBusy,
   } = useDialogCommand(repairKey);
   const shownPermanentDelete = useRetained(permanentDeleteSession);
-  const shownCopyDelete = useRetained(copyDeleteSession);
   const shownRepair = useRetained(repairSession);
-  const shownCopyFolder = shownCopyDelete === undefined ? '' : copyFolderLabel(shownCopyDelete.target);
   /* No second dialog opens over one whose command is running, such as a permanent delete whose check answers late. */
   const isDialogBusy = useCallback(
-    (): boolean => isPermanentDeleteBusy() || isCopyDeleteBusy() || isRepairBusy(),
-    [isCopyDeleteBusy, isPermanentDeleteBusy, isRepairBusy],
+    (): boolean => isPermanentDeleteBusy() || isRepairBusy(),
+    [isPermanentDeleteBusy, isRepairBusy],
   );
   /* Everything this device holds, the Trash included — one listing under the
      same query key — so a trashed project is never offered as Tau Cloud's alone. */
@@ -359,6 +342,7 @@ export function ProjectLibrary({
     conflicts,
     recoveries,
     workspaceBindingRepairs,
+    awayCopies,
     error: listingError,
     retry,
     deleteProject,
@@ -366,10 +350,8 @@ export function ProjectLibrary({
     duplicateProject,
     restoreProject,
     permanentlyDeleteProject: deleteProjectPermanently,
-    deleteProjectCopy,
     adoptProject,
     repairProject,
-    chooseProjectDirectory,
     updateName,
     isLoading,
   } = useProjects({ scope: showDeleted ? 'trash' : 'live' });
@@ -387,7 +369,13 @@ export function ProjectLibrary({
     retry: retryCloud,
   } = useCloudProjects();
   const auth = useResolvedAuth();
-  const rows = toLibraryRows({ projects, held: heldProjects, cloud: cloudProjects, includeCloudOnly: !showDeleted });
+  const rows = toLibraryRows({
+    projects,
+    held: heldProjects,
+    cloud: cloudProjects,
+    includeCloudOnly: !showDeleted,
+    away: awayCopies,
+  });
   /* Until the local listing answers, the grid draws skeleton cards, which say the wait; the header's slot is
      Tau Cloud's alone. */
   const isAwaitingListing = isLoading && projects.length === 0;
@@ -468,7 +456,8 @@ export function ProjectLibrary({
   const handleRetryCloud = useCallback(() => {
     void retryCloudListing();
   }, [retryCloudListing]);
-  const openCloudProject = useOpenCloudProject();
+  const awayCopy = useAwayCopyPrompt();
+  const openCloudProject = useOpenCloudProject(awayCopy.ask);
   const handleOpenCloudProject = useCallback(
     async (entry: CloudProject): Promise<void> => {
       try {
@@ -583,21 +572,6 @@ export function ProjectLibrary({
     [repairProject],
   );
 
-  const handleChooseDirectory = useCallback(
-    async (locator: ProjectLocator, projectId: string, name: string): Promise<void> => {
-      try {
-        await chooseProjectDirectory(locator, projectId);
-        toast.success(`Tau now opens ${name} from this folder`);
-      } catch (error) {
-        toast.error(`Could not open ${name} from this folder`, {
-          description: error instanceof Error ? error.message : undefined,
-        });
-        console.error('Error choosing project directory:', error);
-      }
-    },
-    [chooseProjectDirectory],
-  );
-
   /* FW3, "cancel and say so": a delete that removed nothing because no other copy holds the project says so where the
    * person is looking, with the Trash as the way on. */
   /* A cancellation names the route its delete addressed beside the project id (project identity W2), and a row is keyed
@@ -646,24 +620,6 @@ export function ProjectLibrary({
       },
     );
   }, [announceCancelledDelete, deleteProjectPermanently, runPermanentDelete]);
-
-  const confirmCopyDelete = useCallback(async () => {
-    await runCopyDelete(
-      async (copy) => {
-        const outcome = await deleteProjectCopy(copy.projectId, copy.locator);
-        if (outcome.status === 'cancelled') {
-          announceCancelledDelete(copy.manifest.name, outcome.cancellation);
-          return;
-        }
-        toast.success(`Deleted this copy of ${copy.manifest.name}`);
-      },
-      {
-        message: 'Couldn’t delete this copy. Try again.',
-        toast: (copy) => `Couldn’t delete this copy of ${copy.manifest.name}`,
-        log: 'Error deleting project copy:',
-      },
-    );
-  }, [announceCancelledDelete, deleteProjectCopy, runCopyDelete]);
 
   const confirmWorkspaceBindingRepair = useCallback(async (): Promise<void> => {
     await runRepair(
@@ -821,6 +777,7 @@ export function ProjectLibrary({
 
   return (
     <PageContent className='flex flex-col gap-4 pb-4'>
+      {awayCopy.dialog}
       {/* Only the page that owns `/projects` titles the page and defers to the phone top bar; an embedded library is a section. */}
       {headingLevel === 1 ? (
         <PageHeader
@@ -891,12 +848,6 @@ export function ProjectLibrary({
                 <div className='min-w-0 flex-1'>
                   <div className='truncate font-medium'>{label}</div>
                   <div className='text-sm text-muted-foreground'>{conflictSummary(conflict)}</div>
-                  {conflict.status === 'duplicate-id' ? (
-                    <CopyFolders
-                      copy={conflict}
-                      bound={heldProjects.find((project) => project.projectId === conflict.projectId)}
-                    />
-                  ) : null}
                   {/* A missing manifest has nothing to add to its summary. */}
                   {(conflict.status === 'invalid' || conflict.status === 'adoption-required') &&
                   conflict.issue.code !== 'manifest-missing' ? (
@@ -910,30 +861,6 @@ export function ProjectLibrary({
                     onClick={async () => handleAdopt(conflict.locator, conflict.manifest.name)}
                   >
                     Adopt
-                  </Button>
-                )}
-                {conflict.status === 'duplicate-id' && (
-                  <Button
-                    size='sm'
-                    variant='outline'
-                    onClick={async () =>
-                      handleChooseDirectory(conflict.locator, conflict.projectId, conflict.manifest.name)
-                    }
-                  >
-                    Use this folder
-                  </Button>
-                )}
-                {conflict.status === 'duplicate-id' && (
-                  <Button
-                    size='sm'
-                    variant='outline'
-                    onClick={() => {
-                      if (!isDialogBusy()) {
-                        openCopyDelete(conflict);
-                      }
-                    }}
-                  >
-                    Delete this copy
                   </Button>
                 )}
               </div>
@@ -1128,59 +1055,7 @@ export function ProjectLibrary({
           />
         </AlertDialogContent>
       </AlertDialog>
-      <AlertDialog
-        open={copyDeleteSession !== undefined}
-        onOpenChange={(open) => {
-          if (!open) {
-            closeCopyDelete();
-          }
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this copy of “{shownCopyDelete?.target.manifest.name}”?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This permanently deletes the folder {shownCopyFolder}, with every file and chat inside it. The other copy
-              stays, and so does this project’s state on this device. This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <DialogCommandFooter
-            isDestructive
-            session={shownCopyDelete}
-            action='Delete this copy'
-            waitLabel='Deleting this copy'
-            slowWaitLabel='Still deleting this copy'
-            onConfirm={() => {
-              void confirmCopyDelete();
-            }}
-          />
-        </AlertDialogContent>
-      </AlertDialog>
     </PageContent>
-  );
-}
-
-/**
- * Both folders of a copied project, so a person can tell them apart before choosing one or deleting this copy: this
- * copy, and the copy the project's route opens now, each with when it last changed.
- */
-function CopyFolders({
-  copy,
-  bound,
-}: Readonly<{ copy: DuplicateCopy; bound: ProjectListItem | undefined }>): React.JSX.Element {
-  return (
-    <dl className='mt-1 grid gap-0.5 text-sm text-muted-foreground'>
-      <div className='flex min-w-0 gap-1'>
-        <dt className='shrink-0 font-medium'>This copy</dt>
-        <dd className='truncate'>{copyFolderLabel(copy)}</dd>
-      </div>
-      {bound === undefined ? null : (
-        <div className='flex min-w-0 gap-1'>
-          <dt className='shrink-0 font-medium'>Tau opens</dt>
-          <dd className='truncate'>{copyFolderLabel(bound)}</dd>
-        </div>
-      )}
-    </dl>
   );
 }
 
@@ -1653,7 +1528,11 @@ function UnifiedProjectList({
 }
 
 /** A listed project's card. */
-type ListedCardProject = ProjectListItem & { readonly onCloud?: boolean; readonly cloud?: CloudProject };
+type ListedCardProject = ProjectListItem & {
+  readonly onCloud?: boolean;
+  readonly cloud?: CloudProject;
+  readonly otherCopies?: readonly OtherCopy[];
+};
 
 type ProjectLibraryCardProps = {
   readonly project: ListedCardProject;
@@ -1751,6 +1630,7 @@ export function ProjectLibraryCard({ project, actions }: ProjectLibraryCardProps
             </TooltipTrigger>
             <TooltipContent side='right'>{locationLabel}</TooltipContent>
           </Tooltip>
+          <CopiesMark others={project.otherCopies ?? []} />
         </div>
       </CardHeader>
       {/* The decorative Open gives way to the ⋯ in a narrow card (two columns at phone width): its arrow drops below

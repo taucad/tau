@@ -1,6 +1,5 @@
 import { useProjectAvailability } from '#hooks/use-project-availability.js';
 import { ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
-import { XIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useSelector } from '@xstate/react';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
@@ -38,6 +37,7 @@ import { usePaneviewPersistence } from '#routes/w.$workspace.$project/use-chat-i
 import { ProjectWorkbenchPanesHost } from '#routes/w.$workspace.$project/workbench-panes-host.js';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { subscribeWorkbenchReveal } from '#routes/w.$workspace.$project/workbench-reveal.js';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 const keyCombinationEditor = projectWorkspaceKeyCombinations.model;
 const emptyPreviewSnapshot: ReadonlyMap<string, PartThumbnailState> = new Map();
@@ -279,7 +279,7 @@ export function ChatExplorerTree({
           <FloatingPanelContentHeaderActions>
             <FloatingPanelClose
               label='Close Model tree'
-              icon={XIcon}
+              icon={CloseIcon}
               tooltipContent={(isOpen) => (
                 <div className='flex items-center gap-2'>
                   {isOpen ? 'Close' : 'Open'} Model tree

@@ -21,7 +21,17 @@ const MetalMorphSpinnerLazy = lazyCode(
 
 export type ChatActivitySpinnerProperties = Readonly<{
   className?: string;
+  /**
+   * `sm` (default) for a working row inside a card; `md` for the live line, where it stands in for the dots another chat
+   * draws beside its activity and has to read at a glance (16 px slot).
+   */
+  size?: 'sm' | 'md';
 }>;
+
+const spinnerSizes = {
+  sm: { slot: 'size-3.5', canvas: 'size-7' },
+  md: { slot: 'size-4', canvas: 'size-8' },
+} as const;
 
 /**
  * The spinner for a chat row that is still working: a tool call in a partial state, or the planning indicator
@@ -32,22 +42,23 @@ export type ChatActivitySpinnerProperties = Readonly<{
  * survives a row that comes and goes, so the walk carries on where the last row left it instead of replaying
  * the same opening. The fallback covers the initial renderer startup.
  *
- * The footer reserves a `size-3.5` slot so the metallic shape stays legible beside its activity label. The
- * canvas is drawn at twice that, centred and overflowing, because the body only fills part of its frame.
+ * A row reserves a `size-3.5` slot and the live line a `size-4` one, so the metallic shape stays legible beside its
+ * label. The canvas is drawn at twice the slot, centred and overflowing, because the body only fills part of its frame.
  * The shared source supersamples every copy to keep its reflections crisp.
  */
-export function ChatActivitySpinner({ className }: ChatActivitySpinnerProperties): React.JSX.Element {
-  const flatSpinner = <Loader className='size-3.5 shrink-0' />;
+export function ChatActivitySpinner({ className, size = 'sm' }: ChatActivitySpinnerProperties): React.JSX.Element {
+  const { slot, canvas } = spinnerSizes[size];
+  const flatSpinner = <Loader className={cn(slot, 'shrink-0')} />;
 
   return (
     <span
       aria-hidden='true'
       data-slot='chat-activity-spinner'
-      className={cn('relative inline-flex size-3.5 shrink-0', className)}
+      className={cn('relative inline-flex shrink-0', slot, className)}
     >
       <Suspense fallback={flatSpinner}>
         <MetalMorphSpinnerLazy
-          className='pointer-events-none absolute top-1/2 left-1/2 size-7 -translate-1/2'
+          className={cn('pointer-events-none absolute top-1/2 left-1/2 -translate-1/2', canvas)}
           fallback={flatSpinner}
         />
       </Suspense>

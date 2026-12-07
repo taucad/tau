@@ -65,6 +65,9 @@ const projectLibraryServices: ProjectLibraryServices<
     set: (workingCopyId, intent, projectId) => {
       tauCloudIntent.set(workingCopyId, intent, projectId);
     },
+    clear: (workingCopyId) => {
+      tauCloudIntent.set(workingCopyId, undefined);
+    },
   },
   isCaughtUp: (projection) => selectCaughtUp(projection),
 };

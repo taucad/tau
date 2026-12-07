@@ -1,6 +1,7 @@
 import { useCallback, useId, useSyncExternalStore } from 'react';
 import { Topic } from '@taucad/events';
-import { ArrowUpRight, X } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
 
@@ -199,7 +200,7 @@ export function SidebarNoticeCard({
               onDismiss();
             }}
           >
-            <X className='size-4' />
+            <CloseIcon className='size-4' />
           </Button>
         </SidebarNoticeCorner>
       </SidebarNoticeHeader>

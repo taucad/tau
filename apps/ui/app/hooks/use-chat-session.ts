@@ -15,7 +15,7 @@
  */
 
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
+import type { ChatKey, ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 
 /**
@@ -148,12 +148,17 @@ function shallowEqual<T>(a: T, b: T): boolean {
  * synthesise fresh objects in their selector — `useSyncExternalStore`
  * still sees a stable reference when no field actually changed and won't
  * thrash the render loop.
+ *
+ * Given a working copy's chat key it reads that copy's session, never another copy's chat of the same id; given a chat
+ * id alone it reads the copy that last opened the chat.
  */
 export function useChatSessionSnapshot<T>(
-  chatId: string | undefined,
+  chat: string | ChatKey | undefined,
   selector: (session: ChatSession | undefined) => T,
 ): T {
   const store = useChatSessionStore();
+  /* Heard by chat id, read by the copy's key when given one (project identity W8). */
+  const chatId = typeof chat === 'string' ? chat : chat?.chatId;
   const cacheRef = useRef<{ readonly value: T } | undefined>(undefined);
 
   return useSyncExternalStore(
@@ -164,7 +169,7 @@ export function useChatSessionSnapshot<T>(
           }
         : store.subscribeChat(chatId, listener),
     () => {
-      const next = selector(chatId === undefined ? undefined : store.get(chatId));
+      const next = selector(chat === undefined ? undefined : store.get(chat));
       const previous = cacheRef.current;
       if (previous && shallowEqual(previous.value, next)) {
         return previous.value;

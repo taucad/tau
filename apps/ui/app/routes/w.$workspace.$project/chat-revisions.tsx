@@ -9,7 +9,8 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { KeyboardEvent } from 'react';
-import { ChevronDown, CircleAlert, CircleDashed, Cloud, GitBranch, History, Plus, Undo2, XIcon } from 'lucide-react';
+import { ChevronDown, CircleAlert, CircleDashed, Cloud, GitBranch, History, Plus, Undo2 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Link } from 'react-router';
 import { useSelector } from '@xstate/react';
 import { Button } from '@taucad/ui/components/button';
@@ -165,7 +166,7 @@ export function ChatRevisions({
           <FloatingPanelContentHeaderActions>
             <FloatingPanelClose
               label='Close History'
-              icon={XIcon}
+              icon={CloseIcon}
               tooltipContent={(isOpen) => (
                 <div className='flex items-center gap-2'>{isOpen ? 'Close' : 'Open'} History</div>
               )}
@@ -228,7 +229,8 @@ const useAgentWorkHere = (status: RevisionStatusProjection | undefined): string 
       store
         .observedChatIdsOf(projectId)
         .filter((chatId) => {
-          const projection = store.getProjection(chatId);
+          /* This working copy's chat (project identity W8). */
+          const projection = store.getProjection({ routeKey: projectId, chatId });
           return projection !== undefined && workingPhases.has(selectRunPhase(projection));
         })
         .join('|'),

@@ -11,8 +11,8 @@ import {
   Pencil,
   RotateCw,
   Trash2,
-  X,
 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import {
   AlertDialog,
@@ -585,7 +585,7 @@ export function BranchMenu({
                 onClose(branch);
               }}
             >
-              <X aria-hidden />
+              <CloseIcon aria-hidden />
               Close branch
             </DropdownMenuItem>
           </>

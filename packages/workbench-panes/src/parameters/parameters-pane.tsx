@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Box, CopyMinus, CopyPlus, FileCode, Layers, RotateCcw, SlidersHorizontal, X as CloseIcon } from 'lucide-react';
+import { Box, CopyMinus, CopyPlus, FileCode, Layers, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useSelector } from '@xstate/react';
 import type { PaneviewApi, PaneviewPanelApi } from 'dockview-react';

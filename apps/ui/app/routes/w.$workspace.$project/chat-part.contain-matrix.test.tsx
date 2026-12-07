@@ -9,7 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useImperativeHandle } from 'react';
 import type { ReactNode } from 'react';
 import { mock } from 'vitest-mock-extended';
@@ -49,7 +49,6 @@ const selectorState = (): Record<string, unknown> => {
     status: 'ready',
     agentInvocations: presentation.agentInvocations,
     transcript: store.messages.length === 0 ? 'empty' : 'loaded',
-    rememberedComposerTrays: [],
   };
 };
 
@@ -248,6 +247,15 @@ const renderChat = (): ReturnType<typeof render> =>
     </FileManagerContext.Provider>,
   );
 
+/** Every activity line rests closed, one row or many: open each so its cards mount (and throw, when forced to). */
+const openActivityLines = (): void => {
+  for (const trigger of document.querySelectorAll<HTMLElement>(
+    '[data-slot="activity-group"] > button[aria-expanded="false"]',
+  )) {
+    fireEvent.click(trigger);
+  }
+};
+
 type Capture = Readonly<{ event: string; toolCallId: string | undefined; boundary: string | undefined }>;
 
 /** Each capture's event, part and boundary, from what the reporter handed `reportUiError`. */
@@ -297,6 +305,7 @@ const renderMatrix = async (
     parts.filter(({ part }) => admitToolPart(part).demotion?.outcome === 'demoted').map(({ toolCallId }) => toolCallId),
   );
   renderChat();
+  openActivityLines();
 
   // The demotion reports are sent after the reporter loads (off Home's critical path).
   await vi.waitFor(() => {
@@ -364,6 +373,7 @@ describe('a demoted task-list update', () => {
     store.messages = transcriptOf(parts);
 
     renderChat();
+    openActivityLines();
 
     expect(screen.getAllByText(/couldn.t read this step.s record/u).length).toBeGreaterThanOrEqual(parts.length);
     expect(findLatestTaskList([...(store.presentation?.messagesById.values() ?? [])])).toBeUndefined();

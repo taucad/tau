@@ -6,7 +6,8 @@
  * Only `[remote "<name>"]` sections and their `url` keys are read. Section and key names are case-insensitive, a value
  * may be quoted, and an unquoted `#` or `;` starts a comment, as git reads them. Nothing else of git's config syntax
  * (includes, `insteadOf` rewrites, continuation lines) is followed: a URL it would rewrite is not this deployment's
- * repository URL as written, and is left alone.
+ * repository URL as written, and is left alone. Git's deprecated `[remote.origin]` section spelling is not read either:
+ * no current git writes it, and a remote spelled that way is treated as absent.
  *
  * @module
  */
@@ -45,6 +46,7 @@ const valueOf = (raw: string): string => {
  *
  * @param config - The text of a `.git/config`.
  * @returns The `url` value of every `[remote "<name>"]` section.
+ * @public
  */
 export const remoteUrlsOf = (config: string): string[] => {
   const urls: string[] = [];

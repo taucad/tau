@@ -33,6 +33,7 @@ import { useAuthLinks } from '#hooks/use-auth-links.js';
 import { authClient } from '#lib/auth-client.js';
 import { cloudProjectsQueryKeyFor, fetchCloudProjects } from '#hooks/use-cloud-projects.js';
 import { useOpenCloudProject } from '#hooks/use-open-cloud-project.js';
+import { useAwayCopyPrompt } from '#components/project-library/away-copy-dialog.js';
 import { clearPendingInvitation, readPendingInvitation } from '#lib/pending-invitation.lib.js';
 
 export const meta: MetaFunction = () => [{ title: 'Project invitation · Tau' }];
@@ -146,7 +147,8 @@ export default function AcceptInvitation(): React.JSX.Element {
   const { data: session, isPending } = useSession(authClient);
   const { signIn } = useAuthLinks();
   const navigate = useNavigate();
-  const openProject = useOpenCloudProject();
+  const awayCopy = useAwayCopyPrompt();
+  const openProject = useOpenCloudProject(awayCopy.ask);
   const queryClient = useQueryClient();
   const [outcome, setOutcome] = useState<AcceptOutcome>();
   /* The POST binds a membership, so it runs once per mount: React's development
@@ -216,7 +218,14 @@ export default function AcceptInvitation(): React.JSX.Element {
     void accept();
   }, [navigate, openProject, queryClient, session, token]);
 
-  const page = (body: React.ReactNode): React.JSX.Element => withDesktopOffer(body, token);
+  const page = (body: React.ReactNode): React.JSX.Element =>
+    withDesktopOffer(
+      <>
+        {body}
+        {awayCopy.dialog}
+      </>,
+      token,
+    );
 
   /* Only before an answer: once the API has answered, the token is forgotten
      (`clearPendingInvitation`) and the answer is what the page shows. */

@@ -243,13 +243,20 @@ export type SweepBox = Readonly<{ left: number; top: number; width: number; heig
  */
 export const sweepExemptBoxes = async (page: Page, surface: MobileSurface): Promise<SweepBox[]> => {
   const boxes: SweepBox[] = [];
-  for (const change of surface.intendedDesktopChanges.filter((candidate) => candidate.shift === undefined)) {
+  for (const change of surface.intendedDesktopChanges.filter(
+    (candidate) => candidate.shift === undefined && candidate.keepsSweep !== true,
+  )) {
     // oxlint-disable-next-line no-await-in-loop -- one region's elements at a time.
     const found = await page.locator(change.selector).evaluateAll((elements) =>
       elements
         /* A region behind a modal dialog (hidden from assistive technology, or inert) owns no control in front of it:
-           the dialog's controls over its box stay in the sweep. */
-        .filter((element) => element.closest('[aria-hidden="true"], [inert]') === null)
+           the dialog's controls over its box stay in the sweep. A decorative element's own `aria-hidden` (a glyph,
+           D26) does not put it behind anything: only an ancestor's does. */
+        .filter(
+          (element) =>
+            !element.matches('[inert]') &&
+            (element.parentElement?.closest('[aria-hidden="true"], [inert]') ?? null) === null,
+        )
         .map((element) => {
           const rect = element.getBoundingClientRect();
           return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
@@ -338,7 +345,12 @@ export const regionsOf = async (page: Page, changes: readonly IntendedDesktopCha
     const boxes = await page.locator(change.selector).evaluateAll((elements) =>
       elements.map((element) => {
         const { left, top, width, height } = element.getBoundingClientRect();
-        return { left, top, width, height, background: element.closest('[aria-hidden="true"], [inert]') !== null };
+        /* Behind a modal dialog: under an ancestor hidden from assistive technology, or inert. A decorative element's
+           own `aria-hidden` (a glyph inside the dialog, D26) does not make it background. */
+        const background =
+          element.matches('[inert]') ||
+          (element.parentElement?.closest('[aria-hidden="true"], [inert]') ?? null) !== null;
+        return { left, top, width, height, background };
       }),
     );
     const outset = change.outset ?? 0;

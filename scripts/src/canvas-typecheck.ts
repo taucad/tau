@@ -7,11 +7,11 @@
  * Exit codes: 0 clean, 1 canvas diagnostics or setup error.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, parse, relative, resolve } from 'node:path';
 import process from 'node:process';
 
-import { resolveCanvasRoot } from '#canvas-vite.config.js';
+import { beforeSpecifierPrefix, resolveBeforeRoot, resolveCanvasRoot } from '#canvas-vite.config.js';
 
 const repoRoot = resolve(import.meta.dirname, '../..');
 const canvasRoot = resolveCanvasRoot();
@@ -37,6 +37,37 @@ const paths: Record<string, string[]> = {
   '#index.js': [resolve(repoRoot, 'packages/runtime/src/index.ts')],
   '#*': [resolve(repoRoot, 'packages/ui/src/*'), resolve(repoRoot, 'apps/ui/app/*')],
 };
+// `@tau-before/<specifier>` (TAU_CANVAS_BEFORE_ROOT): the same map, restated inside the pinned checkout, and its
+// bare packages from the pinned app's dependencies, as the Vite runner resolves them.
+const readPackageName = (manifest: string): string | undefined => {
+  const { name } = JSON.parse(readFileSync(manifest, 'utf8')) as { name?: unknown };
+  return typeof name === 'string' ? name : undefined;
+};
+const beforeRoot = resolveBeforeRoot();
+if (beforeRoot !== undefined) {
+  for (const [specifier, targets] of Object.entries(paths)) {
+    paths[`${beforeSpecifierPrefix}${specifier}`] = targets.map((target) =>
+      resolve(beforeRoot, relative(repoRoot, target)),
+    );
+  }
+  // Workspace packages export their source by subpath; dependencies come from the pinned app's install.
+  for (const workspace of ['apps/libs', 'packages', 'packages/core', 'packages/plugins', 'libs']) {
+    const directory = resolve(beforeRoot, workspace);
+    for (const entry of existsSync(directory) ? readdirSync(directory, { withFileTypes: true }) : []) {
+      const manifest = resolve(directory, entry.name, 'package.json');
+      const name = entry.isDirectory() && existsSync(manifest) ? readPackageName(manifest) : undefined;
+      if (name !== undefined && paths[`${beforeSpecifierPrefix}${name}/*`] === undefined) {
+        paths[`${beforeSpecifierPrefix}${name}/*`] = [resolve(directory, entry.name, 'src/*')];
+        paths[`${beforeSpecifierPrefix}${name}`] ??= [resolve(directory, entry.name, 'src/index.ts')];
+      }
+    }
+  }
+  paths[`${beforeSpecifierPrefix}*`] = [
+    resolve(beforeRoot, 'apps/ui/node_modules/*'),
+    resolve(beforeRoot, 'node_modules/*'),
+    resolve(beforeRoot, 'node_modules/.pnpm/node_modules/*'),
+  ];
+}
 const aliasesPath = resolve(canvasRoot, 'canvas.aliases.json');
 if (existsSync(aliasesPath)) {
   const entries = JSON.parse(readFileSync(aliasesPath, 'utf8')) as Record<string, string>;

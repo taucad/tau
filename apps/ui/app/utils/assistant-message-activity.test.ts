@@ -547,7 +547,11 @@ describe('desktop in-project turn replay', () => {
       },
     }).state;
     const derived = selectTranscript(projected);
-    return finalizeInterruptedToolParts([...derived], 'chat_31RN18nUqDU3WBOn8v3Bn', 'success');
+    return finalizeInterruptedToolParts(
+      [...derived],
+      { routeKey: 'wc_ledgercopy', chatId: 'chat_31RN18nUqDU3WBOn8v3Bn' },
+      'success',
+    );
   };
 
   const secondRunId = 'req_VW4Q9O77Z8IOFHDu1VK98';
@@ -627,7 +631,11 @@ describe('desktop in-project turn replay', () => {
       }
     }
     const streamed = reduceChunks(chunks).message;
-    const [message] = finalizeInterruptedToolParts([streamed!], 'chat_31RN18nUqDU3WBOn8v3Bn', 'success');
+    const [message] = finalizeInterruptedToolParts(
+      [streamed!],
+      { routeKey: 'wc_ledgercopy', chatId: 'chat_31RN18nUqDU3WBOn8v3Bn' },
+      'success',
+    );
 
     expect(
       groupAssistantParts(message!.parts).flatMap((group) => (group.kind === 'aggregated' ? [group.summary] : [])),

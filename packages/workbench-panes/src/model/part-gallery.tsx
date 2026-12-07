@@ -12,8 +12,8 @@ import {
   FileBox,
   Focus,
   Target,
-  X,
 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import type { GeometryComponentManifest, GeometryComponentNode } from '@taucad/types';
 import { ActionButton } from '@taucad/ui/components/actions';
@@ -464,7 +464,7 @@ function PartSheet({
             </SheetIconButton>
           ) : undefined}
           <SheetIconButton label='Close preview' shortcut='Esc' onClick={onClose}>
-            <X />
+            <CloseIcon />
           </SheetIconButton>
         </div>
       </header>

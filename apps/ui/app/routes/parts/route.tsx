@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MetaFunction } from 'react-router';
 import { useLocation, useNavigate } from 'react-router';
-import { ChevronDown, Package, SearchX, X } from 'lucide-react';
+import { ChevronDown, Package, SearchX } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { z } from 'zod';
 import { getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -199,7 +200,7 @@ function PartsCatalog(): React.JSX.Element {
             </p>
             {isFiltered ? (
               <Button variant='ghost' size='sm' onClick={clearFilters}>
-                <X aria-hidden /> Clear
+                <CloseIcon aria-hidden /> Clear
               </Button>
             ) : null}
           </div>

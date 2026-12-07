@@ -6,12 +6,16 @@ import { Virtuoso } from 'react-virtuoso';
 import type { ScrollerProps, VirtuosoHandle } from 'react-virtuoso';
 import { useLocation } from 'react-router';
 import { projectChatIdFromSearch } from '@taucad/files-ui/utils/project-url.utils';
-import { XIcon } from 'lucide-react';
 import { ChatMessagePlanning } from '#routes/w.$workspace.$project/chat-message-planning.js';
 import { ChatMessage } from '#routes/w.$workspace.$project/chat-message.js';
 import { ChatMessageBoundary } from '#routes/w.$workspace.$project/chat-part.js';
 import { ChatRevisionMarker } from '#routes/w.$workspace.$project/chat-revision-marker.js';
 import { ChatTurnEnding } from '#routes/w.$workspace.$project/chat-turn-ending.js';
+import {
+  ChatMessageDividers,
+  FirstUnseenMessageContext,
+  useFirstUnseenMessageId,
+} from '#routes/w.$workspace.$project/chat-transcript-dividers.js';
 import type { TurnGroup as TurnGroupData } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import { ScrollDownButton } from '@taucad/project-workspace/components/scroll-down-button';
 import {
@@ -29,7 +33,6 @@ import { useProjectComposerHandOff } from '#components/chat/project-composer-han
 import { DepartingFirstMessage } from '#components/chat/departing-first-message.js';
 import { arriveFirstMessage, useDepartingFirstMessage } from '#lib/departing-first-message.js';
 import { useTourAnchors } from '#components/tour/tour-anchors.js';
-import { ChatTodoList } from '#components/chat/chat-todo-list.js';
 import type { ChatTranscriptState } from '#services/chat-session-store.js';
 import { ChatQuestionQueue } from '#components/chat/chat-question-queue.js';
 import { ChatQuestionsProvider } from '#components/chat/chat-questions-context.js';
@@ -66,6 +69,7 @@ import type { OpenWait } from '#hooks/use-wait-start.js';
 import { WaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import type { WaitClock } from '@taucad/ui/hooks/use-wait-clock';
 import { DrawerPinnedBottom, useIsInsideDrawer } from '@taucad/ui/components/drawer';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 /**
  * The composer's place: in the phone's docked chat drawer the drawer's bottom-pinned slot (OP83, A12), which keeps it on
@@ -90,6 +94,8 @@ const TurnGroup = memo(function ({
       {messageIds.map((id, index) => (
         // Ring 2: a message whose own work throws (grouping, summaries, its fold) fails alone, in place.
         <ChatMessageBoundary key={id} messageId={id}>
+          {/* When it was written (the thread's top, after a long pause) and where the unseen messages begin. */}
+          <ChatMessageDividers messageId={id} />
           <ChatMessage
             messageId={id}
             isPastTurn={!isLast}
@@ -99,6 +105,8 @@ const TurnGroup = memo(function ({
           />
         </ChatMessageBoundary>
       ))}
+      {/* The latest turn ends on its live line until its answer streams and draws the line itself. */}
+      {isLast ? <ChatMessagePlanning className='mx-4' /> : null}
       {/* A turn that stopped ends on the host's line, above the latest turn's card (agent prose policy rule 14). */}
       <ChatTurnEnding messageIds={messageIds} isLatestTurn={isLast} className='mx-4' />
       {isLast ? <ChatError className='mx-4' /> : null}
@@ -153,10 +161,6 @@ const ChatHistoryEmptyPlaceholder = ({
       <ChatHistoryEmpty className='[@container_(max-height:15rem)]:py-0 [@container_(max-height:15rem)]:[&_[data-slot=panel-empty-state-description]]:hidden' />
     </div>
   ) : undefined;
-/* A tray frame that holds only a reserved height draws nothing: the reservation keeps the composer's height (U10). */
-// Literal, so the stylesheet scanner sees it; the slot is `composerTrayReserveSlot`.
-const reservedTrayClassName =
-  'has-[>[data-slot=composer-tray-reserve]:only-child]:border-transparent has-[>[data-slot=composer-tray-reserve]:only-child]:bg-transparent';
 // Initial positioning waits for Virtuoso's measured content, including an initially empty pane.
 const initialChatTurn = { index: 'LAST', align: 'end' } as const;
 
@@ -420,6 +424,7 @@ const ExpandedChatHistory = memo(function ({
   );
 
   const groups = useChatSelector((state) => state.turnGroups);
+  const firstUnseenMessageId = useFirstUnseenMessageId(activeChatId);
   const transcript = useChatSelector((state) => state.transcript);
   /* A new project's first message on its way from Home (WP-12 with WP-07 step 5) holds the first row's place until
    * the transcript draws a measured row: through the load, an empty answer before the seed, and Virtuoso's probe. */
@@ -429,7 +434,6 @@ const ExpandedChatHistory = memo(function ({
   // A visible card (a refused send's credits card among them) already speaks for the chat; the credits note waits.
   const hasVisibleError = useChatSelector((state) => selectVisibleChatErrorEntry(state) !== undefined);
   const transcriptWait = useTranscriptWaitStart(transcript === 'loading');
-  const reservesTaskList = useChatSelector((state) => state.rememberedComposerTrays.includes('todo'));
 
   const renderItem = useCallback(
     (index: number, group: TurnGroupData) => {
@@ -516,7 +520,7 @@ const ExpandedChatHistory = memo(function ({
                       closeButton={
                         <FloatingPanelClose
                           label='Close Chat'
-                          icon={XIcon}
+                          icon={CloseIcon}
                           tooltipContent={(isOpen) => (
                             <div className='flex items-center gap-2'>
                               {isOpen ? 'Close' : 'Open'} Chat
@@ -546,26 +550,28 @@ const ExpandedChatHistory = memo(function ({
                           <WaitSkeleton isActive startedAt={transcriptWait.startedAt} shape='transcript' label='Chat' />
                         </div>
                       ) : null}
-                      <Virtuoso
-                        ref={virtuosoRef}
-                        data={groups}
-                        /* While the first message is on its way, the feed is still waiting for it: busy, no empty state. */
-                        context={isDepartingShown && groups.length === 0 ? 'loading' : transcript}
-                        initialTopMostItemIndex={initialChatTurn}
-                        itemContent={renderItem}
-                        computeItemKey={computeItemKey}
-                        scrollerRef={followLatestOutput.scrollerRef}
-                        followOutput={followLatestOutput.followOutput}
-                        /* A turn appended at the end starts at the viewport's foot, outside the rendered range: Virtuoso
-                         * follows it only once it is measured, so render a little past the foot. Without this a turn sent
-                         * from a short viewport (the phone sheet at half) is never followed, and its reply or failure stays
-                         * folded away below (I5). */
-                        increaseViewportBy={appendedTurnOverscan}
-                        totalListHeightChanged={handleTotalListHeightChanged}
-                        className='min-h-0 min-w-0 flex-1'
-                        atBottomStateChange={handleAtBottomStateChange}
-                        components={virtuosoComponents}
-                      />
+                      <FirstUnseenMessageContext value={firstUnseenMessageId}>
+                        <Virtuoso
+                          ref={virtuosoRef}
+                          data={groups}
+                          /* While the first message is on its way, the feed is still waiting for it: busy, no empty state. */
+                          context={isDepartingShown && groups.length === 0 ? 'loading' : transcript}
+                          initialTopMostItemIndex={initialChatTurn}
+                          itemContent={renderItem}
+                          computeItemKey={computeItemKey}
+                          scrollerRef={followLatestOutput.scrollerRef}
+                          followOutput={followLatestOutput.followOutput}
+                          /* A turn appended at the end starts at the viewport's foot, outside the rendered range: Virtuoso
+                           * follows it only once it is measured, so render a little past the foot. Without this a turn sent
+                           * from a short viewport (the phone sheet at half) is never followed, and its reply or failure stays
+                           * folded away below (I5). */
+                          increaseViewportBy={appendedTurnOverscan}
+                          totalListHeightChanged={handleTotalListHeightChanged}
+                          className='min-h-0 min-w-0 flex-1'
+                          atBottomStateChange={handleAtBottomStateChange}
+                          components={virtuosoComponents}
+                        />
+                      </FirstUnseenMessageContext>
                     </div>
                   </AtReferenceProvider>
                   {/*
@@ -596,15 +602,9 @@ const ExpandedChatHistory = memo(function ({
                         isVisible={!atBottom}
                         onScrollToBottom={scrollToBottom}
                       />
-                      {/* The chat's physical residual (R1, R6, R8): its line and its action, above the activity row. */}
+                      {/* The chat's physical residual (R1, R6, R8): its line and its action, above the trays. */}
                       <ChatResidual key={`${activeChatId}:residual`} className='mb-2' />
-                      <ChatMessagePlanning key={activeChatId} className='mb-3 px-3' />
-                      <div className={cn(chatComposerTrayClassName, reservedTrayClassName)}>
-                        <ChatTodoList
-                          key={activeChatId}
-                          reserveHeight={reservesTaskList}
-                          isTranscriptLoading={transcript === 'loading'}
-                        />
+                      <div className={chatComposerTrayClassName}>
                         <ChatMessageQueue key={`${activeChatId}:messages`} />
                         <ChatQuestionQueue key={`${activeChatId}:questions`} onDismissFocus={focusComposer} />
                       </div>

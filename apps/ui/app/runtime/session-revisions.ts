@@ -930,8 +930,7 @@ export const sessionRevisionsCallback =
       const checkoutRoot = status?.checkoutRoot;
       /* The route ids and trees, not the rows: the facet array is rebuilt on every publication. A linked checkout's route
        * names the copy's key, and the session's key is its route's, which is that working copy's key (project identity
-       * W5). Left for W7: the key is still the route's string, the migrated key of its project id, until a route
-       * resolves a minted one. */
+       * W5), minted for every row added since W7. */
       const linked: LinkedCheckout[] = (status?.branches ?? []).flatMap((row) =>
         row.checkoutId === undefined || row.checkoutRoot !== `/checkouts/${projectId}/${row.checkoutId}`
           ? []

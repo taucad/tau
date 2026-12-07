@@ -50,6 +50,7 @@ const bundledWorkspaceDependencies = [
   '@taucad/openrscad',
   '@taucad/picogk',
   '@taucad/picovoxel',
+  '@taucad/project-core',
   '@taucad/replicad',
   '@taucad/rpc',
   '@taucad/runtime',

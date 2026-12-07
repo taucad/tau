@@ -54,9 +54,7 @@ import { useActiveChatSession, useChatComposer } from '#hooks/active-chat-provid
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { useChatSessionSnapshot } from '#hooks/use-chat-session.js';
 import { selectChatTranscript } from '#services/chat-session-store.js';
-import type { ChatSession, ChatTranscriptState, StopOrigin } from '#services/chat-session-store.js';
-import { noComposerTrays } from '@taucad/chat-ui/services/chat-composer-trays';
-import type { ComposerTray } from '@taucad/chat-ui/services/chat-composer-trays';
+import type { ChatKey, ChatSession, ChatTranscriptState, StopOrigin } from '#services/chat-session-store.js';
 import type { ChatMessageQueueIntent } from '@taucad/chat-ui/db/chat-message-queue-store';
 import type { TurnGroup } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import type { chatPersistenceMachine } from '@taucad/chat-ui/hooks/chat-persistence.machine';
@@ -86,6 +84,11 @@ export type ChatContextValue = {
    * explicit `chatId` argument).
    */
   activeChatId: string;
+  /**
+   * The resolved chat in the active working copy (project identity W8): every store read is by it, so a view of this
+   * copy never reads another copy's chat of the same id.
+   */
+  activeChatKey: ChatKey;
   /**
    * Persistence machine for the resolved chat. Always defined for the
    * active chat; may be `undefined` for cross-chat reads of non-mounted
@@ -119,22 +122,38 @@ function selectSessionSnapshot(session: ChatSession | undefined): SessionSnapsho
 }
 
 /**
+ * The chat a hook names, in the active chat's working copy: the active chat's own key, or an explicit chat id's in the
+ * same copy (project identity W8). Memoised by its two strings, so a render keeps one key object.
+ */
+function useResolvedChatKey(active: Readonly<{ activeChatKey: ChatKey }>, chatId: string | undefined): ChatKey {
+  const { activeChatKey } = active;
+  return useMemo(
+    () =>
+      chatId === undefined || chatId === activeChatKey.chatId
+        ? activeChatKey
+        : { routeKey: activeChatKey.routeKey, chatId },
+    [activeChatKey, chatId],
+  );
+}
+
+/**
  * Resolve the live session snapshot + draft binding for the active (or
  * explicit) chat. Requires an `<ActiveChatProvider>` upstream — calling this
  * from a subtree wired only with `<ChatComposerProvider>` throws.
  */
 export function useChatContext(chatId?: string): ChatContextValue {
   const active = useActiveChatSession();
-  const resolvedChatId = chatId ?? active.activeChatId;
-  const snapshot = useChatSessionSnapshot(resolvedChatId, selectSessionSnapshot);
+  const resolvedChatKey = useResolvedChatKey(active, chatId);
+  const snapshot = useChatSessionSnapshot(resolvedChatKey, selectSessionSnapshot);
 
   return useMemo<ChatContextValue>(
     () => ({
-      activeChatId: resolvedChatId,
+      activeChatId: resolvedChatKey.chatId,
+      activeChatKey: resolvedChatKey,
       persistenceActorRef: snapshot.persistenceActorRef,
       draftActorRef: active.draftActorRef,
     }),
-    [resolvedChatId, snapshot.persistenceActorRef, active.draftActorRef],
+    [resolvedChatKey, snapshot.persistenceActorRef, active.draftActorRef],
   );
 }
 
@@ -159,8 +178,6 @@ export type CombinedChatState = {
   departingMessageId: string | undefined;
   /** What the chat says while a send waits for its host to take it (PERF-5). */
   hostWait: string | undefined;
-  /** The composer trays whose height the lane reserves while their reads are pending (U10). */
-  rememberedComposerTrays: readonly ComposerTray[];
   /** The run phase, else the command in flight (T3). */
   status: ChatStatus;
   /** Persisted error survives reload (from the chat entity in IndexedDB). */
@@ -237,7 +254,7 @@ type ChatSessionStore = ReturnType<typeof useChatSessionStore>;
 class ChatStateView implements CombinedChatState {
   public readonly reads: SelectorReads = { store: false, draft: false, persistence: false };
   readonly #store: ChatSessionStore;
-  readonly #chatId: string;
+  readonly #chat: ChatKey;
   readonly #session: ChatSession | undefined;
   readonly #draftActorRef: DraftActorRef;
   readonly #persistenceActorRef: PersistenceActorRef | undefined;
@@ -245,14 +262,14 @@ class ChatStateView implements CombinedChatState {
   public constructor(
     sources: Readonly<{
       store: ChatSessionStore;
-      chatId: string;
+      chat: ChatKey;
       draftActorRef: DraftActorRef;
       persistenceActorRef: PersistenceActorRef | undefined;
     }>,
   ) {
     this.#store = sources.store;
-    this.#chatId = sources.chatId;
-    this.#session = sources.store.get(sources.chatId);
+    this.#chat = sources.chat;
+    this.#session = sources.store.get(sources.chat);
     this.#draftActorRef = sources.draftActorRef;
     this.#persistenceActorRef = sources.persistenceActorRef;
   }
@@ -262,23 +279,23 @@ class ChatStateView implements CombinedChatState {
   }
 
   public get messagesById() {
-    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chatId).messagesById);
+    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chat).messagesById);
   }
 
   public get messageOrder() {
-    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chatId).order);
+    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chat).order);
   }
 
   public get turnGroups() {
-    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chatId).groups);
+    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chat).groups);
   }
 
   public get latestTaskList() {
-    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chatId).latestTaskList);
+    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chat).latestTaskList);
   }
 
   public get agentInvocations() {
-    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chatId).agentInvocations);
+    return this.#fromStore(() => this.#store.getMessagePresentation(this.#chat).agentInvocations);
   }
 
   public get transcript() {
@@ -286,15 +303,11 @@ class ChatStateView implements CombinedChatState {
   }
 
   public get departingMessageId() {
-    return this.#fromStore(() => this.#store.departingSendOf(this.#chatId));
+    return this.#fromStore(() => this.#store.departingSendOf(this.#chat));
   }
 
   public get hostWait() {
-    return this.#fromStore(() => this.#store.hostWaitOf(this.#chatId));
-  }
-
-  public get rememberedComposerTrays() {
-    return this.#fromStore(() => this.#session?.rememberedComposerTrays ?? noComposerTrays);
+    return this.#fromStore(() => this.#store.hostWaitOf(this.#chat));
   }
 
   public get status() {
@@ -306,15 +319,15 @@ class ChatStateView implements CombinedChatState {
   }
 
   public get projection() {
-    return this.#fromStore(() => this.#store.getProjection(this.#chatId));
+    return this.#fromStore(() => this.#store.getProjection(this.#chat));
   }
 
   public get attachmentStatus() {
-    return this.#fromStore(() => this.#store.getAttachmentStatus(this.#chatId));
+    return this.#fromStore(() => this.#store.getAttachmentStatus(this.#chat));
   }
 
   public get attachedHostId() {
-    return this.#fromStore(() => this.#store.getAttachedHostId(this.#chatId));
+    return this.#fromStore(() => this.#store.getAttachedHostId(this.#chat));
   }
 
   public get isLoading() {
@@ -386,7 +399,7 @@ class ChatStateView implements CombinedChatState {
   }
 
   #status(): ChatStatus {
-    return this.#fromStore(() => this.#store.getChatStatus(this.#chatId));
+    return this.#fromStore(() => this.#store.getChatStatus(this.#chat));
   }
 }
 
@@ -403,7 +416,7 @@ class ChatStateView implements CombinedChatState {
  * consumers whose selected data changed.
  */
 export function useChatSelector<T>(selector: (state: CombinedChatState) => T, chatId?: string): T {
-  const { activeChatId, persistenceActorRef, draftActorRef } = useChatContext(chatId);
+  const { activeChatKey, persistenceActorRef, draftActorRef } = useChatContext(chatId);
   const store = useChatSessionStore();
   const cacheRef = useRef<{ readonly value: T } | undefined>(undefined);
   /* Before the first evaluation every source counts as read. */
@@ -416,8 +429,8 @@ export function useChatSelector<T>(selector: (state: CombinedChatState) => T, ch
           listener();
         }
       };
-      const unsubscribeChat = store.subscribeChat(activeChatId, fromStore);
-      const unsubscribeProjection = store.subscribeProjection(activeChatId, fromStore);
+      const unsubscribeChat = store.subscribeChat(activeChatKey.chatId, fromStore);
+      const unsubscribeProjection = store.subscribeProjection(activeChatKey.chatId, fromStore);
       const draftSubscription = draftActorRef.subscribe(() => {
         if (readsRef.current.draft) {
           listener();
@@ -435,10 +448,10 @@ export function useChatSelector<T>(selector: (state: CombinedChatState) => T, ch
         persistenceSubscription?.unsubscribe();
       };
     },
-    [activeChatId, draftActorRef, persistenceActorRef, store],
+    [activeChatKey, draftActorRef, persistenceActorRef, store],
   );
   const getSnapshot = useCallback((): T => {
-    const state = new ChatStateView({ store, chatId: activeChatId, draftActorRef, persistenceActorRef });
+    const state = new ChatStateView({ store, chat: activeChatKey, draftActorRef, persistenceActorRef });
     const next = selector(state);
     readsRef.current = state.reads;
     const cached = cacheRef.current;
@@ -447,7 +460,7 @@ export function useChatSelector<T>(selector: (state: CombinedChatState) => T, ch
     }
     cacheRef.current = { value: next };
     return next;
-  }, [activeChatId, draftActorRef, persistenceActorRef, selector, store]);
+  }, [activeChatKey, draftActorRef, persistenceActorRef, selector, store]);
 
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
@@ -725,20 +738,15 @@ function warnNoCrossChatSession(action: string, chatId: string): void {
 export function useChatActions(chatId?: string): ChatActions {
   const store = useChatSessionStore();
   const active = useActiveChatSession();
-  const resolvedChatId = chatId ?? active.activeChatId;
-  const isActiveChat = resolvedChatId === active.activeChatId;
+  /* This working copy's chat (project identity W8): every command names the copy, never the chat id alone. */
+  const resolvedChat = useResolvedChatKey(active, chatId);
+  const resolvedChatId = resolvedChat.chatId;
   const { draftActorRef } = active;
   const draftActions = useDraftActions();
 
   return useMemo<ChatActions>(() => {
-    const resolveSession = (): ChatSession | undefined => {
-      if (isActiveChat) {
-        // Active session is guaranteed by `<ActiveChatProvider>` —
-        // `store.get` returns the same `ChatSession` the provider acquired.
-        return store.get(resolvedChatId);
-      }
-      return store.get(resolvedChatId);
-    };
+    /* The active session is guaranteed by `<ActiveChatProvider>`: `store.get` returns the one it acquired. */
+    const resolveSession = (): ChatSession | undefined => store.get(resolvedChat);
 
     const requireSession = (action: string): ChatSession | undefined => {
       const session = resolveSession();
@@ -773,27 +781,27 @@ export function useChatActions(chatId?: string): ChatActions {
           ...(options?.attachments === undefined ? {} : { attachments: options.attachments }),
         };
         await (options?.signal === undefined
-          ? store.requestTurn(resolvedChatId, gesture)
-          : store.requestTurn(resolvedChatId, gesture, { signal: options.signal }));
+          ? store.requestTurn(resolvedChat, gesture)
+          : store.requestTurn(resolvedChat, gesture, { signal: options.signal }));
       },
       regenerate() {
         if (!requireSession('regenerate')) {
           return;
         }
-        void store.requestTurn(resolvedChatId, { kind: 'regenerate' });
+        void store.requestTurn(resolvedChat, { kind: 'regenerate' });
       },
       continueChat() {
         if (!requireSession('continueChat')) {
           return;
         }
-        void store.requestTurn(resolvedChatId, { kind: 'continue' });
+        void store.requestTurn(resolvedChat, { kind: 'continue' });
       },
       stop(origin) {
         const session = requireSession('stop');
         if (!session) {
           return;
         }
-        store.stopRun(resolvedChatId, origin);
+        store.stopRun(resolvedChat, origin);
       },
       startEditingMessage(messageId: string, originalMessage?: MyUIMessage) {
         const session = resolveSession();
@@ -801,7 +809,7 @@ export function useChatActions(chatId?: string): ChatActions {
           originalMessage ??
           (session === undefined
             ? undefined
-            : store.getCurrentTranscript(resolvedChatId).find((m) => m.id === messageId));
+            : store.getCurrentTranscript(resolvedChat).find((m) => m.id === messageId));
         draftActorRef.send({ type: 'startEditingMessage', messageId, originalMessage: resolved });
       },
 
@@ -811,10 +819,10 @@ export function useChatActions(chatId?: string): ChatActions {
         if (!session) {
           return;
         }
-        if (!store.getCurrentTranscript(resolvedChatId).some((m) => m.id === messageId)) {
+        if (!store.getCurrentTranscript(resolvedChat).some((m) => m.id === messageId)) {
           return;
         }
-        void store.requestTurn(resolvedChatId, {
+        void store.requestTurn(resolvedChat, {
           kind: 'edit',
           messageId,
           text: content,
@@ -824,5 +832,5 @@ export function useChatActions(chatId?: string): ChatActions {
         });
       },
     };
-  }, [store, resolvedChatId, isActiveChat, draftActorRef, draftActions]);
+  }, [store, resolvedChat, resolvedChatId, draftActorRef, draftActions]);
 }

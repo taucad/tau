@@ -606,6 +606,8 @@ describe('launcher 2', () => {
       expect(connect).toHaveBeenCalledWith({
         workspaceRoot: '/Users/x/Library/Application Support/Tau/home/lamp',
         projectId: 'proj_widget',
+        /* No route key given: the project id is the copy's key, as a migrated row's is (project identity W8). */
+        routeKey: 'proj_widget',
         computeMode: 'memory',
         machines: 'off',
       });

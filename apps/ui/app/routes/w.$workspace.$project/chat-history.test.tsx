@@ -103,7 +103,6 @@ vi.mock('#hooks/use-chat.js', () => ({
       agentInvocations: '',
       transcript,
       // No tray is remembered: these rows are about the transcript; the browser rows cover the trays (U10).
-      rememberedComposerTrays: [],
     });
   },
   useChatContext: () => ({ activeChatId: presentedChatId }),
@@ -655,12 +654,16 @@ describe('ChatHistory — turn group rendering', () => {
     expect(scrollToIndexMock).not.toHaveBeenCalled();
   });
 
-  it('keeps exactly one activity row in the composer region outside the transcript', () => {
-    setMockMessages([message('u1', 'user'), message('a1', 'assistant')]);
+  it('ends the latest turn, inside the transcript, on exactly one live line and leaves none above the composer', () => {
+    setMockMessages([message('u1', 'user'), message('a1', 'assistant'), message('u2', 'user')]);
     render(<ChatHistory />);
     const activity = screen.getByRole('status', { name: 'Current activity' });
-    expect(screen.getByRole('region', { name: 'Chat composer' })).toContainElement(activity);
-    expect(screen.getByTestId('virtuoso')).not.toContainElement(activity);
+    expect(screen.getAllByRole('status', { name: 'Current activity' })).toHaveLength(1);
+    expect(screen.getByTestId('virtuoso')).toContainElement(activity);
+    expect(screen.getByRole('region', { name: 'Chat composer' })).not.toContainElement(activity);
+    /* It follows the latest turn's messages, never an older turn's. */
+    const messages = screen.getAllByTestId('chat-message');
+    expect(messages.at(-1)!.compareDocumentPosition(activity)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });
 

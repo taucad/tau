@@ -141,12 +141,6 @@ import type { OwnSegmentSource, OwnSegmentVerdict } from '#services/chat-own-seg
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
 import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
-import {
-  composerTraysOf,
-  readRememberedComposerTrays,
-  writeRememberedComposerTrays,
-} from '@taucad/chat-ui/services/chat-composer-trays';
-import type { ComposerTray } from '@taucad/chat-ui/services/chat-composer-trays';
 import { createChatMessageQueueStore, chatMessageQueuePath } from '@taucad/chat-ui/db/chat-message-queue-store';
 import {
   createPendingSendsStore,
@@ -342,11 +336,6 @@ export type ChatSession = {
    * none, and `loading` until then. Read it with {@link selectChatTranscript}.
    */
   readonly transcript: ChatTranscriptState;
-  /**
-   * The composer trays this chat showed when it was last open on this device, known before its transcript loads,
-   * and the trays its transcript has once it has settled (U10). The lane reserves their height from it.
-   */
-  readonly rememberedComposerTrays: readonly ComposerTray[];
   /**
    * This chat's state in the agent-state vocabulary (D32, S45).
    *
@@ -846,8 +835,6 @@ type InternalSession = ChatSession & {
   transcriptSettled: boolean;
   /** An empty transcript applied while the scan of other devices' history was pending; it settles once that scan has. */
   transcriptAwaitsForeignScan: boolean;
-  /** {@link ChatSession.rememberedComposerTrays}: this device's memory until the transcript settles. */
-  composerTrays: readonly ComposerTray[];
   commandInFlight: boolean;
   /** The Stop this page is carrying out, until nothing is left to wait for ({@link PendingStop}). */
   stop: PendingStop | undefined;
@@ -1439,12 +1426,13 @@ export class ChatSessionStore {
    * `release`, `getProjection` and `receiveHostReadAnswer` when given one) addresses that copy's chat, as does every host
    * command's answer. A call that names only the chat addresses the copy that holds it, or, while two copies hold it,
    * the copy whose session, else observation, else projection was added last ({@link ChatSessionStore.#keyOf}): the
-   * chat the person most recently opened. Listeners (`subscribeChat`, `subscribeProjection`, `subscribeDraftReturned`),
-   * the published turn admission and the RPC ledger stay per chat id: listeners hear every copy's change, as a reader
-   * re-reads its snapshot, and go with the last copy that opens or observes the chat; the admission and the ledger go
-   * with the last copy's session. Left for W7, when two copies get distinct keys: the views that read by chat id only
-   * (`active-chat-provider`, `use-chat`, `use-agent-projections`, the turn host) pass their session's `key`, so a view
-   * of the copy opened first never reads the other copy's chat, and the turn admission and RPC ledger are keyed by it.
+   * chat the person most recently opened. Listeners (`subscribeChat`, `subscribeProjection`, `subscribeDraftReturned`)
+   * stay per chat id: they hear every copy's change, as a reader re-reads its snapshot, and go with the last copy that
+   * opens or observes the chat. Two copies have distinct keys since W7, and share chat ids only when one is a byte copy
+   * of the other (held from the cloud until the person chooses). Since W8, whose per-copy rows open two copies side by
+   * side on purpose, the views (`active-chat-provider`, `use-chat`, `use-agent-projections`, the turn host) read by
+   * their session's `key`, so a view of one copy never reads the other copy's chat, and the turn admission and the RPC
+   * ledger are keyed by it and go with that copy's session.
    */
   readonly #chatKeys = new ChatKeys();
   readonly #sessions = new ChatKeyed<InternalSession>();
@@ -2900,7 +2888,7 @@ export class ChatSessionStore {
       this.#presentTranscript(session, projection);
       return;
     }
-    if (chatTurnAdmit(key.chatId) === undefined || this.#projectHostConnectors.get(session.projectId) === undefined) {
+    if (chatTurnAdmit(key) === undefined || this.#projectHostConnectors.get(session.projectId) === undefined) {
       return;
     }
     if (!this.#logRead(key) && !session.seedLocalLogEmpty) {
@@ -3609,7 +3597,7 @@ export class ChatSessionStore {
       const gate = this.#outboxGate(session, record, {
         deliverable: canDeliver,
         host: connector !== undefined,
-        turnHost: chatTurnAdmit(session.chatId) !== undefined,
+        turnHost: chatTurnAdmit(session.key) !== undefined,
         commandInFlight: session.commandInFlight,
         admitting: this.#isAdmittingTurn(session),
         chatLoading: session.persistenceActorRef.getSnapshot().context.isLoadingChat,
@@ -4140,8 +4128,7 @@ export class ChatSessionStore {
 
   /**
    * Where the scan of the history other devices wrote for a chat stands. Until it has read, an empty local log does not
-   * show the chat empty (I21); a scan that failed, or a watch that closed before it read, settles the load without
-   * forgetting the trays the device remembers (U10), since nothing was read.
+   * show the chat empty (I21); a scan that failed, or a watch that closed before it read, settles the load.
    */
   #foreignScanState(key: ChatKey): 'pending' | 'read' | 'failed' {
     const version = this.#remoteReadVersions.get(key);
@@ -4203,7 +4190,7 @@ export class ChatSessionStore {
   /**
    * Settle a chat whose local log has answered while the watch of other devices' history has ended without a read
    * that counts, so the lane cannot present the log. Nothing will until the client is replaced, so the load has settled
-   * (I21); nothing was read to forget the trays by (U10).
+   * (I21).
    */
   #latchIfForeignScanLost(key: ChatKey): void {
     const session = this.#sessions.get(key);
@@ -5940,7 +5927,7 @@ export class ChatSessionStore {
     const live = (): boolean =>
       this.#sessions.get(session.key) === session && stateActorRef.getSnapshot().status === 'active';
     /* Only a viewed chat that can admit a turn resumes on its own: a resume needs both to land (audit R5). */
-    const canResume = (): boolean => session.viewRefcount > 0 && chatTurnAdmit(chatId) !== undefined;
+    const canResume = (): boolean => session.viewRefcount > 0 && chatTurnAdmit(session.key) !== undefined;
     const offerAutoResume = (): void => {
       if (!live()) {
         return;
@@ -6029,7 +6016,7 @@ export class ChatSessionStore {
     const unsubscribeChat = this.subscribeChat(chatId, offerAutoResume);
     const unsubscribeProjection = this.subscribeProjection(chatId, offerAutoResume);
     const persistence = session.persistenceActorRef.subscribe(offerAutoResume);
-    const unsubscribePull = subscribeRunElsewhere(this, chatId, offerPull);
+    const unsubscribePull = subscribeRunElsewhere(this, session.key, offerPull);
     session.offerChatWaits = () => {
       offerAutoResume();
       offerPull();
@@ -6684,41 +6671,23 @@ export class ChatSessionStore {
   }
 
   /**
-   * Mark the transcript settled and remember its trays (I21, U10). Views read both in the snapshot that carries the
-   * applied turns, so a change that leaves the turns as they were still notifies.
+   * Mark the transcript settled (I21). Views read it in the snapshot that carries the applied turns.
    */
   #settleTranscript(session: InternalSession, messages: readonly MyUIMessage[]): void {
     // The log has answered: from now on it, not the creation, says whether the chat is empty.
     this.#createdEmpty.delete(session.key);
-    // Trays are remembered only from the whole chat: other devices' history read, and this device's log answered.
-    if (this.#foreignScanState(session.key) !== 'read' || !this.#logRead(session.key)) {
-      if (messages.length === 0) {
-        this.#latchUnreadTranscript(session);
-      } else {
-        // Turns show, yet part of the chat is unread: the trays it may hold are not forgotten (U10).
-        session.transcriptAwaitsForeignScan = false;
-        this.#latchTranscriptSettled(session);
-      }
+    // An empty transcript settles only from the whole chat: other devices' history read, and this device's log answered.
+    if (messages.length === 0 && (this.#foreignScanState(session.key) !== 'read' || !this.#logRead(session.key))) {
+      this.#latchUnreadTranscript(session);
       return;
     }
     session.transcriptAwaitsForeignScan = false;
-    const trays = composerTraysOf(messages);
-    const changed =
-      !session.transcriptSettled ||
-      trays.length !== session.composerTrays.length ||
-      trays.some((tray, index) => tray !== session.composerTrays[index]);
-    if (!changed) {
-      return;
-    }
-    session.transcriptSettled = true;
-    session.composerTrays = trays;
-    writeRememberedComposerTrays(session.chatId, trays);
-    this.#chatTopics.get(session.chatId)?.emit();
+    this.#latchTranscriptSettled(session);
   }
 
   /**
    * Settle a transcript whose read failed or was refused, unless the scan of other devices' history may still bring
-   * turns: then it waits for that scan (I21). The device keeps what it remembers of the trays.
+   * turns: then it waits for that scan (I21).
    */
   #latchUnreadTranscript(session: InternalSession): void {
     this.#createdEmpty.delete(session.key);
@@ -6730,7 +6699,7 @@ export class ChatSessionStore {
     this.#latchTranscriptSettled(session);
   }
 
-  /** Settle the transcript without a read to remember trays from (I21). */
+  /** Settle the transcript (I21), notifying its views once. */
   #latchTranscriptSettled(session: InternalSession): void {
     if (session.transcriptSettled) {
       return;
@@ -7454,9 +7423,6 @@ export class ChatSessionStore {
       get transcript() {
         return transcriptOf(session);
       },
-      get rememberedComposerTrays() {
-        return session.composerTrays;
-      },
       projectId,
       chatRoot,
       stateActorRef: chatRoot,
@@ -7497,7 +7463,6 @@ export class ChatSessionStore {
       announcePending: false,
       transcriptSettled: this.#createdEmpty.has(key),
       transcriptAwaitsForeignScan: false,
-      composerTrays: readRememberedComposerTrays(key.chatId),
       commandInFlight: false,
       stop: undefined,
       queueHold: undefined,
@@ -7668,13 +7633,12 @@ export class ChatSessionStore {
     if (!this.#observed.has(session.key)) {
       this.#historicalUsage.delete(session.key);
     }
-    /* Turn admission, RPC ledger and listeners are per chat id (audit row 22): they go with the last copy that holds it. */
-    if (this.#sessions.latest(session.chatId) === undefined) {
-      clearChatTurnServices(session.chatId);
-      clearLedger(session.chatId);
-      if (this.#observed.latest(session.chatId) === undefined) {
-        this.#disposeChatTopics(session.chatId);
-      }
+    /* Turn admission and the RPC ledger are the copy's own (project identity W8): they go with its session. Listeners
+     * are per chat id (audit row 22) and go with the last copy that holds it. */
+    clearChatTurnServices(session.key);
+    clearLedger(session.key);
+    if (this.#sessions.latest(session.chatId) === undefined && this.#observed.latest(session.chatId) === undefined) {
+      this.#disposeChatTopics(session.chatId);
     }
     this.#retireProjection(session.key, session.projectId);
     this.#refreshSnapshot();

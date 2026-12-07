@@ -51,6 +51,11 @@ export type IntendedDesktopChange = Readonly<{
    * popover's `0 16px 32px -12px` (offset 16, blur 32, spread -12) reaches 20px to its sides and 36px below it.
    */
   outset?: number;
+  /**
+   * The region is a part drawn inside a control (a glyph, D26): it is exempt from the comparison, but the control
+   * whose centre it holds stays in the hover and focus sweep.
+   */
+  keepsSweep?: boolean;
 }>;
 
 /** One state of a surface: how to reach it, from a fresh page at `path`. */
@@ -243,18 +248,7 @@ export const probeControls = (argument: {
       }
       reach = step;
     }
-    /* A box at a fractional offset grows to 44 by a fraction of a pixel: halve the last step to 1/16px, so the hit box
-       is not short by the part of a pixel the whole steps miss. */
-    let fraction = 0;
-    for (let part = 0.5; part >= 1 / 16; part /= 2) {
-      if (reach < reachLimit) {
-        const [x, y] = from(reach + fraction + part);
-        if (reaches(control, x, y)) {
-          fraction += part;
-        }
-      }
-    }
-    return reach + fraction;
+    return reach;
   };
 
   const disabledSelector = ':disabled, [aria-disabled="true"], [data-disabled="true"]';

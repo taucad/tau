@@ -536,6 +536,36 @@ describe('search field', () => {
     expect([style.height, style.fontSize]).toEqual(['36px', '16px']);
   });
 
+  it('should draw every search as the capsule on a phone, at either size (Rule 3, OP33)', () => {
+    render(
+      <>
+        <SearchInput readOnly aria-label='Shipped' onClear={() => undefined} />
+        <SearchInput readOnly controlSize='chrome' aria-label='Chrome' onClear={() => undefined} />
+        <SearchInput readOnly controlSize='control' aria-label='Control' onClear={() => undefined} />
+      </>,
+    );
+
+    for (const name of ['Shipped', 'Chrome', 'Control']) {
+      const field = screen.getByRole('searchbox', { name });
+      const radius = Number.parseFloat(getComputedStyle(field).borderTopLeftRadius);
+      expect(radius, name).toBeGreaterThanOrEqual(field.getBoundingClientRect().height / 2);
+    }
+  });
+
+  it('should keep the field corner on a desktop', async () => {
+    await desktop();
+    render(
+      <>
+        <SearchInput readOnly controlSize='chrome' aria-label='Search' onClear={() => undefined} />
+        <Input readOnly aria-label='Field' />
+      </>,
+    );
+
+    expect(getComputedStyle(screen.getByRole('searchbox', { name: 'Search' })).borderTopLeftRadius).toBe(
+      getComputedStyle(screen.getByRole('textbox', { name: 'Field' })).borderTopLeftRadius,
+    );
+  });
+
   it('should draw a page search 44px high with a 20px glyph inset 12px on a touch tablet, and 16px text', async () => {
     await page.viewport(1024, 768);
     render(<SearchInput readOnly controlSize='chrome' aria-label='Search' onClear={() => undefined} />);

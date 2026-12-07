@@ -164,7 +164,13 @@ it('starts at most four history observations and releases each slot after its co
   });
   expect(peak).toBe(4);
   expect(store.observe.mock.calls.filter(([chatId]) => chatId === 'one')).toHaveLength(1);
-  expect(store.getHistoricalUsage.mock.calls.filter(([chatId]) => chatId === 'one')).toHaveLength(1);
+  /* Read as the project's own working copy's chat (project identity W8). */
+  expect(store.getHistoricalUsage.mock.calls.filter(([chat]) => typeof chat === 'string')).toEqual([]);
+  expect(
+    store.getHistoricalUsage.mock.calls.filter(
+      ([chat]) => typeof chat !== 'string' && chat.routeKey === 'project' && chat.chatId === 'one',
+    ),
+  ).toHaveLength(1);
   unmount();
   await waitFor(() => {
     expect(active).toBe(0);

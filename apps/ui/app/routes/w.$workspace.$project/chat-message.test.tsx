@@ -234,29 +234,44 @@ vi.mock('@taucad/chat-ui/components/chat-activity-group', async (importOriginal)
   ChatActivityGroup: ({
     children,
     summary,
-    hasActiveRows,
-    isSole,
+    label,
+    leading,
+    meta,
     isSettled,
   }: {
     readonly children: React.ReactNode;
     readonly summary: string;
-    readonly hasActiveRows?: boolean;
-    readonly isSole?: boolean;
+    readonly label?: React.ReactNode;
+    readonly leading?: React.ReactNode;
+    readonly meta?: React.ReactNode;
     readonly isSettled?: boolean;
   }) => (
     <div
       data-testid='chat-activity-group'
       data-summary={summary}
-      data-active-rows={String(hasActiveRows ?? false)}
-      data-sole={String(isSole ?? false)}
+      data-live={String(leading !== undefined)}
       data-settled={String(isSettled ?? false)}
     >
+      <div data-testid='chat-activity-group-line'>
+        {leading}
+        {label}
+        {meta}
+      </div>
       {children}
     </div>
   ),
   ChatActivityRow: ({ children }: { readonly children: React.ReactNode }) => (
     <div data-testid='chat-activity-row'>{children}</div>
   ),
+}));
+
+/* The live line reads the active chat's run state; here it is a marker, so a test sees where the one live line lands. */
+vi.mock('#routes/w.$workspace.$project/chat-message-planning.js', () => ({
+  ChatMessageLiveLine: () => <div data-testid='live-line' />,
+  LiveActivityLeading: () => <span data-testid='live-leading' />,
+  LiveActivityLabel: () => <span data-testid='live-label' />,
+  LiveActivityMeta: () => <span data-testid='live-meta' />,
+  LiveActivityAnnouncement: () => <span data-testid='live-announcement' />,
 }));
 
 vi.mock('@taucad/ui/components/tooltip', () => ({
@@ -574,7 +589,7 @@ describe('ChatMessage activity composition', () => {
     expect(group).toHaveAttribute('data-summary', 'Reading files');
   });
 
-  it('marks the trailing group busy while its last thought still streams behind settled tools (resting block R3)', () => {
+  it('draws the trailing group as the one live line while the turn streams, even between steps (resting block R3)', () => {
     const message: MyUIMessage = {
       id: 'msg-resting-thought',
       role: 'assistant',
@@ -593,10 +608,72 @@ describe('ChatMessage activity composition', () => {
 
     render(<ChatMessage messageId={message.id} />);
 
-    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-active-rows', 'true');
+    const group = screen.getByTestId('chat-activity-group');
+    expect(group).toHaveAttribute('data-live', 'true');
+    expect(within(screen.getByTestId('chat-activity-group-line')).getByTestId('live-label')).toBeInTheDocument();
+    expect(screen.getByTestId('live-meta')).toBeInTheDocument();
+    expect(screen.queryByTestId('live-line')).toBeNull();
   });
 
-  it('does not mark a group busy for a streaming thought once the message has settled', () => {
+  it('names the running tool on the live line, with no step count', () => {
+    const message: MyUIMessage = {
+      id: 'msg-live-steps',
+      role: 'assistant',
+      parts: [
+        {
+          type: 'tool-read_file',
+          toolCallId: 'read-1',
+          state: 'output-available',
+          input: { targetFile: 'main.scad' },
+          output: { content: '', size: 0, contentKind: 'text', totalLines: 0 },
+        },
+        { type: 'tool-read_file', toolCallId: 'read-2', state: 'input-available', input: { targetFile: 'b.scad' } },
+      ],
+    };
+    setMessages([message], 'streaming');
+
+    render(<ChatMessage messageId={message.id} />);
+
+    const group = screen.getByTestId('chat-activity-group');
+    expect(group).toHaveAttribute('data-live', 'true');
+    expect(group.textContent).not.toMatch(/steps?/u);
+  });
+
+  it('draws the live line on its own under streaming words, and only for the latest message', () => {
+    const earlier: MyUIMessage = {
+      id: 'msg-earlier',
+      role: 'assistant',
+      parts: [{ type: 'text', text: 'Earlier answer', state: 'done' }],
+    };
+    const message: MyUIMessage = {
+      id: 'msg-live-text',
+      role: 'assistant',
+      parts: [
+        {
+          type: 'tool-read_file',
+          toolCallId: 'read-1',
+          state: 'output-available',
+          input: { targetFile: 'main.scad' },
+          output: { content: '', size: 0, contentKind: 'text', totalLines: 0 },
+        },
+        { type: 'text', text: 'Drafting the answer', state: 'streaming' },
+      ],
+    };
+    setMessages([earlier, message], 'streaming');
+
+    const { unmount } = render(<ChatMessage messageId={message.id} />);
+    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-live', 'false');
+    const line = screen.getByTestId('live-line');
+    expect(screen.getByText('Drafting the answer').compareDocumentPosition(line)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    unmount();
+
+    render(<ChatMessage messageId={earlier.id} />);
+    expect(screen.queryByTestId('live-line')).toBeNull();
+  });
+
+  it('draws no live line for a streaming thought once the message has settled', () => {
     const message: MyUIMessage = {
       id: 'msg-stale-thought',
       role: 'assistant',
@@ -615,7 +692,8 @@ describe('ChatMessage activity composition', () => {
 
     render(<ChatMessage messageId={message.id} />);
 
-    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-active-rows', 'false');
+    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-live', 'false');
+    expect(screen.queryByTestId('live-line')).toBeNull();
   });
 
   const readPart = (toolCallId: string): MyUIMessage['parts'][number] => ({
@@ -626,10 +704,10 @@ describe('ChatMessage activity composition', () => {
     output: { content: '', size: 0, contentKind: 'text', totalLines: 0 },
   });
 
-  it('lets a single activity row stand as its own line, and wraps every row of a larger group', () => {
+  it('gives a single activity row the same summary line a larger group has', () => {
     setMessages([{ id: 'msg-sole', role: 'assistant', parts: [readPart('read-1')] }]);
     const { unmount } = render(<ChatMessage messageId='msg-sole' />);
-    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-sole', 'true');
+    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-summary', 'Read files');
     expect(screen.getAllByTestId('chat-activity-row')).toHaveLength(1);
     unmount();
 
@@ -641,7 +719,7 @@ describe('ChatMessage activity composition', () => {
       },
     ]);
     render(<ChatMessage messageId='msg-rows' />);
-    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-sole', 'false');
+    expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-summary', 'Read files');
     expect(screen.getAllByTestId('chat-activity-row')).toHaveLength(3);
   });
 

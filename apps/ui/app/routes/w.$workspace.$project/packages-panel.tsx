@@ -13,6 +13,7 @@ import { randomUuid } from '@taucad/utils/id';
 import { CopyButton } from '@taucad/ui/components/copy-button';
 import { useFileContent } from '@taucad/files-ui/hooks/use-file-content';
 import { useFileManager } from '#hooks/use-file-manager.js';
+import { useProject } from '#hooks/use-project.js';
 import { ENV } from '#environment.config.js';
 import { toolPartRenderers } from '#routes/w.$workspace.$project/chat-message-tool-renderers.js';
 import { ChatPart } from '#routes/w.$workspace.$project/chat-part.js';
@@ -130,6 +131,8 @@ function InstallResult({ part }: { readonly part: InstallPackagesPart }): React.
  */
 export function PackagesPanel(): React.JSX.Element {
   const fileManager = useFileManager();
+  /* The working copy whose packages these are: its RPC ledger is that copy's (project identity W8). */
+  const { projectId: routeKey } = useProject();
   const manifestFile = useFileContent('package.json');
   const lockFile = useFileContent('package-lock.json');
   const [result, setResult] = useState<InstallPackagesPart | undefined>();
@@ -162,6 +165,7 @@ export function PackagesPanel(): React.JSX.Element {
       // X43: under the locked profile Install makes no registry request and reports registry-unavailable.
       const handlers = handlersModule.createRpcHandlers({
         chatId: 'packages-panel',
+        routeKey,
         fileManager,
         acquisition: ENV.TAU_ACQUISITION,
       });

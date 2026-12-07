@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Combobox as ComboboxPrimitive } from '@base-ui/react';
-import { CheckIcon, ChevronDownIcon, XIcon } from 'lucide-react';
+import { CheckIcon, ChevronDownIcon } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 import { cn } from '@taucad/ui/utils/cn';
 import { Button } from '@taucad/ui/components/button';
@@ -35,7 +36,7 @@ function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props): 
       className={cn(className)}
       {...props}
     >
-      <XIcon className='pointer-events-none' />
+      <CloseIcon className='pointer-events-none' />
     </ComboboxPrimitive.Clear>
   );
 }
@@ -233,7 +234,7 @@ function ComboboxChip({
           className='-ml-1 opacity-50 hover:opacity-100'
           data-slot='combobox-chip-remove'
         >
-          <XIcon className='pointer-events-none' />
+          <CloseIcon className='pointer-events-none' />
         </ComboboxPrimitive.ChipRemove>
       )}
     </ComboboxPrimitive.Chip>

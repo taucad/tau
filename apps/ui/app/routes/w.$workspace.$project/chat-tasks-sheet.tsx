@@ -7,7 +7,9 @@
  * latest task list, the one the transcript draws as its task card, so the two never disagree.
  */
 import { useState } from 'react';
-import { Check, CircleCheck, X } from 'lucide-react';
+// oxlint-disable-next-line no-restricted-imports -- `Ellipsis` is a task status glyph inside its own ring, not a More button.
+import { Check, CircleCheck, Ellipsis } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import type { TodoItem } from '@taucad/chat';
 import {
   Drawer,
@@ -23,7 +25,7 @@ import {
   drawerBarTitleClass,
 } from '@taucad/ui/components/drawer';
 import { cn } from '@taucad/ui/utils/cn';
-import { TaskInProgressLoader, todoStatusLabels } from '#components/chat/chat-todo-list.js';
+import { TaskInProgressIcon, todoStatusLabels, useIsAgentWorking } from '#components/chat/chat-task-status.js';
 import { useChatSelector } from '#hooks/use-chat.js';
 import { TitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
 
@@ -62,6 +64,10 @@ function TaskProgressGlyph({ done, total }: { readonly done: number; readonly to
 
 /** One task of the checklist: its step marker on a connected line, then its title. */
 function TaskStep({ item, isLast }: { readonly item: TodoItem; readonly isLast: boolean }): React.JSX.Element {
+  /* Out of a run, an item in progress is still: dark dots on a lighter, muted ring, never the filled, ringed spinner. */
+  const isWorking = useIsAgentWorking();
+  const isActive = item.status === 'in_progress' && isWorking;
+  const isPaused = item.status === 'in_progress' && !isWorking;
   return (
     <li data-task-status={item.status} className='relative flex min-h-11 items-start gap-3 px-4 py-2.5'>
       {isLast ? null : <span aria-hidden className='absolute top-9 bottom-0 left-7 w-px -translate-x-1/2 bg-border' />}
@@ -70,12 +76,14 @@ function TaskStep({ item, isLast }: { readonly item: TodoItem; readonly isLast: 
         className={cn(
           'relative flex size-6 shrink-0 items-center justify-center rounded-full',
           item.status === 'done' && 'bg-success/15 text-success',
-          item.status === 'in_progress' && 'bg-accent text-foreground ring-1 ring-foreground/50',
+          isActive && 'bg-accent text-foreground ring-1 ring-foreground/50',
+          isPaused && 'text-foreground ring-1 ring-muted-foreground/40',
           item.status === 'pending' && 'border border-border text-muted-foreground',
         )}
       >
         {item.status === 'done' ? <Check className='size-3.5' /> : null}
-        {item.status === 'in_progress' ? <TaskInProgressLoader className='size-3.5' /> : null}
+        {isActive ? <TaskInProgressIcon className='size-3.5' /> : null}
+        {isPaused ? <Ellipsis data-slot='task-in-progress-idle' className='size-3.5' /> : null}
       </span>
       <span
         className={cn(
@@ -142,7 +150,7 @@ export function ChatTasksTitle({
           start={
             <DrawerClose asChild>
               <DrawerAction type='button' aria-label='Close'>
-                <X aria-hidden className='size-4' />
+                <CloseIcon aria-hidden className='size-4' />
               </DrawerAction>
             </DrawerClose>
           }

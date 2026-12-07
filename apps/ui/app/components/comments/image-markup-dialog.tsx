@@ -12,6 +12,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { annotationLimits, numberAfterRemoval } from '@taucad/chat/annotations';
 import type {
   AnnotatedImage,
@@ -249,10 +250,15 @@ type ImageMarkupProps = Readonly<{
   mediaType: string;
   directory: AttachmentDirectories;
   record: MarkupRecord;
-  /** The finishing button: "Done" for an image already in the draft, "Add to chat" for one just copied in. */
+  /** The saving button: "Save" for an image already in the draft, "Add to chat" for one just copied in. */
   finishLabel?: string;
-  /** The finishing button was pressed; the host closes the viewer. */
+  /** The saving button was pressed: the marks stay, and the host closes the viewer. */
   onDone: () => void;
+  /**
+   * Close was pressed: the record is back as it was when mark up opened, and the host leaves mark up, back to its
+   * viewer. Without it, Close also closes the viewer.
+   */
+  onCancel?: () => void;
 }>;
 
 /**
@@ -266,7 +272,7 @@ export function ImageMarkupDialog({
   image,
   directory,
   record,
-  finishLabel = 'Done',
+  finishLabel = 'Save',
   onClose,
 }: Readonly<{
   /** The image to mark up, or `undefined` while closed. */
@@ -299,6 +305,7 @@ export function ImageMarkupDialog({
                 record={record}
                 finishLabel={finishLabel}
                 onDone={onClose}
+                onCancel={onClose}
               />
             ),
           })}
@@ -308,7 +315,8 @@ export function ImageMarkupDialog({
 
 /**
  * Mark up of one image, filling the viewer it is shown in: the picture with its pins and marks, and the tool bar.
- * Closing the viewer, by any path, finishes it.
+ * Save keeps the marks; Close puts the record back as it was when mark up opened. Escape undoes the innermost open step
+ * (a card, a half drawn mark, a move) and, with none left, is Close.
  *
  * @param props - The image, its record, and how it finishes.
  * @returns The mark up surface.
@@ -318,10 +326,15 @@ export function ImageMarkup({
   mediaType,
   directory,
   record,
-  finishLabel = 'Done',
+  finishLabel = 'Save',
   onDone,
+  onCancel = onDone,
 }: ImageMarkupProps): React.JSX.Element {
   const { annotations, setAnnotations: setRecord, dropAttachments } = record;
+  // oxlint-disable-next-line react/hook-use-state -- the record as mark up opened, which Close puts back; read once.
+  const [openingRecord] = useState(annotations);
+  // Set by Close: the record is already back as it was, so finishing has nothing to tidy.
+  const isCancelled = useRef(false);
 
   const source = useAttachmentSource(directory, { url, mediaType });
   const imageSource = source.status === 'ready' ? source.src : undefined;
@@ -510,6 +523,9 @@ export function ImageMarkup({
   // Closing mark up, by any path, finishes it: the open card closes, and pictures left unpinned leave the draft.
   const finish = useRef<() => void>(undefined);
   const finishNow = (): void => {
+    if (isCancelled.current) {
+      return;
+    }
     const open = comments.find(({ number }) => number === openNumber);
     let final = annotations;
     if (final && open?.text.trim() === '') {
@@ -560,14 +576,18 @@ export function ImageMarkup({
 
   /** Undoes the innermost step Escape reaches (I8), if any: the open card, a half drawn mark, then a move. */
   const escapeStep = useRef<() => boolean>(undefined);
+  /** Close, for the Escape that finds no step left to undo. */
+  const closeStep = useRef<() => void>(undefined);
   // Mark up owns its keys while open: tools, undo and redo, and Escape in order (I8).
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
-        // Ahead of the viewer's own Escape, which closes it: a step left to undo is undone first.
-        if (escapeStep.current?.()) {
-          event.preventDefault();
-          event.stopPropagation();
+        // Ahead of the viewer's own Escape, which closes it: a step left to undo is undone first, and with none left
+        // Escape is Close, back to the viewer with the session's changes undone.
+        event.preventDefault();
+        event.stopPropagation();
+        if (!escapeStep.current?.()) {
+          closeStep.current?.();
         }
         return;
       }
@@ -869,6 +889,19 @@ export function ImageMarkup({
         : {})}
     />
   );
+  /** Close: every change of this session is undone at once, and the host leaves mark up. */
+  const cancel = (): void => {
+    isCancelled.current = true;
+    orphans.current.clear();
+    if (annotations !== openingRecord) {
+      setRecord(openingRecord);
+    }
+    onCancel();
+  };
+  useEffect(() => {
+    closeStep.current = cancel;
+  });
+
   const phoneCard = isPhone ? comments.find((comment) => comment.number === openNumber) : undefined;
 
   const relocatingLabel = relocating === undefined ? undefined : `Click the new place for comment ${relocating}.`;
@@ -881,7 +914,9 @@ export function ImageMarkup({
             <div
               className='relative shrink-0 rounded-lg'
               style={{
-                width: `calc(min(100cqw - 3rem, (100cqh - 3rem) * ${image.width / image.height}) * ${zoom})`,
+                // The viewer's fit (`imageFitClassName`): the box less 1.5rem a side, never past the picture's own size,
+                // so opening mark up leaves the picture where the viewer showed it.
+                width: `calc(min(100cqw - 3rem, (100cqh - 3rem) * ${image.width / image.height}, ${image.width}px) * ${zoom})`,
                 aspectRatio: `${image.width} / ${image.height}`,
               }}
             >
@@ -1002,13 +1037,19 @@ export function ImageMarkup({
                 );
               })}
             </div>
-          ) : (
+          ) : imageSource && naturalSize !== 'failed' ? (
+            // Measuring: the picture in the viewer's own fit, so the switch from the viewer shows no other frame.
+            <img
+              src={imageSource}
+              alt=''
+              draggable={false}
+              className='block max-h-[calc(100cqh-3rem)] max-w-[calc(100cqw-3rem)] rounded-lg select-none'
+            />
+          ) : source.status === 'loading' ? null : (
             <p role='status' className='rounded-lg bg-background px-4 py-3 text-sm text-muted-foreground'>
               {source.status === 'absent'
                 ? 'This image is not on this device.'
-                : naturalSize === 'failed' && !stored
-                  ? 'This image could not be opened. Close mark up and attach it again.'
-                  : 'Loading image…'}
+                : 'This image could not be opened. Close mark up and attach it again.'}
             </p>
           )}
         </div>
@@ -1121,6 +1162,9 @@ export function ImageMarkup({
             <Button variant='secondary' size='sm' shape='round' onClick={onDone}>
               {finishLabel}
             </Button>
+            <ToolButton label='Close' onClick={cancel}>
+              <CloseIcon />
+            </ToolButton>
           </div>
         </div>
       </ViewerLayerPortal>

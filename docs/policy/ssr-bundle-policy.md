@@ -3,7 +3,7 @@ title: 'SSR bundle policy (`apps/ui`)'
 description: Avoid pulling client-only CAD/kernel/Three.js graphs into the Netlify SSR function bundle.
 status: active
 created: '2026-05-06'
-updated: '2026-11-16'
+updated: '2026-12-07'
 related:
   - docs/research/ssr-bundle-audit.md
   - docs/research/netlify-production-performance-audit.md
@@ -22,6 +22,7 @@ The UI SSR bundle size directly drives Netlify Function cold-start latency. Keep
 5. **Server source maps** must not ship in the function artifact. `ui:build` builds them hidden (`react-router build --sourcemapClient hidden --sourcemapServer hidden`; Rolldown rejects boolean `false` for `build.sourcemap` on the SSR environment), then moves every `.map` out of `build/server` into `build/server-sourcemaps`, so the Netlify function never contains one. `ui:sourcemaps` restores them only to inject debug ids and upload them to Sentry, and deletes them again whether or not the upload succeeded.
 6. **`rollup-plugin-visualizer`** runs only when `STATS=1` is set at build time.
 7. **Editor runtime follows rendered source-pane admission.** `code-editor.client.tsx` is a runtime-free lazy boundary. Its rendered child loads CodeMirror, and language syntax/service modules remain behind that child's dynamic imports. Keep editor-only JavaScript, styles, parsers, workers and declarations out of server rendering, route/module preloads, viewer-only paths and service-worker precache. Type-only imports are erased and remain unrestricted. A `.client` suffix alone does not prove that browser route prefetch avoids an editor fetch.
+8. **The server build ships code, not documentation.** The server environment is not minified, so `environments.ssr.build.rolldownOptions.output.comments` in `apps/ui/vite.config.ts` drops JSDoc (`jsdoc: false`, about 3 MB of the function) and keeps legal comments (`@license`, `@preserve`, `/*!`) and annotations (`@__PURE__`, `@__NO_SIDE_EFFECTS__`), which a later bundler such as Netlify's may still read. Build-time directives (`@vite-ignore`, chunk names) are consumed before output, so no comment the server reads at runtime is lost. Do not turn doc comments back on for the server build; the client build leaves comments to its minifier.
 
 ## Enforcement
 

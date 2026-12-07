@@ -1,14 +1,12 @@
 /**
  * The library's workspace commands (app state orchestration charter D9; plan § 4 A4b; inventory L4, L6).
  *
- * Choose a project's directory, connect a workspace folder, retry a failed connection, refresh the catalog and repair
+ * Connect a workspace folder, retry a failed connection, refresh the catalog and repair
  * duplicated workspace bindings. They moved from `ProjectManagerProvider` with no change of order: the connection is
  * driven through the library's `workspaceConnection` actor, one at a time, with its telemetry, and settles from the
  * actor's snapshots. Nothing here is mounted, so a provider remount never cancels a connection in flight.
  */
-import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
-import type { ProjectLocator } from '@taucad/filesystem';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
 import { selectWorkspaceConnectionState } from '@taucad/files-ui/machines/workspace-connection.machine';
@@ -23,7 +21,6 @@ import {
   getWorkspaceMetadata,
   requestHandlePermission,
   repairWorkspaceBindings as repairStoredWorkspaceBindings,
-  setProjectFileSystemConfig,
 } from '@taucad/files-ui/filesystem/handle-store';
 import type {
   FolderEvidence,
@@ -34,12 +31,7 @@ import type {
 } from '@taucad/files-ui/filesystem/handle-store';
 import type { ScopedStorageClient } from '@taucad/fs-client/file-system-client';
 import { parseWorkspaceMarker, workspaceMarkerPath } from '@taucad/types';
-import {
-  deriveWorkspaceBindingRepairs,
-  isProbeNotServed,
-  pendingDeleteExclusions,
-  routeConfigFor,
-} from '#runtime/project-library-storage.js';
+import { deriveWorkspaceBindingRepairs } from '#runtime/project-library-storage.js';
 import type { PendingProjectOperation } from '#types/pending-project-operation.types.js';
 import type { ProjectLibraryFileManager } from '#types/project-library-io.types.js';
 import type { WorkspaceTelemetry } from '@taucad/files-ui/utils/workspace-telemetry.utils';
@@ -377,60 +369,6 @@ export class WorkspaceCommands {
     await fileManager.workspace.syncProjectRoots();
     await this.refreshWorkspaceCatalog();
     return result;
-  };
-
-  /**
-   * Bind a project id's route to one of the directories that claim it; writes no project file (R7).
-   *
-   * @param locator - The chosen directory.
-   * @param projectId - The project.
-   */
-  public readonly chooseProjectDirectory = async (locator: ProjectLocator, projectId: string): Promise<void> => {
-    await this.#host.whenDiscoveryReady();
-    // The folder may have changed since the card rendered: it is read now, under the project's locks, and only a
-    // folder that holds the id is bound (fast-path FW3, a probe of the chosen directory and no scan). Only the route
-    // binding moves; no project file is written (R7).
-    const fileManager = await this.#host.facade();
-    /* A copy another delete is removing is not offered (FW3 review): it is left out of the probe, so it is not bound. */
-    const exclude = await pendingDeleteExclusions(await this.#host.readiedWorker(), {
-      failed: this.#host.failedDeletes(),
-    });
-    const sameDirectory = (other: ProjectLocator): boolean =>
-      other.storageRootKey === locator.storageRootKey && other.relativeDirectory === locator.relativeDirectory;
-    let chosen: Readonly<{ locator: ProjectLocator }> | undefined;
-    try {
-      const { locations } = await fileManager.client.probeProjectDirectories({
-        projectId: projectIdSchema.parse(projectId),
-        locators: [locator],
-        ...(exclude.length === 0 ? {} : { exclude }),
-      });
-      chosen = locations.find((location) => location.status === 'held' && sameDirectory(location.locator));
-    } catch (error) {
-      /* Only an authority from before FW3, which does not serve the probe, falls back to a pass (review m3, N3); a probe
-       * that failed for another reason binds nothing. */
-      if (!isProbeNotServed(error)) {
-        throw error;
-      }
-      const discovery = await this.#host.discover();
-      chosen = exclude.some(
-        (left) =>
-          left.storageRootKey === locator.storageRootKey && left.relativeDirectory === locator.relativeDirectory,
-      )
-        ? undefined
-        : discovery.entries.find(
-            (entry) =>
-              (entry.status === 'duplicate-id' || entry.status === 'valid') &&
-              entry.projectId === projectId &&
-              sameDirectory(entry.locator),
-          );
-    }
-    if (!chosen) {
-      throw new Error('This folder no longer holds that project.');
-    }
-    await setProjectFileSystemConfig(routeConfigFor(projectId, chosen.locator));
-    await fileManager.workspace.syncProjectRoots();
-    this.#host.invalidateListing();
-    this.#host.invalidateProject(projectId);
   };
 
   /**

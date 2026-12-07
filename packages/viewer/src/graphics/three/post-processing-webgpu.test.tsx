@@ -880,6 +880,16 @@ describe('PostProcessingWebGPU active endpoint pipeline', () => {
     expect(mocks.glRender).not.toHaveBeenCalled();
   });
 
+  it('should ask for no frame when retargeted: the presented change asks for the frame that draws it', async () => {
+    const mounted = await mount();
+    mocks.invalidate.mockClear();
+
+    act(() => mocks.getRetarget()?.(mocks.orthographicCamera, mocks.snapshot));
+
+    expect(mocks.invalidate).not.toHaveBeenCalled();
+    mounted.unmount();
+  });
+
   it('should retarget one live graph and frame without rebuilding camera resources', async () => {
     const mounted = await mount();
     mocks.getFrame()?.(mocks.state, 0);

@@ -267,7 +267,7 @@ const testAdmission = async (gesture: ChatTurnGesture): Promise<ChatTurn> => ({
 function startTurnOwner(store: ChatSessionStore, chatId: string, admit = testAdmission): () => void {
   const session = createActor(projectSessionMachine, { input: { projectId: testProjectId } });
   session.start();
-  const unpublish = publishChatTurnAdmission(chatId, admit);
+  const unpublish = publishChatTurnAdmission({ routeKey: testProjectId, chatId }, admit);
   const disconnect = store.publishProjectHostConnector(testProjectId, async () =>
     mock<AgentHostClient>({
       catchUp: writerOwnedCatchUp,
@@ -323,7 +323,11 @@ describe('chat session lifecycle wiring (via ChatSessionStore)', () => {
       await act(async () => {
         await result.current.actions.sendMessage(message, { queueIntent });
       });
-      expect(request).toHaveBeenCalledExactlyOnceWith(defaultTestChatId, { kind: 'send', message, queueIntent });
+      /* The send names this working copy's chat (project identity W8). */
+      expect(request).toHaveBeenCalledExactlyOnceWith(
+        { routeKey: testProjectId, chatId: defaultTestChatId },
+        { kind: 'send', message, queueIntent },
+      );
     },
   );
 
@@ -584,6 +588,32 @@ describe('hooks resolution rules', () => {
       publishLogRows(result.current.store, 'chat_reattached_stop', [lifecycleRow(2, 'completed')], 2);
     });
     expect(result.current.status).toBe('ready');
+  });
+
+  /* Project identity W8: two working copies hold one chat id, and the other copy is the one opened last. A view of this
+   * copy reads this copy's chat, never the other's: its status, its transcript and its commands. */
+  it("reads its own working copy's chat when another copy of the project opened the same chat id last", () => {
+    const chatId = 'chat_two_copies';
+    const otherCopy = 'wc_othercopy000000000000';
+    const { result } = renderHook(
+      () => ({
+        status: useChatSelector((state) => state.status),
+        context: useChatContext(),
+        store: useChatSessionStore(),
+      }),
+      { wrapper: createWrapper(chatId) },
+    );
+    const other = result.current.store.acquire(chatId, otherCopy);
+    try {
+      expect(result.current.context.activeChatKey).toEqual({ routeKey: testProjectId, chatId });
+      act(() => {
+        publishLogRows(result.current.store, other.key, runningRows());
+      });
+      expect(result.current.store.getChatStatus(other.key)).toBe('streaming');
+      expect(result.current.status).toBe('ready');
+    } finally {
+      result.current.store.release(other.key);
+    }
   });
 
   /* T2: the displayed transcript is the fold of the log, so its index is re-homed from the SDK chat's

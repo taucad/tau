@@ -342,6 +342,11 @@ export type CommitPendingProjectDirectoryInput = {
   >;
   readonly manifest: Uint8Array<ArrayBuffer>;
   /**
+   * The route the committed directory mounts at: its working-copy row's key (W7), parsed with `projectId` as a pair.
+   * Absent, the project id's migrated key, as a journal written before W7 committed.
+   */
+  readonly routeId?: WorkingCopyId;
+  /**
    * An import staged on the same storage root (charter D12): its staged files
    * move into the project before `files` and the manifest are written, so the
    * journal carries this locator instead of the bytes. `files` then holds only
@@ -395,6 +400,8 @@ export type MountMetadata = {
    * claim (charter D10).
    */
   readonly kind?: RouteKind;
+  /** A project route's project id, whose `project:<id>` lock a write through the route also holds (W7). */
+  readonly projectId?: ProjectId;
 };
 
 /**
@@ -420,6 +427,8 @@ export type MountEntry = {
    */
   // oxlint-disable-next-line tau-lint/branded-id-signature -- one of three route kinds, read from the prefix.
   readonly routeId?: string;
+  /** A project route's project id, which a minted route id does not spell (W7). */
+  readonly projectId?: ProjectId;
 };
 
 /**
@@ -493,6 +502,7 @@ export class MountTable {
       class: config.class,
       kind: config.kind ?? route.kind,
       routeId: route.id,
+      ...(config.projectId === undefined ? {} : { projectId: config.projectId }),
     });
     this._mounts.sort((a, b) => b.prefix.length - a.prefix.length);
     this._prefixes = undefined;

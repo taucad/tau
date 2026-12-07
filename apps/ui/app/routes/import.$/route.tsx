@@ -6,7 +6,8 @@ import type { MetaDescriptor } from 'react-router';
 import { useEffect, useId, useRef, useState, useCallback, useMemo } from 'react';
 import { useActorRef, useSelector } from '@xstate/react';
 import { createCallbackLogic } from 'xstate';
-import { ArrowRight, X } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import type { MachineActors } from '@taucad/ui-core/lib/xstate.lib';
 // oxlint-disable-next-line import/extensions -- React Router generates this virtual route-type module.
@@ -943,8 +944,7 @@ export default function ImportRoute(): React.JSX.Element {
               },
             }),
         });
-        /* Left for W7: bind the created row's key once `createProject` returns it; until then a created row's key is
-         * its project id's migrated key, which is this id. */
+        /* Bound to the created row's key, which `createProject` returns as `id` (W7). */
         githubProjectBinding.set(created.id, {
           connectionId: linkedSelection.connection.id,
           repositoryId: linkedSelection.repository.id,
@@ -1345,7 +1345,7 @@ export default function ImportRoute(): React.JSX.Element {
                               repoUrlInput.current?.focus();
                             }}
                           >
-                            <X className='size-3.5' />
+                            <CloseIcon className='size-3.5' />
                           </Button>
                         ) : undefined}
                       </InputHost>

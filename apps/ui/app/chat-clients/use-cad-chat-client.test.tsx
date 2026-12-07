@@ -257,9 +257,9 @@ const admittedTurns: ChatTurn[] = [];
  */
 const composeTurn = async (gesture: ChatTurnGesture): Promise<ChatTurn> => {
   await waitFor(() => {
-    expect(chatTurnAdmit('chat_test')).toBeDefined();
+    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeDefined();
   });
-  const turn = await chatTurnAdmit('chat_test')!(gesture);
+  const turn = await chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })!(gesture);
   admittedTurns.push(turn);
   return turn;
 };
@@ -391,6 +391,8 @@ const renderClient = (): ReturnType<typeof renderHook<ReturnType<typeof useCadCh
 const installActiveSession = (activeChatId: string): void => {
   vi.mocked(useActiveChatSession).mockReturnValue({
     activeChatId,
+    /* The project route's working copy, as `useProject` names it (project identity W8). */
+    activeChatKey: { routeKey: 'proj_test', chatId: activeChatId },
   } as unknown as ActiveChatSessionContextValue);
 };
 
@@ -1068,7 +1070,7 @@ describe('useCadChatClient', () => {
     unmount();
 
     // An admitted command is already composed; a later seed must not call stale route hooks.
-    expect(chatTurnAdmit('chat_test')).toBeUndefined();
+    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeUndefined();
   });
 
   /** Mounts the client over a fixed transcript and returns its durable Start command. */
@@ -1122,16 +1124,16 @@ describe('useCadChatClient', () => {
     const { rerender } = renderClient();
 
     await waitFor(() => {
-      expect(chatTurnAdmit('chat_test')).toBeDefined();
+      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeDefined();
     });
 
     installActiveSession('chat_second');
     rerender();
 
     await waitFor(() => {
-      expect(chatTurnAdmit('chat_second')).toBeDefined();
+      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_second' })).toBeDefined();
     });
-    expect(chatTurnAdmit('chat_test')).toBeUndefined();
+    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeUndefined();
   });
 
   /* Resume never changes kind into a replay after its gesture was taken. */

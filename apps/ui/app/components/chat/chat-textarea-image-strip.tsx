@@ -1,5 +1,4 @@
 import { memo, Suspense, useCallback, useMemo, useState } from 'react';
-import { X } from 'lucide-react';
 import { ImageCarouselDialog } from '#components/ui/image-carousel-dialog.js';
 import { OmniScroller } from '@taucad/ui-kit/components/omni-scroller';
 import { cn } from '@taucad/ui/utils/cn';
@@ -13,6 +12,7 @@ import type { AttachmentDirectories } from '@taucad/chat-ui/hooks/use-attachment
 import { attachmentKind, attachmentUrl } from '@taucad/chat-ui/utils/attachment.utils';
 import type { AnnotatedImage, AnnotationComment } from '@taucad/chat/annotations';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 /** What a composer image carries to its tile: its annotated record and the comments pinned on it. */
 export type TileMarkupInput = Readonly<{ image: AnnotatedImage; comments: readonly AnnotationComment[] }>;
@@ -37,10 +37,10 @@ type ChatTextareaAttachmentRailProperties = {
   readonly blockReasonId?: string;
   readonly onRemove: (index: number) => void;
   /**
-   * Mark up of an image by attachment index, shown in place by the image viewer from its top-right mark up button;
-   * without it, the viewer offers no mark up.
+   * Mark up of an image by attachment index, shown in place by the image viewer from its annotate button: `onDone`
+   * closes the viewer, `onCancel` returns to it. Without it, the viewer offers no mark up.
    */
-  readonly renderMarkUp?: (index: number, onDone: () => void) => React.ReactNode;
+  readonly renderMarkUp?: (index: number, onDone: () => void, onCancel: () => void) => React.ReactNode;
   /** Each marked up image's record and pinned comments, by attachment URL: its pins and marks are drawn on its tile. */
   readonly markupByAttachment?: ReadonlyMap<string, TileMarkupInput>;
   readonly size: ChatTextareaAttachmentRailSize;
@@ -109,6 +109,9 @@ export const ChatTextareaAttachmentRail = memo(function ({
   const finishMarkUp = useCallback((): void => {
     changePreviewOpen(false);
   }, [changePreviewOpen]);
+  const cancelMarkUp = useCallback((): void => {
+    setMarkingUp(undefined);
+  }, []);
   const entries = useMemo(
     () =>
       attachments.map((attachment, index) => ({
@@ -127,7 +130,6 @@ export const ChatTextareaAttachmentRail = memo(function ({
         src: entry.url,
         mediaType: entry.attachment.mediaType,
         alt: entry.attachment.filename ?? `Uploaded ${imageIndex + 1}`,
-        downloadName: entry.attachment.filename,
       })),
     [images],
   );
@@ -179,7 +181,7 @@ export const ChatTextareaAttachmentRail = memo(function ({
                       onRemove(entry.index);
                     }}
                   >
-                    <X className='size-3' />
+                    <CloseIcon className='size-3' />
                   </Button>
                 </div>
               );
@@ -235,7 +237,7 @@ export const ChatTextareaAttachmentRail = memo(function ({
                     onRemove(entry.index);
                   }}
                 >
-                  <X className='size-3' />
+                  <CloseIcon className='size-3' />
                 </Button>
                 <TilePinNumbers numbers={markup?.comments.map(({ number }) => number)} />
               </div>
@@ -279,7 +281,9 @@ export const ChatTextareaAttachmentRail = memo(function ({
               },
             }
           : {})}
-        {...(renderMarkUp && markingUp !== undefined ? { markup: renderMarkUp(markingUp, finishMarkUp) } : {})}
+        {...(renderMarkUp && markingUp !== undefined
+          ? { markup: renderMarkUp(markingUp, finishMarkUp, cancelMarkUp) }
+          : {})}
       />
     </>
   );

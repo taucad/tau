@@ -4,7 +4,8 @@ import { ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-
 import { useEffect, useReducer } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Bot, Circle, CircleAlert, Clock3, FolderGit2, GitBranch, Radio, ShieldAlert, XIcon } from 'lucide-react';
+import { Bot, Circle, CircleAlert, Clock3, FolderGit2, GitBranch, Radio, ShieldAlert } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
 import { projectChatUrl } from '@taucad/files-ui/utils/project-url.utils';
 import { cn } from '@taucad/ui/utils/cn';
@@ -96,7 +97,7 @@ export const ChatAgents = ({
         <FloatingPanelContentHeaderActions>
           <FloatingPanelClose
             label='Close Agents'
-            icon={XIcon}
+            icon={CloseIcon}
             tooltipContent={(isOpen) => <div>{isOpen ? 'Close' : 'Open'} Agents</div>}
           />
         </FloatingPanelContentHeaderActions>

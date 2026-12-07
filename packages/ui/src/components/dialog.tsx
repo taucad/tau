@@ -1,12 +1,12 @@
 import { useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
 import * as React from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { XIcon } from 'lucide-react';
 import { cn } from '#utils/cn.js';
 import { Button } from '#components/button.js';
 import { ControlSurface } from '#components/control-surface.js';
 import { headingVariants } from '#components/heading.variants.js';
 import { useFullscreenElement } from '#hooks/use-fullscreen-element.js';
+import { CloseIcon } from '#components/close-icon.js';
 
 /** Bounds the content to the dynamic viewport less its margin and scrolls its body on both axes (D4.7, D4.9). */
 const overlayScrollClass = 'max-h-[calc(100dvh-2rem)] overflow-x-auto overflow-y-auto';
@@ -163,7 +163,7 @@ function DialogContent({
               controlSize='chrome'
               className='absolute top-2.5 right-2.5 text-muted-foreground touch-reach-2'
             >
-              <XIcon />
+              <CloseIcon />
               <span className='sr-only'>Close</span>
             </Button>
           </DialogPrimitive.Close>

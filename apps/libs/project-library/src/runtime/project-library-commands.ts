@@ -34,6 +34,7 @@ import {
   getHomeStorageBackend,
   getProjectCreationLocation,
   getProjectFileSystemConfig,
+  getWorkingCopiesOfProject,
   getWorkspaceMetadata,
   isNodeWorkspace,
   isNodeWorkspaceConnected,
@@ -46,8 +47,12 @@ import { directorySlug, homeWorkspaceSlug } from '@taucad/files-ui/utils/project
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
 import { withNamedLock } from '@taucad/ui-core/lib/named-lock';
 import type { PendingProjectOperation, PendingProjectStorage } from '#types/pending-project-operation.types.js';
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
-import { routeKeysOf } from '#types/project-library.types.js';
+import {
+  generateProjectId,
+  generateWorkingCopyId,
+  projectIdSchema as projectKeySchema,
+} from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import {
   allocateProjectBasePath,
   composerAttachmentsOf,
@@ -56,6 +61,7 @@ import {
   persistentStorageRootKey,
   projectOccurrences,
   rememberChatPlacement,
+  resolveRouteKeys,
   resolveWorkspaceForWrite,
   routeBindsLocator,
   isProbeNotServed,
@@ -125,6 +131,20 @@ type CreateProjectChatOptions = {
    * holds is refused rather than duplicated.
    */
   id?: string;
+  /**
+   * Make another working copy of the project `id` names although this device holds one: the person chose **Download
+   * another copy** because every copy here is in a folder that is not connected (project identity blueprint OQ5). The
+   * caller has read, under its open's lock, that no copy is available; `besides` is the keys of the rows it read then.
+   * The create still refuses unless the project's rows are exactly those, so a copy another tab made or found since is
+   * never cloned beside (I11).
+   */
+  anotherCopy?: Readonly<{ besides: readonly WorkingCopyId[] }>;
+  /**
+   * The Tau Cloud intent the created working copy starts with, set on its minted key once the create is journaled and
+   * before its directory is committed, so a stub whose commit fails part way still owes its first download (audit row
+   * 19). `open` is a Tau Cloud open's; a create with no `id` backs up by default (D19) and takes none.
+   */
+  cloudIntent?: 'open';
   /**
    * Create the project and no chat at all (W18 DEF-2, review R5).
    *
@@ -236,7 +256,11 @@ export type CreateProjectOptions = CreateProjectFromKernel | CreateProjectFromDa
  *
  * @public
  */
-export type CreatedProject = Project & { readonly slugs: ProjectSlugs };
+/**
+ * A created project: its manifest, `id` its working copy's key (the key its route names, W7), `projectId` the project
+ * id its directory carries, and its slugs.
+ */
+export type CreatedProject = Project & { readonly slugs: ProjectSlugs; readonly projectId: ProjectId };
 
 /** A routed project's manifest: strict, or degraded with the issue that write-protects it (blueprint R3/R4). */
 type ManifestRead = Extract<ProjectManifestReadResult, { success: true }>;
@@ -322,7 +346,11 @@ export type ProjectCommandsServices<Projection = unknown> = Readonly<{
    * Tau Cloud's backup intent, kept per working copy (project identity W5, audit row 19) and cleared with its project's
    * cloud deletion: a project born with no remote backs up by default (D19).
    */
-  cloudIntent: Readonly<{ set: (workingCopyId: WorkingCopyId, intent: 'default', projectId: string) => void }>;
+  cloudIntent: Readonly<{
+    set: (workingCopyId: WorkingCopyId, intent: 'default' | 'open', projectId: string) => void;
+    /** Forget a working copy's intent once the copy is gone: a minted key is never reused (W7). */
+    clear: (workingCopyId: WorkingCopyId) => void;
+  }>;
   isCaughtUp: (projection: Projection) => boolean;
 }>;
 
@@ -560,10 +588,11 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
      * directory, fast-path FW3): what they hold now is evidence for the index, so the pass below re-reads only them and
      * rebinds the route to a copy that holds the id. */
     const configured = await getProjectFileSystemConfig(projectId);
+    const keys = await resolveRouteKeys(projectId);
     /* An authority from before FW3 does not serve the probe; its pass reads storage as before (review m3, N3). */
     try {
       await fileManager.client.probeProjectDirectories({
-        projectId: projectIdSchema.parse(projectId),
+        projectId: keys.projectId,
         locators: configured === undefined || configured.backend === 'memory' ? [] : [routeLocatorOf(configured)],
         known: true,
       });
@@ -663,7 +692,10 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
 
     let storage: PendingProjectStorage;
     let workspaceSlug: string;
-    const targetId = generatePrefixedId(idPrefix.project);
+    /* A copy is a new project (fresh id) in a new working copy (minted key, OQ3). */
+    const targetId = generateProjectId();
+    const targetWorkingCopyId = generateWorkingCopyId();
+    const sourceKeys = await resolveRouteKeys(projectId);
     const targetManifest = projectToManifest({
       ...sourceProject,
       /* A name near the manifest's limit would pass it with the suffix, failing the copy's commit. */
@@ -695,17 +727,21 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (chatStore === undefined) {
       throw new Error('The project library has no chat store before its binding');
     }
-    /* The chats of the copy being duplicated: its row's key, the migrated key of its project id until W7. */
-    const sourceChats = await chatStore.getChatsForResource(routeKeysOf(projectId).routeId);
+    /* The chats of the copy being duplicated, by its row's key. */
+    const sourceChats = await chatStore.getChatsForResource(sourceKeys.routeId);
     /* A copy journals a row for its fresh id, which no row can hold (rule 4). */
     const mutation = await this.#host.beginMutation(targetId, { gated: false });
+    /* D19: a copy has no remote of its own, so it backs up by default too. Kept on the copy's minted key before the
+       worker journals the duplicate (audit row 19): the journal can outlive a page that closes before it hears back,
+       and its replay commits the copy this intent belongs to. */
+    this.#host.services.cloudIntent.set(targetWorkingCopyId, 'default', targetId);
     const operation = await worker
       .prepareProjectDuplicate({
-        sourceProjectId: projectId,
-        /* The source's layout and the copy's rows, by each route's key: the migrated key of its id until W7 mints. */
-        sourceWorkingCopyId: routeKeysOf(projectId).routeId,
+        sourceProjectId: sourceKeys.projectId,
+        /* The source's layout and the copy's rows, by each row's key; the copy's is minted here and kept by its row. */
+        sourceWorkingCopyId: sourceKeys.routeId,
         targetProjectId: targetId,
-        targetWorkingCopyId: routeKeysOf(targetId).routeId,
+        targetWorkingCopyId,
         targetManifest,
         files: sourceFiles,
         storage,
@@ -713,16 +749,19 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       })
       .catch((error: unknown) => {
         mutation.abandon();
+        /* The intent stays: a failed answer can come after the worker journaled the copy (a transport that failed
+           once the journal was written), and that journal's replay commits a copy that needs it. An intent under a
+           minted key nothing journaled names no copy and is harmless. */
         throw error;
       });
     mutation.journaled(operation);
     await mutation.apply(operation, worker);
-    /* D19: a copy has no remote of its own, so it backs up by default too. */
-    this.#host.services.cloudIntent.set(routeKeysOf(targetId).routeId, 'default', targetId);
-    /* The settled row moved the epoch and owes the pass that lists the copy (fast-path blueprint FW1). */
+    /* The settled row moved the epoch and owes the pass that lists the copy (fast-path blueprint FW1). A listed
+     * project's id is its row's key, which its route names. */
     return {
       ...operation.manifest,
-      id: operation.projectId,
+      id: operation.library.workingCopyId,
+      projectId: targetId,
       slugs: { workspaceSlug, projectSlug: directorySlug(providerBasePath) },
     };
   };
@@ -736,8 +775,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   public readonly trashProject = async (projectId: string): Promise<boolean> => {
     await this.#host.whenDiscoveryReady();
     const worker = await this.#host.readiedWorker();
-    /* The route's own library row (audit row 14): its project id's migrated key until W7 keys commands by row. */
-    const trashed = await worker.trashProject(routeKeysOf(projectId).routeId);
+    /* The route's own library row (audit row 14), by the route row's key. */
+    const { routeId } = await resolveRouteKeys(projectId);
+    const trashed = await worker.trashProject(routeId);
     if (trashed?.deletedAt === undefined) {
       this.#rowChanged(projectId);
       return false;
@@ -758,8 +798,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   public readonly restoreProject = async (projectId: string): Promise<boolean> => {
     await this.#host.whenDiscoveryReady();
     const worker = await this.#host.readiedWorker();
-    /* The route's own library row (audit row 14): its project id's migrated key until W7 keys commands by row. */
-    const restored = await worker.restoreProject(routeKeysOf(projectId).routeId);
+    /* The route's own library row (audit row 14), by the route row's key. */
+    const { routeId } = await resolveRouteKeys(projectId);
+    const restored = await worker.restoreProject(routeId);
     if (!restored) {
       this.#rowChanged(projectId);
       return false;
@@ -787,18 +828,19 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
   ): Promise<PermanentDeleteOutcome> => {
     await this.#host.whenDiscoveryReady();
     const worker = await this.#host.readiedWorker();
+    const keys = await resolveRouteKeys(projectId);
     /* Rule 4: a row this tab replays for the project settles first, so the locator is read after it. */
-    const mutation = await this.#host.beginMutation(projectId, { gated: true });
+    const mutation = await this.#host.beginMutation(keys.projectId, { gated: true });
     let operation: PendingProjectOperation | undefined;
     let survives = false;
     try {
       const target = await this.#discoverPermanentDeleteStorage(projectId, locator);
       survives = target.survives;
       /* The journal names the route beside the project (project identity W2): a cancelled delete finds its row by it. */
-      const { routeId } = routeKeysOf(projectId);
+      const { routeId } = keys;
       const operationId = await (survives
-        ? worker.beginPermanentDeleteProject(projectId, target.storage, { routeId, copy: true })
-        : worker.beginPermanentDeleteProject(projectId, target.storage, { routeId }));
+        ? worker.beginPermanentDeleteProject(keys.projectId, target.storage, { routeId, copy: true })
+        : worker.beginPermanentDeleteProject(keys.projectId, target.storage, { routeId }));
       const pendingOperations = await worker.getPendingProjectOperations();
       operation = pendingOperations.find((candidate) => candidate.operationId === operationId);
       if (!operation) {
@@ -838,17 +880,24 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     await this.#host.whenDiscoveryReady();
     // The route that last bound this directory keys its chats, library row and
     // editor state: the authority restores that id unless another directory now carries it (R6).
+    // `verifyAbsent` stays (W7 decision): restoring an id another directory carries would make this directory a
+    // second working copy the person did not ask for, so the authority mints a fresh id then.
     const configs = await getAllProjectFileSystemConfigs();
-    const remembered = configs.find((config) => routeBindsLocator(config, locator))?.projectId;
+    const rememberedRow = configs.find((config) => routeBindsLocator(config, locator));
     const fileManager = await this.#host.facade();
     const manifest = await fileManager.client.adoptProjectDirectory(
       locator,
-      remembered === undefined ? undefined : { id: projectIdSchema.parse(remembered) },
+      rememberedRow === undefined ? undefined : { id: rememberedRow.projectId },
     );
-    // The next discovery pass reconciles the route config from the manifest
-    // now on disk, so nothing else has to be written here.
+    // The next discovery pass reconciles the rows from the manifest now on disk: the row naming this directory is
+    // kept when it holds the adopted id, otherwise dropped and a row registered, so nothing else is written here.
     this.#host.invalidateListing();
-    return { ...manifest.manifest, id: manifest.projectId };
+    /* A listed project's id is its row's key; a fresh id has no row until that pass, so its project id stands in
+     * (no caller reads it today; open by id resolves a project by its project id, never this key). */
+    return {
+      ...manifest.manifest,
+      id: rememberedRow?.projectId === manifest.projectId ? rememberedRow.workingCopyId : manifest.projectId,
+    };
   };
 
   /**
@@ -882,7 +931,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (selectProjectLive(this.#sessions().getSnapshot(), projectId)) {
       throw new Error('Close this project before deleting it.');
     }
-    const { routeId } = routeKeysOf(projectId);
+    const { routeId } = await resolveRouteKeys(projectId);
     const chats = await this.#storedChatsOf(routeId);
     if (chats.length === 0) {
       return { lost: () => false, release: () => undefined };
@@ -933,7 +982,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
 
   async #verifyLiveProjectQuiescent(projectId: string): Promise<void> {
     const chatSessions = this.#chatSessions();
-    const chats = await this.#storedChatsOf(routeKeysOf(projectId).routeId);
+    const { routeId } = await resolveRouteKeys(projectId);
+    const chats = await this.#storedChatsOf(routeId);
     const observed = new Set(chatSessions.observedChatIdsOf(projectId));
     if (
       chats.some((chat: Chat) => {
@@ -1015,9 +1065,10 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (locator === undefined && (configured === undefined || configured.backend === 'memory')) {
       throw new Error(`Project locator unavailable: ${projectId}`);
     }
+    const keys = await resolveRouteKeys(projectId);
     const fileManager = await this.#host.facade();
     const pass = await this.#host.discover({ reuse: true });
-    const target = this.#permanentDeleteTarget({ projectId, locator, configured }, pass);
+    const target = this.#permanentDeleteTarget({ projectId: keys.projectId, locator, configured }, pass);
     const routed = configured === undefined || configured.backend === 'memory' ? undefined : routeLocatorOf(configured);
     /* A copy another delete is removing proves nothing (review M2); an authority from before FW3 refuses the probe,
      * which proves nothing either, so the Trash check applies (review m3). */
@@ -1027,9 +1078,9 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     let locations: readonly ProjectProbeLocation[] = [];
     try {
       ({ locations } = await fileManager.client.probeProjectDirectories({
-        projectId: projectIdSchema.parse(projectId),
+        projectId: keys.projectId,
         locators: [
-          ...projectOccurrences(pass, projectId).map((occurrence) => occurrence.locator),
+          ...projectOccurrences(pass, keys.projectId).map((occurrence) => occurrence.locator),
           ...(routed === undefined ? [] : [routed]),
         ],
         known: true,
@@ -1117,10 +1168,17 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * the refusal.
    */
   async #releaseOrphanedProjectRoute(projectId: string, worker: ObjectStore): Promise<void> {
-    const config = await getProjectFileSystemConfig(projectId);
+    /* Every working copy of the id must be such a husk: one copy with files left is the project on this device. */
+    const rows = await getWorkingCopiesOfProject(projectId);
     const fileManager = await this.#host.facade();
-    if (config === undefined || !(await isOrphanedProjectRoute(config, fileManager.scopedStorage))) {
+    if (rows.length === 0) {
       return;
+    }
+    for (const row of rows) {
+      // oxlint-disable-next-line no-await-in-loop -- a project has a copy or two here, each stopping at its first file.
+      if (!(await isOrphanedProjectRoute(row, fileManager.scopedStorage))) {
+        return;
+      }
     }
     /* An identity naming the project elsewhere is not an orphan: releasing its route would let this import create a
      * second copy. Storage proves it, every directory read under the project's lock; a root that is not available, or
@@ -1129,9 +1187,13 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (absence.status !== 'absent') {
       return;
     }
-    /* The released route's device state, by its key: its project id's migrated key until W7. */
-    await worker.deleteProjectResources(routeKeysOf(projectId).routeId);
-    await deleteProjectFileSystemConfig(projectId);
+    /* Each released row's device state, by its own key. */
+    for (const row of rows) {
+      // oxlint-disable-next-line no-await-in-loop -- one row's state, then its row, as discovery drops a row.
+      await worker.deleteProjectResources(row.workingCopyId);
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await deleteProjectFileSystemConfig(row.workingCopyId);
+    }
     await fileManager.workspace.syncProjectRoots();
   }
 
@@ -1213,15 +1275,22 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (options.id !== undefined && !projectIdSchema.safeParse(options.id).success) {
       throw new Error(`Not a project id: ${options.id}`);
     }
-    /* One id is one local project (review R4). The *From Tau Cloud* row is
-       offered from a cached listing against an asynchronous discovery pass, so
-       the same row can be clicked twice — and two directories under one id is
-       a `duplicate-id` conflict neither of them recovers from. The route
-       config is the durable record of what this device holds. */
-    if (options.id !== undefined && (await getProjectFileSystemConfig(options.id)) !== undefined) {
-      throw new Error('This project is already on this device.');
+    /* A supplied id this device already holds a working copy of is refused (review R4). The *From Tau Cloud* row is
+       offered from a cached listing against an asynchronous discovery pass, so the same row can be clicked twice; two
+       working copies of one project are legal since W7, but a second made by a double click is not what the person
+       asked for. A second copy on purpose is asked for by name: *Download another copy* (OQ5). */
+    const heldCopies = options.id === undefined ? [] : await getWorkingCopiesOfProject(options.id);
+    const besides = new Set(options.anotherCopy?.besides ?? []);
+    if (heldCopies.length !== besides.size || heldCopies.some((copy) => !besides.has(copy.workingCopyId))) {
+      throw new Error(
+        options.anotherCopy === undefined
+          ? 'This project is already on this device.'
+          : 'This project’s copies on this device changed while it was opening. Open it again.',
+      );
     }
-    const projectId = options.id ?? generatePrefixedId(idPrefix.project);
+    const projectId = options.id === undefined ? generateProjectId() : projectKeySchema.parse(options.id);
+    /* Every new row's key is minted (OQ3): the row, its library state, layout and chats are stored under it. */
+    const workingCopyId = generateWorkingCopyId();
     /* C1: the name request starts first and is awaited only where the name is needed, so it overlaps the worker's
        readiness, the storage resolution and the template reads. */
     const projectName = this.#projectName(options, projectId, naming);
@@ -1287,14 +1356,22 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
 
     /* Rule 4: a supplied id waits while this tab replays a row of it; a minted one cannot be held by any row. */
     const mutation = await this.#host.beginMutation(projectId, { gated: options.id !== undefined });
+    /* D19: a project born with no remote backs up to Tau Cloud from its first revision — a template, a fork, a file or
+       zip import. A caller that supplies the id is adopting an identity that has a remote of its own (a Tau Cloud open,
+       a linked GitHub import): only a Tau Cloud open says so, with `open`. Kept on the row's key before the worker
+       journals the create (audit row 19): the journal can outlive a page that closes before it hears back, and its
+       replay commits the stub this intent belongs to. The session decides once it knows the account (W11). */
+    const cloudIntent = options.id === undefined ? 'default' : options.cloudIntent === 'open' ? 'open' : undefined;
+    if (cloudIntent !== undefined) {
+      this.#host.services.cloudIntent.set(workingCopyId, cloudIntent, projectId);
+    }
     // Single atomic call to create project + chat + Editor state
     const operation = await worker
       .prepareProjectCreation({
         manifest,
         projectId,
-        /* The created route's key, which its library row and layout are stored under: the migrated key of its id
-         * until W7 mints a key for every new row (and `createProject` returns it). */
-        workingCopyId: routeKeysOf(projectId).routeId,
+        /* The created row's minted key, which its library row and layout are stored under and its commit registers. */
+        workingCopyId,
         ...(options.chat === false
           ? {}
           : {
@@ -1323,27 +1400,24 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       })
       .catch((error: unknown) => {
         mutation.abandon();
+        /* The intent stays: a failed answer can come after the worker journaled the create (a transport that failed
+           once the journal was written), and that journal's replay commits the stub that needs it. An intent under a
+           minted key nothing journaled names no copy and is harmless. */
         throw error;
       });
     mutation.journaled(operation);
     await mutation.apply(operation, worker);
     if (operation.chat !== undefined) {
+      /* Device state of the working copy, by its row's key. */
       await rememberChatPlacement(fileManager.recordFiles, {
-        projectId: operation.projectId,
+        projectId: operation.library.workingCopyId,
         chatId: operation.chat.id,
         execution: seededActiveExecution,
       });
       if (chatMessages.length === 0) {
         // Created empty here: its lane shows the empty state at once, not after its log answers (A12, I21).
-        this.#host.chatSessions()?.noteCreatedEmpty(operation.projectId, operation.chat.id);
+        this.#host.chatSessions()?.noteCreatedEmpty(operation.library.workingCopyId, operation.chat.id);
       }
-    }
-    /* D19: a project born with no remote backs up to Tau Cloud from its first
-       revision — a template, a fork, a file or zip import. A caller that
-       supplies the id is adopting an identity that has a remote of its own (a
-       Tau Cloud open, a linked GitHub import), so it is left alone. The session decides once it knows the account (W11). */
-    if (options.id === undefined) {
-      this.#host.services.cloudIntent.set(routeKeysOf(projectId).routeId, 'default', projectId);
     }
     /* Route callers navigate with the returned slugs immediately. Publish
      * the completed filesystem commit to every active project-list query
@@ -1358,7 +1432,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
 
     return {
       ...operation.manifest,
-      id: operation.projectId,
+      id: operation.library.workingCopyId,
+      projectId,
       slugs: { workspaceSlug, projectSlug: directorySlug(providerBasePath) },
     };
   }

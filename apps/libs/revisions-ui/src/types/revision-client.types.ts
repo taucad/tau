@@ -1,3 +1,4 @@
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type {
   GitRemoteCredential,
   RevisionDiffEntry,
@@ -95,7 +96,7 @@ export type RevisionClient = Readonly<{
    */
   keepInSync: () => Promise<void>;
   /** The revisions half of **Make a separate project** (W9): the copy is held, naming the project it becomes. */
-  separateCopy: (becomes: string) => Promise<void>;
+  separateCopy: (becomes: ProjectId) => Promise<void>;
   /** The person's **Reconnect** of the linked checkouts this copy keeps unlisted (OQ6, W9). */
   reconnectCheckouts: () => Promise<void>;
   /** Send a credential for one explicit push; the host discards it when the operation settles. */

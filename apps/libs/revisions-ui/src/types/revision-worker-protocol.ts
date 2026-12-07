@@ -4,6 +4,7 @@
  * serves the port share one contract without either importing the other.
  */
 
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type {
   CheckoutCutsOutcome,
   EditorConflictInput,
@@ -231,7 +232,7 @@ export type WorkerRevisionCommand =
    * Each answers `chosen` once done.
    */
   | Readonly<{ command: 'keepInSync' }>
-  | Readonly<{ command: 'separateCopy'; projectId: string }>
+  | Readonly<{ command: 'separateCopy'; projectId: ProjectId }>
   | Readonly<{ command: 'reconnectCheckouts' }>;
 
 /**

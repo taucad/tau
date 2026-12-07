@@ -94,7 +94,9 @@ describe('buildProjectListing', () => {
 
     const listing = await buildProjectListing({ recordFiles, worker }, discovery, () => []);
 
-    expect(listing.awayCopies).toEqual([{ workingCopyId: awayKey, projectId: projectQ, place: 'Drive/twin-shaft' }]);
+    expect(listing.awayCopies).toEqual([
+      { workingCopyId: awayKey, projectId: projectQ, place: 'Drive/twin-shaft', unsyncedAtClose: true },
+    ]);
     expect(listing.unknownCopies).toBeUndefined();
     expect(rowsRead).toHaveBeenCalledOnce();
   });
@@ -111,7 +113,9 @@ describe('buildProjectListing', () => {
       () => [],
     );
 
-    expect(listing.awayCopies).toEqual([{ workingCopyId: awayKey, projectId: projectQ, place: 'Drive/twin-shaft' }]);
+    expect(listing.awayCopies).toEqual([
+      { workingCopyId: awayKey, projectId: projectQ, place: 'Drive/twin-shaft', unsyncedAtClose: true },
+    ]);
     expect(listing.unknownCopies).toBeUndefined();
   });
 
@@ -152,7 +156,7 @@ describe('buildProjectListing', () => {
     expect(listing.awayCopies).toBeUndefined();
     expect(listing.unknownCopies).toEqual([
       { workingCopyId: homeKey2, projectId: projectQ, place: 'Home/twin-shaft' },
-      { workingCopyId: aliasKey, projectId: projectQ, place: 'Drive/twin-shaft-2' },
+      { workingCopyId: aliasKey, projectId: projectQ, place: 'Drive/twin-shaft-2', unsyncedAtClose: true },
     ]);
   });
 });

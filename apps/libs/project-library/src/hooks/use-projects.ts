@@ -193,6 +193,8 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
     workspaceBindingRepairs: listing.workspaceBindingRepairs,
     /* Copies whose folder is away, each by its place: a cloud row of its project says where it is (OQ5). */
     awayCopies: listing.awayCopies ?? noAwayCopies,
+    /* Copies the listing does not hold for a reason it does not know: never called away (OQ5). */
+    unknownCopies: listing.unknownCopies ?? noAwayCopies,
     /* The worker window counts as loading (P67): the query is disabled until
      * the object store is up, and a disabled query is pending-but-not-loading,
      * so without this every consumer reads an empty listing that never ran as

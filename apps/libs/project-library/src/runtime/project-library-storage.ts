@@ -140,7 +140,13 @@ export type ProjectListing = {
  *
  * @public
  */
-export type AwayCopyEntry = Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId; place: string }>;
+export type AwayCopyEntry = Readonly<{
+  workingCopyId: WorkingCopyId;
+  projectId: ProjectId;
+  place: string;
+  /** Its last session ended with changes the cloud had not taken (OQ5). */
+  unsyncedAtClose?: true;
+}>;
 
 /**
  * Disk-side library-state recoveries after IndexedDB eviction issued at once. They read through the background lane
@@ -2015,6 +2021,7 @@ export const buildProjectListing = async (
           ? workspaces.find((workspace) => workspace.workspaceId === row.workspaceId)?.name
           : undefined,
       ),
+      ...(row.unsyncedAtClose === true ? { unsyncedAtClose: true } : {}),
     });
   }
   const conflicts: ProjectDiscoveryConflict[] = discovery.entries.filter(

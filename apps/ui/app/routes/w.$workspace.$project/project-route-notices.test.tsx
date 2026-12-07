@@ -42,7 +42,24 @@ vi.mock('#services/project-agent-host-registration.js', () => ({
 }));
 
 const restoreProject = vi.fn(async () => true);
-vi.mock('#hooks/use-project-manager.js', () => ({ useProjectManager: () => ({ restoreProject }) }));
+const refreshWorkspaceCatalog = vi.fn(async () => undefined);
+vi.mock('#hooks/use-project-manager.js', () => ({
+  useProjectManager: () => ({ restoreProject, refreshWorkspaceCatalog }),
+}));
+
+/* The listing a project-id address reads when it resolved to nothing, and the open by id it starts (the open table). */
+const addressed = vi.hoisted(() => ({
+  listing: { projects: [] as unknown[], awayCopies: [] as unknown[], unknownCopies: [] as unknown[] },
+  opened: [] as Array<{ entry: unknown; choice: unknown }>,
+}));
+vi.mock('#hooks/use-projects.js', () => ({ useProjects: () => addressed.listing }));
+vi.mock('#hooks/use-open-cloud-project.js', () => ({
+  useOpenCloudProject:
+    (ask: (prompt: unknown) => Promise<unknown>) =>
+    async (entry: unknown): Promise<void> => {
+      addressed.opened.push({ entry, choice: await ask({ name: '', copies: [] }) });
+    },
+}));
 
 const { ProjectRouteNotice, describeProjectRouteNotice } =
   await import('#routes/w.$workspace.$project/project-route-notices.js');
@@ -630,5 +647,75 @@ describe('ProjectRouteNotice — the reopen and the reopened session (A0.2 S39)'
       expect(reopened).not.toBe(failed);
     });
     expect(registry.getSnapshot().context.status[projectId]?.state).not.toBe('failed');
+  });
+});
+
+/* Project identity W8: a project-id address whose only copies here are not listed answers as the open table does. */
+describe('a project-id address held only by copies the library does not list', () => {
+  const addressedId = 'proj_twinshaft000000000000';
+  const state: ProjectRouteState = { kind: 'missing', slugs: { workspaceSlug: 'home', projectSlug: addressedId } };
+  const awayCopy = { workingCopyId: 'wc_awaycopy0000000000000', projectId: addressedId, place: 'Drive/twin-shaft' };
+
+  beforeEach(() => {
+    addressed.listing = { projects: [], awayCopies: [], unknownCopies: [] };
+    addressed.opened = [];
+    refreshWorkspaceCatalog.mockClear();
+  });
+
+  it('should say where an away copy is and offer Reconnect and Download another copy', () => {
+    const spec = describeProjectRouteNotice(state, idleWindowMilliseconds, {
+      copies: { away: [{ ...awayCopy, unsyncedAtClose: true }] as never, unknown: false },
+    });
+
+    expect(spec?.title).toBe('This project is in a folder that isn’t connected');
+    expect(spec?.description).toContain('Drive/twin-shaft');
+    expect(spec?.description).toContain('may hold changes that aren’t backed up');
+    expect(spec?.actions.map(({ run, isPrimary }) => ({ run, isPrimary }))).toEqual([
+      { run: 'reconnect-copy', isPrimary: true },
+      { run: 'download-copy', isPrimary: undefined },
+    ]);
+  });
+
+  it('should never call a copy it cannot read "not connected", nor offer a download', () => {
+    const spec = describeProjectRouteNotice(state, idleWindowMilliseconds, {
+      copies: { away: [awayCopy] as never, unknown: true },
+    });
+
+    expect(spec?.title).toBe('This project can’t be opened right now');
+    expect(spec?.actions.map(({ run }) => run)).toEqual(['refresh-library', 'projects']);
+  });
+
+  it('should open the addressed project with the choice the person made on the notice', async () => {
+    addressed.listing = { projects: [], awayCopies: [awayCopy], unknownCopies: [] };
+    render(<ProjectRouteNotice state={state} />);
+
+    expect(screen.getByText(/Drive\/twin-shaft/u)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Download another copy' }));
+
+    await vi.waitFor(() => {
+      expect(addressed.opened).toEqual([
+        { entry: { id: addressedId, name: 'twin-shaft', role: 'owner' }, choice: 'download' },
+      ]);
+    });
+  });
+
+  it('should refresh the library for a copy it cannot read', async () => {
+    addressed.listing = {
+      projects: [],
+      awayCopies: [],
+      unknownCopies: [{ workingCopyId: 'wc_unknowncopy0000000000', projectId: addressedId, place: 'Home/twin-shaft' }],
+    };
+    render(<ProjectRouteNotice state={state} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    expect(refreshWorkspaceCatalog).toHaveBeenCalledOnce();
+    expect(addressed.opened).toEqual([]);
+  });
+
+  it('should stay "not found" when no copy of the project is on this device', () => {
+    render(<ProjectRouteNotice state={state} />);
+
+    expect(screen.getByText('Project not found')).toBeInTheDocument();
   });
 });

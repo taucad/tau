@@ -7,7 +7,7 @@
  * learns an effect and the wrapper never learns a state kind, so a future state
  * is a union member, a case in `describeProjectRouteNotice` and a test row.
  */
-import { useCallback, useContext } from 'react';
+import { useCallback, useContext, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import {
   ArrowLeft,
@@ -39,6 +39,11 @@ import { useFocus, useSessions } from '#hooks/use-sessions.js';
 import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
 import { projectFilesCopy, projectSessionFailedCopy, projectSessionOfflineCopy } from '#lib/project-open-copy.js';
 import { useTauCloudIntent } from '#hooks/use-cloud-projects.js';
+import { useOpenCloudProject } from '#hooks/use-open-cloud-project.js';
+import type { AskAwayCopy, AwayCopyChoice } from '#hooks/use-open-cloud-project.js';
+import { useProjects } from '#hooks/use-projects.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { AwayCopyEntry } from '@taucad/project-library/runtime/project-library-storage';
 import type { SessionsActorRef } from '#machines/sessions.machine.js';
 import { projectSessionIdleWindowMilliseconds } from '#machines/project-session.machine.js';
 import type { ProjectSessionActorRef, ProjectSessionCloseReason } from '#machines/project-session.machine.js';
@@ -56,7 +61,11 @@ export type NoticeActionRun =
   | 'back'
   | 'projects'
   | 'trash-view'
-  | 'desktop';
+  | 'desktop'
+  /* A project-id address whose only copies here are away or cannot be read (the open table). */
+  | 'reconnect-copy'
+  | 'download-copy'
+  | 'refresh-library';
 
 /** One button in a notice's action row. Exactly one row member is primary. @public */
 export type ProjectRouteNoticeAction = Readonly<{
@@ -134,6 +143,49 @@ const recoveryFailure: Record<
 };
 
 /**
+ * The copies this device holds of the project a project-id address names, when none of them is listed: those whose
+ * folder is away, each by its place, and whether any cannot be read now (the open table).
+ *
+ * @public
+ */
+export type MissingProjectCopies = Readonly<{ away: readonly AwayCopyEntry[]; unknown: boolean }>;
+
+/**
+ * The open table's answer for a project-id address held only by copies the library does not list: a copy that cannot
+ * be read is never called "not connected" and offers no download; copies whose folders are away offer **Reconnect**
+ * and **Download another copy** (OQ5).
+ */
+const heldCopiesNotice = ({ away, unknown }: MissingProjectCopies): ProjectRouteNoticeSpec | undefined => {
+  if (unknown) {
+    return {
+      icon: FolderX,
+      tone: 'neutral',
+      title: 'This project can’t be opened right now',
+      description: 'Its copy on this device can’t be read. Refresh the library, then try again.',
+      actions: [{ label: 'Refresh', run: 'refresh-library', icon: RefreshCw, isPrimary: true }, projectsAction],
+    };
+  }
+  if (away.length === 0) {
+    return undefined;
+  }
+  const unsynced = away.some((copy) => copy.unsyncedAtClose === true);
+  return {
+    icon: Unplug,
+    tone: 'neutral',
+    title: 'This project is in a folder that isn’t connected',
+    description: `${away.length === 1 ? 'Its copy on this device is in' : 'Its copies on this device are in'} ${away
+      .map((copy) => copy.place)
+      .join(', ')}. Reconnect the folder to open it, or download another copy from Tau Cloud.${
+      unsynced ? ' That copy may hold changes that aren’t backed up.' : ''
+    }`,
+    actions: [
+      { label: 'Reconnect', run: 'reconnect-copy', isPrimary: true },
+      { label: 'Download another copy', run: 'download-copy' },
+    ],
+  };
+};
+
+/**
  * The copy table: one case per state kind, and nothing else.
  *
  * @param state - What the route is showing.
@@ -146,7 +198,11 @@ const recoveryFailure: Record<
 export const describeProjectRouteNotice = (
   state: ProjectRouteState,
   idleWindowMilliseconds: number = projectSessionIdleWindowMilliseconds,
-  { isOffline = false, isCloudPending = false }: Readonly<{ isOffline?: boolean; isCloudPending?: boolean }> = {},
+  {
+    isOffline = false,
+    isCloudPending = false,
+    copies,
+  }: Readonly<{ isOffline?: boolean; isCloudPending?: boolean; copies?: MissingProjectCopies }> = {},
 ): ProjectRouteNoticeSpec | undefined => {
   switch (state.kind) {
     case 'editor': {
@@ -198,6 +254,10 @@ export const describeProjectRouteNotice = (
       };
     }
     case 'missing': {
+      const held = copies === undefined ? undefined : heldCopiesNotice(copies);
+      if (held !== undefined) {
+        return held;
+      }
       return {
         icon: FolderX,
         tone: 'neutral',
@@ -307,7 +367,10 @@ const selectFailedSession = (sessions: SessionsActorRef, projectId: string): Pro
  * @returns A runner for any `NoticeActionRun`.
  * @public
  */
-export const useProjectRouteNoticeActions = (projectId: string | undefined): ((run: NoticeActionRun) => void) => {
+export const useProjectRouteNoticeActions = (
+  projectId: string | undefined,
+  openAddressed?: (choice: Exclude<AwayCopyChoice, undefined>) => void,
+): ((run: NoticeActionRun) => void) => {
   const navigate = useNavigate();
   const sessions = useSessions();
   const { focus } = useFocus();
@@ -361,10 +424,22 @@ export const useProjectRouteNoticeActions = (projectId: string | undefined): ((r
         }
         case 'desktop': {
           globalThis.open(tauDesktopDownloadUrl, '_blank', 'noopener,noreferrer');
+          return;
+        }
+        case 'reconnect-copy': {
+          openAddressed?.('reconnect');
+          return;
+        }
+        case 'download-copy': {
+          openAddressed?.('download');
+          return;
+        }
+        case 'refresh-library': {
+          void projectManager.refreshWorkspaceCatalog();
         }
       }
     },
-    [focus, navigate, projectId, projectManager, retry, sessions],
+    [focus, navigate, openAddressed, projectId, projectManager, retry, sessions],
   );
 };
 
@@ -390,16 +465,75 @@ const noticeHeading = (state: ProjectRouteState): string => {
  * @public
  */
 export const ProjectRouteNotice = ({ state }: { readonly state: ProjectRouteState }): React.JSX.Element | undefined => {
+  const segment = state.kind === 'missing' ? state.slugs?.projectSlug : undefined;
+  return segment !== undefined && projectIdSchema.safeParse(segment).success ? (
+    <AddressedProjectNotice state={state} projectId={segment} />
+  ) : (
+    <RouteNotice state={state} />
+  );
+};
+
+/**
+ * A project-id address that resolved to nothing: the open table's answer when this device holds copies of the project
+ * that the library does not list, and "not found" otherwise.
+ */
+function AddressedProjectNotice({
+  state,
+  projectId,
+}: {
+  readonly state: ProjectRouteState;
+  readonly projectId: string;
+}): React.JSX.Element | undefined {
+  const { projects, awayCopies, unknownCopies } = useProjects({ scope: 'all' });
+  /* The person chose on the notice, so the open's question answers with that choice. */
+  const choice = useRef<AwayCopyChoice>(undefined);
+  const open = useOpenCloudProject(useCallback<AskAwayCopy>(async () => choice.current, []));
+  const away = awayCopies.filter((copy) => copy.projectId === projectId);
+  const unknown = unknownCopies.some((copy) => copy.projectId === projectId);
+  /* The stub's name until the open pull brings the project's own; the copy's directory names it meanwhile. */
+  const name = away[0]?.place.split('/').at(-1) ?? 'This project';
+  const openAddressed = useCallback(
+    (chosen: Exclude<AwayCopyChoice, undefined>): void => {
+      choice.current = chosen;
+      // async-iife: bootstrap -- a click starts the open, which reports its own failure.
+      void (async (): Promise<void> => {
+        try {
+          await open({ id: projectId, name, role: 'owner' });
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : 'Could not open this project');
+        }
+      })();
+    },
+    [name, open, projectId],
+  );
+  const held = !projects.some((project) => project.projectId === projectId) && (away.length > 0 || unknown);
+  return <RouteNotice state={state} {...(held ? { copies: { away, unknown }, openAddressed } : {})} />;
+}
+
+/**
+ * The notice for a route state, with the open table's answer for an address held only by copies the library does not
+ * list.
+ */
+function RouteNotice({
+  state,
+  copies,
+  openAddressed,
+}: {
+  readonly state: ProjectRouteState;
+  readonly copies?: MissingProjectCopies;
+  readonly openAddressed?: (choice: Exclude<AwayCopyChoice, undefined>) => void;
+}): React.JSX.Element | undefined {
   const sessions = useSessions();
   const isMobile = useIsMobile();
   const projectId = 'projectId' in state ? state.projectId : undefined;
-  const runAction = useProjectRouteNoticeActions(projectId);
+  const runAction = useProjectRouteNoticeActions(projectId, openAddressed);
   const isOnline = useNetworkConnectivity();
   /* The files are still owed to this device: the same signal the status control reads (`project-navigation.tsx`). */
   const isCloudPending = useTauCloudIntent(projectId ?? '') === 'open';
   const spec = describeProjectRouteNotice(state, sessions.getSnapshot().context.idleWindowMilliseconds, {
     isOffline: !isOnline,
     isCloudPending,
+    ...(copies === undefined ? {} : { copies }),
   });
 
   if (spec === undefined) {
@@ -474,4 +608,4 @@ export const ProjectRouteNotice = ({ state }: { readonly state: ProjectRouteStat
       </div>
     </div>
   );
-};
+}

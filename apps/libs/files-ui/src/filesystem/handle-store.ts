@@ -2286,17 +2286,23 @@ const movedRow = (stored: unknown, row: WorkingCopyRow): Record<string, unknown>
  *
  * @param store - The `workingCopies` store of a readwrite transaction.
  * @param rows - The rows to write, one per key.
+ * @returns The values put, in the order of `rows`: a moved row's hold and facts are the stored row's, not the writer's.
  */
-const putMovedRows = async (store: IDBObjectStore, rows: readonly WorkingCopyRow[]): Promise<void> => {
+const putMovedRows = async (
+  store: IDBObjectStore,
+  rows: readonly WorkingCopyRow[],
+): Promise<Array<Record<string, unknown>>> => {
   const stored = await Promise.all(rows.map(async (row) => readRequest<unknown>(store.get(row.workingCopyId))));
   for (const [index, row] of rows.entries()) {
     if (stored[index] !== undefined) {
       store.delete(row.workingCopyId);
     }
   }
-  for (const [index, row] of rows.entries()) {
-    store.put(movedRow(stored[index], row));
+  const values = rows.map((row, index) => movedRow(stored[index], row));
+  for (const value of values) {
+    store.put(value);
   }
+  return values;
 };
 
 /** A write that names a row by its fields, or a config the upgrade would have carried over as a migrated row. */
@@ -2409,6 +2415,8 @@ export async function applyProjectFileSystemConfigChanges(changes: ProjectFileSy
     return;
   }
 
+  /* The values the write stored, which a move takes its hold and facts for from the row as it is now. */
+  let put: ReadonlyArray<Record<string, unknown>> = [];
   await withProjectRootConfigurationMutation(async () =>
     withDb(async (db) => {
       const tx = db.transaction(workingCopiesStoreName, 'readwrite');
@@ -2418,7 +2426,7 @@ export async function applyProjectFileSystemConfigChanges(changes: ProjectFileSy
         for (const key of changes.deletes) {
           store.delete(key);
         }
-        await putMovedRows(store, upserts);
+        put = await putMovedRows(store, upserts);
       } catch (error) {
         abortActiveTransaction(tx);
         await done.catch(() => undefined);
@@ -2428,7 +2436,7 @@ export async function applyProjectFileSystemConfigChanges(changes: ProjectFileSy
     }),
   );
   forgetWorkingCopies(changes.deletes);
-  rememberWorkingCopies(upserts);
+  rememberWorkingCopies(put.flatMap((value) => readWorkingCopyRow(value) ?? []));
 }
 
 /**

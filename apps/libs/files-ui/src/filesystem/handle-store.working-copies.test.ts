@@ -488,6 +488,32 @@ describe('fs-handles v5: the working-copies store', () => {
       expect(movedOpened?.cloudHeld).toBeUndefined();
     });
 
+    /* The remembered keys feed a surface that reads a copy's hold without the store (`revisionsConnect`'s `cloudHeld`),
+     * so they are the rows the move stored, not the rows the mover read. */
+    it('should remember the hold the moved row kept, not the hold the mover read', async () => {
+      const store = await loadStore();
+      const [held, opened] = await register(store, [
+        { location: home(projectA, 'one'), origin: 'discovered' },
+        { location: home(projectA, 'two'), origin: 'discovered', cloudHeld: { devices: ['d0'] } },
+      ]);
+      const readHeld = await store.getProjectFileSystemConfig(held!.workingCopyId);
+      const readOpened = await store.getProjectFileSystemConfig(opened!.workingCopyId);
+      await store.setWorkingCopyHolds([{ workingCopyId: held!.workingCopyId, cloudHeld: { devices: ['d1'] } }]);
+      await store.recordWorkingCopyOpened(opened!.workingCopyId, { recordDevices: { current: ['d2'], retired: [] } });
+
+      await store.applyProjectFileSystemConfigChanges({
+        upserts: [
+          { ...readHeld!, providerBasePath: 'one-moved' },
+          { ...readOpened!, providerBasePath: 'two-moved' },
+        ],
+        deletes: [],
+      });
+
+      expect(store.knownWorkingCopy(held!.workingCopyId)?.cloudHeld).toEqual({ devices: ['d1'] });
+      expect(store.knownWorkingCopy(opened!.workingCopyId)).toBeDefined();
+      expect(store.knownWorkingCopy(opened!.workingCopyId)?.cloudHeld).toBeUndefined();
+    });
+
     it('should keep a stored field this build does not know, and its locator, on the moved row', async () => {
       const store = await loadStore();
       await rawPut({

@@ -48,6 +48,46 @@ it('should say a held copy is held in its status, and end the hold on the keepIn
   }
 });
 
+/* W9 review: in safe mode the cloud address cannot be used, so a hold that names a remote stays for a normal open. */
+it('should keep a hold that names a remote in safe mode, and release one with nothing to restore', async () => {
+  const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-held-safe-'));
+  const filesystem = new NodeFsProvider(workspaceRoot);
+  await filesystem.writeFile('main.ts', 'first');
+  const port = createIsomorphicGitRevisionPort({ filesystem, checkouts: { projectId, root: () => filesystem } });
+  const revisions = createProjectRevisions({
+    via: 'desktop',
+    workspaceRoot,
+    projectId,
+    watchWorkspace: false,
+    filesystem: () => filesystem,
+    port,
+    apiBaseUrl: 'https://api.tau.new',
+    safeMode: true,
+  });
+  const recorded = { name: 'tau', url: `https://api.tau.new/v1/git/${projectId}.git` };
+  try {
+    await revisions.opened();
+    await filesystem.writeFile('.git/tau-cloud-hold.json', JSON.stringify({ version: 1, remote: recorded }));
+
+    await expect(revisions.channel.request({ command: 'keepInSync' })).rejects.toMatchObject({
+      code: 'CLOUD_UNNAMED',
+    });
+
+    expect(JSON.parse(await filesystem.readFile('.git/tau-cloud-hold.json', 'utf8'))).toStrictEqual({
+      version: 1,
+      remote: recorded,
+    });
+    await expect(port.listRemotes()).resolves.toStrictEqual([]);
+
+    await filesystem.writeFile('.git/tau-cloud-hold.json', JSON.stringify({ version: 1 }));
+    await revisions.channel.request({ command: 'keepInSync' });
+    await expect(filesystem.exists('.git/tau-cloud-hold.json')).resolves.toBe(false);
+  } finally {
+    await revisions.release();
+    await rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
 /* W9: the project a separation names is a project id, and a retried separation keeps the one it began with. */
 it('should refuse a separateCopy whose id is not a project id, and answer the project an earlier separation named', async () => {
   const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-separate-'));

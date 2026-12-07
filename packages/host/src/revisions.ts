@@ -72,6 +72,7 @@ import {
   tauRemoteUrl,
   watchRevisionStream,
   withCommitAuthor,
+  safeModeRefusal,
   withoutTauCloud,
 } from '@taucad/revisions';
 import type { SyncAttemptOutcome, SyncMachineEmitted } from '@taucad/revisions/sync-machine';
@@ -852,7 +853,17 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
      */
     completeChanges: options.watchWorkspace !== false,
     parameters: parameterCodec,
-    ...(apiBaseUrl === undefined ? {} : { remoteUrl: (id: string) => tauRemoteUrl(apiBaseUrl, id) }),
+    /* Safe mode names no cloud address (W9 review): Keep in sync then keeps a hold whose remote it cannot restore. */
+    ...(apiBaseUrl === undefined
+      ? {}
+      : {
+          remoteUrl: (id: string) => {
+            if (options.safeMode === true) {
+              throw safeModeRefusal();
+            }
+            return tauRemoteUrl(apiBaseUrl, id);
+          },
+        }),
     ...(cloudApiBaseUrl === undefined || options.tauCredential === undefined
       ? {}
       : {

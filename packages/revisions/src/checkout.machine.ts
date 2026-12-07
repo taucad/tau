@@ -167,8 +167,11 @@ type CheckoutMachineContextFields = Readonly<{
    */
   treeCompared: boolean;
   /**
-   * The D4/I6 comparison `dirty` runs on entry: `pending` asks for it, `matched`
+   * The I6 comparison `dirty` runs on entry: `pending` asks for it, `matched`
    * says the files turned out to be the head's, so `dirty` settles `clean`.
+   * Only a step that already left `clean` asks for it — a mint that saw a write,
+   * a head re-read, the end of a wait. A write to a `clean` checkout is compared
+   * in `clean.comparingWrite` instead, so it never reads `dirty` first (FX1 M).
    * A nested state reaches another top-level state only through its parent's
    * `onDone` in alpha.59's strict targets, which is why this is context.
    */
@@ -343,6 +346,8 @@ export const checkoutIgnoredEvents: ReadonlyArray<readonly [state: string, event
   ['clean.comparing', 'fenceRefused'],
   ['clean.rested', 'fenceGranted'],
   ['clean.rested', 'fenceRefused'],
+  ['clean.comparingWrite', 'fenceGranted'],
+  ['clean.comparingWrite', 'fenceRefused'],
   ['dirty', 'fenceGranted'],
   ['dirty', 'fenceRefused'],
   ['dirty.comparing', 'fenceGranted'],
@@ -654,7 +659,7 @@ const checkoutMachineDefinition = setup({
     tags: types<'dirty'>(),
   },
   states: {
-    clean: { states: { routing: {}, comparing: {}, rested: {}, differs: {} } },
+    clean: { states: { routing: {}, comparing: {}, rested: {}, comparingWrite: {}, differs: {} } },
     dirty: { states: { routing: {}, comparing: {}, quiet: {}, elapsed: {}, matched: {} } },
     minting: {
       schemas: { context: types<MintingContext>() },
@@ -774,14 +779,22 @@ const checkoutMachineDefinition = setup({
         /*
          * A write to a clean checkout is compared before it is called an edit
          * (FX1 M). A host reports its own applies to the feed (E1), so a pull's
-         * burst lands here after the head re-read with the head's own bytes;
-         * only the comparison, not the idle window, can say so. One capture per
-         * clean-to-dirty edge, reading only the named paths.
+         * burst lands here after the head re-read with the head's own bytes,
+         * and a save that rewrites a file with its own bytes lands here too;
+         * only the comparison, not the idle window, can say so. It runs inside
+         * `clean`, so nothing reports `dirty` until it finds other bytes: a write
+         * that changed nothing is never a `dirty` the parent hears. One capture
+         * per write burst, reading only the named paths. A write during the
+         * spawn comparison replaces it, since this capture reads everything an
+         * unanswered spawn comparison would (D4).
+         *
+         * An unborn line has no head tree, so every tree differs from it: the
+         * write is an edit without a capture.
          */
-        changed: {
-          target: 'dirty',
-          context: ({ context, event }) => ({ ...recordWrite(context, event), comparison: 'pending' }),
-        },
+        changed: ({ context, event }) =>
+          context.headTreeId === undefined
+            ? { target: 'dirty', context: recordWrite(context, event) }
+            : { target: '.comparingWrite', context: recordWrite(context, event) },
         cut: ({ event }) => ({ target: 'minting', context: { pending: requestOf(event) } }),
         /* During the spawn comparison too: `treeCompared` is set only when it answers, so the re-read compares again (M5). */
         headMoved: ({ context }) => ({ target: 'rereading', context: moved(context) }),
@@ -813,6 +826,38 @@ const checkoutMachineDefinition = setup({
           },
         },
         rested: {},
+        /*
+         * FX1 M, I6: the comparison of a write to a clean checkout. The checkout
+         * stays `clean` while it runs. Bytes equal to the head's rest `clean`
+         * with the write counted as clean, so a later head re-read that moves
+         * nothing reads `clean` at once; other bytes, or a failed capture, which
+         * proves nothing, leave through `differs` and report `dirty` there.
+         *
+         * The answered capture is the host's new starting tree, as a cut's is,
+         * so it takes the paths it read: the cut after it re-reads only what was
+         * written since (E1). A cut asked meanwhile starts at once and a head
+         * that moves re-reads, both through `clean`'s own handlers.
+         */
+        comparingWrite: {
+          entry: () => ({ context: { treeCompared: true } }),
+          invoke: {
+            src: 'captureTree',
+            input: captureInput,
+            onDone: ({ context, event }) =>
+              event.output.treeId === context.headTreeId
+                ? { target: 'rested', context: { changedPaths: [], cleanGeneration: context.writeGeneration } }
+                : { target: 'differs', context: { changedPaths: [] } },
+            onError: { target: 'differs' },
+          },
+          on: {
+            /* The answer in flight predates this write, so it cannot clear it: compare again. */
+            changed: {
+              target: 'comparingWrite',
+              reenter: true,
+              context: ({ context, event }) => recordWrite(context, event),
+            },
+          },
+        },
         /* The files are not the head's: `clean.onDone` reports `dirty`. */
         differs: { type: 'final' },
       },
@@ -840,9 +885,11 @@ const checkoutMachineDefinition = setup({
         },
         /*
          * I6: the D4 comparison, for bytes that were unrecorded when the head
-         * moved or written while the checkout read clean. `dirty` until the
+         * moved, at the end of a wait, or written while a mint ran. The
+         * checkout was already not `clean` there, so it reads `dirty` until the
          * capture shows the files are the head's; a failed capture proves
-         * nothing, so it stays `dirty`.
+         * nothing, so it stays `dirty`. A write to a `clean` checkout is
+         * compared in `clean.comparingWrite` instead (FX1 M).
          *
          * The answered capture is the host's new starting tree, as a cut's is,
          * so it takes the paths it read: the cut after it re-reads only what

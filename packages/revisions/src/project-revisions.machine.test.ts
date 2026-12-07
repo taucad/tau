@@ -1,5 +1,5 @@
 /* oxlint-disable max-lines -- the root's path table and its enumeration row (MC-S5) are one suite */
-import { createActor, initialTransition, transition } from 'xstate';
+import { createActor, createAsyncLogic, initialTransition, transition } from 'xstate';
 import type { ActorRefFrom, AnyActorRef, AnyMachineSnapshot } from 'xstate';
 import { describe, expect, it } from 'vitest';
 
@@ -8,7 +8,11 @@ import { projectRevisionsMachine, selectRevisionStatus } from '#project-revision
 import type { ProjectRevisionsMachineEvent } from '#project-revisions.machine.js';
 import { releaseUnplacedTurns, pushExplicitly } from '#revision-effects.js';
 import { checkoutIgnoredEvents, checkoutMachine } from '#checkout.machine.js';
-import type { CheckoutFenceActorInput } from '#checkout.machine.js';
+import type {
+  CheckoutCaptureTreeActorInput,
+  CheckoutCaptureTreeActorOutput,
+  CheckoutFenceActorInput,
+} from '#checkout.machine.js';
 import { checkoutsMachine } from '#checkouts.machine.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { CheckoutRecord, ConflictRecord } from '#revision-port.js';
@@ -133,7 +137,14 @@ type Harness = Readonly<{
   emitted: ReturnType<typeof recordEmitted>;
 }>;
 
-const start = (): Harness => {
+const refusingCapture = createAsyncLogic<CheckoutCaptureTreeActorOutput, CheckoutCaptureTreeActorInput>({
+  run: async () => {
+    throw new Error('This suite provides no captureTree.');
+  },
+});
+
+/* `captureTree`: give checkouts the D4 comparison's capture, so a born checkout's writes are compared (FX1 M). */
+const start = (options?: Readonly<{ captureTree?: boolean }>): Harness => {
   const guard = guardActors({ ignore: { ...knownDefects, turn: turnIgnoredEvents, checkout: checkoutIgnoredEvents } });
   const promises = createFakePromiseActors();
   const callbacks = createFakeCallbackActors();
@@ -161,6 +172,8 @@ const start = (): Harness => {
             casHead: promises.actor('casHead'),
             readHead: promises.actor('readHead'),
             fence: callbacks.actor<CheckoutFenceActorInput>('fence'),
+            /* Without the option a capture refuses, as the machine's default does: a spawn comparison trusts its records. */
+            captureTree: options?.captureTree === true ? promises.actor('captureTree') : refusingCapture,
           },
         }),
         /* The remote child's own paths are its own suite's; here it only has to
@@ -1132,6 +1145,36 @@ describe('projectRevisionsMachine', () => {
 
     harness.actor.stop();
   });
+
+  it.each([
+    { treeId: 'tree-1', projectDirty: [false] },
+    { treeId: 'tree-mine', projectDirty: [false, true] },
+  ])(
+    'flips projectDirty only when a write’s comparison finds bytes the head does not carry ($treeId)',
+    async ({ treeId, projectDirty }) => {
+      const harness = start({ captureTree: true });
+      const { actor, promises } = harness;
+      registerCheckouts(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }]);
+      promises.settle('captureTree', { output: { treeId: 'tree-1' } });
+      await flush();
+      const observed: boolean[] = [];
+      actor.subscribe((snapshot) => {
+        const dirty = selectRevisionStatus(snapshot).projectDirty;
+        if (observed.at(-1) !== dirty) {
+          observed.push(dirty);
+        }
+      });
+
+      /* A whole-project content-change event (scope `''`), as a camera save produces. */
+      actor.send({ type: 'changed', checkoutId: 'checkout-live', paths: [''], generation: 1 });
+      promises.settle('captureTree', { output: { treeId } });
+      await flush();
+
+      /* Each distinct value the root published, in order: a match publishes no `true` at all. */
+      expect(observed).toEqual(projectDirty);
+      actor.stop();
+    },
+  );
 
   it('keeps project dirtiness independent from the selected checkout', () => {
     const harness = start();

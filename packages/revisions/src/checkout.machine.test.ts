@@ -31,10 +31,13 @@ import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths'
  * Path table — `checkout.machine` (catalogue: 30).
  *
  *  1  rehydrates from `input` and rests `clean`
- *  2  `changed` → `dirty` and bumps the write generation; from `clean` it compares
- *     first, so a write that restores the head's bytes (a pull's own apply) reads
- *     clean again without the idle window, and a write during that comparison
- *     restarts it (FX1 M)
+ *  2  `changed` bumps the write generation; from `clean` it is compared inside
+ *     `clean` first, so a write that restores the head's bytes (a pull's own
+ *     apply, a save of unchanged bytes) never reports `dirty` and needs no idle
+ *     window; other bytes, or a failed capture, report `dirty` then and start the
+ *     window; a write during that comparison restarts it, a `cut` mints at once
+ *     and a head move compares against the new head; an unborn line is `dirty`
+ *     at once (FX1 M, I6)
  *  3  one `changed` carrying 50 paths is one transition (F9)
  *  4  `cut` mints: fence → cut → writeRevision → casHead → `clean` + `revisionMinted`
  *  5  the tree-hash gate (I5): equal `treeId` → `nothingToSave`, `writeRevision` never called
@@ -187,13 +190,18 @@ describe('checkoutMachine', () => {
     actor.stop();
   });
 
-  it('moves to dirty on changed and adopts the write generation', () => {
-    const { actor } = start();
+  it('compares a write on changed, moves to dirty once it differs, and adopts the write generation', async () => {
+    const { actor, promises } = start();
+    promises.settle('captureTree', { output: { treeId: headTreeId } });
+    await flush();
 
     actor.send({ type: 'changed', paths: ['a.ts'], generation: 4 });
 
-    expect(actor.getSnapshot().matches('dirty')).toBe(true);
+    expect(actor.getSnapshot().matches({ clean: 'comparingWrite' })).toBe(true);
     expect(actor.getSnapshot().context.writeGeneration).toBe(4);
+    promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+    await flush();
+    expect(actor.getSnapshot().matches('dirty')).toBe(true);
 
     actor.stop();
   });
@@ -212,7 +220,7 @@ describe('checkoutMachine', () => {
     });
 
     expect(transitions).toBe(1);
-    expect(actor.getSnapshot().matches('dirty')).toBe(true);
+    expect(actor.getSnapshot().matches({ clean: 'comparingWrite' })).toBe(true);
 
     actor.stop();
   });
@@ -1076,11 +1084,17 @@ describe('checkoutMachine', () => {
     actor.stop();
   });
 
-  it('selects dirtiness from the declared tag (MC-R28)', () => {
-    const { actor } = start();
+  it('selects dirtiness from the declared tag (MC-R28)', async () => {
+    const { actor, promises } = start();
+    promises.settle('captureTree', { output: { treeId: headTreeId } });
+    await flush();
 
     expect(selectCheckoutDirty(actor.getSnapshot())).toBe(false);
     actor.send({ type: 'changed', paths: ['a.ts'], generation: 1 });
+    /* Not while the write is compared (FX1 M): only bytes the head does not carry are dirty. */
+    expect(selectCheckoutDirty(actor.getSnapshot())).toBe(false);
+    promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+    await flush();
     expect(selectCheckoutDirty(actor.getSnapshot())).toBe(true);
     actor.send({ type: 'cut', requestId: 'r-1', trigger: 'save', leaseIds: [] });
     expect(selectCheckoutDirty(actor.getSnapshot())).toBe(true);
@@ -1282,7 +1296,7 @@ describe('checkoutMachine', () => {
       await flush();
       actor.send({ type: 'changed', paths: ['main.scad', 'tau.json'], generation: 1 });
 
-      expect(actor.getSnapshot().matches({ dirty: 'comparing' })).toBe(true);
+      expect(actor.getSnapshot().matches({ clean: 'comparingWrite' })).toBe(true);
       promises.settle('captureTree', { output: { treeId: 'tree-2' } });
       await flush();
 
@@ -1336,11 +1350,135 @@ describe('checkoutMachine', () => {
       /* The first capture predates the second write, so its equal answer clears nothing. */
       promises.settle('captureTree', { output: { treeId: headTreeId } });
       await flush();
-      expect(actor.getSnapshot().matches({ dirty: 'comparing' })).toBe(true);
+      expect(actor.getSnapshot().matches({ clean: 'comparingWrite' })).toBe(true);
       promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
       await flush();
 
       expect(actor.getSnapshot().matches({ dirty: 'quiet' })).toBe(true);
+      actor.stop();
+    });
+
+    /* The statuses the parent was told, in order: what `projectDirty` is derived from. */
+    const statusesOf = (harness: Harness): readonly string[] =>
+      harness.parent.events
+        .filter((event) => event.type === 'checkoutStatusChanged')
+        .map((event) => String((event as { status?: unknown }).status));
+
+    it('should report no status but clean while it compares a write that turns out to be the head’s bytes', async () => {
+      const harness = await startRested();
+      const { actor, promises } = harness;
+      const dirtiness: boolean[] = [];
+      actor.subscribe((snapshot) => {
+        dirtiness.push(selectCheckoutDirty(snapshot));
+      });
+
+      /* A camera save in desktop Chrome: a whole-project event that changed no byte. */
+      actor.send({ type: 'changed', paths: [''], generation: 1 });
+      expect(actor.getSnapshot().matches('clean')).toBe(true);
+      promises.settle('captureTree', { output: { treeId: headTreeId } });
+      await flush();
+
+      expect(actor.getSnapshot().matches({ clean: 'rested' })).toBe(true);
+      expect(statusesOf(harness)).toEqual(['clean']);
+      expect(dirtiness.every((dirty) => !dirty)).toBe(true);
+      expect(promises.inputsFor('cut')).toEqual([]);
+      /* The write is the head's: the comparison took its paths, and a later re-read that moves nothing reads clean at once. */
+      expect(actor.getSnapshot().context).toMatchObject({ changedPaths: [], cleanGeneration: 1 });
+      actor.send({ type: 'headMoved' });
+      promises.settle('readHead', { output: { revisionId: 'rev-1', treeId: headTreeId, branch: 'main' } });
+      await flush();
+      expect(actor.getSnapshot().matches({ clean: 'rested' })).toBe(true);
+      expect(statusesOf(harness)).toEqual(['clean', 'clean']);
+      actor.stop();
+    });
+
+    it('should report dirty only once the comparison finds different bytes, then mint after the idle window', async () => {
+      const harness = await startRested();
+      const { actor, promises, clock } = harness;
+
+      actor.send({ type: 'changed', paths: ['main.scad'], generation: 1 });
+      expect(statusesOf(harness)).toEqual(['clean']);
+      promises.settle('captureTree', { output: { treeId: 'tree-mine' } });
+      await flush();
+
+      expect(actor.getSnapshot().matches({ dirty: 'quiet' })).toBe(true);
+      expect(statusesOf(harness)).toEqual(['clean', 'dirty']);
+      clock.advance(1000);
+      await mintToCas(harness);
+      promises.settle('casHead', { output: { status: 'updated', head: 'rev-2' } });
+      await flush();
+
+      expect(statusesOf(harness)).toEqual(['clean', 'dirty', 'minting', 'clean']);
+      expect(promises.inputsFor('cut')).toEqual([
+        { checkoutId: 'checkout-1', trigger: 'idle', changedPaths: [], generation: 1 },
+      ]);
+      actor.stop();
+    });
+
+    it('should end dirty when the comparison’s capture fails, since a failed capture proves nothing', async () => {
+      const harness = await startRested();
+      const { actor, promises } = harness;
+
+      actor.send({ type: 'changed', paths: ['main.scad'], generation: 1 });
+      promises.settle('captureTree', { error: new Error('EACCES') });
+      await flush();
+
+      expect(actor.getSnapshot().matches({ dirty: 'quiet' })).toBe(true);
+      expect(statusesOf(harness)).toEqual(['clean', 'dirty']);
+      /* Nothing was read, so the paths stay the next cut's: still every file, as no capture has taken them (E1). */
+      expect(actor.getSnapshot().context.changedPaths).toBeUndefined();
+      actor.stop();
+    });
+
+    it('should mint a cut asked during the comparison without reporting dirty first', async () => {
+      const harness = await startRested();
+      const { actor, promises } = harness;
+
+      actor.send({ type: 'changed', paths: ['main.scad'], generation: 1 });
+      actor.send({ type: 'cut', requestId: 'c-20', trigger: 'save', leaseIds: [] });
+      expect(actor.getSnapshot().matches({ minting: 'acquiring' })).toBe(true);
+      await mintToCas(harness);
+      promises.settle('casHead', { output: { status: 'updated', head: 'rev-2' } });
+      await flush();
+
+      expect(actor.getSnapshot().matches('clean')).toBe(true);
+      expect(statusesOf(harness)).toEqual(['clean', 'minting', 'clean']);
+      expect(promises.inputsFor('cut').at(-1)).toMatchObject({ trigger: 'save', generation: 1 });
+      actor.stop();
+    });
+
+    it('should compare the write with the new head when the head moves during the comparison (I6)', async () => {
+      const harness = await startRested();
+      const { actor, promises } = harness;
+
+      actor.send({ type: 'changed', paths: ['main.scad'], generation: 1 });
+      actor.send({ type: 'headMoved' });
+      expect(actor.getSnapshot().matches('rereading')).toBe(true);
+      promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: 'tree-2', branch: 'main' } });
+      await flush();
+
+      expect(actor.getSnapshot().matches({ dirty: 'comparing' })).toBe(true);
+      /* The moved head forgets the paths: the capture reads every file (I6). */
+      expect(promises.inputsFor('captureTree').at(-1)).toEqual({ checkoutId: 'checkout-1', generation: 1 });
+      /* The cancelled comparison against the old head answers nothing; the new head's is read. */
+      promises.settle('captureTree', { output: { treeId: headTreeId } });
+      await flush();
+      expect(actor.getSnapshot().matches({ dirty: 'comparing' })).toBe(true);
+      promises.settle('captureTree', { output: { treeId: 'tree-2' } });
+      await flush();
+      expect(actor.getSnapshot().matches('clean')).toBe(true);
+      actor.stop();
+    });
+
+    it('should call a write to an unborn line an edit without a comparison: every tree is new there', () => {
+      const harness = start({ unborn: true });
+      const { actor, promises } = harness;
+
+      actor.send({ type: 'changed', paths: ['main.scad'], generation: 1 });
+
+      expect(actor.getSnapshot().matches({ dirty: 'quiet' })).toBe(true);
+      expect(promises.inputsFor('captureTree')).toEqual([]);
+      expect(statusesOf(harness)).toEqual(['clean', 'dirty']);
       actor.stop();
     });
   });
@@ -1363,6 +1501,7 @@ describe('checkoutMachine', () => {
     const exercised = new Set([
       '{"clean":"rested"}',
       '{"clean":"comparing"}',
+      '{"clean":"comparingWrite"}',
       '{"dirty":"quiet"}',
       '{"dirty":"comparing"}',
       '"failed"',
@@ -1386,7 +1525,7 @@ describe('checkoutMachine', () => {
     const casInvoke = invokeId('minting.publishing');
     const readHeadInvoke = invokeId('rereading');
     const probeInvoke = invokeId('waiting.probing');
-    const captureInvokes = [invokeId('clean.comparing'), invokeId('dirty.comparing')];
+    const captureInvokes = [invokeId('clean.comparing'), invokeId('clean.comparingWrite'), invokeId('dirty.comparing')];
     const publicEvents: readonly CheckoutMachineEvent[] = [
       { type: 'changed', paths: ['a.ts'], generation: 1 },
       { type: 'cut', requestId: 'r-1', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: ['run-1'] },

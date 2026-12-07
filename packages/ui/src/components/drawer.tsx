@@ -529,7 +529,7 @@ function DrawerHandleIndicator({ className, ...properties }: React.ComponentProp
       className={cn(
         'relative hidden h-(--drawer-handle-height) shrink-0 group-data-[vaul-drawer-direction=bottom]/drawer-content:block',
         /* On an owned drawer the row stays on top while the content scrolls under it, and its button over the header. */
-        isOwned ? 'sticky top-0 z-4 bg-(--drawer-ground)' : 'has-[:focus-visible]:focus-outline',
+        isOwned ? 'sticky top-0 z-4 bg-(--drawer-surface)' : 'has-[:focus-visible]:focus-outline',
       )}
     >
       {hasExpand ? (
@@ -1043,8 +1043,11 @@ function DrawerContent({
         data-pushed={isPushHost && pushPages.isPushed ? '' : undefined}
         style={frameStyle ? { ...style, ...frameStyle } : style}
         className={cn(
-          /* One ground for every drawer (OP12): cards inside sit on `--drawer-card`. */
-          'group/drawer-content fixed z-50 flex h-auto flex-col bg-(--drawer-ground) [--drawer-handle-height:calc(var(--spacing)*2)]',
+          /* One ground for every drawer (OP12): cards inside sit on `--drawer-card`. The drawer's own fill, under its
+             grabber row, its sticky bar and its pinned slot, is `--drawer-surface`: the ground, unless a site whose
+             content paints a surface of its own (a workbench pane) sets it to that surface, so the sheet reads as one
+             colour from its grabber to its foot. */
+          'group/drawer-content fixed z-50 flex h-auto flex-col [--drawer-surface:var(--drawer-ground)] bg-(--drawer-surface) [--drawer-handle-height:calc(var(--spacing)*2)]',
           /* A touch past concentric with the header's close button (its 22px radius plus its 16px inset). The
              border runs down its sides too, so the hairline follows the rounded corners instead of tapering out. */
           '[--drawer-radius:calc(var(--spacing)*11)]',
@@ -1082,7 +1085,7 @@ function DrawerContent({
                    pinned slot scrolls its own body instead (A12). */
                 hasPinned ? 'overflow-hidden' : isAtTop ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden',
                 '[&_[data-slot=command-list]]:max-h-none [&_[data-slot=command-list]]:overflow-visible',
-                '[&>[data-slot=drawer-bar]]:sticky [&>[data-slot=drawer-bar]]:top-(--drawer-handle-height) [&>[data-slot=drawer-bar]]:z-3 [&>[data-slot=drawer-bar]]:bg-(--drawer-ground)',
+                '[&>[data-slot=drawer-bar]]:sticky [&>[data-slot=drawer-bar]]:top-(--drawer-handle-height) [&>[data-slot=drawer-bar]]:z-3 [&>[data-slot=drawer-bar]]:bg-(--drawer-surface)',
               ),
           /* While a page is pushed, it alone shows under the grabber; the content it replaces stays mounted. */
           '[&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:hidden',
@@ -1172,7 +1175,7 @@ function DrawerPinnedBottom({ className, ...properties }: React.ComponentProps<'
       <div
         ref={slotReference}
         data-slot='drawer-pinned-bottom'
-        className={cn('shrink-0 bg-(--drawer-ground)', className)}
+        className={cn('shrink-0 bg-(--drawer-surface)', className)}
         {...properties}
       />
       <div ref={liftReference} data-slot='drawer-pinned-lift' aria-hidden className='shrink-0' />

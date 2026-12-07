@@ -761,9 +761,11 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
               <CoveringSheetProvider isCovering={isCovering}>
                 <SheetHeaderStatusContext.Provider value={isCovering ? coveringSheetStatus : undefined}>
                   <SheetTitleContext.Provider value={isAllSurface ? renderSwitcherTitle : undefined}>
-                    {/* R2-5, OP61: the whole drawer drags (its grabber and header always, its content while scrolled to
-                      the top; a scrolled list scrolls first), and its controls keep their taps. */}
+                    {/* OP61, narrowed for the workbench: only the grabber and the pane's header (its grab strip) drag
+                      the drawer, so the body's scrolling and its own gestures never move it; the header's controls
+                      keep their taps. */}
                     <Drawer
+                      handleOnly
                       modal={false}
                       open={drawerOpen}
                       snapPoints={snapPoints}
@@ -797,9 +799,12 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                           'data-[vaul-drawer-direction=bottom]:mt-0',
                           // With the keyboard open the drawer stands on the keyboard's edge: no safe area under it.
                           'data-[keyboard=open]:data-[vaul-drawer-direction=bottom]:pb-0',
-                          /* The grabber's 44px target still reaches over the pane header's grab strip (D4), now that
-                             the content drags too (R2-5). */
-                          'has-[[data-drawer-grab-strip]]:[--drawer-handle-reach:var(--drawer-grab-strip-height)]',
+                          /* One colour from the grabber to the composer: the drawer's surface is the pane's own fill
+                             (its `bg-sidebar/50` over `bg-background`, as one solid colour), which the pane's header
+                             and body paint too. Parameters lays its cards on the grouped ground (OP15), so with it
+                             shown the surface is that ground. */
+                          '[--drawer-surface:color-mix(in_srgb,var(--sidebar-background)_50%,var(--background))]',
+                          'has-[[data-slot=parameters-panel-body]]:[--drawer-surface:var(--drawer-ground)]',
                         )}
                         style={{
                           height: '100%',

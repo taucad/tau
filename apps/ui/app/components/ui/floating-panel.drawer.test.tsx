@@ -8,6 +8,7 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import {
   FloatingPanel,
   FloatingPanelClose,
+  FloatingPanelContent,
   FloatingPanelContentHeader,
   FloatingPanelContentHeaderActions,
   FloatingPanelContentTitle,
@@ -77,6 +78,35 @@ describe('FloatingPanel docked in a detented drawer', () => {
     // The grabber is what moves the sheet, so the assertions above are not blind to a change.
     fireEvent.keyDown(grabber, { key: 'Enter' });
     expect(grabber).toHaveAttribute('aria-valuetext', 'Half');
+  });
+
+  it('should paint its header and body the docked drawer surface, the grabber row colour, with no band of its own', () => {
+    render(
+      <Drawer open handleOnly modal={false} snapPoints={[0.5, 1]}>
+        <DrawerContent placement='docked'>
+          <DrawerTitle className='sr-only'>Workbench</DrawerTitle>
+          <DrawerDescription className='sr-only'>Review panes</DrawerDescription>
+          <FloatingPanel side='right' isOpen>
+            <FloatingPanelContent>
+              <FloatingPanelContentHeader>
+                <FloatingPanelContentTitle>Chat</FloatingPanelContentTitle>
+              </FloatingPanelContentHeader>
+            </FloatingPanelContent>
+          </FloatingPanel>
+        </DrawerContent>
+      </Drawer>,
+    );
+
+    const header = screen.getByText('Chat').closest('[data-slot="floating-panel-content-header"]')!;
+    const body = header.closest('[data-slot="floating-panel-content"]')!;
+    expect(header.closest('[data-slot="drawer-content"]')).toHaveAttribute('data-placement', 'docked');
+    // Desktop's fills stay; inside a docked drawer the drawer's surface wins, the title's fade scrim with it.
+    expect(header).toHaveClass(
+      'bg-sidebar',
+      'in-data-[placement=docked]:bg-(--drawer-surface)',
+      'in-data-[placement=docked]:[--fade-scrim-into:var(--drawer-surface)]',
+    );
+    expect(body).toHaveClass('bg-sidebar/50', 'in-data-[placement=docked]:bg-(--drawer-surface)');
   });
 
   it('should let a sheet a header control opened take its own clicks', () => {

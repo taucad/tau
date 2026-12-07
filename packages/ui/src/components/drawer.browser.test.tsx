@@ -13,6 +13,7 @@ import {
   DrawerPinnedBottom,
   DrawerTitle,
   DrawerTrigger,
+  drawerGrabStrip,
   drawerRowAttributes,
 } from '#components/drawer.js';
 
@@ -181,11 +182,13 @@ describe('the primitive owns a bottom drawer snaps', () => {
     const frames: Array<{ top: number; left: number }> = [];
     let isSampling = true;
     const sample = (): void => {
+      /* A frame already queued when sampling stops may run after the drawer unmounted. */
+      if (!isSampling) {
+        return;
+      }
       const { top, left } = visibleSurface();
       frames.push({ top, left });
-      if (isSampling) {
-        requestAnimationFrame(sample);
-      }
+      requestAnimationFrame(sample);
     };
     requestAnimationFrame(sample);
 
@@ -233,12 +236,19 @@ describe('the primitive owns a bottom drawer snaps', () => {
     expect(content().style.getPropertyValue('--drawer-clip')).toBe('');
   });
 
-  /** Drags the sheet down slowly from a row, so vaul reads no fling, and releases it. */
-  const dragDown = async (distance: number): Promise<void> => {
-    const target = screen.getByRole('button', { name: 'Row 3' });
-    const start = target.getBoundingClientRect();
-    const x = start.left + 20;
-    const y = start.top + 10;
+  /**
+   * Drags the sheet down slowly from a point, so vaul reads no fling, and releases it. The press lands on whatever a
+   * finger there would touch: by default a row, 20px in from its start.
+   */
+  const dragDown = async (
+    distance: number,
+    from: () => { x: number; y: number } = () => {
+      const row = screen.getByRole('button', { name: 'Row 3' }).getBoundingClientRect();
+      return { x: row.left + 20, y: row.top + 10 };
+    },
+  ): Promise<void> => {
+    const { x, y } = from();
+    const target = document.elementFromPoint(x, y)!;
     const steps = Math.ceil(distance / 25);
     target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
     for (let step = 1; step <= steps; step += 1) {
@@ -322,15 +332,21 @@ describe('the primitive owns a bottom drawer snaps', () => {
     onOpenChange,
     initialSnap,
     slotRelease,
+    isHandleOnly,
+    className,
   }: {
     readonly onOpenChange?: (open: boolean) => void;
     readonly initialSnap: number;
     readonly slotRelease?: Promise<void>;
+    /** Only the grabber and the pane's header (its grab strip) drag, as on the phone workbench. */
+    readonly isHandleOnly?: boolean;
+    readonly className?: string;
   }) => {
     const [snap, setSnap] = React.useState<number | string | undefined>(initialSnap);
     return (
       <Drawer
         open
+        handleOnly={isHandleOnly}
         modal={false}
         snapPoints={paneSnapPoints}
         activeSnapPoint={snap}
@@ -341,9 +357,14 @@ describe('the primitive owns a bottom drawer snaps', () => {
       >
         <DrawerContent
           placement='docked'
-          className='data-[vaul-drawer-direction=bottom]:mt-0'
+          className={`data-[vaul-drawer-direction=bottom]:mt-0 ${className ?? ''}`}
           style={{ height: '100%' }}
         >
+          <div data-testid='pane-header' {...drawerGrabStrip} className={`${drawerGrabStrip.className} flex border-b`}>
+            <button type='button' className='size-11'>
+              Close
+            </button>
+          </div>
           <DrawerTitle>Pane</DrawerTitle>
           <DrawerDescription className='sr-only'>Rows</DrawerDescription>
           <div className='min-h-0 flex-1 overflow-y-auto'>{rows(30)}</div>
@@ -376,6 +397,82 @@ describe('the primitive owns a bottom drawer snaps', () => {
     await dragDown(680);
 
     await expect.poll(() => onOpenChange.mock.calls.at(-1)?.[0]).toBe(false);
+  });
+
+  /** Captures the pointer as vaul does, and keeps the sheet moving under the resting pointer from reading as a release. */
+  const holdPointer = (): void => {
+    vi.spyOn(Element.prototype, 'setPointerCapture').mockImplementation(() => undefined);
+    const swallowPointerOut = (event: Event): void => {
+      event.stopPropagation();
+    };
+    globalThis.addEventListener('pointerout', swallowPointerOut, { capture: true });
+    onTestFinished(() => {
+      globalThis.removeEventListener('pointerout', swallowPointerOut, { capture: true });
+    });
+  };
+
+  it('should leave a handle-only docked pane in place when its body is dragged, so the body scrolls instead', async () => {
+    holdPointer();
+    const onOpenChange = vi.fn<(open: boolean) => void>();
+    render(<DockedPane isHandleOnly initialSnap={1} onOpenChange={onOpenChange} />);
+    await settle();
+    const { top } = content().getBoundingClientRect();
+
+    await dragDown(680);
+    await settle();
+
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(content().getBoundingClientRect().top).toBeCloseTo(top, 0);
+  });
+
+  it('should drag a handle-only docked pane from its header, beside the header controls, and close it', async () => {
+    holdPointer();
+    const onOpenChange = vi.fn<(open: boolean) => void>();
+    render(<DockedPane isHandleOnly initialSnap={1} onOpenChange={onOpenChange} />);
+    await settle();
+
+    /* The middle of the 60px header, clear of its Close: the grabber's target reaches over the strip. */
+    await dragDown(680, () => {
+      const header = screen.getByTestId('pane-header').getBoundingClientRect();
+      return { x: header.left + header.width / 2, y: header.top + header.height / 2 };
+    });
+
+    await expect.poll(() => onOpenChange.mock.calls.at(-1)?.[0]).toBe(false);
+  });
+
+  it('should paint the grabber row, the sheet and the pinned slot one colour: the ground, or the surface a site sets', async () => {
+    const fills = () => {
+      const row = document.querySelector('[data-slot=drawer-handle-row]')!;
+      const slot = document.querySelector('[data-slot=drawer-pinned-bottom]')!;
+      /* The row paints nothing of its own on a site's snaps: the sheet's fill shows through it. */
+      const rowFill = getComputedStyle(row).backgroundColor;
+      return {
+        sheet: getComputedStyle(content()).backgroundColor,
+        row: rowFill === resolve('transparent') ? getComputedStyle(content()).backgroundColor : rowFill,
+        slot: getComputedStyle(slot).backgroundColor,
+      };
+    };
+    const probe = document.createElement('div');
+    document.body.append(probe);
+    onTestFinished(() => {
+      probe.remove();
+    });
+    const resolve = (color: string): string => {
+      probe.style.backgroundColor = color;
+      return getComputedStyle(probe).backgroundColor;
+    };
+
+    const { unmount } = render(<DockedPane initialSnap={0.5} />);
+    await settle();
+    const ground = resolve('var(--drawer-ground)');
+    expect(fills()).toEqual({ sheet: ground, row: ground, slot: ground });
+    unmount();
+
+    render(<DockedPane initialSnap={0.5} className='[--drawer-surface:var(--background)]' />);
+    await settle();
+    const surface = resolve('var(--background)');
+    expect(surface).not.toBe(ground);
+    expect(fills()).toEqual({ sheet: surface, row: surface, slot: surface });
   });
 
   it('should lift a pinned slot that mounts after the docked pane settled onto the visible bottom', async () => {

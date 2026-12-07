@@ -444,7 +444,14 @@ function FloatingPanelContent({ children, className, errorFallback }: FloatingPa
   /* The panel's report identity. Its title is content inside the boundary, so the instance stands for it. */
   const panelId = React.useId();
   return (
-    <div className={cn('flex size-full flex-col bg-sidebar/50', className)} data-slot='floating-panel-content'>
+    <div
+      /* In a docked phone drawer the pane paints the drawer's surface, the colour of its grabber row and header too. */
+      className={cn(
+        'flex size-full flex-col bg-sidebar/50 in-data-[placement=docked]:bg-(--drawer-surface)',
+        className,
+      )}
+      data-slot='floating-panel-content'
+    >
       <FloatingPanelContentDepthContext.Provider value={depth}>
         {/* A phone sheet is short: the outermost pane folds its filter row behind a header toggle. Desktop keeps the
             row, and a nested panel scopes the fold out so its row never answers the outer pane's toggle. */}
@@ -481,6 +488,9 @@ function FloatingPanelContentHeader({ children, className }: FloatingPanelConten
         // In a phone drawer the header is a drawer bar: 60px, its actions inset 16px, as every drawer's header is.
         // `!`: the header's own `max-md:` height and inset come later in the sheet.
         isMobile && isInsideDrawer && 'h-(--drawer-bar-height)! pr-4!',
+        /* A docked drawer's header is on the drawer's surface, as its grabber row and the pane under it are: one colour
+           from the grabber down, the hairline alone parting header from body. */
+        'in-data-[placement=docked]:bg-(--drawer-surface) in-data-[placement=docked]:[--fade-scrim-into:var(--drawer-surface)]',
         className,
         isGrabStrip && drawerGrabStrip.className,
       )}

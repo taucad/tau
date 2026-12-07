@@ -8,9 +8,6 @@ import { useChatSelector } from '#hooks/use-chat.js';
 /** A pause this long between two messages dates the later one with its own divider. Milliseconds. */
 export const transcriptPauseThreshold = 60 * 60 * 1000;
 
-/** How often an open, visible chat records that its reader is still looking. Milliseconds. */
-const seenHeartbeat = 15_000;
-
 /** The `localStorage` key holding when this device last showed a chat to its reader. */
 export const chatSeenStorageKey = (chatId: string): string => `tau:chat-seen:${chatId}`;
 
@@ -88,7 +85,7 @@ const writeSeen = (chatId: string, at: number): void => {
 
 /**
  * Where the `New` divider goes in the open chat. While the chat is open and the page visible, this device records
- * that the reader is looking (on mount, as messages move, on a heartbeat, and as the page hides). The divider marks the
+ * that the reader is looking (on mount, as messages move, and as the page hides or the chat closes). The divider marks the
  * first message that moved after the last such record: when the chat opens, and each time the page comes back into view.
  *
  * @param chatId - The open chat.
@@ -124,12 +121,10 @@ export function useFirstUnseenMessageId(chatId: string): string | undefined {
       }
     };
     mark();
-    const heartbeat = setInterval(mark, seenHeartbeat);
     document.addEventListener('visibilitychange', onVisibility);
     globalThis.addEventListener('pagehide', mark);
     return () => {
       mark();
-      clearInterval(heartbeat);
       document.removeEventListener('visibilitychange', onVisibility);
       globalThis.removeEventListener('pagehide', mark);
     };

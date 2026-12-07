@@ -352,8 +352,9 @@ function LiveComponentTree({
             {leafPartIds.length > 0 ? (
               <CollapsibleTrigger
                 className={cn(
-                  // A 24 px chip at phone width, round (Rule 3), with a 44 px target inside the footer's touch row.
-                  'touch-target shrink-0 rounded-sm touch-reach-y-2.5 touch-reach-x-1 focus-visible:focus-outline pointer-coarse:min-h-6 max-md:shape-round',
+                  /* A 24 px chip at phone width, round (Rule 3), with a 44 px target inside the footer's touch row:
+                     under a coarse pointer it is at least 44 px wide, so its target needs no reach along the row. */
+                  'touch-target shrink-0 rounded-sm touch-reach-y-2.5 focus-visible:focus-outline pointer-coarse:min-h-6 pointer-coarse:min-w-11 max-md:shape-round',
                   textLinkVariants(),
                 )}
               >

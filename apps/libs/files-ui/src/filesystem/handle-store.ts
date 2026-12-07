@@ -40,7 +40,7 @@
 
 import { Topic } from '@taucad/events';
 import { idPrefix } from '@taucad/types/constants';
-import { generateWorkingCopyId } from '@taucad/project-core/project-id';
+import { generateWorkingCopyId, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { assertRootedPath } from '@taucad/utils/path';
@@ -82,7 +82,13 @@ import {
   workingCopyLocatorKey,
   workingCopyRowFields,
 } from '#filesystem/working-copy-row.js';
-import type { CloudHeld, OwnRecordDevices, WorkingCopyOrigin, WorkingCopyRow } from '#filesystem/working-copy-row.js';
+import type {
+  CloudHeld,
+  OwnRecordDevices,
+  SeparatingTo,
+  WorkingCopyOrigin,
+  WorkingCopyRow,
+} from '#filesystem/working-copy-row.js';
 
 const dbName = `${appMetaConfig.databasePrefix}fs-handles`;
 const handlesStoreName = 'handles';
@@ -2592,9 +2598,12 @@ export async function getUpgradeDroppedWorkingCopies(): Promise<UpgradeDroppedWo
         if (row === undefined) {
           return [];
         }
-        return typeof value === 'object' && value !== null && Reflect.get(value, 'reason') === 'replaced'
-          ? [{ ...row, reason: 'replaced' }]
-          : [row];
+        const reason: unknown = typeof value === 'object' && value !== null ? Reflect.get(value, 'reason') : undefined;
+        if (reason === 'separated') {
+          const successor = workingCopyIdSchema.safeParse(Reflect.get(value as object, 'successor'));
+          return successor.success ? [{ ...row, reason: 'separated', successor: successor.data }] : [];
+        }
+        return reason === 'replaced' ? [{ ...row, reason: 'replaced' }] : [row];
       })
     : [];
 }
@@ -2624,11 +2633,17 @@ export async function getHeldWorkingCopyKeys(workingCopyIds: readonly WorkingCop
 
 /**
  * A row `getUpgradeDroppedWorkingCopies` lists: `reason: 'replaced'` marks one a create's commit replaced, the only
- * kind the commit releases.
+ * kind the commit releases; `reason: 'separated'` one **Make a separate project** moved, which only the library's
+ * separation releases (W9), never a pass.
  *
  * @public
  */
-export type UpgradeDroppedWorkingCopy = WorkingCopyRow & Readonly<{ reason?: 'replaced' }>;
+export type UpgradeDroppedWorkingCopy = WorkingCopyRow &
+  (
+    | Readonly<{ reason?: 'replaced' }>
+    /** A migrated row **Make a separate project** moved to `successor`: the library releases what its old key holds (W9). */
+    | Readonly<{ reason: 'separated'; successor: WorkingCopyId }>
+  );
 
 /**
  * Settle rows `getUpgradeDroppedWorkingCopies` lists: a pass swept their device state, a copy took their key back, or a
@@ -2928,22 +2943,23 @@ export async function setWorkingCopyHolds(
 }
 
 /**
- * **Make a separate project** on one row (project identity W9, OQ22): the row takes the new project id in place and
- * keeps its directory and key, so the device state its key names stays with it. A migrated row's key is the project id
- * it is leaving, so it moves to a minted key in the same transaction (I15) and becomes a `created` row; its other device
- * state is the caller's to move or drop. The row's byte-copy hold and cloud facts are dropped: the copy's own hold record
- * decides, and it has no cloud remote now.
+ * Mark **Make a separate project** under way on one row (project identity W9, OQ22, I15), before the directory's
+ * identity names the new project: the row keeps its project id and key, and records the project it becomes and, for a
+ * migrated row whose key is the project id it leaves, the minted key it moves to. A discovery pass that then finds the
+ * directory holding either id keeps the row and its device state (`reconcileWorkingCopies`), and a pass that planned a
+ * drop before the mark applies none to a row it finds marked (`applyDiscovery`). Idempotent: a row already marked
+ * keeps the key it was given, so a retried separation moves the row to one key.
  *
  * @param workingCopyId - The row's key.
- * @param becomes - The new project id.
+ * @param becomes - The project the copy becomes.
  * @returns The row as stored, or `undefined` when no row has the key.
  * @public
  */
-export async function separateWorkingCopy(
+export async function markWorkingCopySeparating(
   workingCopyId: WorkingCopyId,
   becomes: ProjectId,
 ): Promise<WorkingCopyRow | undefined> {
-  const separated = await withProjectRootConfigurationMutation(async () =>
+  const marked = await withProjectRootConfigurationMutation(async () =>
     withDb(async (db) => {
       const tx = db.transaction(workingCopiesStoreName, 'readwrite');
       const done = waitForTransaction(tx);
@@ -2955,15 +2971,82 @@ export async function separateWorkingCopy(
         return undefined;
       }
       const rekeyed = (row.workingCopyId as string) === row.projectId;
-      const { cloudHeld: _held, unsyncedAtClose: _unsynced, ...kept } = stored as Record<string, unknown>;
+      const successor = row.separating?.workingCopyId ?? (rekeyed ? generateWorkingCopyId() : undefined);
+      const next = {
+        ...(stored as Record<string, unknown>),
+        separating: { projectId: becomes, ...(successor === undefined ? {} : { workingCopyId: successor }) },
+      };
+      store.put(next);
+      await done;
+      return readWorkingCopyRow(next);
+    }),
+  );
+  if (marked !== undefined) {
+    rememberWorkingCopies([marked]);
+  }
+  return marked;
+}
+
+/**
+ * Finish **Make a separate project** on one marked row (project identity W9, OQ22): the row takes the project it was
+ * marked to become, and keeps its directory. A row keyed by its own key keeps it, so the device state its key names
+ * stays with it. A migrated row's key is the project id it is leaving, so it moves to the key the mark gave it in the
+ * same transaction (I15); it stays a `discovered` row, as a copy found on this device, and its old key is recorded,
+ * marked `reason: 'separated'`, until the library releases what is still stored under it, so a crash before that
+ * release leaves it reachable (`getUpgradeDroppedWorkingCopies`). The row's byte-copy hold and cloud facts are dropped:
+ * the copy's own hold record decides, and it has no cloud remote now. A row that is not marked, or no longer holds the
+ * key, is answered as it is stored (a retry after the move finds the moved row by the mark's key).
+ *
+ * @param workingCopyId - The row's key when it was marked.
+ * @param separating - The mark.
+ * @returns The row as stored afterwards, or `undefined` when neither key holds a row.
+ * @public
+ */
+export async function separateWorkingCopy(
+  workingCopyId: WorkingCopyId,
+  separating: SeparatingTo,
+): Promise<WorkingCopyRow | undefined> {
+  const separated = await withProjectRootConfigurationMutation(async () =>
+    withDb(async (db) => {
+      const tx = db.transaction([workingCopiesStoreName, metaStoreName], 'readwrite');
+      const done = waitForTransaction(tx);
+      const store = tx.objectStore(workingCopiesStoreName);
+      const stored: unknown = await readRequest(store.get(workingCopyId));
+      const row = readWorkingCopyRow(stored);
+      if (row?.separating === undefined || row.separating.projectId !== separating.projectId) {
+        const moved =
+          row ??
+          (separating.workingCopyId === undefined
+            ? undefined
+            : readWorkingCopyRow(await readRequest(store.get(separating.workingCopyId))));
+        await done;
+        return moved;
+      }
+      const successor = row.separating.workingCopyId;
+      const {
+        cloudHeld: _held,
+        unsyncedAtClose: _unsynced,
+        separating: _separating,
+        ...kept
+      } = stored as Record<string, unknown>;
       const next = {
         ...kept,
-        projectId: becomes,
+        projectId: separating.projectId,
         cloudRemote: false,
-        ...(rekeyed ? { workingCopyId: generateWorkingCopyId(), origin: 'created' } : {}),
+        ...(successor === undefined ? {} : { workingCopyId: successor, origin: 'discovered' }),
       };
-      if (rekeyed) {
+      if (successor !== undefined) {
         store.delete(workingCopyId);
+        const meta = tx.objectStore(metaStoreName);
+        const recorded: unknown = await readRequest(meta.get(upgradeDroppedMetaKey));
+        const rows: unknown =
+          typeof recorded === 'object' && recorded !== null ? Reflect.get(recorded, 'rows') : undefined;
+        const earlier: unknown[] = Array.isArray(rows) ? rows : [];
+        const { separating: _mark, ...left } = row;
+        meta.put({
+          key: upgradeDroppedMetaKey,
+          rows: [...earlier, { ...left, reason: 'separated', successor }],
+        });
       }
       store.put(next);
       await done;
@@ -2971,9 +3054,34 @@ export async function separateWorkingCopy(
     }),
   );
   if (separated !== undefined) {
+    if ((separated.workingCopyId as string) !== workingCopyId) {
+      forgetWorkingCopies([workingCopyId]);
+    }
     rememberWorkingCopies([separated]);
   }
   return separated;
+}
+
+/**
+ * The rows these keys hold now, as stored: what a pass compares a planned drop with before it applies it.
+ *
+ * @param workingCopyIds - The keys.
+ * @returns Each key's row; a key no readable row holds is absent.
+ * @public
+ */
+export async function getWorkingCopyRows(
+  workingCopyIds: readonly string[],
+): Promise<ReadonlyMap<string, WorkingCopyRow>> {
+  if (workingCopyIds.length === 0) {
+    return new Map();
+  }
+  return withDb(async (db) => {
+    const store = db.transaction(workingCopiesStoreName, 'readonly').objectStore(workingCopiesStoreName);
+    const read = await Promise.all(
+      workingCopyIds.map(async (key) => [key, readWorkingCopyRow(await readRequest(store.get(key)))] as const),
+    );
+    return new Map(read.flatMap(([key, row]) => (row === undefined ? [] : [[key, row] as const])));
+  });
 }
 
 export type WorkspaceBindingRepair = {

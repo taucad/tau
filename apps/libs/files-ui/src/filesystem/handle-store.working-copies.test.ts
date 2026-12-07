@@ -425,40 +425,78 @@ describe('fs-handles v5: the working-copies store', () => {
       expect(read?.cloudHeld).toBeUndefined();
     });
 
-    /* W9, OQ22, I15: Make a separate project changes a row's project id in place; a migrated row also gets a key. */
+    /* W9, OQ22, I15: Make a separate project marks the row first, then changes its project id in place. */
     it('should give a separated copy its new project id under the same minted key, and forget its cloud facts', async () => {
       const store = await loadStore();
       const [row] = await register(store, [
         { location: home(projectA, 'one'), origin: 'discovered', cloudHeld: { devices: ['d0'] }, cloudRemote: true },
       ]);
 
-      const separated = await store.separateWorkingCopy(row!.workingCopyId, projectB);
+      const marked = await store.markWorkingCopySeparating(row!.workingCopyId, projectB);
+      expect(marked).toMatchObject({ projectId: projectA, separating: { projectId: projectB } });
+      expect(marked?.separating?.workingCopyId).toBeUndefined();
+      const separated = await store.separateWorkingCopy(row!.workingCopyId, marked!.separating!);
 
       expect(separated).toMatchObject({ workingCopyId: row!.workingCopyId, projectId: projectB, cloudRemote: false });
       expect(separated?.cloudHeld).toBeUndefined();
+      expect(separated?.separating).toBeUndefined();
       const read = await store.getProjectFileSystemConfig(row!.workingCopyId);
       expect(read).toMatchObject({ projectId: projectB, providerBasePath: 'one', origin: 'discovered' });
       expect(await store.getWorkingCopiesOfProject(projectA)).toEqual([]);
+      /* A key that did not move leaves nothing to release. */
+      expect(await store.getUpgradeDroppedWorkingCopies()).toEqual([]);
     });
 
-    it('should move a migrated row to a minted key when it separates, leaving nothing keyed by the old id (I15)', async () => {
+    it('should move a migrated row to the key its mark gave it, a discovered row, and record its old key (I15)', async () => {
       const store = await loadStore([home(projectA, 'one')]);
 
-      const separated = await store.separateWorkingCopy(migratedWorkingCopyId(projectA), projectB);
+      const marked = await store.markWorkingCopySeparating(migratedWorkingCopyId(projectA), projectB);
+      const successor = marked?.separating?.workingCopyId;
+      expect(successor?.startsWith(`${idPrefix.workingCopy}_`)).toBe(true);
+      /* A retried mark keeps the key it gave, so a retry moves the row to one key. */
+      await expect(store.markWorkingCopySeparating(migratedWorkingCopyId(projectA), projectB)).resolves.toMatchObject({
+        separating: { projectId: projectB, workingCopyId: successor },
+      });
+      const separated = await store.separateWorkingCopy(migratedWorkingCopyId(projectA), marked!.separating!);
 
-      expect(separated?.workingCopyId).not.toBe(projectA);
-      expect(separated?.workingCopyId.startsWith(`${idPrefix.workingCopy}_`)).toBe(true);
-      expect(separated).toMatchObject({ projectId: projectB, origin: 'created', providerBasePath: 'one' });
+      expect(separated).toMatchObject({
+        workingCopyId: successor,
+        projectId: projectB,
+        origin: 'discovered',
+        providerBasePath: 'one',
+      });
       expect(await store.getProjectFileSystemConfig(projectA)).toBeUndefined();
       const rows = await rawAll('workingCopies');
-      expect(rows.map((value) => (value as { workingCopyId: string }).workingCopyId)).toEqual([
-        separated?.workingCopyId,
+      expect(rows.map((value) => (value as { workingCopyId: string }).workingCopyId)).toEqual([successor]);
+      /* What the old key still holds is the library's to release, reachable after a crash. */
+      expect(await store.getUpgradeDroppedWorkingCopies()).toEqual([
+        expect.objectContaining({ workingCopyId: projectA, projectId: projectA, reason: 'separated', successor }),
       ]);
+      /* A retry after the move answers the moved row and records nothing twice. */
+      await expect(
+        store.separateWorkingCopy(migratedWorkingCopyId(projectA), marked!.separating!),
+      ).resolves.toMatchObject({
+        workingCopyId: successor,
+      });
+      expect(await store.getUpgradeDroppedWorkingCopies()).toHaveLength(1);
+    });
+
+    it('should keep a row’s mark through a pass’s rewrite of its facts', async () => {
+      const store = await loadStore();
+      const [row] = await register(store, [{ location: home(projectA, 'one'), origin: 'discovered' }]);
+      await store.markWorkingCopySeparating(row!.workingCopyId, projectB);
+
+      await store.setWorkingCopyHolds([{ workingCopyId: row!.workingCopyId, cloudHeld: { devices: ['d1'] } }]);
+
+      await expect(store.getProjectFileSystemConfig(row!.workingCopyId)).resolves.toMatchObject({
+        separating: { projectId: projectB },
+      });
     });
 
     it('should separate nothing for a key with no row', async () => {
       const store = await loadStore();
-      await expect(store.separateWorkingCopy(mintedKey, projectB)).resolves.toBeUndefined();
+      await expect(store.markWorkingCopySeparating(mintedKey, projectB)).resolves.toBeUndefined();
+      await expect(store.separateWorkingCopy(mintedKey, { projectId: projectB })).resolves.toBeUndefined();
     });
 
     it('should add a hold only on a copy that has never opened here, and never clear one', async () => {

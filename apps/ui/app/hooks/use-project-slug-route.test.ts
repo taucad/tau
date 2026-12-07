@@ -18,6 +18,7 @@ const projects: Parameters<typeof resolveProjectRoute>[0] = [
     projectId: projectIdSchema.parse(homeKey),
     locator: { backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: '/gear' },
     slugs: { workspaceSlug: 'home', projectSlug: 'gear' },
+    lastActivityAt: 0,
   },
   {
     id: diskKey,
@@ -29,6 +30,7 @@ const projects: Parameters<typeof resolveProjectRoute>[0] = [
       workspaceId: 'wsp_disk',
     },
     slugs: { workspaceSlug: 'my-workspace', projectSlug: 'bracket' },
+    lastActivityAt: 0,
   },
 ];
 
@@ -56,6 +58,7 @@ describe('resolveProjectRoute', () => {
         projectId: projectIdSchema.parse(otherKey),
         locator: { backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: '/Gear' },
         slugs: { workspaceSlug: 'HOME', projectSlug: 'Gear' },
+        lastActivityAt: 0,
       },
     ];
 
@@ -78,6 +81,7 @@ describe('resolveProjectRoute', () => {
           workspaceId: 'wsp_second_disk',
         },
         slugs: { workspaceSlug: 'my-workspace', projectSlug: 'bracket' },
+        lastActivityAt: 0,
       },
     ];
 
@@ -97,6 +101,7 @@ describe('resolveProjectRoute', () => {
         projectId,
         locator: { backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: '/shaft' },
         slugs: { workspaceSlug: 'home', projectSlug: 'shaft' },
+        lastActivityAt: 0,
       },
     ];
 
@@ -104,27 +109,56 @@ describe('resolveProjectRoute', () => {
     expect(resolveProjectRoute(minted, 'home', copyKey)).toBeUndefined();
   });
 
-  it('should refuse a project id segment that two copies in one workspace hold, regardless of listing order', () => {
+  /* The open table: of the copies a project id names, the most recently active one outside Trash; listing order never
+   * decides. The route's canonical correction then shows that copy's slug URL. */
+  describe('a project id segment that two copies in one workspace hold', () => {
     const projectId = projectIdSchema.parse('proj_twice0000000000000000');
-    const twice: Parameters<typeof resolveProjectRoute>[0] = [
+    const first = workingCopyIdSchema.parse('wc_firstcopy000000000000');
+    const second = workingCopyIdSchema.parse('wc_secondcopy00000000000');
+    const copies = (
+      firstFields: Readonly<{ lastActivityAt: number; deletedAt?: number }>,
+      secondFields: Readonly<{ lastActivityAt: number; deletedAt?: number }>,
+    ): Parameters<typeof resolveProjectRoute>[0] => [
       ...projects,
       {
-        id: workingCopyIdSchema.parse('wc_firstcopy000000000000'),
+        id: first,
         projectId,
         locator: { backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: '/axle' },
         slugs: { workspaceSlug: 'home', projectSlug: 'axle' },
+        ...firstFields,
       },
       {
-        id: workingCopyIdSchema.parse('wc_secondcopy00000000000'),
+        id: second,
         projectId,
         locator: { backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: '/axle-2' },
         slugs: { workspaceSlug: 'home', projectSlug: 'axle-2' },
+        ...secondFields,
       },
     ];
 
-    expect(resolveProjectRoute(twice, 'home', projectId)).toBeUndefined();
-    expect(resolveProjectRoute(twice.toReversed(), 'home', projectId)).toBeUndefined();
-    expect(resolveProjectRoute(twice, 'home', 'axle-2')).toBe('wc_secondcopy00000000000');
+    it('should choose the most recently active copy, regardless of listing order', () => {
+      const twice = copies({ lastActivityAt: 1 }, { lastActivityAt: 5 });
+
+      expect(resolveProjectRoute(twice, 'home', projectId)).toBe(second);
+      expect(resolveProjectRoute(twice.toReversed(), 'home', projectId)).toBe(second);
+      expect(resolveProjectRoute(twice, 'home', 'axle')).toBe(first);
+    });
+
+    it('should pass over a more recent copy in Trash', () => {
+      expect(
+        resolveProjectRoute(copies({ lastActivityAt: 1 }, { lastActivityAt: 5, deletedAt: 6 }), 'home', projectId),
+      ).toBe(first);
+    });
+
+    it('should choose the most recent copy in Trash when every copy is there, so its route offers the restore', () => {
+      expect(
+        resolveProjectRoute(
+          copies({ lastActivityAt: 1, deletedAt: 2 }, { lastActivityAt: 5, deletedAt: 6 }),
+          'home',
+          projectId,
+        ),
+      ).toBe(second);
+    });
   });
 
   it.each(['opfs', 'OPFS', 'indexeddb', 'IndexedDB'])('rejects the %s tombstone', (slug) => {

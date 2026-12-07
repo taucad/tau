@@ -22,11 +22,25 @@ const equalsFolded = (a: string, b: string): boolean => a.toLocaleLowerCase() ==
 const isWorkspaceId = (value: string): boolean => value.startsWith(`${idPrefix.workspace}_`);
 const isProjectId = (value: string): boolean => value.startsWith(`${idPrefix.project}_`);
 
-type RouteProject = Pick<ProjectListItem, 'id' | 'projectId' | 'locator' | 'slugs'>;
+type RouteProject = Pick<ProjectListItem, 'id' | 'projectId' | 'locator' | 'slugs' | 'lastActivityAt' | 'deletedAt'>;
 
 /**
- * Resolve a unique working copy by slug or by the project id it holds, rejecting ambiguous and old engine slugs. A
- * project-id segment is compared with each row's project id, never its working-copy key, which no URL carries (OQ23).
+ * Of the copies a project-id segment names, the one the open table opens (project identity blueprint, the open table):
+ * the most recently active one outside Trash, or, when every one is in Trash, the most recently active of those, whose
+ * route says so and offers its restore. Listing order never decides.
+ */
+const openTableChoice = (copies: readonly RouteProject[]): string | undefined => {
+  const recentFirst = copies.toSorted(
+    (left, right) => right.lastActivityAt - left.lastActivityAt || left.id.localeCompare(right.id),
+  );
+  return (recentFirst.find((copy) => copy.deletedAt === undefined) ?? recentFirst[0])?.id;
+};
+
+/**
+ * Resolve a working copy by slug or by the project id it holds, rejecting ambiguous and old engine slugs. A
+ * project-id segment is compared with each row's project id, never its working-copy key, which no URL carries (OQ23);
+ * when it names several placed copies in the workspace, the open table's rule chooses one, and the route's canonical
+ * correction then shows that copy's own slug URL.
  */
 export function resolveProjectRoute(
   projects: readonly RouteProject[],
@@ -37,10 +51,9 @@ export function resolveProjectRoute(
     return undefined;
   }
 
-  let resolvedId: string | undefined;
-  for (const candidate of projects) {
+  const matches = projects.filter((candidate) => {
     if (!candidate.slugs) {
-      continue;
+      return false;
     }
     const workspaceMatches = isWorkspaceId(workspaceSegment)
       ? candidate.locator.backend === 'webaccess' && candidate.locator.workspaceId === workspaceSegment
@@ -48,18 +61,15 @@ export function resolveProjectRoute(
     const projectMatches = isProjectId(projectSegment)
       ? candidate.projectId === projectSegment
       : equalsFolded(candidate.slugs.projectSlug, projectSegment);
-    if (!workspaceMatches || !projectMatches) {
-      continue;
-    }
-    // A folded slug can name different projects or workspaces, and a project id
-    // can name two copies in one workspace. Listing order must never decide
-    // which copy's session receives the navigation.
-    if (resolvedId !== undefined && resolvedId !== candidate.id) {
-      return undefined;
-    }
-    resolvedId = candidate.id;
+    return workspaceMatches && projectMatches;
+  });
+  if (isProjectId(projectSegment)) {
+    return openTableChoice(matches);
   }
-  return resolvedId;
+  // A folded slug can name different projects or workspaces. Listing order must never decide which copy's session
+  // receives the navigation.
+  const [only, ...others] = matches;
+  return others.some((candidate) => candidate.id !== only?.id) ? undefined : only?.id;
 }
 
 /** Resolution outcome. `resolving` must not render a not-found. */

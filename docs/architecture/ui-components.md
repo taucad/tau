@@ -130,7 +130,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Exports: `Command`, `CommandDialog`, `CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandItem`, `CommandShortcut`, `CommandSeparator`
 - `@taucad/ui/components/menu.variants`: Shared item styling for all menu-like components (dropdown-menu, context-menu, command, select).
   - Exports: `menuItemVariants`, `menuContentVariants`, `menuSubTriggerOpenClass`, `menuShortcutClass`, `menuLabelVariants`, `menuSeparatorVariants`, `menuSideAlignOffset`, `subMenuSideAlignOffset`, `menuItemLayoutClass`, `menuItemIconClass`, `menuGroupHeadingClass`, `menuGroupHeadingSelectorClass`, `menuSearchWrapperClass`, `menuSwitchRowVariants`, `menuSwitchRowDescriptionClass`, `menuViewBackClass`, `comboboxViewTriggerClass`, `menuViewHeaderClass`, `menuViewFooterClass`, `menuViewTriggerChevronClass`, `menuViewEnterVariants`
-  - Variants (`menuItemVariants`): variant `default`, `destructive` (default `default`); inset `true`, `false` (default `false`); highlight `focus`, `selected` (default `focus`)
+  - Variants (`menuItemVariants`): variant `default`, `destructive` (default `default`); inset `true`, `false` (default `false`); highlight `focus`, `focusVisible`, `selected` (default `focus`)
   - Variants (`menuContentVariants`): animated `true`, `false` (default `false`)
   - Variants (`menuLabelVariants`): inset `true`, `false` (default `false`)
   - Variants (`menuSwitchRowVariants`): described `true`, `false` (default `false`)

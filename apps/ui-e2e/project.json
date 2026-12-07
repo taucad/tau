@@ -1131,6 +1131,17 @@
         "command": "vitest run --config apps/ui-e2e/vitest.node.config.ts --dir apps/ui-e2e apps/ui-e2e/src/observability.staging.test.ts apps/ui-e2e/src/observability-delivery.staging.test.ts apps/ui-e2e/src/observability-ssr.staging.test.ts apps/ui-e2e/src/observability-runtime.staging.test.ts --environment=node --no-file-parallelism"
       }
     },
+    "test:e2e:working-copies-staging": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Project identity W11 (OQ13): the working-copies migration check of src/working-copies-migration.spec.ts against a deployed origin, taucad.dev by default (TAU_E2E_MIGRATION_ORIGIN names another). Run by the Staging observability workflow after each staging deploy of main, and by an operator before a UI production release. Drives Playwright's Chromium from Node in a fresh profile that signs in nowhere; TAU_E2E_CHROMIUM_EXECUTABLE uses another installed Chromium."
+      },
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "command": "vitest run --config apps/ui-e2e/vitest.node.config.ts --dir apps/ui-e2e apps/ui-e2e/src/working-copies-migration.staging.test.ts --environment=node"
+      }
+    },
     "test:e2e:desktop-boot-signals-staging": {
       "executor": "nx:run-commands",
       "cache": false,

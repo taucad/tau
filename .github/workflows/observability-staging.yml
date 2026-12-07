@@ -141,3 +141,42 @@ jobs:
             exit 1
           fi
           pnpm nx run ui-e2e:test:e2e:observability-staging
+
+  # Project identity W11 (OQ13): the working-copies store upgrade reaches production only after it has run on taucad.dev
+  # with the migration check passing. A fresh browser profile on the deployed site is seeded with a pre-W7 profile in the
+  # operator diagnostic's shape and upgraded by the deployed build; nothing leaves the browser, and no account signs in.
+  working-copies-migration:
+    name: Working-copies migration on staging (W11)
+    needs: deployed
+    if: needs.deployed.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: staging-working-copies-migration
+      cancel-in-progress: true
+    steps:
+      - name: Checkout trusted main revision
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      # The checkout above can be a commit older than this workflow, so the apt installer comes from this
+      # workflow's own commit (scripts/src/apt-resilience.test.ts).
+      - name: Check out this workflow's apt installer
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          path: .tau-ci
+          sparse-checkout: .github/actions/apt-install
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Setup Nx Environment
+        uses: ./.github/actions/setup-nx
+      - name: Install Chromium (system dependencies)
+        uses: ./.tau-ci/.github/actions/apt-install
+        with:
+          playwright-browsers: chromium
+      - name: Install Chromium
+        run: ./.tau-ci/.github/actions/apt-install/infra-retry.sh playwright-install pnpm exec playwright install chromium
+      - name: Check the migration on the deployed site
+        run: pnpm nx run ui-e2e:test:e2e:working-copies-staging

@@ -193,6 +193,9 @@ describe('Vitest Browser test-runner ownership', () => {
       // The hosted staging observability gate owns isolated browser contexts and cross-document failure
       // scenarios, which Browser Mode's iframe cannot host.
       'apps/ui-e2e/src/observability.staging.test.ts',
+      // The working-copies migration check seeds a pre-upgrade profile in a deployed origin's own storage and
+      // reloads it across the upgrade, which Browser Mode's iframe cannot host.
+      'apps/ui-e2e/src/working-copies-migration.staging.test.ts',
       // Its P2 delivery acceptance blocks the Sentry ingest host per context and drives the direct path (A1, A5, A10).
       'apps/ui-e2e/src/observability-delivery.staging.test.ts',
       // Its P2 SSR and API-correlation acceptance drives a staging page whose API call fails (A12).

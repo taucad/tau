@@ -71,6 +71,12 @@ const isSealed = (bytes: Uint8Array<ArrayBuffer>): boolean =>
 const recordDevicesPath = '.git/ops-devices.json';
 
 /* What a record device id must look like; anything else in the file is ignored and replaced. */
+/*
+ * One empty `.git/ops-device.<id>` per device a client of this copy minted. Two clients of a shared folder cannot
+ * compare-and-set the device file (the browser has neither an exclusive create nor an atomic rename), so a device the
+ * file loses to the other client's write stays this copy's own through its marker, which only its minter writes (W9).
+ */
+const deviceMarkerPrefix = 'ops-device.';
 const recordDevicePattern = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/u;
 
 /**
@@ -267,11 +273,25 @@ export const createOpsLog = (
    * is refused, never replaced — replacing it would orphan every log it names. */
   const wholeDevices = jsonRecord((value) => typeof value === 'object' && value !== null && !Array.isArray(value));
   const readDevices = async (): Promise<RecordDevices> => {
-    const text = await readControlRecord(controlPlaneFiles(await recordsFileSystem()), recordDevicesPath, {
-      accepts: wholeDevices,
-    });
+    const files = controlPlaneFiles(await recordsFileSystem());
+    const text = await readControlRecord(files, recordDevicesPath, { accepts: wholeDevices });
+    /* Every device a client of this copy minted has a marker of its own name, which no other write can lose (W9). */
+    const marked = (await files.readdir('.git').catch(() => [] as string[])).flatMap((entry) =>
+      entry.startsWith(deviceMarkerPrefix) && recordDevicePattern.test(entry.slice(deviceMarkerPrefix.length))
+        ? [entry.slice(deviceMarkerPrefix.length)]
+        : [],
+    );
+    const withMarked = (devices: RecordDevices): RecordDevices => {
+      const current = new Set(devices.current.values());
+      for (const id of marked) {
+        if (!current.has(id)) {
+          devices.retired.add(id);
+        }
+      }
+      return devices;
+    };
     if (text === undefined) {
-      return { current: new Map(), retired: new Set() };
+      return withMarked({ current: new Map(), retired: new Set() });
     }
     const stored: unknown = JSON.parse(text);
     const field = (name: string): unknown =>
@@ -280,7 +300,7 @@ export const createOpsLog = (
     const retired = field('retired');
     const entries: ReadonlyArray<readonly [string, unknown]> =
       typeof current === 'object' && current !== null ? Object.entries(current) : [];
-    return {
+    return withMarked({
       current: new Map(
         entries.flatMap(([form, id]) =>
           typeof id === 'string' && recordDevicePattern.test(id) ? [[form, id] as const] : [],
@@ -291,11 +311,27 @@ export const createOpsLog = (
           ? retired.filter((id): id is string => typeof id === 'string' && recordDevicePattern.test(id))
           : [],
       ),
-    };
+    });
   };
 
-  /* Atomic where the filesystem renames over a file, as the sync queue writes (review 2 R5). */
+  /* A new device's marker, written before the device file names it: an empty file no other client's write replaces. */
+  const markDevice = async (id: string): Promise<void> => {
+    await controlPlaneFiles(await recordsFileSystem()).writeFile(`.git/${deviceMarkerPrefix}${id}`, '');
+  };
+
+  /*
+   * Atomic where the filesystem renames over a file, as the sync queue writes (review 2 R5). Another client of a shared
+   * folder may have written since this one read, and the browser has no compare-and-set to stop it: every device the
+   * file names now stays this copy's own, and a current one this write replaces is kept as retired (W9).
+   */
   const writeDevices = async (known: RecordDevices): Promise<void> => {
+    const stored = await readDevices();
+    const current = new Set(known.current.values());
+    for (const id of [...stored.retired, ...stored.current.values()]) {
+      if (!current.has(id)) {
+        known.retired.add(id);
+      }
+    }
     const body = `${JSON.stringify(
       { version: 1, devices: Object.fromEntries(known.current), retired: [...known.retired] },
       undefined,
@@ -362,6 +398,7 @@ export const createOpsLog = (
       return held;
     }
     const minted = randomUuid();
+    await markDevice(minted);
     known.current.set(form, minted);
     await writeDevices(known);
     return minted;
@@ -468,6 +505,7 @@ export const createOpsLog = (
         }
         const [entries, head] = await Promise.all([readLog(device), port.readRef(opsRefName(device))]);
         const successor = randomUuid();
+        await markDevice(successor);
         if (entries.length > 0) {
           /* The carried log is committed by the same form, as every append to it was. */
           const previous = head === undefined ? undefined : await port.readRevision(head);

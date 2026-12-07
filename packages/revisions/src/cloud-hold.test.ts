@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 import { revisionId } from '#algorithms/index.js';
-import { guardCloudHold, sameRemoteUrl } from '#cloud-hold.js';
+import { cloudHoldPath, deleteCloudHold, guardCloudHold, readCloudHold, sameRemoteUrl } from '#cloud-hold.js';
 import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 import type { RevisionPort } from '#revision-port.js';
 
@@ -110,5 +110,23 @@ describe('the cloud hold guard', () => {
     await free.guard.readTree(revisionId('0'.repeat(40)));
     expect(free.port.fetchLargeObjects).toHaveBeenCalledOnce();
     expect(free.port.readTree).toHaveBeenCalledOnce();
+  });
+});
+
+describe('deleteCloudHold (W9)', () => {
+  it('should delete the record and any whole sibling a reader would answer from in its place', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-cloud-hold-delete-'));
+    roots.push(root);
+    const files = new NodeFsProvider(root);
+    await files.writeFile(cloudHoldPath, JSON.stringify({ version: 1 }));
+    /* A writer stopped between unlinking the record and renaming its sibling into place. */
+    await files.writeFile(`${cloudHoldPath}.stopped.writing`, JSON.stringify({ version: 1 }));
+    await files.writeFile('.git/config', '');
+
+    await deleteCloudHold(files);
+    await deleteCloudHold(files);
+
+    await expect(readCloudHold(files)).resolves.toBeUndefined();
+    await expect(files.exists('.git/config')).resolves.toBe(true);
   });
 });

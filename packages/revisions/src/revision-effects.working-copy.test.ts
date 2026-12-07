@@ -659,3 +659,187 @@ describe('a working copy beside its project', () => {
     expect(pushed).toHaveBeenCalled();
   });
 });
+
+describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
+  const otherProject = projectIdSchema.parse('proj_W9OtherBBBBBBBBBBBBBB');
+  const heldCopy = async () => {
+    const source = await syncedProject();
+    const copy = await byteCopy(source);
+    const opened: WorkingCopyOpened[] = [];
+    const client = open(copy, { cloudHeld: detected, onOpened: (facts) => opened.push(facts) });
+    await run(client.actors.remote.readRemote, { projectId });
+    return { copy, opened, ...client };
+  };
+
+  it('should restore the recorded cloud remote and delete the hold on Keep in sync, so the cloud is reachable again', async () => {
+    const { copy, port, actors, opened } = await heldCopy();
+    await expect(run(actors.remote.writeRemote, { projectId, kind: 'tau' })).rejects.toMatchObject({
+      code: 'CLOUD_HELD',
+    });
+
+    await actors.keepInSync();
+
+    expect(await new NodeFsProvider(copy).exists(cloudHoldPath)).toBe(false);
+    await expect(port.listRemotes()).resolves.toContainEqual(
+      expect.objectContaining({ name: 'tau', url: cloudUrl(projectId) }),
+    );
+    expect(opened.at(-1)?.held).toBe(false);
+    /* Released: its devices stay rotated, never the source's again (I9). */
+    expect((await devicesOf(copy)).devices[testPerson.id]).not.toBe(sourceDevice);
+    /* A second Keep in sync, from another tab, finds nothing to do. */
+    await actors.keepInSync();
+    await expect(port.listRemotes()).resolves.toHaveLength(1);
+  });
+
+  it('should restore no remote that is not this project’s own cloud repository', async () => {
+    const { copy, port, actors } = await heldCopy();
+    await new NodeFsProvider(copy).writeFile(
+      cloudHoldPath,
+      JSON.stringify({ version: 1, remote: { name: 'tau', url: cloudUrl(otherProject) } }),
+    );
+
+    await actors.keepInSync();
+
+    expect(await new NodeFsProvider(copy).exists(cloudHoldPath)).toBe(false);
+    await expect(port.listRemotes()).resolves.toStrictEqual([]);
+  });
+
+  it('should give a copy with no record device one on Keep in sync, so a stale row cannot hold it again (OQ20)', async () => {
+    const source = await syncedProject();
+    await rm(join(source, '.git/ops-devices.json'));
+    const copy = await byteCopy(source);
+    const first = open(copy, { cloudHeld: { devices: [] } });
+    await run(first.actors.remote.readRemote, { projectId });
+    expect(await new NodeFsProvider(copy).exists(cloudHoldPath)).toBe(true);
+
+    await first.actors.keepInSync();
+
+    /* Another profile's row still says what it detected: no devices on either side. */
+    const stale = open(copy, { cloudHeld: { devices: [] } });
+    await run(stale.actors.remote.readRemote, { projectId });
+    expect(await new NodeFsProvider(copy).exists(cloudHoldPath)).toBe(false);
+  });
+
+  it('should hold a separating copy with nothing to restore until it opens as the project it became', async () => {
+    const { copy, port, actors, opened } = await heldCopy();
+    const { devices: before } = await devicesOf(copy);
+
+    await actors.separateCopy(otherProject);
+
+    expect(JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'))).toStrictEqual({
+      version: 1,
+      separated: otherProject,
+    });
+    await expect(port.listRemotes()).resolves.toStrictEqual([]);
+    expect((await devicesOf(copy)).devices[testPerson.id]).not.toBe(before[testPerson.id]);
+    expect(opened.at(-1)?.held).toBe(true);
+
+    /* The identity write did not happen yet: an open as the old project is still held, and restores nothing. */
+    const stillOld = open(copy);
+    await run(stillOld.actors.remote.readRemote, { projectId });
+    expect(await new NodeFsProvider(copy).exists(cloudHoldPath)).toBe(true);
+
+    await new NodeFsProvider(copy).writeFile(
+      '.tau/project.json',
+      `${JSON.stringify({ version: 1, projectId: otherProject })}\n`,
+    );
+    const reopened: WorkingCopyOpened[] = [];
+    const separated = open(copy, { projectId: otherProject, onOpened: (facts) => reopened.push(facts) });
+    await run(separated.actors.remote.readRemote, { projectId: otherProject });
+    expect(await new NodeFsProvider(copy).exists(cloudHoldPath)).toBe(false);
+    expect(reopened.at(-1)?.held).toBe(false);
+  });
+
+  it('should separate a copy that was never held: its cloud remote goes and its devices rotate', async () => {
+    const root = await syncedProject();
+    const { port, actors } = open(root);
+    await run(actors.remote.readRemote, { projectId });
+
+    await actors.separateCopy(otherProject);
+
+    await expect(port.listRemotes()).resolves.toStrictEqual([]);
+    const { devices, retired } = await devicesOf(root);
+    expect(devices[testPerson.id]).not.toBe(sourceDevice);
+    expect(retired).toContain(sourceDevice);
+  });
+
+  it('should keep the remote another client’s record names when its own step finds the remote already removed (W9)', async () => {
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: async (_name: string, ...rest: unknown[]) => (rest.at(-1) as (lock: unknown) => Promise<unknown>)({}),
+        query: async () => ({}),
+      },
+    });
+    const source = await syncedProject();
+    const copy = await byteCopy(source);
+    const gate = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    let first = true;
+    /* The second client has read no record and its devices, and lists the remotes only after the first finished. */
+    const late = open(copy, { cloudHeld: detected }, (inner) => ({
+      ...inner,
+      listRemotes: async () => {
+        if (first) {
+          first = false;
+          reached.resolve();
+          await gate.promise;
+        }
+        return inner.listRemotes();
+      },
+    }));
+    const lateOpen = run(late.actors.remote.readRemote, { projectId });
+    await reached.promise;
+    const early = open(copy, { cloudHeld: detected });
+    await run(early.actors.remote.readRemote, { projectId });
+    gate.resolve();
+    await lateOpen;
+
+    expect(JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'))).toStrictEqual({
+      version: 1,
+      remote: { name: 'tau', url: cloudUrl(projectId) },
+    });
+  });
+
+  /*
+   * Two profiles on one shared folder hold separate locks, and the browser has no exclusive create to stop both taking
+   * the first-open step. Whatever the interleaving, the copy ends held, naming its remote, with the inherited device
+   * retired and every device either client rotated to kept as its own.
+   */
+  it('should converge when two clients with separate locks take the first-open step at once (W9)', async () => {
+    vi.stubGlobal('navigator', {
+      locks: {
+        /* Each client its own lock manager: nothing is excluded across them. */
+        request: async (_name: string, ...rest: unknown[]) => (rest.at(-1) as (lock: unknown) => Promise<unknown>)({}),
+        query: async () => ({}),
+      },
+    });
+    for (let round = 0; round < 4; round += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- rounds of one race, in turn.
+      const source = await syncedProject();
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      const copy = await byteCopy(source);
+      const reported: WorkingCopyOpened[] = [];
+      const clients = [0, 1].map(() => open(copy, { cloudHeld: detected, onOpened: (facts) => reported.push(facts) }));
+
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await Promise.all(clients.map(async ({ actors }) => run(actors.remote.readRemote, { projectId })));
+
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      const hold: unknown = JSON.parse(await readFile(join(copy, cloudHoldPath), 'utf8'));
+      expect(hold).toStrictEqual({ version: 1, remote: { name: 'tau', url: cloudUrl(projectId) } });
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      const { devices, retired = [] } = await devicesOf(copy);
+      expect(devices[testPerson.id]).not.toBe(sourceDevice);
+      const own = new Set([...Object.values(devices), ...retired]);
+      expect(own).toContain(sourceDevice);
+      for (const facts of reported) {
+        expect(facts.held).toBe(true);
+        for (const device of facts.recordDevices.current) {
+          expect(own).toContain(device);
+        }
+      }
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await expect(clients[0]!.port.listRemotes()).resolves.toStrictEqual([]);
+    }
+  });
+});

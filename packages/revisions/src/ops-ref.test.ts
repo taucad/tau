@@ -204,4 +204,53 @@ describe('createOpsLog', () => {
     expect(await open().ownDevices()).toEqual(new Set([refused, successor]));
     await expect(log.retire('00000000-0000-4000-8000-000000000000')).resolves.toBeUndefined();
   });
+
+  /*
+   * Two clients of one shared folder (two browser profiles, or a browser and a native host) cannot exclude each other:
+   * the device file has no compare-and-set there. A write therefore keeps every device the file already names, and a
+   * current one it replaces becomes retired, so no client's device is ever lost from the copy's own set (W9).
+   */
+  it('keeps the device another client made current meanwhile as its own when it rotates from a stale read', async () => {
+    const { filesystem, port, open } = await harness();
+    const inherited = '1a2b3c4d-0000-4000-8000-0000000000aa';
+    const original = JSON.stringify({ version: 1, devices: { [account.id]: inherited } });
+    await filesystem.writeFile('.git/ops-devices.json', original);
+    const first = createOpsLog({
+      port,
+      recordsFileSystem: async () => filesystem,
+      now: () => 2,
+      identity: testIdentity,
+    });
+    const theirs = await first.retire(inherited);
+    /* The second client read the file (its cache and its fresh read) before the first one's write landed. */
+    let staleReads = 2;
+    const lagging = new Proxy(filesystem, {
+      get: (target, property, receiver) => {
+        if (property === 'readFile') {
+          return async (path: string, ...rest: unknown[]) => {
+            if (staleReads > 0 && path.endsWith('ops-devices.json')) {
+              staleReads -= 1;
+              return original;
+            }
+            // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the provider's own overloads.
+            return (target.readFile as (...args: unknown[]) => Promise<unknown>).call(target, path, ...rest);
+          };
+        }
+        const value: unknown = Reflect.get(target, property, receiver);
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const second = createOpsLog({
+      port,
+      recordsFileSystem: async () => lagging,
+      now: () => 2,
+      identity: testIdentity,
+    });
+
+    const ours = await second.retire(inherited);
+
+    const reread = open();
+    expect(await reread.currentDevices()).toEqual(new Set([ours]));
+    expect(await reread.ownDevices()).toEqual(new Set([inherited, theirs, ours]));
+  });
 });

@@ -903,6 +903,14 @@ export type RevisionPort = Readonly<{
    * a byte copy's registry names its source's trees (project identity OQ6, I14). Run by a held copy's first-open step.
    */
   forgetCheckouts?(): Promise<void>;
+  /**
+   * The person's **Reconnect** of the linked checkouts this copy keeps unavailable (project identity OQ6, W9): a tree
+   * whose marked owner is a directory that no longer exists is taken on their word, without the shared record device a
+   * listing needs, and claimed from that owner. A tree another existing copy holds stays unavailable.
+   *
+   * @returns The checkouts as a listing returns them afterwards.
+   */
+  reconnectCheckouts?(): Promise<readonly Checkout[]>;
 }>;
 
 /**

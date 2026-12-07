@@ -156,10 +156,12 @@ import type { RevisionStreamMove } from '#revision-stream.js';
 import { controlPlaneFiles, jsonRecord, readControlRecord, writeControlRecord } from '#control-plane-records.js';
 import { createSyncQueue } from '#sync-queue.js';
 import { createOpsLog, opsRefName, opsRefPrefix, undoCandidates } from '#ops-ref.js';
+import type { OpsLog } from '#ops-ref.js';
 import {
   guardCloudHold,
   hasCloudHold,
   readCloudHold,
+  deleteCloudHold,
   refuseCloudWhileHeld,
   sameRemoteUrl,
   writeCloudHold,
@@ -596,6 +598,19 @@ export type RevisionActors = Readonly<{
    * segment, or a record of its quiet.
    */
   pullsChats: () => Promise<boolean>;
+  /**
+   * **Keep in sync** with the original (OQ1, OQ19, W9): restore the remote the copy's hold record names, when it is this
+   * project's own cloud repository, and delete the record. Nothing happens to a copy that is not held.
+   */
+  keepInSync: () => Promise<void>;
+  /**
+   * The revisions half of **Make a separate project** (W9): hold the copy with no remote to restore, naming the project
+   * it becomes, remove its cloud remote and rotate its record devices. Its host then writes the new identity, and the
+   * first open under that project deletes the hold.
+   */
+  separateCopy: (becomes: string) => Promise<void>;
+  /** The person's **Reconnect** of the linked checkouts this copy keeps unavailable (OQ6, W9); see the port's own. */
+  reconnectCheckouts: () => Promise<void>;
 }>;
 
 /**
@@ -3921,86 +3936,103 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * nothing again. It records the hold first, marked `completing`, then drops the inherited linked-checkout records,
    * retires every current record device, removes the cloud remote and marks the record complete (see `#cloud-hold.js`);
    * a `completing` record left by a crash is finished at any open, and is owed there as a flagged step is: a finish that
-   * fails fails the open (I9). A held copy loses any cloud remote put back by an older client. Runs under the copy's
-   * own lock, so two tabs of one copy take the step once. Two profiles on one shared folder each hold their own lock
-   * and can both run the step; W9 owns that case.
+   * fails fails the open (I9). A held copy loses any cloud remote put back by an older client. A record naming this
+   * project as the one a separation made is deleted: the copy is its own project now (W9).
+   *
+   * Runs under the copy's own lock, so two tabs of one copy take the step once. Two profiles on one shared folder each
+   * hold their own lock and can both run it; the step converges instead (W9): a record another client wrote meanwhile
+   * is adopted rather than overwritten, any remote a record names is kept, and the device file keeps every device.
    */
-  const openWorkingCopy = async (): Promise<void> => {
+  const openingLog = (): OpsLog =>
+    createOpsLog({ port: options.port, recordsFileSystem: liveFiles, now, identity: options.identity });
+  const isCloudRemote = (remote: Readonly<{ kind: string; url: string }>): boolean => {
+    const url = cloudUrlOrNone();
+    return remote.kind === 'tau' || (url !== undefined && sameRemoteUrl(remote.url, url));
+  };
+  const removeCloudRemotes = async (): Promise<void> => {
+    for (const remote of await options.port.listRemotes()) {
+      if (isCloudRemote(remote)) {
+        // oxlint-disable-next-line no-await-in-loop -- a store holds one cloud remote.
+        await options.port.removeRemote(remote.name);
+      }
+    }
+  };
+  const retireCurrent = async (log: OpsLog): Promise<void> => {
+    for (const device of await log.currentDevices()) {
+      // oxlint-disable-next-line no-await-in-loop -- one device file, rewritten per retirement under the log's own chain.
+      await log.retire(device);
+    }
+  };
+  const reportOpened = async (log: OpsLog, held: boolean): Promise<void> => {
+    if (options.onOpened !== undefined) {
+      const [own, current] = await Promise.all([log.ownDevices(), log.currentDevices()]);
+      options.onOpened({
+        recordDevices: {
+          current: [...current].toSorted(),
+          retired: [...own].filter((device) => !current.has(device)).toSorted(),
+        },
+        held,
+      });
+    }
+  };
+  /* The copy's own steps (open, release, separate) one at a time in this realm. */
+  const underOpenLock = async <Result>(run: () => Promise<Result>): Promise<Result> => {
+    const locks = lockManager();
+    return locks === undefined ? run() : locks.request(`tau:revisions-open:${routeKey}`, run);
+  };
+  /* A `completing` record owes the rest of its step in every client, flagged or not (I9). */
+  let owed = options.cloudHeld !== undefined;
+  const openingStep = async (): Promise<void> => {
     /* The open runs inside the store's own open, so it reads its records beside the creation, through a log of its own:
      * the project's log reads only after the open, and so reads what this step wrote. It reads the live directory
      * directly: a listing would claim or void linked trees while the copy still holds its source's devices. */
-    const openingRecords = liveFiles;
-    const openingLog = createOpsLog({
-      port: options.port,
-      recordsFileSystem: openingRecords,
-      now,
-      identity: options.identity,
-    });
-    const isCloud = (remote: Readonly<{ kind: string; url: string }>): boolean => {
-      const url = cloudUrlOrNone();
-      return remote.kind === 'tau' || (url !== undefined && sameRemoteUrl(remote.url, url));
-    };
+    const log = openingLog();
+    const files = controlPlaneFiles(await liveFiles());
     const owedHere = async (): Promise<boolean> => {
       if (options.cloudHeld === undefined) {
         return false;
       }
       const seen = options.cloudHeld.devices;
-      const current = await openingLog.currentDevices();
+      const current = await log.currentDevices();
       return seen.some((device) => current.has(device)) || (seen.length === 0 && current.size === 0);
     };
-    /* A `completing` record owes the rest of its step in every client, flagged or not (I9). */
-    let owed = options.cloudHeld !== undefined;
-    const step = async (): Promise<void> => {
-      const files = controlPlaneFiles(await openingRecords());
-      let hold = await readCloudHold(files);
-      owed ||= hold?.completing === true;
-      if (hold === undefined && (await owedHere())) {
-        const remotes = await options.port.listRemotes();
-        const cloud = remotes.find((remote) => isCloud(remote));
-        hold = {
-          version: 1,
-          ...(cloud === undefined ? {} : { remote: { name: cloud.name, url: cloud.url } }),
-          completing: true,
-        };
+    let hold = await readCloudHold(files);
+    owed ||= hold?.completing === true;
+    if (hold?.separated === projectId && hold.completing !== true) {
+      await deleteCloudHold(files);
+      hold = undefined;
+    }
+    if (hold === undefined && (await owedHere())) {
+      const cloud = (await options.port.listRemotes()).find((remote) => isCloudRemote(remote));
+      /* Another client may have written its record since this one read: its record stands, remote and all. */
+      hold = (await readCloudHold(files)) ?? {
+        version: 1,
+        ...(cloud === undefined ? {} : { remote: { name: cloud.name, url: cloud.url } }),
+        completing: true,
+      };
+      if (hold.completing === true) {
         await writeCloudHold(files, hold);
       }
-      if (hold?.completing === true) {
-        await options.port.forgetCheckouts?.();
-        for (const device of await openingLog.currentDevices()) {
-          // oxlint-disable-next-line no-await-in-loop -- one device file, rewritten per retirement under the log's own chain.
-          await openingLog.retire(device);
-        }
+    }
+    if (hold?.completing === true) {
+      await options.port.forgetCheckouts?.();
+      await retireCurrent(log);
+    }
+    if (hold !== undefined) {
+      await removeCloudRemotes();
+      if (hold.completing === true) {
+        /* A remote another client's record named survives this one's write (W9). */
+        const remote = hold.remote ?? (await readCloudHold(files))?.remote;
+        const { completing: _done, remote: _remote, ...rest } = hold;
+        hold = { ...rest, ...(remote === undefined ? {} : { remote }) };
+        await writeCloudHold(files, hold);
       }
-      if (hold !== undefined) {
-        for (const remote of await options.port.listRemotes()) {
-          if (isCloud(remote)) {
-            // oxlint-disable-next-line no-await-in-loop -- a store holds one cloud remote.
-            await options.port.removeRemote(remote.name);
-          }
-        }
-        if (hold.completing === true) {
-          const { completing: _done, ...complete } = hold;
-          hold = complete;
-          await writeCloudHold(files, hold);
-        }
-      }
-      if (options.onOpened !== undefined) {
-        const [own, current] = await Promise.all([openingLog.ownDevices(), openingLog.currentDevices()]);
-        options.onOpened({
-          recordDevices: {
-            current: [...current].toSorted(),
-            retired: [...own].filter((device) => !current.has(device)).toSorted(),
-          },
-          held: hold !== undefined,
-        });
-      }
-    };
-    const locked = async (): Promise<void> => {
-      const locks = lockManager();
-      await (locks === undefined ? step() : locks.request(`tau:revisions-open:${routeKey}`, step));
-    };
+    }
+    await reportOpened(log, hold !== undefined);
+  };
+  const openWorkingCopy = async (): Promise<void> => {
     try {
-      await locked();
+      await underOpenLock(openingStep);
     } catch (error) {
       if (owed) {
         /* Owed (flagged, or a `completing` record): the copy must not write before its devices are its own (I9), so a
@@ -4012,6 +4044,55 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     }
     openConcluded = true;
   };
+
+  /**
+   * **Keep in sync** (OQ1, OQ19): the person says the held copy is the same project. Under the copy's own lock, after
+   * any step still owed, the remote the hold record names is restored when it is this project's own cloud repository
+   * (a record from before a separation, or naming another project's repository, restores nothing, so the copy joins
+   * only its own project's cloud), the copy is given a record device if it has none (so no stale row holds it again,
+   * OQ20), and the record is deleted. Idempotent: a copy with no record stays as it is.
+   */
+  const keepInSync = async (): Promise<void> =>
+    underOpenLock(async () => {
+      await openingStep();
+      const files = controlPlaneFiles(await liveFiles());
+      const hold = await readCloudHold(files);
+      if (hold === undefined) {
+        return;
+      }
+      const cloud = cloudUrlOrNone();
+      if (hold.remote !== undefined && cloud !== undefined && sameRemoteUrl(hold.remote.url, cloud)) {
+        await options.port.setRemote({ name: hold.remote.name, url: hold.remote.url });
+      }
+      const log = openingLog();
+      if ((await log.currentDevices()).size === 0) {
+        await log.deviceFor(undefined);
+      }
+      await deleteCloudHold(files);
+      await reportOpened(log, false);
+    });
+
+  /**
+   * The revisions half of **Make a separate project** (W9), before its host writes the new identity: under the copy's
+   * own lock the copy is held with no remote to restore, naming the project it becomes, its cloud remote is removed and
+   * its record devices rotate. The first open under `becomes` deletes the record; a crash before the identity write
+   * leaves a held copy whose choice is offered again.
+   *
+   * @param becomes - The new project id.
+   */
+  const separateCopy = async (becomes: string): Promise<void> =>
+    underOpenLock(async () => {
+      await openingStep();
+      const files = controlPlaneFiles(await liveFiles());
+      await writeCloudHold(files, { version: 1, separated: becomes });
+      await removeCloudRemotes();
+      const log = openingLog();
+      await retireCurrent(log);
+      if ((await log.currentDevices()).size === 0) {
+        await log.deviceFor(undefined);
+      }
+      await reportOpened(log, true);
+    });
   /* The cloud's address, or none where the host cannot name it. */
   const cloudUrlOrNone = (): string | undefined => {
     try {
@@ -5690,6 +5771,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       recheckFill(place);
     },
     readEntryClosure: entryClosureOf,
+    keepInSync,
+    separateCopy,
+    reconnectCheckouts: async () => {
+      await options.port.reconnectCheckouts?.();
+    },
     chatDevice: async () => {
       const context = await chatContext();
       return context?.deviceId;
@@ -8111,6 +8197,12 @@ export type ProjectRevisions = Readonly<{
   chatDevice: () => Promise<string | undefined>;
   /** Whether this host pulls the project's chats at all; see {@link RevisionActors.pullsChats}. */
   pullsChats: () => Promise<boolean>;
+  /** See {@link RevisionActors.keepInSync}; the remote is then read afresh. */
+  keepInSync: () => Promise<void>;
+  /** See {@link RevisionActors.separateCopy}. */
+  separateCopy: RevisionActors['separateCopy'];
+  /** See {@link RevisionActors.reconnectCheckouts}; the registry is then read again. */
+  reconnectCheckouts: () => Promise<void>;
 }>;
 
 /** Options for one project's running revision actor tree. @public */
@@ -8241,6 +8333,17 @@ export const createProjectRevisionsActor = (options: ProjectRevisionActorOptions
     readEntryClosure: actors.readEntryClosure,
     chatDevice: actors.chatDevice,
     pullsChats: actors.pullsChats,
+    keepInSync: async () => {
+      await actors.keepInSync();
+      /* The remote came back: read it afresh, as a new session does, so sync resumes. */
+      actor.send({ type: 'remote', event: { type: 'sessionChanged' } });
+      actor.send({ type: 'sync', event: { type: 'sessionChanged' } });
+    },
+    separateCopy: actors.separateCopy,
+    reconnectCheckouts: async () => {
+      await actors.reconnectCheckouts();
+      actor.send({ type: 'conflictsChanged' });
+    },
   };
 };
 

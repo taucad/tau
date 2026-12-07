@@ -199,6 +199,34 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
     await expect(new NodeFsProvider(join(root, created.tree!)).exists('main.ts')).resolves.toBe(true);
   });
 
+  /* W9: the person's Reconnect is the word a shared device would give; it never takes a tree another copy holds. */
+  it('should reconnect, on the person’s word, a renamed owner’s tree it keeps unlisted, and nothing another copy holds', async () => {
+    const root = await storageRoot();
+    const first = copyIn(root, 'first');
+    const created = await first.addCheckout!({ branch: 'feature', from: await first.readRef('main') });
+    await rotate(root, 'first');
+    await rename(join(root, 'first'), join(root, 'renamed'));
+    const renamed = copyIn(root, 'renamed');
+    await expect(featureOf(renamed)).resolves.toBeUndefined();
+
+    const reconnected = await renamed.reconnectCheckouts!();
+
+    expect(reconnected.find((checkout) => checkout.branch === 'feature')).toMatchObject({ tree: created.tree });
+    await expect(featureOf(renamed)).resolves.toMatchObject({ tree: created.tree });
+    expect(JSON.parse(await new NodeFsProvider(root).readFile(`${created.tree!}.owner.json`, 'utf8'))).toMatchObject({
+      owner: 'renamed',
+      claimedFrom: 'first',
+    });
+
+    /* A byte copy of it keeps its own record unlisted: the tree's owner exists and lists it, and the claim stands. */
+    await cp(join(root, 'renamed'), join(root, 'copy'), { recursive: true });
+    await rotate(root, 'copy');
+    const copy = copyIn(root, 'copy');
+    await copy.reconnectCheckouts!();
+    await expect(featureOf(copy)).resolves.toBeUndefined();
+    await expect(featureOf(renamed)).resolves.toMatchObject({ tree: created.tree });
+  });
+
   it('should claim no vacant tree when neither its marker nor the copy names a device (R2 m5)', async () => {
     const root = await storageRoot();
     await new NodeFsProvider(join(root, 'first')).unlink('.git/ops-devices.json');

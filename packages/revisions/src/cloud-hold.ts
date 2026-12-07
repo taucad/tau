@@ -18,11 +18,16 @@
  *
  * A crash anywhere after 1 leaves a `completing` record, and the next open in any client finishes the step: a repeated
  * retirement only adds ids this copy already owns. The record is unversioned control plane, beside `ops-devices.json`,
- * and only the step that releases the hold (W9) deletes it.
+ * and only the person's choice deletes it: **Keep in sync** restores the remote it names, when that remote is the
+ * project's own cloud repository, and **Make a separate project** first rewrites it naming the project the copy becomes
+ * (`separated`), so the first open under that project deletes it (W9).
  *
- * Two profiles on one shared folder can both take the step at once: each holds its own lock, and `ops-devices.json` is
- * last-writer-wins, so one rotation can be lost and the copy rotates again at a later open. W7, which detects copies,
- * owns that case.
+ * **Two clients of one shared folder** (two browser profiles, or a browser beside a native host) each hold their own
+ * lock, and the browser has no exclusive create or compare-and-set to exclude the other. The step is therefore made
+ * convergent instead of exclusive: every write only adds a hold (none but the choice removes one), a client re-reads the
+ * record before it writes one and keeps the remote any record names, and the device file keeps every device any client
+ * recorded (`#ops-ref.js`). Whatever the interleaving, the copy ends held, its inherited devices retired and every
+ * device a client wrote under its own (I9, I13).
  *
  * @module
  */
@@ -51,6 +56,11 @@ export type CloudHoldRecord = Readonly<{
   remote?: Readonly<{ name: string; url: string }>;
   /** The first-open step that wrote it has not finished: the next open finishes it. */
   completing?: true;
+  /**
+   * **Make a separate project** is under way and names the project the copy becomes: the first open under that
+   * project deletes the record, and an open under any other keeps the copy held, with no remote to restore.
+   */
+  separated?: string;
 }>;
 
 /**
@@ -82,8 +92,10 @@ const isHoldRecord = (value: unknown): value is CloudHoldRecord => {
   }
   const remote: unknown = Reflect.get(value, 'remote');
   const completing: unknown = Reflect.get(value, 'completing');
+  const separated: unknown = Reflect.get(value, 'separated');
   return (
     (completing === undefined || completing === true) &&
+    (separated === undefined || typeof separated === 'string') &&
     (remote === undefined ||
       (typeof remote === 'object' &&
         remote !== null &&
@@ -124,6 +136,29 @@ export const readCloudHold = async (files: ControlPlaneFiles): Promise<CloudHold
  */
 export const writeCloudHold = async (files: ControlPlaneFiles, record: CloudHoldRecord): Promise<void> => {
   await writeControlRecord(files, cloudHoldPath, `${JSON.stringify(record, undefined, 2)}\n`);
+};
+
+/**
+ * Delete a copy's hold record, and any whole `.writing` sibling a reader would answer from in its place: the person
+ * chose (W9).
+ *
+ * @param files - The copy's control-plane files.
+ * @public
+ */
+export const deleteCloudHold = async (files: ControlPlaneFiles): Promise<void> => {
+  const name = cloudHoldPath.slice(cloudHoldPath.lastIndexOf('/') + 1);
+  const siblings = (await files.readdir('.git')).filter(
+    (entry) => entry.startsWith(`${name}.`) && entry.endsWith('.writing'),
+  );
+  for (const path of [cloudHoldPath, ...siblings.map((entry) => `.git/${entry}`)]) {
+    // oxlint-disable-next-line no-await-in-loop -- the record, then its few siblings.
+    await files.unlink(path).catch((error: unknown) => {
+      const { code, name: errorName } = (error ?? {}) as { code?: unknown; name?: unknown };
+      if (code !== 'ENOENT' && errorName !== 'NotFoundError') {
+        throw error;
+      }
+    });
+  }
 };
 
 /**

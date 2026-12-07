@@ -331,6 +331,32 @@ describe('planDiscovery: byte-copy evidence (OQ18, OQ20)', () => {
     });
   });
 
+  describe('the key a registration takes back by its library-state row (OQ21)', () => {
+    /* CodeRabbit on taucad/tau#3397: a migrated row's state, which has recorded no place yet, is matched by its key
+     * only; the state last seen at the exact place is the copy's own, whatever order the states are read in. */
+    it('should take back the key of the state last seen at the place before a placeless migrated key', async () => {
+      const seen = key('s');
+      const states = [
+        { workingCopyId: migratedWorkingCopyId(projectP), projectId: projectP, lastActivityAt: 1 },
+        {
+          workingCopyId: seen,
+          projectId: projectP,
+          lastActivityAt: 1,
+          locator: { storageRootKey: homeKey, relativeDirectory: 'fresh' },
+        },
+      ];
+      const given = {
+        ...ports({}),
+        readiedWorker: async () =>
+          ({ ...worker, getProjectLibraryStates: async () => states }) as unknown as ProjectLibraryObjectStore,
+      };
+
+      const upserts = await plan([], [valid(projectP, 'fresh')], given);
+
+      expect(registrationAt(upserts, 'fresh')?.recoveredKey).toBe(seen);
+    });
+  });
+
   describe('a route row the store upgrade did not carry (OQ13)', () => {
     /* `shared` was named by two configs; P's was carried, Q's was dropped with its device state under key Q. */
     const carried = row(key('y'), projectP, 'shared', { origin: 'migrated' });

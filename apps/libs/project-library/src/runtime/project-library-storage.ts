@@ -1087,16 +1087,21 @@ const recoverableKeys = async (
           ],
     ),
   );
+  /* The state last seen at this exact place comes first; a migrated row's, which has recorded no place yet and is
+   * matched by its key (its project id), only when no state names the place. */
   return (projectId, locator) =>
     journaled.get(`${projectId}\0${locatorKey(locator.storageRootKey, locator.relativeDirectory)}`) ??
-    states.find(
-      (state) =>
-        state.projectId === projectId &&
-        (state.locator === undefined
-          ? /* A migrated row before its first pass recorded where it is: matched by its key, its project id. */
-            (state.workingCopyId as string) === projectId
-          : state.locator.storageRootKey === locator.storageRootKey &&
-            state.locator.relativeDirectory === locator.relativeDirectory),
+    (
+      states.find(
+        (state) =>
+          state.projectId === projectId &&
+          state.locator?.storageRootKey === locator.storageRootKey &&
+          state.locator.relativeDirectory === locator.relativeDirectory,
+      ) ??
+      states.find(
+        (state) =>
+          state.projectId === projectId && state.locator === undefined && (state.workingCopyId as string) === projectId,
+      )
     )?.workingCopyId;
 };
 

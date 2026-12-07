@@ -1,7 +1,7 @@
 import '#styles/global.css';
 import { MemoryRouter } from 'react-router';
 import { cleanup, render, screen } from '@testing-library/react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyMessagePart, MyUIMessage } from '@taucad/chat';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
@@ -86,6 +86,7 @@ vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
 
 const { ChatMessage } = await import('#routes/w.$workspace.$project/chat-message.js');
 const { ChatMessagePlanning } = await import('#routes/w.$workspace.$project/chat-message-planning.js');
+const { ChatImageCarouselProvider } = await import('#routes/w.$workspace.$project/chat-image-carousel.js');
 const { ChatMessageDividers, FirstUnseenMessageContext } =
   await import('#routes/w.$workspace.$project/chat-transcript-dividers.js');
 
@@ -234,32 +235,42 @@ type Scene = Readonly<{
   width?: number;
 }>;
 
+let rerenderScene: (messages: MyUIMessage[]) => void = () => undefined;
+
 const mount = (scene: Scene, theme: 'light' | 'dark' = 'light'): HTMLElement => {
   chat.messages = scene.messages;
   chat.status = scene.status;
   chat.run = scene.run;
   document.documentElement.classList.toggle('dark', theme === 'dark');
-  render(
+  const tree = (): React.JSX.Element => (
     <MemoryRouter>
       <TooltipProvider>
-        <div data-testid='frame' className='bg-background py-3 text-foreground' style={{ width: scene.width ?? 440 }}>
-          <FirstUnseenMessageContext value={scene.firstUnseen}>
-            <div className='mx-auto flex w-[calc(100%_-_1rem)] flex-col gap-1'>
-              {scene.messages
-                .filter((message) => scene.transcript === true || message.role === 'assistant')
-                .map((message) => (
-                  <div key={message.id} className='contents'>
-                    {scene.transcript === true ? <ChatMessageDividers messageId={message.id} /> : null}
-                    <ChatMessage messageId={message.id} />
-                  </div>
-                ))}
-              {scene.tail ? <ChatMessagePlanning className='mx-4' /> : null}
-            </div>
-          </FirstUnseenMessageContext>
-        </div>
+        <ChatImageCarouselProvider>
+          <div data-testid='frame' className='bg-background py-3 text-foreground' style={{ width: scene.width ?? 440 }}>
+            <FirstUnseenMessageContext value={scene.firstUnseen}>
+              <div className='mx-auto flex w-[calc(100%_-_1rem)] flex-col gap-1'>
+                {scene.messages
+                  .filter((message) => scene.transcript === true || message.role === 'assistant')
+                  .map((message) => (
+                    <div key={message.id} className='contents'>
+                      {scene.transcript === true ? <ChatMessageDividers messageId={message.id} /> : null}
+                      <ChatMessage messageId={message.id} />
+                    </div>
+                  ))}
+                {scene.tail ? <ChatMessagePlanning className='mx-4' /> : null}
+              </div>
+            </FirstUnseenMessageContext>
+          </div>
+        </ChatImageCarouselProvider>
       </TooltipProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+  const view = render(tree());
+  /* The store's next state, drawn as the store would: the transcript reads the messages again. */
+  rerenderScene = (messages: MyUIMessage[]): void => {
+    chat.messages = messages;
+    view.rerender(tree());
+  };
   return screen.getByTestId('frame');
 };
 
@@ -277,7 +288,7 @@ const open = async (name: RegExp | string): Promise<void> => {
 
 const liveLines = (): Element[] => [...document.querySelectorAll('[data-slot="activity-status"]')];
 
-const images = Array.from({ length: 6 }, (_, index) => renderImage(200 + index * 22, `view ${String(index + 1)}`));
+const images = Array.from({ length: 8 }, (_, index) => renderImage(200 + index * 22, `view ${String(index + 1)}`));
 
 afterEach(() => {
   cleanup();
@@ -669,5 +680,68 @@ describe('Activity feed screenshots', () => {
     });
     expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Planning next moves');
     await shoot('15-after-commentary');
+  });
+
+  it('16: every preview and image opens one carousel of the chat’s images, oldest first, that grows as captures land', async () => {
+    const earlier = answer([text('Rendering the first pass.'), capture('s0', images.slice(0, 1))]);
+    const turn = (live: MyMessagePart[] = []) =>
+      answer([
+        text('Capturing both sides to compare the stiles.'),
+        capture('s1', images.slice(1, 3)),
+        command('c1', 'pnpm geospec run'),
+        capture('s2', images.slice(3, 6)),
+        ...live,
+      ]);
+    const messages = [
+      request(400 * second),
+      earlier,
+      request(60 * second),
+      turn([command('c2', 'pnpm geospec run --section', true)]),
+    ];
+    mount({ messages, status: 'streaming', run: 'tool', width: 640 });
+    const count = (): string | undefined =>
+      document.querySelector('[data-image-carousel-count]')?.textContent ?? undefined;
+    const group = () => [...document.querySelectorAll<HTMLElement>('[data-slot="activity-group"]')].at(-1)!;
+    const line = group().querySelector('button')!;
+    // Pressing the line's newest preview opens the chat's six images at the sixth, and leaves the line closed.
+    const previews = line.querySelectorAll('[data-slot="media-thumbnail"]');
+    await page.elementLocator(previews[2]!).click();
+    expect(line).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(count).toBe('6 / 6');
+    await page.screenshot({ path: `${evidence}/16-carousel-opened-from-line.png` });
+    // Back through the line's images, the "+2" ones and the earlier turn's, to the chat's first, which is the front.
+    const back = async (expected: string): Promise<void> => {
+      await userEvent.keyboard('{ArrowLeft}');
+      await expect.poll(count).toBe(expected);
+    };
+    await back('5 / 6');
+    await back('4 / 6');
+    await back('3 / 6');
+    await back('2 / 6');
+    await back('1 / 6');
+    expect(screen.getByRole('button', { name: /previous/iu })).toBeDisabled();
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.poll(count).toBe('1 / 6');
+    await page.screenshot({ path: `${evidence}/16-carousel-front.png` });
+    // A capture that lands while it is open joins the end: one step past the newest.
+    rerenderScene([...messages.slice(0, 3), turn([capture('s3', images.slice(6, 7))])]);
+    await expect.poll(count).toBe('1 / 7');
+    await userEvent.keyboard('{ArrowRight}'.repeat(6));
+    await expect.poll(count).toBe('7 / 7');
+    await page.screenshot({ path: `${evidence}/16-carousel-live-capture.png` });
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(count).toBeUndefined();
+    // The count opens the line's first image; an image inside an opened row opens the same set.
+    await page.elementLocator(group().querySelector('[data-slot="media-thumbnails-more"]')!).click();
+    await expect.poll(count).toBe('2 / 7');
+    await userEvent.keyboard('{Escape}');
+    await page.elementLocator(group().querySelector('button')!).click();
+    await open(/^Captured 2 screenshots/u);
+    await page
+      .getByRole('button', { name: /^Open .* view$/u })
+      .nth(1)
+      .click();
+    await expect.poll(count).toBe('3 / 7');
+    await userEvent.keyboard('{Escape}');
   });
 });

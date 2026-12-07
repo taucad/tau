@@ -280,8 +280,8 @@ export type WorkerProjectRevisions = Readonly<{
   pushGithub: (repositoryUrl: string) => Promise<void>;
   /** **Keep in sync** for a copy made outside Tau (OQ1, W9); see `ProjectRevisions.keepInSync`. */
   keepInSync: () => Promise<void>;
-  /** The revisions half of **Make a separate project** (W9); see `ProjectRevisions.separateCopy`. */
-  separateCopy: (becomes: string) => Promise<void>;
+  /** The revisions half of **Make a separate project** (W9); answers the project the copy becomes. */
+  separateCopy: (proposed: string) => Promise<string>;
   /** The person's **Reconnect** of the linked checkouts this copy keeps unlisted (OQ6, W9). */
   reconnectCheckouts: () => Promise<void>;
   /** Private candidate artifact operations; each rereads device-local consent. */
@@ -614,12 +614,28 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
   /* Whether the copy's open concluded: until it does, a copy found to be a byte copy is held (OQ19, I13). */
   let openConcluded = false;
   let cloudHeld = false;
+  /* The linked-checkout records the copy keeps unavailable: the page offers Reconnect only while there are some. */
+  let unavailableCheckouts = 0;
   /* Set once the status publisher exists; an open that reports before it has nothing to republish yet. */
   let republishHeld: () => void = () => undefined;
+  /* The copy is held now: another client of a shared folder may have held it since its open said otherwise (W9). */
+  const heardHeld = (): void => {
+    if (!cloudHeld) {
+      cloudHeld = true;
+      republishHeld();
+    }
+  };
   const cloudGuard: CloudHoldGuard = {
-    held: async () =>
-      (options.cloudHeld !== undefined && !openConcluded) ||
-      hasCloudHold(await options.filesystem(`/projects/${routeKey}`)),
+    held: async () => {
+      const held =
+        (options.cloudHeld !== undefined && !openConcluded) ||
+        (await hasCloudHold(await options.filesystem(`/projects/${routeKey}`)));
+      /* The worker's own guarded transports (candidates, compare reads) refuse on this answer: the status follows. */
+      if (held && openConcluded) {
+        heardHeld();
+      }
+      return held;
+    },
     cloudUrl: () => {
       const apiBaseUrl = options.apiBaseUrl?.();
       return apiBaseUrl === undefined ? undefined : tauRemoteUrl(apiBaseUrl, projectId);
@@ -871,6 +887,13 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       republishHeld();
       options.onOpened?.(opened);
     },
+    onCloudHeld: heardHeld,
+    onCheckoutsListed: (unavailable) => {
+      if (unavailable !== unavailableCheckouts) {
+        unavailableCheckouts = unavailable;
+        republishHeld();
+      }
+    },
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.inspect === undefined ? {} : { inspect: options.inspect }),
     /* Only a feed that sees every write lets a cut skip the files it did not name (E1). */
@@ -1096,6 +1119,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     const merged: RevisionStatusProjection = {
       ...status,
       ...(cloudHeld ? { held: true } : {}),
+      ...(unavailableCheckouts > 0 ? { unavailableCheckouts } : {}),
       ...(facet === undefined ? {} : { largeObjects: facet }),
       ...(applyingRoots.length === 0 ? {} : { applyingRoots }),
       ...(landed === undefined ? {} : { landedPaths: landed }),
@@ -2375,7 +2399,9 @@ const answerOf = (
       return tree.keepInSync().then(() => ({ kind: 'chosen' }) as const);
     }
     case 'separateCopy': {
-      return tree.separateCopy(request.projectId).then(() => ({ kind: 'chosen' }) as const);
+      return tree
+        .separateCopy(request.projectId)
+        .then((becomes) => ({ kind: 'separated', projectId: projectIdSchema.parse(becomes) }) as const);
     }
     case 'reconnectCheckouts': {
       return tree.reconnectCheckouts().then(() => ({ kind: 'chosen' }) as const);

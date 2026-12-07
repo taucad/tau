@@ -10,6 +10,8 @@
  */
 
 import { onTestFinished, vi } from 'vitest';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type {
   RevisionDiffEntry,
   RevisionGraph,
@@ -110,7 +112,7 @@ export const revisionStatusHarness = {
   /** The client's own verbs for a copy made outside Tau (project identity W9): the person's choice and Reconnect. */
   choices: {
     keepInSync: vi.fn<() => Promise<void>>(async () => undefined),
-    separateCopy: vi.fn<(becomes: string) => Promise<void>>(async () => undefined),
+    separateCopy: vi.fn<(proposed: string) => Promise<string>>(async (proposed) => proposed),
     reconnectCheckouts: vi.fn<() => Promise<void>>(async () => undefined),
   },
   commands: {
@@ -303,7 +305,8 @@ export const revisionStatusMock = (): Record<string, unknown> => {
         : revisionStatusHarness.comparisonRead();
     },
     keepInSync: async () => revisionStatusHarness.choices.keepInSync(),
-    separateCopy: async (becomes: string) => revisionStatusHarness.choices.separateCopy(becomes),
+    separateCopy: async (proposed: ProjectId) =>
+      projectIdSchema.parse(await revisionStatusHarness.choices.separateCopy(proposed)),
     reconnectCheckouts: async () => revisionStatusHarness.choices.reconnectCheckouts(),
     send: () => undefined,
     saveRevision: async () => undefined,

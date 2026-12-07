@@ -95,8 +95,11 @@ export type RevisionClient = Readonly<{
    * back when it is this project's own, and the hold ends. Resolves once done.
    */
   keepInSync: () => Promise<void>;
-  /** The revisions half of **Make a separate project** (W9): the copy is held, naming the project it becomes. */
-  separateCopy: (becomes: ProjectId) => Promise<void>;
+  /**
+   * The revisions half of **Make a separate project** (W9): the copy is held, naming the project it becomes. Answers
+   * that project: `proposed`, or the one an earlier separation named, so a retried separation converges.
+   */
+  separateCopy: (proposed: ProjectId) => Promise<ProjectId>;
   /** The person's **Reconnect** of the linked checkouts this copy keeps unlisted (OQ6, W9). */
   reconnectCheckouts: () => Promise<void>;
   /** Send a credential for one explicit push; the host discards it when the operation settles. */

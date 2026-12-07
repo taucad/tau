@@ -315,8 +315,8 @@ export function ImageMarkupDialog({
 
 /**
  * Mark up of one image, filling the viewer it is shown in: the picture with its pins and marks, and the tool bar.
- * Save keeps the marks; Close puts the record back as it was when mark up opened. Closing the viewer by any other path
- * (Escape) keeps them, as Save does.
+ * Save keeps the marks; Close puts the record back as it was when mark up opened. Escape undoes the innermost open step
+ * (a card, a half drawn mark, a move) and, with none left, is Close.
  *
  * @param props - The image, its record, and how it finishes.
  * @returns The mark up surface.
@@ -576,14 +576,18 @@ export function ImageMarkup({
 
   /** Undoes the innermost step Escape reaches (I8), if any: the open card, a half drawn mark, then a move. */
   const escapeStep = useRef<() => boolean>(undefined);
+  /** Close, for the Escape that finds no step left to undo. */
+  const closeStep = useRef<() => void>(undefined);
   // Mark up owns its keys while open: tools, undo and redo, and Escape in order (I8).
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
-        // Ahead of the viewer's own Escape, which closes it: a step left to undo is undone first.
-        if (escapeStep.current?.()) {
-          event.preventDefault();
-          event.stopPropagation();
+        // Ahead of the viewer's own Escape, which closes it: a step left to undo is undone first, and with none left
+        // Escape is Close, back to the viewer with the session's changes undone.
+        event.preventDefault();
+        event.stopPropagation();
+        if (!escapeStep.current?.()) {
+          closeStep.current?.();
         }
         return;
       }
@@ -894,6 +898,9 @@ export function ImageMarkup({
     }
     onCancel();
   };
+  useEffect(() => {
+    closeStep.current = cancel;
+  });
 
   const phoneCard = isPhone ? comments.find((comment) => comment.number === openNumber) : undefined;
 

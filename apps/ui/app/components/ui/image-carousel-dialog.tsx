@@ -42,7 +42,8 @@ type ImageCarouselDialogProperties = {
   /**
    * Mark up in place: while set, this viewer becomes the mark up surface. Its slides, arrows, count, close and annotate
    * buttons give way to the content, which brings its own Save and Close, and a press on the backdrop no longer closes
-   * it. Escape still does. The picture keeps its place: both modes fit it to the same box.
+   * it. Escape still does unless the content takes it (`ImageMarkup` treats it as its Close). The picture keeps its
+   * place: both modes fit it to the same box.
    */
   readonly markup?: React.ReactNode;
   /** Additional props to spread onto the dialog backdrop and content (e.g., focus trap attributes). */

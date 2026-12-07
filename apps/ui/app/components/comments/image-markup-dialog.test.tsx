@@ -315,6 +315,40 @@ describe('ImageMarkupDialog', () => {
     expect(dropAttachments).not.toHaveBeenCalled();
   });
 
+  it('should treat Escape as Close once no open step is left to undo', async () => {
+    const user = userEvent.setup();
+    const opened = store.state.annotations;
+    const onClose = vi.fn();
+    function Harness(): React.JSX.Element {
+      const annotations = useSyncExternalStore(store.subscribe, () => store.state.annotations);
+      return (
+        <ImageMarkupDialog
+          image={{ url, mediaType: 'image/png' }}
+          directory={undefined}
+          record={{ annotations, setAnnotations: store.set, dropAttachments }}
+          onClose={onClose}
+        />
+      );
+    }
+    render(
+      <TooltipProvider>
+        <Harness />
+      </TooltipProvider>,
+    );
+    const surface = screen.getByRole('img', { name: /^Image with/u });
+    click(surface, [0.25, 0.5]);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Comment 1' }), { target: { value: 'Here' } });
+    // The first Escape closes the open card; the comment stays.
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'Comment 1' })).not.toBeInTheDocument();
+    expect(store.state.annotations?.comments).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
+    // The next is Close: the record goes back as mark up opened it.
+    await user.keyboard('{Escape}');
+    expect(store.state.annotations).toBe(opened);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('should move a picture pin by dragging its head', () => {
     store.set({ ...blank(), comments: [{ number: 1, text: 'Here', image: 'img-1', at: [0.2, 0.2] }] });
     const surface = renderDialog();

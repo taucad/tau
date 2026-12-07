@@ -33,7 +33,7 @@ import {
   useProjectSidebarRow,
   useSidebarCommands,
 } from '#hooks/use-sidebar-status.js';
-import type { ChatSidebarStatus, ProjectSidebarRow, useLiveNow } from '#hooks/use-sidebar-status.js';
+import type { ChatSidebarStatus, ProjectSidebarRow } from '#hooks/use-sidebar-status.js';
 import { publishRecordIssue } from '#workbench-records/record-issues.js';
 import { toSnapshotCallback } from '@taucad/ui-core/lib/xstate-test.utils';
 import type { SnapshotListener } from '@taucad/ui-core/lib/xstate-test.utils';
@@ -571,7 +571,7 @@ const agentStateRows: ReadonlyArray<{
     events: [],
     label: undefined,
     mark: 'none',
-    sentence: 'Live',
+    sentence: undefined,
     revision: { sync: { state: 'queued', pendingCount: 1 } },
   },
   {
@@ -580,7 +580,7 @@ const agentStateRows: ReadonlyArray<{
     events: [],
     label: undefined,
     mark: 'attention',
-    sentence: 'Live · 1 needs you · Needs your decision',
+    sentence: '1 needs you · Needs your decision',
     revision: { sync: { state: 'conflicted', pendingCount: 0 } },
     conflictedChats: 3,
     attention: 1,
@@ -591,7 +591,7 @@ const agentStateRows: ReadonlyArray<{
     events: [],
     label: undefined,
     mark: 'none',
-    sentence: 'Live',
+    sentence: undefined,
     revision: { sync: { state: 'pending', pendingCount: 2 } },
   },
 ];
@@ -643,15 +643,12 @@ describe('use-sidebar-status — pin (a): every agent-state row renders from a d
       expect(marks).toEqual(mark === 'none' ? [] : [mark]);
       /* D4: branch, dirty and backup left the sidebar. */
       expect(renderedRow?.querySelector('[data-slot=branch-chip], [data-slot=dirty-pip]')).toBeNull();
-      if (target === 'project') {
-        /* A project's name reads as a heading over its chats: it hugs its text, so it truncates instead of
-           dissolving at the row's edge (sidebar hierarchy review, superseding D15 for project rows). */
-        expect(link.querySelector('.truncate')?.textContent).toBe(accessibleName);
-      } else {
-        /* D15: the name dissolves; it never clips at an ellipsis. */
-        expect(link.querySelector('.fade-label')?.textContent).toBe(accessibleName);
-        expect(link.querySelector('.truncate')).toBeNull();
-      }
+      /* D15: the name dissolves; it never clips at an ellipsis. A project's name hugs its text, so it dissolves
+         only when it overflows, before the chevron that follows it (sidebar hierarchy blueprint R4). */
+      expect(link.querySelector(target === 'project' ? '.fade-label-hug' : '.fade-label')?.textContent).toBe(
+        accessibleName,
+      );
+      expect(link.querySelector('.truncate')).toBeNull();
     },
   );
 
@@ -717,8 +714,8 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
     driveChat('bracket', 'idle-chat', []);
     driveChat('bracket', 'busy-chat', [{ type: 'runLifecycle', phase: 'running' }]);
     expect(rowOf('bracket').glyph).toBe('busy');
-    expect(collapsed('bracket')).toEqual({ mark: 'running', sentence: 'Live, busy · 1 agent working' });
-    expect(expanded('bracket')).toEqual({ mark: 'none', sentence: 'Live, busy' });
+    expect(collapsed('bracket')).toEqual({ mark: 'running', sentence: '1 agent working' });
+    expect(expanded('bracket')).toEqual({ mark: 'none', sentence: undefined });
   });
 
   /* A background project's settings record needs a person: its row says so,
@@ -736,7 +733,7 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
       retrySave: async () => true,
     } as const;
     try {
-      expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: 'Live' });
+      expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: undefined });
       publishRecordIssue('bracket', 'entries', { ...settings, state: 'invalid' });
       publishRecordIssue('bracket', 'layout', {
         ...settings,
@@ -748,18 +745,18 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
       expect(collapsed('bracket')).toEqual({
         mark: 'attention',
         count: 2,
-        sentence: 'Live · 2 need you · Couldn’t confirm the save',
+        sentence: '2 need you · Couldn’t confirm the save',
       });
       expect(expanded('bracket')).toEqual({
         mark: 'attention',
         count: 2,
-        sentence: 'Live · Couldn’t confirm the save',
+        sentence: 'Couldn’t confirm the save',
       });
     } finally {
       publishRecordIssue('bracket', 'entries', undefined);
       publishRecordIssue('bracket', 'layout', undefined);
     }
-    expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: 'Live' });
+    expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: undefined });
   });
 
   /* R4: a live project whose kernel was refused says so on the row, with the
@@ -775,7 +772,7 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
     expect(rowOf('bracket').runtimeFailure).toContain('refusing to exceed 64 utility processes');
     expect(collapsed('bracket')).toEqual({
       mark: 'failed',
-      sentence: 'Live · Kernel refused · refusing to exceed 64 utility processes',
+      sentence: 'Kernel refused · refusing to exceed 64 utility processes',
     });
     expect(expanded('bracket').mark).toBe('failed');
   });
@@ -791,7 +788,7 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
 
     expect(collapsed('bracket')).toEqual({
       mark: 'running',
-      sentence: 'Live, busy · 1 agent working · Kernel refused · refusing to exceed 64 utility processes',
+      sentence: '1 agent working · Kernel refused · refusing to exceed 64 utility processes',
     });
   });
 
@@ -804,7 +801,7 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
 
     expect(collapsed('bracket')).toEqual({
       mark: 'failed',
-      sentence: 'Live · Kernel unavailable · Kernel boot failed: ENOENT: no such file or directory, open /x',
+      sentence: 'Kernel unavailable · Kernel boot failed: ENOENT: no such file or directory, open /x',
     });
   });
 
@@ -828,7 +825,7 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
     ]);
     driveChat('bracket', 'two', [{ type: 'runLifecycle', phase: 'paused' }]);
     expect(rowOf('bracket').attention).toBe(2);
-    expect(collapsed('bracket')).toEqual({ mark: 'attention', count: 2, sentence: 'Live · 2 need you' });
+    expect(collapsed('bracket')).toEqual({ mark: 'attention', count: 2, sentence: '2 need you' });
   });
 
   it('ranks needs-you over failed over running over finished', () => {
@@ -852,30 +849,31 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
     driveChat('bracket', 'arm', [{ type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed' }]);
     fakeRegistry.unread.add('arm');
     expect(rowOf('bracket').glyph).toBe('idle');
-    expect(collapsed('bracket')).toEqual({ mark: 'failed', sentence: 'Live · 1 chat failed' });
-    expect(expanded('bracket')).toEqual({ mark: 'none', sentence: 'Live' });
+    expect(collapsed('bracket')).toEqual({ mark: 'failed', sentence: '1 chat failed' });
+    expect(expanded('bracket')).toEqual({ mark: 'none', sentence: undefined });
     /* P57: looking at the chat quiets the rollup. */
     fakeRegistry.unread.delete('arm');
-    expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: 'Live' });
+    expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: undefined });
 
     liveProject('gearbox', { state: 'failed' });
     expect(rowOf('gearbox').glyph).toBe('failed');
     expect(expanded('gearbox')).toEqual({ mark: 'failed', sentence: 'Couldn’t open' });
   });
 
-  it('says whether every project is live (D12)', () => {
+  /* Sidebar hierarchy blueprint Q14, amending D12: no row says whether its project is running or closed. */
+  it('says nothing about whether a project is running or closed', () => {
     liveProject('bracket', { state: 'opening' });
     expect(collapsed('bracket')).toEqual({ mark: 'running', sentence: 'Opening…' });
     liveProject('bracket');
-    expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: 'Live' });
+    expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: undefined });
     closeProject('bracket', 'user');
-    expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: 'Closed' });
+    expect(collapsed('bracket')).toEqual({ mark: 'none', sentence: undefined });
   });
 
-  it('names a policy close on the row and says nothing more about a user close', () => {
+  it('keeps a policy close on the row model but does not speak it', () => {
     closeProject('enclosure', 'idle');
     expect(rowOf('enclosure').detail).toBe('Closed to save memory · 30 min idle');
-    expect(collapsed('enclosure').sentence).toBe('Closed to save memory · 30 min idle');
+    expect(collapsed('enclosure').sentence).toBeUndefined();
     closeProject('gearbox', 'budget');
     expect(rowOf('gearbox').detail).toBe('Closed · memory budget · reopen any time');
     closeProject('quadcopter', 'user');
@@ -888,7 +886,7 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
     liveProject('enclosure');
     revisions('enclosure', { branch: 'lid', dirty: true, sync: { state: 'failed', pendingCount: 2, error: 'quota' } });
     expect(rowOf('enclosure').detail).toBeUndefined();
-    expect(collapsed('enclosure')).toEqual({ mark: 'none', sentence: 'Live' });
+    expect(collapsed('enclosure')).toEqual({ mark: 'none', sentence: undefined });
   });
 
   it('names the chat facts the row draws', () => {
@@ -1218,10 +1216,10 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
     liveProject('enclosure');
     function Row(): React.JSX.Element {
       const row = useProjectSidebarRow('enclosure');
-      return <span>{selectProjectFacts(row, false).sentence}</span>;
+      return <span>{selectProjectFacts(row, false).sentence ?? 'quiet'}</span>;
     }
     render(<Row />);
-    expect(screen.getByText('Live')).toBeTruthy();
+    expect(screen.getByText('quiet')).toBeTruthy();
 
     act(() => {
       /* The client is created by the project's route subtree, after the
@@ -1229,14 +1227,14 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
       revisions('enclosure', { sync: { state: 'conflicted', pendingCount: 0 } });
       notifyRegistry();
     });
-    expect(screen.getByText('Live · 1 needs you · Needs your decision')).toBeTruthy();
+    expect(screen.getByText('1 needs you · Needs your decision')).toBeTruthy();
   });
 
   it('leaves `opening` when the registry says the project is live, with no chat spawned (W19-b)', () => {
     liveProject('enclosure', { state: 'opening' });
     function Row(): React.JSX.Element {
       const row = useProjectSidebarRow('enclosure');
-      return <span>{selectProjectFacts(row, false).sentence}</span>;
+      return <span>{selectProjectFacts(row, false).sentence ?? 'quiet'}</span>;
     }
     render(<Row />);
     expect(screen.getByText('Opening…')).toBeTruthy();
@@ -1249,7 +1247,7 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
       liveProject('enclosure');
       notifyRegistry();
     });
-    expect(screen.getByText('Live')).toBeTruthy();
+    expect(screen.getByText('quiet')).toBeTruthy();
   });
 
   it('re-subscribes when a chat id is bound to a freshly created root', () => {
@@ -1338,19 +1336,17 @@ const compiledHooks = await (async () => {
     )
     .replaceAll(/^export /gm, '');
   // oxlint-disable-next-line no-new-func -- running the app's own compiler output is the point of this pin.
-  const factory = new Function(
-    '__modules',
-    `${linked}\nreturn { useProjectSidebarRow, useChatSidebarStatus, useLiveNow };`,
-  ) as (dependencies: Record<string, unknown>) => {
+  const factory = new Function('__modules', `${linked}\nreturn { useProjectSidebarRow, useChatSidebarStatus };`) as (
+    dependencies: Record<string, unknown>,
+  ) => {
     useProjectSidebarRow: typeof useProjectSidebarRow;
     useChatSidebarStatus: typeof useChatSidebarStatus;
-    useLiveNow: typeof useLiveNow;
   };
   return factory(modules);
 })();
 
 describe('use-sidebar-status — pin (P66): every row reads its value from the store, compiled (DEF-9)', () => {
-  it('repaints the compiled project row, chat row and header when their own actors move', () => {
+  it('repaints the compiled project row and chat row when their own actors move', () => {
     liveProject('bracket', { state: 'opening' });
     const chat = driveChat('bracket', 'sweep', []);
 
@@ -1362,23 +1358,15 @@ describe('use-sidebar-status — pin (P66): every row reads its value from the s
       const status = compiledHooks.useChatSidebarStatus('bracket', 'sweep');
       return <span data-testid='chat'>{status?.state ?? 'none'}</span>;
     }
-    function Header(): React.JSX.Element {
-      const summary = compiledHooks.useLiveNow();
-      return (
-        <span data-testid='header'>{`${String(summary.projects)} live · ${summary.idleProjectIds.join(',')}`}</span>
-      );
-    }
 
     render(
       <>
         <ProjectRow />
         <ChatRow />
-        <Header />
       </>,
     );
     expect(screen.getByTestId('project').textContent).toBe('opening');
     expect(screen.getByTestId('chat').textContent).toBe('idle');
-    expect(screen.getByTestId('header').textContent).toBe('1 live · bracket');
 
     act(() => {
       liveProject('bracket', { runs: 1 });
@@ -1389,7 +1377,6 @@ describe('use-sidebar-status — pin (P66): every row reads its value from the s
 
     expect(screen.getByTestId('project').textContent).toBe('busy');
     expect(screen.getByTestId('chat').textContent).toBe('queued');
-    expect(screen.getByTestId('header').textContent).toBe('2 live · gearbox');
   });
 });
 

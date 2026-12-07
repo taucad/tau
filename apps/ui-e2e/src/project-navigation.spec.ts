@@ -564,12 +564,8 @@ test('project and chat rows reveal their actions over a dissolving name', async 
     );
     /* D3: the row reads "New"; its link carries the name "New project". */
     const newProject = document.querySelector<HTMLElement>('a[aria-label="New project"] [data-sidebar="menu-button"]');
-    /* `ProjectsLabel` appends a `N live` count beside the word whenever a
-     * project is open (`project-navigation.tsx`), so the label reads
-     * `Recents1 live` here. It is the sidebar's only group label. */
-    const projects = [...document.querySelectorAll<HTMLElement>('[data-slot="sidebar-group-label"]')].find((label) =>
-      label.textContent.startsWith('Recents'),
-    );
+    /* The project list has no caption (sidebar hierarchy blueprint Q2): the Projects nav row heads it. */
+    const projects = document.querySelector<HTMLElement>('[data-slot="project-list"]');
     const project = document.querySelector<HTMLElement>('[data-slot="project-trigger"]');
     const navButtons = [...document.querySelectorAll<HTMLElement>('[data-sidebar="menu-button"]')];
     /* The sidebar's standing destinations: `Projects`, the one `navMain` row
@@ -672,21 +668,26 @@ test('project and chat rows reveal their actions over a dissolving name', async 
     closeMetrics.background,
   );
 
-  /* Sidebar v2 (D7, D13, D15): actions take no width at rest, appear over the
-   * dissolving tail on hover, and never move the name. */
+  /* Sidebar hierarchy blueprint (Q10, R3): the actions take a slot reserved at the row's end, ⋯ then New chat
+   * 4 px apart, so revealing them never moves the name or its chevron. */
   const readProjectRow = async () =>
     target.evaluateLocator(projectTrigger, (element) => {
-      const actions = element.querySelector<HTMLElement>('.fade-action');
-      const label = element.querySelector<HTMLElement>('a .fade-label');
-      if (!actions || !label) {
+      const slot = element.querySelector<HTMLElement>('[data-slot="row-end"]');
+      const actions = element.querySelector<HTMLElement>('[data-slot="row-end"] > :last-child');
+      const label = element.querySelector<HTMLElement>('a .fade-label-hug');
+      const chevron = element.querySelector<HTMLElement>('[data-slot="name-region"] > button');
+      if (!slot || !actions || !label || !chevron) {
         throw new Error('Project row was not ready.');
       }
+      const buttons = [...actions.querySelectorAll<HTMLButtonElement>('button')];
       return {
-        actionLabels: [...actions.querySelectorAll<HTMLButtonElement>('button')].map((button) => button.ariaLabel),
+        actionLabels: buttons.map((button) => button.ariaLabel),
         actionsDisplay: getComputedStyle(actions).display,
-        fadeSize: getComputedStyle(label).getPropertyValue('--fade-label-size').trim(),
+        actionGap: getComputedStyle(actions).columnGap,
+        chevronLeft: chevron.getBoundingClientRect().left,
         height: element.getBoundingClientRect().height,
         labelWidth: label.getBoundingClientRect().width,
+        slotWidth: slot.getBoundingClientRect().width,
         truncated: element.querySelector('.truncate') !== null,
       };
     });
@@ -696,15 +697,16 @@ test('project and chat rows reveal their actions over a dissolving name', async 
     `New chat in ${projectNames.a}`,
   ]);
   expect(projectBeforeHover.actionsDisplay).toBe('none');
-  expect(projectBeforeHover.fadeSize).toBe('1.5rem');
+  expect(projectBeforeHover.slotWidth).toBe(52);
   expect(projectBeforeHover.height).toBe(28);
   expect(projectBeforeHover.truncated).toBe(false);
 
   await target.hover(projectTrigger);
   const projectOnHover = await readProjectRow();
   expect(projectOnHover.actionsDisplay).toBe('flex');
-  expect(projectOnHover.fadeSize).toBe('2.625rem');
+  expect(projectOnHover.actionGap).toBe('4px');
   expect(projectOnHover.labelWidth).toBe(projectBeforeHover.labelWidth);
+  expect(projectOnHover.chevronLeft).toBe(projectBeforeHover.chevronLeft);
 
   await target.mouseMove(1000, 899);
   const rowMetrics = await target.evaluate(() => {
@@ -716,7 +718,7 @@ test('project and chat rows reveal their actions over a dissolving name', async 
     const nextProjectBounds = projects[1].getBoundingClientRect();
     const chatBounds = chat.getBoundingClientRect();
     const chatList = chat.closest<HTMLElement>('[data-slot="sidebar-menu-sub"]');
-    const projectLabel = projects[0].querySelector('a .fade-label');
+    const projectLabel = projects[0].querySelector('a .fade-label-hug');
     const chatLabel = chat.querySelector('a .fade-label');
     if (!chatList || !projectLabel || !chatLabel) {
       throw new Error('Sidebar row labels were not ready.');
@@ -736,11 +738,11 @@ test('project and chat rows reveal their actions over a dissolving name', async 
   expect(rowMetrics.chatHasLeadingIcon).toBe(false);
   expect(rowMetrics.chatTooltipState).toBeNull();
   expect(rowMetrics.chatHeight).toBe(28);
-  /* D8: a chat name starts in its project's name column, on a rail under the chevron; its mark trails it. */
+  /* Q3: a chat name starts on its project name's edge, with no indent and no rail; D8: its mark trails it. */
   expect(Math.abs(rowMetrics.chatLabelLeft - rowMetrics.projectLabelLeft)).toBeLessThanOrEqual(0.5);
-  expect(rowMetrics.railWidth).toBe(1);
-  /* D10: an expanded project's block is separated from the next project. */
-  expect(rowMetrics.gapToNextProject).toBeGreaterThanOrEqual(4);
+  expect(rowMetrics.railWidth).toBe(0);
+  /* Q13 (amending D10): an expanded project's group has 12 px below it, 14 px between row boxes. */
+  expect(rowMetrics.gapToNextProject).toBeGreaterThanOrEqual(12);
   expect(rowMetrics.overflow).toBe(0);
 
   await target.hover(chatTrigger);

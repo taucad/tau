@@ -90,7 +90,10 @@ Geist Sans for UI text. Geist Mono for code, terminals, and numeric data. Produc
 | Diagram labels    | 14-16px            | 500     | 1.3                                      | 0                 |
 | Tabular data      | 14px               | 400     | 1.4                                      | 0, `tabular-nums` |
 
-**Minimum text size**: 12px. The only exception is icon labels in constrained spaces (e.g., file format badges at 9.5px) which must have a `title` attribute for accessibility.
+**Minimum text size**: 12px. Two exceptions:
+
+- Icon labels in constrained spaces (e.g., file format badges at 9.5px), which must have a `title` attribute for accessibility.
+- The sidebar project title, the group label over its chats: `--text-group-label`, 11.5/16 at weight 600 in `muted-foreground` (14/20 on a phone), turning `foreground` when its row is selected. Its contrast stays at least 4.5:1 in every theme. The operator chose the size on 2026-12-07 to match Claude's sidebar group labels (about 0.82 of the 14 px row text); no other text uses the token.
 
 ### Headings
 
@@ -344,7 +347,7 @@ Waiting and streaming can last minutes, so a decoration that runs for more than 
 - Raw `oklch()` in components (define tokens in their owning shared or app-specific stylesheet)
 - Animation durations exceeding 500ms
 - Shadows for elevation in dark mode (use tonal elevation via surface token lightness)
-- `text-[11px]` or any arbitrary size below 12px without accessibility justification
+- `text-[11px]` or any arbitrary size below 12px without accessibility justification (the sidebar project title's `--text-group-label` is the one named exception, §3)
 - A second implementation of a piece that has an owner in §5 (a local money formatter, card-brand label, plan grid or status badge)
 - A raw button, select, checkbox, label or table styled in place where a shared component or a new variant of it would serve (check the [component catalogue](../architecture/ui-components.md))
 - A bare `X` glyph as a close control, or a restyled dialog close button

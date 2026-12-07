@@ -1260,7 +1260,13 @@ describe('desktop main compute owner', () => {
       await bootstrap();
       const rated = state.handlers.get(agentHostRatingChannel)!;
       const trusted = { sender: { id: 7 }, senderFrame: { url: 'app://tau/' } };
-      const rating = { projectId: 'proj_a', chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1 };
+      const rating = {
+        projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+        chatId: 'chat-1',
+        runId: 'run-1',
+        value: 'positive',
+        at: 1,
+      };
 
       await rated(trusted, rating);
       expect(state.servicesSend).toHaveBeenCalledExactlyOnceWith({ type: 'agent-host-rated', ...rating });
@@ -1273,11 +1279,25 @@ describe('desktop main compute owner', () => {
       await expect(rated(trusted, { ...rating, projectId: '' })).rejects.toThrow();
       await expect(rated(trusted, { ...rating, routeKey: '' })).rejects.toThrow();
       await expect(rated(trusted, { ...rating, routeKey: 7 })).rejects.toThrow();
+      /* A malformed id is refused, never relayed: a project id that is not one, a route key that is neither a minted
+       * key nor, on a migrated row, the project id itself. */
+      await expect(rated(trusted, { ...rating, projectId: 'proj_a' })).rejects.toThrow();
+      await expect(rated(trusted, { ...rating, projectId: 'wc_aaaaaaaaaaaaaaaaaaaaa' })).rejects.toThrow();
+      await expect(rated(trusted, { ...rating, routeKey: 'wc_copy' })).rejects.toThrow();
+      await expect(rated(trusted, { ...rating, routeKey: 'proj_bbbbbbbbbbbbbbbbbbbbb' })).rejects.toThrow();
       expect(state.servicesSend).toHaveBeenCalledOnce();
 
       /* Project identity W8: a minted copy's rating names its route key beside the project id, and main keeps both. */
-      await rated(trusted, { ...rating, routeKey: 'wc_copy' });
-      expect(state.servicesSend).toHaveBeenLastCalledWith({ type: 'agent-host-rated', ...rating, routeKey: 'wc_copy' });
+      const routeKey = 'wc_copycopycopycopycopy0';
+      await rated(trusted, { ...rating, routeKey });
+      expect(state.servicesSend).toHaveBeenLastCalledWith({ type: 'agent-host-rated', ...rating, routeKey });
+      /* A migrated row's key is its project id. */
+      await rated(trusted, { ...rating, routeKey: rating.projectId });
+      expect(state.servicesSend).toHaveBeenLastCalledWith({
+        type: 'agent-host-rated',
+        ...rating,
+        routeKey: rating.projectId,
+      });
       state.servicesSend.mockClear();
 
       /* A quiescing utility takes no request: the rating is only a missing feedback fact, never a renderer error. */

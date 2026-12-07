@@ -1,4 +1,5 @@
 import { desktopNativeKernelChannels } from '@taucad/types/desktop-native-kernels';
+import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
 import type { WindowsSandboxSetUpOutcome } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
@@ -1635,11 +1636,14 @@ const bootstrapElectronApp = async (): Promise<void> => {
    * project host that ran the turn reports it under the feedback grant once the run has ended. */
   ipcMain.handle(agentHostRatingChannel, async (event, payload) => {
     const { projectId, routeKey, chatId, runId, value, at } = (payload ?? {}) as Record<string, unknown>;
+    /* The project id is the project's own, and a route key is the copy's: a minted key, or on a migrated row the project
+     * id itself (project identity OQ3). A frame naming anything else is refused, never relayed. */
     if (
       !trusted(event.senderFrame) ||
+      !projectIdSchema.safeParse(projectId).success ||
+      (routeKey !== undefined && !workingCopyKeysSchema.safeParse({ workingCopyId: routeKey, projectId }).success) ||
       typeof projectId !== 'string' ||
-      projectId === '' ||
-      (routeKey !== undefined && (typeof routeKey !== 'string' || routeKey === '')) ||
+      (routeKey !== undefined && typeof routeKey !== 'string') ||
       typeof chatId !== 'string' ||
       chatId === '' ||
       typeof runId !== 'string' ||

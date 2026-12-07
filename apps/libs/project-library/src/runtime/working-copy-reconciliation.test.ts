@@ -14,12 +14,12 @@ import { copiedFolderKey } from '@taucad/files-ui/filesystem/working-copy-row';
 import {
   copyEvidenceFiles,
   detectByteCopy,
-  heldCopiesInFolder,
   readCopyEvidence,
   reconcileWorkingCopies,
   rowsToProbe,
 } from '#runtime/working-copy-reconciliation.js';
 import type { CopyEvidence, ReconcileInput, RowProbe } from '#runtime/working-copy-reconciliation.js';
+import { heldCopiesInFolder } from '#runtime/held-copy-folder.js';
 
 const id = (letter: string): ProjectId => projectIdSchema.parse(`proj_${letter.repeat(21)}`);
 const key = (letter: string): WorkingCopyId => workingCopyIdSchema.parse(`wc_${letter.repeat(21)}`);

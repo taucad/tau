@@ -1,0 +1,263 @@
+/**
+ * The writes of a held copy's row (project identity W9): **Make a separate project**'s mark and row move, the choice
+ * recorded once for a copied folder, **Keep in sync**'s settle and a separation given up. Only the held-copy commands
+ * write them, read when one runs, so none of it is in the interactive tier of a page that only lists or opens projects.
+ * They write the `tau-fs-handles` database through `handle-store.ts`, which owns it.
+ *
+ * @module
+ */
+import { generateWorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import {
+  metaStoreName,
+  readRequest,
+  readWorkingCopyRow,
+  upgradeDroppedMetaKey,
+  waitForTransaction,
+  withDb,
+  withProjectRootConfigurationMutation,
+  workingCopiesStoreName,
+} from '#filesystem/handle-store.js';
+import { forgetWorkingCopies, rememberWorkingCopies } from '#filesystem/working-copy-row.js';
+import type { HeldChoice, SeparatingTo, WorkingCopyRow } from '#filesystem/working-copy-row.js';
+
+/**
+ * Mark **Make a separate project** under way on one row (project identity W9, OQ22, I15), before the directory's
+ * identity names the new project: the row keeps its project id and key, and records the project it becomes and, for a
+ * migrated row whose key is the project id it leaves, the minted key it moves to. A discovery pass that then finds the
+ * directory holding either id keeps the row and its device state (`reconcileWorkingCopies`), and a pass that planned a
+ * drop before the mark applies none to a row it finds marked (`applyDiscovery`). A choice recorded for the copy's
+ * folder is dropped in the same write, so a recorded **Keep in sync** never applies under a separation. Idempotent: a row already marked
+ * keeps the key it was given, so a retried separation moves the row to one key.
+ *
+ * @param workingCopyId - The row's key.
+ * @param becomes - The project the copy becomes.
+ * @returns The row as stored, or `undefined` when no row has the key.
+ * @public
+ */
+export async function markWorkingCopySeparating(
+  workingCopyId: WorkingCopyId,
+  becomes: ProjectId,
+): Promise<WorkingCopyRow | undefined> {
+  const marked = await withProjectRootConfigurationMutation(async () =>
+    withDb(async (db) => {
+      const tx = db.transaction(workingCopiesStoreName, 'readwrite');
+      const done = waitForTransaction(tx);
+      const store = tx.objectStore(workingCopiesStoreName);
+      const stored: unknown = await readRequest(store.get(workingCopyId));
+      const row = readWorkingCopyRow(stored);
+      if (row === undefined) {
+        await done;
+        return undefined;
+      }
+      const rekeyed = (row.workingCopyId as string) === row.projectId;
+      const successor = row.separating?.workingCopyId ?? (rekeyed ? generateWorkingCopyId() : undefined);
+      /* A choice recorded for the copy's folder no longer applies: the separation is the choice now (W9 review M1). */
+      const { heldChoice: _choice, ...kept } = stored as Record<string, unknown>;
+      const next = {
+        ...kept,
+        separating: { projectId: becomes, ...(successor === undefined ? {} : { workingCopyId: successor }) },
+      };
+      store.put(next);
+      await done;
+      return readWorkingCopyRow(next);
+    }),
+  );
+  if (marked !== undefined) {
+    rememberWorkingCopies([marked]);
+  }
+  return marked;
+}
+
+/**
+ * Finish **Make a separate project** on one marked row (project identity W9, OQ22): the row takes the project it was
+ * marked to become, and keeps its directory. A row keyed by its own key keeps it, so the device state its key names
+ * stays with it. A migrated row's key is the project id it is leaving, so it moves to the key the mark gave it in the
+ * same transaction (I15); it stays a `discovered` row, as a copy found on this device, and its old key is recorded,
+ * marked `reason: 'separated'`, until the library releases what is still stored under it, so a crash before that
+ * release leaves it reachable (`getUpgradeDroppedWorkingCopies`). The row's byte-copy hold and cloud facts are dropped:
+ * the copy's own hold record decides, and it has no cloud remote now. So is a choice recorded for its folder: the
+ * separation applied it, or the person chose for this copy alone. A row that is not marked, or no longer holds the
+ * key, is answered as it is stored (a retry after the move finds the moved row by the mark's key).
+ *
+ * @param workingCopyId - The row's key when it was marked.
+ * @param separating - The mark.
+ * @returns The row as stored afterwards, or `undefined` when neither key holds a row.
+ * @public
+ */
+export async function separateWorkingCopy(
+  workingCopyId: WorkingCopyId,
+  separating: SeparatingTo,
+): Promise<WorkingCopyRow | undefined> {
+  const separated = await withProjectRootConfigurationMutation(async () =>
+    withDb(async (db) => {
+      const tx = db.transaction([workingCopiesStoreName, metaStoreName], 'readwrite');
+      const done = waitForTransaction(tx);
+      const store = tx.objectStore(workingCopiesStoreName);
+      const stored: unknown = await readRequest(store.get(workingCopyId));
+      const row = readWorkingCopyRow(stored);
+      if (row?.separating === undefined || row.separating.projectId !== separating.projectId) {
+        const moved =
+          row ??
+          (separating.workingCopyId === undefined
+            ? undefined
+            : readWorkingCopyRow(await readRequest(store.get(separating.workingCopyId))));
+        await done;
+        return moved;
+      }
+      const successor = row.separating.workingCopyId;
+      const {
+        cloudHeld: _held,
+        unsyncedAtClose: _unsynced,
+        separating: _separating,
+        heldChoice: _choice,
+        ...kept
+      } = stored as Record<string, unknown>;
+      const next = {
+        ...kept,
+        projectId: separating.projectId,
+        cloudRemote: false,
+        ...(successor === undefined ? {} : { workingCopyId: successor, origin: 'discovered' }),
+      };
+      if (successor !== undefined) {
+        store.delete(workingCopyId);
+        const meta = tx.objectStore(metaStoreName);
+        const recorded: unknown = await readRequest(meta.get(upgradeDroppedMetaKey));
+        const rows: unknown =
+          typeof recorded === 'object' && recorded !== null ? Reflect.get(recorded, 'rows') : undefined;
+        const earlier: unknown[] = Array.isArray(rows) ? rows : [];
+        const { separating: _mark, ...left } = row;
+        meta.put({
+          key: upgradeDroppedMetaKey,
+          rows: [...earlier, { ...left, reason: 'separated', successor }],
+        });
+      }
+      store.put(next);
+      await done;
+      return readWorkingCopyRow(next);
+    }),
+  );
+  if (separated !== undefined) {
+    if ((separated.workingCopyId as string) !== workingCopyId) {
+      forgetWorkingCopies([workingCopyId]);
+    }
+    rememberWorkingCopies([separated]);
+  }
+  return separated;
+}
+
+/**
+ * Record the person's choice for held copies, once for a whole copied folder (project identity W9, OQ1 option B): every
+ * row in one transaction, each stored value spread so a field this build does not know stays (FW7 review R1). A key
+ * with no row, or a row a separation is already under way on, is skipped. Each copy applies the choice at its next
+ * open, only while it is held (`keepWorkingCopyInSync` or the separation clears it then; `recordWorkingCopyOpened`
+ * clears it on a copy found not held).
+ *
+ * @param workingCopyIds - The held copies' keys.
+ * @param choice - **Keep in sync** or **Make a separate project**.
+ * @returns The keys the choice was recorded on.
+ * @public
+ */
+export async function recordHeldChoices(
+  workingCopyIds: readonly WorkingCopyId[],
+  choice: HeldChoice,
+): Promise<WorkingCopyId[]> {
+  if (workingCopyIds.length === 0) {
+    return [];
+  }
+  const recorded = await withDb(async (db) => {
+    const tx = db.transaction(workingCopiesStoreName, 'readwrite');
+    const done = waitForTransaction(tx);
+    const store = tx.objectStore(workingCopiesStoreName);
+    const rows: WorkingCopyRow[] = [];
+    for (const workingCopyId of new Set(workingCopyIds)) {
+      // oxlint-disable-next-line no-await-in-loop -- one transaction: each row is read before it is rewritten.
+      const stored: unknown = await readRequest(store.get(workingCopyId));
+      const row = readWorkingCopyRow(stored);
+      if (row === undefined || row.separating !== undefined) {
+        continue;
+      }
+      const next = {
+        ...(stored as Record<string, unknown>),
+        heldChoice: choice,
+      };
+      store.put(next);
+      const read = readWorkingCopyRow(next);
+      if (read !== undefined) {
+        rows.push(read);
+      }
+    }
+    await done;
+    return rows;
+  });
+  rememberWorkingCopies(recorded);
+  return recorded.map((row) => row.workingCopyId);
+}
+
+/* Rewrite one stored row in one transaction, the stored value spread so a field this build does not know stays. */
+const rewriteWorkingCopyRow = async (
+  workingCopyId: WorkingCopyId,
+  change: (stored: Record<string, unknown>, row: WorkingCopyRow) => Record<string, unknown> | undefined,
+): Promise<WorkingCopyRow | undefined> => {
+  const rewritten = await withProjectRootConfigurationMutation(async () =>
+    withDb(async (db) => {
+      const tx = db.transaction(workingCopiesStoreName, 'readwrite');
+      const done = waitForTransaction(tx);
+      const store = tx.objectStore(workingCopiesStoreName);
+      const stored: unknown = await readRequest(store.get(workingCopyId));
+      const row = readWorkingCopyRow(stored);
+      const next = row === undefined ? undefined : change(stored as Record<string, unknown>, row);
+      if (next !== undefined) {
+        store.put(next);
+      }
+      await done;
+      return next === undefined ? undefined : readWorkingCopyRow(next);
+    }),
+  );
+  if (rewritten !== undefined) {
+    rememberWorkingCopies([rewritten]);
+  }
+  return rewritten;
+};
+
+/**
+ * **Keep in sync** was applied to a held copy (W9): the row drops any separation mark and any recorded choice. The
+ * copy is its original's again, so a separation a crash cut short must never be finished on it (the library's next
+ * start would otherwise name a new project in a directory whose cloud remote is the original's), and no recorded
+ * choice may apply to it later.
+ *
+ * @param workingCopyId - The copy's key.
+ * @returns The row as stored, or `undefined` when no row has the key or nothing changed.
+ * @public
+ */
+export async function keepWorkingCopyInSync(workingCopyId: WorkingCopyId): Promise<WorkingCopyRow | undefined> {
+  return rewriteWorkingCopyRow(workingCopyId, (stored, row) => {
+    if (row.separating === undefined && row.heldChoice === undefined) {
+      return undefined;
+    }
+    const { separating: _mark, heldChoice: _choice, ...kept } = stored;
+    return kept;
+  });
+}
+
+/**
+ * Give up a separation that can no longer be finished (W9): the row drops its mark when the mark names `becomes`, and
+ * keeps its key, its project id and every device state its key holds. Nothing is released.
+ *
+ * @param workingCopyId - The row's key.
+ * @param becomes - The project the mark names.
+ * @returns The row as stored, or `undefined` when no row carries that mark.
+ * @public
+ */
+export async function abandonWorkingCopySeparation(
+  workingCopyId: WorkingCopyId,
+  becomes: ProjectId,
+): Promise<WorkingCopyRow | undefined> {
+  return rewriteWorkingCopyRow(workingCopyId, (stored, row) => {
+    if (row.separating?.projectId !== becomes) {
+      return undefined;
+    }
+    const { separating: _mark, ...kept } = stored;
+    return kept;
+  });
+}

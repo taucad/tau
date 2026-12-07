@@ -110,6 +110,15 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   },
   getProjectFileSystemConfig: async (key: string) => separation.rows.get(key),
   listWorkspaces: async () => separation.workspaces,
+  getAllProjectFileSystemConfigs: async () => [...separation.rows.values()],
+  getHeldWorkingCopyKeys: async (keys: readonly string[]) => new Set(keys.filter((key) => separation.rows.has(key))),
+  getUpgradeDroppedWorkingCopies: async () => [...separation.dropped],
+  settleUpgradeDroppedWorkingCopies: async (keys: readonly string[]) => {
+    separation.dropped = separation.dropped.filter((row) => !keys.includes(row.workingCopyId));
+  },
+}));
+/* The held copy's row writes (W9), over the same model rows. */
+vi.mock('@taucad/files-ui/filesystem/held-copy-rows', () => ({
   recordHeldChoices: async (keys: readonly string[], choice: string) => {
     separation.crash('choice');
     const recorded = keys.filter(
@@ -140,12 +149,6 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
     const { separating: _mark, ...kept } = row;
     separation.rows.set(key, kept as ModelRow);
     return kept;
-  },
-  getAllProjectFileSystemConfigs: async () => [...separation.rows.values()],
-  getHeldWorkingCopyKeys: async (keys: readonly string[]) => new Set(keys.filter((key) => separation.rows.has(key))),
-  getUpgradeDroppedWorkingCopies: async () => [...separation.dropped],
-  settleUpgradeDroppedWorkingCopies: async (keys: readonly string[]) => {
-    separation.dropped = separation.dropped.filter((row) => !keys.includes(row.workingCopyId));
   },
   markWorkingCopySeparating: async (key: string, becomes: string) => {
     separation.crash('mark');

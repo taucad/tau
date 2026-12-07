@@ -7,6 +7,7 @@ import { idPrefix } from '@taucad/types/constants';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import type * as HandleStore from '#filesystem/handle-store.js';
+import type * as HeldCopyRows from '#filesystem/held-copy-rows.js';
 import type * as WorkingCopyRowModule from '#filesystem/working-copy-row.js';
 import { workingCopyLocatorKey } from '#filesystem/working-copy-row.js';
 
@@ -62,7 +63,7 @@ const writeAll = async (db: IDBDatabase, store: string, values: readonly unknown
 /** A fresh profile; with `v4`, one an older build left at version 4 holding these route rows. */
 const loadStore = async (
   v4?: readonly V4Config[],
-): Promise<typeof HandleStore & Pick<typeof WorkingCopyRowModule, 'knownWorkingCopy'>> => {
+): Promise<typeof HandleStore & typeof HeldCopyRows & Pick<typeof WorkingCopyRowModule, 'knownWorkingCopy'>> => {
   globalThis.indexedDB = new IDBFactory();
   if (v4 !== undefined) {
     const db = await open(4, (created) => {
@@ -76,9 +77,11 @@ const loadStore = async (
   }
   vi.resetModules();
   const store = await import('#filesystem/handle-store.js');
+  /* The held copy's row writes (W9) live beside the store and write its database. */
+  const heldCopyRows = await import('#filesystem/held-copy-rows.js');
   const { knownWorkingCopy } = await import('#filesystem/working-copy-row.js');
   await store.pinHomeStorageBackend('indexeddb');
-  return { ...store, knownWorkingCopy };
+  return { ...store, ...heldCopyRows, knownWorkingCopy };
 };
 
 type Store = Awaited<ReturnType<typeof loadStore>>;

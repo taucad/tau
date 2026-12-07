@@ -165,7 +165,7 @@ export const ChatActivityStatus = ({ cue, startedAt, className }: ChatActivitySt
   return (
     <div
       data-slot='activity-live-line'
-      className={cn('flex h-6 min-w-0 items-center gap-1.5 text-xs font-normal text-muted-foreground', className)}
+      className={cn('flex h-6 min-w-0 items-center gap-1.5 text-sm font-normal text-muted-foreground', className)}
     >
       <ChatActivityLineContent leading={leading} label={label} meta={meta} isCollapsible={false} />
     </div>

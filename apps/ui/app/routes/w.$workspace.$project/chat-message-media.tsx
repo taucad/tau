@@ -229,7 +229,7 @@ export function ChatMessageMediaThumbnails({ media }: { readonly media: readonly
         <span
           data-slot='media-thumbnails-more'
           className={cn(
-            'pr-0.5 text-xs text-muted-foreground/80 tabular-nums',
+            'pr-0.5 text-sm text-muted-foreground/80 tabular-nums',
             shown.length === maxMediaThumbnails && '@max-md/activity-line:hidden',
           )}
         >
@@ -240,7 +240,7 @@ export function ChatMessageMediaThumbnails({ media }: { readonly media: readonly
       {shown.length === maxMediaThumbnails ? (
         <span
           data-slot='media-thumbnails-more-narrow'
-          className='hidden pr-0.5 text-xs text-muted-foreground/80 tabular-nums @max-md/activity-line:inline'
+          className='hidden pr-0.5 text-sm text-muted-foreground/80 tabular-nums @max-md/activity-line:inline'
         >
           +{earlier + 1}
         </span>
@@ -249,7 +249,7 @@ export function ChatMessageMediaThumbnails({ media }: { readonly media: readonly
         <span
           key={item.url}
           className={cn(
-            'block h-5 w-7 overflow-hidden rounded-sm border bg-background',
+            'block h-6 w-8 overflow-hidden rounded-sm border bg-background',
             index === 0 && shown.length === maxMediaThumbnails && '@max-md/activity-line:hidden',
           )}
         >

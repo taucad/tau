@@ -13,6 +13,8 @@ type ChatWorkedFoldProps = {
   readonly elapsed?: string;
   /** What did not go through ("2 failed"), stated ahead of the summary so a line cut short still shows it. */
   readonly shortfall?: string;
+  /** Held at the line's far edge, as on every activity line: the narrative's latest images. */
+  readonly trailing?: React.ReactNode;
 };
 
 /**
@@ -21,14 +23,21 @@ type ChatWorkedFoldProps = {
  * The line rests closed and only the reader opens it, like every transcript disclosure. Opened, the narrative reads
  * as it did live, under a hairline that marks where it ends and the answer begins.
  *
- * @param properties - The fold's summary, the time worked and the narrative it holds.
+ * @param properties - The fold's summary, the time worked, its image preview and the narrative it holds.
  * @returns The fold's line and, once opened, the narrative.
  */
-export function ChatWorkedFold({ summary, children, elapsed, shortfall }: ChatWorkedFoldProps): React.JSX.Element {
+export function ChatWorkedFold({
+  summary,
+  children,
+  elapsed,
+  shortfall,
+  trailing,
+}: ChatWorkedFoldProps): React.JSX.Element {
   const detail = summary === '' ? '' : `${summary.charAt(0).toLowerCase()}${summary.slice(1)}`;
   const separator = <span className='shrink-0 whitespace-pre'> · </span>;
   return (
-    <Collapsible data-slot='worked-fold'>
+    /* A width container, like an activity group, so the preview shows fewer images in a narrow pane. */
+    <Collapsible data-slot='worked-fold' className='@container/activity-line'>
       <CollapsibleTrigger asChild>
         {/* Text-first like every settled activity line: the leading slot belongs to the live line alone. */}
         <Button variant='ghost' size='xs' className={activityLineClassName}>
@@ -52,6 +61,11 @@ export function ChatWorkedFold({ summary, children, elapsed, shortfall }: ChatWo
             aria-hidden='true'
             className={cn(activityChevronClassName, 'group-data-[state=open]/chat-tool-trigger:rotate-90')}
           />
+          {trailing === undefined || trailing === null ? undefined : (
+            <span data-slot='activity-line-trailing' className='ml-auto flex shrink-0 items-center gap-1 pl-2'>
+              {trailing}
+            </span>
+          )}
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent>

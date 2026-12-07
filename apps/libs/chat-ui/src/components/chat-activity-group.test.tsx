@@ -50,7 +50,7 @@ describe('ChatActivityGroup', () => {
     const trigger = screen.getByRole('button', { name: 'Read files, ran commands' });
     const children = [...trigger.children];
 
-    expect(trigger).toHaveClass('items-center', 'gap-1.5', 'text-xs', 'font-normal');
+    expect(trigger).toHaveClass('items-center', 'gap-1.5', 'text-sm', 'font-normal');
     expect(trigger).not.toHaveAttribute('aria-busy');
     expect(children[0]).toHaveAttribute('data-slot', 'activity-line-label');
     expect(children[1]).toHaveClass('lucide-chevron-right');

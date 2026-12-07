@@ -449,7 +449,7 @@ describe('Activity feed screenshots', () => {
     await shoot('08-live-starting');
   });
 
-  it('09: a finished turn folds its working narrative; opened, every group reads in the past tense', async () => {
+  it('09: a finished turn folds its working narrative, previewing its images; opened, every group reads in the past tense', async () => {
     const started = Date.now() - 332 * second;
     mount({
       messages: [
@@ -471,6 +471,9 @@ describe('Activity feed screenshots', () => {
       run: 'done',
     });
     expect(liveLines()).toHaveLength(0);
+    // The folded line previews the narrative's latest images, as every activity line does.
+    const foldPreview = document.querySelector('[data-slot="worked-fold"] > button [data-slot="media-thumbnails"]');
+    expect(foldPreview?.querySelectorAll('img')).toHaveLength(3);
     await shoot('09-settled-folded');
     await open(/^Worked for 5m 3\ds/u);
     await shoot('09-settled-folded-open');

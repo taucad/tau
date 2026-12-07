@@ -460,6 +460,15 @@ const activityGroupMedia = (parts: readonly MyMessagePart[]): readonly ChatMedia
     return rendering?.kind === 'dynamic' ? externalPartMedia(rendering.part) : [];
   });
 
+/**
+ * Every image a folded narrative produced, in order: what its "Worked for" line previews.
+ *
+ * @param groups - The narrative's groups.
+ * @returns Their media, oldest first.
+ */
+const narrativeMedia = (groups: readonly ActivityGroup[]): readonly ChatMedia[] =>
+  groups.flatMap((group) => activityGroupMedia(group.kind === 'singleton' ? [group.part] : group.parts));
+
 const reportTestRowOpened = (): void => {
   reportTourAction('verify');
 };
@@ -672,7 +681,13 @@ function AssistantParts({
           ]
         : [
             ...fold.leading.map((group) => renderGroup(group)),
-            <ChatWorkedFold key='worked-fold' summary={fold.summary} elapsed={elapsed} shortfall={fold.shortfall}>
+            <ChatWorkedFold
+              key='worked-fold'
+              summary={fold.summary}
+              elapsed={elapsed}
+              shortfall={fold.shortfall}
+              trailing={<ChatMessageMediaThumbnails media={narrativeMedia(fold.narrative)} />}
+            >
               {fold.narrative.map((group) => renderGroup(group))}
             </ChatWorkedFold>,
             ...fold.kept.map((group) => renderGroup(group)),

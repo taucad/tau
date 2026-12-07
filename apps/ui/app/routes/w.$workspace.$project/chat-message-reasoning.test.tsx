@@ -88,7 +88,7 @@ describe('ChatMessageReasoning', () => {
     const trigger = screen.getByRole('button', { name: 'Thought briefly' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(trigger).not.toHaveClass('italic');
-    expect(trigger).toHaveClass('text-xs', 'gap-1.5');
+    expect(trigger).toHaveClass('text-sm', 'gap-1.5');
     expect(trigger.firstElementChild).toHaveAttribute('data-slot', 'activity-line-label');
     expect(trigger.querySelector('.lucide-thought-bubble')).toBeNull();
     expect(trigger.querySelector('.lucide-chevron-right')).not.toHaveClass('opacity-0');

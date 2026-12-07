@@ -34,11 +34,11 @@ export const activityContainerClassName = 'mt-0.5 mb-1.5 overflow-hidden rounded
 
 /** The shared disclosure chevron: always visible, because a touch screen has no hover to reveal it. */
 export const activityChevronClassName =
-  'size-3 shrink-0 opacity-60 transition-[opacity,transform] duration-200 group-hover/chat-tool-trigger:opacity-100 group-focus-visible/chat-tool-trigger:opacity-100 motion-reduce:transition-none';
+  'size-3.5 shrink-0 opacity-60 transition-[opacity,transform] duration-200 group-hover/chat-tool-trigger:opacity-100 group-focus-visible/chat-tool-trigger:opacity-100 motion-reduce:transition-none';
 
-/** One activity line's trigger: a muted, full-width, text-first row that lights on hover. */
+/** One activity line's trigger: a muted, full-width, text-first row at the transcript's body size that lights on hover. */
 export const activityLineClassName =
-  'group/chat-tool-trigger -ml-2 flex w-full min-w-0 items-center justify-start gap-1.5 overflow-hidden font-normal text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent pointer-coarse:min-h-8';
+  'group/chat-tool-trigger -ml-2 flex w-full min-w-0 items-center justify-start gap-1.5 overflow-hidden text-sm font-normal text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent pointer-coarse:min-h-8';
 
 type ChatActivityLineContentProps = {
   /** What the line says: a past-tense summary at rest, the present-tense action while live. */

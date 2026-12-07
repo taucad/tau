@@ -39,7 +39,7 @@ export function ChatTranscriptDivider({ label, tone, className }: ChatTranscript
       aria-label={label}
       data-slot='transcript-divider'
       data-tone={tone}
-      className={cn('flex items-center gap-3 py-2 text-xs text-muted-foreground select-none', className)}
+      className={cn('flex items-center gap-3 py-2 text-sm text-muted-foreground select-none', className)}
     >
       <span aria-hidden='true' className={rule} style={waveStyle} />
       <span aria-hidden='true' className='shrink-0 tabular-nums'>

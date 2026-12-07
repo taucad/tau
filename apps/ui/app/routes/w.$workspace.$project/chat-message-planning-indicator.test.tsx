@@ -102,7 +102,19 @@ describe('ChatMessagePlanning', () => {
       act(() => {
         vi.advanceTimersByTime(11_000);
       });
-      setChat('streaming', [user('u1'), assistant('a1', [{ type: 'text', text: 'Draft', state: 'streaming' }])]);
+      setChat('streaming', [
+        user('u1'),
+        assistant('a1', [
+          {
+            type: 'dynamic-tool',
+            toolName: 'exec',
+            toolCallId: 'cmd',
+            state: 'input-available',
+            input: {},
+            toolMetadata: { tau: { kind: 'execute' } },
+          },
+        ]),
+      ]);
       view.rerender(<ChatMessageLiveLine />);
       expect(screen.getByRole('timer')).toHaveTextContent('1m 1s');
       expect(indicator()).not.toContainElement(screen.getByRole('timer'));

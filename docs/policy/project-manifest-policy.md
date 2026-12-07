@@ -215,7 +215,7 @@ Discovery carries `projectId` beside `manifest` and physical `locator`. Initiali
 
 Keep generated identity hidden from agent views and exclude it from normal revisions and portable shares. Watch identity changes and invalidate resolved bindings through the owning machine. A raw copy retaining the sidecar retains identity and lists as a working copy of its own, held from the cloud while it is a detected byte copy (`docs/policy/revisions-policy.md` rule 2); explicit Duplicate creates a fresh identity. A move preserving the record retains identity.
 
-Degraded views are lossy. Refuse implicit writes while degraded; explicit Repair alone canonicalizes them and is unavailable for JSON syntax errors. Adopt restores a remembered route identity only after fresh uniqueness verification. Two copies of one project are never a conflict to resolve; only **Make a separate project**, which the person chooses, gives a copy a new identity. Preserve both manifest and generated identity through partial deletion failure.
+Degraded views are lossy. Refuse implicit writes while degraded; explicit Repair alone canonicalizes them and is unavailable for JSON syntax errors. Adopt restores a remembered route identity only after fresh uniqueness verification. Two copies of one project are never a conflict to resolve; only **Make a separate project**, which the person chooses, gives an identified copy a new identity. Preserve both manifest and generated identity through partial deletion failure.
 
 **Why**: Authoring a declaration must not require minting an ID, while a broken declaration must not erase an established route, chats or recovery ownership.
 

@@ -165,7 +165,7 @@ Any user-driven project binding change MUST go through the binding-transaction h
 
 Missing or stale bindings surface `WorkspaceDirectoryRequiredError('missing')` via the recovery overlay; a known workspace row without a handle surfaces `disconnected` and retains its id/name for exact-id recovery. Legacy projects without an explicit `workspaceId` are prompted on first load. The v2 → v3 IDB migration only promotes the legacy `'root'` handle to a regular workspace row — it does not auto-bind projects.
 
-Ordinary discovery MUST NOT rebind a project away from a known incomplete workspace root. Historical duplicate identities may be repaired only by an explicit user-confirmed transaction after a fresh complete canonical-root scan proves one unique matching project id and provider path, the source row has no handle, and the config is unchanged. That transaction may update configs, creation preference, and now-unreferenced source rows; it must not write project files.
+Ordinary discovery MUST NOT rebind a project away from a known incomplete workspace root.
 
 ### 12. Project creation is journal → authority commit → local resources
 

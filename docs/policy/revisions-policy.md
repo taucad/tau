@@ -43,7 +43,7 @@ Use each term for exactly one concept and keep engineering terms out of product 
 | Project         | Directory containing `tau.json`; unit of export, portability, and revision history                                                                                                     |
 | Working copy    | Engineering term only: one project directory on one device, with its own repository, records and checkouts, keyed there by its working-copy id. It contains checkouts and is never one |
 | Copy            | What a person sees of a working copy: the noun with its place ("the copy in tau-workspace", "on this device", "cloud copy"); never working copy, clone, checkout or identity           |
-| Held copy       | Copy detected as a byte copy of a sibling and held from the cloud (rule 2) until the person chooses **Keep in sync** or **Make a separate project**                                    |
+| Held copy       | Engineering term only; the product says "This folder is a copy of X": a copy held from the cloud (rule 2) until the person chooses **Keep in sync** or **Make a separate project**     |
 | Revision        | Engineering term only: immutable authored tree plus parents, provenance, and summary, addressed by commit id                                                                           |
 | History entry   | What a person sees of one revision: its title, who and time, and no number                                                                                                             |
 | Revision graph  | Revisions and named refs of one working copy; one repository per working copy                                                                                                          |

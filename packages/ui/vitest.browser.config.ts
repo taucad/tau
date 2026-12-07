@@ -47,6 +47,10 @@ export default defineConfig({
         async emulateForcedColors({ page }, active: boolean) {
           await page.emulateMedia({ forcedColors: active ? 'active' : 'none' });
         },
+        /** `prefers-reduced-motion: reduce`, so reduced-motion styles apply. */
+        async emulateReducedMotion({ page }, reduce: boolean) {
+          await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' });
+        },
         /** `prefers-contrast: more`, so increased-contrast styles apply. */
         async emulateMoreContrast({ page }, more: boolean) {
           await page.emulateMedia({ contrast: more ? 'more' : 'no-preference' });

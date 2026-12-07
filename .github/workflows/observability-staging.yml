@@ -145,6 +145,9 @@ jobs:
   # Project identity W11 (OQ13): the working-copies store upgrade reaches production only after it has run on taucad.dev
   # with the migration check passing. A fresh browser profile on the deployed site is seeded with a pre-W7 profile in the
   # operator diagnostic's shape and upgraded by the deployed build; nothing leaves the browser, and no account signs in.
+  # A deploy-triggered run checks the commit staging serves (the `deployed` job's served-commit read). A manual
+  # workflow_dispatch skips that read: it checks out `github.sha` and tests whatever build taucad.dev serves, which can
+  # be another commit, so only a deploy-triggered run is evidence for OQ13 at a given commit.
   working-copies-migration:
     name: Working-copies migration on staging (W11)
     needs: deployed

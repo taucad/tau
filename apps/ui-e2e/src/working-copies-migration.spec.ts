@@ -26,6 +26,8 @@ const copies = migrationCopies(profile);
 const linkTo = (name: string) => selectors.getByRole('link', { name: `Open ${name}`, exact: true }).first();
 
 const readState = async (): Promise<MigratedState> => target.evaluate(readMigratedState, profile);
+/** History's trigger once the copy's revisions have answered: any place and status but loading. */
+const settledHistory = /^Open History\.(?!.*Loading history)/u;
 
 test('upgrades an operator-shaped pre-W7 profile to one row per directory, holds by evidence and opens every copy', async () => {
   await target.setViewport({ width: 1440, height: 900 });
@@ -92,6 +94,10 @@ test('upgrades an operator-shaped pre-W7 profile to one row per directory, holds
       // oxlint-disable-next-line no-await-in-loop -- as above.
       await target.expectCount(selectors.getByText(/doesn't exist|may have been deleted|project not found/iu), 0);
       const held = copy !== project.copies[0] && project.expectedHold !== undefined;
+      /* The copy's revisions have answered once History stops loading: whether it is held is known from then on, so a
+       * copy with no choice line is one the open did not hold, not one still opening. */
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await target.expectVisible(selectors.getByRole('button', { name: settledHistory }).first(), 120_000);
       // oxlint-disable-next-line no-await-in-loop -- as above.
       await target.expectCount(selectors.getByText(/^Keep in sync with /u), held ? 1 : 0, 30_000);
     }

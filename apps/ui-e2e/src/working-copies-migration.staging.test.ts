@@ -7,7 +7,8 @@
  * pre-W7 profile in the operator diagnostic's shape is then seeded on the origin's `robots.txt`, where no app runs
  * (`./support/working-copies-migration.ts`), and the app's library is opened: the deployed build upgrades the store and
  * runs its first pass, and the same expectations as the CI suite are read back. Then every copy of a pair is opened.
- * Nothing leaves the browser profile, which is discarded: no account is signed in and no real project is touched.
+ * Nothing leaves the browser profile, which is discarded: no account is signed in and no real project is touched, and
+ * the app's error reports and analytics are blocked at the browser context.
  *
  * `TAU_E2E_MIGRATION_ORIGIN` names another origin (a preview deploy, or a local `nx serve ui`); `taucad.dev` by
  * default. `TAU_E2E_CHROMIUM_EXECUTABLE` points at a Chromium other than Playwright's pinned revision.
@@ -35,6 +36,18 @@ const profile = migrationProfile;
 const copies = migrationCopies(profile);
 
 const readState = async (page: Page): Promise<MigratedState> => page.evaluate(readMigratedState, profile);
+/** History's trigger once the copy's revisions have answered: any place and status but loading. */
+const settledHistory = /^Open History\.(?!.*Loading history)/u;
+
+/**
+ * Whether a request is error reporting or product analytics: the deployed app's Sentry tunnel (`/api/monitoring`) and
+ * PostHog proxy (`/api/ph/`) on its own origin, and Sentry's and PostHog's own hosts. This check's synthetic profile is
+ * not product use, so none of it is sent.
+ */
+const isTelemetry = (address: URL): boolean =>
+  (address.origin === new URL(origin).origin &&
+    (address.pathname === '/api/monitoring' || address.pathname.startsWith('/api/ph/'))) ||
+  /(?:^|\.)(?:sentry\.io|posthog\.com)$/u.test(address.hostname);
 
 describe(`the working-copies migration on ${origin} (W11, OQ13)`, () => {
   let browser: Browser | undefined;
@@ -53,6 +66,7 @@ describe(`the working-copies migration on ${origin} (W11, OQ13)`, () => {
     }
     /* No service worker: what is checked is the deployed build's upgrade, not which build a worker answers with. */
     const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } });
+    await context.route(isTelemetry, async (route) => route.abort('blockedbyclient'));
     try {
       const page = await context.newPage();
       await page.goto(`${origin}/projects`);
@@ -119,6 +133,10 @@ describe(`the working-copies migration on ${origin} (W11, OQ13)`, () => {
           // oxlint-disable-next-line no-await-in-loop -- as above.
           expect(await page.getByText(/doesn't exist|may have been deleted|project not found/iu).count()).toBe(0);
           const held = copy !== project.copies[0] && project.expectedHold !== undefined;
+          /* Whether the copy is held is known once History stops loading: a count of 0 after that is not one read
+           * while the copy is still opening. */
+          // oxlint-disable-next-line no-await-in-loop -- as above.
+          await page.getByRole('button', { name: settledHistory }).first().waitFor({ timeout: 120_000 });
           // oxlint-disable-next-line no-await-in-loop -- as above.
           await expect
             .poll(async () => page.getByText(/^Keep in sync with /u).count(), { timeout: 60_000 })

@@ -197,6 +197,11 @@ export const seedPreWorkingCopiesProfile = async (profile: MigrationProfile): Pr
       request.addEventListener('error', () => {
         reject((request as IDBRequest).error ?? new Error('request failed'));
       });
+      /* A delete or an older-version open waits for every other connection to close: on this static file none should
+       * be open, so one that is (another tab of the origin, or a worker still alive) fails the seed at once. */
+      request.addEventListener('blocked', () => {
+        reject(new Error('Another connection to the database is open, so the seed cannot replace it'));
+      });
     });
   const databases = await indexedDB.databases();
   const handlesName = databases.find(({ name }) => name?.endsWith('fs-handles'))?.name;

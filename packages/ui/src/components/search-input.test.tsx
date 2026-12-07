@@ -112,7 +112,7 @@ describe('SearchInput phone sizes', () => {
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveClass('max-md:h-(--chrome-size)');
   });
 
-  it('should keep the clear control at icon-xs inside a chrome surface', () => {
+  it('should draw the clear as a circle concentric with the field, not as a chrome surface control', () => {
     render(
       <ControlSurface surface='chrome' controlSize='chrome'>
         <Harness />
@@ -120,7 +120,8 @@ describe('SearchInput phone sizes', () => {
     );
 
     const clear = screen.getByRole('button', { name: 'Clear search' });
-    expect(clear).toHaveClass('size-6');
-    expect(clear.className).not.toMatch(/max-md:(?:h-|size-|shape-round|bg-)/);
+    // A 28px circle 8px inside the 44px capsule's end; the browser suite measures it.
+    expect(clear).toHaveClass('size-6', 'max-md:size-7', 'max-md:right-2', 'max-md:shape-round');
+    expect(clear.className).not.toMatch(/max-md:(?:h-|size-\(|bg-)/);
   });
 });

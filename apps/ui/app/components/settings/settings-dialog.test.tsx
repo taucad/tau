@@ -517,6 +517,21 @@ describe('SettingsDialog', () => {
       });
     });
 
+    it('should list the results as one grouped card per section, with no tree, under a muted label (Rule 5)', async () => {
+      const user = userEvent.setup();
+      render(<SettingsTestSurface />);
+      await user.click(screen.getByRole('button', { name: 'Search settings' }));
+      await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'theme');
+
+      const group = screen.getByRole('group', { name: 'General' });
+      const card = group.querySelector('[data-slot=settings-result-group]');
+      expect(card).toHaveAttribute('data-slot', 'settings-result-group');
+      expect(card).toContainElement(screen.getByRole('button', { name: 'Theme' }));
+      expect(screen.getByRole('button', { name: 'Theme' })).toHaveAttribute('data-drawer-row');
+      expect(screen.getByRole('button', { name: 'Theme' })).toHaveClass('min-h-touch-row');
+      expect(document.querySelector('[data-sidebar=menu-sub]')).toBeNull();
+    });
+
     it('should close the header search with Cancel and return focus to the magnifier (OP92)', async () => {
       const user = userEvent.setup();
       render(<SettingsTestSurface />);

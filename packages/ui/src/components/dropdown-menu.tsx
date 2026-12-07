@@ -18,6 +18,7 @@ import {
   DrawerTrigger,
   drawerBarTitleClass,
   DrawerDivider,
+  drawerGroupCardClass,
   drawerRowAttributes,
   drawerRowClass,
   useIsInsideDrawer,
@@ -307,6 +308,7 @@ function DropdownMenuViews({
 }): React.JSX.Element {
   const [host, setHost] = React.useState<HTMLElement | undefined>(undefined);
   const views = React.useMemo(() => ({ stack, host, rootTitle }), [stack, host, rootTitle]);
+  const drawer = React.useContext(DropdownMenuDrawerContext);
   return (
     <DropdownMenuViewContext.Provider value={views}>
       <div
@@ -314,7 +316,7 @@ function DropdownMenuViews({
         hidden={stack.depth > 0}
         className={stack.depth > 0 ? undefined : 'contents'}
       >
-        {children}
+        {drawer ? <DropdownMenuDrawerCards>{children}</DropdownMenuDrawerCards> : children}
       </div>
       <div
         ref={(node) => {
@@ -509,16 +511,10 @@ function DropdownMenuDrawerContent({
         (first ?? drawer)?.focus({ preventScroll: true });
       }}
     >
-      {headerEnd === undefined ? (
-        <DrawerBar>
-          <DrawerTitle className={drawerBarTitleClass}>{title}</DrawerTitle>
-          {close}
-        </DrawerBar>
-      ) : (
-        <DrawerBar start={close} end={headerEnd}>
-          <DrawerTitle className={cn(drawerBarTitleClass, 'text-center')}>{title}</DrawerTitle>
-        </DrawerBar>
-      )}
+      {/* Rule 6's sheet header: Close at the start, the title centred, the end control (or its room) at the end. */}
+      <DrawerBar start={close} end={headerEnd ?? <span aria-hidden className='size-11' />}>
+        <DrawerTitle className={cn(drawerBarTitleClass, 'text-center')}>{title}</DrawerTitle>
+      </DrawerBar>
       <DrawerDivider />
       <DropdownMenuDrawerItems title={title}>{children}</DropdownMenuDrawerItems>
     </DrawerContent>
@@ -543,10 +539,84 @@ function DropdownMenuDrawerItems({
       aria-label={title}
       data-slot='dropdown-menu-drawer-items'
       data-drawer-scroll=''
-      className='flex min-h-0 flex-col overflow-y-auto py-1 pb-3'
+      className='flex min-h-0 flex-col gap-4 overflow-y-auto pt-2 pb-4'
     >
       {children}
     </DrawerList>
+  );
+}
+
+/** A drawer card's rows: Rule 5's 20px leading icon, its divider starting past it (OP29). */
+const drawerMenuCardClass = cn(
+  drawerGroupCardClass,
+  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5',
+);
+
+/** One card of a menu's drawer: its optional label above it and its rows. */
+type DrawerMenuSection = { label?: React.ReactNode; rows: React.ReactNode[]; group?: React.ReactNode };
+
+/** A menu's children with its fragments opened, so a fragment's separators and labels part cards too. */
+function flattenMenuChildren(children: React.ReactNode): React.ReactNode[] {
+  return React.Children.toArray(children).flatMap((child) =>
+    React.isValidElement<{ children?: React.ReactNode }>(child) && child.type === React.Fragment
+      ? flattenMenuChildren(child.props.children)
+      : [child],
+  );
+}
+
+/** Whether a child is one of the menu parts that ends a card. */
+const isMenuPart = (child: React.ReactNode, part: React.ElementType): boolean =>
+  React.isValidElement(child) && child.type === part;
+
+/**
+ * A menu's items as a phone drawer draws them (Rule 5, OP2): grouped cards on the drawer's ground, 16px apart, never a
+ * separator between them. A separator ends a card, a label starts one above it, and a group or radio group draws its
+ * own cards; every other child is a row of the current card.
+ */
+function DropdownMenuDrawerCards({ children }: { readonly children?: React.ReactNode }): React.JSX.Element {
+  const sections: DrawerMenuSection[] = [];
+  let current: DrawerMenuSection = { rows: [] };
+  const close = (): void => {
+    if (current.label !== undefined || current.rows.length > 0 || current.group !== undefined) {
+      sections.push(current);
+    }
+    current = { rows: [] };
+  };
+  for (const child of flattenMenuChildren(children)) {
+    if (isMenuPart(child, DropdownMenuSeparator)) {
+      close();
+    } else if (isMenuPart(child, DropdownMenuLabel)) {
+      close();
+      current.label = child;
+    } else if (isMenuPart(child, DropdownMenuGroup) || isMenuPart(child, DropdownMenuRadioGroup)) {
+      if (current.rows.length > 0 || current.group !== undefined) {
+        close();
+      }
+      current.group = child;
+      close();
+    } else {
+      if (current.group !== undefined) {
+        close();
+      }
+      current.rows.push(child);
+    }
+  }
+  close();
+  return (
+    <>
+      {sections.map((section, index) => (
+        // oxlint-disable-next-line react/no-array-index-key -- a section is its place in the menu; it has no identity.
+        <div key={index} data-slot='dropdown-menu-drawer-section' className='flex flex-col'>
+          {section.label}
+          {section.group}
+          {section.rows.length > 0 ? (
+            <div data-slot='dropdown-menu-drawer-card' className={drawerMenuCardClass}>
+              {section.rows}
+            </div>
+          ) : null}
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -568,8 +638,12 @@ function DropdownMenuGroup({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Group>): React.JSX.Element {
   const drawer = React.useContext(DropdownMenuDrawerContext);
   if (drawer) {
-    const { asChild: _asChild, ...group } = properties;
-    return <div role='group' data-slot='dropdown-menu-group' className={cn('flex flex-col', className)} {...group} />;
+    const { asChild: _asChild, children, ...group } = properties;
+    return (
+      <div role='group' data-slot='dropdown-menu-group' className={cn('flex flex-col gap-4', className)} {...group}>
+        <DropdownMenuDrawerCards>{children}</DropdownMenuDrawerCards>
+      </div>
+    );
   }
   return (
     <DropdownMenuPrimitive.Group
@@ -811,6 +885,7 @@ function DropdownMenuDrawerRadioGroup({
   value,
   onValueChange,
   asChild: _asChild,
+  children,
   ...properties
 }: React.ComponentProps<typeof DropdownMenuPrimitive.RadioGroup>): React.JSX.Element {
   const radio = React.useMemo(() => ({ value, onValueChange }), [value, onValueChange]);
@@ -819,9 +894,11 @@ function DropdownMenuDrawerRadioGroup({
       <div
         role='radiogroup'
         data-slot='dropdown-menu-radio-group'
-        className={cn('flex flex-col', className)}
+        className={cn('flex flex-col gap-4', className)}
         {...(properties as React.ComponentProps<'div'>)}
-      />
+      >
+        <DropdownMenuDrawerCards>{children}</DropdownMenuDrawerCards>
+      </div>
     </DropdownMenuDrawerRadioContext.Provider>
   );
 }
@@ -1115,7 +1192,8 @@ function DropdownMenuLabel({
       <div
         data-slot='dropdown-menu-label'
         data-inset={isInset}
-        className={cn(menuLabelVariants({ inset: isInset }), 'px-4', className)}
+        /* The muted label above its card, lined up with the card's rows' text (Rule 5). */
+        className={cn('mx-4 px-4 pb-2 text-sm font-medium text-muted-foreground', className)}
         {...label}
       />
     );
@@ -1434,11 +1512,21 @@ function DropdownMenuSubContent({
       aria-label={title}
       data-slot='dropdown-menu-sub-content'
       hidden={!isTop}
-      className={cn('flex flex-col gap-0.5', isTop && viewStackEnterClass(direction), className)}
+      className={cn('flex flex-col', drawer ? 'gap-4' : 'gap-0.5', isTop && viewStackEnterClass(direction), className)}
     >
-      {backRow}
-      <DropdownMenuSeparator />
-      {children}
+      {drawer ? (
+        <DropdownMenuDrawerCards>
+          {backRow}
+          <DropdownMenuSeparator />
+          {children}
+        </DropdownMenuDrawerCards>
+      ) : (
+        <>
+          {backRow}
+          <DropdownMenuSeparator />
+          {children}
+        </>
+      )}
     </div>,
     views.host,
   );

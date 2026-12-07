@@ -1,10 +1,17 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Badge } from '#components/badge.js';
+import { Button } from '#components/button.js';
+import { useDensity } from '#components/density-context.js';
 import {
   Drawer,
+  DrawerAction,
+  DrawerBar,
   DrawerContent,
   DrawerDescription,
   DrawerDivider,
+  DrawerFooter,
+  DrawerList,
   DrawerTitle,
   drawerGrabStrip,
   drawerListItemClass,
@@ -371,5 +378,54 @@ describe('drawer row geometry', () => {
     expect(screen.getByTestId('header')).toHaveClass('mx-4', 'h-px');
     expect(screen.getByTestId('header')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByTestId('group')).toHaveClass('my-1', 'mr-4', 'ml-11', 'h-px');
+  });
+});
+
+describe('drawer sheet details', () => {
+  function DensityProbe(): React.JSX.Element {
+    return <span data-testid='density'>{useDensity() ?? 'none'}</span>;
+  }
+
+  it('should make a drawer list the sheet tier: its rows take the row text and its badges the sheet capsule (OP37, OP45)', () => {
+    render(
+      <DrawerList data-testid='list'>
+        <DensityProbe />
+        <Badge variant='muted'>Recommended</Badge>
+      </DrawerList>,
+    );
+
+    expect(screen.getByTestId('density')).toHaveTextContent('sheet');
+    expect(screen.getByTestId('list')).toHaveAttribute('data-density', 'sheet');
+    expect(screen.getByTestId('list').className).toContain(
+      '[&_:is([data-slot=command-item],[data-drawer-row])]:text-(length:--text-row)',
+    );
+    expect(screen.getByText('Recommended')).toHaveClass('max-md:h-5.5');
+    expect(drawerRowClass).toContain('text-(length:--text-row)');
+    expect(drawerRowClass).not.toContain('text-sm');
+  });
+
+  it('should give a drawer action the sheet control shadow at phone width, in a header bar or not (OP60)', () => {
+    render(
+      <DrawerBar start={<DrawerAction aria-label='Close' />} end={<span />}>
+        Title
+      </DrawerBar>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass(
+      'max-md:[box-shadow:var(--sheet-control-shadow)]',
+    );
+  });
+
+  it('should draw a drawer footer’s actions as chrome capsules at phone width (Rule 3)', () => {
+    render(
+      <DrawerFooter>
+        <Button variant='outline'>Cancel</Button>
+      </DrawerFooter>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass(
+      'max-md:shape-round',
+      'max-md:h-(--chrome-size)',
+    );
   });
 });

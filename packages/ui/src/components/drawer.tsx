@@ -6,6 +6,7 @@ import { CloseIcon } from '#components/close-icon.js';
 import { Drawer as DrawerPrimitive } from 'vaul';
 import { Button } from '#components/button.js';
 import { ControlSurface } from '#components/control-surface.js';
+import { DensityProvider } from '#components/density-context.js';
 import { HeaderBar } from '#components/header-bar.js';
 import { headingVariants } from '#components/heading.variants.js';
 import { cn } from '#utils/cn.js';
@@ -945,6 +946,24 @@ function DrawerContent({
     motionOptions.current = { isFloating: isFloating && reach === 'full', pinned: pinnedReference.current };
   });
   const motion = React.useRef<ReturnType<typeof startDrawerMotion> | undefined>(undefined);
+  const surfaceContainer = useResponsiveSurfaceContainer();
+  const previousReach = React.useRef(reach);
+  /* A drawer whose reach turns full while it is open (a pushed view that overflows 50%, OP48, OP62) keeps its place.
+     Its box moves up by the 50% it gains, and vaul only then snaps its translate to the 50% offset on its own curve, so
+     the sheet would show at the top for a frame and ease back down. Before paint the translate takes up the box's move
+     with no transition; vaul's snap then lands where the sheet already is. */
+  React.useLayoutEffect(() => {
+    const wasHalf = previousReach.current === 'half';
+    previousReach.current = reach;
+    if (!wasHalf || reach !== 'full' || !contentElement) {
+      return;
+    }
+    const height = surfaceContainer?.getBoundingClientRect().height ?? globalThis.innerHeight;
+    const translate = readTranslateY(contentElement) + height * openingSnapPoint;
+    contentElement.style.transition = 'none';
+    contentElement.style.transform = `translate3d(0, ${translate}px, 0)`;
+    motion.current?.wake();
+  }, [reach, contentElement, surfaceContainer]);
   /* Called with the node and then with null (React 18 and 19 alike), so the loop's lifetime is the element's. */
   const contentReferenceCallback = React.useCallback<React.RefCallback<HTMLDivElement>>(
     (node) => {
@@ -1244,7 +1263,7 @@ function DrawerBar({
       className={cn(
         'min-h-(--drawer-bar-height) py-2',
         /* A sheet header's chrome circles cast the reference's soft shadow; page headers keep `shadow-xs`. */
-        'max-md:[&_[data-slot=button]]:[box-shadow:var(--sheet-control-shadow)]',
+        'max-md:[&_:is([data-slot=button],[data-slot=drawer-action])]:[box-shadow:var(--sheet-control-shadow)]',
         className,
       )}
       {...properties}
@@ -1285,7 +1304,8 @@ function DrawerAction({ className, ...properties }: React.ComponentProps<typeof 
       data-slot='drawer-action'
       variant='outline'
       size='icon-touch'
-      className={cn(drawerActionClass, className)}
+      /* A sheet header's chrome circle casts the reference's soft shadow (OP60), wherever its header puts it. */
+      className={cn(drawerActionClass, 'max-md:[box-shadow:var(--sheet-control-shadow)]', className)}
       {...properties}
     />
   );
@@ -1303,8 +1323,15 @@ function DrawerAction({ className, ...properties }: React.ComponentProps<typeof 
  * createElement(DrawerFooter, null, 'Actions');
  * ```
  */
-function DrawerFooter({ className, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
-  return <div data-slot='drawer-footer' className={cn('mt-auto flex flex-col gap-2 p-4', className)} {...properties} />;
+function DrawerFooter({ className, children, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
+  return (
+    <div data-slot='drawer-footer' className={cn('mt-auto flex flex-col gap-2 p-4', className)} {...properties}>
+      {/* As a dialog's footer: its actions (Cancel among them) are chrome capsules at phone width (Rule 3). */}
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        {children}
+      </ControlSurface>
+    </div>
+  );
 }
 
 /**
@@ -1377,8 +1404,23 @@ function DrawerDescription({
  * );
  * ```
  */
-function DrawerList({ className, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
-  return <div data-slot='drawer-list' className={cn('drawer-row-dividers', className)} {...properties} />;
+function DrawerList({ className, children, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
+  return (
+    <div
+      data-slot='drawer-list'
+      data-density='sheet'
+      className={cn(
+        'drawer-row-dividers',
+        /* A list of rows in a drawer is the sheet tier (Rule 13; OP37): its rows take the row text. */
+        '[&_:is([data-slot=command-item],[data-drawer-row])]:text-(length:--text-row) [&_:is([data-slot=command-item],[data-drawer-row])]:leading-(--text-row--line-height)',
+        className,
+      )}
+      {...properties}
+    >
+      {/* A list of rows in a drawer is the sheet tier (Rule 13): its badges, fields and rows size to it (OP37, OP45). */}
+      <DensityProvider density='sheet'>{children}</DensityProvider>
+    </div>
+  );
 }
 
 /**
@@ -1412,7 +1454,7 @@ const drawerRowAttributes = { 'data-drawer-row': '' } as const;
  * ```
  */
 const drawerRowClass =
-  'min-h-touch-row w-full shrink-0 gap-3 rounded-none px-4 text-left text-sm [--drawer-row-gap:0.75rem] [--drawer-row-icon:1rem] [--drawer-row-inset:1rem] [&_svg:not([class*=size-])]:size-4';
+  'min-h-touch-row w-full shrink-0 gap-3 rounded-none px-4 text-left text-(length:--text-row) leading-(--text-row--line-height) [--drawer-row-gap:0.75rem] [--drawer-row-icon:1rem] [--drawer-row-inset:1rem] [&_svg:not([class*=size-])]:size-4';
 
 /**
  * The list item around a {@link drawerRowClass} button, when the item, not the button, is the marked row: it is
@@ -1458,6 +1500,22 @@ function DrawerDivider({
 }
 
 /**
+ * The card of a {@link DrawerGroup} without its dividers, for rows that draw their own (a {@link DrawerList}'s rows, as
+ * a responsive menu's cards do): the card fill on the drawer's ground, 16px from its sides, a `--control-edge` border
+ * where the fill cannot carry its edge.
+ *
+ * @public
+ * @example <caption>Draw a card around a drawer list's rows.</caption>
+ * ```typescript
+ * import { drawerGroupCardClass } from '@taucad/ui/components/drawer';
+ *
+ * const className = drawerGroupCardClass;
+ * ```
+ */
+const drawerGroupCardClass =
+  'mx-4 shrink-0 overflow-hidden rounded-xl bg-(--drawer-card) edge-needed:border edge-needed:border-(--control-edge)';
+
+/**
  * A rounded group card of rows in a drawer (Mobile UI Policy, Rule 5): the card fill (`--drawer-card`) on the drawer's
  * darker ground (`--drawer-ground`), 16px from the drawer's sides and from the next card. A hairline parts each row
  * marked with {@link drawerRowAttributes} from the one before it, from the row's text (past a 20px leading icon and its
@@ -1483,9 +1541,10 @@ function DrawerGroup({ className, ...properties }: React.ComponentProps<'div'>):
     <div
       data-slot='drawer-group'
       className={cn(
-        'drawer-group-dividers mx-4 overflow-hidden rounded-xl bg-(--drawer-card) [[data-slot=drawer-group]+&]:mt-4',
+        'drawer-group-dividers',
+        drawerGroupCardClass,
+        '[[data-slot=drawer-group]+&]:mt-4',
         '[--drawer-group-gap:0.75rem] [--drawer-group-icon:1.25rem] [--drawer-group-inset:1rem]',
-        'edge-needed:border edge-needed:border-(--control-edge)',
         className,
       )}
       {...properties}
@@ -1566,9 +1625,10 @@ type DrawerPushPageProperties = Omit<React.ComponentProps<'section'>, 'title'> &
 /**
  * A page pushed over its host's content (OP19, OP93): the drawer a responsive picker or menu opens in, or the Settings
  * page. It slides in from the inline end in the same surface, with a chrome Back at its header's start and its title
- * centred, and keeps the surface's height; reduced motion swaps it in one frame. Pages stack to any depth: one opened
- * from a page pushes on top, and only the top page shows. Focus moves into the page on open and returns to what opened
- * it on close. Outside a push host it renders nothing; use {@link usePushPageHost} to choose another form there.
+ * centred, and keeps the surface's height; under reduced motion it cross-fades, with no slide. Pages stack to any
+ * depth: one opened from a page pushes on top, and only the top page shows. Focus moves into the page on open and
+ * returns to what opened it on close. Outside a push host it renders nothing; use {@link usePushPageHost} to choose
+ * another form there.
  *
  * @param props - The title, the step back and the body.
  * @returns The page, portalled into its host.
@@ -1665,15 +1725,18 @@ function DrawerPushPage({
     if (wasCovered.current) {
       wasCovered.current = false;
       const isReduced = globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (typeof page.animate === 'function' && !isReduced) {
+      if (typeof page.animate === 'function') {
+        /* Under reduced motion the page cross-fades back, with no slide (OP19). */
         page.animate(
-          [
-            { opacity: 0, transform: 'translateX(-0.5rem)' },
-            { opacity: 1, transform: 'none' },
-          ],
+          isReduced
+            ? [{ opacity: 0 }, { opacity: 1 }]
+            : [
+                { opacity: 0, transform: 'translateX(-0.5rem)' },
+                { opacity: 1, transform: 'none' },
+              ],
           {
             duration: 150,
-            easing: 'ease-out',
+            easing: isReduced ? 'linear' : 'ease-out',
           },
         );
       }
@@ -1762,6 +1825,7 @@ export {
   DrawerDivider,
   DrawerGroup,
   DrawerGroupLabel,
+  drawerGroupCardClass,
   DrawerPinnedBottom,
   drawerListItemClass,
   drawerRowAttributes,

@@ -1,10 +1,18 @@
 import '#components/select.browser.css';
 import { useState } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { commands, page, userEvent } from 'vitest/browser';
 import { ComboBoxResponsive } from '#components/combobox-responsive.js';
+import type { ComboBoxGroup } from '#components/combobox-responsive.js';
 import { ResponsiveSurfaceProvider } from '#hooks/use-mobile.js';
+
+declare module 'vitest/internal/browser' {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- Augments the installed browser command registry.
+  interface BrowserCommands {
+    emulateReducedMotion(reduce: boolean): Promise<void>;
+  }
+}
 
 const items = Array.from({ length: 60 }, (_, index) => `Item ${String(index + 1).padStart(2, '0')}`);
 
@@ -159,5 +167,95 @@ describe('ComboBoxResponsive sheet search header', () => {
     await expect.poll(() => document.activeElement?.textContent).toBe('Edit A');
     await userEvent.keyboard('{ArrowDown}');
     expect(screen.getByRole('option', { name: /^B/ })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('ComboBoxResponsive sheet details at phone width', () => {
+  const groups: ComboBoxGroup[] = [
+    {
+      key: 'kernels',
+      rows: [
+        { value: 'auto', title: 'Automatic', badge: { text: 'Recommended' } },
+        {
+          value: 'more',
+          title: 'More kernels',
+          trailing: {
+            kind: 'chevron',
+            view: {
+              key: 'more',
+              title: 'More kernels',
+              groups: [{ key: 'all', rows: [{ value: 'openscad', title: 'OpenSCAD' }] }],
+            },
+          },
+        },
+      ],
+    },
+  ];
+
+  function KernelPicker(): React.JSX.Element {
+    return (
+      <ResponsiveSurfaceProvider isMobile container={undefined}>
+        <ComboBoxResponsive title='Kernel' description='Pick a kernel' groups={groups} value='auto' onSelect={vi.fn()}>
+          <button type='button'>Open</button>
+        </ComboBoxResponsive>
+      </ResponsiveSurfaceProvider>
+    );
+  }
+
+  afterEach(async () => {
+    await commands.emulateReducedMotion(false);
+  });
+
+  it('draws the sheet tier: 17/24 rows, 22px badges and a Close with the sheet control shadow (OP37, OP45, OP60)', async () => {
+    render(<KernelPicker />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const dialog = await screen.findByRole('dialog');
+    await settle(dialog);
+
+    const title = dialog.querySelector<HTMLElement>('[data-slot=combobox-row-title]')!;
+    expect(`${getComputedStyle(title).fontSize}/${getComputedStyle(title).lineHeight}`).toBe('17px/24px');
+    const badge = dialog.querySelector<HTMLElement>('[data-slot=combobox-row-badge]')!;
+    expect(badge.getBoundingClientRect().height).toBe(22);
+    expect(getComputedStyle(screen.getByRole('button', { name: 'Close' })).boxShadow).toBe(
+      'rgba(0, 0, 0, 0.06) 0px 2px 10px 0px',
+    );
+  });
+
+  it('draws the open search’s Cancel as a capsule (Rule 3)', async () => {
+    render(<LongPicker onSelect={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const dialog = await screen.findByRole('dialog');
+    await settle(dialog);
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    const { height } = cancel.getBoundingClientRect();
+    expect(height).toBe(44);
+    expect(Number.parseFloat(getComputedStyle(cancel).borderTopLeftRadius)).toBeGreaterThanOrEqual(height / 2);
+  });
+
+  it('cross-fades a pushed view under reduced motion, with no slide (OP19)', async () => {
+    await commands.emulateReducedMotion(true);
+    render(<KernelPicker />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const dialog = await screen.findByRole('dialog');
+    await settle(dialog);
+    const names: string[] = [];
+    const record = (event: AnimationEvent): void => {
+      if (event.target instanceof HTMLElement && event.target.closest('[data-slot=command-list]')) {
+        names.push(event.animationName);
+      }
+    };
+    document.addEventListener('animationstart', record);
+    onTestFinished(() => {
+      document.removeEventListener('animationstart', record);
+    });
+
+    await userEvent.click(screen.getByRole('option', { name: /More kernels/u }));
+
+    await expect.poll(() => names).toContain('view-fade');
+    expect(names.some((name) => name === 'enter')).toBe(false);
+    const list = dialog.querySelector<HTMLElement>('[data-slot=command-list]')!;
+    expect(getComputedStyle(list).animationDuration).toBe('0.15s');
   });
 });

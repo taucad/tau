@@ -95,7 +95,12 @@ describe('responsive dropdown menu', () => {
       'destructive',
     );
     expect(within(drawer).getByText('Project')).toHaveAttribute('data-slot', 'dropdown-menu-label');
-    expect(within(drawer).getByRole('separator')).toBeInTheDocument();
+    // Rule 5 (OP2): the separator parts the rows into two cards, the label above the first, and is not drawn itself.
+    expect(within(drawer).queryByRole('separator')).not.toBeInTheDocument();
+    const cards = [...drawer.querySelectorAll('[data-slot=dropdown-menu-drawer-card]')];
+    expect(cards.map((card) => card.textContent)).toEqual(['RenameDocumentationUnavailable', 'Move to Trash']);
+    expect(cards[0]?.previousElementSibling).toBe(within(drawer).getByText('Project'));
+    expect(cards[0]).toHaveClass('bg-(--drawer-card)', 'rounded-xl', 'mx-4');
     // The desktop width is for the menu; the drawer spans the screen.
     expect(drawer).not.toHaveClass('w-48');
   });
@@ -445,13 +450,75 @@ describe('responsive dropdown menu parts in a drawer', () => {
     expect(within(drawer).getByRole('radio', { name: 'Cozy' })).toHaveAttribute('aria-checked', 'true');
     const compact = within(drawer).getByRole('radio', { name: 'Compact' });
     expect(compact).toHaveAttribute('aria-checked', 'false');
-    expect(compact.parentElement).toHaveAttribute('role', 'radiogroup');
+    expect(compact.closest('[data-slot=dropdown-menu-drawer-card]')?.parentElement?.parentElement).toHaveAttribute(
+      'role',
+      'radiogroup',
+    );
     fireEvent.click(compact);
 
     expect(onValueChange).toHaveBeenCalledWith('compact');
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'View' })).not.toBeInTheDocument();
     });
+  });
+
+  it('should lay its items out as grouped cards: separators, labels and groups part them, fragments do not (OP2)', async () => {
+    const drawer = await openWith(
+      <>
+        <DropdownMenuItem>Rename</DropdownMenuItem>
+        <>
+          <DropdownMenuItem>Duplicate</DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+        <DropdownMenuLabel>Sort</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value='name'>
+          <DropdownMenuRadioItem value='name'>Name</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value='date'>Date</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuGroup>
+          <DropdownMenuItem>Grid</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem>Table</DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuItem variant='destructive'>Move to Trash</DropdownMenuItem>
+      </>,
+    );
+
+    const cards = [...drawer.querySelectorAll('[data-slot=dropdown-menu-drawer-card]')];
+    expect(cards.map((card) => card.textContent)).toEqual([
+      'RenameDuplicate',
+      'NameDate',
+      'Grid',
+      'Table',
+      'Move to Trash',
+    ]);
+    expect(within(drawer).queryByRole('separator')).not.toBeInTheDocument();
+    const sort = within(drawer).getByText('Sort');
+    expect(sort.nextElementSibling).toHaveAttribute('role', 'radiogroup');
+    // Rule 5's row: a 20px leading icon, its divider past it.
+    expect(cards[0]).toHaveClass('[&_[data-drawer-row]]:[--drawer-row-icon:1.25rem]');
+    // The list is the sheet tier (OP37).
+    expect(drawer.querySelector('[data-slot=dropdown-menu-drawer-items]')).toHaveAttribute('data-density', 'sheet');
+  });
+
+  it('should keep a sub-view’s Back row in a card of its own, above its items’ card', async () => {
+    const drawer = await openWith(
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>Units</DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          <DropdownMenuItem>Millimetres</DropdownMenuItem>
+          <DropdownMenuItem>Inches</DropdownMenuItem>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>,
+    );
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Units' }));
+
+    const view = drawer.querySelector('[data-slot=dropdown-menu-sub-content]')!;
+    const cards = [...view.querySelectorAll('[data-slot=dropdown-menu-drawer-card]')];
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0] as HTMLElement).getByRole('button', { name: 'Back to View' })).toBeInTheDocument();
+    expect(cards[1]?.textContent).toBe('MillimetresInches');
   });
 
   it('should give checkbox, radio and switch rows roles that need no menu parent', async () => {

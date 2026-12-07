@@ -61,6 +61,57 @@ const shareStatus = (
 ): RevisionStatusProjection => replaceEqualDeep(stored, incoming);
 
 /**
+ * Name a host's checkout route by the copy's route key (project identity W8). A host that serves one folder by its
+ * project id, as the daemon that served the page does, routes its live checkout `/projects/<projectId>` and a linked one
+ * `/checkouts/<projectId>/<id>`; the page mounts a minted copy's routes under the copy's key. A route the host already
+ * names by the key, as the desktop host does, is kept.
+ *
+ * @param root - The route the host named.
+ * @param held - The project the copy holds.
+ * @param key - The copy's route key.
+ * @returns The route under the copy's key.
+ */
+const copyRoute = (root: string, held: string, key: string): string => {
+  if (held === key) {
+    return root;
+  }
+  if (root === `/projects/${held}`) {
+    return `/projects/${key}`;
+  }
+  const linked = `/checkouts/${held}/`;
+  return root.startsWith(linked) ? `/checkouts/${key}/${root.slice(linked.length)}` : root;
+};
+
+/**
+ * A host status projection with its checkout routes named by the copy's route key ({@link copyRoute}).
+ *
+ * @param status - The projection the host sent.
+ * @param held - The project the copy holds.
+ * @param key - The copy's route key.
+ * @returns The projection the page mounts by.
+ */
+const copyRoutedStatus = (status: RevisionStatusProjection, held: string, key: string): RevisionStatusProjection => {
+  if (held === key) {
+    return status;
+  }
+  /* A frame is validated only for the project it names, so a frame with no branch list keeps none. */
+  const branches = status.branches as RevisionStatusProjection['branches'] | undefined;
+  return {
+    ...status,
+    ...(status.checkoutRoot === undefined ? {} : { checkoutRoot: copyRoute(status.checkoutRoot, held, key) }),
+    ...(branches === undefined
+      ? {}
+      : {
+          branches: branches.map((branch) =>
+            branch.checkoutRoot === undefined
+              ? branch
+              : { ...branch, checkoutRoot: copyRoute(branch.checkoutRoot, held, key) },
+          ),
+        }),
+  };
+};
+
+/**
  * A client's connection half: everything but the identity commands, which
  * {@link withRevisionIdentity} adds the same way to every host's connection.
  *
@@ -456,7 +507,10 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
           code: 'INVALID_REVISION_RESPONSE',
         });
       }
-      status = shareStatus(status, value as unknown as RevisionStatusProjection);
+      status = shareStatus(
+        status,
+        copyRoutedStatus(value as unknown as RevisionStatusProjection, projectId, input.projectId),
+      );
       listeners.emit();
       services.onStatus?.(input.projectId, status);
     };
@@ -754,8 +808,14 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       recordEditorConflict: async (conflict) =>
         (await ask({ command: 'recordEditorConflict', ...conflict })) as unknown as EditorConflictOutcome,
       /* The host answers the verb with the checkout the registry made, or its refusal (B7: an answer, never a bound). */
-      createBranch: async (name, from) =>
-        branchCreatedOf(await ask({ command: 'createBranch', name, ...(from === undefined ? {} : { from }) }), name),
+      createBranch: async (name, from) => {
+        const created = branchCreatedOf(
+          await ask({ command: 'createBranch', name, ...(from === undefined ? {} : { from }) }),
+          name,
+        );
+        const projectId = services.copyOf?.(input.projectId)?.projectId ?? input.projectId;
+        return { ...created, checkoutRoot: copyRoute(created.checkoutRoot, projectId, input.projectId) };
+      },
       open: () => {
         // async-iife: bootstrap -- project lifecycle owns this connection and errors surface as toasts.
         void (async (): Promise<void> => {

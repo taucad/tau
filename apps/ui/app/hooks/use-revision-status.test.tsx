@@ -716,6 +716,71 @@ describe('the page client of the worker revision root', () => {
     client.close();
   });
 
+  /* Project identity W8: the daemon that served the page serves one folder by its project id and routes its checkouts
+   * `/projects/<projectId>` and `/checkouts/<projectId>/<id>`, while the page mounts a minted copy's under its route key.
+   * Rooting the file manager at the host's route left the served folder's Files pane at an unmounted root. */
+  it('should route a host frame’s checkouts by the copy’s key when the host names them by the project id', async () => {
+    const copyKey = 'wc_servedservedservedser';
+    const heldProject = 'proj_folderfolderfolderfol';
+    const routed = {
+      projectId: heldProject,
+      checkoutRoot: `/projects/${heldProject}`,
+      branches: [
+        { name: 'main', checkoutId: 'live', checkoutRoot: `/projects/${heldProject}`, leaseChatIds: [] },
+        { name: 'side', checkoutId: 'c1', checkoutRoot: `/checkouts/${heldProject}/c1`, leaseChatIds: [] },
+        { name: 'gone', leaseChatIds: [] },
+      ],
+    };
+    const channel = revisionChannel({
+      revision: vi.fn(
+        async (request: JsonValue): Promise<RevisionAnswer> => ({
+          result:
+            typeof request === 'object' &&
+            request !== null &&
+            'command' in request &&
+            request['command'] === 'createBranch'
+              ? { checkoutId: 'c2', checkoutRoot: `/checkouts/${heldProject}/c2` }
+              : null,
+          status: routed,
+        }),
+      ),
+      async *revisionEvents() {
+        yield { kind: 'status', value: routed };
+      },
+      close: vi.fn(),
+    });
+    rememberWorkingCopies([
+      {
+        backend: 'indexeddb',
+        providerBasePath: 'served',
+        workingCopyId: workingCopyIdSchema.parse(copyKey),
+        projectId: projectIdSchema.parse(heldProject),
+        origin: 'created',
+      },
+    ]);
+    const client = createHostRevisionClient({ projectId: copyKey, connect: async () => channel });
+
+    client.open();
+    await waitFor(() => {
+      expect(client.status()).toMatchObject({
+        projectId: heldProject,
+        checkoutRoot: `/projects/${copyKey}`,
+        branches: [
+          { name: 'main', checkoutRoot: `/projects/${copyKey}` },
+          { name: 'side', checkoutRoot: `/checkouts/${copyKey}/c1` },
+          { name: 'gone' },
+        ],
+      });
+    });
+    expect(client.status()?.branches[2]).not.toHaveProperty('checkoutRoot');
+    await expect(client.createBranch('side-2')).resolves.toEqual({
+      branch: 'side-2',
+      checkoutId: 'c2',
+      checkoutRoot: `/checkouts/${copyKey}/c2`,
+    });
+    client.close();
+  });
+
   it('projects and drives a host-owned revision root without opening a worker store', async () => {
     const seen: JsonValue[] = [];
     const revision = vi.fn(async (request: JsonValue): Promise<RevisionAnswer> => {

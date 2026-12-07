@@ -635,8 +635,9 @@ describe('the page client of the worker revision root', () => {
   it('should keep a copy’s cloud remote and untaken changes on its row as its status changes', async () => {
     factsStored.mockClear();
     const copyKey = 'wc_factsfactsfactsfactsf';
+    /* The host names the project the copy holds, as it is dialed with it (W8), never the copy's key. */
     const frame = (state: 'pending' | 'backedUp', pendingCount: number): JsonValue => ({
-      projectId: copyKey,
+      projectId: 'proj_xxxxxxxxxxxxxxxxxxxxx',
       projectDirty: false,
       remote: { kind: 'tau', phase: 'connected', url: 'https://api.test/v1/git/proj_x.git' },
       sync: { state, pendingCount, online: true },
@@ -674,6 +675,44 @@ describe('the page client of the worker revision root', () => {
       ]);
     });
     expect(factsStored).toHaveBeenCalledTimes(2);
+    client.close();
+  });
+
+  /* Project identity W8: the desktop host is dialed with the project id the copy's row holds, so its frames name that
+   * id, never the copy's minted route key, as the worker root's frames do. Refusing them failed every quit's flush. */
+  it('should take a host frame that names the project the copy holds, and refuse one naming another', async () => {
+    const copyKey = 'wc_quiescequiescequiesce';
+    const heldProject = 'proj_heldheldheldheldheldh';
+    const named = { projectId: heldProject };
+    const revision = vi.fn(
+      async (): Promise<RevisionAnswer> => ({ result: null, status: { ...named, branch: 'main' } }),
+    );
+    const channel = revisionChannel({
+      revision,
+      async *revisionEvents() {
+        yield { kind: 'status', value: { projectId: heldProject, branch: 'main' } };
+      },
+      close: vi.fn(),
+    });
+    rememberWorkingCopies([
+      {
+        backend: 'indexeddb',
+        providerBasePath: 'quiesce',
+        workingCopyId: workingCopyIdSchema.parse(copyKey),
+        projectId: projectIdSchema.parse(heldProject),
+        origin: 'created',
+      },
+    ]);
+    const client = createHostRevisionClient({ projectId: copyKey, connect: async () => channel });
+
+    client.open();
+    await waitFor(() => {
+      expect(client.status()).toMatchObject({ projectId: heldProject, branch: 'main' });
+    });
+    await expect(client.quiesce()).resolves.toBeUndefined();
+
+    named.projectId = 'proj_otherotherotherotherx';
+    await expect(client.quiesce()).rejects.toMatchObject({ code: 'INVALID_REVISION_RESPONSE' });
     client.close();
   });
 

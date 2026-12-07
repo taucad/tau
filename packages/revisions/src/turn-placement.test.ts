@@ -1249,7 +1249,11 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       const project = await createProject();
       const revisionPort: RevisionPort = {
         ...project.port,
-        listRemotes: vi.fn(project.port.listRemotes).mockRejectedValueOnce(new Error('The config is locked.')),
+        /* The open's own listing (W9 review N3) reads them first; the remote read after it fails. */
+        listRemotes: vi
+          .fn(project.port.listRemotes)
+          .mockImplementationOnce(project.port.listRemotes)
+          .mockRejectedValueOnce(new Error('The config is locked.')),
       };
       const { revisions, syncs } = observeSyncs(
         await remoteSettled(project.open({ deviceId: () => 'device-1', revisionPort }).revisions, 'retrying'),
@@ -1265,7 +1269,11 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       const project = await createProject();
       const revisionPort: RevisionPort = {
         ...project.port,
-        listRemotes: vi.fn(project.port.listRemotes).mockRejectedValueOnce(new Error('The config is locked.')),
+        /* The open's own listing (W9 review N3) reads them first; the remote read after it fails. */
+        listRemotes: vi
+          .fn(project.port.listRemotes)
+          .mockImplementationOnce(project.port.listRemotes)
+          .mockRejectedValueOnce(new Error('The config is locked.')),
       };
       const opened = await remoteSettled(
         project.open({ deviceId: () => 'device-1', revisionPort }).revisions,

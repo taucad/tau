@@ -685,6 +685,20 @@ describe('a project-id address held only by copies the library does not list', (
     expect(spec?.actions.map(({ run }) => run)).toEqual(['refresh-library', 'projects']);
   });
 
+  it('should ask about an away copy when every listed copy of the project is in Trash (N4)', () => {
+    addressed.listing = {
+      projects: [{ id: 'wc_trashedcopy00000000000', projectId: addressedId, deletedAt: 2 }],
+      awayCopies: [awayCopy],
+      unknownCopies: [],
+    };
+    render(<ProjectRouteNotice state={state} />);
+
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'This project is in a folder that isn’t connected' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reconnect' })).toBeInTheDocument();
+  });
+
   it('should open the addressed project with the choice the person made on the notice', async () => {
     addressed.listing = { projects: [], awayCopies: [awayCopy], unknownCopies: [] };
     render(<ProjectRouteNotice state={state} />);

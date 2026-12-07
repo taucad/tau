@@ -159,6 +159,21 @@ describe('resolveProjectRoute', () => {
         ),
       ).toBe(second);
     });
+
+    /* Re-review N4: the open table asks when every listed copy is in Trash and a copy is in a folder that is away, so the
+     * route resolves to nothing and its notice asks, rather than showing Trash. A copy it cannot read keeps Trash. */
+    it('should resolve to nothing when every copy is in Trash and another copy is in a folder that is away', () => {
+      const trashed = copies({ lastActivityAt: 1, deletedAt: 2 }, { lastActivityAt: 5, deletedAt: 6 });
+      const away = [{ projectId }];
+
+      expect(resolveProjectRoute(trashed, 'home', projectId, { awayCopies: away })).toBeUndefined();
+      expect(resolveProjectRoute(trashed, 'home', projectId, { awayCopies: away, unknownCopies: away })).toBe(second);
+      expect(
+        resolveProjectRoute(copies({ lastActivityAt: 1 }, { lastActivityAt: 5, deletedAt: 6 }), 'home', projectId, {
+          awayCopies: away,
+        }),
+      ).toBe(first);
+    });
   });
 
   it.each(['opfs', 'OPFS', 'indexeddb', 'IndexedDB'])('rejects the %s tombstone', (slug) => {

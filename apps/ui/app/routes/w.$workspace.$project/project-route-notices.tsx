@@ -506,7 +506,10 @@ function AddressedProjectNotice({
     },
     [name, open, projectId],
   );
-  const held = !projects.some((project) => project.projectId === projectId) && (away.length > 0 || unknown);
+  /* A copy in Trash does not answer the address while a copy elsewhere may hold it outside Trash (N4). */
+  const held =
+    !projects.some((project) => project.projectId === projectId && project.deletedAt === undefined) &&
+    (away.length > 0 || unknown);
   return <RouteNotice state={state} {...(held ? { copies: { away, unknown }, openAddressed } : {})} />;
 }
 

@@ -56,7 +56,7 @@ import {
   setWorkingCopyHolds,
   settleUpgradeDroppedWorkingCopies,
 } from '@taucad/files-ui/filesystem/handle-store';
-import { knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
+import { knownWorkingCopy, workingCopyPlace } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { CloudHeld, OwnRecordDevices, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type {
   ProjectFileSystemConfig,
@@ -118,7 +118,17 @@ export type ProjectListing = {
   readonly conflicts: readonly ProjectDiscoveryConflict[];
   readonly recoveries: readonly PendingProjectRecovery[];
   readonly workspaceBindingRepairs: readonly WorkspaceBindingRepairGroup[];
+  /** The working copies this device has a row for that the pass did not list: their folders are away (OQ5). */
+  readonly awayCopies?: readonly AwayCopyEntry[];
 };
+
+/**
+ * A working copy the listing does not hold because its folder is not connected, named by its place so a cloud row of
+ * its project can say where the copy is (project identity blueprint OQ5). Read from the rows the listing already reads.
+ *
+ * @public
+ */
+export type AwayCopyEntry = Readonly<{ workingCopyId: WorkingCopyId; projectId: ProjectId; place: string }>;
 
 /**
  * Disk-side library-state recoveries after IndexedDB eviction issued at once. They read through the background lane
@@ -1898,7 +1908,7 @@ export const buildProjectListing = async (
       return [];
     }
     const row = rowAt.get(locatorKey(entry.locator.storageRootKey, entry.locator.relativeDirectory));
-    return row?.projectId === entry.projectId ? [{ entry, workingCopyId: row.workingCopyId }] : [];
+    return row?.projectId === entry.projectId ? [{ entry, workingCopyId: row.workingCopyId, row }] : [];
   });
   // Slugs come from the same pass that produced the locators, so every
   // listing-fed surface can render its canonical `/w/…` link without a
@@ -1916,7 +1926,7 @@ export const buildProjectListing = async (
     ),
     deriveWorkspaceBindingRepairs(discovery, rows),
   ]);
-  const projects: ProjectLibraryEntry[] = listed.map(({ entry, workingCopyId }) => {
+  const projects: ProjectLibraryEntry[] = listed.map(({ entry, workingCopyId, row: { cloudRemote } }) => {
     const { locator } = entry;
     const slugs = projectSlugsOf(locator, workspaces);
     const workspaceName =
@@ -1932,8 +1942,28 @@ export const buildProjectListing = async (
       ...(workspaceName === undefined ? {} : { workspaceName }),
       ...(entry.issue === undefined ? {} : { issue: entry.issue }),
       ...(entry.modifiedAt === undefined ? {} : { modifiedAt: entry.modifiedAt }),
+      /* The copy's own connection, for its cloud mark (OQ7); absent while the device has not read it. */
+      ...(cloudRemote === undefined ? {} : { cloudRemote }),
     };
   });
+  /* A row the pass did not list is a copy whose folder is away: a cloud row of its project says where it is (OQ5). */
+  const listedKeys = new Set(listed.map(({ workingCopyId }) => workingCopyId));
+  const awayCopies = rows.flatMap((row): AwayCopyEntry[] =>
+    row.backend === 'memory' || listedKeys.has(row.workingCopyId)
+      ? []
+      : [
+          {
+            workingCopyId: row.workingCopyId,
+            projectId: row.projectId,
+            place: workingCopyPlace(
+              row,
+              row.backend === 'webaccess'
+                ? workspaces.find((workspace) => workspace.workspaceId === row.workspaceId)?.name
+                : undefined,
+            ),
+          },
+        ],
+  );
   const conflicts: ProjectDiscoveryConflict[] = discovery.entries
     .filter((entry): entry is Exclude<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status !== 'valid')
     .map((entry) => {
@@ -1950,5 +1980,6 @@ export const buildProjectListing = async (
     conflicts,
     recoveries: recoveries(),
     workspaceBindingRepairs: workspaceBindingRepairs.map(({ repairs: _repairs, ...group }) => group),
+    ...(awayCopies.length === 0 ? {} : { awayCopies }),
   };
 };

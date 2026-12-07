@@ -27,6 +27,7 @@ import { CardFooter, CardHeader } from '@taucad/ui/components/card';
 import { isCloudProjectPending, getCloudDeletionState } from '#lib/tau-cloud-intent.js';
 import type { CloudProject } from '#hooks/use-cloud-projects.js';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
+import type { AwayCopyEntry } from '@taucad/project-library/runtime/project-library-storage';
 import type { OtherCopy } from '#components/project-library/copies-mark.js';
 
 /** A project only Tau Cloud holds, as a library row (D20). @public */
@@ -35,6 +36,8 @@ export type CloudOnlyRow = CloudProject & {
   /** `updatedAt`, so *Last Updated* sorts it among this device's projects. */
   readonly lastActivityAt: number;
   readonly description: string;
+  /** Where this device's copies of it are, when every one is in a folder that is not connected (OQ5). */
+  readonly awayPlaces?: readonly string[];
 };
 
 /** One row of the one library: this device's project (and whether Tau Cloud has it too), or Tau Cloud's alone. @public */
@@ -71,11 +74,14 @@ export const toLibraryRows = ({
   held: heldProjects,
   cloud,
   includeCloudOnly,
+  away = [],
 }: Readonly<{
   projects: readonly ProjectListItem[];
   held: readonly ProjectListItem[];
   cloud: readonly CloudProject[];
   includeCloudOnly: boolean;
+  /** This device's copies whose folders are away, each by its place (OQ5). */
+  away?: readonly AwayCopyEntry[];
 }>): LibraryRow[] => {
   /* The cloud names projects, so a row meets its cloud entry, and counts as held, by its project id; the pending open
    * is this copy's own intent, keyed by the row. */
@@ -106,26 +112,30 @@ export const toLibraryRows = ({
           description: '',
         };
       }
-      return onCloud.has(project.projectId)
-        ? {
-            ...project,
-            ...othersOf(project),
-            onCloud: true,
-            cloud: cloud.find((entry) => entry.id === project.projectId),
-          }
-        : { ...project, ...othersOf(project) };
+      /* The mark is this copy's own connection (OQ7); while the device has not read it, the catalogue's, so an unknown
+       * connection is never shown as none. Neither says that two copies are in sync. */
+      const isOnCloud = project.cloudRemote ?? onCloud.has(project.projectId);
+      const entry = cloud.find((candidate) => candidate.id === project.projectId);
+      return {
+        ...project,
+        ...othersOf(project),
+        ...(isOnCloud ? { onCloud: true } : {}),
+        ...(entry === undefined ? {} : { cloud: entry }),
+      };
     }),
     ...(includeCloudOnly
       ? cloud
           .filter((entry) => !held.has(entry.id))
-          .map(
-            (entry): CloudOnlyRow => ({
+          .map((entry): CloudOnlyRow => {
+            const awayPlaces = away.filter((copy) => copy.projectId === entry.id).map((copy) => copy.place);
+            return {
               ...entry,
               cloudOnly: true,
               lastActivityAt: entry.updatedAt ?? 0,
               description: '',
-            }),
-          )
+              ...(awayPlaces.length === 0 ? {} : { awayPlaces }),
+            };
+          })
       : []),
   ];
 };
@@ -204,14 +214,17 @@ export function OpenCloudProjectButton({
   );
 }
 
+/** A Tau-Cloud-only row as its cells read it: the project, and where this device's away copies are (OQ5). */
+type CloudOnlyEntry = CloudProject & Pick<CloudOnlyRow, 'awayPlaces'>;
+
 /**
- * Where a Tau-Cloud-only row lives and whose it is: the glyph, `Cloud`, and
- * the role badge on a collaboration.
+ * Where a Tau-Cloud-only row lives and whose it is: the glyph, `Cloud` or the places of this device's copies whose
+ * folders are not connected (OQ5), and the role badge on a collaboration.
  *
  * @param props - The row.
  * @returns The line.
  */
-function CloudOnlyWhere({ entry }: { readonly entry: CloudProject }): React.JSX.Element {
+function CloudOnlyWhere({ entry }: { readonly entry: CloudOnlyEntry }): React.JSX.Element {
   const shared = collaborationCopy(entry.role);
   const Glyph = shared === undefined ? Cloud : Users;
   return (
@@ -222,7 +235,9 @@ function CloudOnlyWhere({ entry }: { readonly entry: CloudProject }): React.JSX.
           ? entry.isCheckingDeletion
             ? 'Checking deletion…'
             : 'Deleting cloud copy…'
-          : 'Cloud'}
+          : entry.awayPlaces === undefined
+            ? 'Cloud'
+            : `In ${entry.awayPlaces.join(', ')} · Not connected`}
       </span>
       {shared === undefined ? undefined : <Badge variant='secondary'>{shared.badge}</Badge>}
     </div>
@@ -236,7 +251,7 @@ function CloudOnlyWhere({ entry }: { readonly entry: CloudProject }): React.JSX.
  * @returns The cell.
  * @public
  */
-export function CloudProjectNameCell({ entry }: { readonly entry: CloudProject }): React.JSX.Element {
+export function CloudProjectNameCell({ entry }: { readonly entry: CloudOnlyEntry }): React.JSX.Element {
   return (
     <div className='flex items-center gap-3 pr-2'>
       <CloudProjectPreview isCompact projectId={entry.id} name={entry.name} />
@@ -259,7 +274,7 @@ export function CloudProjectCard({
   entry,
   onOpen,
 }: {
-  readonly entry: CloudProject;
+  readonly entry: CloudOnlyEntry;
   readonly onOpen: (entry: CloudProject) => Promise<void>;
 }): React.JSX.Element {
   const [isOpening, setIsOpening] = useState(false);

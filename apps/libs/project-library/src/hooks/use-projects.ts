@@ -48,6 +48,7 @@ export type ProjectsInputs = Readonly<{
 
 /* The listing before the first answer: one value, so a reader of it does not re-render for a new empty one (U2). */
 const emptyListing: ProjectListing = { projects: [], conflicts: [], recoveries: [], workspaceBindingRepairs: [] };
+const noAwayCopies: NonNullable<ProjectListing['awayCopies']> = [];
 
 // oxlint-disable-next-line @typescript-eslint/explicit-module-boundary-types -- let types be inferred
 export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectScope }) {
@@ -198,6 +199,8 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
     conflicts: listing.conflicts,
     recoveries: listing.recoveries,
     workspaceBindingRepairs: listing.workspaceBindingRepairs,
+    /* Copies whose folder is away, each by its place: a cloud row of its project says where it is (OQ5). */
+    awayCopies: listing.awayCopies ?? noAwayCopies,
     /* The worker window counts as loading (P67): the query is disabled until
      * the object store is up, and a disabled query is pending-but-not-loading,
      * so without this every consumer reads an empty listing that never ran as

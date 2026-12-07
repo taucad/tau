@@ -79,6 +79,26 @@ export const workingCopyLocatorKey = (location: ProjectFileSystemConfig): string
   return `${location.backend}\u0000${root}\u0000${location.providerBasePath}`;
 };
 
+/**
+ * Where a copy is, as a person reads it: its folder's name and its directory, such as `Drive/twin-shaft`. A browser
+ * folder is named by its workspace, a desktop folder by the last part of its path, and Home by `Home`.
+ *
+ * @param location - The row's locator fields.
+ * @param workspaceName - The name of a browser folder's workspace, when it can be read.
+ * @returns The place.
+ * @public
+ */
+export const workingCopyPlace = (location: ProjectFileSystemConfig, workspaceName?: string): string => {
+  const directory = location.providerBasePath.split('/').findLast(Boolean) ?? location.providerBasePath;
+  const folder =
+    location.backend === 'webaccess'
+      ? workspaceName
+      : location.backend === 'node'
+        ? (location.path?.split(/[/\\]/u).findLast(Boolean) ?? 'Home')
+        : 'Home';
+  return folder === undefined ? directory : `${folder}/${directory}`;
+};
+
 const isStringArray = (value: unknown): value is readonly string[] =>
   Array.isArray(value) && value.every((item) => typeof item === 'string');
 

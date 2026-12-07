@@ -25,9 +25,11 @@ import {
 } from '@taucad/files-ui/utils/project-creation-location.utils';
 import { formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
 import type {
+  AwayCopyEntry,
   ProjectDiscoveryConflict,
   WorkspaceBindingRepairGroup,
 } from '@taucad/project-library/runtime/project-library-storage';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 const routerContent = createContext<React.ReactNode>(null);
 
@@ -65,6 +67,7 @@ const createUseProjectsResult = () => ({
   conflicts: [] as ProjectDiscoveryConflict[],
   recoveries: [] as PendingProjectRecovery[],
   workspaceBindingRepairs: [] as WorkspaceBindingRepairGroup[],
+  awayCopies: [] as AwayCopyEntry[],
   isLoading: false,
   error: undefined as Error | undefined,
   retry: vi.fn(),
@@ -506,6 +509,43 @@ describe('ProjectLibrary', () => {
       expect(cloudOnly).toHaveTextContent('Cloud');
       expect(cloudOnly).not.toHaveTextContent('Backed up on');
       expect(within(cloudOnly).getByRole('button', { name: 'Open Hinge Delta' })).toBeInTheDocument();
+    });
+
+    /* OQ7: the mark is each copy's own connection, read from its row, and the catalogue's only while that is unknown. */
+    it('should mark a copy whose own git config names no cloud repository as not in the cloud', () => {
+      mockCookieValues = { [cookieName.projectViewMode]: 'table' };
+      cloudListing.current = [{ id: 'proj_aaaaaaaaaaaaaaaaaaaaa', name: 'Gearbox Alpha', role: 'owner' }];
+      mockUseProjectsResult = {
+        ...createUseProjectsResult(),
+        projects: [
+          { ...mockProjects[0]!, cloudRemote: false },
+          { ...mockProjects[1]!, cloudRemote: true },
+        ],
+      };
+      renderLibrary();
+
+      expect(screen.getByRole('row', { name: /Gearbox Alpha/u })).not.toHaveTextContent('Also in the cloud');
+      expect(screen.getByRole('row', { name: /Bracket Beta/u })).toHaveTextContent('Also in the cloud');
+    });
+
+    /* OQ5: a project whose only copy is in a folder that is not connected keeps its cloud row, which says where. */
+    it.each(['grid', 'table'])('should say in %s where a cloud row’s away copy is', (viewMode) => {
+      mockCookieValues = { [cookieName.projectViewMode]: viewMode };
+      cloudListing.current = [{ id: 'proj_ddddddddddddddddddddd', name: 'Hinge Delta', role: 'owner' }];
+      mockUseProjectsResult = {
+        ...createUseProjectsResult(),
+        awayCopies: [
+          {
+            workingCopyId: workingCopyIdSchema.parse('wc_hingeaway000000000000'),
+            projectId: projectIdSchema.parse('proj_ddddddddddddddddddddd'),
+            place: 'Drive/hinge-delta',
+          },
+        ],
+      };
+      renderLibrary();
+
+      expect(screen.getByText('In Drive/hinge-delta · Not connected')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Open Hinge Delta' })).toBeInTheDocument();
     });
 
     it.each(['grid', 'table'])('should carry pending cloud rows in %s without any Open action', (viewMode) => {

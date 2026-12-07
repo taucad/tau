@@ -30,6 +30,7 @@ import {
   getWorkspaceMetadata,
   requestHandlePermission,
 } from '@taucad/files-ui/filesystem/handle-store';
+import { workingCopyPlace } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 
 /** A copy of the project in a folder that is not connected, as the open's prompt names it (OQ5). @public */
@@ -100,19 +101,9 @@ const listedCopiesOf = (entries: readonly ProjectLibraryEntry[], projectId: stri
 
 /** Where an away copy is, as the prompt says it: its folder's name and its directory. */
 const awayCopyOf = async (row: WorkingCopyRow): Promise<AwayCopy> => {
-  const directory = row.providerBasePath.split('/').findLast(Boolean) ?? row.providerBasePath;
   const workspace =
     row.backend === 'webaccess' ? await getWorkspaceMetadata(row.workspaceId).catch(() => undefined) : undefined;
-  const folder =
-    row.backend === 'webaccess'
-      ? workspace?.name
-      : row.backend === 'node'
-        ? row.path?.split(/[/\\]/u).findLast(Boolean)
-        : 'Home';
-  return {
-    place: folder === undefined ? directory : `${folder}/${directory}`,
-    unsyncedAtClose: row.unsyncedAtClose === true,
-  };
+  return { place: workingCopyPlace(row, workspace?.name), unsyncedAtClose: row.unsyncedAtClose === true };
 };
 
 /**

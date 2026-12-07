@@ -362,6 +362,7 @@ export function ProjectLibrary({
     conflicts,
     recoveries,
     workspaceBindingRepairs,
+    awayCopies,
     error: listingError,
     retry,
     deleteProject,
@@ -389,7 +390,13 @@ export function ProjectLibrary({
     retry: retryCloud,
   } = useCloudProjects();
   const auth = useResolvedAuth();
-  const rows = toLibraryRows({ projects, held: heldProjects, cloud: cloudProjects, includeCloudOnly: !showDeleted });
+  const rows = toLibraryRows({
+    projects,
+    held: heldProjects,
+    cloud: cloudProjects,
+    includeCloudOnly: !showDeleted,
+    away: awayCopies,
+  });
   /* Until the local listing answers, the grid draws skeleton cards, which say the wait; the header's slot is
      Tau Cloud's alone. */
   const isAwaitingListing = isLoading && projects.length === 0;

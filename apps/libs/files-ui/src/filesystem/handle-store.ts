@@ -2962,13 +2962,17 @@ export async function repairWorkspaceBindings(options: {
           }
           const repairedIds = new Set<string>(options.repairs.map(({ workingCopyId }) => workingCopyId));
           const sourceIds = new Set(options.repairs.map(({ sourceWorkspaceId }) => sourceWorkspaceId));
+          /* A source is empty only when no stored value names it, read or not: a row this build cannot read (a newer
+           * build's origin) still needs its workspace to reconnect, and an unread row never proves one empty. */
           const removedWorkspaceIds = [...sourceIds].filter(
             (sourceWorkspaceId) =>
-              !configs.some(
+              !rawConfigs.some(
                 (config) =>
-                  config.backend === 'webaccess' &&
-                  config.workspaceId === sourceWorkspaceId &&
-                  !repairedIds.has(config.workingCopyId),
+                  typeof config === 'object' &&
+                  config !== null &&
+                  Reflect.get(config, 'backend') === 'webaccess' &&
+                  Reflect.get(config, 'workspaceId') === sourceWorkspaceId &&
+                  !repairedIds.has(String(Reflect.get(config, 'workingCopyId'))),
               ),
           );
           for (const sourceWorkspaceId of removedWorkspaceIds) {

@@ -1410,6 +1410,58 @@ describe('workspace binding repair', () => {
     expect(readMarker(sourceHandle)).toEqual(sourceMarker);
   });
 
+  /* An unread row never proves its workspace empty (filesystem authority policy: an incomplete read proves no absence). */
+  it('keeps the source workspace while a row this build cannot read still names it', async () => {
+    const { applyProjectFileSystemConfigChanges, createWorkspace, disconnectWorkspace, repairWorkspaceBindings } =
+      await loadStore();
+    const canonical = await createWorkspace(makeHandle('Canonical'));
+    const source = await createWorkspace(makeHandle('Previous'));
+    await disconnectWorkspace(source.workspaceId);
+    const readable = {
+      projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+      backend: 'webaccess',
+      workspaceId: source.workspaceId,
+      providerBasePath: 'alpha',
+    } as const satisfies HandleStore.ProjectFileSystemConfig;
+    await applyProjectFileSystemConfigChanges({ upserts: [readable], deletes: [] });
+    /* A newer build's row: an origin this build does not know. */
+    await withRawDb(async (db) => {
+      const transaction = db.transaction('workingCopies', 'readwrite');
+      transaction.objectStore('workingCopies').put({
+        workingCopyId: 'wc_nnnnnnnnnnnnnnnnnnnnn',
+        projectId: 'proj_nnnnnnnnnnnnnnnnnnnnn',
+        origin: 'imported',
+        backend: 'webaccess',
+        workspaceId: source.workspaceId,
+        providerBasePath: 'newer',
+        locator: `webaccess\u0000${source.workspaceId}\u0000newer`,
+      });
+      await new Promise<void>((resolve, reject) => {
+        transaction.addEventListener('complete', () => {
+          resolve();
+        });
+        transaction.addEventListener('error', () => {
+          reject(transaction.error ?? new Error('write failed'));
+        });
+      });
+    });
+
+    const result = await repairWorkspaceBindings({
+      canonicalWorkspaceId: canonical.workspaceId,
+      repairs: [
+        {
+          workingCopyId: migratedWorkingCopyId(projectIdSchema.parse(readable.projectId)),
+          projectId: readable.projectId,
+          sourceWorkspaceId: source.workspaceId,
+          providerBasePath: readable.providerBasePath,
+        },
+      ],
+    });
+
+    expect(result).toEqual({ repairedProjectCount: 1, removedWorkspaceIds: [], skipped: [] });
+    expect(await rawReadWorkspace(source.workspaceId)).toBeDefined();
+  });
+
   it('leaves every store unchanged when any candidate changed before commit', async () => {
     const {
       applyProjectFileSystemConfigChanges,

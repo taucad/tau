@@ -15,6 +15,13 @@ import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { SearchInput } from '@taucad/ui/components/search-input';
 import {
+  DrawerGroupLabel,
+  DrawerList,
+  drawerGroupCardClass,
+  drawerRowAttributes,
+  drawerRowClass,
+} from '@taucad/ui/components/drawer';
+import {
   SidebarGroup,
   SidebarGroupLabel,
   SidebarMenu,
@@ -502,51 +509,53 @@ function SettingsNavigationItems({
             Try a setting name or a word like theme, models, or storage.
           </p>
         ) : null}
-        {results.map(({ section, entries }) => (
-          <SidebarGroup key={section.id} role='group' aria-label={section.label} className='px-0'>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  size={isMobile ? 'lg' : 'default'}
-                  className='text-muted-foreground'
-                  data-return-focus={`section:${section.id}`}
-                  onClick={() => {
-                    navigate(section.id);
-                  }}
-                >
-                  <section.icon className='size-4 shrink-0' aria-hidden='true' />
-                  <span>{section.label}</span>
-                </SidebarMenuButton>
-                <SidebarMenuSub>
-                  {entries.map((entry) => (
-                    <SidebarMenuSubItem key={entry.id}>
-                      <SidebarMenuSubButton
-                        asChild
-                        title={entry.description}
-                        isActive={destination?.section === activeSection && destination.id === entry.id}
-                        className={cn(isMobile && 'h-11')}
-                      >
-                        <ButtonBase
-                          data-return-focus={`setting:${entry.id}`}
-                          onClick={() => {
-                            navigate(section.id, entry.id);
-                          }}
+        {isMobile ? (
+          <SettingsResultCards results={results} navigate={navigate} />
+        ) : (
+          results.map(({ section, entries }) => (
+            <SidebarGroup key={section.id} role='group' aria-label={section.label} className='px-0'>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    className='text-muted-foreground'
+                    data-return-focus={`section:${section.id}`}
+                    onClick={() => {
+                      navigate(section.id);
+                    }}
+                  >
+                    <section.icon className='size-4 shrink-0' aria-hidden='true' />
+                    <span>{section.label}</span>
+                  </SidebarMenuButton>
+                  <SidebarMenuSub>
+                    {entries.map((entry) => (
+                      <SidebarMenuSubItem key={entry.id}>
+                        <SidebarMenuSubButton
+                          asChild
+                          title={entry.description}
+                          isActive={destination?.section === activeSection && destination.id === entry.id}
                         >
-                          <span>
-                            {entry.label}
-                            {entry.matchedOption === undefined ? null : (
-                              <span className='text-muted-foreground'> › {entry.matchedOption}</span>
-                            )}
-                          </span>
-                        </ButtonBase>
-                      </SidebarMenuSubButton>
-                    </SidebarMenuSubItem>
-                  ))}
-                </SidebarMenuSub>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroup>
-        ))}
+                          <ButtonBase
+                            data-return-focus={`setting:${entry.id}`}
+                            onClick={() => {
+                              navigate(section.id, entry.id);
+                            }}
+                          >
+                            <span>
+                              {entry.label}
+                              {entry.matchedOption === undefined ? null : (
+                                <span className='text-muted-foreground'> › {entry.matchedOption}</span>
+                              )}
+                            </span>
+                          </ButtonBase>
+                        </SidebarMenuSubButton>
+                      </SidebarMenuSubItem>
+                    ))}
+                  </SidebarMenuSub>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroup>
+          ))
+        )}
       </div>
     );
   }
@@ -585,6 +594,55 @@ function SettingsNavigationItems({
         </SidebarGroup>
       ))}
     </div>
+  );
+}
+
+/**
+ * The search results on a phone, as the drawer's grouped cards (Rule 5, OP59): one card per section under its muted
+ * label, one 44px row per setting with a hairline from its text, and no tree guide. The card takes the fill and edge of
+ * the Settings root's group cards, on the same ground.
+ *
+ * @param props - The results, grouped by section, and where a tapped row navigates.
+ * @returns The cards.
+ */
+function SettingsResultCards({
+  results,
+  navigate,
+}: {
+  readonly results: ReturnType<typeof searchSettings>;
+  readonly navigate: (section: SettingsSection, id?: string) => void;
+}): React.JSX.Element {
+  return (
+    <>
+      {results.map(({ section, entries }) => (
+        <div key={section.id} role='group' aria-labelledby={`settings-result-group-${section.id}`}>
+          <DrawerGroupLabel id={`settings-result-group-${section.id}`} className='mx-0 mt-0 px-2'>
+            {section.label}
+          </DrawerGroupLabel>
+          <DrawerList data-slot='settings-result-group' className={cn(drawerGroupCardClass, 'mx-0 border bg-card')}>
+            {entries.map((entry) => (
+              <ButtonBase
+                key={entry.id}
+                {...drawerRowAttributes}
+                data-return-focus={`setting:${entry.id}`}
+                className={cn(drawerRowClass, 'relative flex items-center hover:bg-accent')}
+                onClick={() => {
+                  navigate(section.id, entry.id);
+                }}
+              >
+                <span className='min-w-0 flex-1 truncate'>
+                  {entry.label}
+                  {entry.matchedOption === undefined ? null : (
+                    <span className='text-muted-foreground'> › {entry.matchedOption}</span>
+                  )}
+                </span>
+                <ChevronRight className='text-muted-foreground' aria-hidden='true' />
+              </ButtonBase>
+            ))}
+          </DrawerList>
+        </div>
+      ))}
+    </>
   );
 }
 

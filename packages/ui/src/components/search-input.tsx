@@ -45,17 +45,26 @@ export type SearchInputProperties = {
 /* The field, its glyph and its clear button at phone width; from `md` up each keeps today's classes. A field's text is
    never under 16px, where iOS zooms on focus. The row text restates itself under a coarse pointer, because the
    field's own `pointer-coarse:text-base` sorts after a `max-md:` class. */
-const searchInputSizeClasses: Record<ControlSize, { readonly input: string; readonly glyph: string }> = {
+const searchInputSizeClasses: Record<
+  ControlSize,
+  { readonly input: string; readonly glyph: string; readonly clear: string }
+> = {
   /* A page or sheet search draws 44 with its 20px glyph inset 12 under a coarse pointer at every width too (OP33 on a
      touch tablet): its text stays the field's 16px there, and a fine pointer from `md` up keeps today's field. */
   chrome: {
     input:
-      'max-md:h-(--chrome-size) max-md:pl-10 max-md:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row) max-md:placeholder:text-(length:--text-row) pointer-coarse:h-(--chrome-size) pointer-coarse:pl-10',
+      'max-md:h-(--chrome-size) max-md:pl-10 max-md:not-placeholder-shown:pr-10 max-md:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row) max-md:placeholder:text-(length:--text-row) pointer-coarse:h-(--chrome-size) pointer-coarse:pl-10',
     glyph: 'max-md:left-3 max-md:size-5 pointer-coarse:left-3 pointer-coarse:size-5',
+    /* The clear is concentric with the capsule's end: a 28px circle inset (44 − 28) / 2 = 8px from the top, bottom and
+       end; the typed text stops 4px before it (8 + 28 + 4 = 40px). */
+    clear: 'max-md:right-2 max-md:size-7',
   },
   control: {
-    input: 'max-md:h-(--control-size) max-md:pl-8.5 max-md:text-base max-md:placeholder:text-base',
+    input:
+      'max-md:h-(--control-size) max-md:pl-8.5 max-md:not-placeholder-shown:pr-9 max-md:text-base max-md:placeholder:text-base',
     glyph: 'max-md:left-2.5',
+    /* A 24px circle inset (36 − 24) / 2 = 6px; the typed text stops 6px before it (6 + 24 + 6 = 36px). */
+    clear: 'max-md:right-1.5',
   },
 };
 
@@ -105,9 +114,6 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
         className={cn(
           // eslint-disable-next-line tau-lint/no-raw-text-size-in-density -- the owner: the desktop placeholder size, which the density classes above replace at phone width.
           'peer/search-input pr-2 pl-8 not-placeholder-shown:pr-8 placeholder:text-sm placeholder-shown:truncate focus:placeholder:opacity-0 [&::-webkit-search-cancel-button]:appearance-none',
-          /* Rule 3, OP33: below `md` every search field is the capsule, whatever its size; from `md` up it keeps the
-             field's own corner. */
-          'max-md:shape-round',
           keyboardShortcut && 'placeholder-shown:pr-14',
           variant === 'transparent' && 'bg-transparent dark:bg-transparent',
           sizeClasses?.input,
@@ -131,7 +137,13 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
         size='icon-xs'
         /* The field's own inset control keeps its size inside a chrome or sheet surface. */
         surface='none'
-        className='absolute top-1/2 right-1 -translate-y-1/2 bg-neutral/10 text-muted-foreground peer-placeholder-shown/search-input:invisible hover:bg-neutral/20 hover:text-foreground'
+        /* Below `md` the field is `Input`'s capsule (Rule 3), so the clear is a circle concentric with its end: as far
+           from the end as from the top and bottom (4px in today's 32px field, 6 at `control`, 8 at `chrome`). From `md`
+           up it keeps today's corner and inset. */
+        className={cn(
+          'absolute top-1/2 right-1 -translate-y-1/2 bg-neutral/10 text-muted-foreground peer-placeholder-shown/search-input:invisible hover:bg-neutral/20 hover:text-foreground max-md:shape-round',
+          sizeClasses?.clear,
+        )}
         type='button'
         aria-label='Clear search'
         onClick={() => {

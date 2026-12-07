@@ -4,7 +4,7 @@ import type { VariantProps } from 'class-variance-authority';
 import { cn } from '#utils/cn.js';
 
 /**
- * Build class names for Tau input variants. `default` is the bordered field; `inline` is an edit-in-place field with
+ * Build class names for Tau input variants. `default` is the bordered field, a capsule below `md`; `inline` is an edit-in-place field with
  * no border, background, shadow, radius or padding that takes its row's height, for a rename inside a tree row or a
  * comment row. Both keep the 16 px text size under a coarse pointer and the shared focus outline; a row that draws
  * its own focus outline turns the field's off with `focus-visible:outline-none` (`outline-hidden` sorts before the
@@ -24,8 +24,10 @@ const inputVariants = cva(
   {
     variants: {
       variant: {
+        /* Rule 3: below `md` a single-line field is the capsule (`shape-round`), whatever its height; from `md` up it
+           keeps the ladder's corner. A multi-line `Textarea` keeps its corner at every width. */
         default:
-          'h-8 rounded-md border border-input bg-background px-3 py-1 shadow-xs dark:bg-input/30 aria-invalid:border-feature',
+          'h-8 rounded-md border border-input bg-background px-3 py-1 shadow-xs dark:bg-input/30 aria-invalid:border-feature max-md:shape-round',
         inline: 'h-full rounded-none border-0 bg-transparent p-0 shadow-none',
       },
     },

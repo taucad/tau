@@ -57,6 +57,9 @@ function InputGroup({
         fieldHostClass,
         'group/input-group relative flex w-full items-center rounded-md border border-input shadow-xs transition-[color,box-shadow] outline-none dark:bg-input/30',
         'h-9 min-w-0 has-[>textarea]:h-auto',
+        /* Rule 3: below `md` a single-line group is the capsule, like `Input`; a group that wraps a textarea or stacks a
+           block addon keeps its corner (`rounded-md`, or the site's). */
+        'max-md:not-has-[>textarea]:not-has-[>[data-align^=block]]:shape-round',
         'max-md:[&>[data-align=inline-start]:has(>svg)]:pl-[calc((--spacing(9)-1rem)/2-1px)]',
 
         // Variants based on alignment.
@@ -222,7 +225,8 @@ function InputGroupInput({ className, ...props }: React.ComponentProps<'input'>)
     <Input
       data-slot='input-group-control'
       className={cn(
-        'flex-1 rounded-none border-0 bg-transparent shadow-none focus-visible:outline-none dark:bg-transparent',
+        // The group draws the field's edge and corner, so the control inside has none at any width.
+        'flex-1 rounded-none border-0 bg-transparent shadow-none focus-visible:outline-none dark:bg-transparent max-md:rounded-none',
         className,
       )}
       {...props}

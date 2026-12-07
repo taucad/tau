@@ -70,7 +70,6 @@ export function ChatMessageFileAttachments({ parts, directory }: ChatMessageFile
         mediaType: part.mediaType,
         alt: part.filename ?? `Uploaded image ${index + 1}`,
         label: part.filename,
-        downloadName: part.filename,
       })),
     [imageParts],
   );

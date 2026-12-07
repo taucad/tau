@@ -1,6 +1,9 @@
 /* oxlint-disable tau-lint/no-hardcoded-color -- Fixture colors are test-only visual sentinels for the image carousel e2e harness. */
 import * as React from 'react';
 import { ChatTextareaAttachmentRail } from '#components/chat/chat-textarea-image-strip.js';
+import { ImageMarkup } from '#components/comments/image-markup-dialog.js';
+import type { MessageAnnotations } from '@taucad/chat/annotations';
+import { attachmentUrl } from '@taucad/chat-ui/utils/attachment.utils';
 import { createAttachmentStore } from '@taucad/chat-ui/db/attachment-store';
 import { useFileManager } from '#hooks/use-file-manager.js';
 import type { StoredAttachment } from '@taucad/chat-ui/utils/attachment.utils';
@@ -55,6 +58,29 @@ export const loader = async (): Promise<Response> => {
 const ChatImageCarouselDebugRoute = (): React.JSX.Element => {
   const { recordFiles } = useFileManager();
   const [images, setImages] = React.useState<readonly StoredAttachment[]>();
+  // The fixture's own mark up record: the viewer turns into mark up in place, as the composer's does.
+  const [annotations, setAnnotations] = React.useState<MessageAnnotations>();
+  const renderMarkUp = React.useCallback(
+    (index: number, onDone: () => void, onCancel: () => void): React.ReactNode => {
+      const image = images?.[index];
+      if (!image) {
+        return undefined;
+      }
+      const url = attachmentUrl(image);
+      return (
+        <ImageMarkup
+          key={url}
+          url={url}
+          mediaType={image.mediaType}
+          directory={fixtureDirectory}
+          record={{ annotations, setAnnotations, dropAttachments: () => undefined }}
+          onDone={onDone}
+          onCancel={onCancel}
+        />
+      );
+    },
+    [annotations, images],
+  );
 
   React.useEffect(() => {
     const store = createAttachmentStore(recordFiles, fixtureDirectory);
@@ -77,6 +103,7 @@ const ChatImageCarouselDebugRoute = (): React.JSX.Element => {
             attachments={images}
             directory={fixtureDirectory}
             size='desktop'
+            renderMarkUp={renderMarkUp}
             onRemove={(index) => {
               setImages((currentImages) => currentImages?.filter((_, imageIndex) => imageIndex !== index));
             }}

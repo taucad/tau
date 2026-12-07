@@ -134,9 +134,15 @@ const useComposerMarkUp = ({
 }>) => {
   const isOffered = useFeatureState('commentPins') === 'on';
   const renderMarkUp = useCallback(
-    (index: number, onDone: () => void): React.ReactNode => (
+    (index: number, onDone: () => void, onCancel: () => void): React.ReactNode => (
       <Suspense fallback={null}>
-        <DraftImageMarkup mode={mode} attachmentIndex={index} directory={directory} onDone={onDone} />
+        <DraftImageMarkup
+          mode={mode}
+          attachmentIndex={index}
+          directory={directory}
+          onDone={onDone}
+          onCancel={onCancel}
+        />
       </Suspense>
     ),
     [directory, mode],

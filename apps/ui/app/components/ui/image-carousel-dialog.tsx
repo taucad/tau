@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Download, Pencil, X } from 'lucide-react';
+import { Pencil, X } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import {
   Carousel,
@@ -10,13 +10,10 @@ import {
 } from '@taucad/ui/components/carousel';
 import type { CarouselApi } from '@taucad/ui/components/carousel';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@taucad/ui/components/dialog';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { cn } from '@taucad/ui/utils/cn';
 import { ViewerLayer, ViewerLayerPortal } from '@taucad/ui-kit/components/viewer-layer';
-import {
-  attachmentAbsentLabel,
-  attachmentDownloadName,
-  useAttachmentSource,
-} from '@taucad/chat-ui/hooks/use-attachment-source';
+import { attachmentAbsentLabel, useAttachmentSource } from '@taucad/chat-ui/hooks/use-attachment-source';
 import type { AttachmentDirectories } from '@taucad/chat-ui/hooks/use-attachment-source';
 
 type ImageCarouselDialogItem = {
@@ -26,7 +23,6 @@ type ImageCarouselDialogItem = {
   readonly mediaType: string;
   readonly alt: string;
   readonly label?: string;
-  readonly downloadName?: string;
 };
 
 type ImageCarouselDialogProperties = {
@@ -44,8 +40,9 @@ type ImageCarouselDialogProperties = {
    */
   readonly onMarkUp?: (image: { readonly src: string; readonly mediaType: string }, index: number) => void;
   /**
-   * Mark up in place: while set, this viewer becomes the mark up surface. Its slides, arrows, count, download and mark
-   * up button give way to the content, and a press on the backdrop no longer closes it. Close and Escape still do.
+   * Mark up in place: while set, this viewer becomes the mark up surface. Its slides, arrows, count, close and annotate
+   * buttons give way to the content, which brings its own Save and Close, and a press on the backdrop no longer closes
+   * it. Escape still does. The picture keeps its place: both modes fit it to the same box.
    */
   readonly markup?: React.ReactNode;
   /** Additional props to spread onto the dialog backdrop and content (e.g., focus trap attributes). */
@@ -69,73 +66,47 @@ function clampImageIndex(index: number, itemCount: number): number {
   return Math.min(Math.max(index, 0), itemCount - 1);
 }
 
-function getDownloadName(item: ImageCarouselDialogItem, index: number): string {
-  return (
-    item.downloadName ??
-    attachmentDownloadName({ url: item.src, mediaType: item.mediaType }) ??
-    `uploaded-image-${index + 1}.png`
-  );
-}
-
-type DownloadLinkProperties = {
-  readonly directory: AttachmentDirectories;
-  readonly item: ImageCarouselDialogItem;
-  readonly name: string;
-};
-
-/** Downloads the current image's bytes: the object URL for a reference, the URL itself otherwise. */
-function DownloadLink({ directory, item, name }: DownloadLinkProperties): React.JSX.Element | undefined {
-  const source = useAttachmentSource(directory, { url: item.src, mediaType: item.mediaType });
-  if (source.status !== 'ready') {
-    return undefined;
-  }
-  return (
-    <Button
-      asChild
-      aria-label={`Download ${name}`}
-      className={imageCarouselControlClassName}
-      size='icon-lg'
-      variant='outline'
-    >
-      <a
-        download={name}
-        href={source.src}
-        onClick={(event) => {
-          event.stopPropagation();
-        }}
-      >
-        <Download />
-      </a>
-    </Button>
-  );
-}
-
 type MarkUpButtonProperties = {
   readonly directory: AttachmentDirectories;
   readonly item: ImageCarouselDialogItem;
   readonly onMarkUp: (image: { readonly src: string; readonly mediaType: string }) => void;
 };
 
-/** Marks up the current image, once its bytes can be read. */
+/** One of the viewer's floating controls, named by a tooltip beside the column. */
+function ControlTooltip({
+  label,
+  children,
+}: Readonly<{ label: string; children: React.ReactElement }>): React.JSX.Element {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side='right'>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Annotates the current image, once its bytes can be read. */
 function MarkUpButton({ directory, item, onMarkUp }: MarkUpButtonProperties): React.JSX.Element | undefined {
   const source = useAttachmentSource(directory, { url: item.src, mediaType: item.mediaType });
   if (source.status !== 'ready') {
     return undefined;
   }
   return (
-    <Button
-      aria-label='Mark up this image'
-      className={imageCarouselControlClassName}
-      size='icon-lg'
-      type='button'
-      variant='outline'
-      onClick={(event) => {
-        event.stopPropagation();
-        onMarkUp({ src: source.src, mediaType: item.mediaType });
-      }}
-    >
-      <Pencil />
-    </Button>
+    <ControlTooltip label='Annotate image'>
+      <Button
+        aria-label='Annotate image'
+        className={imageCarouselControlClassName}
+        size='icon-lg'
+        type='button'
+        variant='outline'
+        onClick={(event) => {
+          event.stopPropagation();
+          onMarkUp({ src: source.src, mediaType: item.mediaType });
+        }}
+      >
+        <Pencil />
+      </Button>
+    </ControlTooltip>
   );
 }
 
@@ -143,9 +114,18 @@ type SlideImageProperties = {
   readonly directory: AttachmentDirectories;
   readonly item: ImageCarouselDialogItem;
   readonly onError: () => void;
+  /** Receives the shown slide's picture, so the control column can stand beside it. */
+  readonly imageRef?: React.RefCallback<HTMLImageElement>;
 };
 
-function SlideImage({ directory, item, onError }: SlideImageProperties): React.JSX.Element {
+/**
+ * The picture's fit, shared by the viewer and mark up (`ImageMarkup` sizes its picture by the same rule): the content
+ * box less a 1.5rem margin on each side, never past the picture's own size. Annotate therefore keeps the picture where
+ * it is.
+ */
+const imageFitClassName = 'max-h-[calc(80vh-3rem)] max-w-[calc(90vw-3rem)]';
+
+function SlideImage({ directory, item, onError, imageRef }: SlideImageProperties): React.JSX.Element {
   const source = useAttachmentSource(directory, { url: item.src, mediaType: item.mediaType });
   if (source.status === 'absent') {
     return (
@@ -156,8 +136,9 @@ function SlideImage({ directory, item, onError }: SlideImageProperties): React.J
   }
   return (
     <img
+      ref={imageRef}
       alt={item.alt}
-      className='pointer-events-auto max-h-[80vh] max-w-[90vw] rounded-lg object-contain'
+      className={cn('pointer-events-auto rounded-lg object-contain', imageFitClassName)}
       loading='eager'
       src={source.status === 'ready' ? source.src : undefined}
       onError={onError}
@@ -178,6 +159,46 @@ function isImageCarouselOverlayControlEvent(event: Event): boolean {
   const target = getOutsideInteractionTarget(event);
 
   return target instanceof Element && target.closest(`[${imageCarouselOverlayControlAttribute}]`) !== null;
+}
+
+/** The control column's distance from the picture and its least distance from the viewport's edge, in CSS pixels. */
+const controlGap = 12;
+const controlEdge = 16;
+/** The column's width: one `icon-lg` control. */
+const controlSize = 40;
+
+/**
+ * Where the control column stands: beside the picture's top right edge (`beside`), in the viewport's top right corner
+ * when the picture leaves no room beside it or there is no picture (`corner`), or nowhere yet while the picture has no
+ * size (`pending`), so it never jumps from the corner as the picture loads.
+ */
+type ControlPlacement =
+  | { readonly kind: 'beside'; readonly left: number; readonly top: number }
+  | { readonly kind: 'corner' }
+  | { readonly kind: 'pending' };
+
+/**
+ * Places the control column beside the shown picture. The picture is centred in the content box, so its edges follow
+ * from the box's centre (unchanged by the box's opening zoom) and the picture's laid out size.
+ *
+ * @param content - The dialog's content box.
+ * @param image - The shown picture, if it is an image.
+ * @returns Where the column stands.
+ */
+function placeControls(content: HTMLElement | undefined, image: HTMLImageElement | undefined): ControlPlacement {
+  if (!content || !image) {
+    return { kind: 'corner' };
+  }
+  const { offsetWidth: width, offsetHeight: height } = image;
+  if (width === 0 || height === 0) {
+    return { kind: 'pending' };
+  }
+  const box = content.getBoundingClientRect();
+  const left = box.left + box.width / 2 + width / 2 + controlGap;
+  if (left + controlSize + controlEdge > window.innerWidth) {
+    return { kind: 'corner' };
+  }
+  return { kind: 'beside', left, top: Math.max(controlEdge, box.top + box.height / 2 - height / 2) };
 }
 
 /**
@@ -208,6 +229,12 @@ function ImageCarouselDialog({
   dialogProps,
 }: ImageCarouselDialogProperties): React.JSX.Element | undefined {
   const [carouselApi, setCarouselApi] = React.useState<CarouselApi>();
+  const contentReference = React.useRef<HTMLDivElement>(null);
+  const [activeImage, setActiveImage] = React.useState<HTMLImageElement>();
+  const setActiveImageElement = React.useCallback<React.RefCallback<HTMLImageElement>>((element) => {
+    setActiveImage(element ?? undefined);
+  }, []);
+  const [placement, setPlacement] = React.useState<ControlPlacement>({ kind: 'pending' });
   const clampedInitialIndex = clampImageIndex(initialIndex, items.length);
   const [activeIndex, setActiveIndex] = React.useState(clampedInitialIndex);
   const [previousState, setPreviousState] = React.useState({ isOpen, clampedInitialIndex, itemCount: items.length });
@@ -215,14 +242,22 @@ function ImageCarouselDialog({
   const hasMultipleItems = items.length > 1;
   const clampedActiveIndex = clampImageIndex(activeIndex, items.length);
   const currentItem = items[clampedActiveIndex];
-  const currentDownloadName = currentItem ? getDownloadName(currentItem, clampedActiveIndex) : undefined;
-  const carouselOptions = React.useMemo(
-    // Duration 0 makes prev/next and arrow keys jump instantly instead of sliding.
-    () => ({ duration: 0, loop: hasMultipleItems, startIndex: clampedInitialIndex }),
-    [clampedInitialIndex, hasMultipleItems],
-  );
   const canUseDocument = isOpen && typeof document !== 'undefined';
   const isMarkingUp = markup !== undefined;
+  // The slide the carousel starts on when it mounts: the one opened, or, as mark up closes, the one marked up.
+  const [startIndex, setStartIndex] = React.useState(clampedInitialIndex);
+  const [wasMarkingUp, setWasMarkingUp] = React.useState(isMarkingUp);
+  if (wasMarkingUp !== isMarkingUp) {
+    setWasMarkingUp(isMarkingUp);
+    if (isMarkingUp) {
+      setStartIndex(clampedActiveIndex);
+    }
+  }
+  const carouselOptions = React.useMemo(
+    // Duration 0 makes prev/next and arrow keys jump instantly instead of sliding.
+    () => ({ duration: 0, loop: hasMultipleItems, startIndex }),
+    [hasMultipleItems, startIndex],
+  );
 
   if (
     previousState.isOpen !== isOpen ||
@@ -232,6 +267,7 @@ function ImageCarouselDialog({
     setPreviousState({ isOpen, clampedInitialIndex, itemCount: items.length });
     if (previousState.isOpen !== isOpen || previousState.clampedInitialIndex !== clampedInitialIndex) {
       setActiveIndex(clampedInitialIndex);
+      setStartIndex(clampedInitialIndex);
     } else {
       setActiveIndex((currentIndex) => clampImageIndex(currentIndex, items.length));
     }
@@ -257,6 +293,34 @@ function ImageCarouselDialog({
       carouselReference.current?.focus();
     });
   }, [isOpen]);
+
+  // The column follows the shown picture: as it loads or resizes, the viewport resizes, or the slide changes.
+  React.useLayoutEffect(() => {
+    if (!isOpen || isMarkingUp) {
+      return undefined;
+    }
+    let frame = 0;
+    const place = (): void => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        setPlacement(placeControls(contentReference.current ?? undefined, activeImage));
+      });
+    };
+    setPlacement(placeControls(contentReference.current ?? undefined, activeImage));
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place);
+    if (activeImage) {
+      observer?.observe(activeImage);
+    }
+    if (contentReference.current) {
+      observer?.observe(contentReference.current);
+    }
+    window.addEventListener('resize', place);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener('resize', place);
+    };
+  }, [activeImage, isMarkingUp, isOpen]);
 
   React.useEffect(() => {
     if (!carouselApi) {
@@ -295,40 +359,48 @@ function ImageCarouselDialog({
               }
             }}
           />
-          {currentItem && currentDownloadName ? (
+          {currentItem && !isMarkingUp ? (
+            /* Close, then annotate, in a column beside the picture's top right edge. Mark up brings its own Close. */
             <div
-              className='fixed top-4 right-4 z-2 flex items-center gap-2'
+              className={cn(
+                'fixed z-2 flex flex-col items-center gap-2',
+                placement.kind === 'beside' ? undefined : 'top-4 right-4',
+                placement.kind === 'pending' && 'invisible',
+              )}
+              style={placement.kind === 'beside' ? { left: placement.left, top: placement.top } : undefined}
               data-image-carousel-overlay-control=''
               data-shortcut-scope='image-carousel'
               {...dialogProps}
             >
-              {onMarkUp && !isMarkingUp ? (
-                <MarkUpButton
-                  directory={directory}
-                  item={currentItem}
-                  onMarkUp={(image) => {
-                    onMarkUp(image, clampedActiveIndex);
-                  }}
-                />
-              ) : null}
-              {isMarkingUp ? null : (
-                <DownloadLink directory={directory} item={currentItem} name={currentDownloadName} />
-              )}
-              <DialogClose asChild>
-                <Button
-                  aria-label='Close image preview'
-                  className={imageCarouselControlClassName}
-                  size='icon-lg'
-                  type='button'
-                  variant='outline'
-                >
-                  <X />
-                </Button>
-              </DialogClose>
+              <TooltipProvider>
+                <ControlTooltip label='Close'>
+                  <DialogClose asChild>
+                    <Button
+                      aria-label='Close image preview'
+                      className={imageCarouselControlClassName}
+                      size='icon-lg'
+                      type='button'
+                      variant='outline'
+                    >
+                      <X />
+                    </Button>
+                  </DialogClose>
+                </ControlTooltip>
+                {onMarkUp ? (
+                  <MarkUpButton
+                    directory={directory}
+                    item={currentItem}
+                    onMarkUp={(image) => {
+                      onMarkUp(image, clampedActiveIndex);
+                    }}
+                  />
+                ) : null}
+              </TooltipProvider>
             </div>
           ) : null}
           <DialogContent
             {...dialogProps}
+            ref={contentReference}
             scroll='contained'
             onInteractOutside={(event) => {
               if (isImageCarouselOverlayControlEvent(event)) {
@@ -374,6 +446,11 @@ function ImageCarouselDialog({
                           <SlideImage
                             directory={directory}
                             item={item}
+                            {...(index === clampedActiveIndex
+                              ? {
+                                  imageRef: setActiveImageElement,
+                                }
+                              : {})}
                             onError={() => {
                               onImageError?.(item, index);
                             }}

@@ -23,6 +23,7 @@
  * @module
  */
 import type { ProjectRootDiscoveryStatus } from '@taucad/filesystem';
+import { remoteUrlsOf } from '@taucad/filesystem/git-config-remotes';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { CloudHeld, OwnRecordDevices, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { LibraryDiscoveryEntry } from '#types/library-discovery.types.js';
@@ -386,14 +387,11 @@ export const readCopyEvidence = async (
     devices = current.length + retired.length === 0 ? undefined : { current, retired };
   }
   const cloudPath = `/v1/git/${encodeURIComponent(projectId)}`;
-  const cloudRepository = (configText ?? '').split('\n').some((line) => {
-    const url = /^\s*url\s*=\s*(\S+)\s*$/u.exec(line)?.[1];
-    return (
-      url
-        ?.replace(/\/+$/u, '')
-        .replace(/\.git$/u, '')
-        .endsWith(cloudPath) === true
-    );
-  });
+  const cloudRepository = remoteUrlsOf(configText ?? '').some((url) =>
+    url
+      .replace(/\/+$/u, '')
+      .replace(/\.git$/u, '')
+      .endsWith(cloudPath),
+  );
   return { ...(devices === undefined ? {} : { devices }), cloudRepository, held: holdText !== undefined };
 };

@@ -45,6 +45,7 @@ const valueOf = (raw: string): string => {
  *
  * @param config - The text of a `.git/config`.
  * @returns The `url` value of every `[remote "<name>"]` section.
+ * @public
  */
 export const remoteUrlsOf = (config: string): string[] => {
   const urls: string[] = [];

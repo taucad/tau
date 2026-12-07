@@ -384,6 +384,26 @@ describe('readCopyEvidence', () => {
     await expect(readCopyEvidence(read, projectP)).resolves.toEqual({ cloudRepository: false, held: false });
   });
 
+  it.each([
+    ['a quoted value', `[remote "origin"]\n\turl = "https://api.tau.new/v1/git/${projectP}.git"\n`],
+    ['an upper-case key', `[remote "origin"]\n\tURL = https://api.tau.new/v1/git/${projectP}\n`],
+    ['a trailing comment', `[remote "origin"]\n\turl = https://api.tau.new/v1/git/${projectP}.git # tau\n`],
+    ['a CRLF line', `[remote "origin"]\r\n\turl = https://api.tau.new/v1/git/${projectP}.git\r\n`],
+  ])('should read a cloud remote written with %s as git reads it', async (_, config) => {
+    await expect(readCopyEvidence(reader({ [copyEvidenceFiles.config]: config }), projectP)).resolves.toEqual({
+      cloudRepository: true,
+      held: false,
+    });
+  });
+
+  it("should not count a url outside a remote's section", async () => {
+    const config = `[submodule "parts"]\n\turl = https://api.tau.new/v1/git/${projectP}.git\n`;
+    await expect(readCopyEvidence(reader({ [copyEvidenceFiles.config]: config }), projectP)).resolves.toEqual({
+      cloudRepository: false,
+      held: false,
+    });
+  });
+
   it('should answer unreadable for a file that is there but does not parse, or a read that fails', async () => {
     await expect(readCopyEvidence(reader({ [copyEvidenceFiles.devices]: '{' }), projectP)).resolves.toBeUndefined();
     await expect(readCopyEvidence(reader({}, copyEvidenceFiles.hold), projectP)).resolves.toBeUndefined();

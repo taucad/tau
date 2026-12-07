@@ -85,14 +85,18 @@ function DropdownMenu({
   return (
     // The trigger and every row are already controls, so a part that is a button elsewhere renders as content here.
     <InteractiveHostContext.Provider value>
-      {isResponsive && isMobile ? (
-        <DropdownMenuDrawer {...properties} />
-      ) : (
-        // A menu inside a responsive menu's drawer is a menu again: its parts must not take the drawer's forms.
-        <DropdownMenuDrawerContext.Provider value={undefined}>
-          <DropdownMenuPrimitive.Root data-slot='dropdown-menu' {...properties} />
-        </DropdownMenuDrawerContext.Provider>
-      )}
+      {/* Each menu owns its drawer's header: a menu nested in another's drawer never takes over the outer header. Its
+          own drawer provides the header again (DropdownMenuDrawerContent). */}
+      <DropdownMenuDrawerHeaderContext.Provider value={undefined}>
+        {isResponsive && isMobile ? (
+          <DropdownMenuDrawer {...properties} />
+        ) : (
+          // A menu inside a responsive menu's drawer is a menu again: its parts must not take the drawer's forms.
+          <DropdownMenuDrawerContext.Provider value={undefined}>
+            <DropdownMenuPrimitive.Root data-slot='dropdown-menu' {...properties} />
+          </DropdownMenuDrawerContext.Provider>
+        )}
+      </DropdownMenuDrawerHeaderContext.Provider>
     </InteractiveHostContext.Provider>
   );
 }
@@ -603,6 +607,12 @@ function flattenMenuChildren(children: React.ReactNode, keyPrefix = ''): React.R
   });
 }
 
+/** A section's key: its label's, group's or first row's, else its place. */
+const sectionKey = (section: DrawerMenuSection, index: number): string => {
+  const first = section.label ?? section.group ?? section.rows[0];
+  return React.isValidElement(first) && first.key !== null ? `section-${first.key}` : `section-index-${index}`;
+};
+
 /** Whether a child is one of the menu parts that ends a card. */
 const isMenuPart = (child: React.ReactNode, part: React.ElementType): boolean =>
   React.isValidElement(child) && child.type === part;
@@ -644,8 +654,9 @@ function DropdownMenuDrawerCards({ children }: { readonly children?: React.React
   return (
     <>
       {sections.map((section, index) => (
-        // oxlint-disable-next-line react/no-array-index-key -- a section is its place in the menu; it has no identity.
-        <div key={index} data-slot='dropdown-menu-drawer-section' className='flex flex-col'>
+        /* A section is keyed by its first part, so a section that leaves the menu does not remount the ones after it
+           (and an open sub-view in them); only a section with no keyed part falls back to its place. */
+        <div key={sectionKey(section, index)} data-slot='dropdown-menu-drawer-section' className='flex flex-col'>
           {section.label}
           {section.group}
           {section.rows.length > 0 ? (

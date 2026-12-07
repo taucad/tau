@@ -465,7 +465,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
               shouldStartEditing
               className={cn(
                 sidebarRowEditorClass,
-                'pl-1.5 [&_[data-slot=input]]:font-semibold! md:pointer-fine:[&_[data-slot=input]]:text-xs!',
+                'pl-1.5 [&_[data-slot=input]]:font-medium! md:pointer-fine:[&_[data-slot=input]]:text-xs!',
               )}
               onSave={onRenameSave}
               onEditingChange={onEditingChange}
@@ -473,7 +473,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
           ) : (
             <>
               {/* The project row is the small label over its chats (sidebar hierarchy blueprint Q1): the name, 12/16
-                  (ui-policy's `overline` size, 14/20 on a phone) semibold in the muted colour, dark only while the
+                  (ui-policy's `overline` size, 14/20 on a phone) medium in the muted colour, dark only while the
                   row is lit, hugs its text and is followed by the chevron, which alone collapses the
                   project. The name's link reaches over the rest of the region, so the row opens the project wherever
                   it is clicked but on a control (Q9). A long name dissolves before the chevron and never ends in an
@@ -490,7 +490,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                   hasTooltip={false}
                   onClick={onOpen}
                   /* Muted at rest and on hover; the dark row colour only while the row is the lit one. */
-                  className='pl-1.5 text-xs font-semibold text-muted-foreground group-data-[active=true]/row:text-foreground max-md:pl-2.5 max-md:text-sm'
+                  className='pl-1.5 text-xs font-medium text-muted-foreground group-data-[active=true]/row:text-foreground max-md:pl-2.5 max-md:text-sm'
                   labelClassName='fade-label'
                 />
                 <Button

@@ -638,7 +638,7 @@ describe('ProjectNavigation', () => {
     const row = link.closest<HTMLElement>('[data-slot=project-trigger]');
     expect(row).toHaveClass('fade-row', 'h-7');
     expect(link).toHaveClass(
-      'font-semibold',
+      'font-medium',
       'text-muted-foreground',
       'group-data-[active=true]/row:text-foreground',
       'text-xs',

@@ -1197,6 +1197,10 @@ describe('ProjectLibrary', () => {
     await userEvent.click(card.getByRole('button', { name: 'Delete this copy' }));
     const dialog = within(await screen.findByRole('alertdialog'));
     expect(dialog.getByText(/relief-copy/u)).toBeInTheDocument();
+    /* The deleted copy's own device state goes with it (W7); only the other copy keeps its own. */
+    expect(
+      dialog.getByText(/this copy’s layout and drafts on this device\. The other copy stays, with its own\./u),
+    ).toBeInTheDocument();
     expect(mockUseProjectsResult.deleteProjectCopy).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole('button', { name: 'Delete this copy' }));
 

@@ -569,4 +569,22 @@ describe('ProjectCommandPaletteItems', () => {
     view.rerender(<ProjectCommandPaletteItems paletteId='focused-project' />);
     expect(registeredItems.find((item) => item.id === 'download-png')?.disabled).toBe(false);
   });
+
+  /* Project identity W9 (OQ6): Reconnect asks for the linked checkouts this copy keeps unlisted, and a viewer has none. */
+  it('offers Reconnect linked checkouts to a writer, asking the revision client for them', async () => {
+    revisionStatusHarness.role = 'write';
+    const { rerender } = render(<ProjectCommandPaletteItems paletteId='focused-project' />, { wrapper });
+    const reconnect = registeredItems.find((item) => item.id === 'reconnect-checkouts');
+    expect(reconnect?.visible).toBe(true);
+    expect(reconnect?.group).toBe('History');
+
+    reconnect?.action?.();
+
+    await waitFor(() => {
+      expect(revisionStatusHarness.choices.reconnectCheckouts).toHaveBeenCalledOnce();
+    });
+    revisionStatusHarness.role = 'read';
+    rerender(<ProjectCommandPaletteItems paletteId='focused-project' />);
+    expect(registeredItems.find((item) => item.id === 'reconnect-checkouts')?.visible).toBe(false);
+  });
 });

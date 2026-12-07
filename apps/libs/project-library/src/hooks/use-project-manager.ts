@@ -71,6 +71,8 @@ export type ProjectManagerContextType = {
     enabled: boolean,
   ) => Promise<ProjectLibraryState | undefined>;
   duplicateProject: (projectId: string) => Promise<CreatedProject>;
+  /** **Make a separate project** of a copy made outside Tau (project identity W9); see `ProjectCommands`. */
+  makeSeparateProject: ProjectLibrary['commands']['makeSeparateProject'];
   getProjects: (options?: { includeDeleted?: boolean }) => Promise<ProjectLibraryEntry[]>;
   getProjectListing: (options?: { includeDeleted?: boolean }) => Promise<ProjectListing>;
   /** The listing's query: the one key and function that write `['projects']` (D9). Readers spread it into `useQuery`. */

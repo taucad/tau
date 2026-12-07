@@ -442,12 +442,15 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       typeof error === 'object' && error !== null && 'code' in error && error.code === 'STALE_REVISION_CONNECTION';
 
     const applyStatus = (value: JsonValue): void => {
+      /* The host is dialed with the project the copy holds, so its frames name that id, never a minted route key
+       * (project identity W8), as the worker root's frames do. A key no row names is the one copy's project id. */
+      const projectId = services.copyOf?.(input.projectId)?.projectId ?? input.projectId;
       if (
         value === null ||
         typeof value !== 'object' ||
         Array.isArray(value) ||
         !('projectId' in value) ||
-        value['projectId'] !== input.projectId
+        value['projectId'] !== projectId
       ) {
         throw Object.assign(new Error('The host returned an invalid revision projection.'), {
           code: 'INVALID_REVISION_RESPONSE',

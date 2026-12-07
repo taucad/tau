@@ -150,7 +150,7 @@ const openLastWorkedFold = async (): Promise<ReturnType<typeof selectors.getByRo
  *
  * The checks' turn is the last, and finished, so its working narrative rests folded behind its "Worked …" line
  * (#2860). Inside it, the one-turn chat's writes and run share the "Edited files, ran tests" group; the retry turn ran
- * only test_model, and a group of one is that item's own line, opening straight to its detail (#2816).
+ * only test_model, and a group of one still has its own summary line, "Ran tests", like every other run of tools.
  *
  * @param isRetry - The checks ran in a second turn, after a first whose GeoSpec initialization failed.
  */
@@ -158,9 +158,9 @@ const expectChecksRow = async (isRetry: boolean): Promise<void> => {
   // One fold per finished turn: with a retry, the failed first attempt's turn and the retry's.
   await target.expectCount(selectors.getByRole('button', { name: /^Worked\b/u }), isRetry ? 2 : 1, 60_000);
   const narrative = await openLastWorkedFold();
-  await (isRetry
-    ? target.expectCount(narrative.getByRole('button', { name: /ran tests$/iu }), 0)
-    : target.click(narrative.getByRole('button', { name: 'Edited files, ran tests', exact: true })));
+  await target.click(
+    narrative.getByRole('button', { name: isRetry ? 'Ran tests' : 'Edited files, ran tests', exact: true }),
+  );
   const testRow = narrative.getByRole('button', { name: 'Tested 3 requirements', exact: true });
   await target.expectCount(testRow, 1);
   await target.expectVisible(narrative.getByText('Tested 3 requirements', { exact: true }));

@@ -19,6 +19,29 @@ function FilenameLink({ targetFile }: { readonly targetFile: string }): React.JS
   return <ViewerLink path={targetFile}>{targetFile}</ViewerLink>;
 }
 
+type ScreenshotOutput = Extract<AdmittedToolPart<typeof toolName.screenshot>, { state: 'output-available' }>['output'];
+type ScreenshotImage = ScreenshotOutput['images'][number];
+
+/** The captures the transcript can draw: inline `data:` images and the chat's own attachments. */
+const renderableScreenshots = (output: ScreenshotOutput): ScreenshotImage[] =>
+  output.images.filter((image) =>
+    'dataUrl' in image ? image.dataUrl.startsWith('data:') : image.path.startsWith('attachments/'),
+  );
+
+const screenshotImageMedia = (image: ScreenshotImage): ChatMedia =>
+  'dataUrl' in image
+    ? { url: image.dataUrl, mediaType: image.dataUrl.slice(5, image.dataUrl.indexOf(';')) }
+    : { url: image.path, mediaType: image.mimeType };
+
+/**
+ * The images a finished capture drew, in capture order: what its activity line previews.
+ *
+ * @param output - The capture's admitted output.
+ * @returns Its drawable images as media.
+ */
+export const screenshotMedia = (output: ScreenshotOutput): readonly ChatMedia[] =>
+  renderableScreenshots(output).map((image) => screenshotImageMedia(image));
+
 export function ChatMessageToolScreenshot({
   part,
 }: {
@@ -58,15 +81,8 @@ export function ChatMessageToolScreenshot({
     case 'output-available': {
       const { output } = part;
       const allImages = output.images;
-      const renderableImages = allImages.filter((image) =>
-        'dataUrl' in image ? image.dataUrl.startsWith('data:') : image.path.startsWith('attachments/'),
-      );
-      const media = renderableImages.map(
-        (image): ChatMedia =>
-          'dataUrl' in image
-            ? { url: image.dataUrl, mediaType: image.dataUrl.slice(5, image.dataUrl.indexOf(';')) }
-            : { url: image.path, mediaType: image.mimeType },
-      );
+      const renderableImages = renderableScreenshots(output);
+      const media = renderableImages.map((image) => screenshotImageMedia(image));
       const count = allImages.length;
       const noun = count === 1 ? 'screenshot' : 'screenshots';
 

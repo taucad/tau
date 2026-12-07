@@ -3827,6 +3827,9 @@ importers:
       '@taucad/picovoxel':
         specifier: workspace:*
         version: link:../../../packages/plugins/picovoxel
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/replicad':
         specifier: workspace:*
         version: link:../../../packages/plugins/replicad

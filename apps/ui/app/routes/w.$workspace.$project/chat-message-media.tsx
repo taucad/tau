@@ -200,26 +200,60 @@ export function ChatMessageMedia({
   return <AttachmentFileChip directory={directory} part={media} className='w-fit max-w-full' />;
 }
 
+/** How many thumbnails a collapsed line shows: the latest, with a count of the earlier ones before them. */
+export const maxMediaThumbnails = 3;
+
 /**
- * A small preview of agent images for a collapsed row, so the picture is visible before the row is opened.
+ * A small preview of agent images for a collapsed line, so the pictures are visible before the line is opened.
  *
- * The previews are decoration on the row's own disclosure button: opening the row shows each image at reading size,
- * with its own label and viewer.
+ * The latest images win: a line shows its last three in the order they were made, oldest of the three first, and a
+ * muted "+N" before them counts the earlier images it does not show. In a narrow activity line (under 28rem, the
+ * `activity-line` container) it shows the last two, so the line's words keep their room, and the count grows by one.
+ * The previews are decoration on the line's own disclosure button: opening it shows each image at reading size, with
+ * its own label and viewer.
  *
- * @param properties - The row's media; anything that is not an image is left out.
- * @returns Up to three thumbnails, or nothing when the row holds no image.
+ * @param properties - The line's media, in the order it was made; anything that is not an image is left out.
+ * @returns Up to three thumbnails and the count before them, or nothing when the line holds no image.
  */
 export function ChatMessageMediaThumbnails({ media }: { readonly media: readonly ChatMedia[] }): ReactNode {
   const directory = useChatAttachmentDirectories()?.transcript;
-  const images = media.filter((item) => item.mediaType.startsWith('image/')).slice(0, 3);
+  const images = media.filter((item) => item.mediaType.startsWith('image/'));
   if (images.length === 0) {
     return null;
   }
+  const shown = images.slice(-maxMediaThumbnails);
+  const earlier = images.length - shown.length;
   return (
     <span aria-hidden='true' data-slot='media-thumbnails' className='flex items-center gap-1'>
-      {images.map((item) => (
-        <span key={item.url} className='block size-5 overflow-hidden rounded-sm border bg-background'>
-          <AttachmentImage directory={directory} part={item} alt='' className='size-full object-cover' />
+      {earlier > 0 ? (
+        <span
+          data-slot='media-thumbnails-more'
+          className={cn(
+            'pr-0.5 text-sm text-muted-foreground/80 tabular-nums',
+            shown.length === maxMediaThumbnails && '@max-md/activity-line:hidden',
+          )}
+        >
+          +{earlier}
+        </span>
+      ) : null}
+      {/* The narrow line's count, which also counts the oldest of the three it hides. */}
+      {shown.length === maxMediaThumbnails ? (
+        <span
+          data-slot='media-thumbnails-more-narrow'
+          className='hidden pr-0.5 text-sm text-muted-foreground/80 tabular-nums @max-md/activity-line:inline'
+        >
+          +{earlier + 1}
+        </span>
+      ) : null}
+      {shown.map((item, index) => (
+        <span
+          key={item.url}
+          className={cn(
+            'block h-6 w-8 overflow-hidden rounded-sm border bg-background',
+            index === 0 && shown.length === maxMediaThumbnails && '@max-md/activity-line:hidden',
+          )}
+        >
+          <AttachmentImage directory={directory} part={item} alt='' className='size-full object-cover object-top' />
         </span>
       ))}
     </span>

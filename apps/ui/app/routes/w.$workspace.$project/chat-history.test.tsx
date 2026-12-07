@@ -103,7 +103,6 @@ vi.mock('#hooks/use-chat.js', () => ({
       agentInvocations: '',
       transcript,
       // No tray is remembered: these rows are about the transcript; the browser rows cover the trays (U10).
-      rememberedComposerTrays: [],
     });
   },
   useChatContext: () => ({ activeChatId: presentedChatId }),

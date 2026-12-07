@@ -78,7 +78,6 @@
     "./machines/composer-record.machine": "./src/machines/composer-record.machine.ts",
     "./services/agent-host-event-projection": "./src/services/agent-host-event-projection.ts",
     "./services/agent-host-transport": "./src/services/agent-host-transport.ts",
-    "./services/chat-composer-trays": "./src/services/chat-composer-trays.ts",
     "./services/daemon-agent-host-client": "./src/services/daemon-agent-host-client.ts",
     "./services/rpc-ledger": "./src/services/rpc-ledger.ts",
     "./services/ui-message-reducer": "./src/services/ui-message-reducer.ts",

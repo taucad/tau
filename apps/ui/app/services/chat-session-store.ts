@@ -141,12 +141,6 @@ import type { OwnSegmentSource, OwnSegmentVerdict } from '#services/chat-own-seg
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
 import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
-import {
-  composerTraysOf,
-  readRememberedComposerTrays,
-  writeRememberedComposerTrays,
-} from '@taucad/chat-ui/services/chat-composer-trays';
-import type { ComposerTray } from '@taucad/chat-ui/services/chat-composer-trays';
 import { createChatMessageQueueStore, chatMessageQueuePath } from '@taucad/chat-ui/db/chat-message-queue-store';
 import {
   createPendingSendsStore,
@@ -342,11 +336,6 @@ export type ChatSession = {
    * none, and `loading` until then. Read it with {@link selectChatTranscript}.
    */
   readonly transcript: ChatTranscriptState;
-  /**
-   * The composer trays this chat showed when it was last open on this device, known before its transcript loads,
-   * and the trays its transcript has once it has settled (U10). The lane reserves their height from it.
-   */
-  readonly rememberedComposerTrays: readonly ComposerTray[];
   /**
    * This chat's state in the agent-state vocabulary (D32, S45).
    *
@@ -846,8 +835,6 @@ type InternalSession = ChatSession & {
   transcriptSettled: boolean;
   /** An empty transcript applied while the scan of other devices' history was pending; it settles once that scan has. */
   transcriptAwaitsForeignScan: boolean;
-  /** {@link ChatSession.rememberedComposerTrays}: this device's memory until the transcript settles. */
-  composerTrays: readonly ComposerTray[];
   commandInFlight: boolean;
   /** The Stop this page is carrying out, until nothing is left to wait for ({@link PendingStop}). */
   stop: PendingStop | undefined;
@@ -4142,8 +4129,7 @@ export class ChatSessionStore {
 
   /**
    * Where the scan of the history other devices wrote for a chat stands. Until it has read, an empty local log does not
-   * show the chat empty (I21); a scan that failed, or a watch that closed before it read, settles the load without
-   * forgetting the trays the device remembers (U10), since nothing was read.
+   * show the chat empty (I21); a scan that failed, or a watch that closed before it read, settles the load.
    */
   #foreignScanState(key: ChatKey): 'pending' | 'read' | 'failed' {
     const version = this.#remoteReadVersions.get(key);
@@ -4205,7 +4191,7 @@ export class ChatSessionStore {
   /**
    * Settle a chat whose local log has answered while the watch of other devices' history has ended without a read
    * that counts, so the lane cannot present the log. Nothing will until the client is replaced, so the load has settled
-   * (I21); nothing was read to forget the trays by (U10).
+   * (I21).
    */
   #latchIfForeignScanLost(key: ChatKey): void {
     const session = this.#sessions.get(key);
@@ -6686,41 +6672,23 @@ export class ChatSessionStore {
   }
 
   /**
-   * Mark the transcript settled and remember its trays (I21, U10). Views read both in the snapshot that carries the
-   * applied turns, so a change that leaves the turns as they were still notifies.
+   * Mark the transcript settled (I21). Views read it in the snapshot that carries the applied turns.
    */
   #settleTranscript(session: InternalSession, messages: readonly MyUIMessage[]): void {
     // The log has answered: from now on it, not the creation, says whether the chat is empty.
     this.#createdEmpty.delete(session.key);
-    // Trays are remembered only from the whole chat: other devices' history read, and this device's log answered.
-    if (this.#foreignScanState(session.key) !== 'read' || !this.#logRead(session.key)) {
-      if (messages.length === 0) {
-        this.#latchUnreadTranscript(session);
-      } else {
-        // Turns show, yet part of the chat is unread: the trays it may hold are not forgotten (U10).
-        session.transcriptAwaitsForeignScan = false;
-        this.#latchTranscriptSettled(session);
-      }
+    // An empty transcript settles only from the whole chat: other devices' history read, and this device's log answered.
+    if (messages.length === 0 && (this.#foreignScanState(session.key) !== 'read' || !this.#logRead(session.key))) {
+      this.#latchUnreadTranscript(session);
       return;
     }
     session.transcriptAwaitsForeignScan = false;
-    const trays = composerTraysOf(messages);
-    const changed =
-      !session.transcriptSettled ||
-      trays.length !== session.composerTrays.length ||
-      trays.some((tray, index) => tray !== session.composerTrays[index]);
-    if (!changed) {
-      return;
-    }
-    session.transcriptSettled = true;
-    session.composerTrays = trays;
-    writeRememberedComposerTrays(session.chatId, trays);
-    this.#chatTopics.get(session.chatId)?.emit();
+    this.#latchTranscriptSettled(session);
   }
 
   /**
    * Settle a transcript whose read failed or was refused, unless the scan of other devices' history may still bring
-   * turns: then it waits for that scan (I21). The device keeps what it remembers of the trays.
+   * turns: then it waits for that scan (I21).
    */
   #latchUnreadTranscript(session: InternalSession): void {
     this.#createdEmpty.delete(session.key);
@@ -6732,7 +6700,7 @@ export class ChatSessionStore {
     this.#latchTranscriptSettled(session);
   }
 
-  /** Settle the transcript without a read to remember trays from (I21). */
+  /** Settle the transcript (I21), notifying its views once. */
   #latchTranscriptSettled(session: InternalSession): void {
     if (session.transcriptSettled) {
       return;
@@ -7456,9 +7424,6 @@ export class ChatSessionStore {
       get transcript() {
         return transcriptOf(session);
       },
-      get rememberedComposerTrays() {
-        return session.composerTrays;
-      },
       projectId,
       chatRoot,
       stateActorRef: chatRoot,
@@ -7499,7 +7464,6 @@ export class ChatSessionStore {
       announcePending: false,
       transcriptSettled: this.#createdEmpty.has(key),
       transcriptAwaitsForeignScan: false,
-      composerTrays: readRememberedComposerTrays(key.chatId),
       commandInFlight: false,
       stop: undefined,
       queueHold: undefined,

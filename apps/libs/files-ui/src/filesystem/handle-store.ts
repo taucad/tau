@@ -84,6 +84,7 @@ import {
 } from '#filesystem/working-copy-row.js';
 import type {
   CloudHeld,
+  HeldChoice,
   OwnRecordDevices,
   SeparatingTo,
   WorkingCopyOrigin,
@@ -2259,8 +2260,17 @@ const locatorFieldNames: ReadonlySet<string> = new Set([
   'locator',
 ]);
 
-/** What a copy's own events record on its row (an open's devices, a pass's hold, the cloud facts), which a move keeps. */
-const copyFactNames: ReadonlySet<string> = new Set(['recordDevices', 'cloudHeld', 'cloudRemote', 'unsyncedAtClose']);
+/**
+ * What a copy's own events record on its row (an open's devices, a pass's hold, the cloud facts, the person's choice
+ * for a held copy), which a move keeps as stored.
+ */
+const copyFactNames: ReadonlySet<string> = new Set([
+  'recordDevices',
+  'cloudHeld',
+  'cloudRemote',
+  'unsyncedAtClose',
+  'heldChoice',
+]);
 
 /**
  * The value a write of `row` stores over `stored`, the value its key holds now, read in the write's own transaction. A
@@ -2868,13 +2878,16 @@ export async function registerWorkingCopies(
  * from then on the hold record in the copy's own `.git` is the authority (OQ19).
  *
  * @param routeKey - The row's key, as the worker's open message spells it.
- * @param opened - The copy's own record devices after the open.
+ * An open that found the copy not held also clears the person's recorded choice for it (W9): a choice is applied only
+ * to a held copy, and one left on a copy that is not held would later apply to a hold the person never saw.
+ *
+ * @param opened - The copy's own record devices after the open, and whether the open found it held.
  * @returns Whether a row was there to update.
  * @public
  */
 export async function recordWorkingCopyOpened(
   routeKey: string,
-  opened: Readonly<{ recordDevices: OwnRecordDevices }>,
+  opened: Readonly<{ recordDevices: OwnRecordDevices; held?: boolean }>,
 ): Promise<boolean> {
   const updated = await withDb(async (db) => {
     const tx = db.transaction(workingCopiesStoreName, 'readwrite');
@@ -2887,9 +2900,10 @@ export async function recordWorkingCopyOpened(
       return undefined;
     }
     /* The stored value is spread, not the row read back: a field this build does not know stays (FW7 review R1). */
-    const { cloudHeld: _held, ...kept } = stored as Record<string, unknown>;
+    const { cloudHeld: _held, heldChoice, ...kept } = stored as Record<string, unknown>;
     const next = {
       ...kept,
+      ...(opened.held === false || heldChoice === undefined ? {} : { heldChoice }),
       recordDevices: { current: [...opened.recordDevices.current], retired: [...opened.recordDevices.retired] },
     };
     store.put(next);
@@ -2994,7 +3008,8 @@ export async function markWorkingCopySeparating(
  * same transaction (I15); it stays a `discovered` row, as a copy found on this device, and its old key is recorded,
  * marked `reason: 'separated'`, until the library releases what is still stored under it, so a crash before that
  * release leaves it reachable (`getUpgradeDroppedWorkingCopies`). The row's byte-copy hold and cloud facts are dropped:
- * the copy's own hold record decides, and it has no cloud remote now. A row that is not marked, or no longer holds the
+ * the copy's own hold record decides, and it has no cloud remote now. So is a choice recorded for its folder: the
+ * separation applied it, or the person chose for this copy alone. A row that is not marked, or no longer holds the
  * key, is answered as it is stored (a retry after the move finds the moved row by the mark's key).
  *
  * @param workingCopyId - The row's key when it was marked.
@@ -3027,6 +3042,7 @@ export async function separateWorkingCopy(
         cloudHeld: _held,
         unsyncedAtClose: _unsynced,
         separating: _separating,
+        heldChoice: _choice,
         ...kept
       } = stored as Record<string, unknown>;
       const next = {
@@ -3060,6 +3076,83 @@ export async function separateWorkingCopy(
     rememberWorkingCopies([separated]);
   }
   return separated;
+}
+
+/**
+ * Record the person's choice for held copies, once for a whole copied folder (project identity W9, OQ1 option B): every
+ * row in one transaction, each stored value spread so a field this build does not know stays (FW7 review R1). A key
+ * with no row, or a row a separation is already under way on, is skipped. Each copy applies the choice at its next
+ * open, only while it is held (`settleHeldChoice` clears it then; `recordWorkingCopyOpened` clears it on a copy found
+ * not held).
+ *
+ * @param workingCopyIds - The held copies' keys.
+ * @param choice - **Keep in sync** or **Make a separate project**.
+ * @returns The keys the choice was recorded on.
+ * @public
+ */
+export async function recordHeldChoices(
+  workingCopyIds: readonly WorkingCopyId[],
+  choice: HeldChoice,
+): Promise<WorkingCopyId[]> {
+  if (workingCopyIds.length === 0) {
+    return [];
+  }
+  const recorded = await withDb(async (db) => {
+    const tx = db.transaction(workingCopiesStoreName, 'readwrite');
+    const done = waitForTransaction(tx);
+    const store = tx.objectStore(workingCopiesStoreName);
+    const rows: WorkingCopyRow[] = [];
+    for (const workingCopyId of new Set(workingCopyIds)) {
+      // oxlint-disable-next-line no-await-in-loop -- one transaction: each row is read before it is rewritten.
+      const stored: unknown = await readRequest(store.get(workingCopyId));
+      const row = readWorkingCopyRow(stored);
+      if (row === undefined || row.separating !== undefined) {
+        continue;
+      }
+      const next = {
+        ...(stored as Record<string, unknown>),
+        heldChoice: choice,
+      };
+      store.put(next);
+      const read = readWorkingCopyRow(next);
+      if (read !== undefined) {
+        rows.push(read);
+      }
+    }
+    await done;
+    return rows;
+  });
+  rememberWorkingCopies(recorded);
+  return recorded.map((row) => row.workingCopyId);
+}
+
+/**
+ * Clear a held copy's recorded choice once it was applied (W9). Only that choice is cleared: one the person recorded
+ * since, for the folder again, stays for the next open.
+ *
+ * @param workingCopyId - The copy's key.
+ * @param choice - The choice that was applied.
+ * @public
+ */
+export async function settleHeldChoice(workingCopyId: WorkingCopyId, choice: HeldChoice): Promise<void> {
+  const settled = await withDb(async (db) => {
+    const tx = db.transaction(workingCopiesStoreName, 'readwrite');
+    const done = waitForTransaction(tx);
+    const store = tx.objectStore(workingCopiesStoreName);
+    const stored: unknown = await readRequest(store.get(workingCopyId));
+    const row = readWorkingCopyRow(stored);
+    if (row?.heldChoice !== choice) {
+      await done;
+      return undefined;
+    }
+    const { heldChoice: _choice, ...kept } = stored as Record<string, unknown>;
+    store.put(kept);
+    await done;
+    return readWorkingCopyRow(kept);
+  });
+  if (settled !== undefined) {
+    rememberWorkingCopies([settled]);
+  }
 }
 
 /**

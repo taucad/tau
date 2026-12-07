@@ -48,6 +48,15 @@ export type CloudHeld = Readonly<{ devices: readonly string[] }>;
 export type SeparatingTo = Readonly<{ projectId: ProjectId; workingCopyId?: WorkingCopyId }>;
 
 /**
+ * The person's choice for a held copy, recorded once for a whole copied folder (W9, OQ1 option B): `keep` is **Keep in
+ * sync**, `separate` is **Make a separate project**. Each copy applies it at its next open, under its own revision
+ * lock, and only while it is held; the choice is cleared once applied, or when an open finds the copy no longer held.
+ *
+ * @public
+ */
+export type HeldChoice = 'keep' | 'separate';
+
+/**
  * One row of `fs-handles.workingCopies`: the locator fields of a route row, the copy's two keys and what the device
  * knows about it. A row read ignores fields it does not know and never rejects a row for having them, so a later
  * optional field (fast-path FW7's identity head) needs no store version.
@@ -69,6 +78,8 @@ export type WorkingCopyRow = ProjectFileSystemConfig & {
   readonly cloudHeld?: CloudHeld;
   /** **Make a separate project** is under way: the project the copy becomes, and a migrated row's next key (W9). */
   readonly separating?: SeparatingTo;
+  /** The person's choice for this held copy, made once for its folder and applied at its next open (W9). */
+  readonly heldChoice?: HeldChoice;
 };
 
 /**
@@ -177,6 +188,7 @@ export const workingCopyRowFields = (
   const recordDevices = ownRecordDevicesOf(value['recordDevices']);
   const cloudHeld = cloudHeldOf(value['cloudHeld']);
   const separating = separatingOf(value['separating']);
+  const { heldChoice } = value;
   return {
     workingCopyId: keys.workingCopyId,
     projectId: keys.projectId,
@@ -186,6 +198,7 @@ export const workingCopyRowFields = (
     ...(typeof value['unsyncedAtClose'] === 'boolean' ? { unsyncedAtClose: value['unsyncedAtClose'] } : {}),
     ...(cloudHeld === undefined ? {} : { cloudHeld }),
     ...(separating === undefined ? {} : { separating }),
+    ...(heldChoice === 'keep' || heldChoice === 'separate' ? { heldChoice } : {}),
   };
 };
 
@@ -242,11 +255,15 @@ export const knownWorkingCopy = (routeKey: string): WorkingCopyKeys | undefined 
 /** The message a file-manager worker posts once a working copy's opening step settled (OQ20). @public */
 export const workingCopyOpenedMessageType = 'workingCopyOpened';
 
-/** That message's body: the copy's route key and its own record devices after the open. @public */
+/**
+ * That message's body: the copy's route key, its own record devices after the open and whether the open found it held
+ * (absent from an older worker, which says nothing about it). @public
+ */
 export type WorkingCopyOpenedMessage = Readonly<{
   type: typeof workingCopyOpenedMessageType;
   key: string;
   recordDevices: OwnRecordDevices;
+  held?: boolean;
 }>;
 
 /**
@@ -262,7 +279,13 @@ export const readWorkingCopyOpenedMessage = (data: unknown): WorkingCopyOpenedMe
   }
   const key: unknown = Reflect.get(data, 'key');
   const recordDevices = ownRecordDevicesOf(Reflect.get(data, 'recordDevices'));
+  const held: unknown = Reflect.get(data, 'held');
   return typeof key === 'string' && recordDevices !== undefined
-    ? { type: workingCopyOpenedMessageType, key, recordDevices }
+    ? {
+        type: workingCopyOpenedMessageType,
+        key,
+        recordDevices,
+        ...(typeof held === 'boolean' ? { held } : {}),
+      }
     : undefined;
 };

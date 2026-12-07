@@ -1338,6 +1338,15 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
 
     /* Rule 4: a supplied id waits while this tab replays a row of it; a minted one cannot be held by any row. */
     const mutation = await this.#host.beginMutation(projectId, { gated: options.id !== undefined });
+    /* D19: a project born with no remote backs up to Tau Cloud from its first revision — a template, a fork, a file or
+       zip import. A caller that supplies the id is adopting an identity that has a remote of its own (a Tau Cloud open,
+       a linked GitHub import): only a Tau Cloud open says so, with `open`. Kept on the row's key before the worker
+       journals the create (audit row 19): the journal can outlive a page that closes before it hears back, and its
+       replay commits the stub this intent belongs to. The session decides once it knows the account (W11). */
+    const cloudIntent = options.id === undefined ? 'default' : options.cloudIntent === 'open' ? 'open' : undefined;
+    if (cloudIntent !== undefined) {
+      this.#host.services.cloudIntent.set(workingCopyId, cloudIntent, projectId);
+    }
     // Single atomic call to create project + chat + Editor state
     const operation = await worker
       .prepareProjectCreation({
@@ -1373,19 +1382,13 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       })
       .catch((error: unknown) => {
         mutation.abandon();
+        /* Nothing was journaled under the key, so nothing will commit the intent's stub. */
+        if (cloudIntent !== undefined) {
+          this.#host.services.cloudIntent.clear(workingCopyId);
+        }
         throw error;
       });
     mutation.journaled(operation);
-    /* D19: a project born with no remote backs up to Tau Cloud from its first revision — a template, a fork, a file or
-       zip import. A caller that supplies the id is adopting an identity that has a remote of its own (a Tau Cloud open,
-       a linked GitHub import): only a Tau Cloud open says so, with `open`. Set on the row's key before the commit (audit
-       row 19), so a commit that fails part way leaves the intent with the stub its replay commits. The session decides
-       once it knows the account (W11). */
-    if (options.id === undefined) {
-      this.#host.services.cloudIntent.set(operation.library.workingCopyId, 'default', projectId);
-    } else if (options.cloudIntent === 'open') {
-      this.#host.services.cloudIntent.set(operation.library.workingCopyId, 'open', projectId);
-    }
     await mutation.apply(operation, worker);
     if (operation.chat !== undefined) {
       /* Device state of the working copy, by its row's key. */

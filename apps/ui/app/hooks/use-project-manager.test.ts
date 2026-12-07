@@ -3727,6 +3727,57 @@ describe('useProjectManager.createProject', () => {
     );
   });
 
+  /* CodeRabbit on taucad/tau#3397: a create journals its row's key in the worker before the page hears back, so the
+   * intent its replay needs is kept on that key first; a create that journals nothing leaves no intent behind. */
+  it.each([
+    { origin: 'a Tau Cloud open', id: 'proj_bbbbbbbbbbbbbbbbbbbbb', intent: 'open' },
+    { origin: 'a project born here', id: undefined, intent: 'default' },
+  ] as const)('keeps the cloud intent of $origin on its key before the create is journaled', async ({ id, intent }) => {
+    const seen: Array<string | undefined> = [];
+    mockPrepareProjectCreation.mockImplementationOnce(async (input) => {
+      seen.push(tauCloudIntent.get(input.workingCopyId));
+      return pendingCreate;
+    });
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+    await result.current.getProjectListing();
+
+    await act(async () =>
+      result.current.createProject({
+        ...(id === undefined ? {} : { id, cloudIntent: 'open' as const }),
+        project: fakeProject,
+        files: {},
+        chat: false,
+        location: { kind: 'home' },
+      }),
+    );
+
+    expect(seen).toEqual([intent]);
+  });
+
+  it('leaves no cloud intent behind when the create journals nothing', async () => {
+    let key: string | undefined;
+    mockPrepareProjectCreation.mockImplementationOnce(async (input) => {
+      key = input.workingCopyId;
+      throw new Error('quota');
+    });
+    const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
+    await result.current.getProjectListing();
+
+    await expect(
+      result.current.createProject({
+        id: 'proj_bbbbbbbbbbbbbbbbbbbbb',
+        cloudIntent: 'open',
+        project: fakeProject,
+        files: {},
+        chat: false,
+        location: { kind: 'home' },
+      }),
+    ).rejects.toThrow('quota');
+
+    expect(key).toBeDefined();
+    expect(tauCloudIntent.get(key!)).toBeUndefined();
+  });
+
   /* A6: a project that brings its own history (a Tau Cloud open, a linked GitHub import) asks for no Start version. */
   it('asks no Start version of a project created under an id it brings', async () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
@@ -4681,6 +4732,11 @@ describe('useProjectManager.createProject', () => {
   ];
   it.each(remotelessCreations)('should mark %s for backup by default', async (_label, options) => {
     globalThis.localStorage.clear();
+    /* The worker journals the row under the key the create minted, as `object-store.worker.ts` does. */
+    mockPrepareProjectCreation.mockImplementationOnce(async (input) => ({
+      ...pendingCreate,
+      library: { ...pendingCreate.library, workingCopyId: input.workingCopyId },
+    }));
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     const created = await act(async () => result.current.createProject({ ...options, location: { kind: 'home' } }));

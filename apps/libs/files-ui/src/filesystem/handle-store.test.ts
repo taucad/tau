@@ -2277,8 +2277,8 @@ describe('relinkWorkspace (Locate)', () => {
       const { transaction } = FakeIDBDatabase.prototype;
       /* Just before the relink's write opens, another tab's pass holds the copy: its transaction commits first. */
       const spy = vi.spyOn(FakeIDBDatabase.prototype, 'transaction').mockImplementation(function (
-        this: FakeIDBDatabase,
-        ...parameters: Parameters<FakeIDBDatabase['transaction']>
+        this: IDBDatabase,
+        ...parameters: Parameters<IDBDatabase['transaction']>
       ) {
         const [scope, mode] = parameters;
         if (mode === 'readwrite' && Array.isArray(scope) && scope.includes('workspaces')) {

@@ -129,4 +129,23 @@ describe('deleteCloudHold (W9)', () => {
     await expect(readCloudHold(files)).resolves.toBeUndefined();
     await expect(files.exists('.git/config')).resolves.toBe(true);
   });
+
+  it.each([
+    ['an array', '[]'],
+    ['a number', '1'],
+    ['another version', JSON.stringify({ version: 2 })],
+    ['a remote with no address', JSON.stringify({ version: 1, remote: { name: 'tau' } })],
+    ['a separation that is not an id', JSON.stringify({ version: 1, separated: 7 })],
+    ['a `completing` that is not true', JSON.stringify({ version: 1, completing: 'yes' })],
+  ])('should read a record that parses but is %s as a hold it cannot read, never as no hold', async (_name, text) => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-cloud-hold-shape-'));
+    roots.push(root);
+    const files = new NodeFsProvider(root);
+    await files.writeFile(cloudHoldPath, text);
+
+    await expect(readCloudHold(files)).resolves.toStrictEqual({
+      version: 1,
+      unreadable: true,
+    });
+  });
 });

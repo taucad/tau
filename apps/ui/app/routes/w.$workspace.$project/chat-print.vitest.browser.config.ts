@@ -23,6 +23,7 @@ export default defineConfig({
     include: [
       'app/routes/w.$workspace.$project/chat-print.browser.test.tsx',
       'app/components/select-alignment.browser.test.tsx',
+      'app/components/open-trigger-context.browser.test.tsx',
       'app/components/publish/share-pane-scroll.browser.test.tsx',
       'app/components/machines/machines.browser.test.tsx',
       'app/components/settings/general-settings.browser.test.tsx',

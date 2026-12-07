@@ -8,7 +8,8 @@
  */
 import { useState } from 'react';
 // oxlint-disable-next-line no-restricted-imports -- `Ellipsis` is a task status glyph inside its own ring, not a More button.
-import { Check, CircleCheck, Ellipsis, X } from 'lucide-react';
+import { Check, CircleCheck, Ellipsis } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import type { TodoItem } from '@taucad/chat';
 import {
   Drawer,
@@ -149,7 +150,7 @@ export function ChatTasksTitle({
           start={
             <DrawerClose asChild>
               <DrawerAction type='button' aria-label='Close'>
-                <X aria-hidden className='size-4' />
+                <CloseIcon aria-hidden className='size-4' />
               </DrawerAction>
             </DrawerClose>
           }

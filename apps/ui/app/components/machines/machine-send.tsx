@@ -1,7 +1,8 @@
 import { Heading } from '@taucad/ui/components/heading';
 import { useRef, useState } from 'react';
 import { Loader } from '@taucad/ui/components/loader';
-import { Bot, Check, CircleAlert, Eye, Hand, Info, Play, SearchCheck, ShieldCheck, X } from 'lucide-react';
+import { Bot, Check, CircleAlert, Eye, Hand, Info, Play, SearchCheck, ShieldCheck } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { checkMachineAction, fffProcessOf } from '@taucad/runtime/machine';
 import type {
   MachineCheck,
@@ -363,7 +364,7 @@ function JobReview({
             void decline();
           }}
         >
-          <X aria-hidden />
+          <CloseIcon aria-hidden />
           {isAgent ? 'Deny' : 'Withdraw'}
         </Button>
         {onPreview === undefined ? (

@@ -1,4 +1,5 @@
-import { Sparkles, X } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Link } from 'react-router';
 import { Button } from '@taucad/ui/components/button';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
@@ -49,7 +50,7 @@ export function SetupInvite(): React.JSX.Element | undefined {
             writeDevice({ inviteDismissed: true });
           }}
         >
-          <X />
+          <CloseIcon />
         </Button>
       </aside>
     </ControlSurface>

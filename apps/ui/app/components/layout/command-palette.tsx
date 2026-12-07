@@ -1,4 +1,5 @@
-import { Search, X } from 'lucide-react';
+import { Search } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import {
   useCallback,
   useEffect,
@@ -579,7 +580,7 @@ function CommandPaletteMobile({ isOpen, onOpenChange }: CommandPaletteProperties
                     aria-label='Close'
                     className='shrink-0 [box-shadow:var(--sheet-control-shadow)]'
                   >
-                    <X aria-hidden />
+                    <CloseIcon aria-hidden />
                   </Button>
                 </DrawerClose>
               </ControlSurface>

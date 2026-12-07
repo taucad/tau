@@ -527,6 +527,9 @@ function FloatingPanelContentHeaderActions({
         'md:opacity-0',
         // Keyboard focus reveals the slot too, or a tabbed-to action is an invisible focus ring.
         'group-hover/floating-panel:opacity-100 md:focus-within:opacity-100',
+        /* Rule 8: an open trigger keeps its context. A menu opened from the slot is portaled, so the pointer and the
+         * focus both leave the panel once they enter it; the slot stays shown while the trigger is open. */
+        'md:has-trigger-open:opacity-100',
         isMobile && 'gap-1 opacity-100 md:opacity-100',
         className,
       )}

@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from '@taucad/ui/components/context-menu';
 import { SidebarRowActions, SidebarRowMenuButton, sidebarRowClass } from '#components/nav/sidebar-row.js';
 import type { SidebarRowMenuItems } from '#components/nav/sidebar-row.js';
 
@@ -68,6 +74,33 @@ describe('SidebarRowMenuButton on a phone', () => {
     expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
     expect(trigger.matches(openTrigger)).toBe(true);
     expect(screen.getByTestId('row')).toHaveClass('has-trigger-open:bg-sidebar-accent');
+  });
+
+  it('should light a right-clicked row and draw the open ring on it, a selected row included (Rule 8)', async () => {
+    render(
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div data-testid='row' data-active='true' className={sidebarRowClass(false)}>
+            Bracket
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem>Rename</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>,
+    );
+    const row = screen.getByTestId('row');
+
+    fireEvent.contextMenu(row);
+    await screen.findByRole('menu');
+
+    // The row is the context menu's trigger: it carries the open marker the shared variant keys on.
+    expect(row).toHaveAttribute('data-context-menu-open');
+    expect(row).toHaveClass(
+      'trigger-open:bg-sidebar-accent',
+      'trigger-open:inset-ring-[1.5px]',
+      'trigger-open:inset-ring-(--trigger-open-ring)',
+    );
   });
 
   it('should keep the dropdown for a row that does not opt in, as the file tree inside the workbench sheet', async () => {

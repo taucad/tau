@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import type { IDockviewPanelHeaderProps } from 'dockview-react';
-import { Box, Columns2, Copy, FolderTree, Rows2, X, XCircle } from 'lucide-react';
+import { Box, Columns2, Copy, FolderTree, Rows2, XCircle } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { ContextMenuItem, ContextMenuSeparator } from '@taucad/ui/components/context-menu';
 import {
   closeOtherPanels,
@@ -101,7 +102,7 @@ export function WorkbenchTabContextMenu(properties: IDockviewPanelHeaderProps): 
     <>
       {/* ── Close group ── */}
       <ContextMenuItem onSelect={handleClose}>
-        <X />
+        <CloseIcon />
         Close
       </ContextMenuItem>
       <ContextMenuItem disabled={!hasOthers} onSelect={handleCloseOthers}>

@@ -55,6 +55,7 @@
     "./components/chart": "./src/components/chart.tsx",
     "./components/checkbox": "./src/components/checkbox.tsx",
     "./components/client-only": "./src/components/client-only.tsx",
+    "./components/close-icon": "./src/components/close-icon.tsx",
     "./components/coach-mark": "./src/components/coach-mark.tsx",
     "./components/collapsible": "./src/components/collapsible.tsx",
     "./components/combobox-responsive": "./src/components/combobox-responsive.tsx",
@@ -227,6 +228,11 @@
         "types": "./dist/components/client-only.d.mts",
         "import": "./dist/components/client-only.mjs",
         "default": "./dist/components/client-only.mjs"
+      },
+      "./components/close-icon": {
+        "types": "./dist/components/close-icon.d.mts",
+        "import": "./dist/components/close-icon.mjs",
+        "default": "./dist/components/close-icon.mjs"
       },
       "./components/coach-mark": {
         "types": "./dist/components/coach-mark.d.mts",

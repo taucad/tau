@@ -539,6 +539,11 @@
             "message": "Draw an overflow (More) button with MoreIcon from @taucad/ui/components/more-icon, so the glyph changes in one place."
           },
           {
+            "name": "lucide-react",
+            "importNames": ["X", "XIcon", "LucideX"],
+            "message": "Draw a Close, remove or clear × with CloseIcon from @taucad/ui/components/close-icon: one path, so a translucent stroke has no knot where the strokes cross (Mobile UI Policy, OP30)."
+          },
+          {
             "name": "@nx/vite/plugins/nx-tsconfig-paths.plugin",
             "message": "nxViteTsPaths applies tsconfig paths to every importer before Vite's resolver. Resolve # through package.json#imports, or add a scoped resolve.alias. See docs/research/scoped-hash-import-resolution.md."
           }

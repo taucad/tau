@@ -38,6 +38,7 @@ import { projectCardsSurface } from './support/mobile-surfaces/cards.ts';
 import { commandPaletteSurface } from './support/mobile-surfaces/command-palette.ts';
 import { composerSurface } from './support/mobile-surfaces/composer.ts';
 import { dialogSurface } from './support/mobile-surfaces/dialog.ts';
+import { withCloseGlyphChanges } from './support/mobile-surfaces/glyphs.ts';
 import { homeSurface, withHomeDesktopChanges } from './support/mobile-surfaces/home.ts';
 import {
   openTriggersHomeSurface,
@@ -75,7 +76,7 @@ const surfaces: readonly MobileSurface[] = [
   segmentedDesktopSurface,
   viewerSurface,
   ...routeSurfaces,
-].map((surface) => withHomeDesktopChanges(withSidebarDesktopChanges(surface)));
+].map((surface) => withCloseGlyphChanges(withHomeDesktopChanges(withSidebarDesktopChanges(surface))));
 const viewports = [
   { width: 1440, height: 900 },
   { width: 1024, height: 768 },

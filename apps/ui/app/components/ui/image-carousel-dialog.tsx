@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Pencil, X } from 'lucide-react';
+import { Pencil } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Button } from '@taucad/ui/components/button';
 import {
   Carousel,
@@ -392,7 +393,7 @@ function ImageCarouselDialog({
                       type='button'
                       variant='outline'
                     >
-                      <X />
+                      <CloseIcon />
                     </Button>
                   </DialogClose>
                 </ControlTooltip>

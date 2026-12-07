@@ -1,4 +1,3 @@
-import { XIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ActorRefFrom } from 'xstate';
 import type { PaneviewApi, PaneviewPanelApi } from 'dockview-react';
@@ -32,6 +31,7 @@ import {
   getInitialPanelOptions,
 } from '#routes/w.$workspace.$project/use-chat-interface-state.js';
 import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 // ---------------------------------------------------------------------------
 // Paneview panel body: timing for a single geometry unit
@@ -209,7 +209,7 @@ export const ChatKernel = memo(
           <FloatingPanelContentHeaderActions>
             <FloatingPanelClose
               label='Close Telemetry'
-              icon={XIcon}
+              icon={CloseIcon}
               tooltipContent={(isOpen) => (
                 <div className='flex items-center gap-2'>{isOpen ? 'Close' : 'Open'} Telemetry</div>
               )}

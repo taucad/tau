@@ -1242,9 +1242,19 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
     ports.journaled?.() ?? [],
     reconciliation.registrations.map(({ entry }) => entry.locator),
   );
-  const evidenceAt = (row: WorkingCopyRow): CopyEvidence | undefined => {
+  /* A row's place after this pass: a re-pointed row is at its new directory, where its evidence was read. */
+  const repointedTo = new Map(
+    reconciliation.repoints.map(
+      ({ row, entry }) => [row, placeKey(entry.locator.storageRootKey, entry.locator.relativeDirectory)] as const,
+    ),
+  );
+  const placeOf = (row: WorkingCopyRow): string | undefined => {
     const root = base.rootKeyOf(row);
-    return root === undefined ? undefined : evidence.get(placeKey(root, row.providerBasePath));
+    return repointedTo.get(row) ?? (root === undefined ? undefined : placeKey(root, row.providerBasePath));
+  };
+  const evidenceAt = (row: WorkingCopyRow): CopyEvidence | undefined => {
+    const place = placeOf(row);
+    return place === undefined ? undefined : evidence.get(place);
   };
   const siblingDevices = (row: WorkingCopyRow): OwnRecordDevices | undefined => {
     const read = evidenceAt(row)?.devices;
@@ -1300,10 +1310,6 @@ export const planDiscovery = async (scan: DiscoveryScan, ports: DiscoveryPlanPor
    * copy whose own evidence could not be read waits for a later pass instead of taking a hold with no devices (unknown
    * is never absent). */
   const comparedRows = new Set(compared.map(({ row }) => row));
-  const placeOf = (row: WorkingCopyRow): string | undefined => {
-    const root = base.rootKeyOf(row);
-    return root === undefined ? undefined : placeKey(root, row.providerBasePath);
-  };
   const currentOf = (row: WorkingCopyRow): OwnRecordDevices | undefined => {
     const place = placeOf(row);
     const read = place === undefined ? undefined : evidence.get(place);

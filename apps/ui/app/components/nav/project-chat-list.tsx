@@ -190,13 +190,15 @@ export function ProjectChatList({
   return (
     /* D8: chats hang off the sidebar primitive's own rail, which starts under
      * the project's chevron; a chat's name starts in its project's name column
-     * and its mark trails the name. `translate-none`, not `translate-x-0`: any
-     * `translate` makes the list a stacking context, which under a coarse pointer
-     * put its rows' ⋯ and their reach below the sidebar's resize boundary (Rule 1). */
+     * and its mark trails the name. Under a coarse pointer `translate-none`, not
+     * `translate-x-0`: any `translate` makes the list a stacking context, which put
+     * its rows' ⋯ and their reach below the sidebar's resize boundary (Rule 1). A
+     * fine pointer keeps `translate-x-0`, which its focus ring's edge is drawn
+     * through (Rule 10). */
     <SidebarMenuSub
       id={listId}
       aria-busy={isAwaitingChats ? true : undefined}
-      className='mt-0.5 mr-0 ml-3.5 translate-none gap-0.5 border-l border-sidebar-border py-0 pr-0 pl-1.5'
+      className='mt-0.5 mr-0 ml-3.5 translate-x-0 gap-0.5 border-l border-sidebar-border py-0 pr-0 pl-1.5 pointer-coarse:translate-none'
     >
       {isAwaitingChats ? <ReservedChatRows shape={rememberedShape ?? defaultChatListShape} /> : null}
       {error ? (

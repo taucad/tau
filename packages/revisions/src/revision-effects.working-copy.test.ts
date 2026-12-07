@@ -367,8 +367,14 @@ describe('a working copy beside its project', () => {
   it('should refuse a fetch when the directory names another project now, before any request (R6, W9)', async () => {
     const root = await syncedProject();
     const fetched = vi.fn();
+    const listed = vi.fn();
+    /* The listing answers a `main` ref, so only the session's own check can stop the transfer before a request. */
     const { files, actors } = open(root, {}, (inner) => ({
       ...inner,
+      listRemoteRefs: async () => {
+        listed();
+        return [{ name: 'refs/heads/main', oid: '0'.repeat(40) }];
+      },
       fetch: async (input) => {
         fetched(input.remote);
         return inner.fetch(input);
@@ -383,6 +389,7 @@ describe('a working copy beside its project', () => {
     await expect(
       run(actors.sync.fetch, { remote: 'tau', branch: 'main', deadlineMilliseconds: 25_000 }),
     ).rejects.toMatchObject({ code: 'PROJECT_CHANGED' });
+    expect(listed).not.toHaveBeenCalled();
     expect(fetched).not.toHaveBeenCalled();
   });
 
@@ -1388,5 +1395,99 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
       version: 1,
       remote: { name: 'tau', url: cloudUrl(projectId) },
     });
+  });
+
+  /* W9 review: a stale session (the folder became another project, opened and connected since) separates nothing. */
+  it('should refuse Make a separate project from a stale session before it changes the repository', async () => {
+    const { copy, actors: stale } = await heldCopy();
+    const files = new NodeFsProvider(copy);
+    await open(copy).actors.separateCopy(otherProject);
+    await files.writeFile('.tau/project.json', `${JSON.stringify({ version: 1, projectId: otherProject })}\n`);
+    const separated = open(copy, { projectId: otherProject });
+    await run(separated.actors.remote.readRemote, { projectId: otherProject });
+    await separated.port.setRemote({ name: 'tau', url: cloudUrl(otherProject) });
+    const before = await devicesOf(copy);
+
+    await expect(stale.separateCopy(projectIdSchema.parse('proj_W9RetriedCCCCCCCCCCCC'))).rejects.toMatchObject({
+      code: 'PROJECT_CHANGED',
+    });
+
+    expect(await files.exists(cloudHoldPath)).toBe(false);
+    await expect(separated.port.listRemotes()).resolves.toStrictEqual([
+      expect.objectContaining({ name: 'tau', url: cloudUrl(otherProject) }),
+    ]);
+    expect(await devicesOf(copy)).toStrictEqual(before);
+  });
+
+  it('should restore, on Keep in sync, a remote recorded under an earlier API address of this project', async () => {
+    const { copy, port, actors } = await heldCopy();
+    const earlier = `https://api.old.tau.new/v1/git/${projectId}.git`;
+    await new NodeFsProvider(copy).writeFile(
+      cloudHoldPath,
+      JSON.stringify({ version: 1, remote: { name: 'tau', url: earlier } }),
+    );
+
+    await actors.keepInSync();
+
+    expect(await new NodeFsProvider(copy).exists(cloudHoldPath)).toBe(false);
+    await expect(port.listRemotes()).resolves.toStrictEqual([
+      expect.objectContaining({ name: 'tau', url: cloudUrl(projectId) }),
+    ]);
+  });
+
+  /* W9 review: the session's own log writes under the device the separation made current, never a retired one. */
+  it('should write the session’s records under the device the separation made current', async () => {
+    const root = await syncedProject();
+    const { actors } = open(root, { deviceId: () => 'host-1' });
+    await run(actors.remote.readRemote, { projectId });
+    await expect(actors.chatDevice()).resolves.toBe(sourceDevice);
+
+    await actors.separateCopy(otherProject);
+
+    const { devices } = await devicesOf(root);
+    expect(devices[testPerson.id]).not.toBe(sourceDevice);
+    await expect(actors.chatDevice()).resolves.toBe(devices[testPerson.id]);
+  });
+
+  /* W9 review: a choice under way is an operation the close waits for. */
+  it('should settle the close only once a separation under way has finished', async () => {
+    const { copy } = await heldCopy();
+    const files = new NodeFsProvider(copy);
+    const gate = Promise.withResolvers<void>();
+    const paused = Promise.withResolvers<void>();
+    const pausing = new Proxy(files, {
+      get: (target, property) => {
+        if (property === 'writeFile') {
+          return async (path: string, ...rest: unknown[]) => {
+            if (path.startsWith(`${cloudHoldPath}.`)) {
+              paused.resolve();
+              await gate.promise;
+            }
+            return (target.writeFile as (...args: unknown[]) => Promise<void>)(path, ...rest);
+          };
+        }
+        const value: unknown = Reflect.get(target, property, target);
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const separating = open(copy, { filesystem: () => pausing });
+    await run(separating.actors.remote.readRemote, { projectId });
+    const separation = separating.actors.separateCopy(otherProject);
+    await paused.promise;
+    const closed = vi.fn();
+    const close = (async () => {
+      await separating.actors.settled();
+      closed();
+    })();
+
+    /* Long enough for a close that does not wait to settle. */
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    expect(closed).not.toHaveBeenCalled();
+    gate.resolve();
+    await expect(separation).resolves.toBe(otherProject);
+    await close;
+    expect(closed).toHaveBeenCalledOnce();
   });
 });

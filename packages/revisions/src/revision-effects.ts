@@ -1687,6 +1687,16 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     async (arguments_, enqueue) =>
       workerTimings.span(span, async () => effect(arguments_, enqueue));
 
+  /* An operation the close waits for (`settled`). */
+  const tracked = async <Output>(operation: Promise<Output>): Promise<Output> => {
+    activeOperations.add(operation);
+    try {
+      return await operation;
+    } finally {
+      activeOperations.delete(operation);
+    }
+  };
+
   const fromAuthorityPromise = <Output, Input>(
     effect: AsyncLogicFunction<Output, Input>,
   ): AsyncActorLogic<Output, Input> =>
@@ -1696,12 +1706,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           arguments_.signal.throwIfAborted();
           return effect(arguments_, enqueue);
         })();
-        activeOperations.add(operation);
-        try {
-          return await operation;
-        } finally {
-          activeOperations.delete(operation);
-        }
+        return tracked(operation);
       },
     });
 
@@ -4163,7 +4168,10 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       const restore =
         hold.unreadable === true
           ? { name: tauRemoteName }
-          : hold.remote !== undefined && (cloud === undefined || sameRemoteUrl(hold.remote.url, cloud))
+          : hold.remote !== undefined &&
+              (cloud === undefined ||
+                sameRemoteUrl(hold.remote.url, cloud) ||
+                cloudProjectOf(hold.remote.url) === projectId)
             ? { name: hold.remote.name }
             : undefined;
       if (restore !== undefined && cloud === undefined) {
@@ -4212,6 +4220,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         await openingStep();
         return projectId;
       }
+      /* A stale session changes nothing in a folder that holds another project now, unless that is the separation
+       * under way, which a retry finishes (W9 review). */
+      const named = await identityOnDisk();
+      if (named !== undefined && named !== projectId && named !== finished?.separated) {
+        await refuseAnotherProject();
+      }
       await openingStep();
       const earlier = await readCloudHold(files);
       const becomes = earlier?.separated ?? proposed;
@@ -4227,6 +4241,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       if (ownCurrent.size === 0) {
         await log.deviceFor(undefined);
       }
+      /* The session's own log reads the rotation again, so its later writes go under the device made current. */
+      opsLog.forget();
       await reportOpened(log, true);
       return becomes;
     });
@@ -5908,10 +5924,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       recheckFill(place);
     },
     readEntryClosure: entryClosureOf,
-    keepInSync,
-    separateCopy,
+    /* The choices and Reconnect write the repository: the close waits for them too (W9 review). */
+    keepInSync: async () => tracked(keepInSync()),
+    separateCopy: async (proposed) => tracked(separateCopy(proposed)),
     reconnectCheckouts: async () => {
-      await options.port.reconnectCheckouts?.();
+      await tracked(Promise.resolve(options.port.reconnectCheckouts?.()));
     },
     chatDevice: async () => {
       const context = await chatContext();

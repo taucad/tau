@@ -685,7 +685,6 @@ function AssistantParts({
               key='worked-fold'
               summary={fold.summary}
               elapsed={elapsed}
-              shortfall={fold.shortfall}
               trailing={<ChatMessageMediaThumbnails media={narrativeMedia(fold.narrative)} />}
             >
               {fold.narrative.map((group) => renderGroup(group))}

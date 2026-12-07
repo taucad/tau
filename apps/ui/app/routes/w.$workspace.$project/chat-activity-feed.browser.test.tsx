@@ -179,6 +179,15 @@ const command = (id: string, title: string, isRunning = false): MyMessagePart =>
         output: { formatted_output: 'ok', exit_code: 0 },
         toolMetadata: { tau: { kind: 'execute', title } },
       };
+const failedCommand = (id: string, title: string): MyMessagePart => ({
+  type: 'dynamic-tool',
+  toolName: 'exec',
+  toolCallId: id,
+  state: 'output-error',
+  input: { command: title },
+  errorText: 'exit 1',
+  toolMetadata: { tau: { kind: 'execute', title } },
+});
 
 let requestCount = 0;
 const request = (
@@ -333,6 +342,15 @@ describe('Activity feed screenshots', () => {
     await shoot('02-images-collapsed');
     await open(/^Read files, captured images, ran commands/u);
     await shoot('02-images-expanded');
+    // Every preview shares one right edge: 4px inside the box, twice the 2px above and below a row's image.
+    const box = document.querySelector('[data-slot="activity-rows"]')!.getBoundingClientRect();
+    const previews = [...document.querySelectorAll('[data-slot="media-thumbnails"]')].map((preview) =>
+      preview.getBoundingClientRect(),
+    );
+    expect(new Set(previews.map((preview) => box.right - 1 - preview.right))).toEqual(new Set([4]));
+    const rowPreview = document.querySelector('[data-slot="activity-row"] [data-slot="media-thumbnails"]')!;
+    const row = rowPreview.closest('[data-slot="activity-row"]')!.getBoundingClientRect();
+    expect(row.bottom - rowPreview.getBoundingClientRect().bottom).toBe(2);
   });
 
   it('02b: a narrow pane previews the latest two, and the count takes the third', async () => {
@@ -586,5 +604,70 @@ describe('Activity feed screenshots', () => {
     mount(threadAcrossDays(), 'dark');
     expect(screen.getByRole('separator', { name: 'New' })).toBeVisible();
     await shoot('12-dividers-dark');
+  });
+
+  it('13: a thought that names its work names the live line; the row inside keeps the plain thought', async () => {
+    mount({
+      messages: [
+        request(98 * second),
+        answer([
+          text('I’ll carry the bench’s rounded details through the collection.'),
+          readFile('r1', 'main.ts'),
+          thought('**Testing the room layout**\n\nChecking the hall width before placing the sofa.', 'streaming'),
+        ]),
+      ],
+      status: 'streaming',
+      run: 'working',
+    });
+    expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Testing the room layout');
+    await shoot('13-live-thought-title');
+    await open('Testing the room layout');
+    // The row is the thought itself: "Thinking", with its title inside once opened, as before.
+    expect(screen.getByRole('button', { name: 'Thinking' })).toBeVisible();
+    await shoot('13-live-thought-title-expanded');
+  });
+
+  it('14: a call that failed reads as the work it did, on the fold and on its group line', async () => {
+    mount({
+      messages: [
+        request(134 * second),
+        answer(
+          [
+            text('Rebuilding the rear stiles.'),
+            readFile('r1', 'main.ts'),
+            failedCommand('c1', 'pnpm geospec run'),
+            capture('s1', images.slice(0, 2)),
+            text('Each stile now follows one continuous curve.'),
+          ],
+          { startedAgo: 134 * second, endedAt: Date.now() },
+        ),
+      ],
+      status: 'ready',
+      run: 'done',
+    });
+    const fold = screen.getByRole('button', { name: /^Worked for 2m 1\ds/u });
+    expect(fold).toHaveAccessibleName(/read files, ran commands, captured images$/u);
+    expect(document.body.textContent).not.toMatch(/failed|denied/u);
+    await shoot('14-failed-call-folded');
+    await open(/^Worked for/u);
+    await open('Read files, ran commands, captured images');
+    expect(document.body.textContent).not.toMatch(/failed|denied/u);
+    await shoot('14-failed-call-open');
+  });
+
+  it('15: after commentary, the live line never repeats it', async () => {
+    mount({
+      messages: [
+        request(12 * second),
+        answer([
+          text('I’ll arrange the four views in a grid, with the house and floor plan above the two chair views.'),
+        ]),
+      ],
+      status: 'streaming',
+      run: 'working',
+      tail: true,
+    });
+    expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Planning next moves');
+    await shoot('15-after-commentary');
   });
 });

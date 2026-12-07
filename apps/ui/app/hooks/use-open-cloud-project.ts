@@ -50,7 +50,11 @@ export type AwayCopy = Readonly<{
  * (re-review N2): nothing can reconnect them, so it offers the library, where each is listed, and **Download another
  * copy**. @public
  */
-export type AwayCopyPrompt = Readonly<{ name: string; copies: readonly AwayCopy[]; reason?: 'unreadable' }>;
+export type AwayCopyPrompt = Readonly<{
+  name: string;
+  copies: readonly AwayCopy[];
+  reason?: 'unreadable';
+}>;
 
 /**
  * The person's answer: **Reconnect** (the default), **Download another copy**, **Show in library** (an unreadable copy
@@ -91,7 +95,10 @@ export type CopiesOfProject<T extends ListedCopy, R extends RowOfProject> = Read
 
 /** The open's plan (project identity blueprint, the open table). @public */
 export type CloudOpenPlan<T extends ListedCopy, R extends RowOfProject> =
-  | Readonly<{ kind: 'open'; copy: T & { readonly slugs: NonNullable<T['slugs']> } }>
+  | Readonly<{
+      kind: 'open';
+      copy: T & { readonly slugs: NonNullable<T['slugs']> };
+    }>
   | Readonly<{ kind: 'away'; rows: readonly R[] }>
   /* `invalid`: every unlisted row is one whose directory was read and holds an invalid project (N2). */
   | Readonly<{ kind: 'unknown'; rows: readonly R[]; invalid: boolean }>
@@ -138,7 +145,11 @@ export const planCloudOpen = <T extends ListedCopy, R extends RowOfProject>({
     return awayRows.length > 0 && !unknown ? { kind: 'away', rows: awayRows } : { kind: 'trash' };
   }
   if (unknown) {
-    return { kind: 'unknown', rows: unlisted, invalid: unlisted.every((row) => invalid.has(row.workingCopyId)) };
+    return {
+      kind: 'unknown',
+      rows: unlisted,
+      invalid: unlisted.every((row) => invalid.has(row.workingCopyId)),
+    };
   }
   return awayRows.length > 0 ? { kind: 'away', rows: awayRows } : { kind: 'clone' };
 };
@@ -158,7 +169,10 @@ const listedCopiesOf = (entries: readonly ProjectLibraryEntry[], projectId: stri
 const awayCopyOf = async (row: WorkingCopyRow): Promise<AwayCopy> => {
   const workspace =
     row.backend === 'webaccess' ? await getWorkspaceMetadata(row.workspaceId).catch(() => undefined) : undefined;
-  return { place: workingCopyPlace(row, workspace?.name), unsyncedAtClose: row.unsyncedAtClose === true };
+  return {
+    place: workingCopyPlace(row, workspace?.name),
+    unsyncedAtClose: row.unsyncedAtClose === true,
+  };
 };
 
 /**
@@ -173,21 +187,21 @@ const awayCopyOf = async (row: WorkingCopyRow): Promise<AwayCopy> => {
 export const firstGrantableFolder = async (
   rows: readonly WorkingCopyRow[],
 ): Promise<FileSystemDirectoryHandle | undefined> => {
-  for (const row of rows) {
-    if (row.backend !== 'webaccess') {
-      continue;
-    }
-    const entry = await getWorkspace(row.workspaceId).catch(() => undefined);
-    if (entry === undefined) {
-      continue;
-    }
-    /* A query that fails says nothing: the request is still worth the click. */
-    const state = await checkHandlePermission(entry.handle).catch(() => 'prompt' as const);
-    if (state !== 'denied') {
-      return entry.handle;
-    }
-  }
-  return undefined;
+  /* Read together, chosen in the rows' order. A query that fails says nothing: the request is still worth the click. */
+  const candidates = await Promise.all(
+    rows.map(async (row) => {
+      if (row.backend !== 'webaccess') {
+        return undefined;
+      }
+      const entry = await getWorkspace(row.workspaceId).catch(() => undefined);
+      if (entry === undefined) {
+        return undefined;
+      }
+      const state: PermissionState = await checkHandlePermission(entry.handle).catch(() => 'prompt');
+      return state === 'denied' ? undefined : entry.handle;
+    }),
+  );
+  return candidates.find((handle) => handle !== undefined);
 };
 
 /**
@@ -292,7 +306,11 @@ const navigateWithOpenAhead = async (
     release =
       runtime === undefined
         ? undefined
-        : selectRuntimeOpenAhead(runtime)({ projectId, slugs, ...(asserted ? { asserted: true } : {}) });
+        : selectRuntimeOpenAhead(runtime)({
+            projectId,
+            slugs,
+            ...(asserted ? { asserted: true } : {}),
+          });
   } catch (error) {
     console.error('[revisions] the open could not start ahead of its route:', error);
     void reportUiError(error);
@@ -352,7 +370,10 @@ export const useOpenCloudProject = (
       /* Held on this device: the cloud names a project, so a row holds it by its project id. The listing is read fresh,
        * as the lock reads it: the page's own listing is empty while it loads, which is not "no copy here". */
       const readPlan = async (): Promise<
-        Readonly<{ plan: CloudOpenPlan<ListedCopy, WorkingCopyRow>; rows: readonly WorkingCopyRow[] }>
+        Readonly<{
+          plan: CloudOpenPlan<ListedCopy, WorkingCopyRow>;
+          rows: readonly WorkingCopyRow[];
+        }>
       > => {
         const [listing, rows] = await Promise.all([
           getProjectListing({ includeDeleted: true }),
@@ -384,7 +405,8 @@ export const useOpenCloudProject = (
       /* A copy whose directory this device cannot read now: never "not connected", and nothing is cloned beside it. It
        * says where the copy is and links the library, where the copy's problem is listed (N2). */
       const showUnknown = async (rows: readonly WorkingCopyRow[]): Promise<void> => {
-        const places = (await placesOf(rows)).map((copy) => copy.place);
+        const copies = await placesOf(rows);
+        const places = copies.map((copy) => copy.place);
         toast.info(`${entry.name} can’t be opened right now`, {
           description: `${places.length === 1 ? 'Its copy on this device is in' : 'Its copies on this device are in'} ${places.join(', ')}, and can’t be read. Refresh the library, then open it again.`,
           action: {
@@ -402,7 +424,9 @@ export const useOpenCloudProject = (
         });
       };
       const showTryAgain = (): void => {
-        toast.info(`${entry.name} couldn’t be opened`, { description: 'Try again in a moment.' });
+        toast.info(`${entry.name} couldn’t be opened`, {
+          description: 'Try again in a moment.',
+        });
       };
       /* The plans that need no prompt and create nothing; `false` for `away`, `clone` and an invalid `unknown`. */
       const answered = async (plan: CloudOpenPlan<ListedCopy, WorkingCopyRow>): Promise<boolean> => {
@@ -447,7 +471,7 @@ export const useOpenCloudProject = (
          * (N6). The library is listed again so the notice shows what is there now. */
         await refreshWorkspaceCatalog();
         toast.info(`${entry.name} is no longer on this device`, {
-          description: 'Nothing was downloaded. Open it again to download a copy from Tau Cloud.',
+          description: 'Nothing was downloaded. Open it again to download a copy from the cloud.',
         });
         return;
       }
@@ -455,7 +479,11 @@ export const useOpenCloudProject = (
       if (plan.kind === 'unknown') {
         /* Every copy was read and holds an invalid project: a refresh cannot make it readable, so another copy is offered
          * behind the prompt (N2). Reconnect has nothing to reconnect here. */
-        const chosen = await ask({ name: entry.name, copies: await placesOf(plan.rows), reason: 'unreadable' });
+        const chosen = await ask({
+          name: entry.name,
+          copies: await placesOf(plan.rows),
+          reason: 'unreadable',
+        });
         if (chosen === 'library') {
           void navigate(projectLibraryUrl);
           return;
@@ -472,18 +500,21 @@ export const useOpenCloudProject = (
       if (plan.kind === 'away') {
         /* Most recently active first: **Reconnect** asks for the first one's folder that can be granted. */
         const awayRows = await awayRowsByRecency(plan.rows, getProjectLibraryState);
-        const chosen = await ask({ name: entry.name, copies: await placesOf(awayRows) });
+        const chosen = await ask({
+          name: entry.name,
+          copies: await placesOf(awayRows),
+        });
         if (chosen === 'reconnect') {
           const folder = choice?.granted === undefined ? await firstGrantableFolder(awayRows) : undefined;
           const granted = choice?.granted ?? (folder === undefined ? Promise.resolve(false) : requestFolderNow(folder));
           if (await granted) {
             await refreshWorkspaceCatalog();
-            const reconnected = await readPlan();
-            if (reconnected.plan.kind === 'unknown') {
-              await showUnknown(reconnected.plan.rows);
+            const { plan: reconnected } = await readPlan();
+            if (reconnected.kind === 'unknown') {
+              await showUnknown(reconnected.rows);
               return;
             }
-            if (await answered(reconnected.plan)) {
+            if (await answered(reconnected)) {
               return;
             }
           }
@@ -505,7 +536,11 @@ export const useOpenCloudProject = (
          * another tab made or found since the prompt stops the download. */
         const { plan: current, rows } = await readPlan();
         if (current.kind === 'open') {
-          return { id: current.copy.id, slugs: current.copy.slugs, asserted: false };
+          return {
+            id: current.copy.id,
+            slugs: current.copy.slugs,
+            asserted: false,
+          };
         }
         if (current.kind === 'trash') {
           throw new Error('Restore this project from Trash before opening it.');
@@ -529,7 +564,12 @@ export const useOpenCloudProject = (
           const created = await createProject(
             besides === undefined
               ? cloudProjectStub(entry)
-              : { ...cloudProjectStub(entry), anotherCopy: { besides: rows.map((row) => row.workingCopyId) } },
+              : {
+                  ...cloudProjectStub(entry),
+                  anotherCopy: {
+                    besides: rows.map((row) => row.workingCopyId),
+                  },
+                },
           );
           createdKey = created.id;
           await assertCloudProjectActive(entry.id);

@@ -12,11 +12,15 @@ const diskKey = migratedKey('proj_disk00000000000000000');
 const otherKey = migratedKey('proj_other0000000000000000');
 const secondDiskKey = migratedKey('proj_seconddisk00000000000');
 
-const projects: Parameters<typeof resolveProjectRoute>[0] = [
+const projects: Parameters<typeof resolveProjectRoute>[0]['projects'] = [
   {
     id: homeKey,
     projectId: projectIdSchema.parse(homeKey),
-    locator: { backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: '/gear' },
+    locator: {
+      backend: 'opfs',
+      storageRootKey: 'opfs',
+      relativeDirectory: '/gear',
+    },
     slugs: { workspaceSlug: 'home', projectSlug: 'gear' },
     lastActivityAt: 0,
   },
@@ -36,40 +40,44 @@ const projects: Parameters<typeof resolveProjectRoute>[0] = [
 
 describe('resolveProjectRoute', () => {
   it('resolves case-insensitive slug segments', () => {
-    expect(resolveProjectRoute(projects, 'HOME', 'Gear')).toBe(homeKey);
+    expect(resolveProjectRoute({ projects }, 'HOME', 'Gear')).toBe(homeKey);
   });
 
   it('resolves workspace and project id segments independently', () => {
-    expect(resolveProjectRoute(projects, 'wsp_disk', 'bracket')).toBe(diskKey);
-    expect(resolveProjectRoute(projects, 'my-workspace', diskKey)).toBe(diskKey);
-    expect(resolveProjectRoute(projects, 'wsp_disk', diskKey)).toBe(diskKey);
+    expect(resolveProjectRoute({ projects }, 'wsp_disk', 'bracket')).toBe(diskKey);
+    expect(resolveProjectRoute({ projects }, 'my-workspace', diskKey)).toBe(diskKey);
+    expect(resolveProjectRoute({ projects }, 'wsp_disk', diskKey)).toBe(diskKey);
   });
 
   it('does not let an id bypass the other segment', () => {
-    expect(resolveProjectRoute(projects, 'home', diskKey)).toBeUndefined();
-    expect(resolveProjectRoute(projects, 'wsp_disk', homeKey)).toBeUndefined();
+    expect(resolveProjectRoute({ projects }, 'home', diskKey)).toBeUndefined();
+    expect(resolveProjectRoute({ projects }, 'wsp_disk', homeKey)).toBeUndefined();
   });
 
   it('should reject colliding folded slugs regardless of listing order', () => {
-    const colliding: Parameters<typeof resolveProjectRoute>[0] = [
+    const colliding: Parameters<typeof resolveProjectRoute>[0]['projects'] = [
       ...projects,
       {
         id: otherKey,
         projectId: projectIdSchema.parse(otherKey),
-        locator: { backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: '/Gear' },
+        locator: {
+          backend: 'opfs',
+          storageRootKey: 'opfs',
+          relativeDirectory: '/Gear',
+        },
         slugs: { workspaceSlug: 'HOME', projectSlug: 'Gear' },
         lastActivityAt: 0,
       },
     ];
 
-    expect(resolveProjectRoute(colliding, 'home', 'gear')).toBeUndefined();
-    expect(resolveProjectRoute(colliding.toReversed(), 'home', 'gear')).toBeUndefined();
-    expect(resolveProjectRoute(colliding, 'home', homeKey)).toBe(homeKey);
-    expect(resolveProjectRoute(colliding, 'home', otherKey)).toBe(otherKey);
+    expect(resolveProjectRoute({ projects: colliding }, 'home', 'gear')).toBeUndefined();
+    expect(resolveProjectRoute({ projects: colliding.toReversed() }, 'home', 'gear')).toBeUndefined();
+    expect(resolveProjectRoute({ projects: colliding }, 'home', homeKey)).toBe(homeKey);
+    expect(resolveProjectRoute({ projects: colliding }, 'home', otherKey)).toBe(otherKey);
   });
 
   it('should distinguish identical project slugs by durable workspace identity', () => {
-    const colliding: Parameters<typeof resolveProjectRoute>[0] = [
+    const colliding: Parameters<typeof resolveProjectRoute>[0]['projects'] = [
       ...projects,
       {
         id: secondDiskKey,
@@ -85,28 +93,32 @@ describe('resolveProjectRoute', () => {
       },
     ];
 
-    expect(resolveProjectRoute(colliding, 'my-workspace', 'bracket')).toBeUndefined();
-    expect(resolveProjectRoute(colliding.toReversed(), 'my-workspace', 'bracket')).toBeUndefined();
-    expect(resolveProjectRoute(colliding, 'wsp_disk', 'bracket')).toBe(diskKey);
-    expect(resolveProjectRoute(colliding, 'wsp_second_disk', 'bracket')).toBe(secondDiskKey);
+    expect(resolveProjectRoute({ projects: colliding }, 'my-workspace', 'bracket')).toBeUndefined();
+    expect(resolveProjectRoute({ projects: colliding.toReversed() }, 'my-workspace', 'bracket')).toBeUndefined();
+    expect(resolveProjectRoute({ projects: colliding }, 'wsp_disk', 'bracket')).toBe(diskKey);
+    expect(resolveProjectRoute({ projects: colliding }, 'wsp_second_disk', 'bracket')).toBe(secondDiskKey);
   });
 
   it('should resolve a project id segment to the minted copy that holds it, never by the copy key', () => {
     const projectId = projectIdSchema.parse('proj_minted000000000000000');
     const copyKey = workingCopyIdSchema.parse('wc_mintedcopy00000000000');
-    const minted: Parameters<typeof resolveProjectRoute>[0] = [
+    const minted: Parameters<typeof resolveProjectRoute>[0]['projects'] = [
       ...projects,
       {
         id: copyKey,
         projectId,
-        locator: { backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: '/shaft' },
+        locator: {
+          backend: 'opfs',
+          storageRootKey: 'opfs',
+          relativeDirectory: '/shaft',
+        },
         slugs: { workspaceSlug: 'home', projectSlug: 'shaft' },
         lastActivityAt: 0,
       },
     ];
 
-    expect(resolveProjectRoute(minted, 'home', projectId)).toBe(copyKey);
-    expect(resolveProjectRoute(minted, 'home', copyKey)).toBeUndefined();
+    expect(resolveProjectRoute({ projects: minted }, 'home', projectId)).toBe(copyKey);
+    expect(resolveProjectRoute({ projects: minted }, 'home', copyKey)).toBeUndefined();
   });
 
   /* The open table: of the copies a project id names, the most recently active one outside Trash; listing order never
@@ -118,19 +130,27 @@ describe('resolveProjectRoute', () => {
     const copies = (
       firstFields: Readonly<{ lastActivityAt: number; deletedAt?: number }>,
       secondFields: Readonly<{ lastActivityAt: number; deletedAt?: number }>,
-    ): Parameters<typeof resolveProjectRoute>[0] => [
+    ): Parameters<typeof resolveProjectRoute>[0]['projects'] => [
       ...projects,
       {
         id: first,
         projectId,
-        locator: { backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: '/axle' },
+        locator: {
+          backend: 'opfs',
+          storageRootKey: 'opfs',
+          relativeDirectory: '/axle',
+        },
         slugs: { workspaceSlug: 'home', projectSlug: 'axle' },
         ...firstFields,
       },
       {
         id: second,
         projectId,
-        locator: { backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: '/axle-2' },
+        locator: {
+          backend: 'opfs',
+          storageRootKey: 'opfs',
+          relativeDirectory: '/axle-2',
+        },
         slugs: { workspaceSlug: 'home', projectSlug: 'axle-2' },
         ...secondFields,
       },
@@ -139,21 +159,29 @@ describe('resolveProjectRoute', () => {
     it('should choose the most recently active copy, regardless of listing order', () => {
       const twice = copies({ lastActivityAt: 1 }, { lastActivityAt: 5 });
 
-      expect(resolveProjectRoute(twice, 'home', projectId)).toBe(second);
-      expect(resolveProjectRoute(twice.toReversed(), 'home', projectId)).toBe(second);
-      expect(resolveProjectRoute(twice, 'home', 'axle')).toBe(first);
+      expect(resolveProjectRoute({ projects: twice }, 'home', projectId)).toBe(second);
+      expect(resolveProjectRoute({ projects: twice.toReversed() }, 'home', projectId)).toBe(second);
+      expect(resolveProjectRoute({ projects: twice }, 'home', 'axle')).toBe(first);
     });
 
     it('should pass over a more recent copy in Trash', () => {
       expect(
-        resolveProjectRoute(copies({ lastActivityAt: 1 }, { lastActivityAt: 5, deletedAt: 6 }), 'home', projectId),
+        resolveProjectRoute(
+          {
+            projects: copies({ lastActivityAt: 1 }, { lastActivityAt: 5, deletedAt: 6 }),
+          },
+          'home',
+          projectId,
+        ),
       ).toBe(first);
     });
 
     it('should choose the most recent copy in Trash when every copy is there, so its route offers the restore', () => {
       expect(
         resolveProjectRoute(
-          copies({ lastActivityAt: 1, deletedAt: 2 }, { lastActivityAt: 5, deletedAt: 6 }),
+          {
+            projects: copies({ lastActivityAt: 1, deletedAt: 2 }, { lastActivityAt: 5, deletedAt: 6 }),
+          },
           'home',
           projectId,
         ),
@@ -166,17 +194,24 @@ describe('resolveProjectRoute', () => {
       const trashed = copies({ lastActivityAt: 1, deletedAt: 2 }, { lastActivityAt: 5, deletedAt: 6 });
       const away = [{ projectId }];
 
-      expect(resolveProjectRoute(trashed, 'home', projectId, { awayCopies: away })).toBeUndefined();
-      expect(resolveProjectRoute(trashed, 'home', projectId, { awayCopies: away, unknownCopies: away })).toBe(second);
+      expect(resolveProjectRoute({ projects: trashed, awayCopies: away }, 'home', projectId)).toBeUndefined();
+      expect(resolveProjectRoute({ projects: trashed, awayCopies: away, unknownCopies: away }, 'home', projectId)).toBe(
+        second,
+      );
       expect(
-        resolveProjectRoute(copies({ lastActivityAt: 1 }, { lastActivityAt: 5, deletedAt: 6 }), 'home', projectId, {
-          awayCopies: away,
-        }),
+        resolveProjectRoute(
+          {
+            projects: copies({ lastActivityAt: 1 }, { lastActivityAt: 5, deletedAt: 6 }),
+            awayCopies: away,
+          },
+          'home',
+          projectId,
+        ),
       ).toBe(first);
     });
   });
 
   it.each(['opfs', 'OPFS', 'indexeddb', 'IndexedDB'])('rejects the %s tombstone', (slug) => {
-    expect(resolveProjectRoute(projects, slug, homeKey)).toBeUndefined();
+    expect(resolveProjectRoute({ projects }, slug, homeKey)).toBeUndefined();
   });
 });

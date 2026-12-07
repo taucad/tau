@@ -46,28 +46,29 @@ const openTableChoice = (copies: readonly RouteProject[]): string | undefined =>
  * away, and none it cannot read, the segment resolves to nothing, so the route's notice asks as the open table does
  * (`planCloudOpen`): a copy outside Trash may be in that folder (N4).
  *
- * @param projects - The listing, the Trash included.
+ * @param listing - `projects`: the listing, the Trash included. `awayCopies` and `unknownCopies`: the rows the listing
+ * did not list, as it reports them. `retained`: the copy this project-id segment already resolved to while the route
+ * stayed on it, kept while it is still among the matches (the canonical correction is a `replaceState`, so the router
+ * keeps the project-id segment, and a listing change that made another copy more recent must not switch the open copy
+ * mid-session).
  * @param workspaceSegment - The workspace segment: a slug or a workspace id.
  * @param projectSegment - The project segment: a slug or a project id.
- * @param options - `retained`: the copy this project-id segment already resolved to while the route stayed on it, kept
- * while it is still among the matches (the canonical correction is a `replaceState`, so the router keeps the project-id
- * segment, and a listing change that made another copy more recent must not switch the open copy mid-session).
- * `awayCopies` and `unknownCopies`: the rows the listing did not list, as it reports them.
  * @returns The working copy's key, or nothing.
  */
 export function resolveProjectRoute(
-  projects: readonly RouteProject[],
-  workspaceSegment: string,
-  projectSegment: string,
   {
+    projects,
     retained,
     awayCopies = [],
     unknownCopies = [],
   }: Readonly<{
+    projects: readonly RouteProject[];
     retained?: string | undefined;
-    awayCopies?: readonly Readonly<{ projectId: string }>[];
-    unknownCopies?: readonly Readonly<{ projectId: string }>[];
-  }> = {},
+    awayCopies?: ReadonlyArray<Readonly<{ projectId: string }>>;
+    unknownCopies?: ReadonlyArray<Readonly<{ projectId: string }>>;
+  }>,
+  workspaceSegment: string,
+  projectSegment: string,
 ): string | undefined {
   if (legacyWorkspaceSlugTombstones.some((slug) => equalsFolded(slug, workspaceSegment))) {
     return undefined;
@@ -93,8 +94,8 @@ export function resolveProjectRoute(
     if (
       matches.length > 0 &&
       matches.every((candidate) => candidate.deletedAt !== undefined) &&
-      awayCopies.some(ofProject) &&
-      !unknownCopies.some(ofProject)
+      awayCopies.some((copy) => ofProject(copy)) &&
+      !unknownCopies.some((copy) => ofProject(copy))
     ) {
       return undefined;
     }
@@ -181,17 +182,15 @@ export function useCanonicalProjectUrlCorrection(
  * session because another copy became more recent.
  */
 export function useProjectIdBySlugs(workspaceSlug: string, projectSlug: string): SlugResolution<string> {
-  const { projects, awayCopies, unknownCopies, isLoading } = useProjects({ scope: 'all' });
+  const { projects, awayCopies, unknownCopies, isLoading } = useProjects({
+    scope: 'all',
+  });
   const segments = `${workspaceSlug}/${projectSlug}`;
   const [kept, setKept] = useState<Readonly<{ segments: string; id: string }> | undefined>();
   const retained = kept?.segments === segments ? kept.id : undefined;
   const projectId = isLoading
     ? undefined
-    : resolveProjectRoute(projects, workspaceSlug, projectSlug, {
-        retained,
-        awayCopies,
-        unknownCopies,
-      });
+    : resolveProjectRoute({ projects, retained, awayCopies, unknownCopies }, workspaceSlug, projectSlug);
   if (projectId !== undefined && isProjectId(projectSlug) && retained !== projectId) {
     /* Derived state, set in render: the next render reads it before any effect could act on another copy. */
     setKept({ segments, id: projectId });

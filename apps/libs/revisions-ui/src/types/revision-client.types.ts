@@ -89,6 +89,15 @@ export type RevisionClient = Readonly<{
    * received before may be from either side).
    */
   sessionChanged: () => Promise<void>;
+  /**
+   * **Keep in sync** with the original, for a copy made outside Tau (project identity OQ1, W9): its cloud remote comes
+   * back when it is this project's own, and the hold ends. Resolves once done.
+   */
+  keepInSync: () => Promise<void>;
+  /** The revisions half of **Make a separate project** (W9): the copy is held, naming the project it becomes. */
+  separateCopy: (becomes: string) => Promise<void>;
+  /** The person's **Reconnect** of the linked checkouts this copy keeps unlisted (OQ6, W9). */
+  reconnectCheckouts: () => Promise<void>;
   /** Send a credential for one explicit push; the host discards it when the operation settles. */
   pushGithub: (credential: GitRemoteCredential) => Promise<void>;
   /**

@@ -223,7 +223,16 @@ export type WorkerRevisionCommand =
       wait?: number;
     }>
   /** Make these paths physical files, their objects fetched first (D9). */
-  | Readonly<{ command: 'materialize'; checkoutId?: string; paths: readonly string[] }>;
+  | Readonly<{ command: 'materialize'; checkoutId?: string; paths: readonly string[] }>
+  /*
+   * The person's choice for a copy made outside Tau (project identity OQ1, W9): **Keep in sync** restores its cloud
+   * remote and ends the hold; `separateCopy` is the revisions half of **Make a separate project**, naming the project the
+   * copy becomes. `reconnectCheckouts` is the person's Reconnect of the linked checkouts the copy keeps unlisted (OQ6).
+   * Each answers `chosen` once done.
+   */
+  | Readonly<{ command: 'keepInSync' }>
+  | Readonly<{ command: 'separateCopy'; projectId: string }>
+  | Readonly<{ command: 'reconnectCheckouts' }>;
 
 /**
  * One settled signal from the worker revision root.
@@ -394,6 +403,8 @@ export type WorkerRevisionResult =
   | Readonly<{ kind: 'conflict'; conflict: RevisionConflictRead }>
   | Readonly<{ kind: 'content'; content: ReadOutcome }>
   | Readonly<{ kind: 'materialized' }>
+  /** `keepInSync`, `separateCopy` and `reconnectCheckouts` answer once done. */
+  | Readonly<{ kind: 'chosen' }>
   | Readonly<{ kind: 'geoSpecCandidates'; candidates: ReadonlyArray<Uint8Array<ArrayBuffer>> }>
   | Readonly<{ kind: 'geoSpecCandidatePublication'; status: 'updated' | 'upToDate' | 'rejected' }>
   /** `tag` answers with the version it wrote. */

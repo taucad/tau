@@ -733,6 +733,15 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       sessionChanged: async () => {
         await ask({ command: 'sessionChanged' });
       },
+      keepInSync: async () => {
+        await ask({ command: 'keepInSync' });
+      },
+      separateCopy: async (becomes) => {
+        await ask({ command: 'separateCopy', projectId: becomes });
+      },
+      reconnectCheckouts: async () => {
+        await ask({ command: 'reconnectCheckouts' });
+      },
       recordEditorConflict: async (conflict) =>
         (await ask({ command: 'recordEditorConflict', ...conflict })) as unknown as EditorConflictOutcome,
       /* The host answers the verb with the checkout the registry made, or its refusal (B7: an answer, never a bound). */
@@ -1584,6 +1593,15 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       },
       sessionChanged: async () => {
         await ask({ command: 'sessionChanged' });
+      },
+      keepInSync: async () => {
+        await ask({ command: 'keepInSync' });
+      },
+      separateCopy: async (becomes) => {
+        await ask({ command: 'separateCopy', projectId: becomes });
+      },
+      reconnectCheckouts: async () => {
+        await ask({ command: 'reconnectCheckouts' });
       },
       /* On the selected checkout, which is the one the page's files are rooted at. */
       materialize: async (paths) => {

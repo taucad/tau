@@ -2674,6 +2674,35 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     }
   });
 
+  /* Project identity W9: the status says a copy is held, and the person's Keep in sync over the port ends the hold. */
+  it('should say a copy is held in its status and end the hold when the page asks to keep it in sync (OQ1)', async () => {
+    const projectId = 'proj_W9WorkerKeepAAAAAAAAA';
+    const key = workingCopyIdSchema.parse('wc_W9WorkerKeepCopyAAAAA');
+    const fixture = harness([key]);
+    await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', 'cube(1);');
+    const channel = new MessageChannel();
+    const frames: WorkerRevisionResponse[] = [];
+    channel.port2.addEventListener('message', ({ data }: MessageEvent<WorkerRevisionResponse>) => {
+      frames.push(data);
+    });
+    channel.port2.start();
+    fixture.registry.connect(channel.port1, { workingCopyId: key, projectId, cloudHeld: { devices: [] } });
+    channel.port2.postMessage({ command: 'setActor', actor: { kind: 'user', id: 'usr_page', name: 'Page Person' } });
+    await settle();
+    const root = await fixture.root(key);
+    await vi.waitFor(() => {
+      expect(root.status().held).toBe(true);
+    });
+
+    channel.port2.postMessage({ command: 'keepInSync', id: 901 });
+
+    await vi.waitFor(() => {
+      expect(frames).toContainEqual({ type: 'result', id: 901, result: { kind: 'chosen' } });
+    });
+    expect(root.status().held).toBeUndefined();
+    await expect(fixture.service.exists(`/projects/${key}/.git/tau-cloud-hold.json`)).resolves.toBe(false);
+  });
+
   /* Project identity W4 (I13): a compare reads trees that may fetch a large object from the cloud, so a held copy refuses it. */
   it('should refuse a compare of a copy held after it connected, before any tree is read (I13)', async () => {
     const projectId = 'proj_W4WorkerCompareAAAAAA';

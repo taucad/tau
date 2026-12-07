@@ -6368,7 +6368,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         const leases = await readLeases();
         const places = await listPlaces();
         /* The records the listing kept unavailable, for the page's Reconnect (OQ6, W9). */
-        options.onCheckoutsListed?.(port.unavailableCheckouts?.() ?? 0);
+        options.onCheckoutsListed?.((await port.unavailableCheckouts?.()) ?? 0);
         const merged = await mergedHistory();
         return {
           checkouts: await Promise.all(places.map(async (place) => recordOf(place, leases, merged))),

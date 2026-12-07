@@ -3211,7 +3211,10 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
 
     reconnectCheckouts: async (): Promise<readonly Checkout[]> => listCheckouts(true),
 
-    unavailableCheckouts: (): number => unavailableCount,
+    unavailableCheckouts: async (): Promise<number> => {
+      await Promise.resolve();
+      return unavailableCount;
+    },
 
     /**
      * One checkout per branch, and the tree is materialized through the route

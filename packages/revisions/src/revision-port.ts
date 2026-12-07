@@ -915,7 +915,7 @@ export type RevisionPort = Readonly<{
    * How many linked-checkout records this copy's last listing kept unavailable (project identity OQ6, W9): the ones
    * only the person's **Reconnect** can take back. 0 before any listing.
    */
-  unavailableCheckouts?(): number;
+  unavailableCheckouts?(): Promise<number>;
 }>;
 
 /**

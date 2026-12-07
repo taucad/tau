@@ -19,6 +19,7 @@ import { rm, writeFile } from 'node:fs/promises';
 import { hostname, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { resolveNodeProjectIdentity, openNodeProjectFileSystem } from '#project-identity.js';
 import type { ShellExecutionHolds } from '@taucad/shell-service';
 
@@ -716,6 +717,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   let engineUnavailable = false;
   let republishStatus: () => void = () => undefined;
   let cloudHeld = false;
+  let unavailableCheckouts = 0;
   let recutFailedCheckouts: () => void = () => undefined;
   const engineGate = gateRevisionEngine(observedPort, {
     onUnavailable: () => {
@@ -788,6 +790,20 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     onOpened: ({ held }) => {
       cloudHeld = held;
       republishStatus();
+    },
+    /* A cloud call refused because another client held the copy since: the status says so from now on (W9). */
+    onCloudHeld: () => {
+      if (!cloudHeld) {
+        cloudHeld = true;
+        republishStatus();
+      }
+    },
+    /* The linked-checkout records the copy keeps unavailable, so the page offers Reconnect only then (OQ6, W9). */
+    onCheckoutsListed: (unavailable) => {
+      if (unavailable !== unavailableCheckouts) {
+        unavailableCheckouts = unavailable;
+        republishStatus();
+      }
     },
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.inspect === undefined ? {} : { inspect: options.inspect }),
@@ -1031,6 +1047,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   const hostStatus = (status: RevisionStatusProjection): RevisionStatusProjection => ({
     ...engineStatus(status),
     ...(cloudHeld ? { held: true } : {}),
+    ...(unavailableCheckouts > 0 ? { unavailableCheckouts } : {}),
   });
   const channelStatus = (snapshot: Parameters<typeof selectRevisionStatus>[0]): RevisionStatusProjection => {
     const status = selectRevisionStatus(snapshot);
@@ -1934,9 +1951,17 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       case 'keepInSync':
         await tree.keepInSync();
         return null;
-      case 'separateCopy':
-        await tree.separateCopy(text('projectId'));
-        return null;
+      case 'separateCopy': {
+        /* The project the copy becomes is a project id, never another kind of id or a path (W9). */
+        const proposed = projectIdSchema.safeParse(text('projectId'));
+        if (!proposed.success) {
+          throw Object.assign(new Error('Revision request requires a project id as projectId.'), {
+            code: 'INVALID_REVISION_REQUEST',
+          });
+        }
+        /* The project an earlier separation named, when one is under way: the page writes that identity (W9). */
+        return { projectId: await tree.separateCopy(proposed.data) };
+      }
       case 'reconnectCheckouts':
         await tree.reconnectCheckouts();
         return null;

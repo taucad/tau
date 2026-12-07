@@ -209,11 +209,11 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
     const renamed = copyIn(root, 'renamed');
     await expect(featureOf(renamed)).resolves.toBeUndefined();
     /* The page offers Reconnect only while a listing keeps a record unavailable. */
-    expect(renamed.unavailableCheckouts!()).toBe(1);
+    await expect(renamed.unavailableCheckouts!()).resolves.toBe(1);
 
     const reconnected = await renamed.reconnectCheckouts!();
 
-    expect(renamed.unavailableCheckouts!()).toBe(0);
+    await expect(renamed.unavailableCheckouts!()).resolves.toBe(0);
     expect(reconnected.find((checkout) => checkout.branch === 'feature')).toMatchObject({ tree: created.tree });
     await expect(featureOf(renamed)).resolves.toMatchObject({ tree: created.tree });
     expect(JSON.parse(await new NodeFsProvider(root).readFile(`${created.tree!}.owner.json`, 'utf8'))).toMatchObject({

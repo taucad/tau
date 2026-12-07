@@ -22,6 +22,11 @@ export type RevisionStatusProjection = Readonly<{
    * hears the copy's open (`onOpened`) merges it. Absent reads as not held.
    */
   held?: true;
+  /**
+   * How many linked-checkout records the copy keeps unavailable (OQ6, W9), which only the person's **Reconnect** takes
+   * back; the page offers it only while this is above 0. Merged by the host as `held` is; absent reads as none.
+   */
+  unavailableCheckouts?: number;
   checkoutId: string | undefined;
   /**
    * The live checkout — the project directory — whichever checkout the

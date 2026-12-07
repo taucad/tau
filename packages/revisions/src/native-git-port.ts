@@ -3971,7 +3971,10 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
 
     listCheckouts: async (): Promise<readonly Checkout[]> => listWorktrees(),
     reconnectCheckouts: async (): Promise<readonly Checkout[]> => listWorktrees(true),
-    unavailableCheckouts: (): number => unavailableCount,
+    unavailableCheckouts: async (): Promise<number> => {
+      await Promise.resolve();
+      return unavailableCount;
+    },
 
     /*
      * The files stock Git leaves in a worktree's admin directory while an

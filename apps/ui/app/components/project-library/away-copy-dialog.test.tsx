@@ -54,4 +54,26 @@ describe('useAwayCopyPrompt', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await expect(answer).resolves.toBeUndefined();
   });
+
+  /* Re-review N2: a copy that holds an invalid project cannot be reconnected; the prompt says where it is, offers the
+   * library first and another copy only when asked. */
+  it('should say where an unreadable copy is, default to the library and answer Download another copy', async () => {
+    render(<Harness />);
+    let answer: ReturnType<AskAwayCopy> | undefined;
+    act(() => {
+      answer = ask?.({
+        name: 'Twin Shaft',
+        copies: [{ place: 'Home/twin-shaft', unsyncedAtClose: false }],
+        reason: 'unreadable',
+      });
+    });
+    const dialog = await screen.findByRole('alertdialog');
+
+    expect(dialog).toHaveTextContent('Home/twin-shaft');
+    expect(dialog).not.toHaveTextContent('isn’t connected');
+    expect(screen.queryByRole('button', { name: 'Reconnect' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show in library' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Download another copy' }));
+    await expect(answer!).resolves.toBe('download');
+  });
 });

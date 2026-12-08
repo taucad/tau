@@ -87,11 +87,8 @@ export type ViewerCommentsValue = Readonly<{
   close: () => void;
   setText: (number: number, text: string) => void;
   remove: (number: number) => void;
-  /** Moves a draft pin to the surface picked under it (charter D14). */
+  /** Moves a draft pin to the surface picked under it, from a drag of its head (charter D14). */
   move: (number: number, pick: CommentSurfacePick) => void;
-  /** The pin the next click on the model moves, after its card's Move. */
-  movingNumber: number | undefined;
-  startMove: (number: number) => void;
   /** The pins are a sent message's or an open edit's: shown here, changed elsewhere. */
   isReadOnly: boolean;
   /** Ends the look at a sent message's comments, when that is what the viewer shows. */
@@ -313,7 +310,6 @@ export function ViewerComments({
   const { projectRef } = useProject();
   const imageService = useOptionalHeadlessImageService();
   const [openNumber, setOpenNumber] = useState<number>();
-  const [movingNumber, setMovingNumber] = useState<number>();
   const model = composer ? attachmentModelForExecution(composer.execution.execution, composer.model.model) : undefined;
   const isEnabled =
     isOffered &&
@@ -500,19 +496,6 @@ export function ViewerComments({
     [draft, draftRef, dropTiles, graphicsRef, isReadOnly, scope, takePicture],
   );
 
-  const startMove = useCallback(
-    (number: number): void => {
-      if (!graphicsRef || isReadOnly) {
-        return;
-      }
-      setOpenNumber(undefined);
-      setMovingNumber(number);
-      // The next click on the model is the pin's new place, so the Comment tool takes it.
-      graphicsRef.send({ type: 'setCommentActive', payload: true });
-    },
-    [graphicsRef, isReadOnly],
-  );
-
   const handlePlace = useCallback(
     (pick: CommentSurfacePick): void => {
       // An edit's pins are shown, not changed, from the viewer: the edit closes when the person turns to it.
@@ -523,11 +506,6 @@ export function ViewerComments({
       hideShown?.();
       if ((draft?.comments.length ?? 0) >= annotationLimits.comments) {
         toast.error(`A message holds up to ${annotationLimits.comments} comments.`);
-        return;
-      }
-      if (movingNumber !== undefined) {
-        setMovingNumber(undefined);
-        move(movingNumber, pick);
         return;
       }
       const placed = placePin(draft, placementOf(pick, graphicsRef, scope));
@@ -556,7 +534,7 @@ export function ViewerComments({
         );
       }
     },
-    [draft, draftRef, graphicsRef, hideShown, isEditing, move, movingNumber, scope, takePicture],
+    [draft, draftRef, graphicsRef, hideShown, isEditing, scope, takePicture],
   );
 
   const remove = useCallback(
@@ -576,11 +554,8 @@ export function ViewerComments({
           draftRef.send({ type: 'removeDraftAttachment', index });
         }
       }
-      // The later comments closed up: a number held open or moving follows its comment.
-      const follow = (current: number | undefined): number | undefined =>
-        current === undefined ? undefined : numberAfterRemoval(current, removed.removed);
-      setOpenNumber(follow);
-      setMovingNumber(follow);
+      // The later comments closed up: a number held open follows its comment.
+      setOpenNumber((current) => (current === undefined ? undefined : numberAfterRemoval(current, removed.removed)));
     },
     [attachments, draft, draftRef, isReadOnly],
   );
@@ -605,30 +580,11 @@ export function ViewerComments({
     [draft, draftRef, isReadOnly],
   );
 
-  // A move started from a card ends at the next click: on nothing, or Escape, the pin stays where it was.
-  useEffect(() => {
-    if (movingNumber === undefined) {
-      return;
-    }
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        setMovingNumber(undefined);
-      }
-    };
-    globalThis.addEventListener('keydown', onKey);
-    return () => {
-      globalThis.removeEventListener('keydown', onKey);
-    };
-  }, [movingNumber]);
-  const cancelMove = useCallback((): void => {
-    setMovingNumber(undefined);
-  }, []);
-
   const presented = useCallback(() => (graphicsRef ? selectPresentedView(graphicsRef) : undefined), [graphicsRef]);
 
   const host = useMemo<CommentPinsHost | undefined>(
-    () => (isEnabled ? { pins, onPlace: handlePlace, onMiss: cancelMove } : undefined),
-    [cancelMove, handlePlace, isEnabled, pins],
+    () => (isEnabled ? { pins, onPlace: handlePlace } : undefined),
+    [handlePlace, isEnabled, pins],
   );
   const value = useMemo<ViewerCommentsValue | undefined>(
     () =>
@@ -641,8 +597,6 @@ export function ViewerComments({
             setText,
             remove,
             move,
-            movingNumber,
-            startMove,
             isReadOnly,
             hideShown: shown === undefined ? undefined : hideShown,
             outdated,
@@ -659,7 +613,6 @@ export function ViewerComments({
       isEnabled,
       isReadOnly,
       move,
-      movingNumber,
       openNumber,
       offCap,
       outdated,
@@ -667,7 +620,6 @@ export function ViewerComments({
       setText,
       showSection,
       shown,
-      startMove,
     ],
   );
 

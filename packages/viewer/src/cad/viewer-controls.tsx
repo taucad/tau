@@ -59,12 +59,20 @@ const leadingSpacingPx = 10 + 9;
  * the bar sits in. Measured from the groups' children, so a stacked group can unstack when the strip widens.
  */
 function useStackedLeading(
-  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
-  barRef: React.RefObject<HTMLElement | null>,
-  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
-  leadingRef: React.RefObject<HTMLElement | null>,
-  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
-  controlsRef: React.RefObject<HTMLElement | null>,
+  {
+    barRef,
+    leadingRef,
+    controlsRef,
+  }: Readonly<{
+    // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
+    barRef: React.RefObject<HTMLElement | null>;
+    // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
+    leadingRef: React.RefObject<HTMLElement | null>;
+    // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
+    controlsRef: React.RefObject<HTMLElement | null>;
+  }>,
+  // Re-measured across the phone breakpoint, where the line and its groups are new elements.
+  isMobile: boolean,
 ): boolean {
   const [stacked, setStacked] = useState(false);
   useLayoutEffect(() => {
@@ -105,7 +113,7 @@ function useStackedLeading(
       observer.disconnect();
       mutations.disconnect();
     };
-  }, [barRef, leadingRef, controlsRef]);
+  }, [barRef, leadingRef, controlsRef, isMobile]);
   return stacked;
 }
 
@@ -140,11 +148,13 @@ const barTopInsetPx = 8;
  * `max-h-full` alone cannot bound the bar; the measured height lets the tool rows scroll inside the stage instead of
  * running off its top.
  * @param barRef - The element whose height is bounded, in the stage's controls slot.
+ * @param isMobile - Whether the bar is a phone's, in its dock; re-measured when that changes.
  * @returns The bar's maximum height in pixels; undefined outside a viewer frame.
  */
 function useViewerBarMaxHeight(
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
   barRef: React.RefObject<HTMLElement | null>,
+  isMobile: boolean,
 ): number | undefined {
   const [maxHeight, setMaxHeight] = useState<number>();
   useLayoutEffect(() => {
@@ -169,7 +179,7 @@ function useViewerBarMaxHeight(
     return () => {
       observer.disconnect();
     };
-  }, [barRef]);
+  }, [barRef, isMobile]);
   return maxHeight;
 }
 
@@ -564,8 +574,8 @@ function ViewerControlsBody({
   const barRef = useRef<HTMLDivElement>(null);
   const leadingRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
-  const isLeadingStacked = useStackedLeading(barRef, leadingRef, controlsRef);
-  const barMaxHeight = useViewerBarMaxHeight(barRef);
+  const isLeadingStacked = useStackedLeading({ barRef, leadingRef, controlsRef }, isMobile);
+  const barMaxHeight = useViewerBarMaxHeight(barRef, isMobile);
   const barStyle =
     barMaxHeight === undefined
       ? undefined

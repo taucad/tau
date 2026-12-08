@@ -183,11 +183,9 @@ describe('assistant message activity', () => {
     ).toBe('Starting subagent gimbal');
   });
 
-  it('keeps approvals, mixed failures, and denials truthful', () => {
+  it('names the work, never how it went: a failed or denied call reads as the work it did, as in Claude', () => {
     expect(describeActivity([tool('tool-edit_file', 'approval-requested')])).toBe('File edits awaiting approval');
-    expect(describeActivity([tool('tool-read_file'), tool('tool-read_file', 'output-error')])).toBe(
-      'Read files (1 of 2 failed)',
-    );
+    expect(describeActivity([tool('tool-read_file'), tool('tool-read_file', 'output-error')])).toBe('Read files');
     expect(
       describeActivity([
         tool('tool-read_file', 'output-error'),
@@ -195,11 +193,12 @@ describe('assistant message activity', () => {
         tool('tool-read_file', 'input-available'),
         tool('tool-shell'),
       ]),
-    ).toBe('Reading files (2 of 3 failed), ran commands');
+    ).toBe('Reading files, ran commands');
     expect(describeActivity([tool('tool-shell'), tool('tool-shell', 'output-denied'), tool('tool-shell')])).toBe(
-      'Ran commands (1 of 3 denied)',
+      'Ran commands',
     );
-    expect(describeActivity([tool('tool-test_model', 'output-denied')])).toBe('Tests denied');
+    expect(describeActivity([tool('tool-test_model', 'output-denied')])).toBe('Ran tests');
+    expect(describeActivity([tool('tool-test_model', 'output-error')])).not.toMatch(/failed|denied/u);
   });
 
   it('retains unknown ACP titles and never falls back to Activity or Working', () => {
@@ -420,8 +419,7 @@ describe('a finished turn split at its last tool call', () => {
     ];
     const split = splitWorkingNarrative(groupAssistantParts(parts));
 
-    expect(split?.summary).toBe('Commands failed, read files');
-    expect(split?.shortfall).toBe('1 failed');
+    expect(split?.summary).toBe('Read files, ran commands');
     expect(partsOf(split!.narrative)).toEqual(parts.slice(0, 4));
     expect(split?.kept).toEqual([]);
     expect(partsOf(split!.answer)).toEqual(parts.slice(4));
@@ -453,13 +451,13 @@ describe('a finished turn split at its last tool call', () => {
     expect(splitWorkingNarrative(groupAssistantParts(parts))).toBeUndefined();
   });
 
-  it('leads the summary with what did not go through, so a cut-off line still shows it', () => {
+  it('names a failed call as the work it did, in the order the work ran, with no tally', () => {
     const parts = [tool('tool-read_file'), tool('tool-edit_file'), tool('tool-shell', 'output-error'), text('Done.')];
 
     const split = splitWorkingNarrative(groupAssistantParts(parts));
 
-    expect(split?.summary).toBe('Commands failed, read files, edited files');
-    expect(split?.shortfall).toBe('1 failed');
+    expect(split?.summary).toBe('Read files, edited files, ran commands');
+    expect(split).not.toHaveProperty('shortfall');
   });
 
   it('splits a one-line narrative and leaves the caller to decide whether a time makes it worth folding', () => {

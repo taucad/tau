@@ -395,6 +395,12 @@ const resolvePackageTarget = (
   return undefined;
 };
 
+type ExportCollectionContext = {
+  readonly path: string;
+  readonly visited: Set<string>;
+  readonly packageStars?: Set<string>;
+};
+
 const resolveRelativeModule = (from: string, specifier: string): string | undefined => {
   if (!specifier.startsWith('.')) {
     return undefined;
@@ -412,7 +418,7 @@ const collectBindingNames = (name: ts.BindingName): string[] => {
 const addExportDeclarationNames = (
   statement: ts.ExportDeclaration,
   names: Set<string>,
-  context: { path: string; visited: Set<string> },
+  context: ExportCollectionContext,
 ): void => {
   if (statement.exportClause && ts.isNamedExports(statement.exportClause)) {
     for (const element of statement.exportClause.elements) {
@@ -427,11 +433,17 @@ const addExportDeclarationNames = (
   if (!statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier)) {
     return;
   }
-  const target = resolveRelativeModule(context.path, statement.moduleSpecifier.text);
+  const specifier = statement.moduleSpecifier.text;
+  if (!specifier.startsWith('.')) {
+    // `export * from 'dockview'`: the names live in another package, which the caller inspects.
+    context.packageStars?.add(specifier);
+    return;
+  }
+  const target = resolveRelativeModule(context.path, specifier);
   if (!target) {
     return;
   }
-  for (const name of collectModuleExportNames(target, context.visited)) {
+  for (const name of collectModuleExportNames(target, context.visited, context.packageStars)) {
     names.add(name);
   }
 };
@@ -465,7 +477,20 @@ const addExportedStatementNames = (statement: ts.Statement, names: Set<string>):
   }
 };
 
-export const collectModuleExportNames = (path: string, visited = new Set<string>()): string[] => {
+/**
+ * Collect the names a module exports, following relative re-exports.
+ *
+ * @param path - The module file.
+ * @param visited - Files already read, so a re-export cycle ends.
+ * @param packageStars - Receives each bare specifier the module re-exports with `export *`, whose names this
+ *   module cannot see; omit it to ignore those re-exports.
+ * @returns The exported names, sorted.
+ */
+export const collectModuleExportNames = (
+  path: string,
+  visited = new Set<string>(),
+  packageStars?: Set<string>,
+): string[] => {
   if (visited.has(path)) {
     return [];
   }
@@ -480,7 +505,7 @@ export const collectModuleExportNames = (path: string, visited = new Set<string>
       continue;
     }
     if (ts.isExportDeclaration(statement)) {
-      addExportDeclarationNames(statement, names, { path, visited });
+      addExportDeclarationNames(statement, names, { path, visited, packageStars });
       continue;
     }
     addExportedStatementNames(statement, names);
@@ -507,7 +532,7 @@ const isModuleExports = (node: ts.Node): boolean =>
  * and the names of a relative module it re-exports (`module.exports = require('./cjs/react.production.js')`,
  * anywhere, such as inside a `NODE_ENV` branch).
  */
-const commonJsAssignedNames = (source: ts.SourceFile, context: { path: string; visited: Set<string> }): string[] => {
+const commonJsAssignedNames = (source: ts.SourceFile, context: ExportCollectionContext): string[] => {
   const names = new Set<string>();
   const visit = (node: ts.Node): void => {
     if (
@@ -538,7 +563,7 @@ const commonJsAssignedNames = (source: ts.SourceFile, context: { path: string; v
           (candidate) => /\.c?js$/u.test(candidate) && existsSync(candidate) && statSync(candidate).isFile(),
         );
         if (target !== undefined) {
-          for (const name of collectModuleExportNames(target, context.visited)) {
+          for (const name of collectModuleExportNames(target, context.visited, context.packageStars)) {
             names.add(name);
           }
         }
@@ -550,7 +575,25 @@ const commonJsAssignedNames = (source: ts.SourceFile, context: { path: string; v
   return [...names];
 };
 
-const inspectRegistryPackage: RegistryInspection = async (specifier, requirements) => {
+/** Split a bare specifier into its package name and its export subpath (`@scope/name/sub` → `@scope/name`, `./sub`). */
+const splitBareSpecifier = (specifier: string): { name: string; subpath: string } => {
+  const parts = specifier.split('/');
+  const nameLength = specifier.startsWith('@') ? 2 : 1;
+  const rest = parts.slice(nameLength).join('/');
+  return { name: parts.slice(0, nameLength).join('/'), subpath: rest ? `./${rest}` : '.' };
+};
+
+/** How many packages deep `export * from '<package>'` is followed. */
+const packageStarDepth = 3;
+
+const inspectRegistryPackage: RegistryInspection = async (specifier, requirements) =>
+  inspectRegistryPackageAt(specifier, requirements, packageStarDepth);
+
+const inspectRegistryPackageAt = async (
+  specifier: string,
+  requirements: readonly ArtifactImportRequirement[],
+  depth: number,
+): Promise<RegistryPackageSurface> => {
   const directory = await mkdtemp(join(tmpdir(), 'tau-registry-package-'));
   try {
     const { stdout } = await execFileAsync('npm', ['pack', specifier, '--json', '--pack-destination', directory], {
@@ -568,6 +611,8 @@ const inspectRegistryPackage: RegistryInspection = async (specifier, requirement
       main?: string;
       module?: string;
       type?: string;
+      dependencies?: Dependencies;
+      peerDependencies?: Dependencies;
     };
     const subpaths: Record<string, readonly string[]> = {};
     for (const subpath of new Set(requirements.map((requirement) => requirement.subpath))) {
@@ -576,9 +621,32 @@ const inspectRegistryPackage: RegistryInspection = async (specifier, requirement
         // A JSON module (`import manifest from 'pkg/package.json' with { type: 'json' }`) has only a default export.
         subpaths[subpath] = ['default'];
       } else if (target) {
-        const names = collectModuleExportNames(target);
+        const packageStars = new Set<string>();
+        const names = new Set(collectModuleExportNames(target, new Set(), packageStars));
+        // `export * from 'dockview'` re-exports another package's names: inspect that package at the range this
+        // one declares for it, as an installing consumer would resolve it.
+        for (const star of depth > 0 ? packageStars : []) {
+          const { name, subpath: starSubpath } = splitBareSpecifier(star);
+          const range = manifest.dependencies?.[name] ?? manifest.peerDependencies?.[name];
+          if (range === undefined) {
+            continue;
+          }
+          // oxlint-disable-next-line no-await-in-loop -- a module re-exports few packages; packs stay serial.
+          const starSurface = await inspectRegistryPackageAt(
+            `${name}@${range}`,
+            [{ dependency: name, specifier: star, subpath: starSubpath, names: [] }],
+            depth - 1,
+          );
+          for (const starName of starSurface.subpaths[starSubpath] ?? []) {
+            // `export *` never re-exports a default.
+            if (starName !== 'default') {
+              names.add(starName);
+            }
+          }
+        }
+        const sorted = [...names].sort();
         const commonJs = target.endsWith('.cjs') || (!target.endsWith('.mjs') && manifest.type !== 'module');
-        subpaths[subpath] = commonJs ? [...new Set(['default', ...names])].sort() : names;
+        subpaths[subpath] = commonJs ? [...new Set(['default', ...sorted])].sort() : sorted;
       }
     }
     return { subpaths };

@@ -146,7 +146,8 @@ function ChatToolCardHeader({ children, className, trailing }: ChatToolCardHeade
         {children}
         {isCollapsible ? <ChevronRight className={cn(activityChevronClassName, isOpen && 'rotate-90')} /> : undefined}
         {trailing === undefined ? undefined : (
-          <span className='ml-auto flex shrink-0 items-center gap-1 pl-1'>{trailing}</span>
+          /* Into the line's right padding: 4px from the row's edge, twice the 2px above and below the image. */
+          <span className='-mr-2 ml-auto flex shrink-0 items-center gap-1 pl-1'>{trailing}</span>
         )}
       </>
     );
@@ -156,7 +157,7 @@ function ChatToolCardHeader({ children, className, trailing }: ChatToolCardHeade
       return (
         <div
           className={cn(
-            '-ml-2 inline-flex max-w-full min-w-0 items-center gap-1.5 overflow-hidden px-2 py-1 text-xs font-medium text-muted-foreground',
+            '-ml-2 flex h-6 w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1.5 overflow-hidden px-2 text-sm font-medium text-muted-foreground',
             className,
           )}
         >
@@ -171,7 +172,7 @@ function ChatToolCardHeader({ children, className, trailing }: ChatToolCardHeade
           variant='ghost'
           size='xs'
           className={cn(
-            'group/chat-tool-trigger -ml-2 flex w-full min-w-0 justify-start gap-1.5 overflow-hidden font-medium text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent pointer-coarse:min-h-8',
+            'group/chat-tool-trigger -ml-2 flex w-[calc(100%+var(--spacing)*2)] min-w-0 justify-start gap-1.5 overflow-hidden text-sm font-medium text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent pointer-coarse:min-h-8',
             className,
           )}
         >

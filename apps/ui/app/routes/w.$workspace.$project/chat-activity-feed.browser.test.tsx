@@ -1,7 +1,7 @@
 import '#styles/global.css';
 import { MemoryRouter } from 'react-router';
 import { cleanup, render, screen } from '@testing-library/react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyMessagePart, MyUIMessage } from '@taucad/chat';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
@@ -86,6 +86,7 @@ vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
 
 const { ChatMessage } = await import('#routes/w.$workspace.$project/chat-message.js');
 const { ChatMessagePlanning } = await import('#routes/w.$workspace.$project/chat-message-planning.js');
+const { ChatImageCarouselProvider } = await import('#routes/w.$workspace.$project/chat-image-carousel.js');
 const { ChatMessageDividers, FirstUnseenMessageContext } =
   await import('#routes/w.$workspace.$project/chat-transcript-dividers.js');
 
@@ -179,6 +180,15 @@ const command = (id: string, title: string, isRunning = false): MyMessagePart =>
         output: { formatted_output: 'ok', exit_code: 0 },
         toolMetadata: { tau: { kind: 'execute', title } },
       };
+const failedCommand = (id: string, title: string): MyMessagePart => ({
+  type: 'dynamic-tool',
+  toolName: 'exec',
+  toolCallId: id,
+  state: 'output-error',
+  input: { command: title },
+  errorText: 'exit 1',
+  toolMetadata: { tau: { kind: 'execute', title } },
+});
 
 let requestCount = 0;
 const request = (
@@ -225,32 +235,42 @@ type Scene = Readonly<{
   width?: number;
 }>;
 
+let rerenderScene: (messages: MyUIMessage[]) => void = () => undefined;
+
 const mount = (scene: Scene, theme: 'light' | 'dark' = 'light'): HTMLElement => {
   chat.messages = scene.messages;
   chat.status = scene.status;
   chat.run = scene.run;
   document.documentElement.classList.toggle('dark', theme === 'dark');
-  render(
+  const tree = (): React.JSX.Element => (
     <MemoryRouter>
       <TooltipProvider>
-        <div data-testid='frame' className='bg-background py-3 text-foreground' style={{ width: scene.width ?? 440 }}>
-          <FirstUnseenMessageContext value={scene.firstUnseen}>
-            <div className='mx-auto flex w-[calc(100%_-_1rem)] flex-col gap-1'>
-              {scene.messages
-                .filter((message) => scene.transcript === true || message.role === 'assistant')
-                .map((message) => (
-                  <div key={message.id} className='contents'>
-                    {scene.transcript === true ? <ChatMessageDividers messageId={message.id} /> : null}
-                    <ChatMessage messageId={message.id} />
-                  </div>
-                ))}
-              {scene.tail ? <ChatMessagePlanning className='mx-4' /> : null}
-            </div>
-          </FirstUnseenMessageContext>
-        </div>
+        <ChatImageCarouselProvider>
+          <div data-testid='frame' className='bg-background py-3 text-foreground' style={{ width: scene.width ?? 440 }}>
+            <FirstUnseenMessageContext value={scene.firstUnseen}>
+              <div className='mx-auto flex w-[calc(100%_-_1rem)] flex-col gap-1'>
+                {scene.messages
+                  .filter((message) => scene.transcript === true || message.role === 'assistant')
+                  .map((message) => (
+                    <div key={message.id} className='contents'>
+                      {scene.transcript === true ? <ChatMessageDividers messageId={message.id} /> : null}
+                      <ChatMessage messageId={message.id} />
+                    </div>
+                  ))}
+                {scene.tail ? <ChatMessagePlanning className='mx-4' /> : null}
+              </div>
+            </FirstUnseenMessageContext>
+          </div>
+        </ChatImageCarouselProvider>
       </TooltipProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+  const view = render(tree());
+  /* The store's next state, drawn as the store would: the transcript reads the messages again. */
+  rerenderScene = (messages: MyUIMessage[]): void => {
+    chat.messages = messages;
+    view.rerender(tree());
+  };
   return screen.getByTestId('frame');
 };
 
@@ -268,7 +288,7 @@ const open = async (name: RegExp | string): Promise<void> => {
 
 const liveLines = (): Element[] => [...document.querySelectorAll('[data-slot="activity-status"]')];
 
-const images = Array.from({ length: 6 }, (_, index) => renderImage(200 + index * 22, `view ${String(index + 1)}`));
+const images = Array.from({ length: 8 }, (_, index) => renderImage(200 + index * 22, `view ${String(index + 1)}`));
 
 afterEach(() => {
   cleanup();
@@ -333,6 +353,15 @@ describe('Activity feed screenshots', () => {
     await shoot('02-images-collapsed');
     await open(/^Read files, captured images, ran commands/u);
     await shoot('02-images-expanded');
+    // Every preview shares one right edge: 4px inside the box, twice the 2px above and below a row's image.
+    const box = document.querySelector('[data-slot="activity-rows"]')!.getBoundingClientRect();
+    const previews = [...document.querySelectorAll('[data-slot="media-thumbnails"]')].map((preview) =>
+      preview.getBoundingClientRect(),
+    );
+    expect(new Set(previews.map((preview) => box.right - 1 - preview.right))).toEqual(new Set([4]));
+    const rowPreview = document.querySelector('[data-slot="activity-row"] [data-slot="media-thumbnails"]')!;
+    const row = rowPreview.closest('[data-slot="activity-row"]')!.getBoundingClientRect();
+    expect(row.bottom - rowPreview.getBoundingClientRect().bottom).toBe(2);
   });
 
   it('02b: a narrow pane previews the latest two, and the count takes the third', async () => {
@@ -360,6 +389,13 @@ describe('Activity feed screenshots', () => {
     expect(line).toHaveAccessibleName('Reading files');
     expect(line.querySelector('[data-slot="activity-elapsed"]')?.textContent).toMatch(/^1m 1\ds$/u);
     expect(line).toHaveAttribute('aria-busy', 'true');
+    // The composer status's gap-3 between the spinner's slot and the words, and the words stay muted when hovered.
+    const glyph = line.querySelector('[data-slot="activity-leading"] > *')!.getBoundingClientRect();
+    const words = line.querySelector('[data-slot="activity-line-label"]')!.getBoundingClientRect();
+    expect(words.left - glyph.right).toBe(12);
+    const resting = getComputedStyle(line).color;
+    await page.elementLocator(line).hover();
+    expect(getComputedStyle(line).color).toBe(resting);
     await shoot('03-live-tool-running');
     await open('Reading files');
     await shoot('03-live-tool-running-expanded');
@@ -384,6 +420,14 @@ describe('Activity feed screenshots', () => {
     expect(screen.getByRole('button', { name: 'Thinking' })).toBeVisible();
     expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Thinking');
     await shoot('04-live-thinking-between-steps');
+    // Opened, every row reads at the line's size and height, the live thought among them.
+    await open('Thinking');
+    const rows = [...document.querySelectorAll('[data-slot="activity-rows"] > [data-slot="activity-row"]')];
+    // Each row's line is the element holding its glyph.
+    const lines = rows.map((row) => row.querySelector('svg')!.parentElement!);
+    expect(new Set(lines.map((element) => getComputedStyle(element).fontSize))).toEqual(new Set(['14px']));
+    expect(new Set(lines.map((element) => element.getBoundingClientRect().height))).toEqual(new Set([24]));
+    await shoot('04-live-thinking-expanded');
   });
 
   it('05: a turn that is only thinking shows the live line on its thought', async () => {
@@ -571,5 +615,133 @@ describe('Activity feed screenshots', () => {
     mount(threadAcrossDays(), 'dark');
     expect(screen.getByRole('separator', { name: 'New' })).toBeVisible();
     await shoot('12-dividers-dark');
+  });
+
+  it('13: a thought that names its work names the live line; the row inside keeps the plain thought', async () => {
+    mount({
+      messages: [
+        request(98 * second),
+        answer([
+          text('I’ll carry the bench’s rounded details through the collection.'),
+          readFile('r1', 'main.ts'),
+          thought('**Testing the room layout**\n\nChecking the hall width before placing the sofa.', 'streaming'),
+        ]),
+      ],
+      status: 'streaming',
+      run: 'working',
+    });
+    expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Testing the room layout');
+    await shoot('13-live-thought-title');
+    await open('Testing the room layout');
+    // The row is the thought itself: "Thinking", with its title inside once opened, as before.
+    expect(screen.getByRole('button', { name: 'Thinking' })).toBeVisible();
+    await shoot('13-live-thought-title-expanded');
+  });
+
+  it('14: a call that failed reads as the work it did, on the fold and on its group line', async () => {
+    mount({
+      messages: [
+        request(134 * second),
+        answer(
+          [
+            text('Rebuilding the rear stiles.'),
+            readFile('r1', 'main.ts'),
+            failedCommand('c1', 'pnpm geospec run'),
+            capture('s1', images.slice(0, 2)),
+            text('Each stile now follows one continuous curve.'),
+          ],
+          { startedAgo: 134 * second, endedAt: Date.now() },
+        ),
+      ],
+      status: 'ready',
+      run: 'done',
+    });
+    const fold = screen.getByRole('button', { name: /^Worked for 2m 1\ds/u });
+    expect(fold).toHaveAccessibleName(/read files, ran commands, captured images$/u);
+    expect(document.body.textContent).not.toMatch(/failed|denied/u);
+    await shoot('14-failed-call-folded');
+    await open(/^Worked for/u);
+    await open('Read files, ran commands, captured images');
+    expect(document.body.textContent).not.toMatch(/failed|denied/u);
+    await shoot('14-failed-call-open');
+  });
+
+  it('15: after commentary, the live line never repeats it', async () => {
+    mount({
+      messages: [
+        request(12 * second),
+        answer([
+          text('I’ll arrange the four views in a grid, with the house and floor plan above the two chair views.'),
+        ]),
+      ],
+      status: 'streaming',
+      run: 'working',
+      tail: true,
+    });
+    expect(screen.getByRole('status', { name: 'Current activity' })).toHaveTextContent('Planning next moves');
+    await shoot('15-after-commentary');
+  });
+
+  it('16: every preview and image opens one carousel of the chat’s images, oldest first, that grows as captures land', async () => {
+    const earlier = answer([text('Rendering the first pass.'), capture('s0', images.slice(0, 1))]);
+    const turn = (live: MyMessagePart[] = []) =>
+      answer([
+        text('Capturing both sides to compare the stiles.'),
+        capture('s1', images.slice(1, 3)),
+        command('c1', 'pnpm geospec run'),
+        capture('s2', images.slice(3, 6)),
+        ...live,
+      ]);
+    const messages = [
+      request(400 * second),
+      earlier,
+      request(60 * second),
+      turn([command('c2', 'pnpm geospec run --section', true)]),
+    ];
+    mount({ messages, status: 'streaming', run: 'tool', width: 640 });
+    const count = (): string | undefined =>
+      document.querySelector('[data-image-carousel-count]')?.textContent ?? undefined;
+    const group = () => [...document.querySelectorAll<HTMLElement>('[data-slot="activity-group"]')].at(-1)!;
+    const line = group().querySelector('button')!;
+    // Pressing the line's newest preview opens the chat's six images at the sixth, and leaves the line closed.
+    const previews = line.querySelectorAll('[data-slot="media-thumbnail"]');
+    await page.elementLocator(previews[2]!).click();
+    expect(line).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(count).toBe('6 / 6');
+    await page.screenshot({ path: `${evidence}/16-carousel-opened-from-line.png` });
+    // Back through the line's images, the "+2" ones and the earlier turn's, to the chat's first, which is the front.
+    const back = async (expected: string): Promise<void> => {
+      await userEvent.keyboard('{ArrowLeft}');
+      await expect.poll(count).toBe(expected);
+    };
+    await back('5 / 6');
+    await back('4 / 6');
+    await back('3 / 6');
+    await back('2 / 6');
+    await back('1 / 6');
+    expect(screen.getByRole('button', { name: /previous/iu })).toBeDisabled();
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.poll(count).toBe('1 / 6');
+    await page.screenshot({ path: `${evidence}/16-carousel-front.png` });
+    // A capture that lands while it is open joins the end: one step past the newest.
+    rerenderScene([...messages.slice(0, 3), turn([capture('s3', images.slice(6, 7))])]);
+    await expect.poll(count).toBe('1 / 7');
+    await userEvent.keyboard('{ArrowRight}'.repeat(6));
+    await expect.poll(count).toBe('7 / 7');
+    await page.screenshot({ path: `${evidence}/16-carousel-live-capture.png` });
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(count).toBeUndefined();
+    // The count opens the line's first image; an image inside an opened row opens the same set.
+    await page.elementLocator(group().querySelector('[data-slot="media-thumbnails-more"]')!).click();
+    await expect.poll(count).toBe('2 / 7');
+    await userEvent.keyboard('{Escape}');
+    await page.elementLocator(group().querySelector('button')!).click();
+    await open(/^Captured 2 screenshots/u);
+    await page
+      .getByRole('button', { name: /^Open .* view$/u })
+      .nth(1)
+      .click();
+    await expect.poll(count).toBe('3 / 7');
+    await userEvent.keyboard('{Escape}');
   });
 });

@@ -591,9 +591,13 @@ function DropdownMenuDrawerItems({
   );
 }
 
-/** A drawer card's rows: Rule 5's 20px leading icon, its divider starting past it (OP29). */
+/**
+ * A drawer card's rows: Rule 5's 20px leading icon, its divider starting past it (OP29). A row whose icon sits in a
+ * leading label (a switch, a toggle group, a settings sub-view or number row) takes the same icon and gap, so every
+ * row's text, and the divider under it, starts on one line.
+ */
 const drawerMenuCardRowsClass =
-  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5 [&_[data-drawer-row]>[data-slot=switch-row-label]>svg:first-child]:size-5';
+  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5 [&_[data-drawer-row]>span:first-child]:gap-(--drawer-row-gap) [&_[data-drawer-row]>span:first-child>svg:first-child]:size-5';
 
 /** One card of a menu's drawer: its optional label above it and its rows. */
 type DrawerMenuSection = { label?: React.ReactNode; rows: React.ReactNode[]; group?: React.ReactNode };

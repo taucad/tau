@@ -89,9 +89,30 @@ const summaryDisplayText = (summary: string): string => {
   return text.join('').trim();
 };
 
-const hasReasoningSummary = (part: MyMessagePart): boolean => {
-  const summary = part.type === 'reasoning' ? part.providerMetadata?.['common']?.['reasoningSummary'] : undefined;
-  return typeof summary === 'string' && summary.trim() !== '';
+/**
+ * What a thought says it is doing: its typed summary, else the last title it wrote for itself. Models that summarise
+ * their reasoning open each section with one ("**Testing the room layout**"); raw thinking prose never names the work.
+ */
+const reasoningTitle = (part: MyMessagePart): string | undefined => {
+  if (part.type !== 'reasoning') {
+    return undefined;
+  }
+  const summary = part.providerMetadata?.['common']?.['reasoningSummary'];
+  if (typeof summary === 'string' && summary.trim() !== '') {
+    const sentence = summaryDisplayText(summary);
+    return sentence === '' ? undefined : sentence;
+  }
+  const { text } = part;
+  const titles = summaryParser
+    .parse(text)
+    .children.filter(
+      (block) =>
+        block.type === 'heading' ||
+        (block.type === 'paragraph' && block.children.length === 1 && block.children[0]!.type === 'strong'),
+    );
+  const last = titles.at(-1)?.position;
+  const title = last === undefined ? '' : summaryDisplayText(text.slice(last.start.offset, last.end.offset));
+  return title === '' ? undefined : title;
 };
 
 const selectPartActivity = (parts: readonly MyMessagePart[]): ChatActivityCue | undefined => {
@@ -106,22 +127,17 @@ const selectPartActivity = (parts: readonly MyMessagePart[]): ChatActivityCue | 
     return { kind: 'working', sentence: describeActivity([tool]) };
   }
   const tail = parts[findLastMeaningfulPartIndex(parts)];
-  // Only explicitly typed summaries name the work; raw thoughts never do.
+  // Only a thought's summary or its own title names the work; its prose never does.
   const latestAction = parts.findLast(
     (part) =>
       part.type === 'text' ||
       part.type === 'dynamic-tool' ||
       part.type.startsWith('tool-') ||
-      hasReasoningSummary(part),
+      reasoningTitle(part) !== undefined,
   );
-  if (latestAction?.type === 'reasoning') {
-    const summary = latestAction.providerMetadata?.['common']?.['reasoningSummary'];
-    if (typeof summary === 'string') {
-      const sentence = summaryDisplayText(summary);
-      if (sentence !== '') {
-        return { kind: 'working', sentence };
-      }
-    }
+  const title = latestAction === undefined ? undefined : reasoningTitle(latestAction);
+  if (title !== undefined) {
+    return { kind: 'working', sentence: title };
   }
   /* Commentary is not repeated: the live line sits directly under the paragraph it would echo. */
   if (tail?.type === 'reasoning' && tail.state === 'streaming') {

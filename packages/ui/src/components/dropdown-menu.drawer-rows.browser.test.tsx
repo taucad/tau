@@ -2,13 +2,17 @@ import '#components/select.browser.css';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { commands, page, userEvent } from 'vitest/browser';
-import { Box, PencilIcon } from 'lucide-react';
+import { ArrowUp, Box, PencilIcon, Timer } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuSwitchItem,
+  DropdownMenuToggleGroupItem,
   DropdownMenuTrigger,
 } from '#components/dropdown-menu.js';
 import { ResponsiveSurfaceProvider } from '#hooks/use-mobile.js';
@@ -40,7 +44,7 @@ const textLeft = (element: Element): number => {
 };
 
 describe('menu drawer rows', () => {
-  it('should start a switch row’s icon, text and divider where every other row’s do', async () => {
+  it('should start every row’s icon, text and divider on one line, whatever wraps its icon', async () => {
     render(
       <ResponsiveSurfaceProvider isMobile container={undefined}>
         <DropdownMenu isResponsive>
@@ -57,29 +61,52 @@ describe('menu drawer rows', () => {
             <DropdownMenuSwitchItem icon={<Box />} isChecked={false}>
               Edges
             </DropdownMenuSwitchItem>
+            <DropdownMenuToggleGroupItem
+              value='y'
+              options={[
+                { value: 'x', label: 'X' },
+                { value: 'y', label: 'Y' },
+              ]}
+              onValueChange={() => undefined}
+            >
+              <ArrowUp />
+              Up Direction
+            </DropdownMenuToggleGroupItem>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger textValue='Timeout'>
+                <span className='flex min-w-0 items-center gap-2'>
+                  <Timer />
+                  Timeout
+                </span>
+                <span className='ml-auto'>3 min</span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuItem>Disabled</DropdownMenuItem>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
           </DropdownMenuContent>
         </DropdownMenu>
       </ResponsiveSurfaceProvider>,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Open' }));
     const drawer = await screen.findByRole('dialog', { name: 'Viewer settings' });
-    const rename = drawer.querySelector('[data-drawer-row]:not([role=switch])')!;
-    const [surfaces, edges] = [...drawer.querySelectorAll('[data-drawer-row][role=switch]')];
+    const rows = [...drawer.querySelectorAll('[data-drawer-row]')];
+    const [rename, ...rest] = rows;
 
-    // The icons share one size and one start, so the text starts on one line.
+    // The icons share one size and one start, so every row's text starts on one line.
     const icon = (row: Element): DOMRect => row.querySelector('svg')!.getBoundingClientRect();
-    expect(icon(surfaces!).width).toBe(icon(rename).width);
-    expect(icon(surfaces!).left).toBe(icon(rename).left);
-    expect(textLeft(surfaces!)).toBeCloseTo(textLeft(rename), 0);
+    expect(rest).toHaveLength(4);
+    for (const row of rest) {
+      expect(icon(row).width).toBe(icon(rename!).width);
+      expect(icon(row).left).toBe(icon(rename!).left);
+      expect(textLeft(row)).toBeCloseTo(textLeft(rename!), 0);
+    }
 
     // The divider above a row starts at the text of the row above it.
-    for (const [above, row] of [
-      [rename, surfaces!],
-      [surfaces!, edges!],
-    ] as const) {
+    for (const [index, row] of rest.entries()) {
       const line = getComputedStyle(row, '::before');
       const start = row.getBoundingClientRect().left + Number.parseFloat(line.left);
-      expect(Math.abs(start - textLeft(above))).toBeLessThanOrEqual(1);
+      expect(Math.abs(start - textLeft(rows[index]!))).toBeLessThanOrEqual(1);
     }
   });
 });

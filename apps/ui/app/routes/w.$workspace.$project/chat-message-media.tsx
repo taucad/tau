@@ -8,7 +8,7 @@
  * a Claude screenshot read and a Tau capture look and open the same way.
  */
 
-import { useCallback, useState } from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { cn } from '@taucad/ui/utils/cn';
@@ -29,6 +29,12 @@ export type ChatMedia = {
   readonly mediaType: string;
   readonly filename?: string;
 };
+
+/**
+ * Opens the chat's image carousel at one of its images, given the image's `url`. Absent outside a chat transcript,
+ * where an image opens on its own.
+ */
+export const ChatImageCarouselContext = createContext<((url: string) => void) | undefined>(undefined);
 
 /**
  * The project path of a chat attachment, which the workbench opens like any file.
@@ -65,11 +71,11 @@ function ChatMediaAudio({ media, directory }: { readonly media: ChatMedia; reado
 }
 
 /**
- * One agent image, sized for reading and opened in the side viewer on click.
+ * One agent image, sized for reading and opened on click.
  *
- * An attachment opens as a read-only file of the project, so the workbench's
- * native image viewer (zoom, fit, download) shows it beside the chat. A legacy
- * inline image has no file to open and falls back to the image lightbox.
+ * In a chat it opens the chat's image carousel, at itself among every image the agent produced. Elsewhere an
+ * attachment opens as a read-only file of the project, so the workbench's native image viewer (zoom, fit, download)
+ * shows it beside the chat, and a legacy inline image, with no file to open, falls back to the image lightbox.
  */
 function ChatMediaImage({
   media,
@@ -83,6 +89,7 @@ function ChatMediaImage({
   readonly className?: string;
 }): ReactNode {
   const project = useProject({ enableNoContext: true });
+  const openCarousel = useContext(ChatImageCarouselContext);
   const [isPreviewOpen, setPreviewOpen] = useState(false);
   const closePreview = useCallback((): void => {
     setPreviewOpen(false);
@@ -117,6 +124,10 @@ function ChatMediaImage({
         )}
         onClick={(event) => {
           event.stopPropagation();
+          if (openCarousel) {
+            openCarousel(media.url);
+            return;
+          }
           if (project && path !== undefined) {
             project.editorRef.send({
               type: 'openFile',
@@ -139,7 +150,7 @@ function ChatMediaImage({
           onUnavailable={markUnavailable}
         />
       </ButtonBase>
-      {path === undefined || !project ? (
+      {!openCarousel && (path === undefined || !project) ? (
         <ImageCarouselDialog
           directory={directory}
           initialIndex={0}
@@ -209,27 +220,44 @@ export const maxMediaThumbnails = 3;
  * The latest images win: a line shows its last three in the order they were made, oldest of the three first, and a
  * muted "+N" before them counts the earlier images it does not show. In a narrow activity line (under 28rem, the
  * `activity-line` container) it shows the last two, so the line's words keep their room, and the count grows by one.
- * The previews are decoration on the line's own disclosure button: opening it shows each image at reading size, with
- * its own label and viewer.
+ * The previews sit on the line's own disclosure button, so they stay out of its name and its keyboard order: opening the
+ * line shows each image at reading size, as a button. A pointer press on a preview opens the chat's image carousel at
+ * that image instead of toggling the line, and on the count at the line's first image, so every image the line holds is
+ * one step through the carousel away.
  *
  * @param properties - The line's media, in the order it was made; anything that is not an image is left out.
  * @returns Up to three thumbnails and the count before them, or nothing when the line holds no image.
  */
 export function ChatMessageMediaThumbnails({ media }: { readonly media: readonly ChatMedia[] }): ReactNode {
   const directory = useChatAttachmentDirectories()?.transcript;
+  const openCarousel = useContext(ChatImageCarouselContext);
   const images = media.filter((item) => item.mediaType.startsWith('image/'));
   if (images.length === 0) {
     return null;
   }
   const shown = images.slice(-maxMediaThumbnails);
   const earlier = images.length - shown.length;
+  /* A pointer shortcut on decoration: the opened line's images are the keyboard's way in. */
+  const opens = (url: string) =>
+    openCarousel === undefined
+      ? {}
+      : {
+          onClick(event: React.MouseEvent) {
+            event.preventDefault();
+            event.stopPropagation();
+            openCarousel(url);
+          },
+        };
+  const zoom = openCarousel === undefined ? undefined : 'cursor-zoom-in';
   return (
     <span aria-hidden='true' data-slot='media-thumbnails' className='flex items-center gap-1'>
       {earlier > 0 ? (
         <span
           data-slot='media-thumbnails-more'
+          {...opens(images[0]!.url)}
           className={cn(
             'pr-0.5 text-sm text-muted-foreground/80 tabular-nums',
+            zoom,
             shown.length === maxMediaThumbnails && '@max-md/activity-line:hidden',
           )}
         >
@@ -240,7 +268,11 @@ export function ChatMessageMediaThumbnails({ media }: { readonly media: readonly
       {shown.length === maxMediaThumbnails ? (
         <span
           data-slot='media-thumbnails-more-narrow'
-          className='hidden pr-0.5 text-sm text-muted-foreground/80 tabular-nums @max-md/activity-line:inline'
+          {...opens(images[0]!.url)}
+          className={cn(
+            'hidden pr-0.5 text-sm text-muted-foreground/80 tabular-nums @max-md/activity-line:inline',
+            zoom,
+          )}
         >
           +{earlier + 1}
         </span>
@@ -248,8 +280,11 @@ export function ChatMessageMediaThumbnails({ media }: { readonly media: readonly
       {shown.map((item, index) => (
         <span
           key={item.url}
+          data-slot='media-thumbnail'
+          {...opens(item.url)}
           className={cn(
             'block h-6 w-8 overflow-hidden rounded-sm border bg-background',
+            zoom && cn(zoom, 'transition-colors hover:border-foreground/40'),
             index === 0 && shown.length === maxMediaThumbnails && '@max-md/activity-line:hidden',
           )}
         >

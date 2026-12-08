@@ -74,6 +74,7 @@ describe('ChatActivityGroup', () => {
     );
 
     expect(trigger).toHaveAttribute('aria-busy', 'true');
+    expect(trigger).toHaveClass('aria-busy:hover:text-muted-foreground');
     expect(slots).toEqual(['spinner', 'activity-line-label', 'elapsed', 'svg']);
   });
 

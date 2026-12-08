@@ -8,6 +8,7 @@ import { useLocation } from 'react-router';
 import { projectChatIdFromSearch } from '@taucad/files-ui/utils/project-url.utils';
 import { ChatMessagePlanning } from '#routes/w.$workspace.$project/chat-message-planning.js';
 import { ChatMessage } from '#routes/w.$workspace.$project/chat-message.js';
+import { ChatImageCarouselProvider } from '#routes/w.$workspace.$project/chat-image-carousel.js';
 import { ChatMessageBoundary } from '#routes/w.$workspace.$project/chat-part.js';
 import { ChatRevisionMarker } from '#routes/w.$workspace.$project/chat-revision-marker.js';
 import { ChatTurnEnding } from '#routes/w.$workspace.$project/chat-turn-ending.js';
@@ -496,85 +497,92 @@ const ExpandedChatHistory = memo(function ({
   return (
     <ChatAttachmentDirectoriesContext.Provider value={attachmentDirectories}>
       <chatComposerSubmitContext.Provider value={submitComposer}>
-        <ChatQuestionsProvider>
-          <FloatingPanel isOpen={isExpanded} side='right' className={className} onOpenChange={setIsExpanded}>
-            <FloatingPanelContent
-              className={cn('min-h-0 overflow-hidden [container-type:size]', !isExpanded && 'hidden')}
-              errorFallback={(errorProps) => (
-                <FloatingPanelErrorContent
-                  {...errorProps}
-                  title='Chat Unavailable'
-                  description='Something went wrong while loading the chat.'
-                />
-              )}
-            >
-              {/* The chat's one voice for its failures: the cards below move between the transcript's places, it stays. */}
-              <ChatErrorAnnouncement>
-                {/* The whole pane takes files and Tau drags for its composer (`useChatDropZone`): dropping on the
+        {/* One image carousel for the whole chat: every preview and image in the transcript opens it. */}
+        <ChatImageCarouselProvider>
+          <ChatQuestionsProvider>
+            <FloatingPanel isOpen={isExpanded} side='right' className={className} onOpenChange={setIsExpanded}>
+              <FloatingPanelContent
+                className={cn('min-h-0 overflow-hidden [container-type:size]', !isExpanded && 'hidden')}
+                errorFallback={(errorProps) => (
+                  <FloatingPanelErrorContent
+                    {...errorProps}
+                    title='Chat Unavailable'
+                    description='Something went wrong while loading the chat.'
+                  />
+                )}
+              >
+                {/* The chat's one voice for its failures: the cards below move between the transcript's places, it stays. */}
+                <ChatErrorAnnouncement>
+                  {/* The whole pane takes files and Tau drags for its composer (`useChatDropZone`): dropping on the
                 transcript attaches exactly what dropping on the composer does. */}
-                <div data-chat-drop-zone='' className='relative flex min-h-0 flex-1 flex-col'>
-                  {/* Chat-restore time-travel: wire the store seams + surface a fork marker. */}
-                  {/* The one header row: name, rename in place, chat menu, close. */}
-                  <FloatingPanelContentHeader className={cn('gap-1', headerClassName)}>
-                    <ChatTitleBar
-                      closeButton={
-                        <FloatingPanelClose
-                          label='Close Chat'
-                          icon={CloseIcon}
-                          tooltipContent={(isOpen) => (
-                            <div className='flex items-center gap-2'>
-                              {isOpen ? 'Close' : 'Open'} Chat
-                              <KeyShortcut variant='tooltip'>{formattedKeyCombination}</KeyShortcut>
-                            </div>
-                          )}
-                        />
-                      }
-                    />
-                  </FloatingPanelContentHeader>
+                  <div data-chat-drop-zone='' className='relative flex min-h-0 flex-1 flex-col'>
+                    {/* Chat-restore time-travel: wire the store seams + surface a fork marker. */}
+                    {/* The one header row: name, rename in place, chat menu, close. */}
+                    <FloatingPanelContentHeader className={cn('gap-1', headerClassName)}>
+                      <ChatTitleBar
+                        closeButton={
+                          <FloatingPanelClose
+                            label='Close Chat'
+                            icon={CloseIcon}
+                            tooltipContent={(isOpen) => (
+                              <div className='flex items-center gap-2'>
+                                {isOpen ? 'Close' : 'Open'} Chat
+                                <KeyShortcut variant='tooltip'>{formattedKeyCombination}</KeyShortcut>
+                              </div>
+                            )}
+                          />
+                        }
+                      />
+                    </FloatingPanelContentHeader>
 
-                  {/* Main chat content area */}
-                  <AtReferenceProvider treeService={treeService} chats={chats} knownTokens={knownTokens}>
-                    {/* The feed's own box, between the header and the composer region. */}
-                    <div className='relative mt-1 flex min-h-0 min-w-0 flex-1 flex-col'>
-                      {/* While the transcript loads the feed draws its shape (Progressive Loading Policy rules 15 and 17):
-                       * the bars lie over the empty feed, take no layout, end where the feed does (never behind the
-                       * composer, as a short phone sheet showed), and appear from 300 ms into the wait on its own clock,
-                       * which a lane mounted during the open shares with the open. No words: the viewer is the open's one
-                       * status, and the feed carries `aria-busy`. */}
-                      {isDepartingShown ? (
-                        <div className='pointer-events-none absolute inset-0 z-10'>
-                          <DepartingFirstMessage text={departing} />
-                        </div>
-                      ) : transcript === 'loading' ? (
-                        <div className='pointer-events-none absolute inset-0 z-10'>
-                          <WaitSkeleton isActive startedAt={transcriptWait.startedAt} shape='transcript' label='Chat' />
-                        </div>
-                      ) : null}
-                      <FirstUnseenMessageContext value={firstUnseenMessageId}>
-                        <Virtuoso
-                          ref={virtuosoRef}
-                          data={groups}
-                          /* While the first message is on its way, the feed is still waiting for it: busy, no empty state. */
-                          context={isDepartingShown && groups.length === 0 ? 'loading' : transcript}
-                          initialTopMostItemIndex={initialChatTurn}
-                          itemContent={renderItem}
-                          computeItemKey={computeItemKey}
-                          scrollerRef={followLatestOutput.scrollerRef}
-                          followOutput={followLatestOutput.followOutput}
-                          /* A turn appended at the end starts at the viewport's foot, outside the rendered range: Virtuoso
-                           * follows it only once it is measured, so render a little past the foot. Without this a turn sent
-                           * from a short viewport (the phone sheet at half) is never followed, and its reply or failure stays
-                           * folded away below (I5). */
-                          increaseViewportBy={appendedTurnOverscan}
-                          totalListHeightChanged={handleTotalListHeightChanged}
-                          className='min-h-0 min-w-0 flex-1'
-                          atBottomStateChange={handleAtBottomStateChange}
-                          components={virtuosoComponents}
-                        />
-                      </FirstUnseenMessageContext>
-                    </div>
-                  </AtReferenceProvider>
-                  {/*
+                    {/* Main chat content area */}
+                    <AtReferenceProvider treeService={treeService} chats={chats} knownTokens={knownTokens}>
+                      {/* The feed's own box, between the header and the composer region. */}
+                      <div className='relative mt-1 flex min-h-0 min-w-0 flex-1 flex-col'>
+                        {/* While the transcript loads the feed draws its shape (Progressive Loading Policy rules 15 and 17):
+                         * the bars lie over the empty feed, take no layout, end where the feed does (never behind the
+                         * composer, as a short phone sheet showed), and appear from 300 ms into the wait on its own clock,
+                         * which a lane mounted during the open shares with the open. No words: the viewer is the open's one
+                         * status, and the feed carries `aria-busy`. */}
+                        {isDepartingShown ? (
+                          <div className='pointer-events-none absolute inset-0 z-10'>
+                            <DepartingFirstMessage text={departing} />
+                          </div>
+                        ) : transcript === 'loading' ? (
+                          <div className='pointer-events-none absolute inset-0 z-10'>
+                            <WaitSkeleton
+                              isActive
+                              startedAt={transcriptWait.startedAt}
+                              shape='transcript'
+                              label='Chat'
+                            />
+                          </div>
+                        ) : null}
+                        <FirstUnseenMessageContext value={firstUnseenMessageId}>
+                          <Virtuoso
+                            ref={virtuosoRef}
+                            data={groups}
+                            /* While the first message is on its way, the feed is still waiting for it: busy, no empty state. */
+                            context={isDepartingShown && groups.length === 0 ? 'loading' : transcript}
+                            initialTopMostItemIndex={initialChatTurn}
+                            itemContent={renderItem}
+                            computeItemKey={computeItemKey}
+                            scrollerRef={followLatestOutput.scrollerRef}
+                            followOutput={followLatestOutput.followOutput}
+                            /* A turn appended at the end starts at the viewport's foot, outside the rendered range: Virtuoso
+                             * follows it only once it is measured, so render a little past the foot. Without this a turn sent
+                             * from a short viewport (the phone sheet at half) is never followed, and its reply or failure stays
+                             * folded away below (I5). */
+                            increaseViewportBy={appendedTurnOverscan}
+                            totalListHeightChanged={handleTotalListHeightChanged}
+                            className='min-h-0 min-w-0 flex-1'
+                            atBottomStateChange={handleAtBottomStateChange}
+                            components={virtuosoComponents}
+                          />
+                        </FirstUnseenMessageContext>
+                      </div>
+                    </AtReferenceProvider>
+                    {/*
             A refusal on an empty chat has to land somewhere (I12, W19-b).
 
             `ChatError` rides the last `TurnGroup`, and a submit that fails before
@@ -583,48 +591,49 @@ const ExpandedChatHistory = memo(function ({
             all: their text still in the composer, no row, no banner. One banner
             at a time: while there are turns, the group above owns it.
           */}
-                  {groups.length === 0 ? <ChatError className='mx-4 mb-1 shrink-0' /> : null}
-                  {/* Chat input area. The agent's task list and its questions share one
+                    {groups.length === 0 ? <ChatError className='mx-4 mb-1 shrink-0' /> : null}
+                    {/* Chat input area. The agent's task list and its questions share one
                 tray directly above the composer; the task list is keyed by chat so
                 its fold never carries across chats (D8, agent questions D8). */}
-                  <ComposerSlot>
-                    <div
-                      ref={composerAnchor}
-                      role='region'
-                      aria-label='Chat composer'
-                      className={cn(
-                        'relative w-full shrink-0 md:mx-auto md:mb-2 md:w-[calc(100%_-_1rem)] md:max-w-xl',
-                        chatComposerDockClassName,
-                      )}
-                    >
-                      <ScrollDownButton
-                        hasContent={messageIds.length > 0}
-                        isVisible={!atBottom}
-                        onScrollToBottom={scrollToBottom}
-                      />
-                      {/* The chat's physical residual (R1, R6, R8): its line and its action, above the trays. */}
-                      <ChatResidual key={`${activeChatId}:residual`} className='mb-2' />
-                      <div className={chatComposerTrayClassName}>
-                        <ChatMessageQueue key={`${activeChatId}:messages`} />
-                        <ChatQuestionQueue key={`${activeChatId}:questions`} onDismissFocus={focusComposer} />
+                    <ComposerSlot>
+                      <div
+                        ref={composerAnchor}
+                        role='region'
+                        aria-label='Chat composer'
+                        className={cn(
+                          'relative w-full shrink-0 md:mx-auto md:mb-2 md:w-[calc(100%_-_1rem)] md:max-w-xl',
+                          chatComposerDockClassName,
+                        )}
+                      >
+                        <ScrollDownButton
+                          hasContent={messageIds.length > 0}
+                          isVisible={!atBottom}
+                          onScrollToBottom={scrollToBottom}
+                        />
+                        {/* The chat's physical residual (R1, R6, R8): its line and its action, above the trays. */}
+                        <ChatResidual key={`${activeChatId}:residual`} className='mb-2' />
+                        <div className={chatComposerTrayClassName}>
+                          <ChatMessageQueue key={`${activeChatId}:messages`} />
+                          <ChatQuestionQueue key={`${activeChatId}:questions`} onDismissFocus={focusComposer} />
+                        </div>
+                        <ChatCreditsNotice className='mb-1.5' isCovered={hasVisibleError} />
+                        <ChatTextarea
+                          ref={chatTextareaRef}
+                          enableMobileCollapse={isMobile}
+                          mode='main'
+                          enableAutoFocus={false}
+                          /* The workspace frame served this composer's native input; adopt it at the reveal (PL6). */
+                          handOff={composerHandOff}
+                          onSubmit={onSubmit}
+                        />
                       </div>
-                      <ChatCreditsNotice className='mb-1.5' isCovered={hasVisibleError} />
-                      <ChatTextarea
-                        ref={chatTextareaRef}
-                        enableMobileCollapse={isMobile}
-                        mode='main'
-                        enableAutoFocus={false}
-                        /* The workspace frame served this composer's native input; adopt it at the reveal (PL6). */
-                        handOff={composerHandOff}
-                        onSubmit={onSubmit}
-                      />
-                    </div>
-                  </ComposerSlot>
-                </div>
-              </ChatErrorAnnouncement>
-            </FloatingPanelContent>
-          </FloatingPanel>
-        </ChatQuestionsProvider>
+                    </ComposerSlot>
+                  </div>
+                </ChatErrorAnnouncement>
+              </FloatingPanelContent>
+            </FloatingPanel>
+          </ChatQuestionsProvider>
+        </ChatImageCarouselProvider>
       </chatComposerSubmitContext.Provider>
     </ChatAttachmentDirectoriesContext.Provider>
   );

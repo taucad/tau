@@ -36,9 +36,18 @@ export const activityContainerClassName = 'mt-0.5 mb-1.5 overflow-hidden rounded
 export const activityChevronClassName =
   'size-3.5 shrink-0 opacity-60 transition-[opacity,transform] duration-200 group-hover/chat-tool-trigger:opacity-100 group-focus-visible/chat-tool-trigger:opacity-100 motion-reduce:transition-none';
 
-/** One activity line's trigger: a muted, full-width, text-first row at the transcript's body size that lights on hover. */
+/**
+ * A line's far-edge preview: its images sit 5px in from the edge of the column, on the same right edge as the images
+ * of the rows beneath it (the box's 1px border and a 4px inset, twice the 2px above and below a row's image).
+ */
+export const activityTrailingClassName = 'ml-auto -mr-0.75 flex shrink-0 items-center gap-1 pl-2';
+
+/**
+ * One activity line's trigger: a muted, text-first row at body size, as wide as its column plus the left gutter its
+ * padding hangs into. Settled lines light on hover; live ones stay muted.
+ */
 export const activityLineClassName =
-  'group/chat-tool-trigger -ml-2 flex w-full min-w-0 items-center justify-start gap-1.5 overflow-hidden text-sm font-normal text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent pointer-coarse:min-h-8';
+  'group/chat-tool-trigger -ml-2 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center justify-start gap-1.5 overflow-hidden text-sm font-normal text-muted-foreground hover:bg-transparent hover:text-foreground aria-busy:hover:text-muted-foreground dark:hover:bg-transparent pointer-coarse:min-h-8';
 
 type ChatActivityLineContentProps = {
   /** What the line says: a past-tense summary at rest, the present-tense action while live. */
@@ -83,7 +92,7 @@ export function ChatActivityLineContent({
         />
       ) : undefined}
       {trailing === undefined || trailing === null ? undefined : (
-        <span data-slot='activity-line-trailing' className='ml-auto flex shrink-0 items-center gap-1 pl-2'>
+        <span data-slot='activity-line-trailing' className={activityTrailingClassName}>
           {trailing}
         </span>
       )}
@@ -192,7 +201,7 @@ const liveRow: ActivityRow = { isSettled: false };
  */
 export function ChatActivityRow({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
   return (
-    <div data-slot='activity-row' className='min-w-0 px-2.5 py-0.5 empty:hidden'>
+    <div data-slot='activity-row' className='min-w-0 py-0.5 pr-1 pl-2.5 empty:hidden'>
       {children}
     </div>
   );

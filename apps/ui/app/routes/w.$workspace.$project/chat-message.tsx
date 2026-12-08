@@ -35,6 +35,7 @@ import { ChatMessageContextCompaction } from '#routes/w.$workspace.$project/chat
 import { ChatMessageRating } from '#routes/w.$workspace.$project/chat-message-rating.js';
 import { ChatMessageText } from '#routes/w.$workspace.$project/chat-message-text.js';
 import { ChatMessageMedia, ChatMessageMediaThumbnails } from '#routes/w.$workspace.$project/chat-message-media.js';
+import { activityGroupMedia } from '#routes/w.$workspace.$project/chat-image-carousel.js';
 import { CopyButton } from '@taucad/ui/components/copy-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { formatAbsoluteTime, formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
@@ -50,7 +51,6 @@ import {
   LiveActivityMeta,
 } from '#routes/w.$workspace.$project/chat-message-planning.js';
 import type { ChatMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
-import { screenshotMedia } from '#routes/w.$workspace.$project/chat-message-tool-screenshot.js';
 import { chatInputTextClassName } from '@taucad/chat-ui/components/chat-input-styles';
 import { parseLateAnswerMessage } from '@taucad/chat';
 import { ChatLateAnswer } from '#components/chat/chat-late-answer.js';
@@ -62,7 +62,7 @@ import {
   unknownPartRenderer,
 } from '#routes/w.$workspace.$project/chat-message-tool-renderers.js';
 import type { ToolPartRenderer, ToolPartRenderers } from '#routes/w.$workspace.$project/chat-message-tool-renderers.js';
-import { externalPartMedia, sanitizeAgentPath } from '#routes/w.$workspace.$project/chat-message-tool-external.js';
+import { sanitizeAgentPath } from '#routes/w.$workspace.$project/chat-message-tool-external.js';
 import { annotationsOf, emptyAnnotations } from '@taucad/chat/annotations';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
 import { ChatMessageFileAttachments } from '#routes/w.$workspace.$project/chat-message-file.js';
@@ -443,24 +443,6 @@ function renderActivityGroup(
 }
 
 /**
- * Every image a group's calls produced, in the order they were made: captures and an external agent's media.
- *
- * @param parts - The group's parts.
- * @returns The media, oldest first.
- */
-const activityGroupMedia = (parts: readonly MyMessagePart[]): readonly ChatMedia[] =>
-  parts.flatMap((part) => {
-    if (!isToolMessagePart(part)) {
-      return [];
-    }
-    const { rendering } = admitToolPart(part);
-    if (rendering?.kind === 'tool' && rendering.name === 'screenshot') {
-      return rendering.part.state === 'output-available' ? screenshotMedia(rendering.part.output) : [];
-    }
-    return rendering?.kind === 'dynamic' ? externalPartMedia(rendering.part) : [];
-  });
-
-/**
  * Every image a folded narrative produced, in order: what its "Worked for" line previews.
  *
  * @param groups - The narrative's groups.
@@ -685,7 +667,6 @@ function AssistantParts({
               key='worked-fold'
               summary={fold.summary}
               elapsed={elapsed}
-              shortfall={fold.shortfall}
               trailing={<ChatMessageMediaThumbnails media={narrativeMedia(fold.narrative)} />}
             >
               {fold.narrative.map((group) => renderGroup(group))}

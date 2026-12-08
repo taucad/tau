@@ -848,7 +848,7 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} isPastTurn />);
 
-    const line = screen.getByRole('button', { name: /^Worked · 1 failed · commands failed, read files$/u });
+    const line = screen.getByRole('button', { name: /^Worked · read files, ran commands$/u });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('The nut is 8 mm across flats.')).toBeVisible();
     expect(screen.queryByText('Reading the model first.')).not.toBeInTheDocument();
@@ -892,7 +892,7 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} />);
 
-    const line = screen.getByRole('button', { name: /^Worked for 5m 32s · 1 failed · commands failed, read files$/u });
+    const line = screen.getByRole('button', { name: /^Worked for 5m 32s · read files, ran commands$/u });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('The nut is 8 mm across flats.')).toBeVisible();
     expect(screen.queryByText('Reading the model first.')).not.toBeInTheDocument();
@@ -903,9 +903,7 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} isPastTurn />);
 
-    expect(
-      screen.getByRole('button', { name: /^Worked for 7s · 1 failed · commands failed, read files$/u }),
-    ).toBeVisible();
+    expect(screen.getByRole('button', { name: /^Worked for 7s · read files, ran commands$/u })).toBeVisible();
   });
 
   it('waits for the next request when the reader opened a line while the turn ran, even if the list remounts it', () => {
@@ -1071,7 +1069,7 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} />);
 
-    expect(screen.getByRole('button', { name: /^Worked · 1 failed · commands failed, read files$/u })).toBeVisible();
+    expect(screen.getByRole('button', { name: /^Worked · read files, ran commands$/u })).toBeVisible();
   });
 
   it('leaves a turn whose narrative is one line alone', () => {

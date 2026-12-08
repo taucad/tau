@@ -34,6 +34,11 @@ type ImageCarouselDialogProperties = {
   readonly initialIndex: number;
   readonly onOpenChange: (open: boolean) => void;
   readonly onImageError?: (item: ImageCarouselDialogItem, index: number) => void;
+  /**
+   * Whether the last image leads back to the first (the default). A chronological set turns this off, so the first image
+   * is the set's front and the last its newest, with nothing beyond either until more arrive.
+   */
+  readonly isLooping?: boolean;
   readonly contentClassName?: string;
   /**
    * Offers mark up of the shown image, given a URL the page can read now and the image's index. The caller answers
@@ -59,6 +64,11 @@ const imageCarouselOverlayControlProps = { [imageCarouselOverlayControlAttribute
 /** The viewer's floating control finish; size and position are the caller's. */
 const imageCarouselControlClassName =
   'rounded-full border-0 bg-background text-foreground shadow-md hover:bg-background/90 [&_svg]:size-5';
+
+/** A set of two or more images loops unless its caller says otherwise. */
+function loops(isLooping: boolean | undefined, itemCount: number): boolean {
+  return isLooping !== false && itemCount > 1;
+}
 
 function clampImageIndex(index: number, itemCount: number): number {
   if (itemCount === 0) {
@@ -225,6 +235,7 @@ function ImageCarouselDialog({
   initialIndex,
   onOpenChange,
   onImageError,
+  isLooping,
   contentClassName,
   onMarkUp,
   markup,
@@ -290,8 +301,8 @@ function ImageCarouselDialog({
   }
   const carouselOptions = React.useMemo(
     // Duration 0 makes prev/next and arrow keys jump instantly instead of sliding.
-    () => ({ duration: 0, loop: hasMultipleItems, startIndex }),
-    [hasMultipleItems, startIndex],
+    () => ({ duration: 0, loop: loops(isLooping, items.length), startIndex }),
+    [isLooping, items.length, startIndex],
   );
 
   if (
@@ -502,7 +513,10 @@ function ImageCarouselDialog({
                         </div>
                       </ViewerLayerPortal>
                       <ViewerLayerPortal>
-                        <div className='pointer-events-none fixed bottom-4 left-1/2 z-2 flex h-10 -translate-x-1/2 items-center rounded-full bg-background/90 px-4 text-sm font-medium text-foreground shadow-md'>
+                        <div
+                          data-image-carousel-count=''
+                          className='pointer-events-none fixed bottom-4 left-1/2 z-2 flex h-10 -translate-x-1/2 items-center rounded-full bg-background/90 px-4 text-sm font-medium text-foreground shadow-md'
+                        >
                           {clampedActiveIndex + 1} / {items.length}
                         </div>
                       </ViewerLayerPortal>

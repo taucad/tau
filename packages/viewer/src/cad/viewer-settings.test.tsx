@@ -729,6 +729,10 @@ describe('ViewerSettings on a phone', () => {
     const fieldOfView = within(drawer).getByRole('group', { name: 'Field of view, 0° is orthographic' });
     expect(fieldOfView).toHaveAttribute('data-slot', 'settings-number-row');
     expect(list).toContainElement(fieldOfView);
+    // OP59: it is one of the card's rows, so its text and the dividers around it line up with theirs; it holds a
+    // field, so pressing that field neither lights the row nor hides its dividers.
+    expect(fieldOfView).toHaveAttribute('data-drawer-row');
+    expect(fieldOfView).toHaveAttribute('data-drawer-row-static');
     // OP17: one reset, in the drawer header's end slot, not a row; on here, since the timeout is not its default.
     const reset = within(drawer).getByRole('button', { name: 'Reset viewer settings' });
     expect(within(drawer).getAllByRole('button', { name: /^Reset /u })).toHaveLength(1);

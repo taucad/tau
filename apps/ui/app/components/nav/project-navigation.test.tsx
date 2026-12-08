@@ -621,7 +621,7 @@ describe('ProjectNavigation', () => {
   });
 
   /* Q1, Q9, Q10, D15: the name hugs its text and dissolves before the chevron that follows it; the link reaches over
-   * the rest of the row; ⋯ then New chat sit 4 px apart in a slot reserved at the row's end. */
+   * the rest of the row; ⋯ then New chat sit 2 px apart in a slot reserved at the row's end. */
   it('follows the name with its chevron and reserves the actions a slot at the row end', () => {
     render(<ProjectNavigation />);
     const link = screen.getByRole('link', { name: 'Two' });
@@ -646,7 +646,7 @@ describe('ProjectNavigation', () => {
     expect(more.compareDocumentPosition(newChat)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     /* R13: the actions rest hidden on fine pointers and show on hover, focus and coarse pointers. */
     expect(more.closest('[data-slot=row-end]')?.lastElementChild).toHaveClass(
-      'gap-1',
+      'gap-0.5',
       'hidden',
       'group-hover/row:flex',
       'group-focus-within/row:flex',
@@ -654,7 +654,7 @@ describe('ProjectNavigation', () => {
     );
     const actions = more.closest('[data-slot=row-actions]');
     expect(actions).not.toHaveClass('absolute');
-    expect(actions?.querySelector('[data-slot=row-end]')).toHaveClass('pointer-fine:w-13');
+    expect(actions?.querySelector('[data-slot=row-end]')).toHaveClass('pointer-fine:w-12.5');
     expect(actions).toContainElement(newChat);
     expect(link.closest('[data-slot=name-region]')).not.toContainElement(actions as HTMLElement);
     expect(screen.queryByRole('button', { name: projectStatusName })).not.toBeInTheDocument();

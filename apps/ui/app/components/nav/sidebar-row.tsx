@@ -148,7 +148,7 @@ export function SidebarRowActions({
  * A row's actions in a slot reserved at its end, for a row whose name is followed by a control the actions must never
  * cover (a project's chevron; blueprint Q10, amending D15's "never reserves a gutter" for project rows).
  *
- * Under a fine pointer the slot is 52 px, two 24 px controls 4 px apart, whether or not they show, so nothing in the
+ * Under a fine pointer the slot is 50 px, two 24 px controls 2 px apart, whether or not they show, so nothing in the
  * row moves when it is reached; at rest it is empty. Under a coarse pointer the actions always show and the slot is
  * as wide as what it holds.
  *
@@ -167,8 +167,8 @@ export function SidebarRowReservedActions({ children }: { readonly children: Rea
       onClick={stop}
       onDoubleClick={stop}
     >
-      <span data-slot='row-end' className='flex h-full items-center justify-end pointer-fine:w-13'>
-        <span className={cn('items-center gap-1', revealOnReach)}>{children}</span>
+      <span data-slot='row-end' className='flex h-full items-center justify-end pointer-fine:w-12.5'>
+        <span className={cn('items-center gap-0.5', revealOnReach)}>{children}</span>
       </span>
     </span>
   );
@@ -235,6 +235,7 @@ export function SidebarRowMenuButton({
   side = 'right',
   align = 'start',
   isResponsive = false,
+  isHeading = false,
 }: {
   readonly name: string;
   readonly items: SidebarRowMenuItems;
@@ -245,6 +246,8 @@ export function SidebarRowMenuButton({
    * Open the items in a bottom drawer on a phone, as touch rows, as the sidebar's rows do.
    */
   readonly isResponsive?: boolean;
+  /** A project heading's ⋯: 16 px at a 1.5 stroke under a mouse, as Claude's, and dark once the row is hovered. */
+  readonly isHeading?: boolean;
 }): React.JSX.Element {
   return (
     <DropdownMenu isResponsive={isResponsive}>
@@ -253,10 +256,14 @@ export function SidebarRowMenuButton({
           type='button'
           variant='ghost'
           size='icon'
-          className={sidebarRowButtonClass}
+          className={cn(sidebarRowButtonClass, isHeading && 'group-hover/row:text-foreground')}
           aria-label={`More actions for ${name}`}
         >
-          <MoreIcon aria-hidden className='size-3.5 max-md:size-4.5' />
+          <MoreIcon
+            aria-hidden
+            strokeWidth={isHeading ? 1.5 : undefined}
+            className={cn('size-3.5 max-md:size-4.5', isHeading && 'md:pointer-fine:size-4')}
+          />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent drawerTitle={name} side={side} align={align} className={className}>

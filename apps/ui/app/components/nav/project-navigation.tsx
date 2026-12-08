@@ -490,8 +490,8 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                   isPending={isPending}
                   hasTooltip={false}
                   onClick={onOpen}
-                  /* Muted at rest and on hover; the dark row colour only while the row is the lit one. */
-                  className='pl-1.5 text-xs font-medium text-muted-foreground group-data-[active=true]/row:text-foreground max-md:pl-2.5 max-md:text-sm'
+                  /* Muted at rest; the dark row colour on hover and while the row is the lit one. */
+                  className='pl-1.5 text-xs font-medium text-muted-foreground group-hover/row:text-foreground group-data-[active=true]/row:text-foreground max-md:pl-2.5 max-md:text-sm'
                   labelClassName='fade-label'
                 />
                 <Button
@@ -501,7 +501,10 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                   /* On a phone the toggle draws the row's 40 px height, so it shares the name's top, and its target stops 1 px
                      past its box, clear of the name's link before it (OP25, Rule 1). */
                   // eslint-disable-next-line tau-lint/no-phone-control-height -- a list-row control draws the row's 40 px pitch (OP25; the probe's Rule 2 list-row case).
-                  className={cn(sidebarRowButtonClass, 'relative z-1 max-md:h-10 max-md:[--touch-reach-inline:1px]')}
+                  className={cn(
+                    sidebarRowButtonClass,
+                    'relative z-1 group-hover/row:text-foreground max-md:h-10 max-md:[--touch-reach-inline:1px]',
+                  )}
                   aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${project.name}`}
                   aria-expanded={isExpanded}
                   aria-controls={chatsId}
@@ -524,12 +527,12 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                   />
                 </Button>
               </div>
-              {/* Q10, R3: the actions take a slot reserved at the row's end, ⋯ then New chat 4 px apart, so nothing
+              {/* Q10, R3: the actions take a slot reserved at the row's end, ⋯ then New chat 2 px apart, so nothing
                   moves when the row is reached and they never cover the chevron (amending D15's "no gutter" for
                   project rows). The row carries no status of its own, no mark, spinner or sync state: its chats carry
                   their marks, the name's description says what the project is doing, and its menu opens History. */}
               <SidebarRowReservedActions>
-                <SidebarRowMenuButton isResponsive name={project.name} items={menuItems} className='w-48' />
+                <SidebarRowMenuButton isResponsive isHeading name={project.name} items={menuItems} className='w-48' />
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -537,7 +540,10 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                       variant='ghost'
                       size='icon'
                       /* Under touch and on a phone a row keeps one ⋯, whose drawer starts with New chat (OP25). */
-                      className={cn(sidebarRowButtonClass, 'max-md:hidden pointer-coarse:hidden')}
+                      className={cn(
+                        sidebarRowButtonClass,
+                        'group-hover/row:text-foreground max-md:hidden pointer-coarse:hidden',
+                      )}
                       aria-label={`New chat in ${project.name}`}
                       aria-disabled={!canCreateChat}
                       onClick={() => {
@@ -546,7 +552,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                         }
                       }}
                     >
-                      <Plus aria-hidden className='size-3.5' />
+                      <Plus aria-hidden strokeWidth={1.25} className='size-5' />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side='bottom'>

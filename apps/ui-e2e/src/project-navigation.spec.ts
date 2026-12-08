@@ -669,7 +669,7 @@ test('project and chat rows reveal their actions over a dissolving name', async 
   );
 
   /* Sidebar hierarchy blueprint (Q10, R3): the actions take a slot reserved at the row's end, ⋯ then New chat
-   * 4 px apart, so revealing them never moves the name or its chevron. */
+   * 2 px apart, so revealing them never moves the name or its chevron. */
   const readProjectRow = async () =>
     target.evaluateLocator(projectTrigger, (element) => {
       const slot = element.querySelector<HTMLElement>('[data-slot="row-end"]');
@@ -697,14 +697,14 @@ test('project and chat rows reveal their actions over a dissolving name', async 
     `New chat in ${projectNames.a}`,
   ]);
   expect(projectBeforeHover.actionsDisplay).toBe('none');
-  expect(projectBeforeHover.slotWidth).toBe(52);
+  expect(projectBeforeHover.slotWidth).toBe(50);
   expect(projectBeforeHover.height).toBe(28);
   expect(projectBeforeHover.truncated).toBe(false);
 
   await target.hover(projectTrigger);
   const projectOnHover = await readProjectRow();
   expect(projectOnHover.actionsDisplay).toBe('flex');
-  expect(projectOnHover.actionGap).toBe('4px');
+  expect(projectOnHover.actionGap).toBe('2px');
   expect(projectOnHover.labelWidth).toBe(projectBeforeHover.labelWidth);
   expect(projectOnHover.chevronLeft).toBe(projectBeforeHover.chevronLeft);
 

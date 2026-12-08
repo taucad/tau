@@ -306,4 +306,46 @@ describe('assimp transcoder integration', () => {
       }),
     );
   }, 120_000);
+
+  // A display colour must look the same in every format: sRGB files (OBJ, 3MF) and linear glTF
+  // convert at the format boundary, so tau green stays #00987C instead of darkening to #005033.
+  it('keeps a display colour through OBJ -> GLB -> 3MF', async () => {
+    const encoder = new TextEncoder();
+    const obj = 'mtllib tau.mtl\nusemtl TauGreen\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+    const mtl = 'newmtl TauGreen\nKd 0 0.596078 0.486275\n';
+    const imported = await fullAssimp.convert(
+      [
+        { name: 'tau.obj', bytes: encoder.encode(obj) },
+        { name: 'tau.mtl', bytes: encoder.encode(mtl) },
+      ],
+      { to: 'glb' },
+    );
+    const glb = imported.files.find(({ name }) => name.endsWith('.glb'));
+    if (glb === undefined) {
+      throw new Error('OBJ import returned no GLB');
+    }
+    const document = await glbToDocument(new Uint8Array(glb.bytes));
+    const green = document
+      .getRoot()
+      .listMaterials()
+      .find((material) => material.getName() === 'TauGreen');
+    const [red, greenChannel, blue] = green?.getBaseColorFactor() ?? [];
+    expect(red).toBeCloseTo(0, 5);
+    expect(greenChannel).toBeCloseTo(0.313_989, 4);
+    expect(blue).toBeCloseTo(0.201_556, 4);
+
+    const result = await definition.transcode(
+      { from: 'glb', to: '3mf', files: toExportFiles(imported.files), options: {} },
+      runtime,
+      context,
+    );
+    if (!result.success) {
+      throw new Error(result.issues.map(({ message }) => message).join('; '));
+    }
+    const threeMf = result.data.find(({ name }) => name.endsWith('.3mf'));
+    if (threeMf === undefined) {
+      throw new Error('glb -> 3mf: no 3MF file');
+    }
+    expect(modelXml(threeMf.bytes)).toMatch(/<base [^>]*name="TauGreen"[^>]*displaycolor="#00987CFF"/u);
+  }, 120_000);
 });

@@ -3,22 +3,35 @@ import { Slot as SlotPrimitive } from 'radix-ui';
 import { cva } from 'class-variance-authority';
 import type { VariantProps } from 'class-variance-authority';
 import { cn } from '#utils/cn.js';
-import { nestedActionVariants } from '#components/nested-action.variants.js';
+import { nestedActionClass } from '#components/nested-action.variants.js';
 import { textLinkToneVariants } from '#components/text-link.variants.js';
-import { useControlSize, useControlSurface } from '#components/control-surface.js';
-import type { ControlSize } from '#components/control-surface.js';
+import { useControlGrow, useControlSize, useControlSurface } from '#components/control-surface.js';
+import type { ControlGrow, ControlSize } from '#components/control-surface.js';
+import {
+  canonicalSize,
+  coarseRadiusClass,
+  glyphClass,
+  grownNestedGlyphClass,
+  phoneRadiusClass,
+  radiusClass,
+  sizeSpec,
+  tabletCoarseRadiusClass,
+  touchHeightClass,
+  touchRadiusClass,
+  touchRoundClass,
+} from '#components/button-size.variants.js';
+import type { ButtonGlyph, ButtonSize, SizeSpec } from '#components/button-size.variants.js';
 
 /** The phone height a control resolves to: its control size, or a chip's 24px for content. Internal to the variants. */
 type PhoneSize = ControlSize | 'chip';
 
-type IconSize = 'icon' | 'icon-2xs' | 'icon-xs' | 'icon-sm' | 'icon-lg' | 'icon-touch';
-type LabelSize = 'default' | 'xs' | 'sm' | 'lg' | 'touch' | 'dense';
 type SolidVariant = 'default' | 'inverse' | 'destructive';
 type SurfaceLookVariant = 'outline' | 'secondary' | 'neutral' | 'ghost' | 'nested' | 'muted';
 
-const iconSizes: IconSize[] = ['icon', 'icon-2xs', 'icon-xs', 'icon-sm', 'icon-lg', 'icon-touch'];
-const labelSizes: LabelSize[] = ['default', 'xs', 'sm', 'lg', 'touch', 'dense'];
-const allSizes: Array<IconSize | LabelSize> = [...iconSizes, ...labelSizes];
+const allSizes = Object.keys(sizeSpec) as ButtonSize[];
+const iconSizes = allSizes.filter((size) => sizeSpec[size].kind === 'icon');
+const labelSizes = allSizes.filter((size) => sizeSpec[size].kind === 'label');
+const boxSizes = [...iconSizes, ...labelSizes];
 /* A solid variant keeps its fill on every surface; a link and an overlay control keep their own look. */
 const solidVariants: SolidVariant[] = ['default', 'inverse', 'destructive'];
 const surfaceLookVariants: SurfaceLookVariant[] = ['outline', 'secondary', 'neutral', 'ghost', 'nested', 'muted'];
@@ -60,7 +73,7 @@ const openRing = 'trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--tri
  */
 const buttonClassVariants = cva(
   [
-    "touch-target inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[box-shadow,transform] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:focus-outline aria-invalid:border-destructive max-md:active:scale-105 select-none active:opacity-80",
+    'touch-target inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-[box-shadow,transform] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none shrink-0 [&_svg]:shrink-0 outline-none focus-visible:focus-outline aria-invalid:border-destructive max-md:active:scale-105 select-none active:opacity-80',
     openRing,
   ],
   {
@@ -88,7 +101,7 @@ const buttonClassVariants = cva(
         // the pointer or keyboard focus reaches it, then the nested-action hover fill.
         nested: [
           'text-muted-foreground focus-visible:bg-nested-action-hover focus-visible:text-foreground',
-          nestedActionVariants(),
+          nestedActionClass,
         ],
         // Filled under either pointer, with no border or shadow: a control that is always filled.
         muted: 'bg-muted text-foreground hover:bg-accent trigger-open:bg-accent',
@@ -96,31 +109,8 @@ const buttonClassVariants = cva(
         inverse:
           'bg-foreground text-background shadow-xs hover:bg-foreground/85 trigger-open:bg-foreground/85 [--focus-outline-color:var(--background)] [--trigger-open-ring:var(--background)]',
       },
-      size: {
-        default: 'h-8 px-4 py-2 has-[>svg]:px-3',
-        xs: 'h-6 rounded-md gap-1.5 px-2 has-[>svg]:px-2 text-xs',
-        sm: 'h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5 text-xs',
-        lg: 'h-10 rounded-md px-8 has-[>svg]:px-4',
-        // A 28 px text button: the dense chrome height (sidebar rows, pane toolbars, the composer).
-        dense: 'h-7 gap-1.5 px-2 text-xs',
-        icon: 'size-8',
-        // A 16 px tree toggle that grows to the 24 px touch floor under a coarse pointer.
-        'icon-2xs': "size-4 rounded-sm pointer-coarse:size-6 [&_svg:not([class*='size-'])]:size-3",
-        'icon-xs': "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
-        'icon-sm': 'size-7',
-        'icon-lg': 'size-10',
-        /** @deprecated Use `controlSize='chrome'`: the hit area comes from `touch-target`, not the drawn size. */
-        'icon-touch': 'size-11 min-h-11 min-w-11',
-        /** @deprecated Use `controlSize='chrome'`: the hit area comes from `touch-target`, not the drawn size. */
-        touch: 'h-11 min-h-11 min-w-11 px-2',
-        // A text action inside a sentence: no height or padding, the surrounding text's size, weight and line height,
-        // free to wrap, and the 24 px touch floor under a coarse pointer.
-        inline:
-          'h-auto gap-1 rounded-sm p-0 has-[>svg]:px-0 text-left text-[length:inherit] font-[weight:inherit] leading-[inherit] whitespace-normal pointer-coarse:min-h-6',
-        // A text action on its own line or beside a heading ("View all", "Browse files"): no height or padding, the
-        // base's 14 px medium type, and the 24 px touch floor under a coarse pointer.
-        text: 'h-auto gap-1 rounded-sm p-0 has-[>svg]:px-0 pointer-coarse:min-h-6',
-      },
+      // The box of each size (`button-size.variants.ts`); its radius and glyph are added by `buttonVariants`.
+      size: Object.fromEntries(allSizes.map((size) => [size, sizeSpec[size].box])) as Record<ButtonSize, string>,
       // A text link's colour (`textLinkToneVariants`): the surrounding text's by default.
       tone: {
         inherit: textLinkToneVariants({ tone: 'inherit' }),
@@ -129,10 +119,11 @@ const buttonClassVariants = cva(
         brighten: textLinkToneVariants({ tone: 'brighten' }),
         primary: textLinkToneVariants({ tone: 'primary' }),
       },
-      // A circle on an icon size, a capsule otherwise, at every width.
+      // A circle on an icon size, a capsule otherwise, at every width. `buttonVariants` draws it in place of the size's
+      // radius. `default` is deprecated: leave `shape` out.
       shape: {
         default: '',
-        round: 'shape-round',
+        round: '',
       },
       surface: {
         none: '',
@@ -150,22 +141,53 @@ const buttonClassVariants = cva(
     },
     compoundVariants: [
       // One underline for every inline link, because the sites it replaced disagreed: always on, 2 px under the text.
-      { variant: 'link', size: 'inline', className: 'underline underline-offset-2' },
-      // A nested action at the 24 px size keeps the 14 px glyph its hand-built sites drew.
-      { variant: 'nested', size: 'icon-xs', className: "[&_svg:not([class*='size-'])]:size-3.5" },
-
+      {
+        variant: 'link',
+        size: 'inline',
+        className: 'underline underline-offset-2',
+      },
       // Rule 2: the drawn height at phone width; an icon control is as wide as it is high.
-      { variant: sizedVariants, size: labelSizes, phoneSize: 'chrome', className: 'max-md:h-(--chrome-size)' },
-      { variant: sizedVariants, size: iconSizes, phoneSize: 'chrome', className: 'max-md:size-(--chrome-size)' },
-      { variant: sizedVariants, size: labelSizes, phoneSize: 'control', className: 'max-md:h-(--control-size)' },
-      { variant: sizedVariants, size: iconSizes, phoneSize: 'control', className: 'max-md:size-(--control-size)' },
-      { variant: sizedVariants, size: labelSizes, phoneSize: 'chip', className: 'max-md:h-6' },
-      { variant: sizedVariants, size: iconSizes, phoneSize: 'chip', className: 'max-md:size-6' },
+      {
+        variant: sizedVariants,
+        size: labelSizes,
+        phoneSize: 'chrome',
+        className: 'max-md:h-(--chrome-size)',
+      },
+      {
+        variant: sizedVariants,
+        size: iconSizes,
+        phoneSize: 'chrome',
+        className: 'max-md:size-(--chrome-size)',
+      },
+      {
+        variant: sizedVariants,
+        size: labelSizes,
+        phoneSize: 'control',
+        className: 'max-md:h-(--control-size)',
+      },
+      {
+        variant: sizedVariants,
+        size: iconSizes,
+        phoneSize: 'control',
+        className: 'max-md:size-(--control-size)',
+      },
+      {
+        variant: sizedVariants,
+        size: labelSizes,
+        phoneSize: 'chip',
+        className: 'max-md:h-6',
+      },
+      {
+        variant: sizedVariants,
+        size: iconSizes,
+        phoneSize: 'chip',
+        className: 'max-md:size-6',
+      },
 
       // Rule 3: every surface draws a circle or capsule at phone width, never a width-prefixed `rounded-full`.
       {
         variant: sizedVariants,
-        size: allSizes,
+        size: boxSizes,
         surface: ['chrome', 'floating', 'card', 'toolbar', 'content'],
         className: 'max-md:shape-round',
       },
@@ -180,9 +202,21 @@ const buttonClassVariants = cva(
       },
 
       // Rule 4: the look each surface gives a control that is not solid.
-      { variant: surfaceLookVariants, surface: ['chrome', 'floating'], className: chromeLook },
-      { variant: surfaceLookVariants, surface: 'toolbar', className: toolbarLook },
-      { variant: surfaceLookVariants, surface: ['card', 'content'], className: standInFill },
+      {
+        variant: surfaceLookVariants,
+        surface: ['chrome', 'floating'],
+        className: chromeLook,
+      },
+      {
+        variant: surfaceLookVariants,
+        surface: 'toolbar',
+        className: toolbarLook,
+      },
+      {
+        variant: surfaceLookVariants,
+        surface: ['card', 'content'],
+        className: standInFill,
+      },
     ],
     defaultVariants: {
       variant: 'default',
@@ -193,7 +227,94 @@ const buttonClassVariants = cva(
 
 type ButtonVariantProps = Omit<VariantProps<typeof buttonClassVariants>, 'phoneSize'> & {
   readonly controlSize?: ControlSize | undefined;
+  /** The glyph size, where it differs from the size's default: `xs` 12px, `sm` 14px, `md` 16px, `lg` 20px. */
+  readonly glyph?: ButtonGlyph | undefined;
+  /** Where `controlSize` and the surface's round shape apply: at phone width (`phone`), or also under a coarse pointer from `md` up (`touch`). */
+  readonly grow?: ControlGrow | undefined;
 };
+
+type GeometryInput = Readonly<{
+  size: ButtonSize;
+  variant: ButtonVariantProps['variant'];
+  shape: ButtonVariantProps['shape'];
+  surface: ButtonVariantProps['surface'];
+  phoneSize: PhoneSize | undefined;
+  glyph: ButtonGlyph | undefined;
+  grow: ControlGrow | undefined;
+}>;
+
+/*
+ * The radius, glyph and touch growth of a size (`button-size.variants.ts`). Exactly one radius owner per context: the size's
+ * radius or `shape-round` at every width; at phone width the surface's round shape (a compound) or the grown height's
+ * radius; under a coarse pointer from `md` up, the same again where `grow='touch'`. A round shape and a `rounded-*`
+ * class never share a context, because `tailwind-merge` cannot tell that they conflict across variants.
+ */
+function geometryClasses({ size, variant, shape, surface, phoneSize, glyph, grow }: GeometryInput): string[] {
+  const spec = sizeSpec[size];
+  /* The phone compounds (Rules 2 and 3) size a label or icon control that is not a link. */
+  const sized = variant !== 'link' && spec.kind !== 'text';
+  const grownSize = sized ? phoneSize : undefined;
+  const roundOnPhone = sized && surface !== undefined && surface !== null && surface !== 'none';
+  const touch = grow === 'touch' && grownSize !== undefined;
+
+  return [
+    ...radiusClasses({ spec, isRound: shape === 'round', grownSize, roundOnPhone, touch }),
+    ...(touch && spec.kind !== 'text' ? [touchHeightClass[spec.kind][grownSize]] : []),
+    ...glyphClasses({ spec, isNested: variant === 'nested', glyph, grownSize }),
+  ];
+}
+
+/* The radius owner of each context (see `geometryClasses`). */
+function radiusClasses({
+  spec,
+  isRound,
+  grownSize,
+  roundOnPhone,
+  touch,
+}: Readonly<{
+  spec: SizeSpec;
+  isRound: boolean;
+  grownSize: PhoneSize | undefined;
+  roundOnPhone: boolean;
+  touch: boolean;
+}>): string[] {
+  if (isRound) {
+    return ['shape-round'];
+  }
+  const classes = [radiusClass[spec.radius]];
+  if (spec.coarseRadius !== undefined && !touch) {
+    /* `pointer-coarse:` alone would overlap the phone width's owner, so a grown control keeps it to `md` up. */
+    classes.push(
+      grownSize === undefined ? coarseRadiusClass[spec.coarseRadius] : tabletCoarseRadiusClass[spec.coarseRadius],
+    );
+  }
+  if (grownSize !== undefined && grownSize !== 'chip' && !roundOnPhone) {
+    classes.push(phoneRadiusClass[grownSize]);
+  }
+  if (touch && grownSize !== undefined) {
+    classes.push(roundOnPhone || grownSize === 'chip' ? touchRoundClass : touchRadiusClass[grownSize]);
+  }
+  return classes;
+}
+
+/* The glyph: the size's default (a nested action's own at some sizes) or `glyph`, 4 px larger on a nested action at the
+   36 px phone size. */
+function glyphClasses({
+  spec,
+  isNested,
+  glyph,
+  grownSize,
+}: Readonly<{
+  spec: SizeSpec;
+  isNested: boolean;
+  glyph: ButtonGlyph | undefined;
+  grownSize: PhoneSize | undefined;
+}>): string[] {
+  const resolved = glyph ?? (isNested ? (spec.nestedGlyph ?? spec.glyph) : spec.glyph);
+  return isNested && grownSize === 'control'
+    ? [glyphClass[resolved], grownNestedGlyphClass[resolved]]
+    : [glyphClass[resolved]];
+}
 
 /* The phone height a surface and an explicit control size resolve to (Rule 2). */
 function resolvePhoneSize(
@@ -214,7 +335,7 @@ function resolvePhoneSize(
  * `surface` without a `controlSize` draws `control` (36px) at phone width, and `content` a 24px chip.
  *
  * @public
- * @param properties - The variant, size, shape, surface and control size, and extra classes.
+ * @param properties - The variant, size, glyph, shape, surface, control size and growth, and extra layout classes.
  * @returns The class string.
  *
  * @example <caption>Style a compact outline button</caption>
@@ -228,13 +349,27 @@ function resolvePhoneSize(
  * ```typescript
  * import { buttonVariants } from '@taucad/ui/components/button';
  *
- * export const className = buttonVariants({ variant: 'ghost', size: 'icon-sm', surface: 'chrome', controlSize: 'chrome' });
+ * export const className = buttonVariants({ variant: 'ghost', size: 'icon-dense', surface: 'chrome', controlSize: 'chrome' });
  * ```
  */
 function buttonVariants(properties?: ButtonVariantProps & { readonly className?: string }): string {
-  const { controlSize, className, ...rest } = properties ?? {};
+  const { controlSize, className, glyph, grow, ...rest } = properties ?? {};
+  const size = rest.size ?? 'default';
+  const variant = rest.variant ?? 'default';
   const phoneSize = resolvePhoneSize(rest.surface, controlSize);
-  return buttonClassVariants(className === undefined ? { ...rest, phoneSize } : { ...rest, phoneSize, className });
+  return cn(
+    buttonClassVariants({ ...rest, size, variant, phoneSize }),
+    geometryClasses({
+      size,
+      variant,
+      shape: rest.shape,
+      surface: rest.surface,
+      phoneSize,
+      glyph,
+      grow,
+    }),
+    className,
+  );
 }
 
 /**
@@ -246,6 +381,14 @@ function buttonVariants(properties?: ButtonVariantProps & { readonly className?:
  * `size='inline'` inside a sentence (always underlined) or `size='text'` on its own (underlined on hover), and its
  * colour is its `tone`; never pad, size or colour a link through `className`. A button that is itself a surface with its own content
  * (a row, tile, tab or title bar) is a `ButtonBase`.
+ *
+ * `size` is the only geometry input: one row of the size table fixes the height, padding, text size, default glyph and
+ * radius, so a 24 px button is a 24 px rounded square without classes. Label sizes `xs` 24, `dense` 28, `sm` and
+ * `default` 32, `lg` 40; icon sizes `icon-2xs` 16, `icon-xs` 24, `icon-dense` 28, `icon` 32, `icon-lg` 40. `glyph` is the
+ * optical exception for the icon inside; `shape='round'` draws a circle or capsule in place of the radius; `grow='touch'`
+ * applies `controlSize` and the surface's round shape under a coarse pointer from `md` up as well. Each is also read
+ * from the nearest `ControlSurface`, except `glyph` and `shape`. `className` is for layout and state, never geometry.
+ * `icon-sm` (use `icon-dense`), `touch` and `icon-touch` (use `controlSize='chrome'`) are deprecated.
  *
  * @public
  * @param properties - Button properties and Tau variants.
@@ -283,6 +426,8 @@ function Button({
   shape,
   surface,
   controlSize,
+  glyph,
+  grow,
   asChild = false,
   ...properties
 }: React.ComponentProps<'button'> &
@@ -292,23 +437,27 @@ function Button({
   const Comp = asChild ? SlotPrimitive.Slot : 'button';
   const contextSurface = useControlSurface();
   const contextControlSize = useControlSize();
+  const contextGrow = useControlGrow();
   const resolvedSurface = surface ?? contextSurface;
   const resolvedControlSize = controlSize ?? (resolvedSurface === 'none' ? undefined : contextControlSize);
+  const resolvedGrow = grow ?? (resolvedSurface === 'none' ? undefined : contextGrow);
 
   return (
     <Comp
       data-slot='button'
-      className={cn(
-        buttonVariants({
-          variant,
-          size,
-          tone,
-          shape,
-          surface: resolvedSurface,
-          controlSize: resolvedControlSize,
-          className,
-        }),
-      )}
+      data-size={canonicalSize(size ?? 'default')}
+      data-variant={variant ?? 'default'}
+      className={buttonVariants({
+        variant,
+        size,
+        tone,
+        shape,
+        surface: resolvedSurface,
+        controlSize: resolvedControlSize,
+        glyph,
+        grow: resolvedGrow,
+        className,
+      })}
       {...properties}
     />
   );

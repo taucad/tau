@@ -5,7 +5,7 @@ import type { VariantProps } from 'class-variance-authority';
 import { cva } from 'class-variance-authority';
 import { useIsMobile } from '#hooks/use-mobile.js';
 import { cn } from '#utils/cn.js';
-import { nestedActionVariants } from '#components/nested-action.variants.js';
+import { nestedActionClass } from '#components/nested-action.variants.js';
 import { Button } from '#components/button.js';
 import { Input } from '#components/input.js';
 import { DensityProvider } from '#components/density-context.js';
@@ -632,7 +632,7 @@ function SidebarGroupAction({
       data-slot='sidebar-group-action'
       data-sidebar='group-action'
       className={cn(
-        nestedActionVariants(),
+        nestedActionClass,
         'absolute top-1/2 right-3 flex aspect-square w-5 -translate-y-1/2 items-center justify-center rounded-md p-0 text-sidebar-foreground outline-hidden transition-transform focus-visible:focus-outline [&>svg]:size-4 [&>svg]:shrink-0',
         sidebarActionTouchClass,
         'group-data-[collapsible=icon]:hidden',
@@ -748,6 +748,13 @@ const sidebarMenuButtonVariants = cva(
         default: cn('h-7 text-sm', sidebarRowTouchClass),
         sm: 'h-7 text-xs',
         lg: 'h-11 text-sm group-data-[collapsible=icon]:p-0!',
+        // "Show more chats" and "Show more projects": a compact list disclosure with the row's shape and focus
+        // treatment, on the content edge. On a phone it is a 36 px muted row whose text starts on the content edge, as
+        // "Show all" (Rule 11, OP25).
+        disclosure: cn(
+          sidebarRowTouchClass,
+          'h-auto min-h-6 w-fit max-w-full gap-1.5 px-2 py-1 text-xs text-muted-foreground [&>svg]:size-3 in-data-[slot=sidebar]:max-md:h-9 in-data-[slot=sidebar]:max-md:w-full in-data-[slot=sidebar]:max-md:pl-2.75 in-data-[slot=sidebar]:max-md:pr-2.5 in-data-[slot=sidebar]:max-md:text-sm',
+        ),
       },
     },
     defaultVariants: {
@@ -844,7 +851,7 @@ function SidebarMenuAction({
       data-slot='sidebar-menu-action'
       data-sidebar='menu-action'
       className={cn(
-        nestedActionVariants(),
+        nestedActionClass,
         'absolute top-1/2 right-1 flex aspect-square w-5 -translate-y-1/2 items-center justify-center rounded-md p-0 text-sidebar-foreground outline-hidden transition-transform peer-hover/menu-button:text-sidebar-accent-foreground focus-visible:focus-outline [&>svg]:size-4 [&>svg]:shrink-0',
         sidebarActionTouchClass,
         'group-data-[collapsible=icon]:hidden',

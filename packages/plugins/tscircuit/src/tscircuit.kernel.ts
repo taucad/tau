@@ -19,6 +19,7 @@ import {
   detectEdges,
   markClosedMeshesSingleSided,
   normalizeGltfGeometryNames,
+  srgbToLinear,
 } from '@taucad/geometry-core';
 import type { Document, Material, Node, Scene } from '@gltf-transform/core';
 import type { AnyCircuitElement } from 'circuit-json';
@@ -26,6 +27,7 @@ import type { ComponentType } from 'react';
 import { z } from 'zod';
 
 import type { BoardPresentationOptions } from '#board-geometry.js';
+import type { PartAppearance } from '#presentation-materials.js';
 import { pcbPaletteOptions, schematicThemeOptions, withPcbScale } from '#svg-themes.js';
 import {
   kicadFootprintCacheUrl,
@@ -348,8 +350,8 @@ const guardedFetch: typeof globalThis.fetch = async (input, init) => {
     const { buildGenericBodyGlb, parseGenericBodyUrl } = await import('#engine/generic-body.js');
     const body = parseGenericBodyUrl(url);
     if (body) {
-      // The toolkit's own glTF-Transform, so the engine bundles no second copy.
-      const glb = await buildGenericBodyGlb(body, await import('@gltf-transform/core'));
+      // The toolkit's own glTF-Transform and colour helper, so the engine bundles no second copy.
+      const glb = await buildGenericBodyGlb(body, { ...(await import('@gltf-transform/core')), srgbToLinear });
       return new Response(glb, { headers: { 'content-type': 'model/gltf-binary' } });
     }
   }
@@ -633,10 +635,16 @@ const presentBoard = async (
     circuitJson,
     options,
     includeEdges,
-  }: { circuitJson: CircuitElement[]; options: BoardPresentationOptions; includeEdges: boolean },
+    appearances,
+  }: {
+    circuitJson: CircuitElement[];
+    options: BoardPresentationOptions;
+    includeEdges: boolean;
+    appearances: ReadonlyMap<string, PartAppearance>;
+  },
 ): Promise<void> => {
   const { buildPresentationBoard } = await import('#board-geometry.js');
-  const { applyPresentationMaterial } = await import('#presentation-materials.js');
+  const { applyPartAppearances } = await import('#presentation-materials.js');
   const isBoardSlab = boardSlabTest(circuitJson);
   const slabMaterials = new Set<Material>();
   for (const node of scene?.listChildren() ?? []) {
@@ -653,9 +661,11 @@ const presentBoard = async (
   for (const material of slabMaterials) {
     material.dispose();
   }
-  for (const material of document.getRoot().listMaterials()) {
-    applyPresentationMaterial(material);
-  }
+  const partNodes: Node[] = [];
+  scene?.traverse((node) => {
+    partNodes.push(node);
+  });
+  applyPartAppearances(document, partNodes, (name) => appearances.get(name));
   const primitivesOf = (): Primitive[] =>
     document
       .getRoot()
@@ -680,7 +690,13 @@ const applyGlbConvention = async (
     circuitJson,
     options: { finish },
     includeEdges,
-  }: { circuitJson: CircuitElement[]; options: BoardViewOptions; includeEdges: boolean },
+    appearances,
+  }: {
+    circuitJson: CircuitElement[];
+    options: BoardViewOptions;
+    includeEdges: boolean;
+    appearances: ReadonlyMap<string, PartAppearance>;
+  },
 ): Promise<Uint8Array<ArrayBuffer>> => {
   const io = new WebIO().registerExtensions(allExtensions);
   const document = await io.readBinary(glb);
@@ -688,7 +704,7 @@ const applyGlbConvention = async (
   const scene = root.getDefaultScene() ?? root.listScenes()[0];
   // Converter part bodies only: the presentation board below is built afterwards.
   markClosedMeshesSingleSided(document);
-  await presentBoard(document, scene, { circuitJson, options: { finish }, includeEdges });
+  await presentBoard(document, scene, { circuitJson, options: { finish }, includeEdges, appearances });
   if (!scene) {
     return glb;
   }
@@ -718,7 +734,59 @@ const applyGlbConvention = async (
   });
 };
 
-type ConverterOutput = { glb: Uint8Array<ArrayBuffer>; issues: KernelIssue[] };
+type ConverterOutput = {
+  glb: Uint8Array<ArrayBuffer>;
+  issues: KernelIssue[];
+  /** Each part node's colour source, per-model material fixes and LED lens, by node (source component) name. */
+  appearances: ReadonlyMap<string, PartAppearance>;
+};
+
+// How each part's materials should be read, from the converter input (after `withPackModels`): pack models,
+// generic bodies and STEP models carry KiCad's palette as linear colours, user GLBs carry authored linear colours,
+// and everything else (footprinter bodies, OBJ, STL) carries authored sRGB. LEDs add their lens colour.
+const partAppearances = async (input: CircuitElement[]): Promise<Map<string, PartAppearance>> => {
+  const pack = await loadKicadPack();
+  const { kicadPalette, ledTint } = await import('#presentation-materials.js');
+  const sources = new Map(
+    input
+      .filter((element) => element.type === 'source_component')
+      .map((element) => [stringField(element, 'source_component_id'), element] as const),
+  );
+  const appearances = new Map<string, PartAppearance>();
+  for (const element of input) {
+    if (element.type !== 'cad_component') {
+      continue;
+    }
+    const source = sources.get(stringField(element, 'source_component_id'));
+    const name = source ? stringField(source, 'name') : undefined;
+    if (!source || !name) {
+      continue;
+    }
+    const isLed = stringField(source, 'ftype') === 'simple_led';
+    // Core writes a `<led wavelength>` prop to the source component as `wave_length`.
+    const wavelength: unknown = Reflect.get(source, 'wave_length') ?? Reflect.get(source, 'wavelength');
+    const ledColor = isLed ? ledTint(Reflect.get(source, 'color'), wavelength) : undefined;
+    const led = ledColor ? { ledColor } : {};
+    const glb = stringField(element, 'model_glb_url') ?? stringField(element, 'model_gltf_url');
+    if (glb?.startsWith(`${packModelScheme}generic/`)) {
+      // A generic LED body is a white package; its upper half becomes the lens.
+      appearances.set(name, {
+        source: 'kicad',
+        ...(isLed ? { lens: { color: kicadPalette['white body'], form: 'cap' }, ...led } : {}),
+      });
+    } else if (glb?.startsWith(packModelScheme)) {
+      const entry = pack.ofModelUrl(glb);
+      appearances.set(name, { source: 'kicad', ...entry?.appearance, ...(entry?.appearance?.lens ? led : {}) });
+    } else if (glb) {
+      appearances.set(name, { source: 'linear' });
+    } else if (stringField(element, 'model_step_url')) {
+      appearances.set(name, { source: 'kicad' });
+    } else {
+      appearances.set(name, { source: 'srgb' });
+    }
+  }
+  return appearances;
+};
 
 // The converter's GLB per settled circuit and parts mode. It takes seconds on a dense board, while
 // the post-pass (presentation board, edges) is cheap, so a view change such as the edge toggle
@@ -728,18 +796,21 @@ const converterOutputs = new WeakMap<CircuitElement[], Map<boolean, Promise<Conv
 const convert = async (circuitJson: CircuitElement[], online: boolean): Promise<ConverterOutput> => {
   const { convertCircuitJsonToGltf } = await import('#engine/gltf.js');
   // The converter never rasterizes a board texture: the presentation board is layer geometry.
+  let input: CircuitElement[] = circuitJson;
   const { value, issues } = await withOfflineFetch(
-    async () =>
-      convertCircuitJsonToGltf(asCircuitJson(await withPackModels(circuitJson)), {
+    async () => {
+      input = await withPackModels(circuitJson);
+      return convertCircuitJsonToGltf(asCircuitJson(input), {
         format: 'glb',
         boardTextureResolution: 0,
-      }),
+      });
+    },
     { online },
   );
   if (!(value instanceof ArrayBuffer)) {
     throw new TypeError('circuit-json-to-gltf did not return binary GLB bytes.');
   }
-  return { glb: new Uint8Array(value), issues };
+  return { glb: new Uint8Array(value), issues, appearances: await partAppearances(input) };
 };
 
 const convertedGlb = async (circuitJson: CircuitElement[], online: boolean): Promise<ConverterOutput> => {
@@ -771,7 +842,13 @@ const circuitJsonToGlb = async (
   const converted = await convertedGlb(circuitJson, online);
   // Each pass reads its own copy, so no edit can reach the cached bytes.
   const { value: content, issues } = await withOfflineFetch(
-    async () => applyGlbConvention(new Uint8Array(converted.glb), convention, { circuitJson, options, includeEdges }),
+    async () =>
+      applyGlbConvention(new Uint8Array(converted.glb), convention, {
+        circuitJson,
+        options,
+        includeEdges,
+        appearances: converted.appearances,
+      }),
     { online },
   );
   return { content, issues: [...converted.issues, ...issues] };

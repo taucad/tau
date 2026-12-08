@@ -1,0 +1,225 @@
+import { Document, NodeIO } from '@gltf-transform/core';
+import type { Primitive } from '@gltf-transform/core';
+import type { Transmission } from '@gltf-transform/extensions';
+import { readFile } from 'node:fs/promises';
+import { describe, expect, it } from 'vitest';
+
+import { loadKicadPack } from '#kicad-pack.js';
+import {
+  applyPartAppearances,
+  authoredFinish,
+  kicadPalette,
+  ledTint,
+  matchKicadPalette,
+  resolveFinish,
+} from '#presentation-materials.js';
+import type { KicadColorName, PartAppearance, Rgb } from '#presentation-materials.js';
+
+const srgbToLinear = (value: number): number => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+/** A KiCad colour as the converter hands it over: linear, quantised to 8 bits. */
+const asConverted = (color: Rgb): number[] => [...color.map((value) => Math.round(srgbToLinear(value) * 255) / 255), 1];
+
+const metalNames = new Set<string>([
+  'metal grey pins',
+  'gold pins',
+  'metal grey',
+  'metal aluminum',
+  'metal bronze',
+  'metal silver',
+  'metal copper',
+]);
+
+describe('KiCad palette lookup', () => {
+  it.each(Object.entries(kicadPalette) as Array<[KicadColorName, Rgb]>)('matches %s to itself', (name, color) => {
+    expect(matchKicadPalette(color)).toBe(name);
+  });
+
+  it('decodes a KiCad colour once and finds its palette entry', () => {
+    expect(resolveFinish(asConverted(kicadPalette['gold pins']), { source: 'kicad' })).toMatchObject({
+      rule: 'gold pins',
+      finish: { metallic: 1 },
+    });
+    // The light-brown axial resistor lacquer is plastic, not gold.
+    expect(resolveFinish(asConverted(kicadPalette['light brown body']), { source: 'kicad' })).toMatchObject({
+      rule: 'light brown body',
+      finish: { metallic: 0 },
+    });
+  });
+
+  it('never turns KiCad red into ceramic tan', () => {
+    expect(resolveFinish(asConverted(kicadPalette['red body']), { source: 'kicad' }).rule).toBe('red body');
+  });
+
+  it('makes an LED body its lens, tinted by the LED colour', () => {
+    const appearance: PartAppearance = {
+      source: 'kicad',
+      lens: { color: kicadPalette['red body'], form: 'body' },
+      ledColor: [0.2, 0.82, 0.2],
+    };
+    const { rule, finish } = resolveFinish(asConverted(kicadPalette['red body']), appearance);
+    expect(rule).toBe('lens');
+    expect(finish.color).toEqual([0.2, 0.82, 0.2]);
+    expect(finish.translucent).toBeDefined();
+    expect(resolveFinish(asConverted(kicadPalette['metal grey pins']), appearance).rule).toBe('metal grey pins');
+  });
+
+  it('classifies authored sRGB colours by family', () => {
+    expect(authoredFinish([1, 0.84, 0]).metallic).toBe(1);
+    expect(authoredFinish([0.8, 0.8, 0.8]).metallic).toBe(1);
+    expect(authoredFinish([0.52, 0.42, 0.3])).toMatchObject({ metallic: 0, color: [0.52, 0.42, 0.3] });
+  });
+});
+
+describe('LED colour', () => {
+  it.each([
+    ['red', undefined, 'red'],
+    ['GREEN', undefined, 'green'],
+    ['warm_white', undefined, 'warm'],
+    [undefined, '470nm', 'blue'],
+    [undefined, '590nm', 'yellow'],
+    [undefined, 630, 'red'],
+  ] as const)('reads color %s, wavelength %s', (color, wavelength, expected) => {
+    const tint = ledTint(color, wavelength);
+    const reference = {
+      red: ledTint('red', undefined),
+      green: ledTint('green', undefined),
+      blue: ledTint('blue', undefined),
+      yellow: ledTint('yellow', undefined),
+      warm: ledTint('warm white', undefined),
+    }[expected];
+    expect(tint).toEqual(reference);
+  });
+
+  it('reads CSS hex colours and returns undefined without information', () => {
+    expect(ledTint('#ff8000', undefined)).toEqual([1, 128 / 255, 0]);
+    expect(ledTint(undefined, undefined)).toBeUndefined();
+  });
+});
+
+describe('KiCad pack materials (gallery audit)', async () => {
+  const pack = await loadKicadPack();
+  const io = new NodeIO();
+  const rows = await Promise.all(
+    pack.entries.map(async (entry) => {
+      const document = await io.readBinary(new Uint8Array(await readFile(entry.model)));
+      const appearance: PartAppearance = { source: 'kicad', ...entry.appearance };
+      return document
+        .getRoot()
+        .listMaterials()
+        .map((material) => ({
+          entry,
+          // The converter rounds each factor to 8 bits before writing it back.
+          resolved: resolveFinish(
+            material.getBaseColorFactor().map((value) => Math.round(value * 255) / 255),
+            appearance,
+          ),
+        }));
+    }),
+  );
+  const materials = rows.flat();
+
+  it('resolves every pack material to a palette entry, an override or a lens', () => {
+    const unmatched = materials.filter(({ resolved }) => resolved.rule === 'unmatched');
+    expect(unmatched.map(({ entry }) => entry.name)).toEqual([]);
+    expect(materials.length).toBe(281);
+  });
+
+  it('keeps metals metal and dielectrics dielectric', () => {
+    for (const { entry, resolved } of materials) {
+      const name = resolved.rule.replace(/^override:/u, '');
+      const isMetal = metalNames.has(name) || name === 'leadframe';
+      expect(resolved.finish.metallic, `${entry.name}: ${resolved.rule}`).toBe(isMetal ? 1 : 0);
+    }
+  });
+
+  it('uses every override and gives every LED model a lens', () => {
+    for (const entry of pack.entries) {
+      for (const override of entry.appearance?.materials ?? []) {
+        expect(
+          materials.some(
+            ({ entry: owner, resolved }) => owner === entry && resolved.rule === `override:${override.finish}`,
+          ),
+          `${entry.name}: ${override.finish}`,
+        ).toBe(true);
+      }
+      if (entry.name.startsWith('LED_THT/')) {
+        expect(materials.some(({ entry: owner, resolved }) => owner === entry && resolved.rule === 'lens')).toBe(true);
+      }
+    }
+    const capped = pack.entries.filter((entry) => entry.appearance?.lens?.form === 'cap').map((entry) => entry.name);
+    expect(capped).toEqual([
+      'LED_SMD/LED_0402_1005Metric',
+      'LED_SMD/LED_0603_1608Metric',
+      'LED_SMD/LED_0805_2012Metric',
+      'LED_SMD/LED_1206_3216Metric',
+    ]);
+  });
+});
+
+describe('applyPartAppearances', () => {
+  const box = (document: Document, color: Rgb, top: number) => {
+    const positions = new Float32Array([0, 0, 0, 1, 0, 0, 1, top, 0, 0, top, 1, 1, top, 1, 0, 0, 1]);
+    return document
+      .createPrimitive()
+      .setAttribute('POSITION', document.createAccessor().setType('VEC3').setArray(positions))
+      .setMaterial(
+        document.createMaterial().setBaseColorFactor(asConverted(color) as [number, number, number, number]),
+      );
+  };
+  const transmissionOf = (material: ReturnType<Primitive['getMaterial']> | undefined) =>
+    material?.getExtension<Transmission>('KHR_materials_transmission');
+
+  it('gives LEDs that share a mesh their own lens colours', () => {
+    const document = new Document();
+    const mesh = document
+      .createMesh()
+      .addPrimitive(box(document, kicadPalette['red body'], 8))
+      .addPrimitive(box(document, kicadPalette['metal grey pins'], 1));
+    const scene = document.createScene();
+    const red = document.createNode('LED1').setMesh(mesh);
+    const green = document.createNode('LED2').setMesh(mesh);
+    scene.addChild(red).addChild(green);
+    const lens = { color: kicadPalette['red body'], form: 'body' } as const;
+    const appearances = new Map<string, PartAppearance>([
+      ['LED1', { source: 'kicad', lens, ledColor: [0.9, 0.08, 0.05] }],
+      ['LED2', { source: 'kicad', lens, ledColor: [0.2, 0.82, 0.2] }],
+    ]);
+    applyPartAppearances(document, [red, green], (name) => appearances.get(name));
+
+    expect(red.getMesh()).not.toBe(green.getMesh());
+    const [redLens, redLeads] = red
+      .getMesh()!
+      .listPrimitives()
+      .map((primitive) => primitive.getMaterial());
+    const [greenLens, greenLeads] = green
+      .getMesh()!
+      .listPrimitives()
+      .map((primitive) => primitive.getMaterial());
+    expect(transmissionOf(redLens)?.getTransmissionFactor()).toBeGreaterThan(0.3);
+    expect(redLens!.getBaseColorFactor()[0]).toBeGreaterThan(redLens!.getBaseColorFactor()[1]);
+    expect(greenLens!.getBaseColorFactor()[1]).toBeGreaterThan(greenLens!.getBaseColorFactor()[0]);
+    // Identical finishes share one material.
+    expect(redLeads).toBe(greenLeads);
+    expect(redLeads!.getMetallicFactor()).toBe(1);
+    // The converter's own materials are gone.
+    expect(document.getRoot().listMaterials()).toHaveLength(3);
+  });
+
+  it('caps an SMD LED package with a lens over its upper half', () => {
+    const document = new Document();
+    const node = document
+      .createNode('LED1')
+      .setMesh(document.createMesh().addPrimitive(box(document, kicadPalette['white body'], 1)));
+    document.createScene().addChild(node);
+    applyPartAppearances(document, [node], () => ({
+      source: 'kicad',
+      lens: { color: kicadPalette['white body'], form: 'cap' },
+      ledColor: [0.1, 0.3, 0.95],
+    }));
+    const [body, cap] = node.getMesh()!.listPrimitives();
+    expect(body!.getAttribute('POSITION')!.getMax([])[1]).toBeCloseTo(0.5, 5);
+    expect(cap!.getAttribute('POSITION')!.getMax([])[1]).toBeCloseTo(1, 5);
+    expect(transmissionOf(cap!.getMaterial())).toBeTruthy();
+    expect(transmissionOf(body!.getMaterial())).toBeFalsy();
+  });
+});

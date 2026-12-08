@@ -10,14 +10,30 @@
  * libraries exception (see `licenses/kicad-libraries.md`); boards made with them may use any licence.
  */
 
-/** Bump when entries or tessellation change: it is part of the kernel's cache identity. @public */
-export const kicadPackVersion = '2026.11.2';
+import type { LensAppearance, MaterialOverride } from '#presentation-materials.js';
+
+/**
+ * Bump when entries, tessellation or how their materials present change: it is part of the kernel's cache
+ * identity. @public
+ */
+export const kicadPackVersion = '2026.12.1';
 
 /** The mirror the pack is built from, and where the online parts mode fetches KiCad footprints. @public */
 export const kicadFootprintCacheUrl = 'https://kicad-mod-cache.tscircuit.com';
 
 /** The URL scheme the kernel gives pack models in converter input; the fetch guard serves it. */
 export const packModelScheme = 'tau-models:';
+
+/**
+ * How an entry's model presents beyond KiCad's palette: materials whose KiCad colour does not say what the real
+ * part is made of, and which material is an LED's lens.
+ *
+ * @public
+ */
+export type KicadPackAppearance = {
+  readonly materials?: readonly MaterialOverride[];
+  readonly lens?: LensAppearance;
+};
 
 /** A footprinter footprint the pack's model replaces the generic body of. @public */
 export type KicadPackFootprinter = {
@@ -40,6 +56,8 @@ export type KicadPackEntry = {
   readonly footprinterRotation?: number;
   readonly footprint: URL;
   readonly model: URL;
+  /** Per-model material fixes and the LED lens; absent when KiCad's palette says it all. */
+  readonly appearance?: KicadPackAppearance;
 };
 
 /** The loaded pack: its entries and their lookups. @public */

@@ -587,7 +587,7 @@ describe('TscircuitKernel', () => {
                   </footprint>
                 }
               />
-              <led name="LED1" color="green" footprint="0603" pcbX={-8} pcbY={8} />
+              <led name="LED1" wavelength="525nm" footprint="0603" pcbX={-8} pcbY={8} />
               <pinheader name="J1" pinCount={2} pitch="5.08mm" footprint="pinrow2_p5.08mm_id1.3mm_od2.4mm" pcbX={-10} />
             </board>
           );
@@ -600,7 +600,7 @@ describe('TscircuitKernel', () => {
       const cad = circuitJson.filter((element) => element.type === 'cad_component');
       expect(cad.map((element): unknown => Reflect.get(element, 'footprinter_string'))).toEqual([
         undefined,
-        '0603_color(green)',
+        '0603',
         'pinrow2_p5.08mm_id1.3mm_od2.4mm',
       ]);
       const io = await createNodeIo();
@@ -625,6 +625,16 @@ describe('TscircuitKernel', () => {
       expect(inductorBody.max[1]! - inductorBody.min[1]!).toBeGreaterThan(2.5);
       // The KiCad LED, not tscircuit's generic block: KiCad models carry several materials.
       expect(nodes.get('LED1')?.getMesh()?.listPrimitives().length).toBeGreaterThan(1);
+      // Its white package carries a translucent lens in the colour of the LED's wavelength.
+      const lens = nodes
+        .get('LED1')
+        ?.getMesh()
+        ?.listPrimitives()
+        .map((primitive) => primitive.getMaterial())
+        .find((material) => material?.getExtension('KHR_materials_transmission'));
+      const [red = 0, green = 0, blue = 0] = lens?.getBaseColorFactor() ?? [];
+      expect(green).toBeGreaterThan(red);
+      expect(green).toBeGreaterThan(blue);
       // The screw terminal stands on its pins: its pin row is centred on J1, whose pins run along X.
       const terminal = boundsMm('J1');
       expect(terminal.max[1]! - terminal.min[1]!).toBeGreaterThan(8);

@@ -37,7 +37,12 @@ type CameraState = {
 const mocks = vi.hoisted(() => ({
   graphicsSend: vi.fn(),
   setOperationTimeout: vi.fn(),
-  cameraSend: vi.fn(),
+  // A camera that shows each angle it is sent, as the real one does at once.
+  cameraSend: vi.fn((event: { type: string; verticalFieldOfView?: number }) => {
+    if (event.type === 'setVerticalFieldOfView' && event.verticalFieldOfView !== undefined) {
+      mocks.fieldOfView = event.verticalFieldOfView;
+    }
+  }),
   geometryFormat: 'gltf' as 'gltf' | 'svg',
   fieldOfView: 42,
   smallSize: 0.001,
@@ -67,7 +72,12 @@ vi.mock('#hooks/use-graphics.jsx', () => ({
         },
       },
     }),
-  useCameraRig: () => ({ actorRef: { send: mocks.cameraSend } }),
+  useCameraRig: () => ({
+    actorRef: {
+      send: mocks.cameraSend,
+      getSnapshot: () => ({ context: { view: { requestedVerticalFieldOfView: mocks.fieldOfView } } }),
+    },
+  }),
   useCameraSelector: <T,>(selector: (state: CameraState) => T): T =>
     selector({
       context: { view: { requestedVerticalFieldOfView: mocks.fieldOfView } },
@@ -107,6 +117,24 @@ const openViewerSettings = async (
 ): Promise<void> => {
   renderViewerSettings(viewFields);
   await user.click(screen.getByRole('button', { name: 'Viewer settings' }));
+};
+
+/** Drags a slider from x 0 through each x in `moves`, then releases it, or cancels the drag. */
+const dragSlider = (
+  slider: HTMLElement,
+  moves: readonly number[],
+  { cancel = false }: { cancel?: boolean } = {},
+): void => {
+  const fire = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', clientX: number): void => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX });
+    Object.defineProperty(event, 'pointerId', { value: 1 });
+    fireEvent(slider, event);
+  };
+  fire('pointerdown', 0);
+  for (const x of moves) {
+    fire('pointermove', x);
+  }
+  fire(cancel ? 'pointercancel' : 'pointerup', moves.at(-1) ?? 0);
 };
 
 const setFieldOfView = (verticalFieldOfView: number): { type: string; verticalFieldOfView: number } => ({
@@ -149,7 +177,7 @@ describe('ViewerSettings', () => {
   });
 
   describe('with the host view commands (T3.5)', () => {
-    it('should set each toggle, the up direction and the field of view in the view and send nothing live', async () => {
+    it('should set each toggle, the up direction and the field of view in the view, showing only the angle live', async () => {
       const user = userEvent.setup();
       const set = vi.fn();
       await openViewerSettings(user, { set, reset: vi.fn() });
@@ -181,9 +209,10 @@ describe('ViewerSettings', () => {
         ['fieldOfView', 43],
       ]);
       expect(mocks.graphicsSend).not.toHaveBeenCalled();
-      expect(mocks.cameraSend).not.toHaveBeenCalled();
+      // The camera shows the angle at once instead of waiting for the record's write to come back.
+      expect(mocks.cameraSend).toHaveBeenCalledExactlyOnceWith(setFieldOfView(43));
     });
-    it('should step the field of view from the angle still being written, and from the camera once it is refused', async () => {
+    it('should show each step at once, write each, and go back to the saved angle when the latest write is refused', async () => {
       const user = userEvent.setup();
       const writes: Array<PromiseWithResolvers<boolean>> = [];
       const set = vi.fn(async (_leaf: string, _value: unknown) => {
@@ -196,20 +225,60 @@ describe('ViewerSettings', () => {
         screen.getByRole('menuitem', { name: `${fieldOfViewName}, 42°` }).focus();
       });
 
-      // The camera still shows 42° while both writes are in flight.
+      // Both steps show while their writes are still in flight, and the second counts from the first.
       await user.keyboard('{ArrowRight}{ArrowRight}');
       expect(set.mock.calls).toEqual([
         ['fieldOfView', 43],
         ['fieldOfView', 44],
       ]);
+      expect(mocks.cameraSend.mock.calls).toEqual([[setFieldOfView(43)], [setFieldOfView(44)]]);
 
-      // The newer write is refused: the next step counts from what the camera shows again.
+      // An older write settling late changes nothing; the refused latest one puts the saved angle back.
       await act(async () => {
+        writes[0]!.resolve(true);
         writes.at(-1)!.resolve(false);
-        await writes.at(-1)!.promise;
+        await Promise.all(writes.map(async (write) => write.promise));
       });
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(42));
+
       await user.keyboard('{ArrowRight}');
       expect(set).toHaveBeenLastCalledWith('fieldOfView', 43);
+    });
+
+    it('should preview a drag on the camera and write only the angle it is released at', async () => {
+      const user = userEvent.setup();
+      const set = vi.fn(async (_leaf: string, _value: unknown) => true);
+      await openViewerSettings(user, { set, reset: vi.fn() });
+      const slider = screen
+        .getByRole('spinbutton', { name: fieldOfViewName })
+        .closest<HTMLElement>('[data-slot="dropdown-menu-slider-item"]')!;
+      Object.defineProperty(slider, 'offsetWidth', { configurable: true, value: 90 });
+
+      dragSlider(slider, [10, 20, 30, 40]);
+
+      // Every step of the drag moves the camera; the record is written once, at the release.
+      expect(mocks.cameraSend.mock.calls).toEqual([
+        [setFieldOfView(52)],
+        [setFieldOfView(62)],
+        [setFieldOfView(72)],
+        [setFieldOfView(82)],
+      ]);
+      expect(set.mock.calls).toEqual([['fieldOfView', 82]]);
+    });
+
+    it('should put the camera back when a drag is abandoned, writing nothing', async () => {
+      const user = userEvent.setup();
+      const set = vi.fn(async (_leaf: string, _value: unknown) => true);
+      await openViewerSettings(user, { set, reset: vi.fn() });
+      const slider = screen
+        .getByRole('spinbutton', { name: fieldOfViewName })
+        .closest<HTMLElement>('[data-slot="dropdown-menu-slider-item"]')!;
+      Object.defineProperty(slider, 'offsetWidth', { configurable: true, value: 90 });
+
+      dragSlider(slider, [10, 30], { cancel: true });
+
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(42));
+      expect(set).not.toHaveBeenCalled();
     });
   });
 
@@ -285,10 +354,10 @@ describe('ViewerSettings', () => {
       expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(43));
 
       await user.keyboard('{Shift>}{ArrowUp}{/Shift}');
-      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(47));
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(48));
 
       await user.keyboard('{Shift>}{ArrowDown}{/Shift}');
-      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(37));
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(43));
     });
 
     it('should round and clamp stepped and typed angles to 0–90°', async () => {
@@ -339,7 +408,7 @@ describe('ViewerSettings', () => {
       await user.keyboard('{ArrowRight}');
       expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(43));
       await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
-      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(47));
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(48));
     });
   });
 

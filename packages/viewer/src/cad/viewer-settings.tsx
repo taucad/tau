@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
+import React, { useCallback, useRef, useState, useMemo } from 'react';
 import type { ClassValue } from 'clsx';
 import {
   Aperture,
@@ -38,6 +38,7 @@ import { AxisLabel } from '#cad/section-tool-row.jsx';
 import { InfoTooltip } from '@taucad/ui/components/info-tooltip';
 import { DropdownMenuSliderItem, preventMenuSliderEscapeDismissal } from '@taucad/ui/components/menu-slider-item';
 import { useCameraRig, useCameraSelector, useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
+import type { ThreeCameraRig } from '@taucad/three/camera';
 import { clamp } from '@taucad/ui/utils/number';
 import { formatNumberEngineeringNotation } from '#utils/number.js';
 import { gridUnitOptions, maxGridDigits } from '#cad/grid-unit-options.js';
@@ -170,6 +171,23 @@ function SliderRowTrigger({
 }
 
 /**
+ * The angle the camera shows now, read at the moment of a step or a settled write rather than from the last render.
+ *
+ * @param cameraRig - The view's camera rig.
+ * @returns The requested vertical field of view in degrees; 0 is orthographic.
+ */
+const selectRequestedFieldOfView = (cameraRig: ThreeCameraRig): number =>
+  cameraRig.actorRef.getSnapshot().context.view.requestedVerticalFieldOfView;
+
+/**
+ * The camera throws on an angle outside its range, so typed values are clamped as well as stepped ones.
+ *
+ * @param value - A dragged, typed or stepped value.
+ * @returns The whole angle in 0–90°.
+ */
+const toFieldOfViewAngle = (value: number): number => clamp(Math.round(value), 0, maxVerticalFieldOfView);
+
+/**
  * The field of view, 0–90° where 0° is orthographic. The row owns its camera subscription, so a scrub re-renders
  * only this row.
  */
@@ -178,53 +196,92 @@ function FieldOfViewRow(): React.JSX.Element {
   const viewFields = useViewerViewFields();
   const fieldOfView = useCameraSelector((state) => state.context.view.requestedVerticalFieldOfView);
   const mark = leafMark(viewFields, 'fieldOfView');
-  /* The angle a view command is still writing, which the next step counts from until the camera shows it. `write`
-   * names the command, so an older write that is refused never clears a newer angle. */
-  const pendingRef = useRef<Readonly<{ angle: number; write: number }> | undefined>(undefined);
+  /*
+   * The camera shows every angle at once; the host's view record is written only for an angle the person settles on
+   * (a released drag, a typed value, an arrow step). A record write is a file write whose own publication reaches the
+   * camera much later, so a drag that waited on it moved the view a few times a second.
+   *
+   * `saved` is the angle the record holds while a drag previews or a write is in flight, and `writing` the angle the
+   * latest write is saving. An abandoned drag goes back to the angle being written, else the saved one; a refused
+   * latest write goes back to the saved one. `write` names each command, so an older write that settles late never
+   * touches a newer one.
+   */
+  const savedRef = useRef<number | undefined>(undefined);
+  const writingRef = useRef<Readonly<{ angle: number; write: number }> | undefined>(undefined);
   const writesRef = useRef(0);
-  useEffect(() => {
-    if (pendingRef.current?.angle === fieldOfView) {
-      pendingRef.current = undefined;
-    }
-  }, [fieldOfView]);
 
-  // The camera throws on an angle outside its range, so typed values are clamped as well as stepped ones.
+  const readFieldOfView = useCallback(() => selectRequestedFieldOfView(cameraRig), [cameraRig]);
+  const showFieldOfView = useCallback(
+    (verticalFieldOfView: number) => {
+      const current = readFieldOfView();
+      savedRef.current ??= current;
+      if (current !== verticalFieldOfView) {
+        cameraRig.actorRef.send({ type: 'setVerticalFieldOfView', verticalFieldOfView });
+      }
+    },
+    [cameraRig, readFieldOfView],
+  );
+
+  const previewFieldOfView = useCallback(
+    (value: number) => {
+      showFieldOfView(toFieldOfViewAngle(value));
+    },
+    [showFieldOfView],
+  );
+
+  const cancelFieldOfView = useCallback(() => {
+    const back = writingRef.current?.angle ?? savedRef.current;
+    if (writingRef.current === undefined) {
+      savedRef.current = undefined;
+    }
+    if (back !== undefined && back !== readFieldOfView()) {
+      cameraRig.actorRef.send({ type: 'setVerticalFieldOfView', verticalFieldOfView: back });
+    }
+  }, [cameraRig, readFieldOfView]);
+
   const setFieldOfView = useCallback(
     (value: number) => {
-      const verticalFieldOfView = clamp(Math.round(value), 0, maxVerticalFieldOfView);
-      if (!viewFields) {
-        cameraRig.actorRef.send({ type: 'setVerticalFieldOfView', verticalFieldOfView });
-        return;
-      }
-      const written = viewFields.set('fieldOfView', verticalFieldOfView);
+      const verticalFieldOfView = toFieldOfViewAngle(value);
+      showFieldOfView(verticalFieldOfView);
+      const written = viewFields?.set('fieldOfView', verticalFieldOfView);
       if (written === undefined) {
+        // No host, or one that wrote at once: the camera's angle is the saved one.
+        savedRef.current = undefined;
+        writingRef.current = undefined;
         return;
       }
       writesRef.current += 1;
       const write = writesRef.current;
-      pendingRef.current = { angle: verticalFieldOfView, write };
-      const forgetRefused = async (): Promise<void> => {
+      writingRef.current = { angle: verticalFieldOfView, write };
+      const settle = async (): Promise<void> => {
         let saved = false;
         try {
           saved = await written;
         } catch {
           // The host reports its own failure.
         }
-        if (!saved && pendingRef.current?.write === write) {
-          pendingRef.current = undefined;
+        if (writingRef.current?.write !== write) {
+          return;
+        }
+        writingRef.current = undefined;
+        const back = savedRef.current;
+        // A drag still previewing past the saved angle keeps it as the angle to go back to.
+        savedRef.current = saved && readFieldOfView() !== verticalFieldOfView ? verticalFieldOfView : undefined;
+        if (!saved && back !== undefined && back !== readFieldOfView()) {
+          cameraRig.actorRef.send({ type: 'setVerticalFieldOfView', verticalFieldOfView: back });
         }
       };
-      void forgetRefused();
+      void settle();
     },
-    [cameraRig, viewFields],
+    [cameraRig, readFieldOfView, showFieldOfView, viewFields],
   );
 
   const stepFieldOfView = useCallback(
     (direction: -1 | 1, { shift }: { shift: boolean }) => {
-      const from = pendingRef.current?.angle ?? fieldOfView;
-      setFieldOfView(from + direction * (shift ? shiftVerticalFieldOfViewStep : 1));
+      // The camera already shows the last step, so the next one counts from it.
+      setFieldOfView(readFieldOfView() + direction * (shift ? shiftVerticalFieldOfViewStep : 1));
     },
-    [fieldOfView, setFieldOfView],
+    [readFieldOfView, setFieldOfView],
   );
 
   const isSheet = useIsSettingsSheet();
@@ -243,7 +300,9 @@ function FieldOfViewRow(): React.JSX.Element {
           max={maxVerticalFieldOfView}
           step={1}
           unit='°'
-          onValueChange={setFieldOfView}
+          onValueChange={previewFieldOfView}
+          onValueCommit={setFieldOfView}
+          onValueCancel={cancelFieldOfView}
         />
       ) : (
         <Tooltip>
@@ -256,7 +315,9 @@ function FieldOfViewRow(): React.JSX.Element {
                 step={1}
                 trailingAdornment='°'
                 aria-label='Field of view, 0° is orthographic'
-                onValueChange={setFieldOfView}
+                onValueChange={previewFieldOfView}
+                onValueCommit={setFieldOfView}
+                onValueCancel={cancelFieldOfView}
                 onStep={stepFieldOfView}
               >
                 <Aperture />

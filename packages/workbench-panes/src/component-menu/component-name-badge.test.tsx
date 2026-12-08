@@ -1,14 +1,15 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { createActor, createAsyncLogic } from 'xstate';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Mechanism } from '@taucad/kinematics';
 import type { GeometryComponentManifest, GeometryComponentNode } from '@taucad/types';
 import { GraphicsProvider } from '@taucad/viewer/hooks/use-graphics';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import {
+  createModelComponentNameBadgePlacement,
   HoveredModelComponentBadge,
   ModelComponentNameBadge,
-  placeModelComponentNameBadge,
+  modelComponentNameBadgeTranslate,
   useHoveredModelComponentName,
 } from '#component-menu/component-name-badge.jsx';
 
@@ -17,51 +18,81 @@ const boxOf = (element: Element, box: { left: number; top: number; width: number
     DOMRect.fromRect({ x: box.left, y: box.top, width: box.width, height: box.height });
 };
 
-describe('placeModelComponentNameBadge', () => {
+describe('modelComponentNameBadgeTranslate', () => {
   it('should place the label below and right of the pointer, relative to the layout', () => {
-    const layout = document.createElement('div');
-    boxOf(layout, { left: 10, top: 20, width: 600, height: 400 });
-
-    placeModelComponentNameBadge(layout, { clientX: 74, clientY: 92 });
-
-    expect(layout.style.getPropertyValue('--viewer-hover-label-x')).toBe('64px');
-    expect(layout.style.getPropertyValue('--viewer-hover-label-y')).toBe('72px');
-    expect(layout.style.getPropertyValue('--viewer-hover-label-translate-x')).toBe('8px');
-    expect(layout.style.getPropertyValue('--viewer-hover-label-translate-y')).toBe('10px');
+    expect(
+      modelComponentNameBadgeTranslate({ left: 10, top: 20, width: 600, height: 400 }, { clientX: 74, clientY: 92 }),
+    ).toBe('72px 82px');
   });
 
   it('should flip the label left near the right edge and above near the controls', () => {
-    const layout = document.createElement('div');
-    const controls = document.createElement('div');
-    boxOf(layout, { left: 0, top: 0, width: 600, height: 400 });
-    boxOf(controls, { left: 0, top: 340, width: 600, height: 60 });
-
-    placeModelComponentNameBadge(layout, { clientX: 500, clientY: 300 }, controls);
-
-    expect(layout.style.getPropertyValue('--viewer-hover-label-translate-x')).toBe('calc(-100% - 8px)');
-    expect(layout.style.getPropertyValue('--viewer-hover-label-translate-y')).toBe('calc(-100% - 10px)');
+    expect(
+      modelComponentNameBadgeTranslate(
+        { left: 0, top: 0, width: 600, height: 400 },
+        { clientX: 500, clientY: 300 },
+        340,
+      ),
+    ).toBe('calc(500px - 100% - 8px) calc(300px - 100% - 10px)');
   });
 
   it('should flip the label left once its widest name would pass the right edge', () => {
-    const layout = document.createElement('div');
-    boxOf(layout, { left: 0, top: 0, width: 600, height: 400 });
+    const layout = { left: 0, top: 0, width: 600, height: 400 };
 
     /* 18rem of label and its 8 px offset: 296 px from the edge. */
-    placeModelComponentNameBadge(layout, { clientX: 304, clientY: 100 });
-    expect(layout.style.getPropertyValue('--viewer-hover-label-translate-x')).toBe('8px');
-
-    placeModelComponentNameBadge(layout, { clientX: 305, clientY: 100 });
-    expect(layout.style.getPropertyValue('--viewer-hover-label-translate-x')).toBe('calc(-100% - 8px)');
+    expect(modelComponentNameBadgeTranslate(layout, { clientX: 304, clientY: 100 })).toBe('312px 110px');
+    expect(modelComponentNameBadgeTranslate(layout, { clientX: 305, clientY: 100 })).toBe(
+      'calc(305px - 100% - 8px) 110px',
+    );
   });
 
   it('should keep the label inside the layout when the pointer leaves it mid-move', () => {
+    expect(
+      modelComponentNameBadgeTranslate({ left: 0, top: 0, width: 300, height: 200 }, { clientX: -40, clientY: 260 }),
+    ).toBe('8px calc(200px - 100% - 10px)');
+  });
+});
+
+describe('createModelComponentNameBadgePlacement', () => {
+  it('should keep a hover move without touching the document until a label is attached, then place it there', () => {
+    const placement = createModelComponentNameBadgePlacement();
     const layout = document.createElement('div');
-    boxOf(layout, { left: 0, top: 0, width: 300, height: 200 });
+    const read = vi.fn(() => DOMRect.fromRect({ x: 10, y: 20, width: 600, height: 400 }));
+    layout.getBoundingClientRect = read;
 
-    placeModelComponentNameBadge(layout, { clientX: -40, clientY: 260 });
+    placement.hover(layout, { clientX: 74, clientY: 92 });
+    placement.hover(layout, { clientX: 84, clientY: 102 });
 
-    expect(layout.style.getPropertyValue('--viewer-hover-label-x')).toBe('0px');
-    expect(layout.style.getPropertyValue('--viewer-hover-label-y')).toBe('200px');
+    expect(read).not.toHaveBeenCalled();
+    expect(layout.getAttribute('style')).toBeNull();
+
+    const label = document.createElement('div');
+    placement.attach(label);
+
+    expect(label.style.translate).toBe('82px 92px');
+  });
+
+  it('should hide the label through a drag, keep it hidden across a re-attach and show it at the next hover', () => {
+    const placement = createModelComponentNameBadgePlacement();
+    const layout = document.createElement('div');
+    boxOf(layout, { left: 0, top: 0, width: 600, height: 400 });
+    const label = document.createElement('div');
+    placement.attach(label);
+    placement.hover(layout, { clientX: 50, clientY: 60 });
+
+    placement.drag();
+    const detach = placement.attach(label);
+
+    expect(label.style.visibility).toBe('hidden');
+    expect(label.style.translate).toBe('58px 70px');
+
+    placement.hover(layout, { clientX: 70, clientY: 80 });
+
+    expect(label.style.visibility).toBe('');
+    expect(label.style.translate).toBe('78px 90px');
+
+    detach();
+    placement.hover(layout, { clientX: 90, clientY: 100 });
+    expect(label.style.translate).toBe('78px 90px');
   });
 });
 
@@ -181,9 +212,10 @@ describe('HoveredModelComponentBadge', () => {
   it('should draw the hovered part until suppressed', () => {
     graphics = createGraphics();
     const actor = graphics;
+    const placement = createModelComponentNameBadgePlacement();
     const view = (isSuppressed: boolean) => (
       <GraphicsProvider graphicsRef={actor}>
-        <HoveredModelComponentBadge unitId={unitId} isSuppressed={isSuppressed} />
+        <HoveredModelComponentBadge unitId={unitId} isSuppressed={isSuppressed} placement={placement} />
       </GraphicsProvider>
     );
     const { rerender } = render(view(false));

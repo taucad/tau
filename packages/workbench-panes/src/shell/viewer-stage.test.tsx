@@ -208,13 +208,74 @@ describe('ViewerStage', () => {
 
       firePointer(region, 'pointermove', { clientX: 120, clientY: 80 });
 
-      expect(screen.getByTestId('model-component-name-badge')).toHaveTextContent('Herringbone gear');
-      expect(layout.style.getPropertyValue('--viewer-hover-label-x')).toBe('120px');
-      expect(layout.style.getPropertyValue('--viewer-hover-label-translate-y')).toBe('10px');
+      const badge = screen.getByTestId('model-component-name-badge');
+      expect(badge).toHaveTextContent('Herringbone gear');
+      expect(badge.style.translate).toBe('128px 90px');
 
       fireEvent.pointerLeave(region);
 
       expect(screen.queryByTestId('model-component-name-badge')).not.toBeInTheDocument();
+    });
+
+    it('should place the label by its own translate and write no inherited property on the stage', () => {
+      const { region, layout } = renderStage();
+      boxOf(layout, { left: 0, top: 0, width: 800, height: 600 });
+      showViewerModel(graphics!, 'model-1');
+      hoverViewerComponent(graphics!, gearComponentId);
+
+      firePointer(region, 'pointermove', { clientX: 120, clientY: 80 });
+      firePointer(region, 'pointermove', { clientX: 140, clientY: 90 });
+
+      /* An inherited custom property on the stage restyles every element under it, at every move (WebKit). */
+      expect(layout.getAttribute('style')).toBeNull();
+      expect(screen.getByTestId('model-component-name-badge').style.translate).toBe('148px 100px');
+    });
+
+    it('should read and write nothing in the document for a pointer move while no label is drawn', () => {
+      const { region, layout } = renderStage();
+      const read = vi.fn(() => DOMRect.fromRect({ x: 0, y: 0, width: 800, height: 600 }));
+      layout.getBoundingClientRect = read;
+      showViewerModel(graphics!, 'model-1');
+
+      firePointer(region, 'pointermove', { clientX: 120, clientY: 80 });
+      firePointer(region, 'pointermove', { clientX: 140, clientY: 90 });
+
+      expect(screen.queryByTestId('model-component-name-badge')).not.toBeInTheDocument();
+      expect(read).not.toHaveBeenCalled();
+      expect(layout.getAttribute('style')).toBeNull();
+    });
+
+    it('should take a move with a button held as a drag: the label hides and keeps its place', () => {
+      const { region, layout } = renderStage();
+      boxOf(layout, { left: 0, top: 0, width: 800, height: 600 });
+      showViewerModel(graphics!, 'model-1');
+      hoverViewerComponent(graphics!, gearComponentId);
+      firePointer(region, 'pointermove', { clientX: 120, clientY: 80 });
+      const badge = screen.getByTestId('model-component-name-badge');
+
+      firePointer(region, 'pointermove', { buttons: 1, clientX: 300, clientY: 300 });
+      firePointer(region, 'pointermove', { buttons: 1, clientX: 320, clientY: 310 });
+
+      expect(badge.style.visibility).toBe('hidden');
+      expect(badge.style.translate).toBe('128px 90px');
+
+      firePointer(region, 'pointermove', { clientX: 330, clientY: 320 });
+
+      expect(badge.style.visibility).toBe('');
+      expect(badge.style.translate).toBe('338px 330px');
+    });
+
+    it('should never draw the label for a touch, whose every move is a drag', () => {
+      const { region, layout } = renderStage();
+      boxOf(layout, { left: 0, top: 0, width: 800, height: 600 });
+      showViewerModel(graphics!, 'model-1');
+      hoverViewerComponent(graphics!, gearComponentId);
+
+      firePointer(region, 'pointermove', { pointerType: 'touch', buttons: 1, clientX: 120, clientY: 80 });
+      firePointer(region, 'pointermove', { pointerType: 'touch', buttons: 1, clientX: 140, clientY: 90 });
+
+      expect(screen.queryByTestId('model-component-name-badge')).not.toBeInTheDocument();
+      expect(layout.getAttribute('style')).toBeNull();
     });
 
     it('should flip the label above the pointer near the bottom controls', () => {
@@ -226,7 +287,7 @@ describe('ViewerStage', () => {
 
       firePointer(region, 'pointermove', { clientX: 120, clientY: 500 });
 
-      expect(layout.style.getPropertyValue('--viewer-hover-label-translate-y')).toBe('calc(-100% - 10px)');
+      expect(screen.getByTestId('model-component-name-badge').style.translate).toBe('128px calc(500px - 100% - 10px)');
     });
 
     it('should hide the label while the part menu is open', () => {

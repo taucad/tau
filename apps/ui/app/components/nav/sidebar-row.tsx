@@ -13,6 +13,7 @@
  */
 
 import type { ComponentProps, ComponentType, ReactNode } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { CircleAlert } from 'lucide-react';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Link } from 'react-router';
@@ -280,6 +281,13 @@ export function SidebarRowMenuButton({
   );
 }
 
+/** Whether this engine can tell overflow from `fade-label`'s own scroll timeline, so no measuring is needed. */
+function hasScrollTimeline(): boolean {
+  return (
+    typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('animation-timeline', 'scroll()')
+  );
+}
+
 /**
  * The row's name link, with an accessible sentence and optional tooltip.
  *
@@ -323,6 +331,27 @@ export function SidebarRowLink({
   /** The name's classes, in place of the default that fills the link and dissolves at its end. */
   readonly labelClassName?: string;
 }): React.JSX.Element {
+  const labelRef = useRef<HTMLSpanElement>(null);
+  /* Where scroll-driven animations are missing (Firefox), mark a name that fits as `data-overflow="false"`, so it
+     is drawn whole there as everywhere else and only an overflowing name dissolves. Other engines leave it to CSS. */
+  useLayoutEffect(() => {
+    const label = labelRef.current;
+    if (!label || hasScrollTimeline()) {
+      return undefined;
+    }
+    const measure = (): void => {
+      label.dataset['overflow'] = String(label.scrollWidth > label.clientWidth);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(label);
+    return () => {
+      observer.disconnect();
+    };
+  }, [name]);
   const link = (
     <Link
       to={to}
@@ -345,7 +374,9 @@ export function SidebarRowLink({
       onFocus={warmProjectWorkspace}
       onClick={onClick}
     >
-      <span className={labelClassName}>{name}</span>
+      <span ref={labelRef} className={labelClassName}>
+        {name}
+      </span>
     </Link>
   );
   if (sentence === undefined) {

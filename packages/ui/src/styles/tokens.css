@@ -686,6 +686,11 @@
   white-space: nowrap;
   mask-image: linear-gradient(to right, black, black calc(100% - var(--fade-label-size)), transparent);
 
+  /* Where scroll-driven animations are missing, a label its owner has measured as fitting is drawn whole. */
+  &[data-overflow='false'] {
+    mask-image: none;
+  }
+
   @supports (animation-timeline: scroll()) {
     mask-image: none;
     animation: fade-label-overflow linear both;

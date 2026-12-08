@@ -9,7 +9,13 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@taucad/ui/components/context-menu';
-import { SidebarRowActions, SidebarRowMenuButton, sidebarRowClass } from '#components/nav/sidebar-row.js';
+import { MemoryRouter } from 'react-router';
+import {
+  SidebarRowActions,
+  SidebarRowLink,
+  SidebarRowMenuButton,
+  sidebarRowClass,
+} from '#components/nav/sidebar-row.js';
 import type { SidebarRowMenuItems } from '#components/nav/sidebar-row.js';
 
 const items: SidebarRowMenuItems = ({ Item, Separator }) => (
@@ -129,6 +135,36 @@ describe('SidebarRowActions', () => {
     expect(actions).not.toBe(slot);
     expect(actions).toHaveClass('hidden', 'group-hover/row:flex', 'group-focus-within/row:flex', 'pointer-coarse:flex');
     expect(status.compareDocumentPosition(actions!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+});
+
+describe('SidebarRowLink without scroll-driven animations', () => {
+  const renderLink = (): HTMLElement => {
+    render(
+      <MemoryRouter>
+        <SidebarRowLink
+          to='/p/one'
+          name='A project name'
+          sentence={undefined}
+          descriptionId='d'
+          isActive={false}
+          isPending={false}
+          labelClassName='fade-label'
+        />
+      </MemoryRouter>,
+    );
+    return screen.getByText('A project name');
+  };
+
+  it('should mark a name that fits, so it is drawn whole as in engines with a scroll timeline', () => {
+    expect(renderLink()).toHaveAttribute('data-overflow', 'false');
+  });
+
+  it('should leave a name that overflows to dissolve at its end', () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(240);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(120);
+    expect(renderLink()).toHaveAttribute('data-overflow', 'true');
+    vi.restoreAllMocks();
   });
 });
 

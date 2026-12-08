@@ -597,7 +597,7 @@ function DropdownMenuDrawerItems({
  * row's text, and the divider under it, starts on one line.
  */
 const drawerMenuCardRowsClass =
-  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5 [&_[data-drawer-row]>span:first-child]:gap-(--drawer-row-gap) [&_[data-drawer-row]>span:first-child>svg:first-child]:size-5';
+  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5 [&_[data-drawer-row]>span:first-child]:gap-[var(--drawer-row-gap,0.75rem)] [&_[data-drawer-row]>span:first-child>svg:first-child]:size-5';
 
 /** One card of a menu's drawer: its optional label above it and its rows. */
 type DrawerMenuSection = { label?: React.ReactNode; rows: React.ReactNode[]; group?: React.ReactNode };

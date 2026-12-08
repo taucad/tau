@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-08T22:53:29.723Z",
+  "updatedAt": "2026-12-08T23:00:58.038Z",
   "ingested": [
     {
       "run": 45505317710,
@@ -21355,6 +21355,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48181179829,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3309",
+      "sha": "d86c6864d6d60f93c88d23c01e70cfb7c399b147",
+      "at": "2026-12-08T23:00:47Z",
+      "conclusion": "success",
+      "artifacts": 3,
+      "counted": 1356,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -21525,25 +21538,25 @@
       }
     },
     "api-e2e:test:git": {
-      "executions": 362,
-      "tests": 8688,
+      "executions": 363,
+      "tests": 8712,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-08T13:27:58Z",
+      "lastSeen": "2026-12-08T23:00:47Z",
       "targets": {
-        "test:git linux-x64": 343
+        "test:git linux-x64": 344
       }
     },
     "api-e2e:test:server-modes": {
-      "executions": 370,
-      "tests": 740,
+      "executions": 371,
+      "tests": 742,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-08T13:27:58Z",
+      "lastSeen": "2026-12-08T23:00:47Z",
       "targets": {
-        "test:server-modes linux-x64": 350
+        "test:server-modes linux-x64": 351
       }
     },
     "api-email:test": {
@@ -21679,25 +21692,25 @@
       }
     },
     "api:test": {
-      "executions": 524,
-      "tests": 328329,
+      "executions": 526,
+      "tests": 329603,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-08T13:27:58Z",
+      "lastSeen": "2026-12-08T23:00:47Z",
       "targets": {
-        "test linux-x64": 502
+        "test linux-x64": 504
       }
     },
     "api:test:models": {
-      "executions": 366,
-      "tests": 1858,
+      "executions": 367,
+      "tests": 1863,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-08T13:27:58Z",
+      "lastSeen": "2026-12-08T23:00:47Z",
       "targets": {
-        "test:models linux-x64": 347
+        "test:models linux-x64": 348
       }
     },
     "apps-runtime-e2e:vitest": {
@@ -21745,14 +21758,14 @@
       }
     },
     "billing-e2e:test": {
-      "executions": 589,
-      "tests": 30039,
+      "executions": 590,
+      "tests": 30090,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-08T22:16:49Z",
+      "lastSeen": "2026-12-08T23:00:47Z",
       "targets": {
-        "test linux-x64": 560
+        "test linux-x64": 561
       }
     },
     "billing-ui:test": {
@@ -24101,18 +24114,18 @@
       "targetKey": "test",
       "file": "app/api/git/git.controller.test.ts",
       "firstSeen": "2026-12-02T05:13:04Z",
-      "lastSeen": "2026-12-08T13:27:58Z",
+      "lastSeen": "2026-12-08T23:00:47Z",
       "lastFailure": "2026-12-02T05:13:04Z",
-      "executions": 40,
+      "executions": 41,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 39,
+      "passStreak": 40,
       "variants": {
         "linux-x64": {
-          "executions": 40,
+          "executions": 41,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-12-08T13:27:58Z",
+          "lastSeen": "2026-12-08T23:00:47Z",
           "stableBefore": 422
         }
       },
@@ -24133,14 +24146,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 17871134645191740294",
         "linux-x64 15923829199476607876",
         "linux-x64 8941578012362279126",
         "linux-x64 1630430309146140864",
         "linux-x64 10751655708592294742",
         "linux-x64 5497186951179271849",
         "linux-x64 4685303621983981339",
-        "linux-x64 18092126647477600842"
+        "linux-x64 18092126647477600842",
+        "linux-x64 14040471437966498831"
       ],
       "failureShas": [],
       "aliases": [],
@@ -24151,18 +24164,18 @@
       "targetKey": "test",
       "file": "app/api/telemetry/runtime-ingest.controller.test.ts",
       "firstSeen": "2026-11-27T13:46:46Z",
-      "lastSeen": "2026-12-08T13:27:58Z",
+      "lastSeen": "2026-12-08T23:00:47Z",
       "lastFailure": "2026-11-27T13:46:46Z",
-      "executions": 154,
+      "executions": 155,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 153,
+      "passStreak": 154,
       "variants": {
         "linux-x64": {
-          "executions": 154,
+          "executions": 155,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-12-08T13:27:58Z",
+          "lastSeen": "2026-12-08T23:00:47Z",
           "stableBefore": 196
         }
       },
@@ -24183,14 +24196,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 17871134645191740294",
         "linux-x64 15923829199476607876",
         "linux-x64 8941578012362279126",
         "linux-x64 1630430309146140864",
         "linux-x64 10751655708592294742",
         "linux-x64 5497186951179271849",
         "linux-x64 4685303621983981339",
-        "linux-x64 18092126647477600842"
+        "linux-x64 18092126647477600842",
+        "linux-x64 14040471437966498831"
       ],
       "failureShas": [],
       "aliases": [],
@@ -24289,31 +24302,31 @@
       "targetKey": "test:git",
       "file": "src/git/tau-publish.spec.ts",
       "firstSeen": "2026-11-25T23:08:01Z",
-      "lastSeen": "2026-12-08T13:27:58Z",
+      "lastSeen": "2026-12-08T23:00:47Z",
       "lastFailure": "2026-11-25T23:08:01Z",
-      "executions": 351,
+      "executions": 352,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 350,
+      "passStreak": 351,
       "variants": {
         "linux-x64": {
-          "executions": 351,
+          "executions": 352,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-08T13:27:58Z"
+          "lastSeen": "2026-12-08T23:00:47Z"
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 16121592599856871457",
         "linux-x64 15002117241572732996",
         "linux-x64 15517703050291436303",
         "linux-x64 14648826940828314235",
         "linux-x64 2177317190115253392",
         "linux-x64 6637964669471551585",
         "linux-x64 3090148044432597184",
-        "linux-x64 13485840403448186239"
+        "linux-x64 13485840403448186239",
+        "linux-x64 5499420718201932960"
       ],
       "failureShas": [
         "ad6a2532d452cea0cafe2e483aa7b341f6f5c576"
@@ -224093,7 +224106,6 @@
     }
   },
   "shadowTimedRuns": [
-    46106273777,
     46304413574,
     46304575557,
     46304695502,
@@ -224492,7 +224504,8 @@
     48058306741,
     48157223949,
     48157397134,
-    48161881655
+    48161881655,
+    48181179829
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #3156 2026-12-03": {
@@ -225615,9 +225628,9 @@
     },
     "api › app/api/git/git.controller.test.ts > GitController request budget (D22) > refuses an account cycling project ids once its account-wide window is spent": {
       "since": "2026-12-02T05:28:30Z",
-      "executions": 39,
+      "executions": 40,
       "failures": 0,
-      "streak": 39,
+      "streak": 40,
       "streakRuns": [
         {
           "run": 46817364067,
@@ -225852,14 +225865,20 @@
           "attempt": 1,
           "at": "2026-12-08T12:18:37Z",
           "passes": 1
+        },
+        {
+          "run": 48181179829,
+          "attempt": 1,
+          "at": "2026-12-08T22:53:42Z",
+          "passes": 1
         }
       ]
     },
     "api › app/api/telemetry/runtime-ingest.controller.test.ts > POST /v1/telemetry/ingest (T10) > should key signed-out batches by day and network: one IPv4, one IPv6 /64, never the viewer hash": {
       "since": "2026-11-30T23:43:52Z",
-      "executions": 71,
+      "executions": 72,
       "failures": 0,
-      "streak": 71,
+      "streak": 72,
       "streakRuns": [
         {
           "run": 46539180179,
@@ -226285,6 +226304,12 @@
           "run": 48058306741,
           "attempt": 1,
           "at": "2026-12-08T12:18:37Z",
+          "passes": 1
+        },
+        {
+          "run": 48181179829,
+          "attempt": 1,
+          "at": "2026-12-08T22:53:42Z",
           "passes": 1
         }
       ]

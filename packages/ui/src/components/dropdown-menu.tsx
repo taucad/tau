@@ -115,10 +115,10 @@ function selectDrawerRow(onSelect: ((event: Event) => void) | undefined, close: 
 }
 
 /* A checkbox or radio row in a drawer is an iOS grouped choice: its text starts where every row's does (past its icon,
-   if it has one), and its check trails the row in the accent colour, so its dividers line up with the card's. The
+   if it has one), and its check trails the row in the text colour, as a picker's does, so its dividers line up with the card's. The
    label is wrapped, so a leading icon is still the row's first part and a bare label never counts the check as one. */
 const drawerChoiceLabelClass = 'flex min-w-0 flex-1 items-center gap-(--drawer-row-gap)';
-const drawerChoiceCheckClass = 'pointer-events-none ml-auto size-5 shrink-0 stroke-[2.5] text-primary';
+const drawerChoiceCheckClass = 'pointer-events-none ml-auto size-5 shrink-0 stroke-[2.5] text-foreground';
 
 /* A row that holds its own controls (a toggle group) and does nothing itself: it draws no highlight of its own, and
    pressing one of its controls keeps its dividers (`data-drawer-row-static`). */

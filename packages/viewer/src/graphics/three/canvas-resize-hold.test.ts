@@ -82,4 +82,17 @@ describe('stretchCanvas', () => {
     release();
     expect(canvas.style).toMatchObject({ width: '600px', height: '400px', objectFit: '' });
   });
+
+  it('should keep a size the renderer wrote during the hold', () => {
+    const canvas = document.createElement('canvas');
+    canvas.style.width = '600px';
+    canvas.style.height = '400px';
+
+    const release = stretchCanvas(canvas);
+    /* A scroll or window measurement sizes the renderer while the drag holds. */
+    canvas.style.width = '640px';
+    release();
+
+    expect(canvas.style).toMatchObject({ width: '640px', height: '400px', objectFit: '' });
+  });
 });

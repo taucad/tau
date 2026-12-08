@@ -13,7 +13,7 @@ export const canvasResizeSettle = 150;
  * Stretches a canvas's current frame over its layout box, without distorting it, until the returned function runs.
  *
  * @param canvas - The renderer's canvas; nothing is stretched without one.
- * @returns Puts the canvas's own sizing back.
+ * @returns Puts the canvas's own sizing back, keeping a size the renderer wrote meanwhile.
  */
 export function stretchCanvas(canvas: HTMLCanvasElement | OffscreenCanvas | undefined): () => void {
   if (!(canvas instanceof HTMLCanvasElement)) {
@@ -24,8 +24,13 @@ export function stretchCanvas(canvas: HTMLCanvasElement | OffscreenCanvas | unde
   canvas.style.height = '100%';
   canvas.style.objectFit = 'cover';
   return () => {
-    canvas.style.width = width;
-    canvas.style.height = height;
+    /* A size the renderer wrote during the hold is newer than the one the stretch replaced. */
+    if (canvas.style.width === '100%') {
+      canvas.style.width = width;
+    }
+    if (canvas.style.height === '100%') {
+      canvas.style.height = height;
+    }
     canvas.style.objectFit = objectFit;
   };
 }

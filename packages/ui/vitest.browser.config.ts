@@ -51,6 +51,19 @@ export default defineConfig({
         async emulateReducedMotion({ page }, reduce: boolean) {
           await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' });
         },
+        /** Presses the primary button down on an element's centre and holds it, so the element matches `:active`. */
+        async pressPointerOn({ page, iframe }, selector: string) {
+          const box = await iframe.locator(selector).boundingBox();
+          if (!box) {
+            throw new Error(`No box to press for ${selector}`);
+          }
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await page.mouse.down();
+        },
+        /** Releases the primary button `pressPointerOn` holds. */
+        async releasePointer({ page }) {
+          await page.mouse.up();
+        },
         /** `prefers-contrast: more`, so increased-contrast styles apply. */
         async emulateMoreContrast({ page }, more: boolean) {
           await page.emulateMedia({ contrast: more ? 'more' : 'no-preference' });

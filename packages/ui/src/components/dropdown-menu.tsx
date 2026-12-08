@@ -39,6 +39,7 @@ import {
   menuItemLayoutClass,
   menuItemIconClass,
   menuSwitchRowVariants,
+  menuViewBackClass,
 } from '#components/menu.variants.js';
 import { SwitchRowLabel } from '#components/switch-row-label.js';
 import {
@@ -119,7 +120,8 @@ function selectDrawerRow(onSelect: ((event: Event) => void) | undefined, close: 
 const drawerIndicatorRowClass =
   'pl-11 [--drawer-row-text-start:2.75rem] [&:has(>svg:nth-child(2))]:[--drawer-row-text-start:4.5rem]';
 
-/* A row that holds its own controls (a toggle group) and does nothing itself: it draws no highlight of its own. */
+/* A row that holds its own controls (a toggle group) and does nothing itself: it draws no highlight of its own, and
+   pressing one of its controls keeps its dividers (`data-drawer-row-static`). */
 const drawerStaticRowClass = 'relative [--drawer-row-highlight:transparent]';
 
 /** Hands a node to a ref the caller passed, as React would: a callback ref is called, an object ref is set. */
@@ -591,7 +593,7 @@ function DropdownMenuDrawerItems({
 
 /** A drawer card's rows: Rule 5's 20px leading icon, its divider starting past it (OP29). */
 const drawerMenuCardRowsClass =
-  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5';
+  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5 [&_[data-drawer-row]>[data-slot=switch-row-label]>svg:first-child]:size-5';
 
 /** One card of a menu's drawer: its optional label above it and its rows. */
 type DrawerMenuSection = { label?: React.ReactNode; rows: React.ReactNode[]; group?: React.ReactNode };
@@ -782,7 +784,11 @@ function DropdownMenuDrawerItem({
       type={asChild ? undefined : 'button'}
       disabled={asChild ? undefined : disabled}
       aria-disabled={disabled || undefined}
-      className={cn(menuItemVariants({ variant, inset: isInset }), drawerRowClass, className)}
+      className={cn(
+        menuItemVariants({ variant, inset: isInset, highlight: 'focusVisible' }),
+        drawerRowClass,
+        className,
+      )}
       {...(properties as React.ComponentProps<'button'>)}
       // A disabled link is out of the tab order, as a disabled button is.
       tabIndex={asChild && disabled ? -1 : properties.tabIndex}
@@ -876,7 +882,12 @@ function DropdownMenuDrawerCheckboxItem({
       data-state={isIndeterminate ? 'indeterminate' : checked ? 'checked' : 'unchecked'}
       data-disabled={disabled ? '' : undefined}
       disabled={disabled}
-      className={cn(menuItemVariants(), drawerRowClass, drawerIndicatorRowClass, className)}
+      className={cn(
+        menuItemVariants({ highlight: 'focusVisible' }),
+        drawerRowClass,
+        drawerIndicatorRowClass,
+        className,
+      )}
       {...(properties as React.ComponentProps<'button'>)}
       onClick={(event) => {
         onClick?.(event as unknown as React.MouseEvent<HTMLDivElement>);
@@ -988,7 +999,12 @@ function DropdownMenuRadioItem({
         data-state={isChecked ? 'checked' : 'unchecked'}
         data-disabled={disabled ? '' : undefined}
         disabled={disabled}
-        className={cn(menuItemVariants(), drawerRowClass, drawerIndicatorRowClass, className)}
+        className={cn(
+          menuItemVariants({ highlight: 'focusVisible' }),
+          drawerRowClass,
+          drawerIndicatorRowClass,
+          className,
+        )}
         {...(row as React.ComponentProps<'button'>)}
         onClick={(event) => {
           onClick?.(event as unknown as React.MouseEvent<HTMLDivElement>);
@@ -1076,7 +1092,7 @@ function DropdownMenuSwitchItem({
         data-disabled={disabled ? '' : undefined}
         disabled={disabled}
         className={cn(
-          menuItemVariants(),
+          menuItemVariants({ highlight: 'focusVisible' }),
           menuSwitchRowVariants({ described: description !== undefined }),
           drawerRowClass,
           className,
@@ -1178,7 +1194,7 @@ function DropdownMenuToggleGroupItem<T extends string>({
   return (
     <div
       data-slot='dropdown-menu-toggle-group-item'
-      {...(isInDrawer ? drawerRowAttributes : {})}
+      {...(isInDrawer ? { ...drawerRowAttributes, 'data-drawer-row-static': '' } : {})}
       className={cn(
         'flex items-center justify-between',
         /* In a drawer it is a touch row with the drawer's geometry; the row itself does nothing, so it takes no
@@ -1437,10 +1453,23 @@ function DropdownMenuSubTrigger({
     sub?.setOpen(true, element);
   };
   const chevron = <ChevronRightIcon aria-hidden className={menuViewTriggerChevronClass} />;
+  /* A sub-view opened without a tap on its trigger (an `open` sub, a restored view) still has the trigger's title. */
+  const triggerRef = React.useRef<HTMLElement | undefined>(undefined);
+  const hasTitle = sub?.title !== undefined;
+  const setSubTitle = sub?.setTitle;
+  React.useLayoutEffect(() => {
+    if (!hasTitle && setSubTitle && triggerRef.current) {
+      setSubTitle(triggerTitle(triggerRef.current, textValue));
+    }
+  }, [hasTitle, setSubTitle, textValue]);
   if (drawer) {
-    const { onClick, disabled = false, asChild: _asChild, ...row } = properties;
+    const { onClick, disabled = false, asChild: _asChild, ref, ...row } = properties;
     return (
       <button
+        ref={(node) => {
+          triggerRef.current = node ?? undefined;
+          assignRef(ref as React.Ref<HTMLButtonElement> | undefined, node);
+        }}
         type='button'
         aria-haspopup='true'
         data-slot='dropdown-menu-sub-trigger'
@@ -1448,7 +1477,7 @@ function DropdownMenuSubTrigger({
         data-inset={isInset}
         data-disabled={disabled ? '' : undefined}
         disabled={disabled}
-        className={cn(menuItemVariants({ inset: isInset }), drawerRowClass, className)}
+        className={cn(menuItemVariants({ inset: isInset, highlight: 'focusVisible' }), drawerRowClass, className)}
         {...(row as React.ComponentProps<'button'>)}
         onClick={(event) => {
           onClick?.(event as unknown as React.MouseEvent<HTMLDivElement>);
@@ -1470,6 +1499,11 @@ function DropdownMenuSubTrigger({
       textValue={textValue}
       className={cn(menuItemVariants({ inset: isInset }), className)}
       {...properties}
+      // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React hands a ref null when its node unmounts.
+      ref={(node: HTMLDivElement | null) => {
+        triggerRef.current = node ?? undefined;
+        assignRef(properties.ref, node);
+      }}
       onSelect={(event) => {
         // Opening a sub-view keeps the menu open.
         event.preventDefault();
@@ -1569,7 +1603,7 @@ function DropdownMenuSubContent({
       data-slot='dropdown-menu-view-back'
       aria-label={`Back to ${parentLabel}`}
       {...drawerRowAttributes}
-      className={cn(viewStackBackRowClass, drawerRowClass)}
+      className={cn(menuItemVariants({ highlight: 'focusVisible' }), menuViewBackClass, drawerRowClass)}
       onClick={back}
     >
       <ViewStackBackContent />

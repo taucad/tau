@@ -35,6 +35,7 @@ import {
   DrawerTrigger,
 } from '@taucad/ui/components/drawer';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
+import { searchSurfaceFrame } from '@taucad/ui/components/search-surface';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import type { KeyCombination } from '@taucad/ui/utils/keys';
@@ -558,10 +559,9 @@ function CommandPaletteMobile({ isOpen, onOpenChange }: CommandPaletteProperties
       <DrawerContent
         placement='docked'
         data-slot='command-palette-sheet'
-        className={cn(
-          'h-[calc(100dvh-env(safe-area-inset-top))]',
-          'data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top))]',
-        )}
+        /* The sheet fills the visual viewport below the status bar, so its field stays at the top of the visible screen
+           while the keyboard is open (Mobile UI Policy, Rule 5). */
+        className={cn('data-[vaul-drawer-direction=bottom]:mt-0', searchSurfaceFrame('safe-area'))}
       >
         <DrawerTitle className='sr-only'>Search</DrawerTitle>
         <DrawerDescription className='sr-only'>

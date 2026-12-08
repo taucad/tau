@@ -14,6 +14,7 @@ import { cn } from '@taucad/ui/utils/cn';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { SearchInput } from '@taucad/ui/components/search-input';
+import { searchSurfaceFrame } from '@taucad/ui/components/search-surface';
 import {
   DrawerGroupLabel,
   DrawerList,
@@ -336,9 +337,13 @@ export function SettingsSurface({
       scroll='contained'
       className={cn(
         'h-[90dvh] max-w-[calc(100%-2rem)] grid-rows-[1fr] gap-0 overflow-hidden p-0 sm:max-w-6xl [&_[data-slot=input-group]]:bg-card [&_[data-slot=input]]:bg-card [&_[data-slot=select-trigger]]:bg-card [&_[data-slot=slider-input]]:bg-card [&_[data-slot=textarea]]:bg-card',
-        // Phones get a full-screen sheet; its headers carry a 40px close in place of the corner glyph.
+        // Phones get a full-screen sheet; its headers carry a 40px close in place of the corner glyph. It fills the
+        // visual viewport, so the header's search stays on screen while the keyboard is open.
         isMobile &&
-          'top-0 left-0 h-dvh max-w-none translate-x-0 translate-y-0 rounded-none border-0 sm:max-w-none [&>[data-slot=dialog-close]]:hidden',
+          cn(
+            'left-0 max-w-none translate-x-0 translate-y-0 rounded-none border-0 sm:max-w-none [&>[data-slot=dialog-close]]:hidden',
+            searchSurfaceFrame(),
+          ),
       )}
       onOpenAutoFocus={(event) => {
         // A deep link owns focus: its reveal moves it to the content, not the dialog's first button.

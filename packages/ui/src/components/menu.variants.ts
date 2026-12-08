@@ -30,6 +30,10 @@ export const menuItemVariants = cva(
       highlight: {
         // Uses :not([class*='text-']) to match the same SVGs as the base muted rule with higher specificity
         focus: "focus:bg-menu-highlight focus:text-foreground focus:[&_svg:not([class*='text-'])]:text-foreground",
+        /* A phone drawer's row: it lights for keyboard focus only, never for the focus a drawer moves to its first row as
+           it opens (a press lights it through `drawer-row-dividers`). */
+        focusVisible:
+          "focus-visible:bg-menu-highlight focus-visible:text-foreground focus-visible:[&_svg:not([class*='text-'])]:text-foreground",
         selected:
           "hover:bg-menu-highlight hover:text-foreground hover:[&_svg:not([class*='text-'])]:text-foreground data-[selected=true]:bg-menu-highlight data-[selected=true]:text-foreground data-[selected=true]:[&_svg:not([class*='text-'])]:text-foreground",
       },

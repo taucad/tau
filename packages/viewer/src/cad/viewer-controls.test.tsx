@@ -208,11 +208,10 @@ describe('ViewerControls phone overflow (WP8)', () => {
     expect(phoneLineToolCount(undefined)).toBe(7);
   });
 
-  it('should keep every tool in the line, with no More tools, in a 414 px frame', () => {
+  it('should keep every tool in the line, with no More tools and no Measure, in a 414 px frame', () => {
     renderPhoneBar(414);
     expect(controlNames()).toEqual([
       'Section view',
-      'Measure',
       'Fit view',
       'View in your space',
       'Capture view to chat',
@@ -220,21 +219,20 @@ describe('ViewerControls phone overflow (WP8)', () => {
     ]);
   });
 
-  it('should move Capture view to chat into More tools first, at 390 px', () => {
+  it('should keep AR and Capture in the line at 390 px, where Measure no longer takes a place', () => {
     renderPhoneBar(390);
     expect(controlNames()).toEqual([
       'Section view',
-      'Measure',
       'Fit view',
       'View in your space',
+      'Capture view to chat',
       'Viewer settings',
-      'More tools',
     ]);
   });
 
   it('should list exactly the tools that left the line at 320 px, and run one chosen there', async () => {
     renderPhoneBar(320);
-    expect(controlNames()).toEqual(['Section view', 'Measure', 'Fit view', 'Viewer settings', 'More tools']);
+    expect(controlNames()).toEqual(['Section view', 'Fit view', 'View in your space', 'Viewer settings', 'More tools']);
 
     // Vaul's drag handlers need pointer capture, which jsdom lacks: the drawer is driven by clicks.
     fireEvent.click(screen.getByRole('button', { name: 'More tools' }));
@@ -242,7 +240,7 @@ describe('ViewerControls phone overflow (WP8)', () => {
     const rows = within(drawer.querySelector<HTMLElement>('[data-slot=dropdown-menu-drawer-items]')!)
       .getAllByRole('button')
       .map((row) => row.textContent);
-    expect(rows).toEqual(['View in your space', 'Capture view to chat']);
+    expect(rows).toEqual(['Capture view to chat']);
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Capture view to chat' }));
     expect(capture).toHaveBeenCalledOnce();

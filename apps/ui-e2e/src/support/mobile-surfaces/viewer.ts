@@ -63,7 +63,19 @@ export const viewerSurface: MobileSurface = {
   states: [
     { name: 'rest', steps: [toggleOrLine, showTools], ready: line },
     pressed('section-active', [sectionView], '[data-tool-bar="section"]'),
-    pressed('section-and-measure-rows', [sectionView, measure], '[data-tool-bar="measure"]'),
+    // A phone has no Measure, so there the state holds the Section row alone.
+    {
+      name: 'section-and-measure-rows',
+      steps: [
+        toggleOrLine,
+        showTools,
+        { waitFor: sectionView },
+        { click: sectionView },
+        { click: measure, ifPresent: true },
+      ],
+      // A desktop bar waits for the Measure row; a phone's (in its dock) for the Section row.
+      ready: '[data-tool-bar="measure"], [data-slot="viewer-controls-dock"] [data-tool-bar="section"]',
+    },
     pressed('viewer-settings-open', [viewerSettings], '[data-radix-popper-content-wrapper], [role="dialog"]'),
   ],
   expectations: [

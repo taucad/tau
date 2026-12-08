@@ -15,7 +15,10 @@ const overlaySelector = '[data-comment-ui]';
  * @param element - The pointer surface the controls are connected to.
  * @returns Detaches the guard and gives the controls back if a press was held.
  */
-export const attachOverlayPressGuard = (controls: CameraControlsImpl, element: HTMLElement): (() => void) => {
+export const attachOverlayPressGuard = (
+  controls: Pick<CameraControlsImpl, 'enabled'>,
+  element: HTMLElement,
+): (() => void) => {
   const { ownerDocument } = element;
   const capture = { capture: true } as const;
   let heldPointer: number | undefined;

@@ -8,7 +8,12 @@ const press = (target: Element, type: string, pointerId = 1): void => {
   target.dispatchEvent(event);
 };
 
-const setup = (): { controls: CameraControlsImpl; surface: HTMLElement; head: HTMLElement; canvas: HTMLElement } => {
+const setup = (): {
+  controls: Pick<CameraControlsImpl, 'enabled'>;
+  surface: HTMLElement;
+  head: HTMLElement;
+  canvas: HTMLElement;
+} => {
   const surface = document.createElement('div');
   const canvas = document.createElement('canvas');
   const overlay = document.createElement('div');
@@ -17,7 +22,8 @@ const setup = (): { controls: CameraControlsImpl; surface: HTMLElement; head: HT
   overlay.append(head);
   surface.append(canvas, overlay);
   document.body.append(surface);
-  return { controls: { enabled: true } as CameraControlsImpl, surface, head, canvas };
+  const controls: Pick<CameraControlsImpl, 'enabled'> = { enabled: true };
+  return { controls, surface, head, canvas };
 };
 
 describe('attachOverlayPressGuard', () => {

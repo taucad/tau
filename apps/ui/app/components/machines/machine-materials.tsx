@@ -314,10 +314,11 @@ function SlotDetail({
         ref={backRef}
         variant='ghost'
         size='xs'
+        glyph='sm'
         className='-mx-2 w-fit text-muted-foreground hover:text-foreground'
         onClick={onBack}
       >
-        <ChevronLeft aria-hidden className='size-3.5' />
+        <ChevronLeft aria-hidden />
         All slots
       </Button>
       <div className='flex min-w-0 items-center gap-2.5'>

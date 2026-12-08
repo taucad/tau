@@ -835,6 +835,7 @@ function Unavailable({ agent }: { readonly agent: AcpSheetAgent & { readonly ref
             <Button
               variant='outline'
               size='sm'
+              glyph='sm'
               // eslint-disable-next-line tau-lint/no-button-size-override -- the copy action inside the refusal note keeps `sm`'s padding at the note's 28 px line.
               className='h-7'
               onClick={async () => {
@@ -846,11 +847,7 @@ function Unavailable({ agent }: { readonly agent: AcpSheetAgent & { readonly ref
                 }
               }}
             >
-              {copyState === 'copied' ? (
-                <Check aria-hidden='true' className='size-3.5' />
-              ) : (
-                <Copy aria-hidden='true' className='size-3.5' />
-              )}
+              {copyState === 'copied' ? <Check aria-hidden='true' /> : <Copy aria-hidden='true' />}
               {copyState === 'copied' ? 'Copied' : 'Copy command'}
             </Button>
             {copyState === 'failed' ? (

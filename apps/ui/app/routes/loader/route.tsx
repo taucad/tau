@@ -271,7 +271,7 @@ export default function LoaderShowcase(): React.JSX.Element {
                 aria-label={isPaused ? 'Play loader animation' : 'Pause loader animation'}
                 onClick={togglePaused}
               >
-                {isPaused ? <Play className='size-4' /> : <Pause className='size-4' />}
+                {isPaused ? <Play /> : <Pause />}
                 {isPaused ? 'Play' : 'Pause'}
               </Button>
               <ToggleGroup

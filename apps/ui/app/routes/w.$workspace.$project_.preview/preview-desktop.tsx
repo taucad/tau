@@ -122,7 +122,7 @@ export const PreviewDesktop = memo(function (): React.JSX.Element {
                 className={cn('gap-2', showParameters && 'text-primary')}
                 onClick={toggleParameters}
               >
-                <SlidersHorizontal className='size-4' />
+                <SlidersHorizontal />
                 Parameters
               </Button>
             ) : null}

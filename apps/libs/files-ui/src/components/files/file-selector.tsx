@@ -209,17 +209,17 @@ export function FileSelector({
     >
       <div className='flex min-w-0 flex-1 items-center gap-2'>
         {isLoading ? (
-          <Loader className='size-4' />
+          <Loader />
         ) : shouldShowDirectoriesOnly ? (
-          <Folder className='size-4 shrink-0' />
+          <Folder className='shrink-0' />
         ) : selectedFile ? (
-          <FileExtensionIcon filename={selectedFile} className='size-4 shrink-0' />
+          <FileExtensionIcon filename={selectedFile} className='shrink-0' />
         ) : undefined}
         <span className={cn('truncate', selectedLabel === undefined && 'font-normal text-muted-foreground')}>
           {selectedLabel ?? placeholder}
         </span>
       </div>
-      <ChevronDown className='size-4 shrink-0' />
+      <ChevronDown className='shrink-0' />
     </Button>
   );
 

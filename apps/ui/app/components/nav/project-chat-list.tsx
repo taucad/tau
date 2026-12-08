@@ -12,7 +12,6 @@ import { pickNextFocusedChatId } from '#routes/w.$workspace.$project/chat-naviga
 import { projectChatIdFromSearch, projectChatUrl, projectUrl } from '@taucad/files-ui/utils/project-url.utils';
 import { compareChatsByRecency } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { StatusMark } from '#components/nav/status-mark.js';
-import { sidebarDisclosureButtonClass } from '#components/nav/sidebar-disclosure.styles.js';
 import {
   SidebarFailureRow,
   SidebarRowActions,
@@ -237,7 +236,7 @@ export function ProjectChatList({
         <SidebarMenuSubItem>
           <SidebarMenuButton
             type='button'
-            className={sidebarDisclosureButtonClass}
+            size='disclosure'
             onClick={() => {
               setVisibleCount((count) => count + chatsPerPage);
             }}

@@ -1707,7 +1707,7 @@ function BulkActions({ table, deleteProject }: BulkActionsProps) {
       <div className='flex items-center gap-2'>
         <AlertDialogTrigger asChild>
           <Button variant='destructive' size='sm' disabled={isDeleting}>
-            <Trash className='h-4 w-4' />
+            <Trash />
             Move to Trash
             <span className='ml-1 rounded-full bg-muted px-1.5 py-0.5 text-xs'>{selectedCount}</span>
           </Button>

@@ -27,11 +27,12 @@ export const ScrollDownButton = memo(function ({
       size='icon'
       variant='overlay'
       surface='floating'
-      className='absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 justify-center rounded-full'
+      shape='round'
+      className='absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 justify-center'
       aria-label='Scroll to bottom'
       onClick={handleScrollToBottom}
     >
-      <ArrowDown className='size-4' />
+      <ArrowDown />
     </Button>
   );
 });

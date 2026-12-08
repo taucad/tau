@@ -101,8 +101,8 @@ function UsageFreshness({
       {usage.status === 'loading' ? <Loader className='size-4' /> : undefined}
       <span className={isFailed ? 'text-warning' : 'text-muted-foreground'}>{labels[usage.status]}</span>
       {isFailed ? (
-        <Button variant='outline' size='sm' className='gap-2' onClick={usage.retry}>
-          <RefreshCw className='size-3.5' />
+        <Button variant='outline' size='sm' glyph='sm' className='gap-2' onClick={usage.retry}>
+          <RefreshCw />
           Retry
         </Button>
       ) : undefined}
@@ -267,8 +267,8 @@ function UsageContent(): React.JSX.Element {
               }}
             />
             {hasActiveFilters ? (
-              <Button variant='ghost' size='sm' className='gap-2' onClick={clearFilters}>
-                <CloseIcon className='size-3.5' />
+              <Button variant='ghost' size='sm' glyph='sm' className='gap-2' onClick={clearFilters}>
+                <CloseIcon />
                 Clear filters
               </Button>
             ) : undefined}

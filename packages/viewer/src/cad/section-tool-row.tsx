@@ -16,7 +16,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
-import { nestedActionVariants } from '@taucad/ui/components/nested-action.variants';
 import { ToggleGroup, ToggleGroupItem } from '@taucad/ui/components/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { cn } from '@taucad/ui/utils/cn';
@@ -337,12 +336,11 @@ const SectionChip = memo(function SectionChip({ cutId }: CutProps): React.ReactN
         </span>
       </ButtonBase>
       <Button
-        variant='ghost'
+        variant='nested'
         size='icon-xs'
+        glyph='xs'
         aria-label={`Remove ${name.charAt(0).toLowerCase()}${name.slice(1)}`}
         className={cn(
-          nestedActionVariants(),
-          'text-muted-foreground',
           // The × shows on the open or hovered chip, and for keyboard focus and touch.
           'opacity-0 group-hover/chip:opacity-100 group-data-[selected=true]/chip:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
         )}
@@ -383,12 +381,13 @@ const AddSectionMenu = memo(function AddSectionMenu(): React.JSX.Element {
           <DropdownMenuTrigger asChild>
             <Button
               variant='ghost'
-              size='icon-xs'
+              size='icon-dense'
+              glyph='xs'
               aria-label='Add section'
               // `aria-disabled` rather than `disabled`, so the reason stays reachable by hover and focus.
               aria-disabled={isFull || undefined}
               // `ml-auto` holds Add against Done at the row's end, however many chips precede it.
-              className='ml-auto size-7 aria-disabled:cursor-not-allowed aria-disabled:opacity-50'
+              className='ml-auto aria-disabled:cursor-not-allowed aria-disabled:opacity-50'
             >
               <Plus />
             </Button>
@@ -581,8 +580,8 @@ const FlipButton = memo(function FlipButton({ cutId }: CutProps): React.JSX.Elem
   return (
     <Button
       variant='ghost'
-      size='xs'
-      className='h-7 aria-pressed:bg-accent'
+      size='dense'
+      className='aria-pressed:bg-accent'
       aria-pressed={isFlipped}
       onClick={handleFlip}
     >

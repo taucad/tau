@@ -600,7 +600,7 @@ function MissingPartList({
         type='button'
         variant='ghost'
         size='xs'
-        className='w-full justify-start rounded-sm text-left font-normal hover:bg-sidebar-accent dark:hover:bg-sidebar-accent'
+        className='w-full justify-start text-left font-normal hover:bg-sidebar-accent dark:hover:bg-sidebar-accent'
         onClick={() => {
           graphicsRef.send({ type: 'selectModelComponent', unitId, componentId: id, source: 'explorer' });
           onReveal?.({ entryPath, unitId, componentId: id });

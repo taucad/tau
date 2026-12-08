@@ -361,7 +361,7 @@ export function DataTablePagination<Data>({
           <div className='flex items-center touch-gap-2'>
             <Button
               variant='outline'
-              size='icon-sm'
+              size='icon-dense'
               className='hidden lg:flex'
               disabled={!table.getCanPreviousPage()}
               onClick={() => {
@@ -373,7 +373,7 @@ export function DataTablePagination<Data>({
             </Button>
             <Button
               variant='outline'
-              size='icon-sm'
+              size='icon-dense'
               disabled={!table.getCanPreviousPage()}
               onClick={() => {
                 table.previousPage();
@@ -384,7 +384,7 @@ export function DataTablePagination<Data>({
             </Button>
             <Button
               variant='outline'
-              size='icon-sm'
+              size='icon-dense'
               disabled={!table.getCanNextPage()}
               onClick={() => {
                 table.nextPage();
@@ -395,7 +395,7 @@ export function DataTablePagination<Data>({
             </Button>
             <Button
               variant='outline'
-              size='icon-sm'
+              size='icon-dense'
               className='hidden lg:flex'
               disabled={!table.getCanNextPage()}
               onClick={() => {
@@ -440,11 +440,11 @@ export function DataTableColumnHeader<Data, Value>({
           <Button variant='ghost' size='sm' className='-ml-3 h-7 text-sm font-medium'>
             <span>{title}</span>
             {column.getIsSorted() === 'desc' ? (
-              <ArrowDown className='ml-2 h-4 w-4' />
+              <ArrowDown className='ml-2' />
             ) : column.getIsSorted() === 'asc' ? (
-              <ArrowUp className='ml-2 h-4 w-4' />
+              <ArrowUp className='ml-2' />
             ) : (
-              <ChevronsUpDown className='ml-2 h-4 w-4' />
+              <ChevronsUpDown className='ml-2' />
             )}
           </Button>
         </DropdownMenuTrigger>
@@ -530,7 +530,7 @@ export function DataTableSortingDropdown<Data>({ table, children }: DataTableSor
       <DropdownMenuTrigger asChild>
         <Button variant='outline' size='icon' aria-label='Sort'>
           {/* OP67: a control that sorts a listed collection draws the funnel. */}
-          <Funnel className='size-4' />
+          <Funnel />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align='end'>
@@ -574,7 +574,7 @@ export function DataTableColumnVisibilityDropdown<Data>({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant='outline' size='icon' aria-label='Toggle columns'>
-          <List className='size-4' />
+          <List />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align='end'>

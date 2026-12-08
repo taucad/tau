@@ -127,7 +127,7 @@ export function GeneralSettings(): React.JSX.Element {
                   <span className='size-4 shrink-0 rounded-full bg-primary' />
                   <span className='truncate'>Hue {hue}°</span>
                 </span>
-                <ChevronDown className='size-4 shrink-0 text-muted-foreground' />
+                <ChevronDown className='shrink-0 text-muted-foreground' />
               </Button>
             </ColorPicker>
           }

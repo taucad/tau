@@ -252,10 +252,11 @@ function ExportGeometryDownloadSplitButton({
               aria-label='More export options'
               variant='ghost'
               size='icon-xs'
+              glyph='sm'
               className='h-full rounded-l-none hover:bg-accent dark:hover:bg-accent'
               type='button'
             >
-              <ChevronDown className='size-3.5 text-muted-foreground' />
+              <ChevronDown className='text-muted-foreground' />
             </Button>
           </TooltipTrigger>
         </ComboBoxResponsive>

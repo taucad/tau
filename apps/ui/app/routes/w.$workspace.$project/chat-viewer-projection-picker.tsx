@@ -146,7 +146,7 @@ function ViewMenu({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant='ghost' size='icon-sm' aria-label={`View: ${title}`} className={menuTriggerClassName}>
+        <Button variant='ghost' size='icon-dense' aria-label={`View: ${title}`} className={menuTriggerClassName}>
           <Box aria-hidden='true' className='size-4 shrink-0' />
           <span className='truncate'>{title}</span>
           <ChevronDown aria-hidden='true' className='size-3 shrink-0' />
@@ -208,7 +208,7 @@ function InstanceMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant='ghost'
-          size='icon-sm'
+          size='icon-dense'
           aria-label={`${viewTitle} instance: ${label}`}
           className={menuTriggerClassName}
         >

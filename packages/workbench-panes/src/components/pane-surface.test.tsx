@@ -26,7 +26,7 @@ describe('PaneSurface', () => {
   it('should draw a button 36px and round at phone width, with the card stand-in fill under a coarse pointer', () => {
     render(
       <PaneSurface>
-        <Button variant='ghost' size='icon-sm' aria-label='Collapse all' />
+        <Button variant='ghost' size='icon-dense' aria-label='Collapse all' />
       </PaneSurface>,
     );
 

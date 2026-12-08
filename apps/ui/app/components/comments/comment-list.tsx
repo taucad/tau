@@ -138,6 +138,7 @@ function ShowInViewerRow({
       <Button
         variant='link'
         size='inline'
+        glyph='sm'
         tone={isShown ? 'foreground' : 'muted'}
         aria-pressed={isShown}
         className='group/show gap-2'
@@ -152,7 +153,7 @@ function ShowInViewerRow({
         }}
       >
         <span aria-hidden className='flex size-5 items-center justify-center'>
-          <MapPin className='size-3.5 group-aria-pressed/show:text-markup-badge-foreground' />
+          <MapPin className='group-aria-pressed/show:text-markup-badge-foreground' />
         </span>
         {isShown ? 'Hide from viewer' : 'Show in viewer'}
       </Button>

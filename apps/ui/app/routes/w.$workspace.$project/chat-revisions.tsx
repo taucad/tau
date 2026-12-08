@@ -1461,6 +1461,7 @@ function HistoryList(): React.JSX.Element {
               <Button
                 variant='ghost'
                 size='xs'
+                glyph='xs'
                 data-revision-row='more'
                 className='-ml-1 text-muted-foreground'
                 onClick={() => {
@@ -1469,7 +1470,7 @@ function HistoryList(): React.JSX.Element {
                   setIsAllShown(true);
                 }}
               >
-                <ChevronDown aria-hidden className='size-3' />
+                <ChevronDown aria-hidden />
                 Show older
               </Button>
             </OlderRow>
@@ -1479,6 +1480,7 @@ function HistoryList(): React.JSX.Element {
               <Button
                 variant='ghost'
                 size='xs'
+                glyph='xs'
                 data-revision-row='more'
                 className='-ml-1 text-muted-foreground'
                 disabled={isLoadingOlder}
@@ -1487,11 +1489,7 @@ function HistoryList(): React.JSX.Element {
                   void showOlder();
                 }}
               >
-                {isLoadingOlder ? (
-                  <Spinner aria-hidden className='size-3' />
-                ) : (
-                  <ChevronDown aria-hidden className='size-3' />
-                )}
+                {isLoadingOlder ? <Spinner aria-hidden className='size-3' /> : <ChevronDown aria-hidden />}
                 Show older
               </Button>
             </OlderRow>

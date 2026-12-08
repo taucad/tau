@@ -727,7 +727,7 @@ export function ViewerSettings({
             <Button
               ref={triggerRef}
               variant='ghost'
-              size='icon-sm'
+              size='icon-dense'
               surface='toolbar'
               shape='round'
               aria-label='Viewer settings'

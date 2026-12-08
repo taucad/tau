@@ -280,7 +280,8 @@ export function ChatInterfaceNav({
                     <Button
                       data-open-view-file
                       variant='outline'
-                      size='touch'
+                      size='default'
+                      controlSize='chrome'
                       className={cn('justify-start', allPillClass)}
                       disabled={!fileActions}
                     >
@@ -294,7 +295,8 @@ export function ChatInterfaceNav({
                       <div key={panel.id} data-view-id={panel.id} className='flex min-w-0 gap-1'>
                         <Button
                           variant={allPillVariant(panel.id === viewerApi.activePanel?.id)}
-                          size='touch'
+                          size='default'
+                          controlSize='chrome'
                           aria-current={panel.id === viewerApi.activePanel?.id ? 'page' : undefined}
                           className={cn(
                             'min-w-0 flex-1 justify-start',
@@ -315,7 +317,8 @@ export function ChatInterfaceNav({
                           <DropdownMenuTrigger asChild>
                             <Button
                               variant='outline'
-                              size='icon-touch'
+                              size='icon'
+                              controlSize='chrome'
                               aria-label={`More actions for ${title}`}
                               className={allPillClass}
                             >
@@ -371,7 +374,8 @@ export function ChatInterfaceNav({
                       <Button
                         key={id}
                         variant={allPillVariant(id === activeTab)}
-                        size='touch'
+                        size='default'
+                        controlSize='chrome'
                         aria-current={id === activeTab ? 'page' : undefined}
                         className={cn('min-w-0 justify-start', allPillLook(id === activeTab))}
                         onClick={() => {

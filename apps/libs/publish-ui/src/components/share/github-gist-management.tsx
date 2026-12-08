@@ -282,13 +282,14 @@ export function GithubGistManagement({
           <Button
             type='button'
             size='sm'
+            glyph='sm'
             variant='ghost'
             aria-label='Manage GitHub Gist'
             /* Icon-only at phone width: as wide as the surface's height makes it, so a circle (Rules 2 and 3). */
             className='max-md:aspect-square max-md:px-0'
             disabled={status === undefined || busy}
           >
-            {busy ? <Loader className='size-3.5' /> : <MoreIcon className='size-3.5' aria-hidden />}
+            {busy ? <Loader /> : <MoreIcon aria-hidden />}
             <span className='hidden md:inline'>Manage</span>
           </Button>
         </DropdownMenuTrigger>

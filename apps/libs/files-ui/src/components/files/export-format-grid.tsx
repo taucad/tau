@@ -31,11 +31,12 @@ function ExportFormatButton({
     <Button
       variant='outline'
       size='xs'
+      glyph='sm'
       disabled={isExporting}
       className='justify-start uppercase hover:border-primary/50'
       onClick={handleClick}
     >
-      <FileExtensionIcon filename={`file.${format}`} className='size-3.5 shrink-0' />
+      <FileExtensionIcon filename={`file.${format}`} className='shrink-0' />
       <span className='flex-1 text-left'>{format}</span>
     </Button>
   );

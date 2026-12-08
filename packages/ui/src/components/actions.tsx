@@ -87,11 +87,11 @@ export function DetailsToggle({
 }): React.JSX.Element {
   return (
     <CollapsibleTrigger asChild>
-      <Button variant='outline' size='xs' className={cn('group/details', className)}>
+      <Button variant='outline' size='xs' glyph='xs' className={cn('group/details', className)}>
         {label}
         <ChevronDown
           aria-hidden
-          className='size-3 text-muted-foreground transition-transform group-data-[state=open]/details:rotate-180 motion-reduce:transition-none'
+          className='text-muted-foreground transition-transform group-data-[state=open]/details:rotate-180 motion-reduce:transition-none'
         />
       </Button>
     </CollapsibleTrigger>

@@ -54,11 +54,12 @@ export function PreviewParameters(): React.JSX.Element {
                 <Button
                   variant='ghost'
                   size='icon-xs'
-                  className={cn('rounded-sm', isSearchVisible && 'text-primary')}
+                  glyph='md'
+                  className={cn(isSearchVisible && 'text-primary')}
                   aria-label={isSearchVisible ? 'Hide search' : 'Show search'}
                   onClick={toggleSearch}
                 >
-                  <Search className='size-4' />
+                  <Search />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side='top'>{isSearchVisible ? 'Hide search' : 'Search parameters'}</TooltipContent>
@@ -69,11 +70,11 @@ export function PreviewParameters(): React.JSX.Element {
                   <Button
                     variant='ghost'
                     size='icon-xs'
-                    className='rounded-sm'
+                    glyph='md'
                     aria-label='Reset all parameters'
                     onClick={resetAllParameters}
                   >
-                    <RefreshCcw className='size-4' />
+                    <RefreshCcw />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent side='top'>Reset all parameters</TooltipContent>
@@ -85,16 +86,13 @@ export function PreviewParameters(): React.JSX.Element {
                   <Button
                     variant='ghost'
                     size='icon-xs'
-                    className='rounded-sm'
+                    glyph='md'
                     aria-expanded={isAllExpanded}
                     aria-label={isAllExpanded ? 'Collapse all' : 'Expand all'}
                     onClick={toggleAllExpanded}
                   >
                     <ChevronRight
-                      className={cn(
-                        'size-4 transition-transform duration-300 ease-in-out',
-                        isAllExpanded && 'rotate-90',
-                      )}
+                      className={cn('transition-transform duration-300 ease-in-out', isAllExpanded && 'rotate-90')}
                     />
                   </Button>
                 </TooltipTrigger>

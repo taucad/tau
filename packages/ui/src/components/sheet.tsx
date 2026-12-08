@@ -124,7 +124,7 @@ function SheetContent({
         <ControlSurface surface={undefined}>
           {children}
           <SheetPrimitive.Close asChild data-slot='sheet-close'>
-            <Button variant='ghost' size='icon-sm' className='absolute top-2.5 right-2.5 text-muted-foreground'>
+            <Button variant='ghost' size='icon-dense' className='absolute top-2.5 right-2.5 text-muted-foreground'>
               <CloseIcon />
               <span className='sr-only'>Close</span>
             </Button>

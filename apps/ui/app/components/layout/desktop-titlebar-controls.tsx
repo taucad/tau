@@ -32,8 +32,8 @@ const HistoryButton = ({
         <Button
           type='button'
           variant='ghost'
-          size='icon-sm'
-          className={cn('rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground', className)}
+          size='icon-dense'
+          className={cn('text-muted-foreground hover:bg-accent hover:text-foreground', className)}
           aria-label={direction}
           disabled={isDisabled}
           onClick={() => {
@@ -44,7 +44,7 @@ const HistoryButton = ({
             history.forward();
           }}
         >
-          <Icon aria-hidden className='size-4' />
+          <Icon aria-hidden />
         </Button>
       </TooltipTrigger>
       <TooltipContent>{direction}</TooltipContent>

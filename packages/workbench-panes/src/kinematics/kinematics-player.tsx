@@ -126,7 +126,7 @@ export function KinematicsPlayer({
             <TooltipTrigger asChild>
               <Button
                 variant='outline'
-                size='icon-sm'
+                size='icon-dense'
                 shape='round'
                 aria-label={playLabel}
                 data-testid={isPlaying ? 'kinematics-pause' : 'kinematics-play'}

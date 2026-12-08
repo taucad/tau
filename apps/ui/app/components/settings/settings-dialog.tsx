@@ -468,7 +468,7 @@ function SettingsNavigationPane({
         </SettingsSheetHeader>
       ) : (
         <Button variant='ghost' className='w-full justify-start' onClick={close}>
-          <CloseIcon className='size-4' aria-hidden='true' /> Close settings
+          <CloseIcon aria-hidden='true' /> Close settings
         </Button>
       )}
       {isMobile ? null : <div>{search}</div>}

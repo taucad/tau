@@ -347,6 +347,7 @@ export function AutoReloadSettings({
             {turnOffButton('Cancel setup')}
             {canContinueSetup ? (
               <Button
+                glyph='xs'
                 disabled={stepDisabled}
                 aria-describedby={offlineDescribedBy}
                 onClick={() => {
@@ -367,7 +368,7 @@ export function AutoReloadSettings({
                 }}
               >
                 Continue to payment
-                <ExternalLink aria-hidden='true' className='size-3' />
+                <ExternalLink aria-hidden='true' />
               </Button>
             ) : undefined}
           </div>

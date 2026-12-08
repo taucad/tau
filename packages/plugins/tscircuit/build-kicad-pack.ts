@@ -47,7 +47,7 @@ const stepToGlb = async (
     linearUnit: 'millimeter',
     linearDeflectionType: 'bounding_box_ratio',
     linearDeflection: 0.002,
-    angularDeflection: 0.5,
+    angularDeflection: 0.25,
   });
   if (!result.success) {
     throw new Error('occt-import-js could not read the STEP file');

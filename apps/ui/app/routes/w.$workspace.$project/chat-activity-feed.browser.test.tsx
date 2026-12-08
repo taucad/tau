@@ -908,7 +908,9 @@ describe('Activity feed screenshots', () => {
       'Reading chairreading-chair.ts',
       'Chair profilereading-chair.ts',
     ]);
-    expect(screen.getByRole('button', { name: 'Restore previous layout' })).toBeEnabled();
+    await expect
+      .element(page.getByRole('button', { name: 'Restore previous layout' }))
+      .toHaveAttribute('aria-disabled', 'false');
     expect(screen.queryByText(/Adoption|records were written|"kind"/u)).toBeNull();
     await shoot('19-arrangement-open');
     cleanup();
@@ -960,7 +962,9 @@ describe('Activity feed screenshots', () => {
     // Opened tabs without placement draw each lane's shown tabs side by side; Restore waits for this page to show it.
     expect(screen.getByText('Viewer')).toBeVisible();
     expect(screen.getByText('Workbench')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Restore previous layout' })).toBeDisabled();
+    await expect
+      .element(page.getByRole('button', { name: 'Restore previous layout' }))
+      .toHaveAttribute('aria-disabled', 'true');
     await shoot('19-arrangement-open-tabs-dark');
   });
 });

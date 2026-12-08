@@ -140,6 +140,8 @@ function LayoutNode({
   if (node.kind === 'group') {
     return <LayoutTile tabs={node.tabs} active={node.active} views={views} />;
   }
+  // Weights are relative: normalising them fills the split even when they sum to less than one.
+  const total = node.children.reduce((sum, child) => sum + (child.size ?? 1), 0);
   return (
     <div
       data-slot='layout-split'
@@ -147,7 +149,11 @@ function LayoutNode({
       className={cn('flex min-h-0 min-w-0 flex-1 gap-1', node.direction === 'row' ? 'flex-row' : 'flex-col')}
     >
       {node.children.map((child) => (
-        <div key={nodeKey(child)} className='flex min-h-0 min-w-0' style={{ flexGrow: child.size ?? 1, flexBasis: 0 }}>
+        <div
+          key={nodeKey(child)}
+          className='flex min-h-0 min-w-0'
+          style={{ flexGrow: (child.size ?? 1) / total, flexBasis: 0 }}
+        >
           <LayoutNode node={child} views={views} />
         </div>
       ))}
@@ -176,7 +182,7 @@ export function WorkbenchLayoutGrid({
       <div
         data-slot='layout-grid'
         className='flex w-full rounded-md border bg-muted/40 p-1 text-xs dark:bg-muted/20'
-        style={{ height: `calc(${String(Math.min(rowsIn(node), 4))} * 3rem + 0.5rem)` }}
+        style={{ height: `calc(${String(rowsIn(node))} * 3rem + 0.5rem)` }}
       >
         <LayoutNode node={node} views={views} />
       </div>

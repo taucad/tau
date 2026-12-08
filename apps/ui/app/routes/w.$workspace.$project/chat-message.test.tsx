@@ -1491,7 +1491,7 @@ describe('ChatMessage external Tau MCP porcelain', () => {
       expect(header).toHaveAttribute('aria-expanded', 'false');
       fireEvent.click(header);
       expect(document.querySelector('[data-slot="layout-tile"]')).toHaveTextContent('Front');
-      expect(screen.getByRole('button', { name: 'Restore previous layout' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Restore previous layout' })).toHaveAttribute('aria-disabled', 'true');
     },
   );
 

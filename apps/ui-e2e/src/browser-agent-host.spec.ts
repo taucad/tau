@@ -394,10 +394,14 @@ const reasoningTrigger = selectors.getByRole('button', {
 const reasoningBody = selectors.getByRole('region', {
   name: /^(?:Thinking|Thought (?:briefly|for \d+ seconds?)) details$/u,
 });
-/* A streaming thought names itself `Thinking` and rests closed until the reader opens it (#2816: only the reader
- * opens a transcript disclosure), so its live text is read through this line. As the live turn's trailing group its
- * line is the live line; its elapsed time is a timer, which never contributes to the button's name. */
-const liveReasoningTrigger = selectors.getByRole('button', { name: 'Thinking', exact: true });
+/* A streaming thought rests closed until the reader opens it (#2816: only the reader opens a transcript disclosure),
+ * so its live text is read through this line. As the live turn's trailing group its line is the live line, named by
+ * the title the thought wrote for itself (`reasoningTitle`, as Claude does); its elapsed time is a timer, which
+ * never contributes to the button's name. */
+const liveReasoningTrigger = selectors.getByRole('button', {
+  name: 'Confirming test completion and readiness',
+  exact: true,
+});
 
 /** Wait for the streaming thought's closed line, then open it as a reader does. */
 const openLiveReasoning = async (): Promise<void> => {
@@ -417,7 +421,8 @@ describe('live reasoning and activity', () => {
     /* Opening a line while the turn runs keeps the turn unfolded until the next request (#2860), so the settled
      * group below stays in view until the reload. */
     await openLiveReasoning();
-    const firstReasoning = selectors.getByText('Confirming test completion and readiness', { exact: true });
+    /* The line names the thought by the same title, so the body's copy is the later one in the page. */
+    const firstReasoning = selectors.getByText('Confirming test completion and readiness', { exact: true }).last();
     await target.expectVisible(firstReasoning, 30_000);
     expect(
       await target.evaluateLocator(firstReasoning, (element) => {

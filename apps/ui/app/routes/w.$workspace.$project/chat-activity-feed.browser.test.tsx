@@ -66,11 +66,34 @@ vi.mock('#chat-clients/use-cad-chat-client.js', () => ({
   useCadChatClient: () => ({ submit: () => undefined, edit: () => undefined, stop: () => undefined }),
 }));
 vi.mock('#hooks/use-skills-catalog.js', () => ({ useSkillsCatalog: () => [] }));
+/* The page's workbench, as an arrangement card reads it: the layout this page shows, and the views it can name. */
+const workbench = vi.hoisted(() => ({
+  snapshot: undefined as unknown,
+  views: new Map<string, unknown>([
+    [
+      'v-c474914e',
+      { name: 'Strand house', entryPath: 'models/strand-house.ts', camera: { kind: 'preset', preset: 'isometric' } },
+    ],
+    [
+      'floor-plan',
+      { name: 'Floor plan', entryPath: 'models/strand-house.ts', camera: { kind: 'preset', preset: 'top' } },
+    ],
+    [
+      'reading-chair',
+      { name: 'Reading chair', entryPath: 'models/reading-chair.ts', camera: { kind: 'preset', preset: 'isometric' } },
+    ],
+    [
+      'chair-profile',
+      { name: 'Chair profile', entryPath: 'models/reading-chair.ts', camera: { kind: 'preset', preset: 'right' } },
+    ],
+  ]),
+}));
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
     projectId: 'project-feed',
     appliedWorkbenchRevisions: new Map(),
     appliedEntryRevisions: new Map(),
+    viewRecords: workbench.views,
     editorRef: { send: () => undefined },
   }),
 }));
@@ -79,7 +102,7 @@ vi.mock('#routes/w.$workspace.$project/chat-message-rating.js', () => ({ ChatMes
 vi.mock('#routes/w.$workspace.$project/chat-message-data-usage.js', () => ({ ChatMessageDataUsage: () => null }));
 vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
   useWorkbenchLayoutController: () => ({
-    snapshot: () => undefined,
+    snapshot: () => workbench.snapshot,
     subscribe: () => () => undefined,
     restorePreviousArrangement: async () => false,
   }),
@@ -307,6 +330,7 @@ const liveLines = (): Element[] => [...document.querySelectorAll('[data-slot="ac
 const images = Array.from({ length: 8 }, (_, index) => renderImage(200 + index * 22, `view ${String(index + 1)}`));
 
 afterEach(() => {
+  workbench.snapshot = undefined;
   cleanup();
   document.documentElement.classList.remove('dark');
 });
@@ -819,5 +843,124 @@ describe('Activity feed screenshots', () => {
     expect(screen.getAllByRole('button', { name: 'Copy message' })).toHaveLength(2);
     expect(document.querySelector('time')).toBeNull();
     await shoot('18-message-actions-mobile');
+  });
+
+  it('19: an arrangement reads as a grid of the views it placed, with Restore beside it', async () => {
+    const layoutDigest = `sha256:${'2'.repeat(64)}`;
+    const group = (view: string) => ({ kind: 'group', size: 50, tabs: [{ kind: 'view', view }] });
+    const viewer = {
+      kind: 'split',
+      direction: 'column',
+      children: [
+        { kind: 'split', size: 50, direction: 'row', children: [group('v-c474914e'), group('floor-plan')] },
+        { kind: 'split', size: 50, direction: 'row', children: [group('reading-chair'), group('chair-profile')] },
+      ],
+    };
+    const arrange = {
+      type: 'tool-arrange_workbench',
+      toolCallId: 'a1',
+      state: 'output-available',
+      input: { viewer, basedOn: `sha256:${'9'.repeat(64)}` },
+      output: {
+        status: 'written',
+        revisions: [
+          { path: '.tau/workbench/layout.json', digest: layoutDigest, previousDigest: `sha256:${'9'.repeat(64)}` },
+        ],
+        visible: [
+          { kind: 'view', view: 'v-c474914e' },
+          { kind: 'view', view: 'floor-plan' },
+          { kind: 'view', view: 'reading-chair' },
+          { kind: 'view', view: 'chair-profile' },
+          { kind: 'pane', pane: 'parameters' },
+        ],
+      },
+    } as unknown as MyMessagePart;
+    // This page shows the arrangement, and an earlier layout is saved: Restore can bring it back.
+    workbench.snapshot = {
+      layout: { version: 1, lanes: { chat: true, workbench: true }, viewer, workbench: { kind: 'group', tabs: [] } },
+      layoutDigest,
+      appliedDigest: layoutDigest,
+      refused: [],
+      restoreTarget: 'prior',
+    };
+    mount({
+      messages: [
+        request(40 * second, 'Use split view to show me all the screens.'),
+        answer(
+          [
+            text('I’ll arrange the four views in a grid, with the house and floor plan above the two chair views.'),
+            arrange,
+            text('All four views are visible in a 2×2 split.'),
+          ],
+          { startedAgo: 40 * second, endedAt: Date.now() },
+        ),
+      ],
+      status: 'ready',
+      run: 'done',
+    });
+    await shoot('19-arrangement-closed');
+    await open('Arranged 4 views, Parameters');
+    const grids = document.querySelectorAll('[data-slot="layout-grid"]');
+    expect(grids).toHaveLength(2);
+    expect([...grids[0]!.querySelectorAll('[data-slot="layout-tile"]')].map((tile) => tile.textContent)).toEqual([
+      'Strand housestrand-house.ts',
+      'Floor planstrand-house.ts',
+      'Reading chairreading-chair.ts',
+      'Chair profilereading-chair.ts',
+    ]);
+    expect(screen.getByRole('button', { name: 'Restore previous layout' })).toBeEnabled();
+    expect(screen.queryByText(/Adoption|records were written|"kind"/u)).toBeNull();
+    await shoot('19-arrangement-open');
+    cleanup();
+    workbench.snapshot = undefined;
+    mount(
+      {
+        messages: [
+          request(40 * second, 'Open the brief next to the model.'),
+          answer(
+            [
+              text('Opening the brief beside the model.'),
+              {
+                type: 'tool-arrange_workbench',
+                toolCallId: 'a2',
+                state: 'output-available',
+                input: {
+                  open: [
+                    { kind: 'view', view: 'v-c474914e' },
+                    { kind: 'file', path: 'docs/brief.md' },
+                  ],
+                },
+                output: {
+                  status: 'written',
+                  revisions: [
+                    {
+                      path: '.tau/workbench/layout.json',
+                      digest: layoutDigest,
+                      previousDigest: `sha256:${'9'.repeat(64)}`,
+                    },
+                  ],
+                  visible: [
+                    { kind: 'view', view: 'v-c474914e' },
+                    { kind: 'file', path: 'docs/brief.md' },
+                    { kind: 'pane', pane: 'parameters' },
+                  ],
+                },
+              } as unknown as MyMessagePart,
+              text('The brief is open beside the house.'),
+            ],
+            { startedAgo: 40 * second, endedAt: Date.now() },
+          ),
+        ],
+        status: 'ready',
+        run: 'done',
+      },
+      'dark',
+    );
+    await open('Arranged 1 view, Parameters, 1 file');
+    // Opened tabs without placement draw each lane's shown tabs side by side; Restore waits for this page to show it.
+    expect(screen.getByText('Viewer')).toBeVisible();
+    expect(screen.getByText('Workbench')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Restore previous layout' })).toBeDisabled();
+    await shoot('19-arrangement-open-tabs-dark');
   });
 });

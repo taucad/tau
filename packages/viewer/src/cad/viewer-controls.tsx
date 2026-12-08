@@ -301,15 +301,15 @@ const barShape =
   'rounded-[1.125rem] max-md:rounded-[1.375rem] has-[>[data-slot=viewer-controls-line]:first-child:not([data-stacked=true])]:shape-round';
 
 /**
- * Whether a new bar starts open, by device: the last choice made on this kind of device in this page's life, so a
- * viewer that remounts (a phone moving between its tabs, a pane reopened) keeps it. Before any choice a desktop bar
- * starts open and a phone's closed, where it would cover most of a half-height stage.
+ * Whether a new phone bar starts open: the last choice made in this page's life, so a viewer that remounts (a phone
+ * moving between its tabs, a pane reopened) keeps it. Before any choice it starts closed, where it would cover most of
+ * a half-height stage.
  */
-const lastBarOpen: { mobile?: boolean; desktop?: boolean } = {};
+const lastPhoneBarOpen: { value?: boolean } = {};
 
 /**
- * The bar's open state, behind the show and hide toggle. A tool that starts while the bar is closed (by its key)
- * opens it, so its row and Done are in view.
+ * The bar's open state. A desktop bar is always open; a phone's sits behind the show and hide toggle, and a tool that
+ * starts while it is closed (by its key) opens it, so its row and Done are in view.
  * @param isMobile - Whether the viewport is a phone's.
  * @param runningTools - Whether Section, Measure and Comment are each running.
  * @returns Whether the bar is open, and the toggle's action.
@@ -318,10 +318,8 @@ function useViewerBarOpen(
   isMobile: boolean,
   runningTools: Readonly<Record<'section' | 'measure' | 'comment', boolean>>,
 ): readonly [boolean, () => void] {
-  const device = isMobile ? 'mobile' : 'desktop';
-  // Kept by device, so a phone-width choice never overrides the desktop bar when the window widens again.
-  const [choice, setChoice] = useState<{ mobile?: boolean; desktop?: boolean }>({});
-  const isOpen = choice[device] ?? lastBarOpen[device] ?? !isMobile;
+  const [choice, setChoice] = useState<boolean | undefined>(undefined);
+  const isPhoneOpen = choice ?? lastPhoneBarOpen.value ?? false;
   const { section, measure, comment } = runningTools;
   const previous = useRef(runningTools);
   useEffect(() => {
@@ -330,19 +328,19 @@ function useViewerBarOpen(
     // Each tool that starts reveals the bar, also while another tool already runs behind a closed bar.
     if ((section && !was.section) || (measure && !was.measure) || (comment && !was.comment)) {
       // oxlint-disable-next-line react/set-state-in-effect -- A tool started from its key reveals the closed bar it runs in.
-      setChoice((current) => ({ ...current, [device]: true }));
+      setChoice(true);
     }
-  }, [section, measure, comment, device]);
+  }, [section, measure, comment]);
   const toggle = useCallback(() => {
-    const next = !isOpen;
-    lastBarOpen[device] = next;
-    setChoice((current) => ({ ...current, [device]: next }));
-  }, [device, isOpen]);
-  return [isOpen, toggle];
+    const next = !isPhoneOpen;
+    lastPhoneBarOpen.value = next;
+    setChoice(next);
+  }, [isPhoneOpen]);
+  return [!isMobile || isPhoneOpen, toggle];
 }
 
 /**
- * The always-present toggle in the stage's bottom-right corner that shows and hides the bar: a one-tool capsule the
+ * The phone's always-present toggle in the stage's bottom-right corner that shows and hides the bar: a one-tool capsule the
  * bar's own height, so the two read as one set when the bar is open.
  */
 function ViewerBarToggle({
@@ -436,17 +434,18 @@ const lineOrder: readonly ToolSlot[] = ['section', 'measure', 'comment', 'fit', 
 
 /**
  * How many of the bar's tools a phone frame keeps in its line, which it shares with the show and hide toggle (46 px and
- * an 8 px gap) inside the stage's 8 px insets: all seven from a 414 px frame, five from 375 px (390 too), four below. A
- * frame a few pixels short of a breakpoint (a pane's border) keeps the breakpoint's count.
+ * a 4 px gap) inside the dock's 16 px corner inset (12 px from the right under 330 px): all seven from a 414 px frame,
+ * five from 375 px (390 too), four below. A frame a few pixels short of a breakpoint (a pane's border) keeps the
+ * breakpoint's count.
  * @param frameWidth - The viewer frame's width in CSS pixels; `undefined` before it is measured.
  * @returns The number of tools in the line.
  * @public
  */
 export function phoneLineToolCount(frameWidth: number | undefined): number {
-  if (frameWidth === undefined || frameWidth <= 0 || frameWidth >= 408) {
+  if (frameWidth === undefined || frameWidth <= 0 || frameWidth >= 412) {
     return phoneToolPriority.length;
   }
-  return frameWidth >= 369 ? 5 : 4;
+  return frameWidth >= 373 ? 5 : 4;
 }
 
 /**
@@ -633,165 +632,173 @@ function ViewerControlsBody({
     focusFirstControl(barRef.current?.querySelector('[data-tool-bar="measure"]') ?? undefined);
   }, []);
 
+  const announcer = (
+    <span role='status' className='sr-only'>
+      <span key={announcement.count}>{announcement.phrase}</span>
+    </span>
+  );
+  const bar = (
+    <div
+      ref={barRef}
+      id={barId}
+      data-slot='viewer-controls'
+      data-state={isOpen ? 'open' : 'closed'}
+      className={cn(layout.bar, !isOpen && 'hidden')}
+      style={barStyle}
+    >
+      {isToolRunning ? (
+        <div data-slot='viewer-tool-rows' className={layout.toolRows}>
+          {isSectionViewActive ? (
+            <ToolRow
+              tool='section'
+              name='Section view'
+              icon={<FlipHorizontal className='size-4 text-viewer-tool-active' />}
+              above={<SectionEditor />}
+              onDone={stopSection}
+            >
+              <SectionOptions />
+            </ToolRow>
+          ) : null}
+          {isMeasureActive ? (
+            <ToolRow
+              tool='measure'
+              name={isMeasureInputReady ? 'Measuring' : 'Measure'}
+              icon={<Ruler className='size-4 -rotate-45 text-viewer-tool-active' />}
+              above={
+                measurementsExpanded && measurementCount > 0 ? (
+                  <MeasurementList
+                    onEmptied={() => {
+                      setMeasurementsExpanded(false);
+                    }}
+                  />
+                ) : null
+              }
+              onDone={stopMeasure}
+            >
+              {isMeasureInputReady ? (
+                <MeasureOptions expanded={measurementsExpanded} onExpandedChange={setMeasurementsExpanded} />
+              ) : (
+                <span
+                  role='status'
+                  aria-label='Preparing measurement'
+                  aria-busy='true'
+                  className='px-1 text-xs text-muted-foreground'
+                >
+                  Preparing measurement…
+                </span>
+              )}
+            </ToolRow>
+          ) : null}
+          {isCommentActive ? (
+            <ToolRow
+              tool='comment'
+              name='Commenting'
+              icon={<MessageSquarePlus className='size-4 text-viewer-tool-active' />}
+              onDone={() => {
+                graphicsRef.send({ type: 'setCommentActive', payload: false });
+              }}
+            >
+              <CommentOptions />
+            </ToolRow>
+          ) : null}
+        </div>
+      ) : null}
+      {aboveControls}
+      <div
+        role='group'
+        aria-label='Viewer controls'
+        data-slot='viewer-controls-line'
+        data-stacked={isLeadingStacked}
+        className='flex shrink-0 flex-wrap items-center justify-center gap-1 self-center text-muted-foreground [&_button]:font-normal [&_button:focus-visible]:text-foreground [&_button:hover]:text-foreground [&_button[aria-expanded=true]]:text-foreground [&_button[aria-pressed=true]]:text-foreground [&_button[data-state=open]]:text-foreground'
+      >
+        {leading === undefined ? null : (
+          <>
+            <div
+              ref={leadingRef}
+              data-slot='viewer-leading'
+              className={cn(
+                'flex min-w-0 items-center gap-1 empty:hidden [&_button]:shape-round',
+                'h-7',
+                isLeadingStacked && 'h-8 basis-full justify-center border-b pb-1',
+              )}
+            >
+              {leading}
+            </div>
+            {isLeadingStacked ? null : <Hairline />}
+          </>
+        )}
+        <div ref={controlsRef} className={layout.controls}>
+          {is2dGeometry ? null : (
+            <>
+              <ViewerToolSlot {...slotProps('section')}>
+                <SectionViewControl shortcut={keys.section} onStart={focusSectionRow} />
+              </ViewerToolSlot>
+              <ViewerToolSlot {...slotProps('measure')}>
+                <MeasureControl shortcut={keys.measure} onStart={focusMeasureRow} />
+              </ViewerToolSlot>
+              {hasCommentTool ? (
+                <ViewerToolSlot {...slotProps('comment')}>
+                  <CommentControl shortcut={keys.comment} />
+                </ViewerToolSlot>
+              ) : null}
+              <Hairline />
+            </>
+          )}
+          <ViewerToolSlot {...slotProps('fit')}>
+            <FitViewControl shortcut={keys.fitView} />
+          </ViewerToolSlot>
+          {/* A capability-gated host action such as AR; tablets in the desktop layout show it after Fullscreen (D12). */}
+          {isMobile ? (
+            <ViewerToolSlot {...slotProps('ar')}>{mobileAction}</ViewerToolSlot>
+          ) : (
+            <>
+              <FullscreenViewControl />
+              {mobileAction}
+            </>
+          )}
+          {capture === undefined ? null : (
+            <>
+              <Hairline />
+              <ViewerToolSlot {...slotProps('capture')}>{capture}</ViewerToolSlot>
+            </>
+          )}
+          <Hairline />
+          <ViewerSettings side='top' align='end' kernelSettings={kernelSettings} operationTimeout={operationTimeout} />
+          {actions === undefined ? null : (
+            <>
+              <Hairline />
+              <ViewerToolSlot {...slotProps('actions')}>{actions}</ViewerToolSlot>
+            </>
+          )}
+          {isMobile ? (
+            <>
+              <Hairline />
+              <MoreToolsControl overflow={overflow} />
+            </>
+          ) : null}
+        </div>
+      </div>
+      {isMobile ? null : announcer}
+    </div>
+  );
+  if (!isMobile) {
+    return bar;
+  }
   return (
-    /* The dock: the bar, then the toggle in the stage's bottom-right corner. The bar opens out of the corner beside it,
-     and while closed it stays mounted (hidden), so a capture, an AR launch and the keys carry on. */
+    /* A phone's dock: the bar, then the toggle in the stage's bottom-right corner. The bar opens out of the corner
+     beside it, and while closed it stays mounted (hidden), so a capture, an AR launch and the keys carry on. The corner
+     is inset 16 px on both sides (the stage's 8 px and the dock's 8 px), so the toggle centres over a drawer header's
+     Close below it, and the bar sits 4 px from the toggle, as the header's buttons sit from each other. Under 330 px the
+     right inset is 12 px, so a 320 px phone's line keeps its four tools. */
     <div
       data-slot='viewer-controls-dock'
-      className='pointer-events-none flex max-h-full min-h-0 w-full max-w-full min-w-0 items-end justify-end-safe gap-2'
+      className='pointer-events-none flex max-h-full min-h-0 w-full max-w-full min-w-0 items-end justify-end-safe gap-1 pr-2 pb-2 max-[329px]:pr-1'
     >
       {/* First in the tab order, so Tab from the toggle enters the tools it shows; drawn last, in the corner. */}
       <ViewerBarToggle isOpen={isOpen} barId={barId} onToggle={toggleOpen} />
-      <div
-        ref={barRef}
-        id={barId}
-        data-slot='viewer-controls'
-        data-state={isOpen ? 'open' : 'closed'}
-        className={cn(layout.bar, !isOpen && 'hidden')}
-        style={barStyle}
-      >
-        {isToolRunning ? (
-          <div data-slot='viewer-tool-rows' className={layout.toolRows}>
-            {isSectionViewActive ? (
-              <ToolRow
-                tool='section'
-                name='Section view'
-                icon={<FlipHorizontal className='size-4 text-viewer-tool-active' />}
-                above={<SectionEditor />}
-                onDone={stopSection}
-              >
-                <SectionOptions />
-              </ToolRow>
-            ) : null}
-            {isMeasureActive ? (
-              <ToolRow
-                tool='measure'
-                name={isMeasureInputReady ? 'Measuring' : 'Measure'}
-                icon={<Ruler className='size-4 -rotate-45 text-viewer-tool-active' />}
-                above={
-                  measurementsExpanded && measurementCount > 0 ? (
-                    <MeasurementList
-                      onEmptied={() => {
-                        setMeasurementsExpanded(false);
-                      }}
-                    />
-                  ) : null
-                }
-                onDone={stopMeasure}
-              >
-                {isMeasureInputReady ? (
-                  <MeasureOptions expanded={measurementsExpanded} onExpandedChange={setMeasurementsExpanded} />
-                ) : (
-                  <span
-                    role='status'
-                    aria-label='Preparing measurement'
-                    aria-busy='true'
-                    className='px-1 text-xs text-muted-foreground'
-                  >
-                    Preparing measurement…
-                  </span>
-                )}
-              </ToolRow>
-            ) : null}
-            {isCommentActive ? (
-              <ToolRow
-                tool='comment'
-                name='Commenting'
-                icon={<MessageSquarePlus className='size-4 text-viewer-tool-active' />}
-                onDone={() => {
-                  graphicsRef.send({ type: 'setCommentActive', payload: false });
-                }}
-              >
-                <CommentOptions />
-              </ToolRow>
-            ) : null}
-          </div>
-        ) : null}
-        {aboveControls}
-        <div
-          role='group'
-          aria-label='Viewer controls'
-          data-slot='viewer-controls-line'
-          data-stacked={isLeadingStacked}
-          className='flex shrink-0 flex-wrap items-center justify-center gap-1 self-center text-muted-foreground [&_button]:font-normal [&_button:focus-visible]:text-foreground [&_button:hover]:text-foreground [&_button[aria-expanded=true]]:text-foreground [&_button[aria-pressed=true]]:text-foreground [&_button[data-state=open]]:text-foreground'
-        >
-          {leading === undefined ? null : (
-            <>
-              <div
-                ref={leadingRef}
-                data-slot='viewer-leading'
-                className={cn(
-                  'flex min-w-0 items-center gap-1 empty:hidden [&_button]:shape-round',
-                  'h-7',
-                  isLeadingStacked && 'h-8 basis-full justify-center border-b pb-1',
-                )}
-              >
-                {leading}
-              </div>
-              {isLeadingStacked ? null : <Hairline />}
-            </>
-          )}
-          <div ref={controlsRef} className={layout.controls}>
-            {is2dGeometry ? null : (
-              <>
-                <ViewerToolSlot {...slotProps('section')}>
-                  <SectionViewControl shortcut={keys.section} onStart={focusSectionRow} />
-                </ViewerToolSlot>
-                <ViewerToolSlot {...slotProps('measure')}>
-                  <MeasureControl shortcut={keys.measure} onStart={focusMeasureRow} />
-                </ViewerToolSlot>
-                {hasCommentTool ? (
-                  <ViewerToolSlot {...slotProps('comment')}>
-                    <CommentControl shortcut={keys.comment} />
-                  </ViewerToolSlot>
-                ) : null}
-                <Hairline />
-              </>
-            )}
-            <ViewerToolSlot {...slotProps('fit')}>
-              <FitViewControl shortcut={keys.fitView} />
-            </ViewerToolSlot>
-            {/* A capability-gated host action such as AR; tablets in the desktop layout show it after Fullscreen (D12). */}
-            {isMobile ? (
-              <ViewerToolSlot {...slotProps('ar')}>{mobileAction}</ViewerToolSlot>
-            ) : (
-              <>
-                <FullscreenViewControl />
-                {mobileAction}
-              </>
-            )}
-            {capture === undefined ? null : (
-              <>
-                <Hairline />
-                <ViewerToolSlot {...slotProps('capture')}>{capture}</ViewerToolSlot>
-              </>
-            )}
-            <Hairline />
-            <ViewerSettings
-              side='top'
-              align='end'
-              kernelSettings={kernelSettings}
-              operationTimeout={operationTimeout}
-            />
-            {actions === undefined ? null : (
-              <>
-                <Hairline />
-                <ViewerToolSlot {...slotProps('actions')}>{actions}</ViewerToolSlot>
-              </>
-            )}
-            {isMobile ? (
-              <>
-                <Hairline />
-                <MoreToolsControl overflow={overflow} />
-              </>
-            ) : null}
-          </div>
-        </div>
-      </div>
+      {bar}
       {/* Outside the bar, so a key's result is still spoken while the bar is closed. */}
-      <span role='status' className='sr-only'>
-        <span key={announcement.count}>{announcement.phrase}</span>
-      </span>
+      {announcer}
     </div>
   );
 }

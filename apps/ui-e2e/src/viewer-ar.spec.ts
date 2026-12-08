@@ -12,7 +12,7 @@ import { openViewerTools } from '#support/viewer-stage.js';
  */
 
 const fixtureRoute = '/__e2e/example-fixture?locator=jscad.section-picking-fixture&graphicsBackend=webgl';
-/** A phone wide enough (from 408 px) for AR to keep its place in the bar's line beside the show and hide toggle. */
+/** A phone wide enough (from 412 px) for AR to keep its place in the bar's line beside the show and hide toggle. */
 const phone = { width: 414, height: 896 } as const;
 
 const arButton = (): Locator => selectors.getByRole('button', { name: 'View in your space', exact: true });

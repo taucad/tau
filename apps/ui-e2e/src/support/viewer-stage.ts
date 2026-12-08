@@ -37,13 +37,23 @@ export const waitForStageReady = async (): Promise<void> => {
 export const viewerControls = (): Locator => selectors.getByRole('group', { name: 'Viewer controls' }).first();
 
 /**
- * Open the viewer bar where it is closed behind its show and hide toggle in the stage's corner, as a phone's starts;
- * a desktop bar starts open, and an open bar is left as it is. Waits for the toggle, so call it once the stage mounts.
+ * Open a phone's viewer bar, which starts closed behind its show and hide toggle in the stage's corner; a desktop bar
+ * has no toggle and is always open, and an open bar is left as it is. Waits for the toggle or the open bar, so call it
+ * once the stage mounts.
  */
 export const openViewerTools = async (): Promise<void> => {
   const toggle = selectors.getByCss('[data-slot="viewer-controls-toggle"] button').first();
-  await target.expectVisible(toggle, 60_000);
-  if ((await target.getAttribute(toggle, 'aria-expanded')) === 'false') {
+  await target.waitFor(
+    (name) =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          `[data-slot="viewer-controls-toggle"] button, [role="group"][aria-label="${name}"]`,
+        ),
+      ].some((element) => element.offsetWidth > 0),
+    'Viewer controls',
+    { timeout: 60_000 },
+  );
+  if ((await target.isVisible(toggle)) && (await target.getAttribute(toggle, 'aria-expanded')) === 'false') {
     await target.click(toggle, { touch: true });
   }
   await target.expectVisible(viewerControls(), 60_000);

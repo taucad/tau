@@ -253,12 +253,11 @@ describe('ViewerControls phone overflow (WP8)', () => {
 describe('ViewerControls show and hide toggle', () => {
   const bar = (): HTMLElement => document.querySelector<HTMLElement>('[data-slot=viewer-controls]')!;
 
-  it('should start open on desktop, with the toggle naming the bar it hides', () => {
+  it('should keep the desktop bar always open, with no toggle', () => {
     renderBar();
-    const toggle = screen.getByRole('button', { name: 'Hide viewer tools' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(toggle).toHaveAttribute('aria-controls', bar().id);
     expect(bar()).toHaveAttribute('data-state', 'open');
+    expect(screen.queryByRole('button', { name: /viewer tools/u })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot=viewer-controls-dock]')).toBeNull();
   });
 
   it('should start closed on a phone, open on a tap, and keep the choice for the next bar', () => {
@@ -300,12 +299,18 @@ describe('ViewerControls show and hide toggle', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide viewer tools' }));
   });
 
-  it('should put the toggle before the bar in the tab order, so Tab from it enters the tools', () => {
+  it('should name the bar the phone toggle hides, and put the toggle first in the tab order', () => {
+    mocks.isMobile = true;
     renderBar();
+    fireEvent.click(screen.getByRole('button', { name: 'Show viewer tools' }));
     const toggle = screen.getByRole('button', { name: 'Hide viewer tools' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-controls', bar().id);
     const tabbable = [...document.querySelectorAll<HTMLElement>('button')];
     expect(tabbable.indexOf(toggle)).toBeLessThan(
       tabbable.indexOf(screen.getByRole('button', { name: 'Section view' })),
     );
+    // Leave the phone's choice where it started for the tests after this one.
+    fireEvent.click(toggle);
   });
 });

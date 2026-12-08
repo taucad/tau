@@ -81,10 +81,14 @@ const readLayout = async (): Promise<Layout> =>
     };
   });
 
-/** The bar opens out of the corner: it ends 8 px before the toggle, which sits 8 px in from the stage's right edge. */
+/**
+ * The bar opens out of the corner: it ends 4 px before the toggle (a drawer header's button gap), which sits 16 px in
+ * from the stage's right edge (12 px under 330 px), centred over a drawer header's Close.
+ */
 const expectDocked = (layout: Layout): void => {
-  expect(layout.frame.right - layout.toggle.right).toBeCloseTo(8, 0);
-  expect(layout.toggle.left - layout.bar.right).toBeCloseTo(8, 0);
+  const inset = layout.frame.right - layout.frame.left < 330 ? 12 : 16;
+  expect(layout.frame.right - layout.toggle.right).toBeCloseTo(inset, 0);
+  expect(layout.toggle.left - layout.bar.right).toBeCloseTo(4, 0);
   expect(layout.bar.bottom).toBeCloseTo(layout.toggle.bottom, 0);
 };
 
@@ -121,10 +125,10 @@ test.each([
   expect(tools.indexOf('Section view')).toBeLessThan(tools.indexOf('Measure'));
   expect(tools.indexOf('Measure')).toBeLessThan(tools.indexOf('Fit view'));
   expect(tools.indexOf('Fit view')).toBeLessThan(tools.indexOf('Viewer settings'));
-  // A frame narrower than 408px lists Capture view to chat, when the chat offers it, in the trailing More tools drawer
+  // A frame narrower than 412px lists Capture view to chat, when the chat offers it, in the trailing More tools drawer
   // (WP8, with the toggle beside the line); a 414px frame keeps every tool in the line.
   expect(tools.at(-1)).toBe(names.includes('More tools') ? 'More tools' : 'Viewer settings');
-  if (viewport.width >= 408) {
+  if (viewport.width >= 412) {
     expect(names).not.toContain('More tools');
   } else {
     expect(names).not.toContain('Capture view to chat');

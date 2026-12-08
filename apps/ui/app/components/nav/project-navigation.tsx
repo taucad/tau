@@ -458,24 +458,21 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
               value={project.name}
               variant='ghost'
               shouldStartEditing
-              className={cn(
-                sidebarRowEditorClass,
-                'pl-1.5 [&_[data-slot=input]]:font-medium! md:pointer-fine:[&_[data-slot=input]]:text-xs!',
-              )}
+              className={cn(sidebarRowEditorClass, 'pl-1.5 [&_[data-slot=input]]:font-medium!')}
               onSave={onRenameSave}
               onEditingChange={onEditingChange}
             />
           ) : (
             <>
-              {/* The project row is the small label over its chats (sidebar hierarchy blueprint Q1): the name, 12/16
-                  (ui-policy's `overline` size, 14/20 on a phone) medium in the muted colour, dark only while the
-                  row is lit, hugs its text and is followed by the chevron, which alone collapses the
-                  project. The name's link reaches over the rest of the region, so the row opens the project wherever
-                  it is clicked but on a control (Q9). A long name dissolves before the chevron and never ends in an
-                  ellipsis (D15); a name that fits is drawn whole in every engine (`SidebarRowLink` measures it where
-                  scroll-driven animations are missing). Under a
-                  coarse pointer the region stops 8 px short of the actions, so the chevron's touch reach and the ⋯
-                  button's never meet. */}
+              {/* The project row heads its chats (sidebar hierarchy blueprint Q1) and is useful without any: the name
+                  takes the row's size and colour, as a chat's does (14/20, the `sheet` row text on a phone), one
+                  weight heavier, medium against their regular, hugs its text and is followed by the chevron, which
+                  alone collapses the project. The name's link reaches over the rest of the region, so the row opens
+                  the project wherever it is clicked but on a control (Q9). A long name dissolves before the chevron
+                  and never ends in an ellipsis (D15); a name that fits is drawn whole in every engine
+                  (`SidebarRowLink` measures it where scroll-driven animations are missing). Under a coarse pointer
+                  the region stops 8 px short of the actions, so the chevron's touch reach and the ⋯ button's never
+                  meet. */}
               <div
                 data-slot='name-region'
                 className='relative flex h-full min-w-0 flex-1 items-center pointer-coarse:pr-2'
@@ -490,8 +487,8 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                   isPending={isPending}
                   hasTooltip={false}
                   onClick={onOpen}
-                  /* Muted at rest; the dark row colour on hover and while the row is the lit one. */
-                  className='pl-1.5 text-xs font-medium text-muted-foreground group-hover/row:text-foreground group-data-[active=true]/row:text-foreground max-md:pl-2.5 max-md:text-sm'
+                  /* The row's own size and colour, as its chats draw theirs; medium against their regular. */
+                  className='pl-1.5 font-medium max-md:pl-2.5'
                   labelClassName='fade-label'
                 />
                 <Button
@@ -518,7 +515,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                 >
                   <ChevronDown
                     aria-hidden
-                    /* Claude's measure beside a 12 px label: a 12 px chevron drawn at a 1.25 px stroke. */
+                    /* Claude's measure: a 12 px chevron drawn at a 1.25 px stroke, quieter than the name it follows. */
                     strokeWidth={2.5}
                     className={cn(
                       'size-3 transition-transform motion-reduce:transition-none max-md:size-4',

@@ -627,14 +627,9 @@ describe('ProjectNavigation', () => {
     const link = screen.getByRole('link', { name: 'Two' });
     const row = link.closest<HTMLElement>('[data-slot=project-trigger]');
     expect(row).toHaveClass('fade-row', 'h-7');
-    expect(link).toHaveClass(
-      'font-medium',
-      'text-muted-foreground',
-      'group-data-[active=true]/row:text-foreground',
-      'text-xs',
-      'after:absolute',
-      'after:inset-0',
-    );
+    /* The name takes the row's size and colour, as a chat's does, one weight heavier. */
+    expect(link).toHaveClass('font-medium', 'after:absolute', 'after:inset-0');
+    expect(link).not.toHaveClass('text-xs', 'max-md:text-sm', 'text-muted-foreground');
     expect(link.querySelector('.fade-label')).toHaveTextContent('Two');
     expect(row?.querySelector('.truncate')).toBeNull();
     expect(link.closest('[data-slot=name-region]')).toHaveClass('relative');

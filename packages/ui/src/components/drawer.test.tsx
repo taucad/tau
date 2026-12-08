@@ -368,14 +368,15 @@ describe('drawer row geometry', () => {
     expect(drawerRowClass).toContain('gap-3');
   });
 
-  it('should inset a header divider 16px from each edge and a group divider from the rows’ text', () => {
+  it('should run a header divider edge to edge and inset a group divider from the rows’ text', () => {
     render(
       <>
         <DrawerDivider data-testid='header' />
         <DrawerDivider data-testid='group' variant='group' />
       </>,
     );
-    expect(screen.getByTestId('header')).toHaveClass('mx-4', 'h-px');
+    expect(screen.getByTestId('header')).toHaveClass('h-px');
+    expect(screen.getByTestId('header')).not.toHaveClass('mx-4');
     expect(screen.getByTestId('header')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByTestId('group')).toHaveClass('my-1', 'mr-4', 'ml-11', 'h-px');
   });

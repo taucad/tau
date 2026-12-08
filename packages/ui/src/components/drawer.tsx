@@ -1554,8 +1554,9 @@ const drawerRowClass =
 const drawerListItemClass = 'relative [--drawer-row-gap:0.75rem] [--drawer-row-icon:1rem] [--drawer-row-inset:1rem]';
 
 /**
- * A drawer hairline, never full width. `header` sits under a {@link DrawerBar}, lined up with its title and action
- * (16px from each edge); `group` parts groups of {@link drawerRowClass} rows, from the rows' text to their right inset.
+ * A drawer hairline. `header` sits under a {@link DrawerBar} across the drawer's full width, edge to edge, as an iOS
+ * navigation bar's hairline does; `group` parts groups of {@link drawerRowClass} rows, from the rows' text to their
+ * right inset.
  *
  * @public
  * @example <caption>Divide a drawer's header from its rows.</caption>
@@ -1575,7 +1576,7 @@ function DrawerDivider({
     <div
       aria-hidden
       data-slot='drawer-divider'
-      className={cn('h-px shrink-0 bg-border', variant === 'header' ? 'mx-4' : 'my-1 mr-4 ml-11', className)}
+      className={cn('h-px shrink-0 bg-border', variant === 'group' && 'my-1 mr-4 ml-11', className)}
       {...properties}
     />
   );

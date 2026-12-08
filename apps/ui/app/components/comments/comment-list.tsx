@@ -2,7 +2,8 @@ import { annotationLimits } from '@taucad/chat/annotations';
 import { Box, MapPin } from 'lucide-react';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Button } from '@taucad/ui/components/button';
-import { Input } from '@taucad/ui/components/input';
+import { Textarea } from '@taucad/ui/components/textarea';
+import { cn } from '@taucad/ui/utils/cn';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
 import { attachmentUrl } from '@taucad/chat-ui/utils/attachment.utils';
 import { CommentNumber } from '#components/comments/comment-number.js';
@@ -12,7 +13,26 @@ import { useDraftActions, useDraftSelector } from '#hooks/use-chat.js';
 
 const whereOf = partLabelOf;
 
-/** The remove button of a comment row: the composer's 28px round ghost control, on the same column as Send. */
+/**
+ * The surface both lists share: one quiet card, a row each between hairlines. The composer's draft and the sent
+ * message draw their comments on it, so a comment looks the same before and after it is sent.
+ */
+const commentSurfaceClassName = 'flex flex-col divide-y overflow-hidden rounded-md bg-muted text-sm';
+
+/** A comment row: its number, then the part and the words in one column, then the row's own control. */
+const commentRowClassName = 'flex items-start gap-2 p-2';
+
+/** The part a comment is on, over its words. */
+function CommentPart({ where }: { readonly where: string }): React.JSX.Element {
+  return (
+    <p className='flex h-5 items-center gap-1 text-xs text-muted-foreground'>
+      <Box aria-hidden className='size-3 shrink-0' />
+      <span className='truncate'>{where}</span>
+    </p>
+  );
+}
+
+/** The remove button of a draft comment's row, on the row's first line. */
 function RemoveCommentButton({
   number,
   onRemove,
@@ -23,9 +43,9 @@ function RemoveCommentButton({
   return (
     <Button
       variant='ghost'
-      size='icon-sm'
+      size='icon-xs'
       shape='round'
-      className='shrink-0 text-muted-foreground hover:text-foreground'
+      className='-my-0.5 shrink-0 text-muted-foreground hover:text-foreground'
       aria-label={`Remove comment ${number}`}
       onClick={onRemove}
     >
@@ -35,7 +55,8 @@ function RemoveCommentButton({
 }
 
 /**
- * A draft's comments, in its composer: each can be reworded or removed without the viewer.
+ * A draft's comments, in its composer, on the surface its sent message will show them on: each row's words are
+ * edited in place, and the row is outlined while they are.
  *
  * @param props - Which draft: the new message's, or the open edit's.
  * @returns The list, or nothing for a draft without comments.
@@ -60,32 +81,38 @@ export function DraftCommentList({ mode }: { readonly mode: 'main' | 'edit' }): 
       }
     }
   };
-  // The composer's columns: the badge starts where its text does (12px) and centres on +, and remove centres on Send.
+  // Inset by the attachment rail's margin, so the card lines up with the pictures above it.
   return (
-    <ul aria-label='Comments' className='flex flex-col pr-2 pb-1 pl-3' data-testid='draft-comments'>
-      {annotations.comments.map((comment) => (
-        <li key={comment.number} className='flex h-7 items-center gap-2'>
-          <CommentNumber number={comment.number} />
-          <Input
-            variant='inline'
-            type='text'
-            value={comment.text}
-            maxLength={annotationLimits.commentCharacters}
-            aria-label={`Comment ${comment.number}`}
-            placeholder={whereOf(comment) ? `Comment on ${whereOf(comment)}` : 'Comment'}
-            className='flex-1 rounded-sm'
-            onChange={(event) => {
-              setDraftAnnotations(setCommentText(annotations, comment.number, event.target.value));
-            }}
-          />
-          <RemoveCommentButton
-            number={comment.number}
-            onRemove={() => {
-              remove(comment.number);
-            }}
-          />
-        </li>
-      ))}
+    <ul aria-label='Comments' className={cn(commentSurfaceClassName, 'mx-3 mb-2')} data-testid='draft-comments'>
+      {annotations.comments.map((comment) => {
+        const where = whereOf(comment);
+        return (
+          <li key={comment.number} className={cn(commentRowClassName, 'has-[textarea:focus-visible]:focus-outline')}>
+            <CommentNumber number={comment.number} />
+            <div className='min-w-0 flex-1'>
+              {where ? <CommentPart where={where} /> : null}
+              <Textarea
+                rows={1}
+                value={comment.text}
+                maxLength={annotationLimits.commentCharacters}
+                aria-label={`Comment ${comment.number}`}
+                placeholder='Comment'
+                // The row draws the field: it sits on the card as the sent words do, and the row shows its focus.
+                className='min-h-0 resize-none rounded-none border-0 bg-transparent p-0 leading-5 break-words shadow-none focus-visible:outline-none dark:bg-transparent'
+                onChange={(event) => {
+                  setDraftAnnotations(setCommentText(annotations, comment.number, event.target.value));
+                }}
+              />
+            </div>
+            <RemoveCommentButton
+              number={comment.number}
+              onRemove={() => {
+                remove(comment.number);
+              }}
+            />
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -151,23 +178,14 @@ export function MessageCommentList({
     return undefined;
   }
   return (
-    <ol
-      aria-label='Comments'
-      className='flex flex-col divide-y overflow-hidden rounded-md bg-muted text-sm'
-      data-testid='message-comments'
-    >
+    <ol aria-label='Comments' className={commentSurfaceClassName} data-testid='message-comments'>
       {annotations.comments.map((comment) => {
         const where = whereOf(comment);
         return (
-          <li key={comment.number} className='flex items-start gap-2 p-2'>
+          <li key={comment.number} className={commentRowClassName}>
             <CommentNumber number={comment.number} />
             <div className='min-w-0 flex-1'>
-              {where ? (
-                <p className='flex h-5 items-center gap-1 text-xs text-muted-foreground'>
-                  <Box aria-hidden className='size-3 shrink-0' />
-                  <span className='truncate'>{where}</span>
-                </p>
-              ) : null}
+              {where ? <CommentPart where={where} /> : null}
               <p className='leading-5 break-words whitespace-pre-wrap'>{comment.text}</p>
             </div>
           </li>

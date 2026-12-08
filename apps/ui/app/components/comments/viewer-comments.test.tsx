@@ -251,14 +251,17 @@ describe('ViewerComments', () => {
     draft.state.snapshot = { context };
   });
 
-  it("should move a draft pin from its card's Move and the next click on the model", async () => {
+  it('should tell the person a draft pin moves by dragging its head, and offer no Move on its card', async () => {
     const user = userEvent.setup();
     renderViewer();
-    await user.click(await screen.findByRole('button', { name: 'Comment 1: Taller' }));
+    const head = await screen.findByRole('button', { name: 'Comment 1: Taller' });
+    expect(head).toHaveAttribute('data-draggable', 'true');
+    await user.hover(head);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Drag to move');
+    await user.click(head);
     expect(screen.getByRole('button', { name: 'Dictate' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Move' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Click the model where comment 1 goes');
-    expect(graphics.actor.send).toHaveBeenCalledWith({ type: 'setCommentActive', payload: true });
+    expect(screen.queryByRole('button', { name: 'Move' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tooltip', { name: 'Drag to move' })).not.toBeInTheDocument();
   });
 
   it("should open a pin's card as a sheet on a phone, which Add to chat and Escape close", async () => {
@@ -343,6 +346,7 @@ describe('ViewerComments', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Showing comments from an earlier message');
     const head = await screen.findByRole('button', { name: 'Comment 1: Taller' });
     expect(head).toHaveAttribute('data-sent', 'true');
+    expect(head).toHaveAttribute('data-draggable', 'false');
     await user.click(head);
     expect(screen.queryByRole('button', { name: 'Move' })).not.toBeInTheDocument();
     act(() => {

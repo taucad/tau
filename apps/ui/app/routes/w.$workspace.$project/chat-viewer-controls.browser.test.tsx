@@ -140,45 +140,40 @@ const phoneWidths = [
 ] as const;
 
 /**
- * The phone line at each frame width (WP8), beside the show and hide toggle: every tool from 414 px, five from 375 px
- * (390 too), four below, the rest as rows of the trailing More tools drawer. The route has no Comment tool here, so six
+ * The phone line at each frame width (WP8), beside the show and hide toggle: a phone has no Measure, so every tool from
+ * 375 px, four below with Capture as the trailing More tools drawer's row. The route has no Comment tool here, so five
  * tools take part.
  */
 const phoneLines = [
   {
     width: 414,
     height: 896,
-    sections: [
-      ['Section view', 'Measure'],
-      ['Fit view', 'View in your space'],
-      ['Capture view to chat'],
-      ['Viewer settings'],
-    ],
+    sections: [['Section view'], ['Fit view', 'View in your space'], ['Capture view to chat'], ['Viewer settings']],
     overflow: [],
   },
   {
     width: 390,
     height: 844,
-    sections: [['Section view', 'Measure'], ['Fit view', 'View in your space'], ['Viewer settings'], ['More tools']],
-    overflow: ['Capture view to chat'],
+    sections: [['Section view'], ['Fit view', 'View in your space'], ['Capture view to chat'], ['Viewer settings']],
+    overflow: [],
   },
   {
     width: 375,
     height: 812,
-    sections: [['Section view', 'Measure'], ['Fit view', 'View in your space'], ['Viewer settings'], ['More tools']],
-    overflow: ['Capture view to chat'],
+    sections: [['Section view'], ['Fit view', 'View in your space'], ['Capture view to chat'], ['Viewer settings']],
+    overflow: [],
   },
   {
     width: 360,
     height: 800,
-    sections: [['Section view', 'Measure'], ['Fit view'], ['Viewer settings'], ['More tools']],
-    overflow: ['View in your space', 'Capture view to chat'],
+    sections: [['Section view'], ['Fit view', 'View in your space'], ['Viewer settings'], ['More tools']],
+    overflow: ['Capture view to chat'],
   },
   {
     width: 320,
     height: 640,
-    sections: [['Section view', 'Measure'], ['Fit view'], ['Viewer settings'], ['More tools']],
-    overflow: ['View in your space', 'Capture view to chat'],
+    sections: [['Section view'], ['Fit view', 'View in your space'], ['Viewer settings'], ['More tools']],
+    overflow: ['Capture view to chat'],
   },
 ] as const;
 
@@ -259,10 +254,8 @@ describe('Viewer controls on phones in Chromium', () => {
     renderStage({ height: 360, mobileAction: <ArButton artifact={undefined} /> });
     await openBar();
 
-    // Four tools keep the line at 320px; Capture is the More tools drawer's only row, since AR lists nothing.
-    await expect
-      .poll(() => controlNames())
-      .toEqual(['Section view', 'Measure', 'Fit view', 'Viewer settings', 'More tools']);
+    // Four tools keep the line at 320px; Capture is the More tools drawer's only row, and AR draws nothing.
+    await expect.poll(() => controlNames()).toEqual(['Section view', 'Fit view', 'Viewer settings', 'More tools']);
     expectDocked();
   });
 
@@ -274,7 +267,8 @@ describe('Viewer controls on phones in Chromium', () => {
       const actor = renderStage({ height: 180, mobileAction: <ArControl onActivate={() => undefined} /> });
       await openBar();
       await userEvent.click(screen.getByRole('button', { name: 'Section view' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Measure' }));
+      // A phone's line has no Measure; a tool still runs from its key, as the M key starts it.
+      actor.send({ type: 'setMeasureActive', payload: true });
       // The stage draws no canvas, so stand in for the measure tool reporting its input ready, as the viewer's does.
       actor.send({ type: 'setMeasureInputReady', ready: true });
       const sectionRow = screen.getByRole('group', { name: 'Section view options' });
@@ -327,10 +321,11 @@ const issuesList = (
 describe('Viewer controls with the issues list on phones in Chromium', () => {
   it('shares a short stage between the issues list and the tool rows, keeping both and the controls line', async () => {
     await page.viewport(320, 640);
-    renderStage({ height: 260, aboveControls: issuesList });
+    const actor = renderStage({ height: 260, aboveControls: issuesList });
     await openBar();
     await userEvent.click(screen.getByRole('button', { name: 'Section view' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Measure' }));
+    // A phone's line has no Measure; it still runs from its key.
+    actor.send({ type: 'setMeasureActive', payload: true });
     const rows = screen
       .getByRole('group', { name: 'Section view options' })
       .closest<HTMLElement>('[data-slot="viewer-tool-rows"]')!;

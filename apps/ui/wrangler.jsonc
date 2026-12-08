@@ -12,6 +12,8 @@
   "placement": { "mode": "smart" },
   // The server build is not minified for Node; minified, the bundle is ~32 MiB (limit 64 MiB uncompressed).
   "minify": true,
+  // The server build's source maps exceed the 60 MiB upload limit; production errors go to Sentry, not here.
+  "upload_source_maps": false,
   "assets": {
     "directory": "build/client",
     "not_found_handling": "none",

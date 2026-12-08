@@ -81,8 +81,9 @@ jobs:
           node scripts/stamp-build-release.mts build
           node scripts/write-content-security-policy-headers.mts build/client
           # Workers static assets refuse files over 25 MiB (the OpenCascade WASM builds); the Worker fetches those
-          # from Netlify staging instead (apps/ui/workers/app.ts).
-          (cd build/client && find . -type f -size +25M | sed 's|^\./||' > .assetsignore)
+          # from Netlify staging instead (apps/ui/workers/app.ts). Client source maps are never published (Netlify
+          # deletes them after the Sentry upload), so they stay out too.
+          (cd build/client && { find . -type f -size +25M | sed 's|^\./||'; echo '*.map'; } > .assetsignore)
           cat build/client/.assetsignore
 
       - name: Deploy with Wrangler

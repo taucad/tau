@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
+import { openViewerTools } from '#support/viewer-stage.js';
 import { axeAudit } from '#support/page-audit.js';
 import { closeOpenSheet } from '#support/phone-shell.js';
 import type { AxeNodeFinding } from '#support/page-audit.js';
@@ -652,9 +653,10 @@ describe('phone project route accessibility (T6)', () => {
     await target.navigate('/__e2e/example-fixture?locator=jscad.section-picking-fixture&graphicsBackend=webgl');
     await target.expectVisible(selectors.getByCss('canvas[data-engine]'), 60_000);
     await target.expectGeometryFramed();
-    // From 384px AR is in the bar's line; a narrower frame lists it in the More tools drawer, whose ⋯ then holds the
-    // alert and takes focus back (WP8).
-    const isInLine = viewport.width >= 384;
+    // A phone's bar starts closed behind its toggle. From 408px AR is in the bar's line beside the toggle; a narrower
+    // frame lists it in the More tools drawer, whose ⋯ then holds the alert and takes focus back (WP8).
+    await openViewerTools();
+    const isInLine = viewport.width >= 408;
     const arButton = selectors.getByRole('button', { name: 'View in your space', exact: true });
     const moreTools = selectors.getByRole('button', { name: 'More tools', exact: true });
     if (isInLine) {

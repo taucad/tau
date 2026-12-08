@@ -18,7 +18,7 @@ import {
   tapDestination,
   themeNames,
 } from '#support/phone-shell.js';
-import { viewerControls, waitForModelReady as modelReady } from '#support/viewer-stage.js';
+import { openViewerTools, viewerControls, waitForModelReady as modelReady } from '#support/viewer-stage.js';
 import { readWorkbenchTree, writeWorkbenchFile } from '#support/workbench-files.js';
 import { projectPhoneFloors } from '#support/mobile-surfaces/project.js';
 
@@ -421,7 +421,7 @@ const expectNavigation = async (): Promise<Box> => {
 
 /**
  * The viewer bar: one group of tools (scaled with the root text size), 36px on the `toolbar` surface at phone width and
- * 28px from 768px (WP8), centred on the stage, inside it (D6).
+ * 28px from 768px (WP8), docked beside its show and hide toggle, inside the stage (D6).
  */
 const expectViewerBar = async (): Promise<void> => {
   const layout = await target.evaluateLocator(viewerControls(), (group) => {
@@ -430,12 +430,14 @@ const expectViewerBar = async (): Promise<void> => {
       return { left, top, right, bottom, width, height };
     };
     const frame = group.closest('[data-viewer-frame]');
-    if (!frame) {
-      throw new Error('The viewer bar is not on a viewer stage.');
+    const toggle = frame?.querySelector('[data-slot="viewer-controls-toggle"]');
+    if (!frame || !toggle) {
+      throw new Error('The viewer bar is not on a viewer stage beside its toggle.');
     }
     return {
       frame: toBox(frame),
       group: toBox(group),
+      toggle: toBox(toggle),
       tools: [...group.querySelectorAll('button')]
         .filter((button) => button.getClientRects().length > 0)
         .map((button) => ({
@@ -467,8 +469,8 @@ const expectViewerBar = async (): Promise<void> => {
       expect([tool.name, tool.box.width]).toEqual([tool.name, size]);
     }
   }
-  const centre = (box: Box): number => (box.left + box.right) / 2;
-  expect(Math.abs(centre(layout.group) - centre(layout.frame))).toBeLessThanOrEqual(1);
+  // The bar opens out of the stage's corner, its line ending before the show and hide toggle beside it.
+  expect(layout.group.right).toBeLessThanOrEqual(layout.toggle.left);
   expect(layout.group.left).toBeGreaterThanOrEqual(layout.frame.left - 0.5);
   expect(layout.group.right).toBeLessThanOrEqual(layout.frame.right + 0.5);
 };
@@ -481,7 +483,8 @@ const expectViewerBar = async (): Promise<void> => {
 const expectStage = async (viewport: Readonly<{ width: number }>): Promise<void> => {
   await expect.poll(async () => target.getAttribute(navButton('Model'), 'aria-current')).toBe('page');
   await target.expectCount(selectors.getByCss('[data-slot="mobile-surface"]'), 0);
-  await target.expectVisible(viewerControls(), 60_000);
+  // A phone's bar starts closed behind its toggle.
+  await openViewerTools();
   await expectTopBar(viewport);
   const nav = await expectNavigation();
   const bar = await boxOf(topBar(), 'The project top bar');
@@ -1059,6 +1062,8 @@ test('reselects same-file saved views through All after reload without changing 
     await target.expectAttribute(selectors.getByCss(`.dv-tab[data-tab-panel-id="${id}"]`), 'aria-selected', 'true');
     // oxlint-disable-next-line no-await-in-loop -- wait for the selected record's geometry.
     await waitForModelReady();
+    // oxlint-disable-next-line no-await-in-loop -- a phone's bar starts closed behind its toggle.
+    await openViewerTools();
     // oxlint-disable-next-line no-await-in-loop -- its saved settings must be applied to the live viewer.
     await target.click(selectors.getByRole('button', { name: 'Viewer settings' }).last(), { touch: true });
     // On a phone the settings open in their drawer, not a menu.

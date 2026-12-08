@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
+import { openViewerTools } from '#support/viewer-stage.js';
 
 /**
  * AR reach in the real app (charter W5, acceptance T9): the control appears only where a launch path exists, each
@@ -11,7 +12,8 @@ import * as target from '#support/external-target.js';
  */
 
 const fixtureRoute = '/__e2e/example-fixture?locator=jscad.section-picking-fixture&graphicsBackend=webgl';
-const phone = { width: 390, height: 844 } as const;
+/** A phone wide enough (from 408 px) for AR to keep its place in the bar's line beside the show and hide toggle. */
+const phone = { width: 414, height: 896 } as const;
 
 const arButton = (): Locator => selectors.getByRole('button', { name: 'View in your space', exact: true });
 const alert = (name: string): Locator => selectors.getByRole('alertdialog', { name });
@@ -126,6 +128,8 @@ async function showModel(viewport: { width: number; height: number }): Promise<v
   await target.navigate(fixtureRoute);
   await target.expectVisible(selectors.getByCss('canvas[data-engine]'), 60_000);
   await target.expectGeometryFramed();
+  // A phone's bar starts closed behind its toggle.
+  await openViewerTools();
 }
 
 async function readProbe(): Promise<ArProbe> {

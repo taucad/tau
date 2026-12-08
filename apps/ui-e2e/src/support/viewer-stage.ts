@@ -37,6 +37,19 @@ export const waitForStageReady = async (): Promise<void> => {
 export const viewerControls = (): Locator => selectors.getByRole('group', { name: 'Viewer controls' }).first();
 
 /**
+ * Open the viewer bar where it is closed behind its show and hide toggle in the stage's corner, as a phone's starts;
+ * a desktop bar starts open, and an open bar is left as it is. Waits for the toggle, so call it once the stage mounts.
+ */
+export const openViewerTools = async (): Promise<void> => {
+  const toggle = selectors.getByCss('[data-slot="viewer-controls-toggle"] button').first();
+  await target.expectVisible(toggle, 60_000);
+  if ((await target.getAttribute(toggle, 'aria-expanded')) === 'false') {
+    await target.click(toggle, { touch: true });
+  }
+  await target.expectVisible(viewerControls(), 60_000);
+};
+
+/**
  * Wait for a rendered stage with geometry rather than an empty first frame: the stage is ready and the model has
  * geometry, so Section view is enabled.
  *

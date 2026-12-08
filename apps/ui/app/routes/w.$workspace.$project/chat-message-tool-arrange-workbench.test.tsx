@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render as renderElement, screen } from '@testing-library/react';
+import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ToolInvocation } from '@taucad/chat';
@@ -48,6 +49,15 @@ const layout: WorkbenchLayoutSnapshot['layout'] = {
   workbench: { kind: 'group', tabs: [{ kind: 'file', path: 'docs/review.md' }] },
 };
 
+/* The Restore button explains itself in a tooltip, which needs the app's provider. */
+const render = (ui: React.ReactElement): ReturnType<typeof renderElement> =>
+  renderElement(ui, { wrapper: TooltipProvider });
+const restoreButton = (): HTMLElement => screen.getByRole('button', { name: 'Restore previous layout' });
+/** Open the card's row, so its grid and Restore button are in the page. */
+const openCard = async (): Promise<void> => {
+  await userEvent.click(screen.getByRole('button', { name: /^(?:Arranged|Unchanged)/u }));
+};
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -60,12 +70,16 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     controller.snapshot.mockReturnValue(undefined);
     controller.subscribe.mockReturnValue(() => undefined);
     render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(output))} />);
-    const header = screen.getByRole('button', { name: /Arranged 1 view, 1 file.*Written/u });
+    const header = screen.getByRole('button', { name: 'Arranged 1 view, 1 file' });
     expect(header).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: 'Restore previous layout' })).not.toBeInTheDocument();
     await userEvent.click(header);
-    expect(screen.getByText('Requested arrangement')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Restore previous layout' })).toBeDisabled();
+    /* The arrangement reads as a grid of what it shows, never as its request's JSON. */
+    expect(document.querySelectorAll('[data-slot="layout-tile"]')).toHaveLength(2);
+    expect(screen.getByText('review.md')).toBeVisible();
+    expect(screen.queryByText(/"open"/u)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Adoption|records were written/u)).not.toBeInTheDocument();
+    expect(restoreButton()).toBeDisabled();
   });
 
   it('should preserve disclosure and focus while adoption and refusal update', async () => {
@@ -92,19 +106,18 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(output))} />);
     expect(header).toHaveAttribute('aria-expanded', 'true');
     expect(header).toHaveFocus();
-    expect(screen.getByRole('status')).toHaveTextContent('Written');
+    expect(restoreButton()).toBeDisabled();
     act(() => {
       current = { layout, layoutDigest: digest, refused: [], restoreTarget: 'prior' };
       listener?.();
     });
-    expect(screen.getByRole('status')).toHaveTextContent('Written');
+    expect(restoreButton()).toBeDisabled();
     // The layout acknowledges the digest once its adapters show it (A8b: the snapshot carries it).
     act(() => {
       current = { layout, layoutDigest: digest, appliedDigest: digest, refused: [], restoreTarget: 'prior' };
       listener?.();
     });
-    expect(screen.getByRole('status')).toHaveTextContent('Shown');
-    expect(screen.getByRole('button', { name: 'Restore previous layout' })).toBeEnabled();
+    expect(restoreButton()).toBeEnabled();
     act(() => {
       current = {
         layout,
@@ -114,7 +127,6 @@ describe('ChatMessageToolArrangeWorkbench', () => {
       };
       listener?.();
     });
-    expect(screen.getByRole('status')).toHaveTextContent('Shown partly');
     await userEvent.keyboard(' ');
     expect(header).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('alert')).toHaveTextContent('Telemetry could not be shown');
@@ -154,7 +166,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     await act(async () => {
       gate.resolve(true);
     });
-    expect(screen.getByText('Restore written. Adoption is tracked separately.')).toBeVisible();
+    expect(screen.getByText('Restored the previous layout.')).toBeVisible();
     await userEvent.click(header);
     expect(screen.getByRole('button', { name: 'Restore previous layout' })).toBeDisabled();
   });
@@ -172,7 +184,6 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     };
     const rendered = render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByRole('button')).toHaveTextContent('Unchanged workbench');
-    expect(screen.getByRole('status')).toHaveTextContent('Written');
     rendered.rerender(
       <ChatMessageToolArrangeWorkbench
         part={admittedForTest(
@@ -204,8 +215,14 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     },
   );
 
-  it('waits for both a view and an entry owner even when the layout digest is unchanged', () => {
-    controller.snapshot.mockReturnValue({ layout, layoutDigest: digest, appliedDigest: digest, refused: [] });
+  it('waits for both a view and an entry owner even when the layout digest is unchanged', async () => {
+    controller.snapshot.mockReturnValue({
+      layout,
+      layoutDigest: digest,
+      appliedDigest: digest,
+      refused: [],
+      restoreTarget: 'prior',
+    });
     controller.subscribe.mockReturnValue(() => undefined);
     const part: Extract<Invocation, { state: 'output-available' }> = {
       ...output,
@@ -226,43 +243,44 @@ describe('ChatMessageToolArrangeWorkbench', () => {
       },
     };
     const rendered = render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Written');
+    await openCard();
+    expect(restoreButton()).toBeDisabled();
 
     appliedEntryRevisions = new Map([['model/main.ts', entriesDigest]]);
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Written');
+    expect(restoreButton()).toBeDisabled();
 
     appliedEntryRevisions = new Map([
       ['model/main.ts', entriesDigest],
       ['model/other.ts', entriesDigest],
     ]);
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Written');
+    expect(restoreButton()).toBeDisabled();
 
     appliedWorkbenchRevisions = new Map([[workbenchPaths.view('iso'), entriesDigest]]);
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Written');
+    expect(restoreButton()).toBeDisabled();
 
     appliedWorkbenchRevisions = new Map([[workbenchPaths.view('iso'), viewDigest]]);
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Shown');
+    expect(restoreButton()).toBeEnabled();
 
     appliedEntryRevisions = new Map([
       ['model/main.ts', viewDigest],
       ['model/other.ts', entriesDigest],
     ]);
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Written');
+    expect(restoreButton()).toBeDisabled();
 
     appliedEntryRevisions = new Map([
       ['model/main.ts', entriesDigest],
       ['model/other.ts', entriesDigest],
     ]);
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Shown');
+    expect(restoreButton()).toBeEnabled();
   });
 
-  it('waits for the matching acknowledged layout and a removed view to leave that layout', () => {
+  it('waits for the matching acknowledged layout and a removed view to leave that layout', async () => {
     const closedDigest = `sha256:${'d'.repeat(64)}` as const;
     const closedLayout: WorkbenchLayoutSnapshot['layout'] = { ...layout, viewer: { kind: 'group', tabs: [] } };
     const part: Extract<Invocation, { state: 'output-available' }> = {
@@ -277,27 +295,36 @@ describe('ChatMessageToolArrangeWorkbench', () => {
       },
     };
     controller.subscribe.mockReturnValue(() => undefined);
-    controller.snapshot.mockReturnValue({ layout, layoutDigest: closedDigest, appliedDigest: digest, refused: [] });
+    controller.snapshot.mockReturnValue({
+      layout,
+      layoutDigest: closedDigest,
+      appliedDigest: digest,
+      refused: [],
+      restoreTarget: 'prior',
+    });
     const rendered = render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Written');
+    await openCard();
+    expect(restoreButton()).toBeDisabled();
 
     controller.snapshot.mockReturnValue({
       layout,
       layoutDigest: closedDigest,
       appliedDigest: closedDigest,
       refused: [],
+      restoreTarget: 'prior',
     });
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Written');
+    expect(restoreButton()).toBeDisabled();
 
     controller.snapshot.mockReturnValue({
       layout: closedLayout,
       layoutDigest: closedDigest,
       appliedDigest: closedDigest,
       refused: [],
+      restoreTarget: 'prior',
     });
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Shown');
+    expect(restoreButton()).toBeEnabled();
   });
 
   it.each([
@@ -346,7 +373,61 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     await userEvent.click(screen.getByRole('button', { name: /Arranged/u }));
     const restore = screen.getByRole('button', { name: 'Restore previous layout' });
     await userEvent.click(restore);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Previous layout could not be restored.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The previous layout could not be restored.');
     expect(restore).toBeEnabled();
+  });
+
+  it('draws a requested split as tiles placed and named as the lane will show them', async () => {
+    controller.snapshot.mockReturnValue(undefined);
+    controller.subscribe.mockReturnValue(() => undefined);
+    const group = (view: string): { kind: 'group'; tabs: Array<{ kind: 'view'; view: string }> } => ({
+      kind: 'group',
+      tabs: [{ kind: 'view', view }],
+    });
+    const part: Extract<Invocation, { state: 'output-available' }> = {
+      ...output,
+      input: {
+        views: [{ id: 'chair-profile', name: 'Chair profile', entryPath: 'models/chair.ts' }],
+        viewer: {
+          kind: 'split',
+          direction: 'column',
+          children: [
+            { kind: 'split', direction: 'row', children: [group('v-c474914e'), group('floor-plan')] },
+            { kind: 'split', direction: 'row', size: 2, children: [group('reading-chair'), group('chair-profile')] },
+          ],
+        },
+      },
+    };
+    render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
+    await openCard();
+    const [viewerGrid, workbenchGrid] = document.querySelectorAll('[data-slot="layout-grid"]');
+    const tiles = [...viewerGrid!.querySelectorAll('[data-slot="layout-tile"]')].map((tile) => tile.textContent);
+    // The workbench lane was left as it is, so its grid draws the tab the result shows there.
+    expect(screen.getByText('Viewer')).toBeVisible();
+    expect(workbenchGrid).toHaveTextContent('review.md');
+    // A generated id has no words to show; a word id reads as words; a sent name and file read as sent.
+    expect(tiles).toEqual(['View', 'Floor plan', 'Reading chair', 'Chair profilechair.ts']);
+    const outer = document.querySelector('[data-slot="layout-grid"] > [data-slot="layout-split"]');
+    expect(outer).toHaveAttribute('data-direction', 'column');
+    const rows = outer!.querySelectorAll(':scope > div');
+    expect((rows[1] as HTMLElement).style.flexGrow).toBe('2');
+  });
+
+  it('draws only what has fully arrived while the call streams', async () => {
+    controller.snapshot.mockReturnValue(undefined);
+    controller.subscribe.mockReturnValue(() => undefined);
+    render(
+      <ChatMessageToolArrangeWorkbench
+        part={admittedForTest(
+          admittedForTest({
+            toolCallId: 'streaming',
+            state: 'input-streaming',
+            input: { viewer: { kind: 'split', direction: 'row', children: [{ kind: 'group' }] } },
+          } as unknown as Invocation),
+        )}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Arranging workbench' }));
+    expect(document.querySelector('[data-slot="layout-grid"]')).toBeNull();
   });
 });

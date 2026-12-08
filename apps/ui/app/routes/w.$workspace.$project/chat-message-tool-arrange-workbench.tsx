@@ -4,8 +4,11 @@ import type { ToolInvocation } from '@taucad/chat';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import type { toolName } from '@taucad/chat/constants';
 import { parseToolErrorEnvelope } from '@taucad/chat/utils';
-import { workbenchPaths } from '@taucad/workbench';
+import { workbenchPaths, workbenchTabSchema } from '@taucad/workbench';
+import type { WorkbenchNode, WorkbenchTab } from '@taucad/workbench';
+import { viewerLaneInputSchema, workbenchLaneInputSchema } from '@taucad/chat/schemas/tools/arrange-workbench';
 import { Button } from '@taucad/ui/components/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import {
   ChatToolCard,
   ChatToolCardHeader,
@@ -20,12 +23,86 @@ import { useProject } from '#hooks/use-project.js';
 import { useWorkbenchLayoutController } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { paneTitle } from '#workbench-records/pane-titles.js';
 import type { WorkbenchLayoutSnapshot } from '#routes/w.$workspace.$project/workbench-layout-controller.js';
+import {
+  WorkbenchLayoutGrid,
+  tabLabel,
+  viewLabelSources,
+} from '#routes/w.$workspace.$project/workbench-layout-grid.js';
+import type { ViewLabelSource } from '#routes/w.$workspace.$project/workbench-layout-grid.js';
 
 type ArrangeInvocation = ToolInvocation<typeof toolName.arrangeWorkbench>;
 
-const tabLabel = (
-  tab: Extract<ArrangeInvocation, { state: 'output-available' }>['output']['visible'][number],
-): string => (tab.kind === 'view' ? `${tab.view} view` : tab.kind === 'pane' ? paneTitle(tab.pane) : tab.path);
+/** Equal tiles side by side, for tabs the arrangement opened without placing them. */
+const rowOf = (tabs: readonly WorkbenchTab[]): WorkbenchNode | undefined =>
+  tabs.length === 0
+    ? undefined
+    : tabs.length === 1
+      ? { kind: 'group', tabs: [tabs[0]!] }
+      : { kind: 'split', direction: 'row', children: tabs.map((tab) => ({ kind: 'group', tabs: [tab] })) };
+
+/** A lane tree once it parses whole: while the call streams, a half-sent tree draws nothing rather than a guess. */
+const laneOf = (
+  schema: typeof viewerLaneInputSchema | typeof workbenchLaneInputSchema,
+  value: unknown,
+): WorkbenchNode | undefined => {
+  const parsed = schema.safeParse(value);
+  return parsed.success ? (parsed.data as WorkbenchNode) : undefined;
+};
+
+/** The tabs of a list that have fully arrived. */
+const tabsOf = (value: unknown): WorkbenchTab[] =>
+  Array.isArray(value)
+    ? value.flatMap((tab) => {
+        const parsed = workbenchTabSchema.safeParse(tab);
+        return parsed.success ? [parsed.data] : [];
+      })
+    : [];
+
+/**
+ * The miniatures the card draws: each lane tree the call sent, placed as sent; otherwise the tabs it showed
+ * (or asked to open, before it has a result), viewer and workbench apart.
+ */
+function ArrangementGrids({
+  input,
+  shown,
+  views,
+}: {
+  readonly input: Readonly<Record<string, unknown>> | undefined;
+  readonly shown: unknown;
+  readonly views: ReadonlyMap<string, ViewLabelSource>;
+}): React.JSX.Element | undefined {
+  const tabs = tabsOf(shown);
+  const viewer = laneOf(viewerLaneInputSchema, input?.['viewer']) ?? rowOf(tabs.filter((tab) => tab.kind === 'view'));
+  const workbench =
+    laneOf(workbenchLaneInputSchema, input?.['workbench']) ?? rowOf(tabs.filter((tab) => tab.kind !== 'view'));
+  if (!viewer && !workbench) {
+    return undefined;
+  }
+  const isBoth = Boolean(viewer && workbench);
+  return (
+    <div className='flex flex-col gap-2 py-2 text-xs'>
+      {viewer ? <WorkbenchLayoutGrid node={viewer} caption={isBoth ? 'Viewer' : undefined} views={views} /> : undefined}
+      {workbench ? (
+        <WorkbenchLayoutGrid node={workbench} caption={isBoth ? 'Workbench' : undefined} views={views} />
+      ) : undefined}
+    </div>
+  );
+}
+
+/** Why Restore is off, said on hover: done already, the layout moved on since, or nothing earlier is saved. */
+const restoreUnavailable = (
+  restored: boolean,
+  adopted: boolean,
+  current: WorkbenchLayoutSnapshot | undefined,
+): string | undefined => {
+  if (restored) {
+    return 'Already restored.';
+  }
+  if (!adopted) {
+    return 'The layout has changed since this arrangement.';
+  }
+  return current?.restoreUnavailable ?? (current?.restoreTarget ? undefined : 'There is no earlier layout to restore.');
+};
 
 const viewPathsIn = (node: WorkbenchLayoutSnapshot['layout']['viewer']): string[] =>
   node.kind === 'group' ? node.tabs.map((tab) => workbenchPaths.view(tab.view)) : node.children.flatMap(viewPathsIn);
@@ -83,6 +160,7 @@ export function ChatMessageToolArrangeWorkbench({
   const [restoring, setRestoring] = useState(false);
   const [restored, setRestored] = useState(false);
   const [restoreError, setRestoreError] = useState<string>();
+  const views = viewLabelSources(project?.viewRecords, part.input?.views);
 
   if (part.state === 'output-error') {
     const code = parseToolErrorEnvelope(part.errorText)?.errorCode;
@@ -134,13 +212,12 @@ export function ChatMessageToolArrangeWorkbench({
           </ChatToolCardTitle>
         </ChatToolCardHeader>
         <ChatToolCardContent>
-          <p className='py-1 text-xs text-muted-foreground'>
-            {denied
-              ? 'The arrangement was not approved.'
-              : approval
-                ? 'Use the existing approval request to respond.'
-                : 'No written result has been confirmed.'}
-          </p>
+          {denied || approval ? (
+            <p className='py-1 text-xs text-muted-foreground'>
+              {denied ? 'The arrangement was not approved.' : 'Use the existing approval request to respond.'}
+            </p>
+          ) : undefined}
+          <ArrangementGrids input={part.input} shown={part.input?.open} views={views} />
         </ChatToolCardContent>
       </ChatToolCard>
     );
@@ -148,23 +225,19 @@ export function ChatMessageToolArrangeWorkbench({
 
   const allRevisionsApplied = isAdopted(part, current, project);
   const adoptedSnapshot = allRevisionsApplied ? current : undefined;
-  const status = adoptedSnapshot ? (adoptedSnapshot.refused.length === 0 ? 'Shown' : 'Shown partly') : 'Written';
-  const views = part.output.visible.filter((tab) => tab.kind === 'view').length;
+  const viewCount = part.output.visible.filter((tab) => tab.kind === 'view').length;
   const files = part.output.visible.filter((tab) => tab.kind === 'file').length;
   const summary =
     [
-      ...(views ? [`${views} ${views === 1 ? 'view' : 'views'}`] : []),
+      ...(viewCount ? [`${viewCount} ${viewCount === 1 ? 'view' : 'views'}`] : []),
       ...part.output.visible.flatMap((tab) => (tab.kind === 'pane' ? [paneTitle(tab.pane)] : [])),
       ...(files ? [`${files} ${files === 1 ? 'file' : 'files'}`] : []),
     ].join(', ') || 'workbench';
   const unchanged =
     part.output.revisions.length > 0 &&
     part.output.revisions.every(({ digest, previousDigest }) => digest === previousDigest);
-  const unavailable = restored
-    ? 'This restore has already been written.'
-    : allRevisionsApplied
-      ? (current?.restoreUnavailable ?? (current?.restoreTarget ? undefined : 'No previous layout is saved.'))
-      : 'Restore is available only while this result matches the current acknowledged records.';
+  const unavailable = restoreUnavailable(restored, allRevisionsApplied, current);
+  const restoreFailed = 'The previous layout could not be restored. Try again.';
 
   return (
     <ChatToolCard
@@ -180,87 +253,66 @@ export function ChatMessageToolArrangeWorkbench({
             <ChatToolDescription>{unchanged ? 'workbench' : summary}</ChatToolDescription>
           </ChatToolLabel>
         </ChatToolCardTitle>
-        <span role='status' className='ml-auto shrink-0 text-xs text-muted-foreground'>
-          {status}
-        </span>
       </ChatToolCardHeader>
       <ChatToolCardContent>
-        <div className='space-y-2 py-2 text-xs text-muted-foreground'>
-          <p>
-            {adoptedSnapshot
-              ? 'This page acknowledged the requested records.'
-              : 'The records were written. Adoption by this page is unconfirmed; this result may have been shown earlier.'}
-          </p>
-          <p className='font-medium text-foreground'>Requested arrangement</p>
-          {part.output.visible.length > 0 ? (
-            <ul className='space-y-1'>
-              {part.output.visible.map((tab) => (
-                <li key={JSON.stringify(tab)} className='wrap-anywhere'>
-                  {tabLabel(tab)}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>No visible tabs were requested.</p>
-          )}
-          <p className='font-medium text-foreground'>Requested scope</p>
-          <pre className='wrap-anywhere whitespace-pre-wrap'>{JSON.stringify(part.input, null, 2)}</pre>
-          <p>
-            Restore writes the latest saved previous project layout. It keeps existing view and entry settings and model
-            files; missing views use saved records. It does not undo this call.
-          </p>
-          <Button
-            type='button'
-            variant='outline'
-            size='xs'
-            className='bg-transparent hover:bg-transparent dark:bg-transparent dark:hover:bg-transparent'
-            disabled={Boolean(unavailable) || restoring || current?.restoring === true}
-            aria-busy={restoring || current?.restoring === true}
-            onClick={async () => {
-              if (restorePending.current || unavailable !== undefined || !current?.restoreTarget) {
-                return;
-              }
-              restorePending.current = true;
-              setRestoring(true);
-              setRestoreError(undefined);
-              try {
-                const saved =
-                  controller.snapshot() === current &&
-                  (await controller.restorePreviousArrangement({
-                    layoutDigest: current.layoutDigest,
-                    target: current.restoreTarget,
-                    eligible: () => isAdopted(part, controller.snapshot(), projectRef.current),
-                  }));
-                if (saved) {
-                  setRestored(true);
-                } else {
-                  setRestoreError(
-                    'Previous layout could not be restored. Refresh the current records and retry; some view records may have been written.',
-                  );
-                }
-              } catch {
-                setRestoreError(
-                  'Previous layout could not be restored. Refresh the current records and retry; some view records may have been written.',
-                );
-              } finally {
-                restorePending.current = false;
-                setRestoring(false);
-              }
-            }}
-          >
-            <RotateCcw aria-hidden='true' /> Restore previous layout
-          </Button>
-          {unavailable ? <p>{unavailable}</p> : undefined}
+        <ArrangementGrids input={part.input} shown={part.output.visible} views={views} />
+        <div className='pb-2'>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              {/* A disabled button takes no pointer events, so its reason hangs on this wrapper. */}
+              <span className='inline-flex'>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='xs'
+                  className='bg-transparent hover:bg-transparent dark:bg-transparent dark:hover:bg-transparent'
+                  disabled={Boolean(unavailable) || restoring || current?.restoring === true}
+                  aria-busy={restoring || current?.restoring === true}
+                  onClick={async () => {
+                    if (restorePending.current || unavailable !== undefined || !current?.restoreTarget) {
+                      return;
+                    }
+                    restorePending.current = true;
+                    setRestoring(true);
+                    setRestoreError(undefined);
+                    try {
+                      const saved =
+                        controller.snapshot() === current &&
+                        (await controller.restorePreviousArrangement({
+                          layoutDigest: current.layoutDigest,
+                          target: current.restoreTarget,
+                          eligible: () => isAdopted(part, controller.snapshot(), projectRef.current),
+                        }));
+                      if (saved) {
+                        setRestored(true);
+                      } else {
+                        setRestoreError(restoreFailed);
+                      }
+                    } catch {
+                      setRestoreError(restoreFailed);
+                    } finally {
+                      restorePending.current = false;
+                      setRestoring(false);
+                    }
+                  }}
+                >
+                  <RotateCcw aria-hidden='true' /> Restore previous layout
+                </Button>
+              </span>
+            </TooltipTrigger>
+            {unavailable ? <TooltipContent side='bottom'>{unavailable}</TooltipContent> : undefined}
+          </Tooltip>
         </div>
       </ChatToolCardContent>
       {adoptedSnapshot?.refused.length ? (
         <p role='alert' className='py-1 text-xs text-muted-foreground'>
-          Debug mode is off: {adoptedSnapshot.refused.map(({ tab }) => tabLabel(tab)).join(', ')} could not be shown.
+          Debug mode is off: {adoptedSnapshot.refused.map(({ tab }) => tabLabel(tab, views).title).join(', ')} could not
+          be shown.
         </p>
       ) : undefined}
       {restored ? (
         <p role='status' className='py-1 text-xs text-muted-foreground'>
-          Restore written. Adoption is tracked separately.
+          Restored the previous layout.
         </p>
       ) : undefined}
       {restoreError ? (

@@ -1486,11 +1486,11 @@ describe('ChatMessage external Tau MCP porcelain', () => {
 
       expect(screen.getByTestId('chat-activity-group')).toHaveAttribute('data-summary', 'Read files');
       expect(screen.getByText('Arranged')).toBeVisible();
-      expect(screen.getByRole('status')).toHaveTextContent('Written');
       expect(screen.queryByRole('button', { name: 'Restore previous layout' })).toBeNull();
       const header = screen.getByRole('button', { name: /Arranged 1 view/u });
       expect(header).toHaveAttribute('aria-expanded', 'false');
       fireEvent.click(header);
+      expect(document.querySelector('[data-slot="layout-tile"]')).toHaveTextContent('Front');
       expect(screen.getByRole('button', { name: 'Restore previous layout' })).toBeDisabled();
     },
   );

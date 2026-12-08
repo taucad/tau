@@ -1,85 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-08T23:28:42.804Z",
+  "updatedAt": "2026-12-08T23:42:31.579Z",
   "ingested": [
-    {
-      "run": 45507176439,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2794",
-      "sha": "c8c5168897002b7faa527d2226ae2e74af96bd49",
-      "at": "2026-11-24T23:29:37Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45508596867,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "e834f150ccbade67ea34558613502fe6d1940597",
-      "at": "2026-11-24T23:31:26Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45509522676,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2798",
-      "sha": "a8bf7196ef65c64b86b24a3c2ee19b7f9adbb96b",
-      "at": "2026-11-24T23:35:15Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45510263648,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2799",
-      "sha": "7bbf099663e0d13ccb90b35301e1025b8065d3eb",
-      "at": "2026-11-24T23:40:20Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45510483826,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "3b426063df515508f82561769bbac3942a3e925c",
-      "at": "2026-11-24T23:35:29Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45511264078,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "a8bf7196ef65c64b86b24a3c2ee19b7f9adbb96b",
-      "at": "2026-11-24T23:41:09Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 45511987044,
       "attempt": 1,
@@ -21315,6 +21237,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48188446981,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "1373d7fda1f04d1ef25ae963b9cfa99f77d5c6ce",
+      "at": "2026-12-08T23:42:20Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -21661,14 +21596,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 437,
-      "tests": 437,
+      "executions": 438,
+      "tests": 438,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-08T23:24:15Z",
+      "lastSeen": "2026-12-08T23:42:20Z",
       "targets": {
-        "vitest linux-x64 project=suites": 404
+        "vitest linux-x64 project=suites": 405
       }
     },
     "archive-core:test": {

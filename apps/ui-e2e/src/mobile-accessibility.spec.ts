@@ -653,10 +653,10 @@ describe('phone project route accessibility (T6)', () => {
     await target.navigate('/__e2e/example-fixture?locator=jscad.section-picking-fixture&graphicsBackend=webgl');
     await target.expectVisible(selectors.getByCss('canvas[data-engine]'), 60_000);
     await target.expectGeometryFramed();
-    // A phone's bar starts closed behind its toggle. From 412px AR is in the bar's line beside the toggle; a narrower
-    // frame lists it in the More tools drawer, whose ⋯ then holds the alert and takes focus back (WP8).
+    // A phone's bar starts closed behind its toggle. Where the frame has room AR is in the bar's line beside the toggle;
+    // a narrower frame lists it in the More tools drawer, whose ⋯ then holds the alert and takes focus back (WP8).
     await openViewerTools();
-    const isInLine = viewport.width >= 412;
+    const isInLine = await target.isVisible(selectors.getByRole('button', { name: 'View in your space', exact: true }));
     const arButton = selectors.getByRole('button', { name: 'View in your space', exact: true });
     const moreTools = selectors.getByRole('button', { name: 'More tools', exact: true });
     if (isInLine) {

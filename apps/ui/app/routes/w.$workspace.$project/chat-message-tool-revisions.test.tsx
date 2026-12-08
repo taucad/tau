@@ -83,9 +83,9 @@ vi.mock('@taucad/chat-ui/components/chat-tool-label', () => ({
 }));
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
-  ChatToolError({ errorText, noun }: { readonly errorText: string; readonly noun: string }): React.JSX.Element {
+  ChatToolError({ errorText, action }: { readonly errorText: string; readonly action?: string }): React.JSX.Element {
     return (
-      <div role='alert' data-noun={noun}>
+      <div role='alert' data-action={action}>
         {errorText}
       </div>
     );
@@ -121,7 +121,9 @@ const at = (createdAt = 1_789_225_647_000): string =>
   new Date(createdAt).toLocaleTimeString(undefined, { timeStyle: 'short' });
 
 const verb = (): string => screen.getByTestId('chat-tool-verb').textContent;
-const description = (): string => screen.getByTestId('chat-tool-description').textContent;
+/** The header's muted words after the verb: its detail, then its suffix when it has one. */
+const descriptions = (): readonly string[] =>
+  screen.queryAllByTestId('chat-tool-description').map((element) => element.textContent);
 const rows = (): readonly string[] =>
   within(screen.getByRole('list', { name: 'history rows' }))
     .getAllByRole('listitem')
@@ -157,7 +159,7 @@ describe('ChatMessageToolRevisions', () => {
     );
 
     expect(verb()).toBe('Read');
-    expect(description()).toBe('main · 2 entries');
+    expect(descriptions()).toEqual(['2 history entries on main']);
     /* Q2: a single-person project's rows carry no who line, and an id is never printed. */
     expect(rows()).toEqual([`${at()}Thickened the bracket`, `${at(1_789_225_000_000)}First change`]);
     // Never a commit id, on any row (A18, I12).
@@ -182,7 +184,7 @@ describe('ChatMessageToolRevisions', () => {
       />,
     );
 
-    expect(description()).toBe('main · 1 entry');
+    expect(descriptions()).toEqual(['1 history entry on main']);
     expect(rows()).toEqual(['V2Ready for print']);
     expectNoSaveNumber();
   });
@@ -333,18 +335,19 @@ describe('ChatMessageToolRevisions', () => {
     );
 
     expect(verb()).toBe('Compared');
-    expect(description()).toBe('main · 3 files');
-    expect(rows()).toEqual(['src/bracket.ts(modified)', 'models/plate.step(added)', 'notes.md(deleted)']);
+    expect(descriptions()).toEqual(['2 entries', '· 3 files changed']);
+    expect(rows()).toEqual(['src/bracket.tsmodified', 'models/plate.stepadded', 'notes.mddeleted']);
   });
 
-  it('says No changes for a diff that changed nothing', () => {
+  it('says no changes for a diff that changed nothing, and has nothing to open', () => {
     render(
       <ChatMessageToolRevisions
         part={admittedForTest(admittedForTest(answered({ action: 'diff', to: 'b' }, { where: 'main', changes: [] })))}
       />,
     );
 
-    expect(rows()).toEqual(['No changes']);
+    expect(descriptions()).toEqual(['an entry with an empty project', '· no changes']);
+    expect(screen.queryByRole('list', { name: 'history rows' })).toBeNull();
   });
 
   it('marks which branch a describe is on with no number, and counts the rest', () => {
@@ -366,8 +369,8 @@ describe('ChatMessageToolRevisions', () => {
       />,
     );
 
-    expect(verb()).toBe('Checked');
-    expect(description()).toBe('main · 2 branches');
+    expect(verb()).toBe('On');
+    expect(descriptions()).toEqual(['main', '· 2 branches']);
     expect(rows()).toEqual(['maincurrent', 'sketch']);
     expectNoSaveNumber();
   });
@@ -379,7 +382,8 @@ describe('ChatMessageToolRevisions', () => {
       />,
     );
 
-    expect(description()).toBe('No history yet');
+    expect(verb()).toBe('No history yet');
+    expect(descriptions()).toEqual([]);
     expect(screen.queryByRole('list', { name: 'history rows' })).toBeNull();
     expect(screen.getByRole('article', { name: 'history tool card' }).dataset['collapsible']).toBe('false');
   });
@@ -394,7 +398,7 @@ describe('ChatMessageToolRevisions', () => {
     );
 
     expect(verb()).toBe('Comparing');
-    expect(description()).toBe('what changed...');
+    expect(descriptions()).toEqual(['what changed…']);
     expect(screen.getByRole('article', { name: 'history tool card' }).dataset['status']).toBe('loading');
   });
 
@@ -425,7 +429,7 @@ describe('ChatMessageToolRevisions', () => {
     );
 
     const alert = screen.getByRole('alert');
-    expect(alert.dataset['noun']).toBe('history');
+    expect(alert.dataset['action']).toBe('read history');
     expect(alert.textContent).toBe('This project has no history available here.');
   });
 
@@ -436,7 +440,56 @@ describe('ChatMessageToolRevisions', () => {
       />,
     );
 
-    expect(rows()).toEqual(['No history yet']);
+    expect(verb()).toBe('No history yet');
+    expect(screen.queryByRole('list', { name: 'history rows' })).toBeNull();
     expectNoSaveNumber();
+  });
+  it('reads a conflict as the branch it is with, names both sides and marks the files that keep one side', () => {
+    render(
+      <ChatMessageToolRevisions
+        part={admittedForTest(
+          answered(
+            { action: 'conflict' },
+            {
+              where: 'main',
+              conflict: {
+                revisionId: 'c1',
+                labels: { ours: 'main', theirs: 'sketch' },
+                files: [
+                  { path: 'src/bracket.ts', chooseOne: false },
+                  { path: 'models/plate.step', chooseOne: true },
+                ],
+              },
+            },
+          ),
+        )}
+      />,
+    );
+
+    expect(verb()).toBe('Read conflict with');
+    expect(descriptions()).toEqual(['sketch', '· 2 files']);
+    expect(screen.getByText('Ours:', { exact: false }).textContent).toBe('Ours: main · Theirs: sketch');
+    expect(rows()).toEqual(['src/bracket.ts', 'models/plate.stepkeep one side']);
+  });
+
+  it('counts the entries past the first eight outside the list', () => {
+    render(
+      <ChatMessageToolRevisions
+        part={admittedForTest(
+          answered(
+            { action: 'log' },
+            {
+              where: 'main',
+              revisions: Array.from({ length: 12 }, (_, index) =>
+                revision({ revisionId: `r${String(index)}`, summary: `Entry ${String(index)}` }),
+              ),
+            },
+          ),
+        )}
+      />,
+    );
+
+    expect(rows()).toHaveLength(8);
+    expect(screen.getByRole('button', { name: '4 more' })).toBeTruthy();
   });
 });

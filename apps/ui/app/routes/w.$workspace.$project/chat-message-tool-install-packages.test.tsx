@@ -5,13 +5,16 @@ import { userEvent } from '@testing-library/user-event';
 import type { ToolInvocation } from '@taucad/chat';
 import { ChatActivityGroup, ChatActivityRow } from '@taucad/chat-ui/components/chat-activity-group';
 import type { toolName } from '@taucad/chat/constants';
-import { ChatMessageToolInstallPackages } from '#routes/w.$workspace.$project/chat-message-tool-install-packages.js';
+import {
+  ChatMessageToolInstallPackages,
+  packagesReading,
+} from '#routes/w.$workspace.$project/chat-message-tool-install-packages.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
-  ChatToolError: ({ errorText, noun }: { readonly errorText: string; readonly noun: string }) => (
+  ChatToolError: ({ errorText, action }: { readonly errorText: string; readonly action?: string }) => (
     <div role='alert'>
-      {noun}: {errorText}
+      {action}: {errorText}
     </div>
   ),
 }));
@@ -38,13 +41,14 @@ describe('ChatMessageToolInstallPackages', () => {
     };
     render(<ChatMessageToolInstallPackages part={admittedForTest(admittedForTest(part))} />);
 
-    const toggle = screen.getByRole('button', { name: 'Packages · 2 packages' });
+    const toggle = screen.getByRole('button', { name: 'Added 2 packages' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     toggle.focus();
     await userEvent.keyboard('{Enter}');
 
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('simplex-noise').parentElement).toHaveTextContent('simplex-noise 4.0.3');
+    expect(screen.getByText('simplex-noise').parentElement).toHaveClass('font-mono');
   });
 
   const refusalMessage = "No published version of 'simplex-noise' matches '^9.0.0'. Change the range in package.json.";
@@ -63,13 +67,11 @@ describe('ChatMessageToolInstallPackages', () => {
   it('should open on a refusal outside a transcript, where the report answers the Install press', () => {
     render(<ChatMessageToolInstallPackages part={admittedForTest(admittedForTest(refusal))} />);
 
-    expect(screen.getByRole('button', { name: 'Packages · 0 packages · 1 issue' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Couldn’t add simplex-noise · no matching version' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
-    expect(screen.getByText(refusalMessage, { exact: false }).parentElement).toHaveTextContent(
-      `no-matching-version: ${refusalMessage}`,
-    );
+    expect(screen.getByText(refusalMessage)).toBeVisible();
   });
 
   it('should name a refusal on its closed transcript row and show its recovery message once opened', async () => {
@@ -83,12 +85,10 @@ describe('ChatMessageToolInstallPackages', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Installed packages' }));
-    const trigger = screen.getByRole('button', { name: 'Packages · 0 packages · 1 issue' });
+    const trigger = screen.getByRole('button', { name: 'Couldn’t add simplex-noise · no matching version' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     await user.click(trigger);
-    expect(screen.getByText(refusalMessage, { exact: false }).parentElement).toHaveTextContent(
-      `no-matching-version: ${refusalMessage}`,
-    );
+    expect(screen.getByText(refusalMessage)).toBeVisible();
   });
 
   it('should show the active verb while installing', () => {
@@ -101,14 +101,90 @@ describe('ChatMessageToolInstallPackages', () => {
     expect(screen.getByText('packages…')).toBeVisible();
   });
 
-  it('should hand a failure to the shared tool error with its noun', () => {
+  it('should hand a failure to the shared tool error with what it tried', () => {
     render(
       <ChatMessageToolInstallPackages
         part={admittedForTest(
-          admittedForTest({ toolCallId: 'install-1', state: 'output-error', input: {}, errorText: 'EROFS' }),
+          admittedForTest({
+            toolCallId: 'install-1',
+            state: 'output-error',
+            input: { remove: ['left-pad'] },
+            errorText: 'EROFS',
+          }),
         )}
       />,
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('package install: EROFS');
+    expect(screen.getByRole('alert')).toHaveTextContent('remove left-pad: EROFS');
+  });
+
+  it('should say a removal plainly, and not open when there is nothing to show', () => {
+    render(
+      <ChatMessageToolInstallPackages
+        part={admittedForTest({
+          toolCallId: 'install-1',
+          state: 'output-available',
+          input: { remove: ['simplex-noise'] },
+          output: { manifestChanged: true, lockChanged: true, packages: [], issues: [] },
+        })}
+      />,
+    );
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByText('Removed').parentElement).toHaveTextContent('Removed simplex-noise');
+  });
+
+  it('should say what is being added while it is added', () => {
+    render(
+      <ChatMessageToolInstallPackages
+        part={admittedForTest({
+          toolCallId: 'install-1',
+          state: 'input-available',
+          input: { add: { 'left-pad': '^1.3.0' } },
+        })}
+      />,
+    );
+    expect(screen.getByText('Adding').parentElement).toHaveTextContent('Adding left-pad…');
+  });
+
+  it('should count the packages past the first eight outside the list', async () => {
+    const packages = Array.from({ length: 11 }, (_, index) => ({
+      name: `pkg-${String(index)}`,
+      version: '1.0.0',
+      path: `node_modules/pkg-${String(index)}`,
+    }));
+    render(
+      <ChatMessageToolInstallPackages
+        part={admittedForTest({
+          toolCallId: 'install-1',
+          state: 'output-available',
+          input: {},
+          output: { manifestChanged: false, lockChanged: true, packages, issues: [] },
+        })}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Installed 11 packages' }));
+    expect(screen.queryByText('pkg-8')).toBeNull();
+    expect(screen.getByRole('button', { name: '3 more' })).toBeVisible();
+  });
+});
+
+describe('packagesReading', () => {
+  it('should name the locked version of a single added package', () => {
+    expect(
+      packagesReading(
+        { add: { 'simplex-noise': '^4.0.3' } },
+        {
+          manifestChanged: true,
+          lockChanged: true,
+          packages: [{ name: 'simplex-noise', version: '4.0.3', path: 'node_modules/simplex-noise' }],
+          issues: [],
+        },
+      ),
+    ).toEqual({ verb: 'Added', detail: 'simplex-noise 4.0.3', isRefused: false });
+  });
+
+  it('should say there was nothing to install', () => {
+    expect(packagesReading({}, { manifestChanged: false, lockChanged: false, packages: [], issues: [] }).verb).toBe(
+      'No packages to install',
+    );
   });
 });

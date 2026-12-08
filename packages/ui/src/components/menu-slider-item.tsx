@@ -24,7 +24,19 @@ export type MenuSliderItemProperties = {
   readonly className?: string;
   readonly children: React.ReactNode;
   readonly value: number;
+  /**
+   * Each value the person picks. With `onValueCommit` it is only a drag's live value, a preview; without it, every
+   * value, a drag's each step included.
+   */
   readonly onValueChange?: (value: number) => void;
+  /**
+   * A value the person settled on: a released drag, a typed value or an arrow-key step. Give it when applying a value
+   * costs more than showing it (a saved record, a file write), so a drag previews through `onValueChange` and is
+   * applied once.
+   */
+  readonly onValueCommit?: (value: number) => void;
+  /** A drag abandoned with Escape: go back to the value before it. Only with `onValueCommit`. */
+  readonly onValueCancel?: () => void;
   /** Replaces the arrow keys' default one-`step` change, for example to step further while Shift is held. */
   readonly onStep?: SliderInputProperties['onStep'];
   readonly min?: number;
@@ -71,6 +83,8 @@ export const MenuSliderItem = ({
   children,
   value,
   onValueChange,
+  onValueCommit,
+  onValueCancel,
   onStep,
   min = 0,
   max = 100,
@@ -101,7 +115,9 @@ export const MenuSliderItem = ({
     aria-label={ariaLabel}
     aria-valuetext={trailingAdornment ? `${value}${trailingAdornment}` : undefined}
     onScrubChange={onValueChange}
-    onInputCommit={onValueChange}
+    onScrubCommit={onValueCommit}
+    onScrubCancel={onValueCommit ? onValueCancel : undefined}
+    onInputCommit={onValueCommit ?? onValueChange}
     onStep={onStep}
     onPointerMove={stopPointerPropagation}
     onPointerUp={stopPointerPropagation}
@@ -152,9 +168,11 @@ const MenuSliderRow = ({ item: Item, ...properties }: MenuSliderRowProperties): 
     hasMaximum = true,
     trailingAdornment = '',
     onValueChange,
+    onValueCommit,
     onStep,
     'aria-label': ariaLabel,
   } = properties;
+  const applyValue = onValueCommit ?? onValueChange;
 
   const handleKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -184,7 +202,7 @@ const MenuSliderRow = ({ item: Item, ...properties }: MenuSliderRowProperties): 
           hasMaximum ? max : Number.POSITIVE_INFINITY,
         );
         if (nextValue !== value) {
-          onValueChange?.(nextValue);
+          applyValue?.(nextValue);
         }
         return;
       }
@@ -202,7 +220,7 @@ const MenuSliderRow = ({ item: Item, ...properties }: MenuSliderRowProperties): 
       input.focus();
       input.select();
     },
-    [hasMaximum, hasMinimum, max, min, onStep, onValueChange, step, value],
+    [applyValue, hasMaximum, hasMinimum, max, min, onStep, step, value],
   );
 
   return (

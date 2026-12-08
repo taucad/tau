@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { Button } from '@taucad/ui/components/button';
+import { DrawerAction } from '@taucad/ui/components/drawer';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -79,8 +80,6 @@ const upDirectionOptions: Array<{
 
 /** The line under a leaf the person sets and this view does not. */
 const fromMyDefaults = 'From my defaults';
-/** The line under a leaf this view sets. */
-const setInThisView = 'Set in this view';
 
 /**
  * Where one leaf's shown value comes from, as the menu marks it: nothing without the host's `sourceOf`. The marks are
@@ -101,8 +100,8 @@ const leafMark = (viewFields: ViewerViewFields | undefined, leaf: ViewerViewFiel
 };
 
 /**
- * A row's second line: "From my defaults" when the person sets the leaf and this view does not, or "Set in this view"
- * when the view sets it.
+ * A row's second line: "From my defaults" when the person sets the leaf and this view does not. A leaf the view sets
+ * has no line: the header's reset turning on says the view differs.
  *
  * @param mark - The leaf's mark.
  * @param otherwise - The row's own second line, if it has one.
@@ -112,9 +111,6 @@ const sourceLine = (mark: LeafMark, otherwise?: string): string | undefined => {
   const own = otherwise === undefined ? '' : ` · ${otherwise}`;
   if (mark === 'person') {
     return `${fromMyDefaults}${own}`;
-  }
-  if (mark === 'view') {
-    return `${setInThisView}${own}`;
   }
   return otherwise;
 };
@@ -277,14 +273,14 @@ function FieldOfViewRow(): React.JSX.Element {
           </TooltipContent>
         </Tooltip>
       )}
-      {mark === undefined ? undefined : (
+      {mark === 'person' ? (
         <div
           data-slot='viewer-field-of-view-source'
           className={cn('flex items-center gap-2 px-3 pb-1.5 text-xs text-muted-foreground', inSettingsDrawerInset)}
         >
           {sourceLine(mark)}
         </div>
-      )}
+      ) : undefined}
     </>
   );
 }
@@ -533,28 +529,17 @@ function ResetViewerSettingsItem({
 }
 
 /**
- * The phone drawer's one reset, in its header's end slot (OP17, WP5b's `drawerHeaderEnd`): the 36px circle Parameters'
- * drawer shares, always rendered and disabled while every setting has its default.
+ * The phone drawer's one reset, in its header's end slot (OP17, WP5b's `drawerHeaderEnd`): the header's own action
+ * circle, as Close is, always rendered and disabled while every setting has its default.
  */
 function ResetViewerSettingsButton({
   isChanged,
   onReset,
 }: Readonly<{ isChanged: boolean; onReset: () => void }>): React.JSX.Element {
   return (
-    <Button
-      variant='ghost'
-      size='icon-sm'
-      surface='chrome'
-      controlSize='control'
-      data-slot='viewer-settings-reset'
-      aria-label='Reset viewer settings'
-      // Drawn 36px in the 60px header: 4px above and below give its tap 44px (Rule 1).
-      className='touch-reach-y-1'
-      disabled={!isChanged}
-      onClick={onReset}
-    >
+    <DrawerAction aria-label='Reset viewer settings' disabled={!isChanged} onClick={onReset}>
       <RotateCcw />
-    </Button>
+    </DrawerAction>
   );
 }
 

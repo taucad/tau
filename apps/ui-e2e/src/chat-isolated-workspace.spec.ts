@@ -246,7 +246,8 @@ const expectWorkspaceSuccess = async (): Promise<void> => {
   await target.expectCount(geospecResult, 1);
   const geospecState = await target.read(geospecResult);
   expect(geospecState.text).toContain('should be watertight and have correct dimensions');
-  await target.expectCount(geospecResult.getByCss('svg.lucide-check'), 2);
+  /* One check per passed requirement; a run of one file leaves its tally to the card's header. */
+  await target.expectCount(geospecResult.getByCss('svg.lucide-check'), 1);
 
   await expectCaptureTurn();
 };

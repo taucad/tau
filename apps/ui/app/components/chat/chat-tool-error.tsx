@@ -183,7 +183,8 @@ export function ChatToolError({
     const envelope = parseToolErrorEnvelope(errorText);
     const code = envelope?.errorCode;
     const message = envelope === undefined ? errorText : typeof envelope.message === 'string' ? envelope.message : '';
-    const codeReason = code === undefined ? undefined : hostErrorReasons[code];
+    // The code's words only stand in for the message when the action already names the object ("Couldn't read lid.scad · not found").
+    const codeReason = code === undefined || action === undefined ? undefined : hostErrorReasons[code];
     const reason = codeReason ?? reasonOf(message);
     return (
       <ChatToolCard

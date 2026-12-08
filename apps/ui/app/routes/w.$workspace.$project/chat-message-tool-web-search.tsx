@@ -19,6 +19,9 @@ import { ChatToolError } from '#components/chat/chat-tool-error.js';
 
 const maxVisibleSources = 5;
 
+/** Longest query an error's action names before it is cut. */
+const actionQueryLimit = 60;
+
 type WebSource = {
   url: string;
   title: string;
@@ -34,19 +37,17 @@ function SourcesList({ sources }: { readonly sources: WebSource[] }): React.JSX.
 
   return (
     <div className='flex flex-col'>
-      {/* Always visible sources */}
       {visibleSources.map((source) => (
         <WebSourceLink key={source.url} url={source.url} title={source.title} />
       ))}
 
-      {/* Expandable section for additional sources */}
       {hasMoreSources ? (
         <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
           <CollapsibleTrigger className='group flex w-full items-center gap-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground'>
             <ChevronRight
               className={cn('size-3 shrink-0 transition-transform duration-200', isExpanded && 'rotate-90')}
             />
-            <span>...and {hiddenSources.length} more</span>
+            <span>{hiddenSources.length} more</span>
             <div className='flex items-center gap-0.5'>
               {hiddenSources.slice(0, 6).map((source) => (
                 <WebFavicon key={source.url} url={source.url} className='size-3.5 rounded-sm opacity-60' />
@@ -69,6 +70,17 @@ function SourcesList({ sources }: { readonly sources: WebSource[] }): React.JSX.
   );
 }
 
+function Query({ query }: { readonly query: string }): React.JSX.Element {
+  return <span className='italic'>{query}</span>;
+}
+
+/**
+ * The transcript's record of one `web_search` call: what it searched for, and the sources it found, by site and title.
+ *
+ * @param props - The tool part this message carries.
+ * @param props.part - The `web_search` invocation, in whatever state it is in.
+ * @returns The card.
+ */
 export function ChatMessageToolWebSearch({
   part,
 }: {
@@ -77,19 +89,23 @@ export function ChatMessageToolWebSearch({
   switch (part.state) {
     case 'input-available':
     case 'input-streaming': {
-      const query = part.input?.query ?? '';
+      const query = part.input?.query?.trim() ?? '';
 
       return (
         <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={Globe} />
             <ChatToolCardTitle>
-              <ChatToolLabel verb='Searching web'>
-                {query ? (
-                  <ChatToolDescription>
-                    <span className='italic'>{query}</span>
-                  </ChatToolDescription>
-                ) : undefined}
+              <ChatToolLabel verb='Searching'>
+                <ChatToolDescription>
+                  {query === '' ? (
+                    'the web…'
+                  ) : (
+                    <>
+                      the web for <Query query={query} />…
+                    </>
+                  )}
+                </ChatToolDescription>
               </ChatToolLabel>
             </ChatToolCardTitle>
           </ChatToolCardHeader>
@@ -98,12 +114,21 @@ export function ChatMessageToolWebSearch({
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={Globe} noun='web search' />;
+      const query = part.input?.query.trim() ?? '';
+      const shown = query.length > actionQueryLimit ? `${query.slice(0, actionQueryLimit - 1)}…` : query;
+      return (
+        <ChatToolError
+          errorText={part.errorText}
+          icon={Globe}
+          noun='web search'
+          action={shown === '' ? 'search the web' : `search for “${shown}”`}
+        />
+      );
     }
 
     case 'output-available': {
       const sources = part.output;
-      const { query } = part.input;
+      const query = part.input.query.trim();
 
       if (sources.length === 0) {
         return (
@@ -111,8 +136,10 @@ export function ChatMessageToolWebSearch({
             <ChatToolCardHeader>
               <ChatToolCardIcon icon={Globe} />
               <ChatToolCardTitle>
-                <ChatToolLabel verb='Found'>
-                  <ChatToolDescription>no sources</ChatToolDescription>
+                <ChatToolLabel verb='No results'>
+                  <ChatToolDescription>
+                    for <Query query={query} />
+                  </ChatToolDescription>
                 </ChatToolLabel>
               </ChatToolCardTitle>
             </ChatToolCardHeader>
@@ -127,7 +154,7 @@ export function ChatMessageToolWebSearch({
             <ChatToolCardTitle>
               <ChatToolLabel verb='Searched'>
                 <ChatToolDescription>
-                  <span className='italic'>{query}</span>
+                  the web for <Query query={query} />
                 </ChatToolDescription>
               </ChatToolLabel>
             </ChatToolCardTitle>

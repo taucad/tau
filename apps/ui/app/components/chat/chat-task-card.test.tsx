@@ -60,11 +60,13 @@ describe('ChatTaskCard', () => {
     render(<ChatTaskCard items={list(9, 3)} />);
 
     expect(titles()).toEqual(['Task 3', 'Task 4', 'Task 5', 'Task 6', 'Task 7']);
-    const button = screen.getByRole('button', { name: 'Show 4 more' });
+    expect(screen.getByRole('button', { name: 'Show 2 earlier' })).toHaveAttribute('aria-expanded', 'false');
+    const button = screen.getByRole('button', { name: 'Show 2 more' });
     expect(button).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(button);
     expect(screen.getAllByRole('listitem')).toHaveLength(9);
+    expect(screen.getAllByRole('button')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
@@ -75,7 +77,8 @@ describe('ChatTaskCard', () => {
     render(<ChatTaskCard items={list(12, 3, 6)} />);
 
     expect(titles()).toEqual(['Task 3', 'Task 4', 'Task 5', 'Task 6', 'Task 7', 'Task 8', 'Task 9', 'Task 10']);
-    expect(screen.getByRole('button', { name: 'Show 4 more' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show 2 earlier' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show 2 more' })).toBeInTheDocument();
   });
 
   it('keeps the active items plus two when the active run starts the list', () => {
@@ -106,6 +109,32 @@ describe('ChatTaskCard', () => {
     render(<ChatTaskCard items={list(7, 7)} />);
     expect(titles()).toEqual(['Task 3', 'Task 4', 'Task 5', 'Task 6', 'Task 7']);
     expect(screen.getByRole('region', { name: 'Tasks, 7 of 7 done' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Show 2 more' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show 2 earlier' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /more/u })).toBeNull();
+  });
+
+  it('heads the list with how far it has got', () => {
+    render(<ChatTaskCard items={list(12, 4)} />);
+    expect(screen.getByText('4 of 12 done')).toBeInTheDocument();
+    cleanup();
+
+    render(<ChatTaskCard items={list(6, 6)} />);
+    expect(screen.getByText('All 6 done')).toBeInTheDocument();
+  });
+
+  it("shows an item's note beneath its title", () => {
+    render(
+      <ChatTaskCard
+        items={[
+          { id: 'washer', title: 'Make the washer', status: 'in_progress', note: '3 mm thick, assumed' },
+          { id: 'hole', title: 'Add the hole', status: 'pending' },
+        ]}
+      />,
+    );
+
+    const [washer, hole] = screen.getAllByRole('listitem');
+    expect(washer).toHaveTextContent('Make the washer, 3 mm thick, assumed');
+    expect(screen.getByText('3 mm thick, assumed')).toHaveClass('text-muted-foreground');
+    expect(hole?.textContent).toBe('pending: Add the hole');
   });
 });

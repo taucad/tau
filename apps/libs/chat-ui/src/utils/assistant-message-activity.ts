@@ -8,6 +8,7 @@
 
 import type { MyMessagePart } from '@taucad/chat';
 import { isUnreadableToolPart } from '@taucad/chat/schemas/tool-part-admission';
+import { parseToolErrorEnvelope } from '@taucad/chat/utils';
 import { isRecord } from '@taucad/utils/schema';
 import { agentApprovalToolName } from '#services/agent-host-event-projection.js';
 import { summarizeExternalCall } from '#utils/external-call-summary.js';
@@ -30,7 +31,9 @@ export type ActivityFamily =
   | 'render'
   | 'screenshot'
   | 'test'
-  | 'chat'
+  | 'history'
+  | 'packages'
+  | 'mcp'
   | 'plan'
   | 'other';
 
@@ -59,7 +62,7 @@ const staticFamilies = new Map<string, ActivityFamily>([
   ['tool-read_file', 'read'],
   ['tool-list_directory', 'read'],
   ['tool-get_parameters', 'parameter-read'],
-  ['tool-history', 'chat'],
+  ['tool-history', 'history'],
   ['tool-grep', 'search'],
   ['tool-glob_search', 'search'],
   ['tool-web_search', 'web-search'],
@@ -69,7 +72,7 @@ const staticFamilies = new Map<string, ActivityFamily>([
   ['tool-delete_file', 'edit'],
   ['tool-apply_parameter_operation', 'parameter-edit'],
   ['tool-arrange_workbench', 'edit'],
-  ['tool-install_packages', 'edit'],
+  ['tool-install_packages', 'packages'],
   ['tool-evaluate_model', 'render'],
   // Durable pre-migration turns remain readable; these names are display-only, never tool registrations.
   ['tool-get_kernel_result', 'render'],
@@ -87,7 +90,7 @@ const nativeFamilies = new Map<string, ActivityFamily>([
   ['read_file', 'read'],
   ['list_directory', 'read'],
   ['get_parameters', 'parameter-read'],
-  ['history', 'chat'],
+  ['history', 'history'],
   ['grep', 'search'],
   ['glob_search', 'search'],
   ['web_search', 'web-search'],
@@ -96,7 +99,7 @@ const nativeFamilies = new Map<string, ActivityFamily>([
   ['create_file', 'edit'],
   ['delete_file', 'edit'],
   ['apply_parameter_operation', 'parameter-edit'],
-  ['install_packages', 'edit'],
+  ['install_packages', 'packages'],
   ['evaluate_model', 'render'],
   ['get_kernel_result', 'render'],
   ['screenshot', 'screenshot'],
@@ -122,9 +125,9 @@ type SummaryState = 'active' | 'approval' | 'completed';
 
 const familyLabels: Record<Exclude<ActivityFamily, 'other'>, Record<SummaryState, string>> = {
   skill: {
-    active: 'Loading tools',
-    approval: 'Tool loading awaiting approval',
-    completed: 'Loaded tools',
+    active: 'Reading skills',
+    approval: 'Skill reads awaiting approval',
+    completed: 'Read skills',
   },
   read: {
     active: 'Reading files',
@@ -181,10 +184,20 @@ const familyLabels: Record<Exclude<ActivityFamily, 'other'>, Record<SummaryState
     approval: 'Tests awaiting approval',
     completed: 'Ran tests',
   },
-  chat: {
-    active: 'Reading chat',
-    approval: 'Chat read awaiting approval',
-    completed: 'Read chat',
+  history: {
+    active: 'Reading history',
+    approval: 'History read awaiting approval',
+    completed: 'Read history',
+  },
+  packages: {
+    active: 'Installing packages',
+    approval: 'Package installs awaiting approval',
+    completed: 'Installed packages',
+  },
+  mcp: {
+    active: 'Calling tools',
+    approval: 'Tool calls awaiting approval',
+    completed: 'Called tools',
   },
   plan: {
     active: 'Updating tasks',
@@ -227,6 +240,71 @@ const tauMcpToolName = (part: MyMessagePart): string | undefined => {
   return tau?.['presentation'] === 'tau-mcp' && typeof nativeName === 'string' ? nativeName : undefined;
 };
 
+/** A foreign MCP tool, named by the server that serves it and the tool's own id. */
+export type McpToolName = {
+  /** The MCP server's configured name, such as `linear`. */
+  readonly server: string;
+  /** The tool's id on that server, such as `list_issues`. */
+  readonly tool: string;
+};
+
+/**
+ * Read a qualified MCP tool id: Claude's `mcp__<server>__<tool>` or Codex's `mcp.<server>.<tool>` title.
+ *
+ * Only `startsWith` and `split` run over the agent-authored id, never a regular expression.
+ *
+ * @param name - A tool id or title.
+ * @returns The server and tool, or `undefined` for anything else.
+ */
+export const parseMcpToolName = (name: string | undefined): McpToolName | undefined => {
+  if (name === undefined) {
+    return undefined;
+  }
+  const trimmed = name.trim();
+  if (trimmed.startsWith('mcp__')) {
+    const [, server = '', ...tool] = trimmed.split('__');
+    const toolId = tool.join('__');
+    return server === '' || toolId === '' ? undefined : { server, tool: toolId };
+  }
+  if (trimmed.startsWith('mcp.') && !trimmed.includes(' ')) {
+    const rest = trimmed.slice('mcp.'.length);
+    const dot = rest.indexOf('.');
+    return dot <= 0 || dot === rest.length - 1 ? undefined : { server: rest.slice(0, dot), tool: rest.slice(dot + 1) };
+  }
+  return undefined;
+};
+
+/**
+ * A tool id in words: `list_issues`, `list-issues` and `listIssues` all read "list issues".
+ *
+ * @param name - A tool name.
+ * @returns The id in lower-case words.
+ */
+export const toolIdWords = (name: string): string =>
+  name
+    .replaceAll(/([a-z\d])([A-Z])/gu, '$1 $2')
+    .replaceAll(/[_\-.\s]+/gu, ' ')
+    .trim()
+    .toLowerCase();
+
+/**
+ * The foreign MCP tool an external call ran, from its native name, its tool name or its title.
+ *
+ * Tau's own tools reached through Tau MCP are not foreign: they keep their own families.
+ *
+ * @param part - Any assistant message part.
+ * @returns The server and tool, or `undefined` when the part is not a foreign MCP call.
+ */
+export const externalMcpTool = (part: MyMessagePart): McpToolName | undefined => {
+  if (part.type !== 'dynamic-tool' || tauMcpToolName(part) !== undefined) {
+    return undefined;
+  }
+  const facts = tauFacts(part);
+  const nativeName = typeof facts?.['nativeName'] === 'string' ? facts['nativeName'] : undefined;
+  const title = typeof facts?.['title'] === 'string' ? facts['title'] : undefined;
+  return parseMcpToolName(nativeName) ?? parseMcpToolName(part.toolName) ?? parseMcpToolName(title);
+};
+
 /** Map a tool part to the visible semantic family shared by native and ACP agents. */
 export const activityFamily = (part: MyMessagePart): ActivityFamily => {
   const staticFamily = staticFamilies.get(part.type);
@@ -236,6 +314,9 @@ export const activityFamily = (part: MyMessagePart): ActivityFamily => {
   const nativeName = tauMcpToolName(part);
   if (nativeName) {
     return nativeFamilies.get(nativeName) ?? 'other';
+  }
+  if (externalMcpTool(part) !== undefined) {
+    return 'mcp';
   }
   const kind = externalToolKind(part);
   return externalSummary(part)?.family ?? externalFamilies.get(kind ?? '') ?? 'other';
@@ -311,17 +392,94 @@ const partState = (part: MyMessagePart): ActivityState => {
  */
 export const isActivityPartActive = (part: MyMessagePart): boolean => partState(part) === 'active';
 
-const displayTitle = (part: MyMessagePart, isActive: boolean): string => {
+/** A bare snake_case tool id, which the card reads as words under "Ran": `request_print` reads "Ran request print". */
+const isPlainToolId = (name: string): boolean => /^[a-z][a-z\d]*(?:_[a-z\d]+)+$/u.test(name);
+
+/** A call's own phrase, and whether that phrase already says it is under way. */
+const displayTitle = (
+  part: MyMessagePart,
+  isActive: boolean,
+): { readonly text: string; readonly hasTense: boolean } => {
   if (part.type !== 'dynamic-tool') {
-    return 'Tool call';
+    return { text: 'Tool call', hasTense: false };
   }
   /* The card's own phrase, so "Interact with subagent x" reads "Messaged subagent x" in both. */
   const summary = externalSummary(part);
   if (summary !== undefined) {
-    return `${isActive ? summary.activeVerb : summary.verb} ${isActive ? summary.activeDetail : summary.detail}`.trim();
+    return {
+      text: `${isActive ? summary.activeVerb : summary.verb} ${isActive ? summary.activeDetail : summary.detail}`.trim(),
+      hasTense: true,
+    };
   }
   const title = tauFacts(part)?.['title'];
-  return typeof title === 'string' && title.trim() !== '' ? title.trim() : part.toolName;
+  if (typeof title === 'string' && title.trim() !== '') {
+    return { text: title.trim(), hasTense: false };
+  }
+  return isPlainToolId(part.toolName)
+    ? { text: `${isActive ? 'Running' : 'Ran'} ${toolIdWords(part.toolName)}`, hasTense: true }
+    : { text: part.toolName, hasTense: false };
+};
+
+/** Shell endings that are the command failing, not the person stopping it. */
+const failedShellStatuses: ReadonlySet<unknown> = new Set(['timed-out', 'signalled', 'not-started']);
+
+/** Whether a command's result, as the shell or an external agent reported it, says it failed. */
+const isFailedCommandResult = (output: unknown): boolean => {
+  if (!isRecord(output)) {
+    return false;
+  }
+  if (typeof output['exit_code'] === 'number') {
+    return output['exit_code'] !== 0;
+  }
+  if (output['status'] === 'completed') {
+    return typeof output['exitCode'] === 'number' && output['exitCode'] !== 0;
+  }
+  return failedShellStatuses.has(output['status']);
+};
+
+const parsedJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Whether a call failed: it reported an error, or the command it ran exited non-zero, timed out or never started. A
+ * call the person stopped or refused did not fail.
+ *
+ * @param part - Any assistant message part.
+ * @returns True for a failed call.
+ */
+export const isFailedActivityPart = (part: MyMessagePart): boolean => {
+  const state: unknown = Reflect.get(part, 'state');
+  if (state === 'output-error') {
+    const errorText: unknown = Reflect.get(part, 'errorText');
+    if (typeof errorText !== 'string') {
+      return true;
+    }
+    if (parseToolErrorEnvelope(errorText)?.errorCode === 'USER_INTERRUPTED') {
+      return false;
+    }
+    const parsed = parsedJson(errorText);
+    return !(isRecord(parsed) && (parsed['status'] === 'cancelled' || parsed['status'] === 'interrupted'));
+  }
+  if (state !== 'output-available' || Reflect.get(part, 'preliminary') === true) {
+    return false;
+  }
+  const output: unknown = Reflect.get(part, 'output');
+  /* An MCP server reports its own failure inside a result: `isError`, or codex-acp's `error` beside it. */
+  const result = isRecord(output) && isRecord(output['result']) ? output['result'] : output;
+  if (
+    part.type === 'dynamic-tool' &&
+    ((isRecord(result) && result['isError'] === true) || (isRecord(output) && typeof output['error'] === 'string'))
+  ) {
+    return true;
+  }
+  const isCommand =
+    part.type === 'tool-shell' || (part.type === 'dynamic-tool' && externalToolKind(part) === 'execute');
+  return isCommand && isFailedCommandResult(output);
 };
 
 const familyState = (parts: readonly MyMessagePart[]): SummaryState => {
@@ -334,16 +492,17 @@ const lowerInitial = (value: string): string => `${value.charAt(0).toLowerCase()
 /**
  * Describe every live family represented by an adjacent tool group, in the order each first ran.
  *
- * A failed or denied call reads as the work it did: the line names the work, never its outcome, as Claude's do.
+ * A failed or denied call reads as the work it did: the line names the work, as Claude's do. A group's own line
+ * (`countFailures`) then tallies the calls that failed, so a failure inside a folded group is never hidden.
  *
  * @param parts - The group's tool parts.
  * @param options - `settled` reads a call the turn ended without settling (a steered segment's) as done, never as
- *   still running or awaiting approval.
+ *   still running or awaiting approval; `countFailures` adds "· 2 failed" when calls failed.
  * @returns The summary, such as "Read files, ran commands".
  */
 export const describeActivity = (
   parts: readonly MyMessagePart[],
-  options: { readonly settled?: boolean } = {},
+  options: { readonly settled?: boolean; readonly countFailures?: boolean } = {},
 ): string => {
   const orderedFamilies: ActivityFamily[] = [];
   const byFamily = new Map<ActivityFamily, MyMessagePart[]>();
@@ -355,26 +514,29 @@ export const describeActivity = (
     }
     byFamily.get(family)!.push(part);
   }
-  return orderedFamilies
+  const failures = options.countFailures ? parts.filter((part) => isFailedActivityPart(part)).length : 0;
+  const phrases = orderedFamilies
     .map((family, index) => {
       const familyParts = byFamily.get(family)!;
       const outcome = familyState(familyParts);
       const state = options.settled ? 'completed' : outcome;
+      const title = family === 'other' ? displayTitle(familyParts.at(-1)!, state === 'active') : undefined;
       const phrase =
-        family === 'other'
-          ? `${displayTitle(familyParts.at(-1)!, state === 'active')}${
+        title === undefined
+          ? familyLabels[family as Exclude<ActivityFamily, 'other'>][state]
+          : `${title.text}${
               state === 'active'
-                ? externalSummary(familyParts.at(-1)!) === undefined
-                  ? ' — running'
-                  : ''
+                ? title.hasTense
+                  ? ''
+                  : ' — running'
                 : state === 'approval'
                   ? ' — awaiting approval'
                   : ''
-            }`
-          : familyLabels[family][state];
+            }`;
       return index === 0 ? phrase : lowerInitial(phrase);
     })
     .join(', ');
+  return failures === 0 ? phrases : `${phrases} · ${String(failures)} failed`;
 };
 
 /** Last message-part index that produces visible assistant history. */
@@ -394,7 +556,7 @@ export const findLastMeaningfulPartIndex = (parts: readonly MyMessagePart[]): nu
  * thought never splits one semantic summary. A run with no tool call stays a
  * standalone reasoning group. The promoted part (the chat's latest task list,
  * from any agent) stands on its own, so the activity around it splits in two;
- * every other task-list part is left out.
+ * every other task-list part is left out, except a failed one, which stays as its failed step.
  *
  * @param parts - The message's parts.
  * @param options - `promotedPart` is the one part drawn as a standalone card instead of an activity row.
@@ -419,7 +581,7 @@ export const groupAssistantParts = (
       category: isReasoning ? 'reasoning' : 'research',
       parts: pendingParts,
       partIndices: pendingIndices,
-      summary: isReasoning ? '' : describeActivity(toolParts),
+      summary: isReasoning ? '' : describeActivity(toolParts, { countFailures: true }),
       families: [...new Set(toolParts.map((part) => activityFamily(part)))],
     });
     pendingParts = [];
@@ -427,11 +589,11 @@ export const groupAssistantParts = (
   };
 
   /* The chat's latest task list is its task card; every other task-list part draws nothing and splits nothing, except
-   * one the gate could not read: it shows as its failed step, so the record never disappears. */
+   * one the gate could not read or one that failed: it shows as its failed step, so the record never disappears. */
   const categoryOf = (part: MyMessagePart): ActivityCategory =>
     part === options.promotedPart
       ? 'data'
-      : isTaskListPart(part) && !isUnreadableToolPart(part)
+      : isTaskListPart(part) && !isUnreadableToolPart(part) && Reflect.get(part, 'state') !== 'output-error'
         ? 'skip'
         : cachedCategory(part);
   for (const [partIndex, part] of parts.entries()) {

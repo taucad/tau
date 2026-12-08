@@ -146,7 +146,7 @@ describe('PackagesPanel', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Install' }));
 
       // The panel's result row is the install tool's error card, with the load failure as its detail.
-      await userEvent.click(await screen.findByText('Attempted'));
+      await userEvent.click(await screen.findByRole('button', { name: /^Couldn’t / }));
       // Vitest wraps the factory's error in its own message, so only the panel's prefix is asserted.
       expect(await screen.findByText(/^The installer did not load: /u)).toBeInTheDocument();
       expect(mocks.executeRpcCall).not.toHaveBeenCalled();

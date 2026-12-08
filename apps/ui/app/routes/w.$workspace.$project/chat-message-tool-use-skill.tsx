@@ -89,13 +89,37 @@ function useSystemSkillBundles(isSystem: boolean): readonly SystemSkillBundle[] 
   );
 }
 
+/** Longest skill title the header carries before it is cut. */
+const skillTitleLimit = 80;
+
+/**
+ * The skill's own title, when its front matter gives one; otherwise its name, which is how the catalog lists it.
+ *
+ * @param skillName - The skill's name.
+ * @param frontmatter - The front matter the tool read.
+ * @returns The words the header shows for the skill.
+ */
+export const skillTitleOf = (skillName: string, frontmatter: Readonly<Record<string, unknown>> | undefined): string => {
+  const title = frontmatter?.['title'];
+  if (typeof title !== 'string') {
+    return skillName;
+  }
+  const folded = title.replaceAll(/\s+/gu, ' ').trim();
+  if (folded === '') {
+    return skillName;
+  }
+  return folded.length > skillTitleLimit ? `${folded.slice(0, skillTitleLimit - 1)}…` : folded;
+};
+
 function ReadSkillRow({
   skillName,
+  title,
   skillPath,
   source,
   fingerprint,
 }: {
   readonly skillName: string;
+  readonly title: string;
   readonly skillPath?: string;
   readonly source: string;
   readonly fingerprint?: string;
@@ -104,10 +128,10 @@ function ReadSkillRow({
   const systemSkillBundles = useSystemSkillBundles(isSystem);
   const label = skillPath ? (
     <FileLink path={skillPath} provenance={isSystem ? systemSkillProvenance(skillName, systemSkillBundles) : undefined}>
-      {skillName}
+      {title}
     </FileLink>
   ) : (
-    <span>{skillName}</span>
+    <span>{title}</span>
   );
 
   return (
@@ -150,6 +174,7 @@ export function ChatMessageToolUseSkill({
       return (
         <ReadSkillRow
           skillName={part.output.skillName}
+          title={skillTitleOf(part.output.skillName, part.output.frontmatter)}
           skillPath={part.output.skillPath}
           source={part.output.source}
           fingerprint={part.output.fingerprint}
@@ -158,7 +183,15 @@ export function ChatMessageToolUseSkill({
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={Wrench} noun='skill read' />;
+      const skillName = part.input?.skillName.trim() ?? '';
+      return (
+        <ChatToolError
+          errorText={part.errorText}
+          icon={Wrench}
+          noun='skill read'
+          action={skillName === '' ? 'load a skill' : `load skill ${skillName}`}
+        />
+      );
     }
 
     case 'approval-requested':

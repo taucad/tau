@@ -723,14 +723,15 @@ function SidebarMenuItem({ className, ...properties }: React.ComponentProps<'li'
 /*
  * Rule 11 (OP25, OP37, OP40): a sidebar row's metrics under touch and at phone width, inside a sidebar only. Phone: a
  * 40 px fill with a 12 px radius, its 18 px icon (stroke 1.75) 10 px in and its label after a 10 px gap in the `sheet`
- * tier's row text; wide under a coarse pointer, in a sidebar or not: a 36 px fill, the 16 px icon 8 px in. Either way the
- * row reaches half the gap past its fill (2 px on a phone, 4 px wide), so its target is the 44 px pitch. The
- * fine-pointer desktop row is unchanged.
+ * tier's row text; wide under a coarse pointer, in a sidebar or not: a 36 px fill, the 16 px icon 10 px in and its label
+ * after a 10 px gap, so in the sidebar the icon's centre is 26 px in, over the 36 px chevron that leads a project row,
+ * and the label starts at 44, the edge every project and chat name shares. Either way the row reaches half the gap past
+ * its fill (2 px on a phone, 4 px wide), so its target is the 44 px pitch. The fine-pointer desktop row is unchanged.
  */
 const sidebarRowTouchClass = cn(
   'touch-target [--touch-reach-block:calc(var(--spacing)*0.5)] pointer-coarse:overflow-visible',
   'in-data-[slot=sidebar]:max-md:h-10 in-data-[slot=sidebar]:max-md:gap-2.5 in-data-[slot=sidebar]:max-md:rounded-[calc(var(--spacing)*3)] in-data-[slot=sidebar]:max-md:px-2.5 in-data-[slot=sidebar]:max-md:text-(length:--text-row) in-data-[slot=sidebar]:max-md:leading-(--text-row--line-height) in-data-[slot=sidebar]:max-md:font-normal in-data-[slot=sidebar]:max-md:[&>svg]:size-4.5 in-data-[slot=sidebar]:max-md:[&>svg]:stroke-[1.75]',
-  'md:pointer-coarse:h-9 md:pointer-coarse:rounded-[calc(var(--spacing)*3)] md:pointer-coarse:pl-2 md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1)]',
+  'md:pointer-coarse:h-9 md:pointer-coarse:gap-2.5 md:pointer-coarse:rounded-[calc(var(--spacing)*3)] md:pointer-coarse:pl-2.5 md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1)]',
 );
 
 const sidebarMenuButtonVariants = cva(

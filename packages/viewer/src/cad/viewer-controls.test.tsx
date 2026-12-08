@@ -303,7 +303,7 @@ describe('ViewerControls show and hide toggle', () => {
   it('should put the toggle before the bar in the tab order, so Tab from it enters the tools', () => {
     renderBar();
     const toggle = screen.getByRole('button', { name: 'Hide viewer tools' });
-    const tabbable = [...document.querySelectorAll('button')];
+    const tabbable = [...document.querySelectorAll<HTMLElement>('button')];
     expect(tabbable.indexOf(toggle)).toBeLessThan(
       tabbable.indexOf(screen.getByRole('button', { name: 'Section view' })),
     );

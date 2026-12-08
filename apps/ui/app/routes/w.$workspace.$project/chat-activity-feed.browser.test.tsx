@@ -1,4 +1,5 @@
 import '#styles/global.css';
+import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
 import { MemoryRouter } from 'react-router';
 import { cleanup, render, screen } from '@testing-library/react';
 import { page, userEvent } from 'vitest/browser';
@@ -240,6 +241,8 @@ type Scene = Readonly<{
   firstUnseen?: string;
   /** The pane's width in CSS pixels: 440 is a narrow chat lane, 640 a roomy one. */
   width?: number;
+  /** Lay the chat out as a phone does. */
+  isMobile?: boolean;
 }>;
 
 let rerenderScene: (messages: MyUIMessage[]) => void = () => undefined;
@@ -252,23 +255,29 @@ const mount = (scene: Scene, theme: 'light' | 'dark' = 'light'): HTMLElement => 
   const tree = (): React.JSX.Element => (
     <MemoryRouter>
       <TooltipProvider>
-        <ChatImageCarouselProvider>
-          <div data-testid='frame' className='bg-background py-3 text-foreground' style={{ width: scene.width ?? 440 }}>
-            <FirstUnseenMessageContext value={scene.firstUnseen}>
-              <div className='mx-auto flex w-[calc(100%_-_1rem)] flex-col gap-1'>
-                {scene.messages
-                  .filter((message) => scene.transcript === true || message.role === 'assistant')
-                  .map((message) => (
-                    <div key={message.id} className='contents'>
-                      {scene.transcript === true ? <ChatMessageDividers messageId={message.id} /> : null}
-                      <ChatMessage messageId={message.id} />
-                    </div>
-                  ))}
-                {scene.tail ? <ChatMessagePlanning className='mx-4' /> : null}
-              </div>
-            </FirstUnseenMessageContext>
-          </div>
-        </ChatImageCarouselProvider>
+        <ResponsiveSurfaceProvider isMobile={scene.isMobile ?? false} container={undefined}>
+          <ChatImageCarouselProvider>
+            <div
+              data-testid='frame'
+              className='bg-background py-3 text-foreground'
+              style={{ width: scene.width ?? 440 }}
+            >
+              <FirstUnseenMessageContext value={scene.firstUnseen}>
+                <div className='mx-auto flex w-[calc(100%_-_1rem)] flex-col gap-1'>
+                  {scene.messages
+                    .filter((message) => scene.transcript === true || message.role === 'assistant')
+                    .map((message) => (
+                      <div key={message.id} className='contents'>
+                        {scene.transcript === true ? <ChatMessageDividers messageId={message.id} /> : null}
+                        <ChatMessage messageId={message.id} />
+                      </div>
+                    ))}
+                  {scene.tail ? <ChatMessagePlanning className='mx-4' /> : null}
+                </div>
+              </FirstUnseenMessageContext>
+            </div>
+          </ChatImageCarouselProvider>
+        </ResponsiveSurfaceProvider>
       </TooltipProvider>
     </MemoryRouter>
   );
@@ -785,5 +794,30 @@ describe('Activity feed screenshots', () => {
     await shoot('17-thought-titles');
     await open('Testing the room layout');
     await shoot('17-thought-titles-open');
+  });
+
+  it('18: on a phone the message actions are Copy and rating alone; the desktop row keeps its time', async () => {
+    const exchange = (isMobile: boolean): Scene => ({
+      messages: [
+        request(3 * 60 * second, 'Make the blade 20 mm longer.'),
+        answer([text('The blade is now 140 mm long, with the same tip angle.')], {
+          startedAgo: 3 * 60 * second,
+          endedAt: Date.now() - 2 * 60 * second,
+        }),
+      ],
+      status: 'ready',
+      run: 'done',
+      transcript: true,
+      width: isMobile ? 390 : 440,
+      isMobile,
+    });
+    mount(exchange(false));
+    expect(document.querySelectorAll('time')).toHaveLength(2);
+    await shoot('18-message-actions-desktop');
+    cleanup();
+    mount(exchange(true));
+    expect(screen.getAllByRole('button', { name: 'Copy message' })).toHaveLength(2);
+    expect(document.querySelector('time')).toBeNull();
+    await shoot('18-message-actions-mobile');
   });
 });

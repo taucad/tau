@@ -95,10 +95,11 @@ jobs:
           MESSAGE: ${{ github.workflow }} ${{ github.sha }}
         run: npx --yes wrangler@4.166.0 deploy --name "$TAU_UI_WORKER_NAME" --message "$MESSAGE"
 
+      # A new workers.dev Worker answers 404 for up to a minute after its first deploy, so every error is retried.
       - name: Check the Worker answers
         env:
           URL: ${{ steps.worker.outputs.url }}
-        run: curl --fail --silent --show-error --retry 5 --retry-delay 10 --output /dev/null "$URL/health/build"
+        run: curl --fail --silent --show-error --retry 8 --retry-delay 10 --retry-all-errors --output /dev/null "$URL/health/build"
 
   compare:
     name: Compare Netlify and Workers timings

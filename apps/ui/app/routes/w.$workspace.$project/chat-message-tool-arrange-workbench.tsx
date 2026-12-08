@@ -89,17 +89,31 @@ function ArrangementGrids({
   );
 }
 
-/** Why Restore is off, said on hover: done already, the layout moved on since, or nothing earlier is saved. */
-const restoreUnavailable = (
-  restored: boolean,
-  adopted: boolean,
-  current: WorkbenchLayoutSnapshot | undefined,
-): string | undefined => {
+/**
+ * Why Restore is off, said on hover and focus: done already, this page has yet to show the arrangement, the layout
+ * moved on since, or nothing earlier is saved.
+ */
+const restoreUnavailable = ({
+  restored,
+  adopted,
+  layoutDigest,
+  current,
+}: {
+  readonly restored: boolean;
+  readonly adopted: boolean;
+  /** The layout digest this call wrote. */
+  readonly layoutDigest: string | undefined;
+  readonly current: WorkbenchLayoutSnapshot | undefined;
+}): string | undefined => {
   if (restored) {
     return 'Already restored.';
   }
   if (!adopted) {
-    return 'The layout has changed since this arrangement.';
+    // Written but not yet acknowledged by this page is not the same as replaced by a later layout.
+    const awaitingPage = current === undefined || (layoutDigest !== undefined && layoutDigest === current.layoutDigest);
+    return awaitingPage
+      ? "This page hasn't shown this arrangement yet."
+      : 'The layout has changed since this arrangement.';
   }
   return current?.restoreUnavailable ?? (current?.restoreTarget ? undefined : 'There is no earlier layout to restore.');
 };
@@ -236,7 +250,13 @@ export function ChatMessageToolArrangeWorkbench({
   const unchanged =
     part.output.revisions.length > 0 &&
     part.output.revisions.every(({ digest, previousDigest }) => digest === previousDigest);
-  const unavailable = restoreUnavailable(restored, allRevisionsApplied, current);
+  const unavailable = restoreUnavailable({
+    restored,
+    adopted: allRevisionsApplied,
+    layoutDigest: part.output.revisions.find(({ path }) => path === workbenchPaths.layout)?.digest,
+    current,
+  });
+  const isRestoring = restoring || current?.restoring === true;
   const restoreFailed = 'The previous layout could not be restored. Try again.';
 
   return (
@@ -259,46 +279,44 @@ export function ChatMessageToolArrangeWorkbench({
         <div className='pb-2'>
           <Tooltip>
             <TooltipTrigger asChild>
-              {/* A disabled button takes no pointer events, so its reason hangs on this wrapper. */}
-              <span className='inline-flex'>
-                <Button
-                  type='button'
-                  variant='outline'
-                  size='xs'
-                  className='bg-transparent hover:bg-transparent dark:bg-transparent dark:hover:bg-transparent'
-                  disabled={Boolean(unavailable) || restoring || current?.restoring === true}
-                  aria-busy={restoring || current?.restoring === true}
-                  onClick={async () => {
-                    if (restorePending.current || unavailable !== undefined || !current?.restoreTarget) {
-                      return;
-                    }
-                    restorePending.current = true;
-                    setRestoring(true);
-                    setRestoreError(undefined);
-                    try {
-                      const saved =
-                        controller.snapshot() === current &&
-                        (await controller.restorePreviousArrangement({
-                          layoutDigest: current.layoutDigest,
-                          target: current.restoreTarget,
-                          eligible: () => isAdopted(part, controller.snapshot(), projectRef.current),
-                        }));
-                      if (saved) {
-                        setRestored(true);
-                      } else {
-                        setRestoreError(restoreFailed);
-                      }
-                    } catch {
+              {/* aria-disabled, not disabled: the button keeps focus, so its reason is reachable by keyboard. */}
+              <Button
+                type='button'
+                variant='outline'
+                size='xs'
+                className='bg-transparent hover:bg-transparent aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:bg-transparent dark:hover:bg-transparent'
+                aria-disabled={Boolean(unavailable) || isRestoring}
+                aria-busy={isRestoring}
+                onClick={async () => {
+                  if (restorePending.current || isRestoring || unavailable !== undefined || !current?.restoreTarget) {
+                    return;
+                  }
+                  restorePending.current = true;
+                  setRestoring(true);
+                  setRestoreError(undefined);
+                  try {
+                    const saved =
+                      controller.snapshot() === current &&
+                      (await controller.restorePreviousArrangement({
+                        layoutDigest: current.layoutDigest,
+                        target: current.restoreTarget,
+                        eligible: () => isAdopted(part, controller.snapshot(), projectRef.current),
+                      }));
+                    if (saved) {
+                      setRestored(true);
+                    } else {
                       setRestoreError(restoreFailed);
-                    } finally {
-                      restorePending.current = false;
-                      setRestoring(false);
                     }
-                  }}
-                >
-                  <RotateCcw aria-hidden='true' /> Restore previous layout
-                </Button>
-              </span>
+                  } catch {
+                    setRestoreError(restoreFailed);
+                  } finally {
+                    restorePending.current = false;
+                    setRestoring(false);
+                  }
+                }}
+              >
+                <RotateCcw aria-hidden='true' /> Restore previous layout
+              </Button>
             </TooltipTrigger>
             {unavailable ? <TooltipContent side='bottom'>{unavailable}</TooltipContent> : undefined}
           </Tooltip>

@@ -563,18 +563,15 @@ function useFittedLineToolCount(
 }
 
 /**
- * The trailing ⋯ "More tools" capsule: a drawer (phone) or popover (wider) listing the tools the line could not hold, filled while one of
+ * The trailing ⋯ "More tools" capsule: a drawer (phone) or popover (wider), whose checks trail as a drawer's do, listing the tools the line could not hold, filled while one of
  * them is active.
  */
 function MoreToolsControl({ overflow }: { readonly overflow: ViewerToolOverflow }): React.JSX.Element | undefined {
   const rows = useViewerToolOverflowRows(overflow);
-  const isMobile = useIsMobile();
   if (rows.length === 0) {
     return undefined;
   }
   const isActive = rows.some(({ row }) => row.isActive === true);
-  // A popover's check rows reserve a leading check column, so its plain rows are inset to line their icons up with them.
-  const isPlainRowInset = !isMobile && rows.some(({ row }) => row.isActive !== undefined);
   return (
     <DropdownMenu>
       <Tooltip>
@@ -602,7 +599,6 @@ function MoreToolsControl({ overflow }: { readonly overflow: ViewerToolOverflow 
             <DropdownMenuItem
               key={tool}
               data-tool-row={tool}
-              isInset={isPlainRowInset}
               disabled={row.isDisabled}
               onSelect={() => {
                 row.onSelect();
@@ -616,6 +612,7 @@ function MoreToolsControl({ overflow }: { readonly overflow: ViewerToolOverflow 
               key={tool}
               data-tool-row={tool}
               checked={row.isActive}
+              indicator='trailing'
               disabled={row.isDisabled}
               onCheckedChange={() => {
                 row.onSelect();

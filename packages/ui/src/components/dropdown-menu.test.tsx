@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuToggleGroupItem,
@@ -80,5 +81,26 @@ describe('DropdownMenuToggleGroupItem dismissal', () => {
     });
     await user.keyboard('{Enter}');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+});
+
+describe('DropdownMenuCheckboxItem trailing indicator', () => {
+  it('starts the row flush with plain rows and draws the check at its end', async () => {
+    render(
+      <DropdownMenu defaultOpen>
+        <DropdownMenuTrigger>More tools</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuCheckboxItem checked indicator='trailing'>
+            Measure
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuItem>Capture view to chat</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    const row = await screen.findByRole('menuitemcheckbox', { name: 'Measure' });
+    expect(row).not.toHaveClass('pl-8');
+    expect(row).toHaveAttribute('aria-checked', 'true');
+    expect(row.lastElementChild?.querySelector('svg')).toBeInTheDocument();
+    expect(row.firstChild?.textContent).toBe('Measure');
   });
 });

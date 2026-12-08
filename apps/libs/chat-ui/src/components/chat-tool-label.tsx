@@ -2,11 +2,11 @@ import { cn } from '@taucad/ui/utils/cn';
 
 type ChatToolLabelProps = {
   /**
-   * Verb fragment displayed in emphasised typography, e.g. `"Read"`,
+   * Verb fragment that leads the phrase, e.g. `"Read"`,
    * `"Explored"`, `"Searching"`. Accepts a `ReactNode` so callers can layer
    * additional inline styling (e.g. a mono span for a regex pattern); the
-   * outer typography wrapper still applies the canonical `font-medium
-   * text-muted-foreground` treatment so colours stay in sync across the chat.
+   * outer typography wrapper still applies the canonical
+   * `text-muted-foreground` treatment, at the body weight, so colours stay in sync across the chat.
    * Always rendered.
    */
   readonly verb: React.ReactNode;
@@ -71,7 +71,7 @@ export function ChatToolLabel({ verb, children, className }: ChatToolLabelProps)
 
   return (
     <span className={cn(className)}>
-      <span className='font-medium text-muted-foreground transition-colors group-hover/chat-tool-trigger:text-foreground group-focus-visible/chat-tool-trigger:text-foreground'>
+      <span className='font-normal text-muted-foreground transition-colors group-hover/chat-tool-trigger:text-foreground group-focus-visible/chat-tool-trigger:text-foreground'>
         {verb}
       </span>
       {hasDetail ? <> {children}</> : undefined}

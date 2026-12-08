@@ -149,30 +149,17 @@ export function SidebarRowActions({
  * cover (a project's chevron; blueprint Q10, amending D15's "never reserves a gutter" for project rows).
  *
  * Under a fine pointer the slot is 52 px, two 24 px controls 4 px apart, whether or not they show, so nothing in the
- * row moves when it is reached. Its last 24 px is the status column at rest (`mark`), which gives way to the actions
- * once the row is reached (D13). A `standing` status (a sync exception) is a control, so it stays shown, one column
- * in from the slot. With `isMarkHeld` (a loading route) the mark keeps the slot under the pointer and the actions
- * wait. Under a coarse pointer the actions always show and the slot is as wide as what it holds.
+ * row moves when it is reached; at rest it is empty. Under a coarse pointer the actions always show and the slot is
+ * as wide as what it holds.
  *
- * @param props - The row's controls, its resting mark and standing status, if any, and whether the mark is held.
+ * @param props - The row's controls.
  * @returns The slot.
  * @public
  */
-export function SidebarRowReservedActions({
-  children,
-  mark,
-  standing,
-  isMarkHeld = false,
-}: {
-  readonly children: ReactNode;
-  readonly mark?: ReactNode;
-  readonly standing?: ReactNode;
-  readonly isMarkHeld?: boolean;
-}): React.JSX.Element {
+export function SidebarRowReservedActions({ children }: { readonly children: ReactNode }): React.JSX.Element {
   const stop = (event: React.SyntheticEvent): void => {
     event.stopPropagation();
   };
-  const hasMark = mark !== undefined && mark !== null && mark !== false;
   return (
     <span
       data-slot='row-actions'
@@ -180,10 +167,8 @@ export function SidebarRowReservedActions({
       onClick={stop}
       onDoubleClick={stop}
     >
-      {standing}
       <span data-slot='row-end' className='flex h-full items-center justify-end pointer-fine:w-13'>
-        {hasMark ? <span className={cn('items-center', isMarkHeld ? 'flex' : hideOnReach)}>{mark}</span> : null}
-        <span className={cn('items-center gap-1', isMarkHeld ? 'hidden' : revealOnReach)}>{children}</span>
+        <span className={cn('items-center gap-1', revealOnReach)}>{children}</span>
       </span>
     </span>
   );

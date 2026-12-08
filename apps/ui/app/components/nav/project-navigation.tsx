@@ -23,8 +23,6 @@ import { InlineTextEditor } from '#components/inline-text-editor.js';
 import { ProjectChatList } from '#components/nav/project-chat-list.js';
 import { sidebarDisclosureButtonClass } from '#components/nav/sidebar-disclosure.styles.js';
 import { toast } from '@taucad/ui/components/sonner';
-import { StatusMark } from '#components/nav/status-mark.js';
-import { ProjectSyncStatus, projectSyncIndicator } from '#components/nav/project-sync-status.js';
 import { useTauCloudIntent } from '#hooks/use-cloud-projects.js';
 import {
   SidebarFailureRow,
@@ -337,9 +335,6 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
     parameters.set(searchParameterName.workbench, 'revisions');
     void navigate(`${projectUrl(project.slugs)}?${parameters.toString()}`);
   };
-  /* A mark rests in the row's last column, where chat marks rest (sidebar hierarchy blueprint Q4, amending sidebar v2
-   * D3 and EQ4): the chevron now follows the name, so "the chevron's slot" is a different place on every row. */
-  const hasMark = facts.mark !== 'none';
   /* One lit row (Q8): the open chat's row while its project shows its chats, otherwise this row. The link keeps
    * `aria-current` either way. The chat list always draws the open chat, so an open chat is a visible one. */
   const isLit = isActive && !(isExpanded && projectChatIdFromSearch(location.search) !== undefined);
@@ -520,8 +515,10 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                 >
                   <ChevronDown
                     aria-hidden
+                    /* Claude's measure beside a 12 px label: a 12 px chevron drawn at a 1.25 px stroke. */
+                    strokeWidth={2.5}
                     className={cn(
-                      'size-3.5 transition-transform motion-reduce:transition-none max-md:size-4',
+                      'size-3 transition-transform motion-reduce:transition-none max-md:size-4',
                       !isExpanded && '-rotate-90',
                     )}
                   />
@@ -529,21 +526,9 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
               </div>
               {/* Q10, R3: the actions take a slot reserved at the row's end, ⋯ then New chat 4 px apart, so nothing
                   moves when the row is reached and they never cover the chevron (amending D15's "no gutter" for
-                  project rows). At rest the slot's last column holds the row's mark; a loading row keeps its spinner
-                  there under the pointer that started it. A sync exception is a control and stays shown. */}
-              <SidebarRowReservedActions
-                isMarkHeld={isPending}
-                mark={hasMark || isPending ? <StatusMark facts={facts} isPending={isPending} /> : undefined}
-                standing={
-                  projectSyncIndicator(row.sync, isCloudPending) === undefined ? undefined : (
-                    <ProjectSyncStatus
-                      sync={row.sync}
-                      isCloudPending={isCloudPending}
-                      onOpenDetails={openSyncDetails}
-                    />
-                  )
-                }
-              >
+                  project rows). The row carries no status of its own, no mark, spinner or sync state: its chats carry
+                  their marks, the name's description says what the project is doing, and its menu opens History. */}
+              <SidebarRowReservedActions>
                 <SidebarRowMenuButton isResponsive name={project.name} items={menuItems} className='w-48' />
                 <Tooltip>
                   <TooltipTrigger asChild>

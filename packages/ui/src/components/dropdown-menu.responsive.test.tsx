@@ -795,6 +795,35 @@ describe('responsive dropdown menu parts in a drawer', () => {
     });
   });
 
+  it('should name a sub-view opened without a tap on its trigger in the drawer header', async () => {
+    const user = userEvent.setup();
+    render(
+      onPhone(
+        <DropdownMenu isResponsive>
+          <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+          <DropdownMenuContent drawerTitle='View'>
+            <DropdownMenuSub open>
+              <DropdownMenuSubTrigger textValue='Timeout'>
+                <span>Timeout</span>
+                <span>3 min</span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuPortal>
+                <DropdownMenuSubContent>
+                  <DropdownMenuItem>Disabled</DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuPortal>
+            </DropdownMenuSub>
+          </DropdownMenuContent>
+        </DropdownMenu>,
+      ),
+    );
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+
+    // The header names the open sub-view from its trigger, and its Back names the menu it returns to.
+    const drawer = await screen.findByRole('dialog', { name: 'Timeout' });
+    expect(within(drawer).getByRole('button', { name: 'Back to View' })).toBeInTheDocument();
+  });
+
   it('should step back from a sub-view on Escape before it closes the drawer', async () => {
     const user = userEvent.setup();
     const drawer = await openWith(

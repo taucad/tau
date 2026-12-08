@@ -591,7 +591,7 @@ function DropdownMenuDrawerItems({
 
 /** A drawer card's rows: Rule 5's 20px leading icon, its divider starting past it (OP29). */
 const drawerMenuCardRowsClass =
-  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5';
+  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5 [&_[data-drawer-row]>[data-slot=switch-row-label]>svg:first-child]:size-5';
 
 /** One card of a menu's drawer: its optional label above it and its rows. */
 type DrawerMenuSection = { label?: React.ReactNode; rows: React.ReactNode[]; group?: React.ReactNode };
@@ -1437,10 +1437,23 @@ function DropdownMenuSubTrigger({
     sub?.setOpen(true, element);
   };
   const chevron = <ChevronRightIcon aria-hidden className={menuViewTriggerChevronClass} />;
+  /* A sub-view opened without a tap on its trigger (an `open` sub, a restored view) still has the trigger's title. */
+  const triggerRef = React.useRef<HTMLElement | undefined>(undefined);
+  const hasTitle = sub?.title !== undefined;
+  const setSubTitle = sub?.setTitle;
+  React.useLayoutEffect(() => {
+    if (!hasTitle && setSubTitle && triggerRef.current) {
+      setSubTitle(triggerTitle(triggerRef.current, textValue));
+    }
+  }, [hasTitle, setSubTitle, textValue]);
   if (drawer) {
-    const { onClick, disabled = false, asChild: _asChild, ...row } = properties;
+    const { onClick, disabled = false, asChild: _asChild, ref, ...row } = properties;
     return (
       <button
+        ref={(node) => {
+          triggerRef.current = node ?? undefined;
+          assignRef(ref as React.Ref<HTMLButtonElement> | undefined, node);
+        }}
         type='button'
         aria-haspopup='true'
         data-slot='dropdown-menu-sub-trigger'
@@ -1470,6 +1483,11 @@ function DropdownMenuSubTrigger({
       textValue={textValue}
       className={cn(menuItemVariants({ inset: isInset }), className)}
       {...properties}
+      // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React hands a ref null when its node unmounts.
+      ref={(node: HTMLDivElement | null) => {
+        triggerRef.current = node ?? undefined;
+        assignRef(properties.ref, node);
+      }}
       onSelect={(event) => {
         // Opening a sub-view keeps the menu open.
         event.preventDefault();

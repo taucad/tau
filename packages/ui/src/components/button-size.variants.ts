@@ -10,15 +10,13 @@ type LabelSize = 'xs' | 'dense' | 'sm' | 'default' | 'lg';
 type IconSize = 'icon-2xs' | 'icon-xs' | 'icon-dense' | 'icon' | 'icon-lg';
 /** A text action with no height or padding of its own. */
 type TextSize = 'inline' | 'text';
-/** Sizes kept for one beta while call sites move: `icon-sm` is `icon-dense`; `touch` and `icon-touch` become `controlSize='chrome'`. */
-type DeprecatedSize = 'icon-sm' | 'touch' | 'icon-touch';
 
 /**
- * A Button size. `icon-sm`, `touch` and `icon-touch` are deprecated: use `icon-dense`, and `controlSize='chrome'`.
+ * A Button size: a label, icon or text size. Each icon size but `icon-2xs` pairs with the label size of its height.
  *
  * @public
  */
-type ButtonSize = LabelSize | IconSize | TextSize | DeprecatedSize;
+type ButtonSize = LabelSize | IconSize | TextSize;
 
 /**
  * A glyph size: `xs` 12px, `sm` 14px, `md` 16px, `lg` 20px. The size sets the default; `glyph` is the optical exception.
@@ -108,31 +106,7 @@ const sizeSpec: Readonly<Record<ButtonSize, SizeSpec>> = {
     radius: 'sm',
     glyph: 'md',
   },
-  // Deprecated alias of `icon-dense`.
-  'icon-sm': { kind: 'icon', box: 'size-7', radius: 'sm', glyph: 'md' },
-  // Deprecated: `controlSize='chrome'`. Keeps today's radius until its six sites move.
-  'icon-touch': {
-    kind: 'icon',
-    box: 'size-11 min-h-11 min-w-11',
-    radius: 'md',
-    glyph: 'md',
-  },
-  // Deprecated: `controlSize='chrome'`. Keeps today's radius until its six sites move.
-  touch: {
-    kind: 'label',
-    box: 'h-11 min-h-11 min-w-11 px-2',
-    radius: 'md',
-    glyph: 'md',
-  },
 };
-
-/**
- * A size's canonical name, for `data-size`: a deprecated alias reports the size it stands for.
- *
- * @param size - The size a call site passed.
- * @returns The size's name in the table.
- */
-const canonicalSize = (size: ButtonSize): ButtonSize => (size === 'icon-sm' ? 'icon-dense' : size);
 
 const radiusClass: Readonly<Record<Radius, string>> = {
   '2xs': 'rounded-2xs',
@@ -200,7 +174,6 @@ const touchRadiusClass: Readonly<Record<ControlSize, string>> = {
 const touchRoundClass = 'md:pointer-coarse:shape-round';
 
 export {
-  canonicalSize,
   coarseRadiusClass,
   glyphClass,
   grownNestedGlyphClass,

@@ -81,7 +81,7 @@ function ControlSurface({
  * import { useControlSurface } from '@taucad/ui/components/control-surface';
  *
  * export function usePaneButtonClass(): string {
- *   return buttonVariants({ variant: 'ghost', size: 'icon-sm', surface: useControlSurface() });
+ *   return buttonVariants({ variant: 'ghost', size: 'icon-dense', surface: useControlSurface() });
  * }
  * ```
  */

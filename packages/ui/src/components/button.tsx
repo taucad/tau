@@ -8,7 +8,6 @@ import { textLinkToneVariants } from '#components/text-link.variants.js';
 import { useControlGrow, useControlSize, useControlSurface } from '#components/control-surface.js';
 import type { ControlGrow, ControlSize } from '#components/control-surface.js';
 import {
-  canonicalSize,
   coarseRadiusClass,
   glyphClass,
   grownNestedGlyphClass,
@@ -120,9 +119,8 @@ const buttonClassVariants = cva(
         primary: textLinkToneVariants({ tone: 'primary' }),
       },
       // A circle on an icon size, a capsule otherwise, at every width. `buttonVariants` draws it in place of the size's
-      // radius. `default` is deprecated: leave `shape` out.
+      // radius.
       shape: {
-        default: '',
         round: '',
       },
       surface: {
@@ -388,7 +386,6 @@ function buttonVariants(properties?: ButtonVariantProps & { readonly className?:
  * optical exception for the icon inside; `shape='round'` draws a circle or capsule in place of the radius; `grow='touch'`
  * applies `controlSize` and the surface's round shape under a coarse pointer from `md` up as well. Each is also read
  * from the nearest `ControlSurface`, except `glyph` and `shape`. `className` is for layout and state, never geometry.
- * `icon-sm` (use `icon-dense`), `touch` and `icon-touch` (use `controlSize='chrome'`) are deprecated.
  *
  * @public
  * @param properties - Button properties and Tau variants.
@@ -445,7 +442,7 @@ function Button({
   return (
     <Comp
       data-slot='button'
-      data-size={canonicalSize(size ?? 'default')}
+      data-size={size ?? 'default'}
       data-variant={variant ?? 'default'}
       className={buttonVariants({
         variant,

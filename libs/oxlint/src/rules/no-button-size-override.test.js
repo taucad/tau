@@ -90,9 +90,9 @@ describe('no-button-size-override', () => {
           errors: [found('size-6')],
         },
         {
-          name: "through nestedActionVariants' className",
-          code: "const c = nestedActionVariants({ className: 'size-6' }); <Button className={cn(c, 'x')} />;",
-          errors: [found('size-6')],
+          name: 'through a cva call it cannot read',
+          code: "const c = nestedVariants({ className: 'size-6' }); <Button className={cn(c, 'x')} />;",
+          errors: [{ messageId: 'unresolved' }],
         },
         {
           name: 'beside nestedActionClass on a raw button',

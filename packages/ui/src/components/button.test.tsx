@@ -6,7 +6,7 @@ import type { Color } from 'culori';
 import { describe, expect, it } from 'vitest';
 import { Button, buttonVariants } from '#components/button.js';
 import { ControlSurface } from '#components/control-surface.js';
-import { nestedActionClass, nestedActionVariants } from '#components/nested-action.variants.js';
+import { nestedActionClass } from '#components/nested-action.variants.js';
 import { Badge } from '#components/badge.js';
 import { cn } from '#utils/cn.js';
 import {
@@ -215,7 +215,7 @@ describe('Button inline size', () => {
 
 describe('Button phone surfaces', () => {
   const variants = ['default', 'inverse', 'destructive', 'outline', 'secondary', 'neutral', 'ghost', 'muted'] as const;
-  const sizes = ['default', 'sm', 'dense', 'icon', 'icon-sm', 'icon-xs'] as const;
+  const sizes = ['default', 'sm', 'dense', 'icon', 'icon-dense', 'icon-xs'] as const;
   const surfaces = ['chrome', 'floating', 'card', 'toolbar', 'content'] as const;
   const classes = (value: string): Set<string> => new Set(value.split(/\s+/).filter(Boolean));
 
@@ -368,27 +368,6 @@ describe('Button size table', () => {
     expect(buttonVariants({ size: 'icon-2xs' })).toContain('pointer-coarse:rounded-xs');
   });
 
-  it('should keep icon-sm as a deprecated alias of icon-dense', () => {
-    expect(buttonVariants({ variant: 'ghost', size: 'icon-sm' })).toBe(
-      buttonVariants({ variant: 'ghost', size: 'icon-dense' }),
-    );
-
-    render(
-      <Button variant='ghost' size='icon-sm' aria-label='Pin'>
-        <svg aria-hidden />
-      </Button>,
-    );
-
-    expect(screen.getByRole('button', { name: 'Pin' })).toHaveAttribute('data-size', 'icon-dense');
-  });
-
-  it("should keep touch and icon-touch drawing 44px at today's radius", () => {
-    expect(buttonVariants({ size: 'touch' }).split(' ')).toEqual(expect.arrayContaining(['h-11', 'rounded-md']));
-    expect(buttonVariants({ size: 'icon-touch' }).split(' ')).toEqual(
-      expect.arrayContaining(['size-11', 'rounded-md']),
-    );
-  });
-
   it('should name its size and variant on the element', () => {
     render(
       <>
@@ -438,9 +417,6 @@ describe('Button radius owners', () => {
     'icon-lg',
     'inline',
     'text',
-    'icon-sm',
-    'touch',
-    'icon-touch',
   ] as const;
   const contexts = new Set(['', 'pointer-coarse:', 'max-md:', 'md:pointer-coarse:']);
 
@@ -484,7 +460,7 @@ describe('Button radius owners', () => {
   });
 
   it('should give every size, shape, surface, control size and growth exactly one radius owner per context', () => {
-    expect(combinations).toHaveLength(3 * 15 * 2 * 7 * 3 * 2);
+    expect(combinations).toHaveLength(3 * 12 * 2 * 7 * 3 * 2);
 
     for (const combination of combinations) {
       const owners = radiusOwners(buttonVariants(combination));
@@ -617,9 +593,8 @@ describe('Button nested glyph growth', () => {
 });
 
 describe('nestedActionClass', () => {
-  it('should be the string the deprecated nestedActionVariants returns', () => {
-    // oxlint-disable-next-line typescript/no-deprecated -- the alias under test.
-    expect(nestedActionVariants()).toBe(nestedActionClass);
+  it('should be the treatment the nested variant draws', () => {
+    expect(nestedActionClass).toContain('hover:bg-nested-action-hover');
     expect(buttonVariants({ variant: 'nested', size: 'icon-xs' })).toContain('hover:bg-nested-action-hover');
   });
 });

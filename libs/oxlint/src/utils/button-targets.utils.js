@@ -13,7 +13,7 @@ export const BUTTON = 'Button';
 const JOINERS = new Set(['cn', 'clsx', 'cx', 'twMerge']);
 
 /** Calls that resolve a Button's look from an options object: only its `className` option is read. */
-const BUTTON_RESOLVERS = new Set(['buttonVariants', 'nestedActionVariants']);
+const BUTTON_RESOLVERS = new Set(['buttonVariants']);
 
 /** Identifiers that name the nested-action treatment string, which carries no geometry. */
 const TRUSTED_IDENTIFIERS = new Set(['nestedActionClass', 'undefined']);

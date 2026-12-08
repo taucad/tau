@@ -83,7 +83,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 
 - `@taucad/ui/components/button`: Render a native button or slot.
   - Exports: `Button`, `buttonVariants`
-  - Variants (`buttonClassVariants`): variant `default`, `destructive`, `outline`, `overlay`, `secondary`, `neutral`, `ghost`, `link`, `nested`, `muted`, `inverse` (default `default`); tone `inherit`, `foreground`, `muted`, `brighten`, `primary`; shape `default`, `round`; surface `none`, `chrome`, `floating`, `card`, `toolbar`, `content`; phoneSize `chrome`, `control`, `chip`
+  - Variants (`buttonClassVariants`): variant `default`, `destructive`, `outline`, `overlay`, `secondary`, `neutral`, `ghost`, `link`, `nested`, `muted`, `inverse` (default `default`); tone `inherit`, `foreground`, `muted`, `brighten`, `primary`; shape `round`; surface `none`, `chrome`, `floating`, `card`, `toolbar`, `content`; phoneSize `chrome`, `control`, `chip`
 - `@taucad/ui/components/control-surface`: Names the surface, and optionally the control size and growth, once for every `Button`, field and segmented group inside a container: a card, a pane body, a form or a header slot.
   - Exports: `ControlSurface`, `useControlGrow`, `useControlSize`, `useControlSurface`
   - Types: `ControlGrow`, `ControlSize`, `Surface`
@@ -114,7 +114,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Exports: `disclosureMotion`, `ActionButton`, `DetailsToggle`, `ActionsRow`
   - Types: `ActionButtonProps`
 - `@taucad/ui/components/nested-action.variants`: Shared interaction styling for actions nested inside a hovered or selected surface.
-  - Exports: `nestedActionClass`, `nestedActionVariants`
+  - Exports: `nestedActionClass`
 - `@taucad/ui/components/text-link.variants`: The look of a text link on any element: its tone, a 2 px underline offset in the text's own colour, and the underline on hover (a standalone link) or always (a link inside a sentence, which must not rely on colour alone).
   - Exports: `textLinkVariants`, `textLinkToneVariants`
   - Types: `TextLinkVariantProps`

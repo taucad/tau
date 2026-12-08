@@ -1,5 +1,3 @@
-import { cva } from 'class-variance-authority';
-
 /**
  * Shared interaction styling for actions nested inside a hovered or selected surface.
  *
@@ -19,14 +17,3 @@ import { cva } from 'class-variance-authority';
  */
 export const nestedActionClass =
   'hover:bg-nested-action-hover hover:text-foreground dark:hover:bg-nested-action-hover trigger-open:bg-nested-action-hover trigger-open:text-foreground dark:trigger-open:bg-nested-action-hover trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring)';
-
-/**
- * {@link nestedActionClass} as a callable.
- *
- * Deprecated, removed in a later release: use `Button variant='nested'`, or the {@link nestedActionClass} string on a
- * raw element. Its `className` hole carried sizes past the button size rules. (Not yet tagged `@deprecated`, so the
- * call sites that still use it lint clean until they move.)
- *
- * @public
- */
-export const nestedActionVariants = cva(nestedActionClass);

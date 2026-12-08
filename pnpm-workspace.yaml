@@ -305,7 +305,7 @@ catalog:
   ws: ^8.22.0
   isomorphic-git: 1.38.5
   xstate: 6.0.0-alpha.59
-  zod: 4.4.3
+  zod: 4.6.7
   nanoraster: ^0.10.0
   # Raster codecs for @taucad/image's raster transcoder. Exact: the golden output hashes
   # (packages/plugins/image/src/raster/fixtures/golden.json) and the pinned WASM SHA-256 values
@@ -514,7 +514,6 @@ peerDependencyRules:
 patchedDependencies:
   '@kittycad/lib@2.0.48': tools/pnpm/patches/@kittycad__lib@2.0.48.patch
   vite-plugin-mkcert@2.0.0: tools/pnpm/patches/vite-plugin-mkcert@2.0.0.patch
-  zod@4.4.3: tools/pnpm/patches/zod@4.4.3.patch
   '@agentclientprotocol/codex-acp@1.7.0': tools/pnpm/patches/@agentclientprotocol__codex-acp@1.7.0.patch
   n8ao@1.10.2: tools/pnpm/patches/n8ao@1.10.2.patch
   vaul@1.1.2: tools/pnpm/patches/vaul@1.1.2.patch

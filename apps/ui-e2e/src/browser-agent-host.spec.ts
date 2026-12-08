@@ -383,25 +383,25 @@ const activityUxScript: readonly GatewayScriptTurn[] = [
 /*
  * The reasoning disclosure, as the product renders it today: one trigger
  * `Button` named by the thought and one `role='region'` body named
- * `<label> details` (`chat-message-reasoning.tsx:78-101`). The label is
- * `Thinking` while the last block is still streaming and `Thought briefly` /
- * `Thought for N seconds` once it has ended (`:68-69`), so both locators admit
- * either spelling.
+ * `<label> details` (`chat-message-reasoning.tsx`). The label is `Thinking`
+ * while the last block is still streaming; once it has ended it is the title
+ * the thought wrote for itself (`reasoningTitle`), else `Thought briefly` /
+ * `Thought for N seconds`. While it is the live line, a titled thought is named
+ * by that title too, so the locators admit every spelling.
  */
-/* While it is the live line, a thought that titles itself is named by that title (`reasoningTitle`). */
-const liveThoughtTitle = 'Confirming test completion and readiness';
+const thoughtTitle = 'Confirming test completion and readiness';
 const reasoningTrigger = selectors.getByRole('button', {
-  name: new RegExp(`^(?:Thinking|${liveThoughtTitle}|Thought (?:briefly|for \\d+ seconds?))$`, 'u'),
+  name: new RegExp(`^(?:Thinking|${thoughtTitle}|Thought (?:briefly|for \\d+ seconds?))$`, 'u'),
 });
 const reasoningBody = selectors.getByRole('region', {
-  name: /^(?:Thinking|Thought (?:briefly|for \d+ seconds?)) details$/u,
+  name: new RegExp(`^(?:Thinking|${thoughtTitle}|Thought (?:briefly|for \\d+ seconds?)) details$`, 'u'),
 });
 /* A streaming thought rests closed until the reader opens it (#2816: only the reader opens a transcript disclosure),
  * so its live text is read through this line. As the live turn's trailing group its line is the live line, named by
  * the title the thought wrote for itself when it has one (`reasoningTitle`, as Claude does), else `Thinking`; its elapsed time is a timer, which
  * never contributes to the button's name. */
 const liveReasoningTrigger = selectors.getByRole('button', {
-  name: new RegExp(`^(?:Thinking|${liveThoughtTitle})$`, 'u'),
+  name: new RegExp(`^(?:Thinking|${thoughtTitle})$`, 'u'),
 });
 
 /** Wait for the streaming thought's closed line, then open it as a reader does. */
@@ -423,7 +423,7 @@ describe('live reasoning and activity', () => {
      * group below stays in view until the reload. */
     await openLiveReasoning();
     /* The line names the thought by the same title, so the body's copy is the later one in the page. */
-    const firstReasoning = selectors.getByText(liveThoughtTitle, { exact: true }).last();
+    const firstReasoning = selectors.getByText(thoughtTitle, { exact: true }).last();
     await target.expectVisible(firstReasoning, 30_000);
     expect(
       await target.evaluateLocator(firstReasoning, (element) => {
@@ -464,7 +464,8 @@ describe('live reasoning and activity', () => {
     /* A settled thought behind a message that has content stays collapsed. */
     await target.expectCount(reasoningBody, 0);
 
-    const thoughtTrigger = selectors.getByRole('button', { name: /^Thought (?:briefly|for \d+ seconds?)$/u });
+    /* Settled, the thought reads the title it wrote for itself. */
+    const thoughtTrigger = selectors.getByRole('button', { name: thoughtTitle, exact: true });
     await target.expectVisible(thoughtTrigger, 30_000);
     await target.click(thoughtTrigger);
     await target.expectVisible(reasoningBody, 30_000);

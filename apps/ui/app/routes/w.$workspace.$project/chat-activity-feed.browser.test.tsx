@@ -134,6 +134,13 @@ const thought = (value: string, state: 'done' | 'streaming' = 'done'): MyMessage
   text: value,
   state,
 });
+/** A settled thought that took `seconds`, as the agent host stamps its interval. */
+const timedThought = (value: string, seconds: number): MyMessagePart => ({
+  type: 'reasoning',
+  text: value,
+  state: 'done',
+  providerMetadata: { common: { reasoningStartedAtMs: 0, reasoningEndedAtMs: seconds * 1000 } },
+});
 const readFile = (id: string, file: string, isRunning = false): MyMessagePart =>
   isRunning
     ? { type: 'tool-read_file', toolCallId: id, state: 'input-available', input: { targetFile: file } }
@@ -743,5 +750,40 @@ describe('Activity feed screenshots', () => {
       .click();
     await expect.poll(count).toBe('3 / 7');
     await userEvent.keyboard('{Escape}');
+  });
+
+  it('17: a settled thought that titled itself reads its title, its time beside it; an untitled one says how long', async () => {
+    mount({
+      messages: [
+        request(120 * second),
+        answer(
+          [
+            text('Laying out the living room.'),
+            readFile('r1', 'room.ts'),
+            timedThought('**Testing the room layout**\n\nChecking the hall width before placing the sofa.', 37),
+            command('c1', 'pnpm geospec run'),
+            timedThought('The sofa clears the door by 40 mm, so the layout holds.', 4),
+            readFile('r2', 'rug.ts'),
+            thought('## Checking the rug\n\nIt sits centred under the table.'),
+            text('The sofa sits on the long wall with 40 mm to spare.'),
+          ],
+          { startedAgo: 120 * second, endedAt: Date.now() },
+        ),
+      ],
+      status: 'ready',
+      run: 'done',
+    });
+    await open(/^Worked for/u);
+    await open(/^Read files, ran commands/u);
+    const titled = screen.getByRole('button', { name: 'Testing the room layout' });
+    expect(titled.querySelector('[data-slot="thought-duration"]')).toHaveTextContent('37s');
+    expect(screen.getByRole('button', { name: 'Thought for 4 seconds' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Checking the rug' })).toBeVisible();
+    // The time sits where the row's other meta does, right after the words, at the row's height.
+    const row = titled.getBoundingClientRect();
+    expect(row.height).toBe(24);
+    await shoot('17-thought-titles');
+    await open('Testing the room layout');
+    await shoot('17-thought-titles-open');
   });
 });

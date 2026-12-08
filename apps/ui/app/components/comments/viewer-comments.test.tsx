@@ -128,6 +128,19 @@ function Surface({ pick }: { readonly pick: CommentSurfacePick | undefined }): u
   return undefined;
 }
 
+/** Stands in for the viewer's bar, which shows the earlier comments' row from the host. */
+function EarlierRow(): React.JSX.Element | undefined {
+  const earlier = useCommentPins()?.earlier;
+  if (!earlier) {
+    return undefined;
+  }
+  return (
+    <button type='button' onClick={earlier.onHide}>
+      Hide {earlier.count} earlier
+    </button>
+  );
+}
+
 function ShowSent(): React.JSX.Element {
   const shown = useShownComments();
   return (
@@ -145,6 +158,7 @@ const renderViewer = (pick?: CommentSurfacePick): void => {
         <ShowSent />
         <ViewerComments entryPath='main.ts' kernelView={undefined} instance={undefined} isOffered>
           <Surface pick={pick} />
+          <EarlierRow />
           <ViewerCommentHeads />
         </ViewerComments>
       </ShownCommentsProvider>
@@ -338,12 +352,11 @@ describe('ViewerComments', () => {
     expect(sentAnnotations()).toBeUndefined();
   });
 
-  it("should show a sent message's pins read-only, under a banner that hides them", async () => {
+  it("should show a sent message's pins read-only, with a bar row that hides them", async () => {
     const user = userEvent.setup();
     draft.state.snapshot = { context: { draftAnnotations: undefined, draftAttachments: [] } };
     renderViewer(pickAt([0.02, 0, 0]));
     await user.click(screen.getByRole('button', { name: 'Show sent' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Showing comments from an earlier message');
     const head = await screen.findByRole('button', { name: 'Comment 1: Taller' });
     expect(head).toHaveAttribute('data-sent', 'true');
     expect(head).toHaveAttribute('data-draggable', 'false');
@@ -355,7 +368,8 @@ describe('ViewerComments', () => {
       fireEvent.pointerUp(head, { pointerId: 1, clientX: 40, clientY: 30 });
     });
     expect(sentAnnotations()).toBeUndefined();
-    await user.click(screen.getByRole('button', { name: 'Hide' }));
+    await user.click(screen.getByRole('button', { name: 'Hide 1 earlier' }));
     expect(screen.queryByRole('button', { name: 'Comment 1: Taller' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /earlier/ })).not.toBeInTheDocument();
   });
 });

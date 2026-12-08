@@ -105,6 +105,7 @@ vi.mock('#components/ui/floating-panel.js', () => ({
 /* The toggle has its own suite (`chat-lane-toggle.test.tsx`); here it only has to lead the row. */
 vi.mock('#routes/w.$workspace.$project/chat-lane-toggle.js', () => ({
   ChatLaneToggle: () => <button type='button'>Toggle Chat lane</button>,
+  LaneHairline: () => <hr data-slot='lane-hairline' />,
 }));
 
 const { ChatTitleBar } = await import('#routes/w.$workspace.$project/chat-title-bar.js');
@@ -151,7 +152,7 @@ describe('ChatTitleBar', () => {
 
       const buttons = screen.getAllByRole('button');
       expect(buttons[0]).toHaveAccessibleName('Toggle Chat lane');
-      expect(buttons[1]).toHaveAccessibleName('New chat');
+      expect(buttons[1]).toHaveAccessibleName('Chat options');
       expect(screen.queryByRole('button', { name: 'Close chat' })).not.toBeInTheDocument();
     });
 
@@ -255,29 +256,46 @@ describe('ChatTitleBar', () => {
       });
     });
 
-    it('shows a working new-chat button only with the desktop sidebar collapsed, with no separator', async () => {
-      sidebar.open = false;
-      const { container, rerender } = render(<ChatTitleBar />);
+    it('draws no new-chat button in any sidebar or lane state; the sidebar and Ctrl-Shift-C own it', () => {
+      const { rerender } = render(withChatLane(<ChatTitleBar />));
+      for (const { open, isMobile } of [
+        { open: true, isMobile: false },
+        { open: false, isMobile: false },
+        { open: false, isMobile: true },
+      ]) {
+        sidebar.open = open;
+        sidebar.isMobile = isMobile;
+        rerender(withChatLane(<ChatTitleBar />));
+        expect(screen.queryByRole('button', { name: 'New chat' })).not.toBeInTheDocument();
+        rerender(<ChatTitleBar />);
+        expect(screen.queryByRole('button', { name: 'New chat' })).not.toBeInTheDocument();
+      }
+    });
+  });
 
-      fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
-      await waitFor(() => {
-        expect(navigate).toHaveBeenCalledWith('/w/home/bracket?chat=chat_new', {
-          state: { focusChatComposer: true },
-        });
-      });
-      expect(createChat).toHaveBeenCalledWith({ name: 'New chat', messages: [] });
-      // The button is the header's first child; the host controls end one row-gap before it,
-      // so a separator would only break the row it now belongs to.
-      expect(container.querySelector('[data-slot=separator-root]')).toBeNull();
+  describe('hairline before the lane toggle', () => {
+    it('leads the toggle with a hairline only while the desktop sidebar is collapsed', () => {
+      sidebar.open = false;
+      const { container, rerender } = render(withChatLane(<ChatTitleBar />));
+      // The host's titlebar controls end one row-gap before the header's first child.
+      const hairline = container.querySelector('[data-slot=lane-hairline]');
+      expect(container.firstElementChild).toBe(hairline);
+      expect(hairline?.nextElementSibling).toHaveAccessibleName('Toggle Chat lane');
 
       sidebar.open = true;
-      rerender(<ChatTitleBar />);
-      expect(screen.queryByRole('button', { name: 'New chat' })).not.toBeInTheDocument();
+      rerender(withChatLane(<ChatTitleBar />));
+      expect(container.querySelector('[data-slot=lane-hairline]')).toBeNull();
+      expect(container.firstElementChild).toHaveAccessibleName('Toggle Chat lane');
+    });
 
+    it('draws no hairline while the lane is hidden (the viewer holds the toggle) or on a phone', () => {
       sidebar.open = false;
+      const { container, rerender } = render(<ChatTitleBar />);
+      expect(container.querySelector('[data-slot=lane-hairline]')).toBeNull();
+
       sidebar.isMobile = true;
-      rerender(<ChatTitleBar />);
-      expect(screen.queryByRole('button', { name: 'New chat' })).not.toBeInTheDocument();
+      rerender(withChatLane(<ChatTitleBar />));
+      expect(container.querySelector('[data-slot=lane-hairline]')).toBeNull();
     });
   });
 

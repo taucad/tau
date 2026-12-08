@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { SquarePen } from 'lucide-react';
 import { useSelector } from '@xstate/react';
 import { HeaderBar } from '@taucad/ui/components/header-bar';
 import { cn } from '@taucad/ui/utils/cn';
@@ -17,9 +16,8 @@ import type { KeyCombination } from '@taucad/ui/utils/keys';
 import { InlineTextEditor } from '#components/inline-text-editor.js';
 import { sidebarRowEditorClass } from '#components/nav/sidebar-row.js';
 import { FloatingPanelButtonGroup, FloatingPanelContentHeaderActions } from '#components/ui/floating-panel.js';
-import { PaneButton } from '@taucad/workbench-panes/components/pane-button';
 import { useSidebar } from '#components/ui/sidebar.js';
-import { ChatLaneToggle } from '#routes/w.$workspace.$project/chat-lane-toggle.js';
+import { ChatLaneToggle, LaneHairline } from '#routes/w.$workspace.$project/chat-lane-toggle.js';
 import { useWorkspaceLanes } from '#routes/w.$workspace.$project/project-workspace-context.js';
 
 const newChatKeyCombination = {
@@ -34,7 +32,8 @@ const newChatKeyCombination = {
  * with the chat lane toggle, on the pixel it holds in the viewer's tab bar
  * while the lane is closed, so it replaces a generic close control; mobile has
  * no lanes and keeps `closeButton`. Chat collection navigation lives in the
- * sidebar; with the sidebar collapsed "New chat" follows the toggle. On a phone
+ * sidebar, and ⌃⇧C opens a new chat; with the sidebar collapsed a hairline
+ * sets the toggle apart from the host's titlebar controls. On a phone
  * the row is a `HeaderBar` (Rule 6): Close at the start, the chat title capsule
  * with its tasks in the centre, which opens the Tasks sheet (OP36, OP55), and
  * Options at the end (OP53); no list of the project's chats (the sidebar has it).
@@ -43,7 +42,7 @@ export function ChatTitleBar({ closeButton }: { readonly closeButton?: ReactNode
   const { isMobile, open: isSidebarOpen } = useSidebar();
   // One toggle in the document at a time: the viewer's tab bar holds it while the lane is hidden.
   const { chat: isChatVisible } = useWorkspaceLanes();
-  const { openNewChat, isReady: canOpenNewChat } = useOpenNewChat();
+  const { openNewChat } = useOpenNewChat();
   const { editorRef, projectRef, projectId } = useProject();
   const activeChatId = useSelector(editorRef, (state) => state.context.focusedChatId);
   const isProjectLoading = useSelector(projectRef, (state) => state.context.isLoading);
@@ -109,12 +108,13 @@ export function ChatTitleBar({ closeButton }: { readonly closeButton?: ReactNode
 
   return (
     <>
-      {isChatVisible ? <ChatLaneToggle place='lane' /> : null}
-      {isSidebarOpen ? null : (
-        <PaneButton aria-label='New chat' disabled={!canOpenNewChat} tooltip='New chat' onClick={createAndOpenChat}>
-          <SquarePen aria-hidden className='size-3.5 translate-y-[0.5px]' />
-        </PaneButton>
-      )}
+      {isChatVisible ? (
+        <>
+          {/* The host's titlebar controls end one row-gap before the header's first child. */}
+          {isSidebarOpen ? null : <LaneHairline />}
+          <ChatLaneToggle place='lane' />
+        </>
+      ) : null}
       <div
         className={cn(
           'relative flex min-w-0 flex-1 items-center self-stretch',

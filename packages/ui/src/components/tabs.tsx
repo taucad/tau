@@ -201,7 +201,7 @@ function TabsList({
           ref={ref}
           data-slot='tabs-list'
           className={cn(
-            'w-fit items-center justify-center rounded-md border bg-sidebar p-0.75 text-sidebar-foreground',
+            'w-fit items-center justify-center rounded-md border bg-sidebar p-0.75 text-muted-foreground',
             'data-[orientation=vertical]:h-fit',
             'data-[orientation=horizontal]:min-h-8',
             'data-[orientation=horizontal]:inline-flex',
@@ -253,7 +253,7 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot='tabs-trigger'
       className={cn(
-        "relative isolate z-10 flex size-full items-center justify-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium whitespace-nowrap text-foreground transition-[background-color,box-shadow] select-none outline-none hover:bg-accent/60 focus-visible:focus-outline disabled:pointer-events-none disabled:opacity-50 dark:text-sidebar-foreground dark:data-[state=active]:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative isolate z-10 flex size-full items-center justify-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium whitespace-nowrap text-foreground transition-[background-color,box-shadow] select-none outline-none hover:bg-accent/60 focus-visible:focus-outline disabled:pointer-events-none disabled:opacity-50 dark:text-muted-foreground dark:data-[state=active]:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         isSegmented && segmentedItemClass,
         className,
       )}

@@ -4,7 +4,7 @@
 
 Look a control or repeated piece up here before building it. Use the shared component; if none fits, extend the shared library with a variant instead of styling a raw element ([UI Policy §5](../policy/ui-policy.md#one-component-per-repeated-piece)). The lint rule `tau-lint/no-raw-ui-element` links here; `tau-lint/no-raw-text-field` covers raw typed fields.
 
-This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 84 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
+This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 85 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
 
 ## Text fields and forms
 
@@ -130,7 +130,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Exports: `Command`, `CommandDialog`, `CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandItem`, `CommandShortcut`, `CommandSeparator`
 - `@taucad/ui/components/menu.variants`: Shared item styling for all menu-like components (dropdown-menu, context-menu, command, select).
   - Exports: `menuItemVariants`, `menuContentVariants`, `menuSubTriggerOpenClass`, `menuShortcutClass`, `menuLabelVariants`, `menuSeparatorVariants`, `menuSideAlignOffset`, `subMenuSideAlignOffset`, `menuItemLayoutClass`, `menuItemIconClass`, `menuGroupHeadingClass`, `menuGroupHeadingSelectorClass`, `menuSearchWrapperClass`, `menuSwitchRowVariants`, `menuSwitchRowDescriptionClass`, `menuViewBackClass`, `comboboxViewTriggerClass`, `menuViewHeaderClass`, `menuViewFooterClass`, `menuViewTriggerChevronClass`, `menuViewEnterVariants`
-  - Variants (`menuItemVariants`): variant `default`, `destructive` (default `default`); inset `true`, `false` (default `false`); highlight `focus`, `selected` (default `focus`)
+  - Variants (`menuItemVariants`): variant `default`, `destructive` (default `default`); inset `true`, `false` (default `false`); highlight `focus`, `focusVisible`, `selected` (default `focus`)
   - Variants (`menuContentVariants`): animated `true`, `false` (default `false`)
   - Variants (`menuLabelVariants`): inset `true`, `false` (default `false`)
   - Variants (`menuSwitchRowVariants`): described `true`, `false` (default `false`)
@@ -345,3 +345,9 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - No doc comment: `tauLogoPathData`, `Tau`
 - `@taucad/ui-kit/icons/thought-bubble`: Lucide-style thought bubble proposed for reasoning activity.
   - Exports: `ThoughtBubble`
+
+## Unclassified (add to a group in scripts/src/generate-ui-components.ts)
+
+- `@taucad/ui/components/search-surface`: The geometry of a fixed, full-screen surface whose search field sits at its top (the phone search sheet, the phone Settings page): it fills the visual viewport, not the layout viewport, so iOS Safari's keyboard pan never carries the field off screen.
+  - Exports: `searchSurfaceFrame`, `focusSearchField`, `useSearchFieldAutoFocus`
+  - Types: `SearchSurfaceInset`

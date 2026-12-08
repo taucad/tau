@@ -165,6 +165,39 @@ describe('the primitive owns a bottom drawer snaps', () => {
     expect(screen.getByRole('button', { name: 'Row 30' }).getBoundingClientRect().height).toBe(44);
   });
 
+  it('should border the visible bottom of a full-reach drawer at 50%, and leave its own bottom border at full', async () => {
+    render(<Sheet count={30} />);
+    await settle();
+
+    const edge = () => getComputedStyle(content(), '::before');
+    const clip = Number.parseFloat(content().style.getPropertyValue('--drawer-clip'));
+    expect(clip).toBeGreaterThan(0);
+    /* The ring stands on the clip line, the bottom the user sees, with the clip's bottom corners. */
+    expect(edge()).toMatchObject({
+      position: 'absolute',
+      borderBottomStyle: 'solid',
+      borderBottomWidth: '1px',
+      borderBottomLeftRadius: '44px',
+      borderBottomColor: getComputedStyle(content()).borderTopColor,
+      opacity: '1',
+    });
+    expect(Number.parseFloat(edge().bottom)).toBeCloseTo(clip - 1, 0);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    await settle();
+
+    expect(edge().opacity).toBe('0');
+    expect(getComputedStyle(content()).borderBottomWidth).toBe('1px');
+  });
+
+  it('should draw no extra bottom edge on a drawer that fits at 50%, whose own bottom border is on screen', async () => {
+    render(<Sheet count={3} />);
+    await settle();
+
+    expect(getComputedStyle(content(), '::before').content).toBe('none');
+    expect(getComputedStyle(content()).borderBottomWidth).toBe('1px');
+  });
+
   it('should re-decide the snaps through its resize observer when the content grows past 50%', async () => {
     const { rerender } = render(<Sheet count={3} />);
     await settle();
@@ -203,6 +236,48 @@ describe('the primitive owns a bottom drawer snaps', () => {
     expect(Math.min(...frames.map((frame) => frame.left))).toBeGreaterThan(7.5);
     expect(visibleSurface().top).toBeCloseTo(422, 0);
     expect(content()).toHaveAttribute('data-snap', 'below');
+  });
+
+  it('should follow an upward drag on a drawer that fits at 50% with damped resistance, then spring back (OP69)', async () => {
+    /* Synthetic pointers have no active pointer for vaul to capture. */
+    vi.spyOn(Element.prototype, 'setPointerCapture').mockImplementation(() => undefined);
+    render(<Sheet count={3} />);
+    await settle();
+    expect(content()).toHaveAttribute('data-reach', 'half');
+    const rest = content().getBoundingClientRect().top;
+    const title = screen.getByText('Sheet');
+    const { left, top, width, height } = title.getBoundingClientRect();
+    const x = left + width / 2;
+    const y = top + height / 2;
+    const pointer = (type: string, clientY: number): PointerEvent =>
+      new PointerEvent(type, {
+        bubbles: true,
+        isPrimary: true,
+        pointerId: 3,
+        pointerType: 'touch',
+        clientX: x,
+        clientY,
+      });
+
+    title.dispatchEvent(pointer('pointerdown', y));
+    for (let step = 1; step <= 10; step += 1) {
+      globalThis.dispatchEvent(pointer('pointermove', y - step * 15));
+    }
+    await new Promise((resolve) => {
+      requestAnimationFrame(resolve);
+    });
+    /* The curve vaul uses: 8 × (ln(151) − 2) ≈ 24 px for a 150 px drag, far from full. The canvas check measures the drawn
+       lift with real touch input; synthetic pointers here read the translate the drag writes. */
+    const lift = -new DOMMatrixReadOnly(content().style.transform).m42;
+    expect(lift).toBeGreaterThan(20);
+    expect(lift).toBeLessThan(25);
+
+    globalThis.dispatchEvent(pointer('pointerup', y - 150));
+    expect(content().style.transform).toBe('translate3d(0px, 0px, 0px)');
+    expect(content().style.transition).toContain('transform 0.5s');
+    await settle();
+    expect(content().getBoundingClientRect().top).toBeCloseTo(rest, 0);
+    expect(content()).toHaveAttribute('data-reach', 'half');
   });
 
   it('should expand to full width edge to edge with the grabber button, and collapse back to the 50% bubble', async () => {

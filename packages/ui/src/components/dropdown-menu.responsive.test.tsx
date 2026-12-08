@@ -569,6 +569,66 @@ describe('responsive dropdown menu parts in a drawer', () => {
     expect(bar.textContent).toContain('View');
   });
 
+  it('should keep an open sub-view when a section before it leaves the menu', async () => {
+    const user = userEvent.setup();
+    const Menu = ({ hasFirst }: { readonly hasFirst: boolean }) =>
+      onPhone(
+        <DropdownMenu isResponsive>
+          <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+          <DropdownMenuContent drawerTitle='View'>
+            {hasFirst && (
+              <>
+                <DropdownMenuLabel>Model</DropdownMenuLabel>
+                <DropdownMenuItem>Surfaces</DropdownMenuItem>
+              </>
+            )}
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>Viewport</DropdownMenuLabel>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>Units</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuItem>Inches</DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </>
+          </DropdownMenuContent>
+        </DropdownMenu>,
+      );
+    const { rerender } = render(<Menu hasFirst />);
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    const drawer = await screen.findByRole('dialog', { name: 'View' });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Units' }));
+    expect(within(drawer).getByRole('button', { name: 'Inches' })).toBeVisible();
+
+    rerender(<Menu hasFirst={false} />);
+
+    expect(within(drawer).getByRole('button', { name: 'Inches' })).toBeVisible();
+    expect(within(drawer).getByRole('button', { name: 'Back to View' })).toBeInTheDocument();
+  });
+
+  it('should leave the drawer header to its own menu when a menu inside it opens a sub-view', async () => {
+    const drawer = await openWith(
+      <DropdownMenu isResponsive={false}>
+        <DropdownMenuTrigger>Inner</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuSub defaultOpen>
+            <DropdownMenuSubTrigger>Nested</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem>Deep</DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Inner' }));
+
+    const bar = drawer.querySelector<HTMLElement>('[data-slot=drawer-bar]')!;
+    expect(bar).toHaveTextContent('View');
+    expect(within(bar).getByRole('button', { name: 'Close' })).toBeInTheDocument();
+  });
+
   it('should give checkbox, radio and switch rows roles that need no menu parent', async () => {
     const drawer = await openWith(
       <>
@@ -733,6 +793,35 @@ describe('responsive dropdown menu parts in a drawer', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'View' })).not.toBeInTheDocument();
     });
+  });
+
+  it('should name a sub-view opened without a tap on its trigger in the drawer header', async () => {
+    const user = userEvent.setup();
+    render(
+      onPhone(
+        <DropdownMenu isResponsive>
+          <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+          <DropdownMenuContent drawerTitle='View'>
+            <DropdownMenuSub open>
+              <DropdownMenuSubTrigger textValue='Timeout'>
+                <span>Timeout</span>
+                <span>3 min</span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuPortal>
+                <DropdownMenuSubContent>
+                  <DropdownMenuItem>Disabled</DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuPortal>
+            </DropdownMenuSub>
+          </DropdownMenuContent>
+        </DropdownMenu>,
+      ),
+    );
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+
+    // The header names the open sub-view from its trigger, and its Back names the menu it returns to.
+    const drawer = await screen.findByRole('dialog', { name: 'Timeout' });
+    expect(within(drawer).getByRole('button', { name: 'Back to View' })).toBeInTheDocument();
   });
 
   it('should step back from a sub-view on Escape before it closes the drawer', async () => {

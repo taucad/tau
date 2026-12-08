@@ -8,6 +8,7 @@ import type { ControlSize } from '#components/control-surface.js';
 import { useDensity } from '#components/density-context.js';
 import { KeyShortcut } from '#components/key-shortcut.js';
 import { cn } from '#utils/cn.js';
+import { focusSearchField, useSearchFieldAutoFocus } from '#components/search-surface.js';
 
 /**
  * Properties of {@link SearchInput}.
@@ -69,7 +70,9 @@ const searchInputSizeClasses: Record<
 };
 
 /**
- * A search field with a leading glyph and a clear control that returns focus to the field.
+ * A search field with a leading glyph and a clear control that returns focus to the field. `autoFocus` focuses it
+ * with `preventScroll` (a search surface's shared behaviour), so opening a search on a phone never scrolls the field
+ * out of view.
  *
  * @param props - Input properties, the value and the clear handler.
  * @returns The search field.
@@ -86,6 +89,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
     keyboardShortcut,
     variant = 'default',
     controlSize,
+    autoFocus,
     ...properties
   },
   reference,
@@ -97,6 +101,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
   const sizeClasses = resolvedControlSize ? searchInputSizeClasses[resolvedControlSize] : undefined;
   const inputReference = React.useRef<HTMLInputElement>(null);
   React.useImperativeHandle(reference, () => inputReference.current!);
+  const fieldReference = useSearchFieldAutoFocus(autoFocus, inputReference);
 
   const handlePointerDown = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
@@ -106,7 +111,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
     /* The field's tap host (Rule 1): a tap on it or its reach focuses the field. */
     <InputHost className={cn('relative w-full', containerClassName)}>
       <Input
-        ref={inputReference}
+        ref={fieldReference}
         autoComplete='off'
         type='search'
         placeholder={placeholder}
@@ -149,7 +154,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
         onClick={() => {
           onClear();
           // Clearing hides this button, so focus would otherwise fall to the document body.
-          inputReference.current?.focus();
+          focusSearchField(inputReference.current ?? undefined);
         }}
         onPointerDown={handlePointerDown}
       >

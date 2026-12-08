@@ -37,6 +37,7 @@
  * @module
  */
 import { createCallbackLogic } from 'xstate';
+import { replaceEqualDeep } from '@tanstack/react-query';
 import { randomUuid } from '@taucad/utils/id';
 import type { ActorRefFrom, CallbackActorLogic, EventObject } from 'xstate';
 import type { CheckoutRootConfig } from '@taucad/filesystem';
@@ -217,6 +218,9 @@ export type SessionRevisionsEmitted =
   | Readonly<{ type: 'fileCheckChanged'; settled: boolean; judged: boolean }>
   /** The answer to `quiesce`, with the refusal's message if the client refused (A7c). */
   | Readonly<{ type: 'syncQuiesced'; requestId: string; error?: string }>;
+
+/** The policy-close facts `revisions` relays (row S3). */
+type SessionRevisionState = Extract<SessionRevisionsEmitted, { type: 'revisionState' }>;
 
 export type SessionRevisionsLogic = CallbackActorLogic<SessionRevisionsEvent, SessionRevisionsInput>;
 
@@ -867,7 +871,10 @@ export const sessionRevisionsCallback =
      * editor's recording, as the binding's effect re-ran on the projection and the recording: what a policy close may
      * rely on goes to the session, and the chats' `revision` region to the chat store.
      */
-    let relayedFor: Readonly<{ status: RevisionStatusProjection; recording: boolean }> | undefined;
+    /* The facts last relayed, compared by value: a projection moves on facets no fact reads (the graph head, the
+     * branch rows), and each one arrives as a new object, so its identity says nothing about the facts. */
+    let relayedState: SessionRevisionState | undefined;
+    let relayedChatFacts: ChatRevisionFacts | undefined;
     let chatsReady = false;
     /* A14: the file check, told on its first word and on each change after it. The session starts this client's
      * check as pending; the first word always goes out, so a word the session got from before cannot stand. */
@@ -897,24 +904,31 @@ export const sessionRevisionsCallback =
         chatsReady = ready;
         sendBack({ type: 'revisionChatsChanged', ready });
       }
-      if (status === undefined || (relayedFor?.status === status && relayedFor.recording === recording)) {
+      if (status === undefined) {
         return;
       }
-      relayedFor = { status, recording };
       const { sync } = status;
-      sendBack({
+      const state = replaceEqualDeep(relayedState, {
         type: 'revisionState',
         dirty: status.projectDirty,
         recording,
         pushed: sync.state === 'noRemote' || sync.state === 'backedUp',
         pendingCount: sync.pendingCount,
-      });
+      } satisfies SessionRevisionState);
+      if (state !== relayedState) {
+        relayedState = state;
+        sendBack(state);
+      }
       /* R11: the branch the checkout is on gives `revision.line` its producer. */
-      ports.chatFacts(projectId, {
+      const chatFacts = replaceEqualDeep(relayedChatFacts, {
         dirty: status.projectDirty,
         sync: chatSyncOf(sync),
         ...(status.line.kind === 'unknown' ? {} : { branch: status.line.name }),
-      });
+      } satisfies ChatRevisionFacts);
+      if (chatFacts !== relayedChatFacts) {
+        relayedChatFacts = chatFacts;
+        ports.chatFacts(projectId, chatFacts);
+      }
     };
 
     /*

@@ -32,7 +32,6 @@
   --l-medium: 0.55;
   --l-emphasized: 0.47;
   --l-high: 0.25;
-  --l-sidebar-foreground: 0.43;
   --l-intense: 0.16;
   --l-deepest: 0.16;
   --l-primary: 0.53;
@@ -111,7 +110,9 @@
   --card: oklch(var(--l-base) 0 none);
   --card-foreground: oklch(var(--l-deepest) 0 none);
   --sidebar-background: oklch(0.99 0 none);
-  --sidebar-foreground: oklch(var(--l-sidebar-foreground) 0 none);
+  /* The sidebar's text is the foreground, as an active row's is (Claude's sidebar): quieter text there takes
+     `muted-foreground` by name (project names, "Show more"). */
+  --sidebar-foreground: oklch(var(--l-deepest) 0 none);
   --sidebar-primary: oklch(var(--l-deepest) 0 none);
   --sidebar-primary-foreground: oklch(0.985 0 none);
   --sidebar-accent: oklch(0.935 0 none);
@@ -160,6 +161,9 @@
   /* Grouped drawers (Rule 5): the drawer's ground and the group cards on it. */
   --drawer-ground: var(--muted);
   --drawer-card: var(--background);
+  /* A pressed drawer row (Rule 5): a neutral grey one step off its card, as an iOS grouped cell's press. It follows the
+     card per theme: darker on a light card, lighter on a dark one. */
+  --drawer-row-press: color-mix(in oklch, var(--neutral) 30%, var(--drawer-card));
   /* The soft shadow under a drawer header's chrome circles (measured on the reference sheet's Close). */
   --sheet-control-shadow: 0 2px 10px rgb(0 0 0 / 0.06);
 }
@@ -190,7 +194,6 @@
   --l-medium: 0.55;
   --l-emphasized: 0.67;
   --l-high: 0.82;
-  --l-sidebar-foreground: 0.82;
   --l-intense: 0.95;
   --l-deepest: 0.95;
   --l-highlighter: 0.8;
@@ -246,7 +249,6 @@
   --l-medium: 0.5;
   --l-emphasized: 0.65;
   --l-high: 0.82;
-  --l-sidebar-foreground: 0.82;
   --l-intense: 0.95;
   --l-deepest: 0.95;
   --background: oklch(0 0 none);
@@ -274,7 +276,6 @@
   --l-medium: 0.72;
   --l-emphasized: 0.82;
   --l-high: 0.95;
-  --l-sidebar-foreground: 0.95;
   --l-intense: 1;
   --l-deepest: 1;
   --l-primary: 0.4;
@@ -317,7 +318,6 @@
     --l-medium: 0.42;
     --l-emphasized: 0.4;
     --l-high: 0.14;
-    --l-sidebar-foreground: 0.14;
     --l-intense: 0.08;
     --l-deepest: 0.08;
     --l-primary: 0.4;
@@ -353,7 +353,6 @@
     --l-medium: 0.72;
     --l-emphasized: 0.82;
     --l-high: 0.95;
-    --l-sidebar-foreground: 0.95;
     --l-intense: 1;
     --l-deepest: 1;
     --l-primary: 0.4;
@@ -660,6 +659,43 @@
     border-top: 1px solid var(--border);
     pointer-events: none;
   }
+
+  /* A row that is itself a control lights as an iOS grouped cell does while pressed or keyboard-focused: a band across
+     the card's full width, square, the card's own corners clipping it on a first or last row. The hairlines above and
+     below it drop out, so the band is seamless. */
+  & > [data-drawer-row] {
+    isolation: isolate;
+  }
+
+  &
+    > [data-drawer-row]:is(button, a[href], [role='button'], [role='option'], [role='menuitem']):is(
+      :active,
+      :focus-visible,
+      [data-highlighted]
+    )::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-color: var(--drawer-row-press);
+    pointer-events: none;
+  }
+
+  &
+    > [data-drawer-row]:is(button, a[href], [role='button'], [role='option'], [role='menuitem']):is(
+      :active,
+      :focus-visible,
+      [data-highlighted]
+    )::before,
+  &
+    > [data-drawer-row]:is(button, a[href], [role='button'], [role='option'], [role='menuitem']):is(
+      :active,
+      :focus-visible,
+      [data-highlighted]
+    )
+    + [data-drawer-row]::before {
+    content: none;
+  }
 }
 
 @utility focus-outline {
@@ -679,12 +715,29 @@
   }
 }
 
-/* The label. Fills the width it is given and dissolves at the inline end instead of clipping. */
+/* The label. Fills the width it is given and dissolves at the inline end instead of clipping, and only when its
+   text is longer than its box: a scroll timeline on a box with nothing to scroll is inactive, so a name that fits is
+   drawn whole (a label that hugs its text, such as a project name before its chevron, never loses its last letter).
+   An engine without scroll-driven animations dissolves the last `--fade-label-size` always. A control laid over the
+   label's tail carries `fade-action`, whose scrim dissolves whatever the label still draws beneath it. */
 @utility fade-label {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   mask-image: linear-gradient(to right, black, black calc(100% - var(--fade-label-size)), transparent);
+
+  @supports (animation-timeline: scroll()) {
+    mask-image: none;
+    animation: fade-label-overflow linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+@keyframes fade-label-overflow {
+  from,
+  to {
+    mask-image: linear-gradient(to right, black, black calc(100% - var(--fade-label-size)), transparent);
+  }
 }
 
 /* The trailing control. Its scrim finishes the dissolve so the tail never reads as a glyph's
@@ -703,8 +756,8 @@
 
 /* Hairlines between the rows of a phone drawer's list (`DrawerList`): a responsive combobox's options and a
    responsive menu's items. Each row after a row draws one along its top edge, from where its text starts (past a
-   leading icon) to its inline padding; the highlighted row and the row after it drop theirs so the highlight never
-   sits on a line. A row family sets its geometry with `--drawer-row-inset`, `--drawer-row-icon` and
+   leading icon) to its inline padding; a lit row and the row after it drop theirs so the band never sits on a
+   line. A row family sets its geometry with `--drawer-row-inset`, `--drawer-row-icon` and
    `--drawer-row-gap`, or pins the start with `--drawer-row-text-start` when its text sits past an indicator. */
 @utility drawer-row-dividers {
   & :is([data-slot='command-item'], [data-drawer-row]) {
@@ -734,15 +787,13 @@
     pointer-events: none;
   }
 
-  /* A highlighted row is not a full-width band: its fill is a rounded surface, like a sidebar item's, inset 6px from
-     the row, a quarter nearer the drawer edge than halfway to the header divider so the fill does not look squashed.
-     The row keeps its own padding, so its text and its hairline do not move. */
+  /* A lit row is an iOS grouped cell's press (Rule 5): a neutral band one step off the card, across the row's full
+     width and square, so in a card it spans the card edge to edge and the card's own rounded corners clip it on a first
+     or last row. A row lights while pressed, while it holds keyboard focus (`:focus-visible`, never the focus a drawer
+     moves to its first row as it opens), under a fine pointer's hover, and as cmdk's or Radix's highlight. Its own
+     fill from the menu row's variants stays off, so the band is the one surface. */
   & :is([data-slot='command-item'], [data-drawer-row]) {
     isolation: isolate;
-  }
-
-  & :is([data-slot='command-item'], [data-drawer-row]):is([data-selected='true'], [data-highlighted], :focus, :hover) {
-    background-color: transparent;
   }
 
   &
@@ -750,32 +801,80 @@
       [data-selected='true'],
       [data-highlighted],
       :focus,
-      :hover
+      :hover,
+      :active
+    ) {
+    background-color: transparent;
+  }
+
+  &
+    :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):is(
+      [data-selected='true'],
+      [data-highlighted],
+      :focus-visible,
+      :active
     )::after {
     content: '';
     position: absolute;
-    inset: 0 0.375rem;
+    inset: 0;
     z-index: -1;
-    border-radius: var(--radius-md);
-    background-color: var(--drawer-row-highlight, var(--menu-highlight));
+    background-color: var(--drawer-row-highlight, var(--drawer-row-press));
     pointer-events: none;
   }
 
-  & :is([data-slot='command-item'], [data-drawer-row])[data-variant='destructive'] {
-    --drawer-row-highlight: var(--menu-highlight-destructive);
+  /* The hairline above a lit row (its own) and the one below it (the next row's) drop out while it is lit, as iOS
+     hides the separators next to a highlighted cell, so the band is seamless. */
+  &
+    :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):is(
+      [data-selected='true'],
+      [data-highlighted],
+      :focus-visible,
+      :active
+    )::before,
+  &
+    :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):is(
+      [data-selected='true'],
+      [data-highlighted],
+      :focus-visible,
+      :active
+    )
+    + :is([data-slot='command-item'], [data-drawer-row])::before,
+  &
+    [data-item-index]:has(
+      > [data-slot='command-item']:is([data-selected='true'], [data-highlighted], :focus-visible, :active)
+    )
+    + [data-item-index]
+    > [data-slot='command-item']::before {
+    content: none;
   }
 
-  & :is([data-slot='command-item'], [data-drawer-row])[data-selected='true']::before,
-  &
-    :is([data-slot='command-item'], [data-drawer-row])[data-selected='true']
-    + :is([data-slot='command-item'], [data-drawer-row])::before {
-    content: none;
+  /* A touch leaves `:hover` on the row it tapped, so only a pointer that hovers lights a row by hovering. */
+  @media (hover: hover) {
+    & :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):hover::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background-color: var(--drawer-row-highlight, var(--drawer-row-press));
+      pointer-events: none;
+    }
+
+    & :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):hover::before,
+    &
+      :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):hover
+      + :is([data-slot='command-item'], [data-drawer-row])::before,
+    &
+      [data-item-index]:has(> [data-slot='command-item']:hover)
+      + [data-item-index]
+      > [data-slot='command-item']::before {
+      content: none;
+    }
   }
 }
 
 /* A command list in a phone drawer (a responsive combobox's options, the agent sheet's lists) is shared with a desktop
    popover, whose search field, headings and rows sit 4-12px in. In a drawer they move to its 16px edge, where a menu
-   row's icon and the header's title sit; a highlighted row keeps its 6px inset surface from `drawer-row-dividers`. */
+   row's icon and the header's title sit; a lit row draws its full-width band from `drawer-row-dividers`. */
 @utility drawer-command-rows {
   & [data-slot='command-input-wrapper'] {
     padding-inline: 1rem;

@@ -10,6 +10,7 @@ import { DensityProvider } from '#components/density-context.js';
 import { HeaderBar } from '#components/header-bar.js';
 import { headingVariants } from '#components/heading.variants.js';
 import { cn } from '#utils/cn.js';
+import { readSoftKeyboardFrame, subscribeVisualViewport } from '#hooks/use-visual-viewport.js';
 import {
   PushPageHostProvider,
   usePushPageHost,
@@ -137,41 +138,6 @@ function useOwnedOpenChange(
 /** The reach a drawer's descendants inherit: its own, or `full` when the site's top snap is the full screen. */
 const inheritableReach = (snaps: DrawerSnapState): DrawerReach | undefined =>
   snaps.reach ?? (snaps.isSiteSnapped && snaps.points.at(-1) === 1 ? 'full' : undefined);
-
-/** A visual viewport shorter than the layout viewport by less than this is browser chrome, not a keyboard. CSS pixels. */
-const softKeyboardThreshold = 120;
-
-/** The slice of the layout viewport the user can see. CSS pixels, layout-viewport coordinates. */
-type VisibleFrame = { readonly top: number; readonly bottom: number };
-
-let visibleFrame: VisibleFrame | undefined;
-
-/* A software keyboard shrinks only the visual viewport, and iOS also pans it down to reveal the
-   focused field, so what the user sees is `offsetTop` to `offsetTop + height`. A pinch zoom shrinks
-   it too, so a scaled viewport never reads as a keyboard. */
-function readKeyboardFrame(): VisibleFrame | undefined {
-  const viewport = globalThis.visualViewport;
-  if (!viewport || viewport.scale > 1.01 || globalThis.innerHeight - viewport.height < softKeyboardThreshold) {
-    visibleFrame = undefined;
-    return visibleFrame;
-  }
-  const top = Math.round(viewport.offsetTop);
-  const bottom = Math.round(viewport.offsetTop + viewport.height);
-  if (visibleFrame?.top !== top || visibleFrame.bottom !== bottom) {
-    visibleFrame = { top, bottom };
-  }
-  return visibleFrame;
-}
-
-function subscribeKeyboardFrame(onChange: () => void): () => void {
-  const viewport = globalThis.visualViewport;
-  viewport?.addEventListener('resize', onChange);
-  viewport?.addEventListener('scroll', onChange);
-  return () => {
-    viewport?.removeEventListener('resize', onChange);
-    viewport?.removeEventListener('scroll', onChange);
-  };
-}
 
 const readNoKeyboard = (): undefined => undefined;
 
@@ -615,6 +581,24 @@ const bottomPlacementClasses: Record<DrawerPlacement, string> = {
 };
 
 /*
+ * The bottom edge of a `floating` drawer that reaches full, below its top snap. `--drawer-clip` cuts the box's own
+ * bottom, border and all, off at the visible bottom, so the sheet would show a border on its sides and top only. This
+ * ring paints the bottom border, in the box's own border colour, and its rounded corners on the clip line instead,
+ * over the box's side borders (`-1px` puts it on the border box, not inside it). It fades out as the sheet reaches
+ * full, where the box's own bottom border stands on the screen bottom, so it never scrolls with the content there;
+ * vaul drags the sheet only once its content is scrolled to the top.
+ */
+const floatingFullReachEdgeClasses = cn(
+  'data-[reach=full]:before:pointer-events-none data-[reach=full]:before:absolute data-[reach=full]:before:z-10',
+  'data-[reach=full]:before:-inset-x-px data-[reach=full]:before:h-(--drawer-radius)',
+  'data-[reach=full]:before:bottom-[calc(var(--drawer-clip,0px)-1px)]',
+  'data-[reach=full]:before:border-x data-[reach=full]:before:border-b data-[reach=full]:before:border-t-0 data-[reach=full]:before:[border-color:inherit]',
+  'data-[reach=full]:before:rounded-b-[calc(var(--drawer-radius)*var(--drawer-float))]',
+  'data-[reach=full]:before:opacity-[min(1,calc(var(--drawer-float)*1000))]',
+  'data-[keyboard=open]:before:hidden',
+);
+
+/*
  * A bottom drawer whose snaps the primitive owns (OP48, OP49, OP69, OP82, OP85, OP90). Its box runs from below the top
  * safe area to its placement's bottom when it reaches full, and from the 50% line when it has only that snap, so vaul's
  * 50% offset shows the same top either way. Nothing sizes it to its content (`mt-24 max-h-[80vh]` go).
@@ -642,6 +626,7 @@ const ownedPlacementClasses: Record<DrawerPlacement, string> = {
     'pb-[calc(env(safe-area-inset-bottom)*(1-var(--drawer-float)))]',
     '[--initial-transform:calc(100%+var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))]',
     'data-[keyboard=open]:rounded-b-none data-[keyboard=open]:[clip-path:none]',
+    floatingFullReachEdgeClasses,
   ),
 };
 
@@ -864,6 +849,93 @@ function useCloseOnLowRelease({
   }, [element, close, isEnabled, isFloating]);
 }
 
+/** The resistance curve vaul gives a drag past a drawer's top detent: the lift for a drag of `distance` px. */
+const dampenLift = (distance: number): number => Math.max(0, 8 * (Math.log(distance + 1) - 2));
+
+/** The snap curve vaul moves with, so the spring back reads as the drawer's other motion. */
+const liftReturnTransition = 'transform 0.5s cubic-bezier(0.32, 0.72, 0, 1)';
+
+/** Whether a press starts on something that takes its own drag: a slider, a field, or content that scrolls. */
+const isOwnDragTarget = (target: EventTarget | undefined, drawer: HTMLElement): boolean => {
+  if (!(target instanceof Element)) {
+    return true;
+  }
+  if (target.closest('[data-vaul-no-drag],input,textarea,select,[role=slider],[contenteditable=true]')) {
+    return true;
+  }
+  for (let node: Element | undefined = target; node && node !== drawer; node = node.parentElement ?? undefined) {
+    if (node.scrollHeight > node.clientHeight + 1 && getComputedStyle(node).overflowY !== 'visible') {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * A drawer that stops at 50% (its content fits) follows an upward drag with vaul's damped resistance and springs back
+ * on release (OP69). vaul gives that lift only to a drag that first went down: from rest it hands an upward drag to the
+ * content's scroll, which a fitting drawer does not have. Downward drags stay vaul's.
+ */
+function useHalfReachLift({
+  element,
+  isEnabled,
+  wake,
+}: {
+  readonly element: HTMLDivElement | undefined;
+  readonly isEnabled: boolean;
+  readonly wake: () => void;
+}): void {
+  React.useEffect(() => {
+    if (!isEnabled || !element) {
+      return undefined;
+    }
+    let start: { readonly y: number; readonly pointerId: number } | undefined;
+    let isLifted = false;
+    const press = (event: PointerEvent): void => {
+      start =
+        event.isPrimary && event.button === 0 && !isOwnDragTarget(event.target ?? undefined, element)
+          ? { y: event.clientY, pointerId: event.pointerId }
+          : undefined;
+    };
+    const move = (event: PointerEvent): void => {
+      if (start?.pointerId !== event.pointerId || element.classList.contains('vaul-dragging')) {
+        return;
+      }
+      const lift = dampenLift(start.y - event.clientY);
+      if (lift <= 0 && !isLifted) {
+        return;
+      }
+      isLifted = lift > 0;
+      element.style.transition = 'none';
+      element.style.transform = `translate3d(0, ${-lift}px, 0)`;
+      wake();
+    };
+    const release = (event: PointerEvent): void => {
+      if (start?.pointerId !== event.pointerId) {
+        return;
+      }
+      start = undefined;
+      if (!isLifted) {
+        return;
+      }
+      isLifted = false;
+      element.style.transition = liftReturnTransition;
+      element.style.transform = 'translate3d(0, 0, 0)';
+      wake();
+    };
+    element.addEventListener('pointerdown', press, { capture: true });
+    globalThis.addEventListener('pointermove', move);
+    globalThis.addEventListener('pointerup', release);
+    globalThis.addEventListener('pointercancel', release);
+    return () => {
+      element.removeEventListener('pointerdown', press, { capture: true });
+      globalThis.removeEventListener('pointermove', move);
+      globalThis.removeEventListener('pointerup', release);
+      globalThis.removeEventListener('pointercancel', release);
+    };
+  }, [element, isEnabled, wake]);
+}
+
 type DrawerPinnedRegistry = {
   readonly register: (slot: PinnedSlot) => void;
   readonly unregister: (slot: PinnedSlot) => void;
@@ -919,7 +991,7 @@ function DrawerContent({
    */
   readonly fit?: DrawerFit;
 }): React.JSX.Element {
-  const keyboardFrame = React.useSyncExternalStore(subscribeKeyboardFrame, readKeyboardFrame, readNoKeyboard);
+  const keyboardFrame = React.useSyncExternalStore(subscribeVisualViewport, readSoftKeyboardFrame, readNoKeyboard);
   const snaps = React.useContext(DrawerSnapContext);
   const isHandleOnly = snaps?.isHandleOnly === true;
   const [isEditing, setIsEditing] = React.useState(false);
@@ -962,6 +1034,9 @@ function DrawerContent({
     const translate = readTranslateY(contentElement) + height * openingSnapPoint;
     contentElement.style.transition = 'none';
     contentElement.style.transform = `translate3d(0, ${translate}px, 0)`;
+    /* Commit that translate now: vaul sets its snap transition in the same task, and without a style flush between
+       the browser would animate from the old translate (none) to this one, the jump this effect is here to stop. */
+    contentElement.getBoundingClientRect();
     motion.current?.wake();
   }, [reach, contentElement, surfaceContainer]);
   /* Called with the node and then with null (React 18 and 19 alike), so the loop's lifetime is the element's. */
@@ -994,6 +1069,10 @@ function DrawerContent({
     snaps.points[1] === 1;
   const hasReleaseClose = reach === 'full' || isDockedHalfFull;
   useCloseOnLowRelease({ element: contentElement, close: closeReference, isEnabled: hasReleaseClose, isFloating });
+  const wakeMotion = React.useCallback(() => {
+    motion.current?.wake();
+  }, []);
+  useHalfReachLift({ element: contentElement, isEnabled: reach === 'half' && !isHandleOnly, wake: wakeMotion });
 
   const pinnedRegistry = React.useMemo<DrawerPinnedRegistry>(
     () => ({

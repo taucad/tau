@@ -25,7 +25,11 @@ export function SwitchRowLabel({
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <span className={cn(menuItemLayoutClass, 'min-w-0')}>
+    <span
+      data-slot='switch-row-label'
+      /* In a drawer row the label takes the row's icon gap, so its text starts where every row's text (and divider) does. */
+      className={cn(menuItemLayoutClass, 'min-w-0 [[data-drawer-row]>&]:gap-(--drawer-row-gap)')}
+    >
       {icon}
       {description === undefined ? (
         <span id={titleId} className={menuItemLayoutClass}>

@@ -937,8 +937,39 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
     expect(received.length).toBe(before);
 
     client.setStatus({});
-    expect(received.slice(before)).toEqual([
-      { type: 'revisionState', dirty: false, recording: false, pushed: true, pendingCount: 0 },
+    expect(received.length).toBe(before);
+    session.stop();
+  });
+
+  it('should relay revision facts only when the facts themselves change', async () => {
+    const { client, fake, received, session } = await startSession();
+    const states = () => received.filter((event) => event.type === 'revisionState');
+    const statesBefore = states().length;
+    const factsBefore = fake.chatFacts.length;
+
+    /* A projection whose facets moved, but none the facts are read from. */
+    client.setStatus({ headRevisionId: 'revision-2', attention: 1 });
+    client.setStatus({ sync: { ...revisionStatusHarness.status.sync } });
+    expect(states().length).toBe(statesBefore);
+    expect(fake.chatFacts.length).toBe(factsBefore);
+
+    /* The recording is the session's fact alone: the chats are not told it. */
+    fake.setRecording(true);
+    expect(states().slice(statesBefore)).toEqual([
+      { type: 'revisionState', dirty: false, recording: true, pushed: true, pendingCount: 0 },
+    ]);
+    expect(fake.chatFacts.length).toBe(factsBefore);
+
+    client.setStatus({ projectDirty: true });
+    expect(states().at(-1)).toEqual({
+      type: 'revisionState',
+      dirty: true,
+      recording: true,
+      pushed: true,
+      pendingCount: 0,
+    });
+    expect(fake.chatFacts.slice(factsBefore)).toEqual([
+      { projectId, facts: { dirty: true, sync: 'synced', branch: 'main' } },
     ]);
     session.stop();
   });

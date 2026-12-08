@@ -31,6 +31,7 @@
  */
 
 import type { ChatStatus } from 'ai';
+import { replaceEqualDeep } from '@tanstack/react-query';
 import { Topic } from '@taucad/events';
 import { ObservationService } from '@taucad/fs-client/observation-service';
 import type { ObservationRead, ObservationWatch } from '@taucad/fs-client/observation-service';
@@ -2942,6 +2943,11 @@ export class ChatSessionStore {
    * @public
    */
   public setRevisionFacts(projectId: string, facts: ChatRevisionFacts): void {
+    /* Each fact re-enters its region and announces the chat's status, so the same facts again tell no chat. */
+    const stored = this.#revisionFacts.get(projectId);
+    if (replaceEqualDeep(stored, facts) === stored) {
+      return;
+    }
     this.#revisionFacts.set(projectId, facts);
     for (const session of this.#sessions.values()) {
       if (session.projectId === projectId) {

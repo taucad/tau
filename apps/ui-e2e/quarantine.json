@@ -21,6 +21,15 @@
       "created": "2026-12-06",
       "expires": "2026-12-20",
       "evidence": "2 flake events (retry 2) in its last 230 executions; runs 47668244973, 47675225658"
+    },
+    {
+      "test": "src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets",
+      "owner": "rifont",
+      "issue": 3460,
+      "class": "timing-budget",
+      "created": "2026-12-08",
+      "expires": "2026-12-22",
+      "evidence": "2 flake events (retry 2) in its last 230 executions; runs 47978820151, 48161881655"
     }
   ]
 }

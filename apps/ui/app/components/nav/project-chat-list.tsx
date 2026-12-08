@@ -20,6 +20,7 @@ import {
   SidebarRowLink,
   SidebarRowMenuButton,
   SidebarRowSkeleton,
+  sidebarNameInsetClass,
   sidebarRowClass,
   sidebarRowEditorClass,
 } from '#components/nav/sidebar-row.js';
@@ -52,9 +53,6 @@ const defaultChatListShape = 'ccc';
 const subscribeToNothing = (): (() => void) => () => undefined;
 /** The box each reserved row other than a chat takes: a day label (a record from before they left), *Show more chats*,
  * *No chats yet*. */
-/** Where a chat's text starts inside its full-width row: the project name's edge, 16 px (23 px on a phone, 18 px under
- * touch from `md` up). */
-const chatTextInset = 'pl-2 max-md:pl-2.75 md:pointer-coarse:pl-2.5';
 const reservedRowClass: Readonly<Record<Exclude<ChatListRow, 'c'>, string>> = { l: 'h-6', m: 'h-6', e: 'h-7' };
 
 export function ProjectChatList({
@@ -183,11 +181,12 @@ export function ProjectChatList({
   };
 
   return (
-    /* Chats sit flush on their project's edge, with no indent and no rail (sidebar hierarchy blueprint Q3, amending
-     * sidebar v2 EQ7): a chat's text starts where its project's name starts, and its row and fill are as wide as a
-     * project's. D8: a chat's mark trails its name. Under a coarse pointer `translate-none`, not `translate-x-0`: any
-     * `translate` makes the list a stacking context, which put its rows' ⋯ and their reach below the sidebar's resize
-     * boundary (Rule 1). A fine pointer keeps `translate-x-0`, which its focus ring's edge is drawn through (Rule 10). */
+    /* A chat's row and fill are as wide as its project's, with no rail (amending sidebar v2 EQ7), and its text starts
+     * where its project's name starts, on the nav labels' edge: the empty column before it, where its project's
+     * chevron sits, is what makes it read as a child. D8: a chat's mark trails its name. Under a coarse pointer
+     * `translate-none`, not `translate-x-0`: any `translate` makes the list a stacking context, which put its rows' ⋯
+     * and their reach below the sidebar's resize boundary (Rule 1). A fine pointer keeps `translate-x-0`, which its
+     * focus ring's edge is drawn through (Rule 10). */
     <SidebarMenuSub
       id={listId}
       aria-busy={isAwaitingChats ? true : undefined}
@@ -195,7 +194,7 @@ export function ProjectChatList({
     >
       {isAwaitingChats ? <ReservedChatRows shape={rememberedShape ?? defaultChatListShape} /> : null}
       {error ? (
-        <SidebarMenuSubItem className='-ml-0.5'>
+        <SidebarMenuSubItem>
           <SidebarFailureRow
             what='chats'
             onRetry={() => {
@@ -206,7 +205,9 @@ export function ProjectChatList({
       ) : null}
       {isKnownEmpty ? (
         <SidebarMenuSubItem>
-          <div className={cn('flex h-7 items-center text-xs text-muted-foreground', chatTextInset)}>No chats yet</div>
+          <div className={cn('flex h-7 items-center text-xs text-muted-foreground', sidebarNameInsetClass)}>
+            No chats yet
+          </div>
         </SidebarMenuSubItem>
       ) : null}
       {/* No day labels: the sidebar has no time indicator, and chats are listed newest first (Q7). */}
@@ -236,7 +237,7 @@ export function ProjectChatList({
         <SidebarMenuSubItem>
           <SidebarMenuButton
             type='button'
-            className={cn(sidebarDisclosureButtonClass, 'ml-0 max-md:pl-2.75!')}
+            className={sidebarDisclosureButtonClass}
             onClick={() => {
               setVisibleCount((count) => count + chatsPerPage);
             }}
@@ -295,7 +296,11 @@ function ReservedChatRows({ shape }: { readonly shape: string }): React.JSX.Elem
     <>
       {rows.map(({ row, key }) => (
         <SidebarMenuSubItem key={key} aria-hidden data-testid='project-chat-skeleton'>
-          {row === 'c' ? <SidebarRowSkeleton className={chatTextInset} /> : <div className={reservedRowClass[row]} />}
+          {row === 'c' ? (
+            <SidebarRowSkeleton className={sidebarNameInsetClass} />
+          ) : (
+            <div className={reservedRowClass[row]} />
+          )}
         </SidebarMenuSubItem>
       ))}
     </>
@@ -367,7 +372,7 @@ function ProjectChatItem({
         <div
           data-slot='chat-trigger'
           data-active={isActive}
-          className={cn(sidebarRowClass(isEditing), chatTextInset)}
+          className={cn(sidebarRowClass(isEditing), sidebarNameInsetClass)}
           onDoubleClick={isEditing ? undefined : onRename}
         >
           {isEditing ? (

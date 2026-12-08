@@ -6,8 +6,8 @@
  *   `fade-label`, `fade-action` — the shared owner in `@taucad/ui` tokens).
  * - The actions sit absolutely over the dissolved tail, so revealing them never
  *   moves the name; fine pointers see them on hover or focus, coarse pointers
- *   always (I3). A project row instead reserves a slot for them at its end
- *   (`SidebarRowReservedActions`), so they never cover the chevron after its name.
+ *   always (I3). A project row is built the same way: its chevron leads the
+ *   row, so nothing follows the name for the actions to cover.
  * - The row's sentence is its link's `aria-describedby` text, with an optional tooltip.
  * - A row being renamed carries the focus outline; the field inside draws none.
  */
@@ -66,6 +66,14 @@ const rowClass = cn(
  * @public
  */
 export const sidebarRowClass = (isEditing: boolean): string => cn(rowClass, isEditing && 'focus-outline');
+
+/**
+ * Where a name starts inside a full-width row of the project list: on the nav labels' edge, 38 px into the sidebar
+ * (50 on a phone, 44 under a coarse pointer from `md` up), so the chevron that leads a project row sits in the nav
+ * icons' column and every name, a project's or a chat's, shares one edge with the nav labels. Chat rows, *No chats
+ * yet*, *No projects yet* and the loading bars take it; a project row reaches it through its chevron. @public
+ */
+export const sidebarNameInsetClass = 'pl-7.5 max-md:pl-9.5 md:pointer-coarse:pl-9';
 
 /** The inline editor inside a renamed row: no Save button, no outline of its own. @public */
 export const sidebarRowEditorClass =
@@ -137,38 +145,11 @@ export function SidebarRowActions({
     >
       {hasStatus && shouldReplaceStatus ? <span className={cn('items-center', hideOnReach)}>{status}</span> : null}
       {hasStatus && !shouldReplaceStatus ? status : null}
-      {/* One wrapper either way, so a status coming or going never remounts the actions. Neighbouring actions keep
-          4 px apart, so a pointer aimed at one does not land on the next. */}
-      <span className={cn('items-center gap-1', hasStatus ? revealOnReach : 'flex')}>{children}</span>
-    </span>
-  );
-}
-
-/**
- * A row's actions in a slot reserved at its end, for a row whose name is followed by a control the actions must never
- * cover (a project's chevron; blueprint Q10, amending D15's "never reserves a gutter" for project rows).
- *
- * Under a fine pointer the slot is 50 px, two 24 px controls 2 px apart, whether or not they show, so nothing in the
- * row moves when it is reached; at rest it is empty. Under a coarse pointer the actions always show and the slot is
- * as wide as what it holds.
- *
- * @param props - The row's controls.
- * @returns The slot.
- * @public
- */
-export function SidebarRowReservedActions({ children }: { readonly children: ReactNode }): React.JSX.Element {
-  const stop = (event: React.SyntheticEvent): void => {
-    event.stopPropagation();
-  };
-  return (
-    <span
-      data-slot='row-actions'
-      className='relative z-1 flex h-full shrink-0 items-center gap-1'
-      onClick={stop}
-      onDoubleClick={stop}
-    >
-      <span data-slot='row-end' className='flex h-full items-center justify-end pointer-fine:w-12.5'>
-        <span className={cn('items-center gap-0.5', revealOnReach)}>{children}</span>
+      {/* One wrapper either way, so a status coming or going never remounts the actions. Neighbouring actions sit 2 px
+          apart under a mouse (a project's ⋯ and New chat) and 4 px apart under a coarse pointer, so a finger aimed at
+          one does not land on the next. */}
+      <span className={cn('items-center gap-0.5 pointer-coarse:gap-1', hasStatus ? revealOnReach : 'flex')}>
+        {children}
       </span>
     </span>
   );
@@ -300,9 +281,7 @@ export function SidebarRowLink({
   hasTooltip = true,
   onClick,
   state,
-  isStretched = false,
   className,
-  labelClassName = 'fade-label flex-1',
 }: {
   readonly to: string;
   readonly name: string;
@@ -313,15 +292,8 @@ export function SidebarRowLink({
   readonly hasTooltip?: boolean;
   readonly onClick?: () => void;
   readonly state?: { readonly openChat: true };
-  /**
-   * The link hugs its name and reaches over the rest of its nearest positioned ancestor through a stretched
-   * `::after`, so a click anywhere there but on a control opens it. The controls beside it stack above it.
-   */
-  readonly isStretched?: boolean;
   /** Classes added to the link. */
   readonly className?: string;
-  /** The name's classes, in place of the default that fills the link and dissolves at its end. */
-  readonly labelClassName?: string;
 }): React.JSX.Element {
   const labelRef = useRef<HTMLSpanElement>(null);
   /* Where scroll-driven animations are missing (Firefox), mark a name that fits as `data-overflow="false"`, so it
@@ -352,13 +324,9 @@ export function SidebarRowLink({
       aria-current={isActive ? 'page' : undefined}
       aria-busy={isPending}
       aria-describedby={sentence === undefined ? undefined : descriptionId}
-      /* Under touch the name's link reaches half the row gap above and below, to the 44 px pitch (Rule 1, Rule 11). A
-         stretched link instead covers its whole region, which already spans the row. */
+      /* Under touch the name's link reaches half the row gap above and below, to the 44 px pitch (Rule 1, Rule 11). */
       className={cn(
-        'flex h-full min-w-0 items-center rounded-sm outline-hidden focus-visible:focus-outline',
-        isStretched
-          ? 'after:absolute after:inset-0'
-          : 'touch-target flex-1 max-md:[--touch-reach-block:calc(var(--spacing)*0.5)] md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1)]',
+        'touch-target flex h-full min-w-0 flex-1 items-center rounded-sm outline-hidden focus-visible:focus-outline max-md:[--touch-reach-block:calc(var(--spacing)*0.5)] md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1)]',
         className,
       )}
       /* Warm the project shell on navigation intent; source panes load their editor when mounted. */
@@ -367,7 +335,7 @@ export function SidebarRowLink({
       onFocus={warmProjectWorkspace}
       onClick={onClick}
     >
-      <span ref={labelRef} className={labelClassName}>
+      <span ref={labelRef} className='fade-label flex-1'>
         {name}
       </span>
     </Link>

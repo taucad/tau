@@ -203,6 +203,46 @@ test.each([
   },
 );
 
+test('leads a project row with its chevron in the nav icons column and starts every name on the labels edge', async () => {
+  await openSeededProject({ width: 390, height: 844 });
+  await openSidebarSheet();
+  const geometry = await target.evaluateLocator(sidebarSheet(), (sheet) => {
+    const textLeft = (node: Element): number => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().left;
+    };
+    const centre = (node: Element): number => {
+      const bounds = node.getBoundingClientRect();
+      return bounds.left + bounds.width / 2;
+    };
+    const navButton = sheet.querySelector('[data-sidebar-nav="main"] [data-sidebar="menu-button"]');
+    const navIcon = navButton?.querySelector('svg');
+    const navLabel = navButton?.querySelector('span.flex-1');
+    const project = sheet.querySelector('[data-slot="project-trigger"]');
+    const chevron = project?.firstElementChild;
+    const projectLabel = project?.querySelector('a .fade-label');
+    const chatLabel = sheet.querySelector('[data-slot="chat-trigger"] a .fade-label');
+    if (!navIcon || !navLabel || !chevron || !projectLabel || !chatLabel) {
+      throw new Error('Sidebar rows were not ready.');
+    }
+    return {
+      chevronIsToggle: chevron.matches('button[aria-expanded]'),
+      chevronHeight: chevron.getBoundingClientRect().height,
+      chevronToNavIcon: centre(chevron) - centre(navIcon),
+      navLabelLeft: textLeft(navLabel) - sheet.getBoundingClientRect().left,
+      projectToNavLabel: textLeft(projectLabel) - textLeft(navLabel),
+      chatToNavLabel: textLeft(chatLabel) - textLeft(navLabel),
+    };
+  });
+  expect(geometry.chevronIsToggle).toBe(true);
+  expect(geometry.chevronHeight).toBe(40);
+  expect(Math.abs(geometry.chevronToNavIcon)).toBeLessThanOrEqual(0.5);
+  expect(geometry.navLabelLeft).toBeCloseTo(50, 0);
+  expect(Math.abs(geometry.projectToNavLabel)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(geometry.chatToNavLabel)).toBeLessThanOrEqual(0.5);
+});
+
 test('dims the uncovered sidebar under a scrim, and Escape closes it with focus back on the trigger', async () => {
   const viewport = { width: 390, height: 844 };
   await openSeededProject(viewport);

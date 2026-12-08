@@ -620,38 +620,44 @@ describe('ProjectNavigation', () => {
     expect(screen.getByRole('link', { name: 'One' })).not.toHaveAttribute('aria-describedby');
   });
 
-  /* Q1, Q9, Q10, D15: the name hugs its text and dissolves before the chevron that follows it; the link reaches over
-   * the rest of the row; ⋯ then New chat sit 2 px apart in a slot reserved at the row's end. */
-  it('follows the name with its chevron and reserves the actions a slot at the row end', () => {
+  /* The chevron leads the row in the nav icons' column; the name fills the row to its end and dissolves there (D15);
+   * ⋯ then New chat sit 2 px apart over the name's tail, as a chat row's ⋯ does. Tab order: chevron, name, ⋯, +. */
+  it('leads the row with its chevron and overlays the actions on the name', () => {
     render(<ProjectNavigation />);
     const link = screen.getByRole('link', { name: 'Two' });
     const row = link.closest<HTMLElement>('[data-slot=project-trigger]');
-    expect(row).toHaveClass('fade-row', 'h-7');
+    expect(row).toHaveClass('fade-row', 'h-7', 'md:pointer-coarse:pl-0');
     /* The name takes the row's size and colour, as a chat's does, one weight heavier. */
-    expect(link).toHaveClass('font-medium', 'after:absolute', 'after:inset-0');
-    expect(link).not.toHaveClass('text-xs', 'max-md:text-sm', 'text-muted-foreground');
+    expect(link).toHaveClass('font-medium', 'flex-1', 'touch-target');
+    expect(link).not.toHaveClass('text-xs', 'max-md:text-sm', 'text-muted-foreground', 'after:absolute');
     expect(link.querySelector('.fade-label')).toHaveTextContent('Two');
+    expect(link.querySelector('.fade-label')).toHaveClass('flex-1');
     expect(row?.querySelector('.truncate')).toBeNull();
-    expect(link.closest('[data-slot=name-region]')).toHaveClass('relative');
+    expect(row?.querySelector('[data-slot=name-region], [data-slot=row-end]')).toBeNull();
     const toggle = screen.getByRole('button', { name: /^(Expand|Collapse) Two$/u });
-    expect(link.compareDocumentPosition(toggle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(toggle).toHaveClass('relative', 'z-1');
+    expect(row?.firstElementChild).toBe(toggle);
+    expect(toggle).not.toHaveClass('z-1');
+    expect(toggle).toHaveAttribute('aria-controls', 'project-chats-proj_two');
     const more = screen.getByRole('button', { name: 'More actions for Two' });
     const newChat = screen.getByRole('button', { name: 'New chat in Two' });
+    expect(toggle.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(link.compareDocumentPosition(more)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(more.compareDocumentPosition(newChat)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    /* R13: the actions rest hidden on fine pointers and show on hover, focus and coarse pointers. */
-    expect(more.closest('[data-slot=row-end]')?.lastElementChild).toHaveClass(
-      'gap-0.5',
+    /* R13: the actions rest hidden on fine pointers and show on hover, focus and coarse pointers, over the name. */
+    const actions = more.closest('[data-slot=row-actions]');
+    expect(actions).toHaveClass(
+      'fade-action',
+      'absolute',
       'hidden',
       'group-hover/row:flex',
       'group-focus-within/row:flex',
       'pointer-coarse:flex',
+      'pointer-coarse:relative',
     );
-    const actions = more.closest('[data-slot=row-actions]');
-    expect(actions).not.toHaveClass('absolute');
-    expect(actions?.querySelector('[data-slot=row-end]')).toHaveClass('pointer-fine:w-12.5');
+    expect(actions?.lastElementChild).toHaveClass('gap-0.5', 'pointer-coarse:gap-1');
+    expect(actions?.lastElementChild).toContainElement(more);
     expect(actions).toContainElement(newChat);
-    expect(link.closest('[data-slot=name-region]')).not.toContainElement(actions as HTMLElement);
+    expect(link).not.toContainElement(actions as HTMLElement);
     expect(screen.queryByRole('button', { name: projectStatusName })).not.toBeInTheDocument();
   });
 

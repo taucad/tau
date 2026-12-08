@@ -149,7 +149,6 @@ describe('SidebarRowLink without scroll-driven animations', () => {
           descriptionId='d'
           isActive={false}
           isPending={false}
-          labelClassName='fade-label'
         />
       </MemoryRouter>,
     );

@@ -26,10 +26,11 @@ import { toast } from '@taucad/ui/components/sonner';
 import { useTauCloudIntent } from '#hooks/use-cloud-projects.js';
 import {
   SidebarFailureRow,
+  SidebarRowActions,
   SidebarRowContextMenu,
   SidebarRowLink,
   SidebarRowMenuButton,
-  SidebarRowReservedActions,
+  sidebarNameInsetClass,
   sidebarRowButtonClass,
   sidebarRowClass,
   sidebarRowEditorClass,
@@ -201,8 +202,8 @@ export function ProjectNavigation({ className }: { readonly className?: string }
             ? skeletonWidths.map((width, index) => (
                 // oxlint-disable-next-line react/no-array-index-key -- one page of fixed placeholder rows
                 <SidebarMenuItem key={index} aria-hidden data-testid='project-navigation-skeleton'>
-                  {/* A bar where a project name will be, at the name's height, on the content edge. */}
-                  <div className='flex h-7 items-center pl-2 max-md:h-10 max-md:pl-2.75'>
+                  {/* A bar where a project name will be, at the name's height, on the nav labels' edge. */}
+                  <div className={cn('flex h-7 items-center max-md:h-10', sidebarNameInsetClass)}>
                     <Skeleton className={cn('h-3', width)} />
                   </div>
                 </SidebarMenuItem>
@@ -210,7 +211,9 @@ export function ProjectNavigation({ className }: { readonly className?: string }
             : null}
           {isKnownEmpty && liveProjectIds.length === 0 ? (
             <SidebarMenuItem>
-              <div className='flex h-7 items-center px-2 text-xs text-muted-foreground'>No projects yet</div>
+              <div className={cn('flex h-7 items-center pr-2 text-xs text-muted-foreground', sidebarNameInsetClass)}>
+                No projects yet
+              </div>
             </SidebarMenuItem>
           ) : null}
           {visibleProjects.map((project) => {
@@ -248,8 +251,8 @@ export function ProjectNavigation({ className }: { readonly className?: string }
             <SidebarMenuItem>
               <SidebarMenuButton
                 type='button'
-                /* On the content edge, under the project names it continues. */
-                className={cn(sidebarDisclosureButtonClass, 'ml-0 max-md:pl-2.75!')}
+                /* On the nav labels' edge, under the project names it continues. */
+                className={sidebarDisclosureButtonClass}
                 aria-label='Show more projects'
                 onClick={() => {
                   setVisibleCount((count) => count + projectsPerPage);
@@ -446,10 +449,16 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
   return (
     <SidebarMenuItem data-slot='project-item' data-expanded={isExpanded}>
       <SidebarRowContextMenu items={menuItems} isDisabled={isEditing} className='w-48'>
+        {/* The chevron leads the row, in the column the nav icons occupy, and the name starts on the nav labels'
+            edge, as every name in the sidebar does: 38 px in, 50 on a phone, 44 under a coarse pointer from `md` up
+            (the owner's decision of 2026-12-08, replacing the chevron after the name and the flat 16 px edge). The
+            row's own gap sets the 4 px between the chevron and the name; on a phone the chevron's box ends 1 px
+            before the name, and under a coarse pointer from `md` up the chevron's 36 px box ends where the name
+            starts. */}
         <div
           data-slot='project-trigger'
           data-active={isLit}
-          className={cn(sidebarRowClass(isEditing), 'gap-0 max-md:gap-0')}
+          className={cn(sidebarRowClass(isEditing), 'md:pointer-coarse:gap-0 md:pointer-coarse:pl-0')}
           onDoubleClick={isEditing ? undefined : onRename}
         >
           {isEditing ? (
@@ -458,77 +467,71 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
               value={project.name}
               variant='ghost'
               shouldStartEditing
-              className={cn(sidebarRowEditorClass, 'pl-1.5 [&_[data-slot=input]]:font-medium!')}
+              className={cn(
+                sidebarRowEditorClass,
+                'pl-7 max-md:pl-9.25 md:pointer-coarse:pl-9 [&_[data-slot=input]]:font-medium!',
+              )}
               onSave={onRenameSave}
               onEditingChange={onEditingChange}
             />
           ) : (
             <>
+              <Button
+                type='button'
+                variant='ghost'
+                size='icon'
+                /* On a phone the toggle draws the row's 40 px height, so it shares the name's top, and its target
+                   stops 1 px past its box, where the name's link starts (OP25, Rule 1). From `md` up under a coarse
+                   pointer its box ends where the link starts, so it reaches above and below only. */
+                className={cn(
+                  sidebarRowButtonClass,
+                  // eslint-disable-next-line tau-lint/no-phone-control-height -- a list-row control draws the row's 40 px pitch (OP25; the probe's Rule 2 list-row case).
+                  'group-hover/row:text-foreground max-md:h-10 max-md:[--touch-reach-inline:1px] md:pointer-coarse:[--touch-reach-inline:0px]',
+                )}
+                aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${project.name}`}
+                aria-expanded={isExpanded}
+                aria-controls={chatsId}
+                onClick={() => {
+                  void onToggle();
+                }}
+                /* Two quick toggles are a toggle, not a rename. */
+                onDoubleClick={(event) => {
+                  event.stopPropagation();
+                }}
+              >
+                <ChevronDown
+                  aria-hidden
+                  /* Claude's measure: a 12 px chevron at a 2.5 stroke (16 px on a phone). */
+                  strokeWidth={2.5}
+                  className={cn(
+                    'size-3 transition-transform motion-reduce:transition-none max-md:size-4',
+                    !isExpanded && '-rotate-90',
+                  )}
+                />
+              </Button>
               {/* The project row heads its chats (sidebar hierarchy blueprint Q1) and is useful without any: the name
                   takes the row's size and colour, as a chat's does (14/20, the `sheet` row text on a phone), one
-                  weight heavier, medium against their regular, hugs its text and is followed by the chevron, which
-                  alone collapses the project. The name's link reaches over the rest of the region, so the row opens
-                  the project wherever it is clicked but on a control (Q9). A long name dissolves before the chevron
-                  and never ends in an ellipsis (D15); a name that fits is drawn whole in every engine
-                  (`SidebarRowLink` measures it where scroll-driven animations are missing). Under a coarse pointer
-                  the region stops 8 px short of the actions, so the chevron's touch reach and the ⋯ button's never
-                  meet. */}
-              <div
-                data-slot='name-region'
-                className='relative flex h-full min-w-0 flex-1 items-center pointer-coarse:pr-2'
-              >
-                <SidebarRowLink
-                  isStretched
-                  to={target}
-                  name={project.name}
-                  sentence={facts.sentence}
-                  descriptionId={`project-status-${project.id}`}
-                  isActive={isActive}
-                  isPending={isPending}
-                  hasTooltip={false}
-                  onClick={onOpen}
-                  /* The row's own size and colour, as its chats draw theirs; medium against their regular. */
-                  className='pl-1.5 font-medium max-md:pl-2.5'
-                  labelClassName='fade-label'
-                />
-                <Button
-                  type='button'
-                  variant='ghost'
-                  size='icon'
-                  /* On a phone the toggle draws the row's 40 px height, so it shares the name's top, and its target stops 1 px
-                     past its box, clear of the name's link before it (OP25, Rule 1). */
-                  className={cn(
-                    sidebarRowButtonClass,
-                    // eslint-disable-next-line tau-lint/no-phone-control-height -- a list-row control draws the row's 40 px pitch (OP25; the probe's Rule 2 list-row case).
-                    'relative z-1 group-hover/row:text-foreground max-md:h-10 max-md:[--touch-reach-inline:1px]',
-                  )}
-                  aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${project.name}`}
-                  aria-expanded={isExpanded}
-                  aria-controls={chatsId}
-                  onClick={() => {
-                    void onToggle();
-                  }}
-                  /* Two quick toggles are a toggle, not a rename. */
-                  onDoubleClick={(event) => {
-                    event.stopPropagation();
-                  }}
-                >
-                  <ChevronDown
-                    aria-hidden
-                    /* Claude's measure: a 12 px chevron drawn at a 1.25 px stroke, quieter than the name it follows. */
-                    strokeWidth={2.5}
-                    className={cn(
-                      'size-3 transition-transform motion-reduce:transition-none max-md:size-4',
-                      !isExpanded && '-rotate-90',
-                    )}
-                  />
-                </Button>
-              </div>
-              {/* Q10, R3: the actions take a slot reserved at the row's end, ⋯ then New chat 2 px apart, so nothing
-                  moves when the row is reached and they never cover the chevron (amending D15's "no gutter" for
-                  project rows). The row carries no status of its own, no mark, spinner or sync state: its chats carry
+                  weight heavier, medium against their regular. The link fills the row to its end, so the row opens
+                  the project wherever it is clicked but on a control. A long name dissolves at the row's end and never
+                  ends in an ellipsis (D15); a name that fits is drawn whole in every engine (`SidebarRowLink` measures
+                  it where scroll-driven animations are missing). Under a coarse pointer from `md` up the link stops
+                  4 px before the actions, where the ⋯ button's reach starts. */}
+              <SidebarRowLink
+                to={target}
+                name={project.name}
+                sentence={facts.sentence}
+                descriptionId={`project-status-${project.id}`}
+                isActive={isActive}
+                isPending={isPending}
+                hasTooltip={false}
+                onClick={onOpen}
+                className='font-medium md:pointer-coarse:mr-1'
+              />
+              {/* The actions sit over the dissolved tail of the name, ⋯ then New chat 2 px apart, exactly as a chat
+                  row's ⋯ does (D13, D15): at rest under a mouse nothing is reserved for them, so the name runs to the
+                  row's end. The row carries no status of its own, no mark, spinner or sync state: its chats carry
                   their marks, the name's description says what the project is doing, and its menu opens History. */}
-              <SidebarRowReservedActions>
+              <SidebarRowActions>
                 <SidebarRowMenuButton isResponsive isHeading name={project.name} items={menuItems} className='w-48' />
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -560,7 +563,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                         : 'New chat — Project address is not ready.'}
                   </TooltipContent>
                 </Tooltip>
-              </SidebarRowReservedActions>
+              </SidebarRowActions>
             </>
           )}
         </div>

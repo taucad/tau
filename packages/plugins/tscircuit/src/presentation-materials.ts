@@ -97,13 +97,14 @@ export const kicadPaletteTolerance = 0.06;
 
 const dielectric = (color: Rgb, roughness: number): Finish => ({ color, metallic: 0, roughness });
 const metal = (color: Rgb, roughness: number): Finish => ({ color, metallic: 1, roughness });
-// Diffused epoxy: a glossy surface over a milky body. More transmission than this shows the board through the dome
-// as a hard horizon, which scattering in a real diffused lens hides.
+// Water-clear epoxy: a polished, fully transmissive lens tinted through its volume. The board shows through the
+// dome, refracted, as it does through a real clear LED. A diffused lens would need KHR_materials_diffuse_transmission,
+// which three.js does not render.
 const lensFinish = (color: Rgb): Finish => ({
   color,
   metallic: 0,
-  roughness: 0.35,
-  translucent: { transmission: 0.4, ior: 1.5 },
+  roughness: 0.05,
+  translucent: { transmission: 1, ior: 1.5 },
 });
 const glassFinish = (color: Rgb): Finish => ({
   color,
@@ -311,7 +312,7 @@ export const resolveFinish = (factor: readonly number[], appearance: PartAppeara
 // LED colours
 // =============================================================================
 
-/** Lens tints (sRGB) of unlit diffused LEDs, by the colour names tscircuit's `color` prop takes. */
+/** Lens tints (sRGB) of unlit LEDs, by the colour names tscircuit's `color` prop takes. */
 const ledTints: Readonly<Record<string, Rgb>> = {
   red: [0.9, 0.08, 0.05],
   orange: [1, 0.42, 0.04],

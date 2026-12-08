@@ -776,7 +776,7 @@ describe('Activity feed screenshots', () => {
     await expect.poll(count).toBe('2 / 7');
     await userEvent.keyboard('{Escape}');
     await page.elementLocator(group().querySelector('button')!).click();
-    await open(/^Captured 2 screenshots/u);
+    await open(/^Captured 2 views/u);
     await page
       .getByRole('button', { name: /^Open .* view$/u })
       .nth(1)

@@ -358,9 +358,12 @@ describe.each(toolNames)('T-CONTAIN matrix: %s', (name) => {
     const { parts, thrown } = await renderMatrix(name);
 
     /* Every mounted card threw. A task-list update the gate admitted draws no row (the chat's latest list is the
-     * task card, and the matrix holds no readable list), so only its demoted parts mount a card. */
+     * task card, and the matrix holds no readable list), so only its demoted and failed parts mount a card. */
     const mounted = parts.filter(
-      ({ part }) => name !== 'update_todos' || admitToolPart(part).demotion?.outcome === 'demoted',
+      ({ part }) =>
+        name !== 'update_todos' ||
+        admitToolPart(part).demotion?.outcome === 'demoted' ||
+        Reflect.get(part, 'state') === 'output-error',
     );
     expect(thrown).toEqual(new Set(mounted.map(({ toolCallId }) => toolCallId)));
   });

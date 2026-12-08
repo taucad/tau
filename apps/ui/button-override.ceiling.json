@@ -189,9 +189,6 @@
   "app/routes/w.$workspace.$project/chat-tasks-sheet.tsx": {
     "glyphs": 1
   },
-  "app/routes/w.$workspace.$project/chat-title-bar.tsx": {
-    "glyphs": 1
-  },
   "app/routes/w.$workspace.$project/chat-viewer-dockview.tsx": {
     "glyphs": 1
   },

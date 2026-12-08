@@ -14,7 +14,9 @@ import {
   describeActivity,
   findLastMeaningfulPartIndex,
   groupAssistantParts,
+  parseMcpToolName,
   splitWorkingNarrative,
+  toolIdWords,
 } from '@taucad/chat-ui/utils/assistant-message-activity';
 import { finalizeInterruptedToolParts } from '#utils/chat.utils.js';
 import pingPongTurnLog from '#utils/__fixtures__/in-project-ping-pong-turn.jsonl?raw';
@@ -131,8 +133,10 @@ describe('assistant message activity', () => {
   it('uses the same semantic families for Tau-native and qualified ACP tools', () => {
     expect(activityFamily(tool('tool-arrange_workbench'))).toBe('edit');
     expect(activityFamily(dynamic({ nativeName: 'arrange_workbench' }))).toBe('edit');
-    expect(activityFamily(tool('tool-install_packages'))).toBe('edit');
-    expect(activityFamily(dynamic({ nativeName: 'install_packages' }))).toBe('edit');
+    expect(activityFamily(tool('tool-install_packages'))).toBe('packages');
+    expect(activityFamily(dynamic({ nativeName: 'install_packages' }))).toBe('packages');
+    expect(activityFamily(tool('tool-history'))).toBe('history');
+    expect(activityFamily(dynamic({ nativeName: 'history' }))).toBe('history');
     expect(activityFamily(tool('tool-evaluate_model'))).toBe('render');
     expect(activityFamily(dynamic({ nativeName: 'evaluate_model' }))).toBe('render');
     expect(activityFamily(dynamic({ nativeName: 'screenshot' }))).toBe('screenshot');
@@ -161,7 +165,7 @@ describe('assistant message activity', () => {
         command: `sed -n '1,240p' ${skills}/cad-openscad/SKILL.md && sed -n '1,280p' ${skills}/geospec-authoring/SKILL.md`,
       },
     });
-    expect(describeActivity([skillReads])).toBe('Loaded tools');
+    expect(describeActivity([skillReads])).toBe('Read skills');
     expect(describeActivity([dynamic({ kind: 'execute', input: { command: 'rg -n foo src | head' } })])).toBe(
       'Searched files',
     );
@@ -199,6 +203,100 @@ describe('assistant message activity', () => {
     );
     expect(describeActivity([tool('tool-test_model', 'output-denied')])).toBe('Ran tests');
     expect(describeActivity([tool('tool-test_model', 'output-error')])).not.toMatch(/failed|denied/u);
+  });
+
+  it('names skills, history, packages and foreign MCP tools as their own work', () => {
+    expect(describeActivity([tool('tool-use_skill')])).toBe('Read skills');
+    expect(describeActivity([tool('tool-use_skill', 'input-available')])).toBe('Reading skills');
+    expect(describeActivity([tool('tool-history')])).toBe('Read history');
+    expect(describeActivity([tool('tool-history', 'input-available')])).toBe('Reading history');
+    expect(describeActivity([tool('tool-install_packages')])).toBe('Installed packages');
+    expect(describeActivity([tool('tool-install_packages', 'input-available')])).toBe('Installing packages');
+    const claudeMcp = {
+      ...dynamic({ toolName: 'mcp__linear__list_issues' }),
+      toolMetadata: { tau: { nativeName: 'mcp__linear__list_issues', title: 'mcp__linear__list_issues' } },
+    } as unknown as Part;
+    const codexMcp = dynamic({ kind: 'execute', title: 'mcp.github.search_issues' });
+    expect(activityFamily(claudeMcp)).toBe('mcp');
+    expect(activityFamily(codexMcp)).toBe('mcp');
+    expect(describeActivity([tool('tool-shell'), claudeMcp, codexMcp])).toBe('Ran commands, called tools');
+    expect(describeActivity([{ ...codexMcp, state: 'input-available' } as unknown as Part])).toBe('Calling tools');
+    // Tau's own tools reached through Tau MCP keep their own families.
+    expect(activityFamily(dynamic({ nativeName: 'read_file' }))).toBe('read');
+  });
+
+  it('reads a bare tool id as words under its tense, never as the id', () => {
+    expect(describeActivity([dynamic({ toolName: 'request_print' })])).toBe('Ran request print');
+    expect(describeActivity([dynamic({ toolName: 'request_print', state: 'input-available' })])).toBe(
+      'Running request print',
+    );
+    expect(describeActivity([dynamic({ toolName: 'VendorThing', state: 'input-available' })])).toBe(
+      'VendorThing — running',
+    );
+  });
+
+  it('counts an MCP result that reports its own failure', () => {
+    const failed = {
+      ...dynamic({ kind: 'execute', title: 'mcp.github.create_issue' }),
+      output: { result: { isError: true, content: [{ type: 'text', text: 'Bad credentials' }] } },
+    } as unknown as Part;
+    expect(describeActivity([failed], { countFailures: true })).toBe('Called tools · 1 failed');
+  });
+
+  it('parses qualified MCP tool ids and reads tool ids as words', () => {
+    expect(parseMcpToolName('mcp__linear__list_issues')).toEqual({ server: 'linear', tool: 'list_issues' });
+    expect(parseMcpToolName('mcp__claude_ai_Linear__get_issue')).toEqual({
+      server: 'claude_ai_Linear',
+      tool: 'get_issue',
+    });
+    expect(parseMcpToolName('mcp.github.search_issues')).toEqual({ server: 'github', tool: 'search_issues' });
+    expect(parseMcpToolName('mcp__linear')).toBeUndefined();
+    expect(parseMcpToolName('mcp.github')).toBeUndefined();
+    expect(parseMcpToolName('Read file')).toBeUndefined();
+    expect(toolIdWords('list_issues')).toBe('list issues');
+    expect(toolIdWords('read-text-file')).toBe('read text file');
+    expect(toolIdWords('listIssues')).toBe('list issues');
+  });
+
+  it("tallies failed calls on a group's own line, never on the fold line", () => {
+    const failedShell = {
+      ...tool('tool-shell'),
+      toolCallId: 'shell-failed',
+      output: { status: 'completed', exitCode: 2, stdout: { text: '' }, stderr: { text: '' } },
+    } as unknown as Part;
+    const timedOut = {
+      ...tool('tool-shell'),
+      toolCallId: 'shell-timed-out',
+      // oxlint-disable-next-line tau-lint/no-time-unit-suffix -- the shell tool's wire field.
+      output: { status: 'timed-out', timeoutMs: 30_000 },
+    } as unknown as Part;
+    const stopped = {
+      ...tool('tool-shell', 'output-error'),
+      errorText: JSON.stringify({ errorCode: 'USER_INTERRUPTED', message: 'The person stopped the turn.' }),
+    } as unknown as Part;
+    const passed = {
+      ...tool('tool-shell'),
+      output: { status: 'completed', exitCode: 0, stdout: { text: '' }, stderr: { text: '' } },
+    } as unknown as Part;
+    const parts = [tool('tool-read_file', 'output-error'), passed, failedShell, timedOut, stopped, text('Done.')];
+
+    const groups = groupAssistantParts(parts);
+
+    expect(groups[0]).toMatchObject({ summary: 'Read files, ran commands · 3 failed' });
+    expect(splitWorkingNarrative(groups)?.summary).toBe('Read files, ran commands');
+    expect(describeActivity([passed, tool('tool-shell', 'output-denied')], { countFailures: true })).toBe(
+      'Ran commands',
+    );
+  });
+
+  it('keeps a failed task-list update as its failed step', () => {
+    const failed = tool('tool-update_todos', 'output-error');
+    const groups = groupAssistantParts([tool('tool-read_file'), failed, tool('tool-update_todos')]);
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.kind === 'aggregated' && groups[0].parts).toHaveLength(2);
+    expect(groups[0]?.kind === 'aggregated' && groups[0].parts[1]).toBe(failed);
+    expect(groups[0]).toMatchObject({ summary: 'Read files, updated tasks · 1 failed' });
   });
 
   it('retains unknown ACP titles and never falls back to Activity or Working', () => {

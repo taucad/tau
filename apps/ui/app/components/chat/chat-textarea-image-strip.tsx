@@ -209,6 +209,10 @@ export const ChatTextareaAttachmentRail = memo(function ({
                   onClick={(event) => {
                     event.stopPropagation();
                     setPreviewInitialIndex(imageIndex);
+                    // A picture with comments opens in mark up, so its comments can be edited beside the picture.
+                    if (renderMarkUp && markup !== undefined) {
+                      setMarkingUp(entry.index);
+                    }
                     setPreviewOpen(true);
                   }}
                 >

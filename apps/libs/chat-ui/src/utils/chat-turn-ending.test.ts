@@ -39,18 +39,22 @@ describe('stoppedTurnModelState', () => {
         call('tool-screenshot'),
         call('tool-test_model', 'input-available'),
         call('tool-update_todos'),
+        call('tool-history'),
         call('tool-export_model'),
         call('tool-ask_questions', 'input-available'),
       ]),
     ).toBe('unchanged');
   });
 
-  it.each(['tool-edit_file', 'tool-create_file', 'tool-delete_file', 'tool-apply_parameter_operation'])(
-    'should say the model was changed once a %s came back',
-    (type) => {
-      expect(stoppedTurnModelState([call('tool-read_file'), call(type), call('tool-evaluate_model')])).toBe('changed');
-    },
-  );
+  it.each([
+    'tool-edit_file',
+    'tool-create_file',
+    'tool-delete_file',
+    'tool-apply_parameter_operation',
+    'tool-install_packages',
+  ])('should say the model was changed once a %s came back', (type) => {
+    expect(stoppedTurnModelState([call('tool-read_file'), call(type), call('tool-evaluate_model')])).toBe('changed');
+  });
 
   it.each(['input-available', 'approval-responded', 'output-error'])(
     'should only say the model may have changed when a change ended %s',
@@ -70,6 +74,10 @@ describe('stoppedTurnModelState', () => {
     expect(stoppedTurnModelState([call('tool-shell')])).toBe('maybe-changed');
     expect(stoppedTurnModelState([external({ kind: 'execute' })])).toBe('maybe-changed');
     expect(stoppedTurnModelState([external({ kind: 'other', title: 'Interact with subagent' })])).toBe('maybe-changed');
+    expect(stoppedTurnModelState([external({ nativeName: 'mcp__linear__create_issue' })])).toBe('maybe-changed');
+    expect(stoppedTurnModelState([external({ kind: 'execute', title: 'mcp.github.create_issue' })])).toBe(
+      'maybe-changed',
+    );
   });
 
   it('should keep a proven change over a later step whose effect is unknown', () => {

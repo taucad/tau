@@ -74,6 +74,7 @@ import type {
 } from '#graphics/three/controls/camera-wheel-router.js';
 import { hasSceneTagInHierarchy, sceneTag } from '#graphics/three/utils/scene-tags.js';
 import { raycastFirstVisibleMeshHit } from '#graphics/three/utils/bvh-raycast.js';
+import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-camera.js';
 import { syncControlsLookAt } from '#graphics/three/utils/camera-controls-adapter.js';
 import type { ControlsAdapterLogic } from '#machines/graphics.machine.js';
 
@@ -211,7 +212,7 @@ export const createScenePivotPicker = (root: RootState): CameraPivotPicker => {
     }
     pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     camera.updateMatrixWorld();
-    raycaster.setFromCamera(pointer, camera);
+    setRaycasterFromCamera(raycaster, pointer, camera);
     const meshes: Mesh[] = [];
     state.scene.traverse((object) => {
       if (

@@ -179,9 +179,11 @@ const upVectors = {
 } as const;
 
 /**
- * How far the cube sits in from the stage's edges, in CSS pixels: the navigation buttons ring the cube outside its box.
+ * How far the cube's box sits in from the stage's edges, in CSS pixels. The navigation buttons ring the cube about 6 px
+ * past its 96 px box, their 16 px chips about 2 px past it, so 8 px keeps every chip 6 px inside the stage while the
+ * cube sits tight in its corner.
  */
-const navigationOffset = 24;
+const navigationOffset = 8;
 
 /**
  * The cube's `ViewportGizmo` options for a style, an up axis and an orbit style. Turntable keeps the view upright

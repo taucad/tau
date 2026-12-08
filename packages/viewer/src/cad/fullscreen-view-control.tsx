@@ -57,6 +57,7 @@ export function FullscreenViewControl(): React.JSX.Element {
             variant='ghost'
             size='icon-sm'
             surface='toolbar'
+            shape='round'
             aria-label={label}
             /* The wrapper holds the error note, so it is the line's child: the button takes the reach the line gives it. */
             className='[--touch-reach-block:inherit] [--touch-reach-inline:inherit]'

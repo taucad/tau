@@ -226,8 +226,12 @@ test.each([
           .map((control) => control.getAttribute('aria-label') ?? control.textContent.trim()),
     );
     expect(covered).toEqual([]);
-    // The viewer bar stays on the stage above the sheet, clear of the grabber target.
-    const bar = await boxOf(selectors.getByRole('group', { name: 'Viewer controls' }).first(), 'The viewer bar');
+    // The viewer bar's toggle (the bar starts closed on a phone) stays on the stage above the sheet, clear of the grabber
+    // target.
+    const bar = await boxOf(
+      selectors.getByRole('button', { name: 'Show viewer tools' }).first(),
+      'The viewer bar toggle',
+    );
     expect(bar.y + bar.height).toBeLessThanOrEqual(handle.y + 0.5);
     // A tap on the strip never changes the detent (W1); a drag there moves the sheet; the header's Close still works.
     const before = await target.getAttribute(grabber(), 'aria-valuetext');

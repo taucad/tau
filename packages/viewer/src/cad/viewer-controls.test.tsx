@@ -199,16 +199,17 @@ describe('ViewerControls phone overflow (WP8)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('should keep seven tools from a 390 px frame, five from 360 px and four below', () => {
-    expect(phoneLineToolCount(390)).toBe(7);
+  it('should keep seven tools from a 414 px frame, five from 375 px and four below, beside the toggle', () => {
+    expect(phoneLineToolCount(414)).toBe(7);
+    expect(phoneLineToolCount(390)).toBe(5);
     expect(phoneLineToolCount(375)).toBe(5);
-    expect(phoneLineToolCount(360)).toBe(5);
+    expect(phoneLineToolCount(360)).toBe(4);
     expect(phoneLineToolCount(320)).toBe(4);
     expect(phoneLineToolCount(undefined)).toBe(7);
   });
 
-  it('should keep every tool in the line, with no More tools, in a 390 px frame', () => {
-    renderPhoneBar(390);
+  it('should keep every tool in the line, with no More tools, in a 414 px frame', () => {
+    renderPhoneBar(414);
     expect(controlNames()).toEqual([
       'Section view',
       'Measure',
@@ -219,8 +220,8 @@ describe('ViewerControls phone overflow (WP8)', () => {
     ]);
   });
 
-  it('should move Capture view to chat into More tools first, at 360 px', () => {
-    renderPhoneBar(360);
+  it('should move Capture view to chat into More tools first, at 390 px', () => {
+    renderPhoneBar(390);
     expect(controlNames()).toEqual([
       'Section view',
       'Measure',
@@ -246,5 +247,70 @@ describe('ViewerControls phone overflow (WP8)', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: 'Capture view to chat' }));
     expect(capture).toHaveBeenCalledOnce();
     expect(launchAr).not.toHaveBeenCalled();
+  });
+});
+
+describe('ViewerControls show and hide toggle', () => {
+  const bar = (): HTMLElement => document.querySelector<HTMLElement>('[data-slot=viewer-controls]')!;
+
+  it('should keep the desktop bar always open, with no toggle', () => {
+    renderBar();
+    expect(bar()).toHaveAttribute('data-state', 'open');
+    expect(screen.queryByRole('button', { name: /viewer tools/u })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot=viewer-controls-dock]')).toBeNull();
+  });
+
+  it('should start closed on a phone, open on a tap, and keep the choice for the next bar', () => {
+    mocks.isMobile = true;
+    renderBar();
+    expect(bar()).toHaveAttribute('data-state', 'closed');
+    expect(bar()).toHaveClass('hidden');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show viewer tools' }));
+    expect(bar()).toHaveAttribute('data-state', 'open');
+
+    actor?.stop();
+    document.body.innerHTML = '';
+    renderBar();
+    expect(bar()).toHaveAttribute('data-state', 'open');
+    // Leave the phone's choice where it started for the tests after this one.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide viewer tools' }));
+    expect(bar()).toHaveAttribute('data-state', 'closed');
+  });
+
+  it('should open a closed bar when a tool starts from its key, so its row and Done are in view', () => {
+    mocks.isMobile = true;
+    renderBar();
+    expect(bar()).toHaveAttribute('data-state', 'closed');
+    act(() => {
+      actor?.send({ type: 'setSectionViewActive', payload: true });
+    });
+    expect(bar()).toHaveAttribute('data-state', 'open');
+    expect(screen.getByRole('button', { name: 'Hide viewer tools' })).toBeInTheDocument();
+
+    // Hidden again while Section runs, the bar opens for Measure too.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide viewer tools' }));
+    expect(bar()).toHaveAttribute('data-state', 'closed');
+    act(() => {
+      actor?.send({ type: 'setMeasureActive', payload: true });
+    });
+    expect(bar()).toHaveAttribute('data-state', 'open');
+    // Leave the phone's choice where it started for the tests after this one.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide viewer tools' }));
+  });
+
+  it('should name the bar the phone toggle hides, and put the toggle first in the tab order', () => {
+    mocks.isMobile = true;
+    renderBar();
+    fireEvent.click(screen.getByRole('button', { name: 'Show viewer tools' }));
+    const toggle = screen.getByRole('button', { name: 'Hide viewer tools' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-controls', bar().id);
+    const tabbable = [...document.querySelectorAll<HTMLElement>('button')];
+    expect(tabbable.indexOf(toggle)).toBeLessThan(
+      tabbable.indexOf(screen.getByRole('button', { name: 'Section view' })),
+    );
+    // Leave the phone's choice where it started for the tests after this one.
+    fireEvent.click(toggle);
   });
 });

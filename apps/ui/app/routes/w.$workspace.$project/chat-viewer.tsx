@@ -28,6 +28,7 @@ import type { PartThumbnailState } from '@taucad/viewer/cad/part-thumbnail-state
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
 import { StartFromTemplate } from '#routes/w.$workspace.$project/start-from-template.js';
 import { Button } from '@taucad/ui/components/button';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { useProject } from '#hooks/use-project.js';
 import { useFileTreeSelector } from '@taucad/files-ui/hooks/use-file-tree';
 import { useFileContent } from '@taucad/files-ui/hooks/use-file-content';
@@ -133,7 +134,10 @@ function usePaneRuntimeView({
   // earlier would be closed and reopened under its real key as soon as the evaluation lands.
   // The unit keeps its last evaluation across a park, so a reopened document starts with its predecessor's: the view
   // waits for the document's own evaluation (the one that arrives after it opened) instead of opening on a stale one.
-  const [evaluationOwner, setEvaluationOwner] = useState({ evaluation, documentId: document?.id });
+  const [evaluationOwner, setEvaluationOwner] = useState({
+    evaluation,
+    documentId: document?.id,
+  });
   if (evaluationOwner.evaluation !== evaluation) {
     setEvaluationOwner({ evaluation, documentId: document?.id });
   }
@@ -1020,10 +1024,13 @@ const ViewerContent = memo(function ({
     (state) => state.context.enableSurfaces,
     defaultGraphicsSettings.enableSurfaces,
   );
-  const enableGizmo = useOptionalGraphicsSelector(
+  const isGizmoEnabled = useOptionalGraphicsSelector(
     (state) => state.context.enableGizmo,
     defaultGraphicsSettings.enableGizmo,
   );
+  // A phone draws no view cube: its stage is too small to spare the corner, and touch orbits directly.
+  const isMobile = useIsMobile();
+  const enableGizmo = isGizmoEnabled && !isMobile;
   // The person's preset, toggles and gizmo style, with `viewerControls` on; none with it off.
   const { cameraInput, gizmoStyle } = useViewerCameraInput();
   const enableGrid = useOptionalGraphicsSelector(

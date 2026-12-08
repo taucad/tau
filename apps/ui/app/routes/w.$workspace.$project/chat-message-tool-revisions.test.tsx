@@ -339,14 +339,14 @@ describe('ChatMessageToolRevisions', () => {
     expect(rows()).toEqual(['src/bracket.tsmodified', 'models/plate.stepadded', 'notes.mddeleted']);
   });
 
-  it('says no changes for a diff that changed nothing, and has nothing to open', () => {
+  it('says no changes for a diff against what came before the entry, and has nothing to open', () => {
     render(
       <ChatMessageToolRevisions
         part={admittedForTest(admittedForTest(answered({ action: 'diff', to: 'b' }, { where: 'main', changes: [] })))}
       />,
     );
 
-    expect(descriptions()).toEqual(['an entry with an empty project', '· no changes']);
+    expect(descriptions()).toEqual(['an entry with what came before it', '· no changes']);
     expect(screen.queryByRole('list', { name: 'history rows' })).toBeNull();
   });
 

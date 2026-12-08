@@ -159,10 +159,11 @@ function PassedRows({ passes, first }: { readonly passes: readonly TestPass[]; r
 
 function FileGroupSection({
   group,
-  isFileNamed,
+  isCounted,
 }: {
   readonly group: NumberedGroup;
-  readonly isFileNamed: boolean;
+  /** Whether the file carries its own tally; a run of one file is tallied by the header. */
+  readonly isCounted: boolean;
 }): React.JSX.Element {
   const { targetFile, passes, failures, first } = group;
   const undecidedCount = failures.filter((failure) => isUndecidedFailure(failure)).length;
@@ -170,18 +171,19 @@ function FileGroupSection({
 
   return (
     <div data-target-file={targetFile} className='min-w-0'>
-      {isFileNamed ? (
-        <div className='flex min-w-0 items-center justify-between gap-2 py-0.5 text-xs'>
-          <FileLink asChild path={targetFile} className='min-w-0 truncate font-medium text-foreground'>
-            <span>{targetFile}</span>
-          </FileLink>
+      {/* Always named: nothing else on the card says which source was tested or opens it. */}
+      <div className='flex min-w-0 items-center justify-between gap-2 py-0.5 text-xs'>
+        <FileLink asChild path={targetFile} className='min-w-0 truncate font-medium text-foreground'>
+          <span>{targetFile}</span>
+        </FileLink>
+        {isCounted ? (
           <RequirementIndicator
             failedCount={failures.length - undecidedCount}
             passedCount={passes.length}
             undecidedCount={undecidedCount}
           />
-        </div>
-      ) : undefined}
+        ) : undefined}
+      </div>
       {failures.map((failure, index) => (
         <TestFailureItem key={`${targetFile}:${failure.id}`} failure={failure} number={first + index} />
       ))}
@@ -308,7 +310,7 @@ function TestResultCard({
             {groups.length === 0 ? undefined : (
               <div className='max-h-80 space-y-2 overflow-y-auto'>
                 {groups.map((group) => (
-                  <FileGroupSection key={group.targetFile} group={group} isFileNamed={groups.length > 1} />
+                  <FileGroupSection key={group.targetFile} group={group} isCounted={groups.length > 1} />
                 ))}
               </div>
             )}

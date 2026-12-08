@@ -11,6 +11,7 @@ import {
 import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
 import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
+import { ExternalLink } from '@taucad/editor-ui/components/external-link';
 import { WebFavicon } from '#routes/w.$workspace.$project/web-favicon.js';
 import { displayAddress, registrableDomain, WebSourceLink } from '#routes/w.$workspace.$project/web-source-link.js';
 
@@ -150,7 +151,16 @@ function BrowsedCard({ pages }: { readonly pages: readonly BrowsedPage[] }): Rea
         )}
         <ChatToolCardTitle>
           <ChatToolLabel verb={isAllFailed ? 'Couldn’t read' : 'Read'}>
-            <ChatToolDescription>{detail}</ChatToolDescription>
+            <ChatToolDescription>
+              {hasBody ? (
+                detail
+              ) : (
+                /* No disclosure holds this page's source row, so its address in the header is the link. */
+                <ExternalLink href={only.url} arrowSize='xs' underline='hover'>
+                  {detail}
+                </ExternalLink>
+              )}
+            </ChatToolDescription>
           </ChatToolLabel>
         </ChatToolCardTitle>
       </ChatToolCardHeader>

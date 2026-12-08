@@ -1,6 +1,7 @@
 import { Clock, Unplug, WifiOff, TriangleAlert, CircleStop, SearchX, OctagonAlert } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ToolExecutionError } from '@taucad/chat';
+import type { ToolErrorCode } from '@taucad/chat/utils';
 import {
   getToolErrorTitle,
   getToolErrorDescription,
@@ -23,6 +24,17 @@ const unparseableErrorVerb = 'Attempted';
 
 /** Verb for a failure the caller names as an action: "Couldn't read lid.scad". */
 const failedActionVerb = 'Couldn’t';
+
+/** Codes whose own verb already names what went wrong; they keep it even when the caller names an action. */
+const transportErrorCodes = new Set<string>([
+  'TOOL_EXECUTION_TIMEOUT',
+  'CLIENT_DISCONNECTED',
+  'NO_CLIENT_CONNECTION',
+  'USER_INTERRUPTED',
+] satisfies ToolErrorCode[]);
+
+const isTransportErrorCode = (code: string | undefined): code is ToolErrorCode =>
+  code !== undefined && transportErrorCodes.has(code);
 
 /**
  * Host result codes in the words a person reads on the closed line: "Couldn't read lid.scad · not found".
@@ -185,7 +197,15 @@ export function ChatToolError({
     const message = envelope === undefined ? errorText : typeof envelope.message === 'string' ? envelope.message : '';
     // The code's words only stand in for the message when the action already names the object ("Couldn't read lid.scad · not found").
     const codeReason = code === undefined || action === undefined ? undefined : hostErrorReasons[code];
+    // A recovered transport failure (a lost connection carries no tool name) reads with its own verb, as parsed ones do.
+    const transportCode = isTransportErrorCode(code) ? code : undefined;
     const reason = codeReason ?? reasonOf(message);
+    const verb =
+      transportCode === undefined
+        ? action === undefined
+          ? unparseableErrorVerb
+          : failedActionVerb
+        : getToolErrorTitle(transportCode);
     return (
       <ChatToolCard
         variant='minimal'
@@ -195,12 +215,7 @@ export function ChatToolError({
         isOpen={isOpen}
         onOpenChange={onOpenChange}
       >
-        <ToolErrorHeader
-          icon={icon}
-          verb={action === undefined ? unparseableErrorVerb : failedActionVerb}
-          noun={action ?? noun}
-          reason={reason}
-        />
+        <ToolErrorHeader icon={icon} verb={verb} noun={action ?? noun} reason={reason} />
         <ChatToolCardContent>
           <div className='space-y-2 px-2 py-2'>
             {message.trim() === '' ? (

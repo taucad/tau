@@ -419,7 +419,7 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
     expect(fileLink.className).toContain('truncate');
   });
 
-  it('should not name the file when the run tested only one', () => {
+  it('should name and link the file when the run tested only one, leaving its tally to the header', () => {
     const part = buildPart({
       passed: 0,
       total: 1,
@@ -429,7 +429,8 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
 
     render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
-    expect(screen.queryByTestId('file-link')).toBeNull();
+    expect(screen.getByTestId('file-link').dataset['path']).toBe('main.scad');
+    expect(screen.queryByTestId('requirement-indicator')).toBeNull();
   });
 
   it('should attribute each failure to its own file group (no cross-file leakage)', () => {

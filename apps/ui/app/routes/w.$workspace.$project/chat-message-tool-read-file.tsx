@@ -48,8 +48,9 @@ export const summarizeRead = (output: ReadFileOutput, input: { offset?: number; 
   if (fileUnchangedMarker.matches(output.content)) {
     return { verb: 'Read', cue: 'again, unchanged' };
   }
-  const content = output.content.replace(continuationHintPattern, '');
-  const isTruncated = output.truncated === true || content.length !== output.content.length;
+  // The host appends its hint only to a capped slice, and flags it; a whole file may end in those words itself.
+  const isTruncated = output.truncated === true;
+  const content = isTruncated ? output.content.replace(continuationHintPattern, '') : output.content;
   const start = output.startLine ?? input.offset ?? 1;
   // A slice that reaches the file's end carries its final newline: that ends the last line, it is not one more.
   const lines = isTruncated ? content.split('\n').length : countTextLines(content);

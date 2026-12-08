@@ -19,26 +19,24 @@ import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
 
 type EditPart = AdmittedToolPart<typeof toolName.editFile>;
 
-/** An edit still arriving: the file once its path is whole, and the replacement text as it streams. */
-function PendingEdit({
-  part,
-}: {
-  readonly part: Extract<EditPart, { state: 'input-streaming' | 'input-available' }>;
-}): React.JSX.Element {
+/**
+ * An edit still arriving: the file once its path is whole, and the replacement text as it streams. Props rather than
+ * a component, so the pending and settled rows are one `CollapsibleFileOperation` and an opened preview stays open.
+ */
+const pendingEditProps = (
+  part: Extract<EditPart, { state: 'input-streaming' | 'input-available' }>,
+): React.ComponentProps<typeof CollapsibleFileOperation> => {
   const { input } = part;
   // The path is whole once the call is complete or the edit text has begun after it.
   const isPathComplete =
     part.state === 'input-available' || input?.oldString !== undefined || input?.newString !== undefined;
-  const targetFile = isPathComplete ? (input?.targetFile ?? '') : '';
-  return (
-    <CollapsibleFileOperation
-      operation='edit'
-      targetFile={targetFile}
-      toolStatus={part.state}
-      content={input?.newString ?? ''}
-    />
-  );
-}
+  return {
+    operation: 'edit',
+    targetFile: isPathComplete ? (input?.targetFile ?? '') : '',
+    toolStatus: part.state,
+    content: input?.newString ?? '',
+  };
+};
 
 export function ChatMessageToolFileEdit({
   part,
@@ -48,7 +46,7 @@ export function ChatMessageToolFileEdit({
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {
-      return <PendingEdit part={part} />;
+      return <CollapsibleFileOperation {...pendingEditProps(part)} />;
     }
 
     case 'output-available': {

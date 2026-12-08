@@ -289,6 +289,23 @@ describe('assistant message activity', () => {
     );
   });
 
+  it('counts a model evaluation whose verdict is error, never a ready or preliminary one', () => {
+    const evaluation = (status: string, preliminary = false): Part =>
+      ({
+        ...tool('tool-evaluate_model'),
+        toolCallId: `evaluate-${status}-${String(preliminary)}`,
+        ...(preliminary ? { preliminary } : {}),
+        output: { status },
+      }) as unknown as Part;
+
+    expect(describeActivity([evaluation('error'), evaluation('ready')], { countFailures: true })).toMatch(
+      / · 1 failed$/,
+    );
+    expect(describeActivity([evaluation('ready'), evaluation('error', true)], { countFailures: true })).not.toMatch(
+      /failed/,
+    );
+  });
+
   it('keeps a failed task-list update as its failed step', () => {
     const failed = tool('tool-update_todos', 'output-error');
     const groups = groupAssistantParts([tool('tool-read_file'), failed, tool('tool-update_todos')]);

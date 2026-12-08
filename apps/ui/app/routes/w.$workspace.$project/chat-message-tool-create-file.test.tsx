@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
@@ -59,10 +60,30 @@ describe('ChatMessageToolCreateFile', () => {
   it('should read an empty file as empty, on one line, with no count', () => {
     renderCreate(created('', '', '.keep'));
 
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toEqual([screen.getByRole('button', { name: '.keep' })]);
     expect(screen.getByText('Created')).toBeVisible();
     expect(screen.getByText('(empty)', { exact: false })).toBeVisible();
     expect(screen.queryByText('+1')).not.toBeInTheDocument();
+  });
+
+  it('should keep a preview the reader opened while streaming open once the file is created', async () => {
+    const user = userEvent.setup();
+    const content = 'cube(1);\n';
+    const view = renderCreate({
+      toolCallId: 'create-1',
+      state: 'input-available',
+      input: { targetFile: 'enclosure/lid.scad', content },
+    });
+    await user.click(screen.getByRole('button', { name: /^Creating lid\.scad ?…$/u }));
+
+    view.rerender(
+      <TooltipProvider>
+        <ChatMessageToolCreateFile part={admittedForTest(created(content))} />
+      </TooltipProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Created lid.scad +1' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('region', { name: 'Created enclosure/lid.scad' })).toBeVisible();
   });
 
   it('should read an overwrite as a replacement, not a creation', () => {

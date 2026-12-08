@@ -11,8 +11,11 @@ import {
  * @typedef {import('eslint').Rule.RuleModule} RuleModule
  */
 
-/** Button-like controls whose phone height `controlSize` (or a surface) owns. */
-const CONTROLS = new Set(['Button', 'button', 'InputGroup', 'SearchInput', 'ToggleGroup', 'TabsList']);
+/**
+ * Button-like controls whose phone height `controlSize` (or a surface) owns. `Button` and `buttonVariants` are
+ * `no-button-size-override`'s, at every width.
+ */
+const CONTROLS = new Set(['button', 'InputGroup', 'SearchInput', 'ToggleGroup', 'TabsList']);
 
 /** A phone-width variant: `max-md`, `max-sm` or an arbitrary `max-[…]` width. */
 const PHONE_VARIANT = /^max-(?:sm|md|\[)/u;
@@ -56,28 +59,6 @@ export const noPhoneControlHeightRule = {
       JSXOpeningElement(node) {
         if (CONTROLS.has(elementName(node))) {
           check(classStrings(attributeOf(node, 'className')?.value));
-        }
-      },
-      CallExpression(node) {
-        if (node.callee.type !== 'Identifier' || node.callee.name !== 'buttonVariants') {
-          return;
-        }
-        const { parent } = node;
-        if (parent?.type === 'CallExpression' && parent.callee.type === 'Identifier' && parent.callee.name === 'cn') {
-          check(parent.arguments.filter((argument) => argument !== node).flatMap((argument) => classStrings(argument)));
-        }
-        /* `buttonVariants({ …, className: '…' })` */
-        const [options] = node.arguments;
-        if (options?.type === 'ObjectExpression') {
-          for (const property of options.properties) {
-            if (
-              property.type === 'Property' &&
-              property.key.type === 'Identifier' &&
-              property.key.name === 'className'
-            ) {
-              check(classStrings(property.value));
-            }
-          }
         }
       },
     };

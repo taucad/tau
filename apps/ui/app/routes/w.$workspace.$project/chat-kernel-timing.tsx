@@ -109,7 +109,6 @@ function TraceHistorySelector({
         variant='ghost'
         size='dense'
         glyph='sm'
-        // eslint-disable-next-line tau-lint/no-button-size-override -- 10 px sides, as the `sm` button with a glyph it replaced drew, so the desktop picker keeps its width.
         className='max-w-52 min-w-0 justify-between gap-2 rounded-lg px-2.5 hover:bg-muted'
         aria-label={`Selected trace: ${selectedItem.label}`}
       >

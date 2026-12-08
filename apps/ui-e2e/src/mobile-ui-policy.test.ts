@@ -6,6 +6,10 @@
  * worse until its package migrates it. Every surface reports at least one control, so no check passes on an empty
  * report.
  *
+ * The Button size table probe (Page Composition Policy, Rule 9, `support/button-probe.ts`) runs over the same surfaces at
+ * 1440×900, 1024×768 with touch and 390×844 with touch: every Button draws the height, width, radius and glyph of its
+ * `data-size` row.
+ *
  * Each probe's report and a screenshot are written under `out/test-results/mobile-ui/probe/`. Needs a built UI (`nx run
  * ui:build`); run from the workspace root:
  *
@@ -22,6 +26,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // oxlint-disable no-restricted-imports -- The Node-only suite runs without browser aliases.
 import { openState, startBuildServer } from './support/desktop-diff.ts';
 import type { BuildServer } from './support/desktop-diff.ts';
+import { buttonGlyphs, buttonRadiusRows, buttonSizeRows, probeButtons } from './support/button-probe.ts';
 import { probeControls, probeViewports, ruleViolations, unmetExpectations } from './support/mobile-probe.ts';
 import type { MobileSurface, ProbeViewport } from './support/mobile-probe.ts';
 import { projectCardsSurface } from './support/mobile-surfaces/cards.ts';
@@ -134,6 +139,64 @@ describe('the Mobile UI Policy probe (A8)', () => {
           const sizes = surface.phoneOnlySizes !== true || viewport.width < 768;
           expect(ruleViolations(report, { sizes })).toEqual([]);
         }
+      } finally {
+        await context.close();
+      }
+    },
+    180_000,
+  );
+});
+
+/** The viewports of the Button size table probe: desktop, a touch tablet and a phone. */
+const buttonViewports = probeViewports.filter(
+  (viewport) =>
+    (viewport.width === 1440 && !viewport.touch) ||
+    (viewport.width === 1024 && viewport.touch) ||
+    (viewport.width === 390 && viewport.touch),
+);
+
+describe('the Button size table probe (Page Composition Policy, Rule 9)', () => {
+  let browser: Browser | undefined;
+  let server: BuildServer | undefined;
+
+  beforeAll(async () => {
+    server = await startBuildServer(buildRoot);
+    browser = await chromium.launch({ executablePath: process.env['TAU_E2E_CHROMIUM_EXECUTABLE'] });
+  }, 120_000);
+
+  afterAll(async () => {
+    await browser?.close();
+    await server?.close();
+  });
+
+  const cases = surfaces.flatMap((surface) =>
+    buttonViewports
+      .filter((viewport) => drawnAt(surface, viewport))
+      .map((viewport) => ({ surface, state: surface.states[0]!, viewport })),
+  );
+
+  it.each(cases)(
+    'should draw every Button of $surface.id at its size row at $viewport.width×$viewport.height, touch $viewport.touch',
+    async ({ surface, state, viewport }) => {
+      const context = await browser!.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+        deviceScaleFactor: 1,
+        hasTouch: viewport.touch,
+        isMobile: viewport.touch && viewport.width < 768,
+        serviceWorkers: 'block',
+        colorScheme: 'light',
+        reducedMotion: 'reduce',
+      });
+      try {
+        const page = await context.newPage();
+        await openState(page, server!.origin, { surface, state });
+        const report = await page.evaluate(probeButtons, {
+          scope: surface.scope,
+          rows: buttonSizeRows,
+          radii: buttonRadiusRows,
+          glyphs: [...buttonGlyphs],
+        });
+        expect(report.mismatches).toEqual([]);
       } finally {
         await context.close();
       }

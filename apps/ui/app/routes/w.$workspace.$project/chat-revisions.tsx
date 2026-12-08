@@ -433,7 +433,6 @@ function BranchChip({
               data-slot='branch-chip'
               shape='round'
               aria-label={`Branch: ${branch}. Switch branch`}
-              // eslint-disable-next-line tau-lint/no-button-size-override -- the branch chip reads at the revision list's 14 px text.
               className='max-w-full min-w-0 pr-1.5 pl-2 text-sm'
             >
               <GitBranch aria-hidden className='size-3.5 text-muted-foreground' />

@@ -100,7 +100,6 @@ export function UpdateControl({
           <SidebarNoticeActions className='mt-3'>
             {/* "What's new" sits on the shell's inner edge, its label in line with the text above. */}
             {releasePage ? (
-              /* eslint-disable-next-line tau-lint/no-button-size-override -- 4 px sides put the label in line with the notice text above. */
               <Button asChild variant='ghost' size='xs' glyph='xs' className='mr-auto px-1 has-[>svg]:px-1'>
                 <a href={releasePage} target='_blank' rel='noopener noreferrer'>
                   {releaseLabel}

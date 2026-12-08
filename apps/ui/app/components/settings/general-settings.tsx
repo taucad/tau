@@ -96,7 +96,6 @@ export function GeneralSettings(): React.JSX.Element {
                 )}
                 onSelect={handleThemeChange}
               >
-                {/* eslint-disable-next-line tau-lint/no-button-size-override -- a select-style trigger at the settings value column's fixed width. */}
                 <Button variant='outline' className='w-36 justify-between font-normal'>
                   <span className='flex items-center gap-2'>
                     {getThemeIcon(themeWithSystem)}
@@ -121,7 +120,6 @@ export function GeneralSettings(): React.JSX.Element {
                 setHue(value.h);
               }}
             >
-              {/* eslint-disable-next-line tau-lint/no-button-size-override -- a select-style trigger at the settings value column's fixed width. */}
               <Button variant='outline' className='w-36 justify-between font-normal'>
                 <span className='flex items-center gap-2'>
                   <span className='size-4 shrink-0 rounded-full bg-primary' />

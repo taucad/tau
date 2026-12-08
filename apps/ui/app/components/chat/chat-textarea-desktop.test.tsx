@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import type { Editor } from '@tiptap/core';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
+import { store as preferences } from '#hooks/use-cookie.js';
+import { metaConfig } from '#constants/meta.constants.js';
 import userEvent from '@testing-library/user-event';
 import type { captureDictation } from '#components/dictation/dictation-capture.js';
 import type { transcribeDictation } from '#components/dictation/dictation-client.js';
@@ -2014,9 +2017,10 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       });
       await userEvent.click(await screen.findByRole('button', { name: 'Dictate' }));
       await screen.findByRole('button', { name: 'Stop dictation' });
-      // The pill's stop square is the only stop: the turn's Stop yields to Send while dictating.
+      // The pill's stop square is the only stop: the turn's Stop yields to the follow-up (Send now, Queue follow-ups
+      // being off) while dictating.
       expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
-      const send = screen.getByRole('button', { name: 'Send' });
+      const send = screen.getByRole('button', { name: 'Send now' });
       if (status === 'submitted') {
         // A send still in flight refuses the next one until it lands.
         expect(send).toHaveAttribute('aria-disabled', 'true');
@@ -2032,6 +2036,23 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       expect(await screen.findByRole('button', { name: 'Stop' })).toBeVisible();
     },
   );
+
+  it('should name the follow-up a send makes during a turn from the Queue follow-ups setting', async () => {
+    renderComposer('Then fillet the edges', codexSession, { status: 'streaming', canStop: true });
+    expect(await screen.findByRole('button', { name: 'Send now' })).toHaveAttribute('data-follow-up', 'steer');
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeVisible();
+    cleanup();
+
+    const preferenceName = `${metaConfig.cookiePrefix}${cookieName.chatQueueFollowUps}`;
+    preferences.update(preferenceName, true);
+    try {
+      renderComposer('Then fillet the edges', codexSession, { status: 'streaming', canStop: true });
+      expect(await screen.findByRole('button', { name: 'Queue' })).toHaveAttribute('data-follow-up', 'queue');
+      expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+    } finally {
+      preferences.remove(preferenceName);
+    }
+  });
 
   it('should send a draft that holds only a comment, from Send and from Enter', async () => {
     const submit = vi.fn().mockResolvedValue(undefined);

@@ -1,59 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-08T22:20:03.661Z",
+  "updatedAt": "2026-12-08T22:53:29.723Z",
   "ingested": [
-    {
-      "run": 45500170359,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2785",
-      "sha": "884d3fd9e19d7fbe8aa04c21f6a6218af49ea3ef",
-      "at": "2026-11-24T22:34:31Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45501689693,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2793",
-      "sha": "9bcd016aecb83db95377ca372b95a869b379bcc0",
-      "at": "2026-11-24T22:37:07Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45502233709,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "884d3fd9e19d7fbe8aa04c21f6a6218af49ea3ef",
-      "at": "2026-11-24T22:40:10Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45502685585,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "9bcd016aecb83db95377ca372b95a869b379bcc0",
-      "at": "2026-11-24T22:43:10Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 45505317710,
       "attempt": 1,
@@ -21394,6 +21342,19 @@
       "counted": 334,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48180153259,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "57a3daeb06b848fa2177a3a9deddd34d06af125c",
+      "at": "2026-12-08T22:53:14Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -21740,14 +21701,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 435,
-      "tests": 435,
+      "executions": 436,
+      "tests": 436,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-08T21:30:34Z",
+      "lastSeen": "2026-12-08T22:53:14Z",
       "targets": {
-        "vitest linux-x64 project=suites": 402
+        "vitest linux-x64 project=suites": 403
       }
     },
     "archive-core:test": {
@@ -224618,6 +224579,15 @@
         "attempt": 1,
         "at": "2026-12-08T10:53:03Z"
       }
+    },
+    "apps/ui-e2e/quarantine.json [\"src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets\",null,null,null] #3460 2026-12-08": {
+      "path": "apps/ui-e2e/quarantine.json",
+      "id": "ui-e2e › src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets",
+      "since": "2026-12-08T22:53:29.723Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     },
     "apps/ui-e2e/quarantine.json [\"src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should render a route of a replaced build from the live deploy, then load the next page from it once named\",null,null,null] #3388 2026-12-06": {
       "path": "apps/ui-e2e/quarantine.json",

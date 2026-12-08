@@ -763,8 +763,8 @@ test('project and chat rows reveal their actions over a dissolving name', async 
   /* A chat name starts on its project name's edge, the nav labels' edge, with no rail; D8: its mark trails it. */
   expect(Math.abs(rowMetrics.chatLabelLeft - rowMetrics.projectLabelLeft)).toBeLessThanOrEqual(0.5);
   expect(rowMetrics.railWidth).toBe(0);
-  /* Q13 (amending D10): an expanded project's group has 12 px below it, 14 px between row boxes. */
-  expect(rowMetrics.gapToNextProject).toBeGreaterThanOrEqual(12);
+  /* An expanded project adds no space around its group: the next project sits one row gap below its last chat. */
+  expect(rowMetrics.gapToNextProject).toBe(2);
   expect(rowMetrics.overflow).toBe(0);
 
   await target.hover(chatTrigger);

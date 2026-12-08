@@ -86,6 +86,26 @@ describe('ChatMessageToolApplyParameterOperation', () => {
     expect(screen.queryByText(/\{|"/u)).not.toBeInTheDocument();
   });
 
+  it('should give a parameter written twice in one batch one row, holding its final value', async () => {
+    renderSettled(
+      propose({
+        kind: 'batch',
+        group: 'Default',
+        edits: [
+          { pointer: '/height', value: 120 },
+          { pointer: '/width', value: 80 },
+          { pointer: '/height', value: 140 },
+        ],
+      }),
+      committed,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Set 2 parameters' }));
+    expect(screen.getAllByText('Height')).toHaveLength(1);
+    expect(screen.getByText('140')).toBeVisible();
+    expect(screen.queryByText('120')).not.toBeInTheDocument();
+  });
+
   it('should say when a write changed nothing', () => {
     renderSettled(propose({ kind: 'native-value', group: 'Default', pointer: '/height', value: 120 }), {
       outcome: {

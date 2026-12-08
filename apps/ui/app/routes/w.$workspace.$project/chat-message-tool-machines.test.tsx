@@ -166,7 +166,35 @@ describe('ChatMessageToolGetMachine', () => {
     );
 
     expect(phraseOf('Read')).toBe('Read workshop-x1c');
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    /* A line the card cannot place is still the host's word to the person: it stays, as written. */
+    fireEvent.click(screen.getByRole('button', { name: 'Read workshop-x1c' }));
+    expect(screen.getByText('Something new')).toBeVisible();
+  });
+
+  it('should keep a check that has not passed, and read the run state after a program name that holds one', () => {
+    render(
+      <ChatMessageToolGetMachine
+        part={admittedForTest({
+          toolCallId: 'get-1',
+          state: 'output-available',
+          input: {},
+          output: [
+            'Workshop X1C (workshop-x1c): Bambu Lab X1C, firmware 01.08.00.00. connected, active. Observed 2026-12-08T10:00:00.000Z.',
+            'Run run-1: part failed.gcode running, 42%, Layer 50/125.',
+            'Checks:',
+            '- Build plate clear: blocked; clears with a person: Remove the last print.',
+            'Actions (machine_action componentId action parameters):',
+            '- chamber-light switch.set {on: boolean}: Chamber light. You may use it now.',
+            'Stop (stop_machine, always open to you): Leaves motion halts, heaters off, position kept.',
+          ].join('\n'),
+        })}
+      />,
+    );
+
+    expect(phraseOf('Read')).toBe('Read Workshop X1C · Running 42%');
+    fireEvent.click(screen.getByRole('button', { name: 'Read Workshop X1C · Running 42%' }));
+    expect(screen.getByText('Build plate clear: blocked; clears with a person: Remove the last print.')).toBeVisible();
+    expect(screen.queryByText(/switch\.set|stop_machine|Leaves motion/u)).not.toBeInTheDocument();
   });
 
   it('should say which machine it is reading while the call runs', () => {
@@ -227,6 +255,29 @@ describe('ChatMessageToolMachineAction', () => {
     expect(phraseOf(verb)).toBe(phrase);
     /* Done is done: the host's receipt sentence is not repeated. */
     expect(screen.queryByText('Workshop X1C shows it done.')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      scenario: 'a machine that reports nothing',
+      message: 'Sent Chamber light; this machine does not report whether it happened.',
+    },
+    { scenario: 'a machine that only took the request', message: 'Workshop X1C took Chamber light.' },
+  ])('should not claim the action happened for $scenario', ({ message }) => {
+    render(
+      <ChatMessageToolMachineAction
+        part={admittedForTest({
+          toolCallId: 'action-1',
+          state: 'output-available',
+          input: { componentId: 'chamber-light', action: 'switch.set', parameters: { on: true } },
+          output: { status: 'done', message },
+        })}
+      />,
+    );
+
+    expect(screen.queryByText('Turned on')).not.toBeInTheDocument();
+    expect(phraseOf('Sent')).toMatch(/^Sent · /u);
+    expect(screen.getByText(message)).toBeInTheDocument();
   });
 
   it('should keep the machine refusal open without the agent tool references', () => {

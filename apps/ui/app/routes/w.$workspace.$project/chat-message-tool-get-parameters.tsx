@@ -1,4 +1,5 @@
 import { AlertTriangle, SlidersHorizontal, XCircle } from 'lucide-react';
+import { memo } from 'react';
 import type { ReactNode } from 'react';
 import type { GetParametersOutput, ParameterValue } from '@taucad/chat';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
@@ -107,7 +108,8 @@ export function ParameterFileLink({ targetFile }: { readonly targetFile: string 
   return <ViewerLink path={targetFile}>{targetFile}</ViewerLink>;
 }
 
-function ParameterRow({
+/* Rows are drawn by `.map()` over the tool's settled output, so each is memoized (react-policy § 1.1). */
+const ParameterRow = memo(function ParameterRow({
   pointer,
   parameter,
 }: {
@@ -130,9 +132,9 @@ function ParameterRow({
       </span>
     </ChatToolCardListItem>
   );
-}
+});
 
-function DiagnosticRow({ diagnostic }: { readonly diagnostic: Diagnostic }): ReactNode {
+const DiagnosticRow = memo(function DiagnosticRow({ diagnostic }: { readonly diagnostic: Diagnostic }): ReactNode {
   const isError = diagnostic.severity === 'error';
   return (
     <ChatToolCardListItem
@@ -145,7 +147,7 @@ function DiagnosticRow({ diagnostic }: { readonly diagnostic: Diagnostic }): Rea
       {diagnostic.message}
     </ChatToolCardListItem>
   );
-}
+});
 
 const diagnosticKey = (diagnostic: Diagnostic): string =>
   `${diagnostic.code}-${diagnostic.instancePointer ?? diagnostic.schemaPointer}-${diagnostic.message}`;

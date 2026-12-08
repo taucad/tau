@@ -177,6 +177,13 @@ export function ChatMessageToolListMachines({
 
 // ───────────────────────────── get_machine ─────────────────────────────
 
+/** The registry's words for a result it watched the machine report. */
+const observedDone = / shows .+ done\.$/u;
+
+/** Parenthesized tool references, such as "(machine_action motion motion.home)", are for the agent. */
+const forPerson = (message: string): string =>
+  message.replaceAll(/\s*\((?:machine_action|stop_machine|get_machine|request_job)\b[^)]*\)/gu, '').trim();
+
 type MachineRead = Readonly<{
   name?: string;
   simulated: boolean;
@@ -185,13 +192,17 @@ type MachineRead = Readonly<{
   alerts: readonly string[];
   activities: ReadonlyArray<Readonly<{ label: string; detail: string }>>;
   components: ReadonlyArray<Readonly<{ id: string; label: string; value?: string }>>;
+  /** Lines the card has no place for, such as a check that has not passed, kept as the host wrote them. */
+  notes: readonly string[];
 }>;
 
 const headLine =
   /^(?<name>.+?) \((?<id>[^()]+)\): .+?(?<simulated> \(simulated, no machine attached\))?, firmware .+?\. (?<connection>[a-z-]+)(?<stale> \(stale\))?, (?<status>[a-z-]+)(?:: (?<reason>.+?))?\. Observed /u;
 const runLine = /^Run \S+: (?<summary>.+?)\.?$/u;
+/* The producer writes `<program name> <state>…`, and a name may hold a state word ("part failed.gcode"), so the
+ * greedy prefix takes the last one. */
 const runProgress =
-  / (?<run>starting|running|paused|finishing|completed|cancelled|failed|unknown)(?: \([^)]*\))?(?:, (?<percent>\d+%))?/u;
+  /^.* (?<run>starting|running|paused|finishing|completed|cancelled|failed|unknown)(?: \([^)]*\))?(?:, (?<percent>\d+%))?/u;
 const componentLine = /^- (?<id>\S+) \([^,]+, (?<label>.+?)\)(?:: (?<value>.+))?$/u;
 const alertLine = /^- \S+ (?<code>\S+?)(?::? (?<message>.+?))?; blocks /u;
 const activityLine = /^- (?<label>.+?) on \S+: (?<state>[a-z-]+)(?: (?<percent>\d+%))?(?<rest>;.*)?$/u;
@@ -239,6 +250,40 @@ const componentOf = (line: string): MachineRead['components'][number] => {
       };
 };
 
+/** Sections the card draws in their own rows. */
+const placedSections: ReadonlySet<string> = new Set(['Components', 'Alerts', 'Activities']);
+
+/** The agent's own instructions: the actions it may call and how to stop, never shown to a person. */
+const isForAgent = (line: string): boolean => line.startsWith('Actions (') || line.startsWith('Stop (');
+
+/**
+ * Every line of a machine read that no row draws, so nothing the host said for a person is lost.
+ *
+ * @param lines - The read's lines.
+ * @param isHeadPlaced - Whether the first line was read as the header.
+ * @returns The lines, as written.
+ */
+const notesOf = (lines: readonly string[], isHeadPlaced: boolean): string[] => {
+  const notes: string[] = [];
+  let section: string | undefined;
+  for (const [index, line] of lines.entries()) {
+    if (line.trim() === '' || (index === 0 && isHeadPlaced) || runLine.test(line)) {
+      continue;
+    }
+    if (line.startsWith('- ')) {
+      if (section !== undefined && !placedSections.has(section) && !isForAgent(section)) {
+        notes.push(line.slice(2));
+      }
+      continue;
+    }
+    section = line.endsWith(':') ? line.slice(0, -1) : undefined;
+    if (section === undefined && !isForAgent(line)) {
+      notes.push(line);
+    }
+  }
+  return notes;
+};
+
 /**
  * The header facts of a machine read: its name, whether it is simulated, and what it is doing.
  *
@@ -276,12 +321,14 @@ const machineRead = (output: string): MachineRead => {
   const lines = output.split('\n');
   const run = lines.map((line) => runLine.exec(line)?.groups?.['summary']).find((summary) => summary !== undefined);
   const sections = sectionsOf(lines);
+  const head = headOf(lines[0] ?? '', run);
   return {
-    ...headOf(lines[0] ?? '', run),
+    ...head,
     ...(run === undefined ? {} : { run }),
     alerts: (sections.get('Alerts') ?? []).map((line) => alertText(line)),
     activities: (sections.get('Activities') ?? []).map((line) => activityOf(line)),
     components: (sections.get('Components') ?? []).map((line) => componentOf(line)),
+    notes: notesOf(lines, head.name !== undefined),
   };
 };
 
@@ -309,6 +356,9 @@ function MachineReadRows({ read }: { readonly read: MachineRead }): React.JSX.El
           <span className='text-foreground'>{label}</span>
           {value === undefined ? '' : ` · ${value}`}
         </ChatToolCardListItem>
+      ))}
+      {read.notes.map((note) => (
+        <ChatToolCardListItem key={`note-${note}`}>{forPerson(note)}</ChatToolCardListItem>
       ))}
     </ChatToolCardList>
   );
@@ -339,7 +389,8 @@ export function ChatMessageToolGetMachine({
       const name = read.name ?? part.input.machineId ?? 'the machine';
       const detail = `${name}${read.simulated ? ' (simulated)' : ''}${read.state === undefined ? '' : ` · ${read.state}`}`;
       const hasRows =
-        read.run !== undefined || read.alerts.length + read.activities.length + read.components.length > 0;
+        read.run !== undefined ||
+        read.alerts.length + read.activities.length + read.components.length + read.notes.length > 0;
       return (
         <SettledCard
           icon={Printer}
@@ -485,11 +536,15 @@ type Settled = Readonly<{
  * @param words - The action in words.
  * @returns The header and whether the host's message is shown.
  */
-const actionPresentation = (status: ActionStatus, words: ActionPhrase): Settled => {
+const actionPresentation = (status: ActionStatus, words: ActionPhrase, message: string): Settled => {
   const request = `· ${words.base} ${words.object}`;
   switch (status) {
     case 'done': {
-      return { verb: words.past, detail: words.object, tone: 'success', showsMessage: false };
+      /* `done` also covers a machine that only took the request or reports nothing; only an observed result
+       * ("… shows … done.") earns the past tense, and otherwise the host's own words say how far it got. */
+      return observedDone.test(message)
+        ? { verb: words.past, detail: words.object, tone: 'success', showsMessage: false }
+        : { verb: 'Sent', detail: request, showsMessage: true };
     }
     case 'confirming': {
       return { verb: words.progressive, detail: `${words.object} · not confirmed yet`, showsMessage: false };
@@ -512,10 +567,6 @@ const actionPresentation = (status: ActionStatus, words: ActionPhrase): Settled 
   }
 };
 
-/** Parenthesized tool references, such as "(machine_action motion motion.home)", are for the agent. */
-const forPerson = (message: string): string =>
-  message.replaceAll(/\s*\((?:machine_action|stop_machine|get_machine|request_job)\b[^)]*\)/gu, '').trim();
-
 /**
  * The transcript's record of one `machine_action` call, said as the action itself ("Turned on Chamber light"),
  * with the machine's reason open whenever the action was not done.
@@ -537,7 +588,11 @@ export function ChatMessageToolMachineAction({
     }
 
     case 'output-available': {
-      const { verb, detail, tone, showsMessage } = actionPresentation(part.output.status, actionPhraseOf(part.input));
+      const { verb, detail, tone, showsMessage } = actionPresentation(
+        part.output.status,
+        actionPhraseOf(part.input),
+        part.output.message,
+      );
       return (
         <SettledCard icon={SlidersHorizontal} verb={verb} detail={detail} {...(tone === undefined ? {} : { tone })}>
           {showsMessage ? <p className='text-xs text-muted-foreground'>{forPerson(part.output.message)}</p> : undefined}

@@ -73,7 +73,9 @@ const valueRows = (values: Readonly<Record<string, unknown>> | undefined): EditR
   }));
 
 const batchPhrase = (operation: Extract<Operation, { kind: 'batch' }>): Phrase => {
-  const rows = operation.edits.map((edit) => ({
+  /* Edits apply in order, so a pointer written twice ends with its last value: one row per pointer, holding it. */
+  const finalWrites = new Map(operation.edits.map((edit) => [edit.pointer, edit]));
+  const rows = [...finalWrites.values()].map((edit) => ({
     key: edit.pointer,
     name: parameterLabel(edit.pointer),
     value: formatParameterValue(edit.value, edit.inputUnit),

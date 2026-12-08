@@ -75,15 +75,15 @@ const tools: ReadonlyArray<{ tool: Tool; label: string; key: string; icon: typeo
 const isTool = (value: string): value is Tool => tools.some((entry) => entry.tool === value);
 
 /**
- * A pointer drawn from a tool's own icon, so the picture says which tool a press will use. A dark stroke over a white
- * halo reads on light and dark pictures alike. The hot spot is where the icon touches the page: the pen's nib, the
- * comment bubble's tail.
+ * A pointer drawn from a tool's own icon, so the picture says which tool a press will use. A fine dark outline around a
+ * white-filled body, ringed by a thin white halo, reads on light and dark pictures alike. The hot spot is where the icon
+ * touches the page: the pen's nib, the comment bubble's tail.
  */
 const iconCursor = (paths: string, hotSpot: readonly [number, number]): string => {
-  const shape = (stroke: string, width: number): string =>
-    `<g fill='none' stroke='${stroke}' stroke-width='${width}' stroke-linecap='round' stroke-linejoin='round'>${paths}</g>`;
+  const shape = (fill: string, stroke: string, width: number): string =>
+    `<g fill='${fill}' stroke='${stroke}' stroke-width='${width}' stroke-linecap='round' stroke-linejoin='round'>${paths}</g>`;
   // oxlint-disable-next-line tau-lint/no-hardcoded-color -- a CSS cursor image cannot read theme tokens; the halo pair is theme-free by design.
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='-1 -1 26 26'>${shape('white', 5)}${shape('black', 2)}</svg>`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='-1 -1 26 26'>${shape('white', 'white', 3)}${shape('none', 'black', 1)}</svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${hotSpot[0] + 1} ${hotSpot[1] + 1}, crosshair`;
 };
 

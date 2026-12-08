@@ -51,11 +51,12 @@ export const ChatErrorTool = memo(function ({
         <Button
           variant='outline'
           size='xs'
+          glyph='sm'
           onClick={() => {
             regenerate();
           }}
         >
-          <RefreshCcw className='size-3.5' />
+          <RefreshCcw />
           Try again
         </Button>
       }

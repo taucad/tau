@@ -169,6 +169,7 @@ export function BillingSettings({
     webBillingUrl === undefined ? (
       <Button
         variant='outline'
+        glyph='xs'
         disabled={isPortalBusy || offlineDescription !== undefined}
         aria-describedby={offlineDescription}
         onClick={async () => {
@@ -176,13 +177,13 @@ export function BillingSettings({
         }}
       >
         {label}
-        <ExternalLink aria-hidden='true' className='size-3' />
+        <ExternalLink aria-hidden='true' />
       </Button>
     ) : (
-      <Button asChild variant='outline'>
+      <Button asChild variant='outline' glyph='xs'>
         <a href={webBillingUrl} target='_blank' rel='noreferrer'>
           {label}
-          <ExternalLink aria-hidden='true' className='size-3' />
+          <ExternalLink aria-hidden='true' />
         </a>
       </Button>
     );
@@ -369,7 +370,7 @@ export function BillingSettings({
                 )}
                 {/* Buying stays available when the balance cannot be shown: the purchase does not depend on this read. */}
                 <Button variant='outline' disabled={binding === undefined} onClick={openTopup}>
-                  <Plus className='size-4' />
+                  <Plus />
                   Add credits
                 </Button>
               </div>

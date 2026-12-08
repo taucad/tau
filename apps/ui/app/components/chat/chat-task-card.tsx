@@ -116,7 +116,6 @@ export function ChatTaskCard({ items }: { readonly items: readonly TodoItem[] })
         variant='nested'
         aria-controls={listId}
         aria-expanded={isExpanded}
-        // eslint-disable-next-line tau-lint/no-button-size-override -- the disclosure reads as the task list's own 14 px text on a 28 px row, its label in line with the tasks.
         className='my-0.5 -ml-2 h-7 px-2 text-sm font-normal text-muted-foreground'
         onClick={toggle}
       >

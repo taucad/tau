@@ -110,7 +110,7 @@ describe('message queue pointer reordering', () => {
       const onMove = vi.fn(async () => undefined);
       render(
         <div style={{ width: 400 }}>
-          <Button variant='ghost' size='icon-sm'>
+          <Button variant='ghost' size='icon-xs'>
             Standard button
           </Button>
           <ChatMessageQueueView

@@ -181,7 +181,7 @@ export const ChatTextareaAttachmentRail = memo(function ({
                       onRemove(entry.index);
                     }}
                   >
-                    <CloseIcon className='size-3' />
+                    <CloseIcon />
                   </Button>
                 </div>
               );
@@ -241,7 +241,7 @@ export const ChatTextareaAttachmentRail = memo(function ({
                     onRemove(entry.index);
                   }}
                 >
-                  <CloseIcon className='size-3' />
+                  <CloseIcon />
                 </Button>
                 <TilePinNumbers numbers={markup?.comments.map(({ number }) => number)} />
               </div>

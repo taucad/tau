@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 describe('CopyButton', () => {
-  it.each(['icon', 'icon-xs', 'icon-sm', 'icon-lg'] as const)(
+  it.each(['icon', 'icon-xs', 'icon-dense', 'icon-lg'] as const)(
     'should keep %s icon-only with an accessible name',
     (size) => {
       render(

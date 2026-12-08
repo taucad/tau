@@ -34,7 +34,6 @@ import {
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
-import { nestedActionVariants } from '@taucad/ui/components/nested-action.variants';
 import { cn } from '@taucad/ui/utils/cn';
 import { warmProjectWorkspace } from '#lib/project-workspace-warmup.js';
 
@@ -80,14 +79,34 @@ export const sidebarRowEditorClass =
   'h-7 min-w-0 flex-1 [&_[data-slot=input]]:h-7 [&_[data-slot=input]]:focus-visible:outline-none [&_[data-slot=save-button]]:hidden';
 
 /**
- * A 24 px icon control inside a row. At phone width it is a `control` box that draws nothing at rest, its glyph 16 px
- * (an 18 px ⋯ through {@link SidebarRowMenuButton}), with a 44 px target; from `md` up under a coarse pointer it is a
- * 36 px box the row's height, reaching 4 px all round to a 44 px target (Rule 1, OP25, OP40). @public
+ * A 24 px icon action inside a sidebar row: the nested look (muted until the row or keyboard focus reaches it), its
+ * glyph from `glyph`, 12 px by default, 14 px on a `⋯`. At phone width it is a 36 px `control` box that draws nothing at
+ * rest, its glyph 4 px larger; from `md` up under a coarse pointer it is the same 36 px box, the row's height. Either
+ * way it reaches 4 px all round to a 44 px target (Rule 1, OP25, OP40). The size, look and growth are fixed here, so
+ * no class constant carries them to a call site. @public
+ *
+ * @param props - The button's properties, without its size, look or growth, which this component owns.
+ * @returns The action.
  */
-export const sidebarRowButtonClass = nestedActionVariants({
-  className:
-    'size-6 shrink-0 text-muted-foreground max-md:size-(--control-size) max-md:[--touch-reach-block:calc(var(--spacing)*1)] max-md:[--touch-reach-inline:calc(var(--spacing)*1)] md:pointer-coarse:size-9 md:pointer-coarse:rounded-[calc(var(--spacing)*3)] md:pointer-coarse:touch-reach-1',
-});
+export function SidebarRowAction({
+  className,
+  ...props
+}: Omit<
+  ComponentProps<typeof Button>,
+  'variant' | 'size' | 'controlSize' | 'grow' | 'surface' | 'shape'
+>): React.JSX.Element {
+  return (
+    <Button
+      type='button'
+      variant='nested'
+      size='icon-xs'
+      controlSize='control'
+      grow='touch'
+      className={cn('touch-reach-1', className)}
+      {...props}
+    />
+  );
+}
 
 /** The classes that show a row's actions only once the row is reached (I3). */
 const revealOnReach =
@@ -227,25 +246,19 @@ export function SidebarRowMenuButton({
    * Open the items in a bottom drawer on a phone, as touch rows, as the sidebar's rows do.
    */
   readonly isResponsive?: boolean;
-  /** A project heading's ⋯: 16 px at a 1.5 stroke under a mouse, as Claude's, and dark once the row is hovered. */
+  /** A project heading's ⋯: 16 px at a 1.5 stroke, as Claude's, and dark once the row is hovered. */
   readonly isHeading?: boolean;
 }): React.JSX.Element {
   return (
     <DropdownMenu isResponsive={isResponsive}>
       <DropdownMenuTrigger asChild>
-        <Button
-          type='button'
-          variant='ghost'
-          size='icon'
-          className={cn(sidebarRowButtonClass, isHeading && 'group-hover/row:text-foreground')}
+        <SidebarRowAction
+          glyph={isHeading ? 'md' : 'sm'}
+          className={cn(isHeading && 'group-hover/row:text-foreground')}
           aria-label={`More actions for ${name}`}
         >
-          <MoreIcon
-            aria-hidden
-            strokeWidth={isHeading ? 1.5 : undefined}
-            className={cn('size-3.5 max-md:size-4.5', isHeading && 'md:pointer-fine:size-4')}
-          />
-        </Button>
+          <MoreIcon aria-hidden strokeWidth={isHeading ? 1.5 : undefined} />
+        </SidebarRowAction>
       </DropdownMenuTrigger>
       <DropdownMenuContent drawerTitle={name} side={side} align={align} className={className}>
         {items(dropdownParts)}

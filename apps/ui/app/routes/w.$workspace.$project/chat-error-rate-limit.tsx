@@ -103,6 +103,7 @@ export const ChatErrorRateLimit = memo(function ({
           <Button
             variant='outline'
             size='xs'
+            glyph='sm'
             onClick={() => {
               // A resumable wait interrupted a turn the host still holds whole, so
               // this re-issues the one refused call; anything else dispatches the
@@ -115,7 +116,7 @@ export const ChatErrorRateLimit = memo(function ({
               }
             }}
           >
-            {resumable ? <Play className='size-3.5' /> : <RefreshCcw className='size-3.5' />}
+            {resumable ? <Play /> : <RefreshCcw />}
             {resumable ? 'Resume' : 'Try again'}
           </Button>
         </>

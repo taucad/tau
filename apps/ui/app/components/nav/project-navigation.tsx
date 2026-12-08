@@ -15,13 +15,11 @@ import {
 } from '@taucad/files-ui/utils/project-url.utils';
 import { searchParameterName } from '@taucad/ui-core/constants/search-parameter.constants';
 import { SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '#components/ui/sidebar.js';
-import { Button } from '@taucad/ui/components/button';
 import { Skeleton } from '@taucad/ui/components/skeleton';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { cn } from '@taucad/ui/utils/cn';
 import { InlineTextEditor } from '#components/inline-text-editor.js';
 import { ProjectChatList } from '#components/nav/project-chat-list.js';
-import { sidebarDisclosureButtonClass } from '#components/nav/sidebar-disclosure.styles.js';
 import { toast } from '@taucad/ui/components/sonner';
 import { useTauCloudIntent } from '#hooks/use-cloud-projects.js';
 import {
@@ -31,7 +29,7 @@ import {
   SidebarRowLink,
   SidebarRowMenuButton,
   sidebarNameInsetClass,
-  sidebarRowButtonClass,
+  SidebarRowAction,
   sidebarRowClass,
   sidebarRowEditorClass,
 } from '#components/nav/sidebar-row.js';
@@ -252,7 +250,7 @@ export function ProjectNavigation({ className }: { readonly className?: string }
               <SidebarMenuButton
                 type='button'
                 /* On the nav labels' edge, under the project names it continues. */
-                className={sidebarDisclosureButtonClass}
+                size='disclosure'
                 aria-label='Show more projects'
                 onClick={() => {
                   setVisibleCount((count) => count + projectsPerPage);
@@ -476,18 +474,12 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
             />
           ) : (
             <>
-              <Button
-                type='button'
-                variant='ghost'
-                size='icon'
-                /* On a phone the toggle draws the row's 40 px height, so it shares the name's top, and its target
+              <SidebarRowAction
+                glyph='xs'
+                /* On a phone the toggle fills the row's 40 px height, so it shares the name's top, and its target
                    stops 1 px past its box, where the name's link starts (OP25, Rule 1). From `md` up under a coarse
                    pointer its box ends where the link starts, so it reaches above and below only. */
-                className={cn(
-                  sidebarRowButtonClass,
-                  // eslint-disable-next-line tau-lint/no-phone-control-height -- a list-row control draws the row's 40 px pitch (OP25; the probe's Rule 2 list-row case).
-                  'group-hover/row:text-foreground max-md:h-10 max-md:[--touch-reach-inline:1px] md:pointer-coarse:[--touch-reach-inline:0px]',
-                )}
+                className='group-hover/row:text-foreground max-md:h-full max-md:[--touch-reach-inline:1px] md:pointer-coarse:[--touch-reach-inline:0px]'
                 aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${project.name}`}
                 aria-expanded={isExpanded}
                 aria-controls={chatsId}
@@ -503,12 +495,9 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                   aria-hidden
                   /* Claude's measure: a 12 px chevron at a 2.5 stroke (16 px on a phone). */
                   strokeWidth={2.5}
-                  className={cn(
-                    'size-3 transition-transform motion-reduce:transition-none max-md:size-4',
-                    !isExpanded && '-rotate-90',
-                  )}
+                  className={cn('transition-transform motion-reduce:transition-none', !isExpanded && '-rotate-90')}
                 />
-              </Button>
+              </SidebarRowAction>
               {/* The project row heads its chats (sidebar hierarchy blueprint Q1) and is useful without any: the name
                   takes the row's size and colour, as a chat's does (14/20, the `sheet` row text on a phone), one
                   weight heavier, medium against their regular. The link fills the row to its end, so the row opens
@@ -535,15 +524,10 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                 <SidebarRowMenuButton isResponsive isHeading name={project.name} items={menuItems} className='w-48' />
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <Button
-                      type='button'
-                      variant='ghost'
-                      size='icon'
+                    <SidebarRowAction
+                      glyph='lg'
                       /* Under touch and on a phone a row keeps one ⋯, whose drawer starts with New chat (OP25). */
-                      className={cn(
-                        sidebarRowButtonClass,
-                        'group-hover/row:text-foreground max-md:hidden pointer-coarse:hidden',
-                      )}
+                      className='group-hover/row:text-foreground max-md:hidden pointer-coarse:hidden'
                       aria-label={`New chat in ${project.name}`}
                       aria-disabled={!canCreateChat}
                       onClick={() => {
@@ -552,8 +536,8 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                         }
                       }}
                     >
-                      <Plus aria-hidden strokeWidth={1.25} className='size-5' />
-                    </Button>
+                      <Plus aria-hidden strokeWidth={1.25} />
+                    </SidebarRowAction>
                   </TooltipTrigger>
                   <TooltipContent side='bottom'>
                     {isCloudPending

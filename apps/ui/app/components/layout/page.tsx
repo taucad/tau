@@ -188,9 +188,9 @@ export function PageParentCrumb({
   readonly className?: string;
 }): React.JSX.Element {
   return (
-    <Button asChild variant='ghost' size='icon' className={className} data-slot='page-parent-crumb'>
+    <Button asChild variant='ghost' size='icon' glyph='lg' className={className} data-slot='page-parent-crumb'>
       <Link to={to} aria-label={`Back to ${label}`}>
-        <ChevronLeft aria-hidden className='size-5' />
+        <ChevronLeft aria-hidden />
       </Link>
     </Button>
   );

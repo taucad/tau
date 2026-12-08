@@ -345,6 +345,7 @@ function ConflictDismissal({ conflict }: { readonly conflict: RevisionConflictFa
       <Button
         ref={buttonRef}
         size='xs'
+        glyph='xs'
         variant='ghost'
         disabled={conflict.busy}
         className='text-muted-foreground'
@@ -352,7 +353,7 @@ function ConflictDismissal({ conflict }: { readonly conflict: RevisionConflictFa
           setRemoval({ isBusy: false, error: undefined });
         }}
       >
-        <Trash2 aria-hidden className='size-3' />
+        <Trash2 aria-hidden />
         Dismiss this conflict…
       </Button>
       <AlertDialog

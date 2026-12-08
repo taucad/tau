@@ -185,7 +185,7 @@ function ToolButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant='ghost' size='icon-sm' shape='round' aria-label={label} {...props} />
+        <Button variant='ghost' size='icon-dense' shape='round' aria-label={label} {...props} />
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>

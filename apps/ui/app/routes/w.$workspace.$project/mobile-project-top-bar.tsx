@@ -282,7 +282,7 @@ function SheetRow({
       {/* Named by its label alone; the meta describes it (I6). */}
       <Button
         variant='ghost'
-        size='touch'
+        size='dense'
         data-slot='project-sheet-row'
         aria-labelledby={labelId}
         aria-describedby={meta === undefined ? undefined : metaId}
@@ -530,7 +530,7 @@ export function MobileProjectTopBar(): React.JSX.Element {
             <Button
               ref={registerRecordRecoveryFocus}
               variant='ghost'
-              size='icon-sm'
+              size='icon-dense'
               aria-label={shareLabel}
               aria-haspopup='dialog'
               aria-expanded={isShareOpen}
@@ -538,7 +538,7 @@ export function MobileProjectTopBar(): React.JSX.Element {
               disabled={isUnavailable}
               onClick={openShare}
             >
-              <ShareIcon aria-hidden className='size-4' />
+              <ShareIcon aria-hidden />
             </Button>
           </TooltipTrigger>
           <TooltipContent>{shareLabel}</TooltipContent>
@@ -563,7 +563,8 @@ export function MobileProjectTopBar(): React.JSX.Element {
               <Button
                 ref={registerRecordRecoveryFocus}
                 variant='outline'
-                size='icon-sm'
+                size='icon-dense'
+                glyph='lg'
                 aria-label={shareLabel}
                 aria-haspopup='dialog'
                 aria-expanded={isShareOpen}
@@ -571,7 +572,7 @@ export function MobileProjectTopBar(): React.JSX.Element {
                 disabled={isUnavailable}
                 onClick={openShare}
               >
-                <ShareIcon aria-hidden className='size-5' />
+                <ShareIcon aria-hidden />
               </Button>
             </TooltipTrigger>
             <TooltipContent>{shareLabel}</TooltipContent>

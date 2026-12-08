@@ -63,7 +63,7 @@ export function DeferredSettingsContent({ section }: { readonly section: Setting
             globalThis.location.reload();
           }}
         >
-          <RefreshCcw className='size-4' />
+          <RefreshCcw />
           {codeNotOnDevice ? offlineRetryLabel : 'Reload'}
         </Button>
       </div>

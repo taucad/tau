@@ -1037,7 +1037,8 @@ export const ChatMessage = memo(function ({
             <CopyButton
               tooltipContentProperties={{ side: 'bottom' }}
               size='icon-xs'
-              className='pointer-coarse:size-8'
+              /* Under a coarse pointer the 24 px action reaches 4 px all round, to the 32 px target it drew before. */
+              className='touch-reach-1'
               getText={() => serializeMessage(displayMessage)}
               tooltip='Copy message'
             />

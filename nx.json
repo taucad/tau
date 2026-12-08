@@ -221,6 +221,7 @@
       "!{projectRoot}/specs/**/*",
       "!{projectRoot}/**/react-event-layer.ceiling.json",
       "!{projectRoot}/**/raw-ui-element.ceiling.json",
+      "!{projectRoot}/**/button-override.ceiling.json",
       "!{projectRoot}/quarantine.json"
     ]
   },
@@ -234,7 +235,8 @@
         "**/*.md",
         "packages/plugins/picogk/browser-host.pin.json",
         "**/react-event-layer.ceiling.json",
-        "**/raw-ui-element.ceiling.json"
+        "**/raw-ui-element.ceiling.json",
+        "**/button-override.ceiling.json"
       ]
     },
     "version": {

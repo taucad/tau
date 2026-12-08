@@ -38,8 +38,8 @@ export function PreviewWorkbenchLayout({
                 {renderTopbar(
                   <DrawerTrigger asChild>
                     {/* An icon size, so the top bar's chrome slot draws it a circle at phone width (Rule 3). */}
-                    <Button type='button' size='icon' variant='ghost' aria-label='Workbench'>
-                      <PanelBottom className='size-3.5' aria-hidden />
+                    <Button type='button' size='icon' glyph='sm' variant='ghost' aria-label='Workbench'>
+                      <PanelBottom aria-hidden />
                     </Button>
                   </DrawerTrigger>,
                 )}

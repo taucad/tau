@@ -728,7 +728,7 @@ function FloatingPanelErrorContent({
       <div className='flex flex-wrap items-center justify-center gap-2'>
         {isCodeFailure || onRetry === undefined ? undefined : (
           <Button variant='default' size='sm' className='gap-2' onClick={onRetry}>
-            <RotateCcw className='size-4' />
+            <RotateCcw />
             Try Again
           </Button>
         )}
@@ -739,7 +739,7 @@ function FloatingPanelErrorContent({
           disabled={isOffline}
           onClick={onReload}
         >
-          <RefreshCcw className='size-4' />
+          <RefreshCcw />
           {isOffline ? offlineRetryLabel : 'Reload Page'}
         </Button>
       </div>

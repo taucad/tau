@@ -47,8 +47,8 @@ const reload = (): void => {
 };
 
 const reloadButton = (
-  <Button variant='outline' size='xs' onClick={reload}>
-    <RefreshCcw className='size-3.5' />
+  <Button variant='outline' size='xs' glyph='sm' onClick={reload}>
+    <RefreshCcw />
     Reload
   </Button>
 );
@@ -58,8 +58,8 @@ const reloadButton = (
  * the network; the surface reads the outcome at render, so online it is Reload again (WP4, O4).
  */
 const offlineRetryButton = (
-  <Button variant='outline' size='xs' disabled onClick={reload}>
-    <RefreshCcw className='size-3.5' />
+  <Button variant='outline' size='xs' glyph='sm' disabled onClick={reload}>
+    <RefreshCcw />
     {offlineRetryLabel}
   </Button>
 );

@@ -509,6 +509,7 @@ function DriverGroup({
                 <Button
                   variant='ghost'
                   size='xs'
+                  glyph='xs'
                   className='mx-1 mt-0.5 text-muted-foreground'
                   onClick={() => {
                     onDisclosureChange((current) => ({
@@ -517,7 +518,7 @@ function DriverGroup({
                     }));
                   }}
                 >
-                  <ChevronDown aria-hidden className='size-3' />
+                  <ChevronDown aria-hidden />
                   Show {matching.length - followerPageSize} more
                 </Button>
               ) : null}

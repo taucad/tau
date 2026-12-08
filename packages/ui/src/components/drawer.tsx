@@ -1385,7 +1385,7 @@ function DrawerAction({ className, ...properties }: React.ComponentProps<typeof 
     <Button
       data-slot='drawer-action'
       variant='outline'
-      size='icon-touch'
+      size='icon'
       /* A sheet header's chrome circle casts the reference's soft shadow (OP60), wherever its header puts it. */
       className={cn(drawerActionClass, 'max-md:[box-shadow:var(--sheet-control-shadow)]', className)}
       {...properties}

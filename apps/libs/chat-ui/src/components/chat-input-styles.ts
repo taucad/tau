@@ -54,22 +54,17 @@ export const chatComposerEditorTextClassName = `w-full min-h-6 px-3 pb-3 ${chatI
 /**
  * The Button props a composer control is drawn with (Mobile UI Policy, Rules 2–4 and 10). `surface='card'` gives the
  * look per device: under a coarse pointer the stand-in fill (`bg-muted`, no border, a `--control-edge` border where the
- * theme needs it) and 36 px at phone width; under a fine pointer the ghost row, filled on hover. A touch tablet's
- * controls draw 36 px too (OP23, D15): the one size here a pointer moves, since `surface` keys size on the viewport.
+ * theme needs it) and 36 px at phone width; under a fine pointer the ghost row, filled on hover. `grow='touch'` draws a
+ * touch tablet's controls 36 px too, as tall as the phone's (OP23, D15): the one size here a pointer moves.
  */
 type ChatComposerControlProps = {
   readonly variant: 'ghost' | 'inverse' | 'outline';
-  readonly size: 'dense' | 'icon-sm';
+  readonly size: 'dense' | 'icon-dense';
   readonly shape: 'round';
   readonly surface: 'card';
+  readonly grow: 'touch';
   readonly className: string;
 };
-
-/** A touch tablet's composer capsule: as tall as the phone's (OP23). */
-const tabletCapsuleClassName = 'md:pointer-coarse:h-(--control-size)';
-
-/** A touch tablet's composer circle: as large as the phone's (OP23). */
-const tabletCircleClassName = 'md:pointer-coarse:size-(--control-size)';
 
 /** The muted text a composer control rests in, until hover or a coarse pointer's fill. */
 export const chatComposerMutedToneClassName = 'font-normal text-muted-foreground hover:text-foreground';
@@ -80,16 +75,18 @@ export const chatComposerPillProps: ChatComposerControlProps = {
   size: 'dense',
   shape: 'round',
   surface: 'card',
-  className: `${chatComposerMutedToneClassName} ${tabletCapsuleClassName}`,
+  grow: 'touch',
+  className: chatComposerMutedToneClassName,
 };
 
 /** A round icon control in the composer: +, the microphone and dictation's cancel. */
 export const chatComposerCircleProps: ChatComposerControlProps = {
   variant: 'ghost',
-  size: 'icon-sm',
+  size: 'icon-dense',
   shape: 'round',
   surface: 'card',
-  className: `shrink-0 ${chatComposerMutedToneClassName} ${tabletCircleClassName}`,
+  grow: 'touch',
+  className: `shrink-0 ${chatComposerMutedToneClassName}`,
 };
 
 /** The + trigger, "Add context" (OP32): the composer's circle. */
@@ -101,23 +98,25 @@ export const chatComposerModelPillProps: ChatComposerControlProps = {
   size: 'dense',
   shape: 'round',
   surface: 'card',
-  className: `max-w-64 min-w-0 shrink gap-1 font-normal text-foreground ${tabletCapsuleClassName}`,
+  grow: 'touch',
+  className: 'max-w-64 min-w-0 shrink gap-1 font-normal text-foreground',
 };
 
 /** Send, Stop and a reply's send: solid `bg-foreground` at every width (C9, D6). */
 export const chatComposerSendProps: ChatComposerControlProps = {
   variant: 'inverse',
-  size: 'icon-sm',
+  size: 'icon-dense',
   shape: 'round',
   surface: 'card',
-  className: `shrink-0 ${tabletCircleClassName}`,
+  grow: 'touch',
+  className: 'shrink-0',
 };
 
 /** Resume: Send's fill as a labelled capsule, as tall as Send on a touch tablet but as wide as its label. */
 export const chatComposerResumeProps: ChatComposerControlProps = {
   ...chatComposerSendProps,
   size: 'dense',
-  className: `shrink-0 ${tabletCapsuleClassName}`,
+  className: 'shrink-0',
 };
 
 /** Dictation's expanded microphone: outlined, borderless under a coarse pointer outside the themes that need an edge (T30). */
@@ -126,7 +125,8 @@ export const chatComposerDictationStopProps: ChatComposerControlProps = {
   size: 'dense',
   shape: 'round',
   surface: 'card',
-  className: `${chatComposerMutedToneClassName} ${tabletCapsuleClassName}`,
+  grow: 'touch',
+  className: chatComposerMutedToneClassName,
 };
 
 /** A collapsible composer animates these between its one-row rest and its full layout. */

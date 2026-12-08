@@ -1,0 +1,36 @@
+{
+  "src/components/pane-action.tsx": {
+    "glyphs": 1
+  },
+  "src/components/workbench-tab.tsx": {
+    "overrides": 3
+  },
+  "src/export/export-pane.tsx": {
+    "glyphs": 4
+  },
+  "src/kinematics/kinematics-pane.tsx": {
+    "overrides": 2
+  },
+  "src/kinematics/kinematics-player.tsx": {
+    "glyphs": 2
+  },
+  "src/lane/pane-lane.tsx": {
+    "glyphs": 1
+  },
+  "src/model/component-row.tsx": {
+    "overrides": 1
+  },
+  "src/parameters/parameter-group-selector.tsx": {
+    "glyphs": 1
+  },
+  "src/parameters/parameters-pane.tsx": {
+    "overrides": 1
+  },
+  "src/shell/viewer-header-actions.tsx": {
+    "overrides": 2
+  },
+  "src/shell/viewer-issues.tsx": {
+    "overrides": 2,
+    "glyphs": 1
+  }
+}

@@ -14,6 +14,8 @@ import type { MyMessagePart } from '@taucad/chat';
 import type * as ChatPartModule from '#routes/w.$workspace.$project/chat-part.js';
 
 const delivery = vi.hoisted(() => ({ events: [] as unknown[], captureException: vi.fn() }));
+const flags = vi.hoisted(() => ({ tauDebug: false }));
+vi.mock('#flags/use-feature.js', () => ({ useFeature: (flag: 'tauDebug') => flags[flag] }));
 vi.mock('#environment.config.js', () => ({
   ENV: { SENTRY_DSN: 'https://public@o0.ingest.sentry.io/42', NODE_ENV: 'test' },
 }));
@@ -146,14 +148,28 @@ const flush = async (): Promise<void> => {
 };
 
 describe('ChatPart', () => {
-  it('should show the failed step in place with the error name only, never its message', async () => {
+  it('should show the failed step in place, never its message, and its error name only in debug details', async () => {
+    flags.tauDebug = false;
     await renderPart(ItemsCard, todosPart('output-available', sentinel));
 
-    expect(screen.getByText(/Tau couldn't show this step\. \(TypeError\)/u)).toBeInTheDocument();
+    const step = screen.getByRole('button', { name: 'Couldn’t show this step' });
+    fireEvent.click(step);
+    expect(screen.getByText('Tau couldn’t show this step.')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('TypeError');
     expect(screen.queryByTestId('todos-card')).not.toBeInTheDocument();
     // The thrown message ("Cannot read properties of undefined …") and the part's content never reach the page.
     expect(document.body.textContent).not.toMatch(/Cannot read properties/u);
     expect(document.body.textContent).not.toContain(sentinel);
+  });
+
+  it('should keep the error name for Tau’s debug setting', async () => {
+    flags.tauDebug = true;
+    await renderPart(ItemsCard, todosPart('output-available', sentinel));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Couldn’t show this step' }));
+    expect(screen.getByText('Details').closest('details')).toHaveTextContent('TypeError');
+    expect(document.body.textContent).not.toContain(sentinel);
+    flags.tauDebug = false;
   });
 
   it('should report one throwing part once across its retry, re-renders and the root hook (T-REPORT)', async () => {
@@ -272,7 +288,7 @@ describe('ChatPart', () => {
 
   it('should render the card and drop the fallback when a new part object with valid data arrives', async () => {
     const view = await renderPart(ItemsCard, todosPart('output-available'));
-    expect(screen.getByText(/Tau couldn't show this step\./u)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Couldn’t show this step' })).toBeInTheDocument();
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- the card reads `items` only.
     view.rerenderPart({
@@ -282,7 +298,7 @@ describe('ChatPart', () => {
     await flush();
 
     expect(screen.getByTestId('todos-card')).toHaveTextContent('2');
-    expect(screen.queryByText(/Tau couldn't show this step\./u)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Couldn’t show this step' })).not.toBeInTheDocument();
     expect(delivery.events).toHaveLength(1);
   });
 });

@@ -319,7 +319,7 @@ const renderMatrix = async (
   expect(screen.getByRole('button', { name: 'Make a bracket' })).toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument();
   expect(screen.queryByText('Chat Unavailable')).not.toBeInTheDocument();
-  expect(screen.queryByText("Tau couldn't show this message.", { exact: false })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Couldn’t show this message' })).not.toBeInTheDocument();
 
   const all = captures();
   expect(all.every((capture) => capture.boundary === undefined || capture.boundary === 'part')).toBe(true);

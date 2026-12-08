@@ -40,9 +40,12 @@
     "./components/chat-shell-approval": "./src/components/chat-shell-approval.tsx",
     "./components/chat-textarea-border-beam": "./src/components/chat-textarea-border-beam.tsx",
     "./components/chat-textarea-skeleton": "./src/components/chat-textarea-skeleton.tsx",
+    "./components/chat-tool-capped-list": "./src/components/chat-tool-capped-list.tsx",
     "./components/chat-tool-card": "./src/components/chat-tool-card.tsx",
+    "./components/chat-tool-headline": "./src/components/chat-tool-headline.tsx",
     "./components/chat-tool-inline": "./src/components/chat-tool-inline.tsx",
     "./components/chat-tool-label": "./src/components/chat-tool-label.tsx",
+    "./components/chat-tool-prose": "./src/components/chat-tool-prose.tsx",
     "./components/chat-tool-text": "./src/components/chat-tool-text.tsx",
     "./components/chat-worked-fold": "./src/components/chat-worked-fold.tsx",
     "./components/context-chip": "./src/components/context-chip.tsx",
@@ -94,6 +97,7 @@
     "./utils/chat-execution": "./src/utils/chat-execution.ts",
     "./utils/chat-recency.utils": "./src/utils/chat-recency.utils.ts",
     "./utils/chat-turn-ending": "./src/utils/chat-turn-ending.ts",
+    "./utils/count-of": "./src/utils/count-of.ts",
     "./utils/error.utils": "./src/utils/error.utils.ts",
     "./utils/external-agent": "./src/utils/external-agent.ts",
     "./utils/external-call-summary": "./src/utils/external-call-summary.ts",
@@ -107,6 +111,7 @@
     "./utils/run-auto-resume": "./src/utils/run-auto-resume.ts",
     "./utils/shell-command-summary": "./src/utils/shell-command-summary.ts",
     "./utils/task-list-source": "./src/utils/task-list-source.ts",
+    "./utils/tool-outcome": "./src/utils/tool-outcome.ts",
     "./package.json": "./package.json"
   },
   "imports": {

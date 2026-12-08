@@ -678,7 +678,7 @@ describe('Activity feed screenshots', () => {
     await shoot('13-live-thought-title-expanded');
   });
 
-  it('14: a call that failed reads as the work it did, on the fold and on its group line', async () => {
+  it('14: a call that failed reads as the work it did, counted on the fold and on its group line', async () => {
     mount({
       messages: [
         request(134 * second),
@@ -697,12 +697,16 @@ describe('Activity feed screenshots', () => {
       run: 'done',
     });
     const fold = screen.getByRole('button', { name: /^Worked for 2m 1\ds/u });
-    expect(fold).toHaveAccessibleName(/read files, ran commands, captured images$/u);
-    expect(document.body.textContent).not.toMatch(/failed|denied/u);
+    // The families name the work; the count of what failed is its own segment, never cut.
+    expect(fold).toHaveAccessibleName(/read files, ran commands, captured images · 1 failed$/u);
+    expect(fold.querySelector('[data-slot="activity-line-failures"]')).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/denied/u);
     await shoot('14-failed-call-folded');
     await open(/^Worked for/u);
-    await open('Read files, ran commands, captured images');
-    expect(document.body.textContent).not.toMatch(/failed|denied/u);
+    await open('Read files, ran commands, captured images · 1 failed');
+    expect(
+      screen.getByRole('region', { name: 'Read files, ran commands, captured images · 1 failed details' }),
+    ).toBeVisible();
     await shoot('14-failed-call-open');
   });
 

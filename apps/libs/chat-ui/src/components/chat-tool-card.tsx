@@ -7,6 +7,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/
 import { Button } from '@taucad/ui/components/button';
 import { AnimatedShinyText } from '#components/animated-shiny-text.js';
 import { ActivityRowBoundary, activityChevronClassName, useActivityRow } from '#components/chat-activity-group.js';
+import { chatToolListRuleClassName } from '#components/chat-tool-capped-list.js';
 import { cn } from '@taucad/ui/utils/cn';
 
 // ============================================================================
@@ -134,9 +135,37 @@ type ChatToolCardHeaderProps = {
   readonly className?: string;
   /** Minimal variant only: a preview of what the row holds, held at the row's far edge after the chevron. */
   readonly trailing?: React.ReactNode;
+  /**
+   * The row's own controls (a download button, a menu). Rendered after the trigger as its sibling, so a control here is
+   * never inside the disclosure button and pressing it does not toggle the row. `trailing` renders inside the trigger
+   * and can hold only previews.
+   */
+  readonly actions?: React.ReactNode;
 };
 
-function ChatToolCardHeader({ children, className, trailing }: ChatToolCardHeaderProps): React.JSX.Element {
+/** Puts a header's own controls after its trigger, as its sibling; without `actions` the trigger stands alone, unchanged. */
+function withActions(header: React.JSX.Element, actions: React.ReactNode): React.JSX.Element {
+  if (actions === undefined) {
+    return header;
+  }
+
+  return (
+    <div className='flex min-w-0 items-center gap-1'>
+      {header}
+      <div data-slot='tool-card-actions' className='flex shrink-0 items-center gap-1'>
+        {actions}
+      </div>
+    </div>
+  );
+}
+
+function ChatToolCardHeader({
+  children,
+  className: receivedClassName,
+  trailing,
+  actions,
+}: ChatToolCardHeaderProps): React.JSX.Element {
+  const className = actions === undefined ? receivedClassName : cn('min-w-0 flex-1', receivedClassName);
   const { variant, isOpen, isCollapsible } = useChatToolCard();
 
   if (variant === 'minimal') {
@@ -154,7 +183,7 @@ function ChatToolCardHeader({ children, className, trailing }: ChatToolCardHeade
 
     // When not collapsible, don't use trigger
     if (!isCollapsible) {
-      return (
+      return withActions(
         <div
           className={cn(
             '-ml-2 flex h-6 w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1.5 overflow-hidden px-2 text-sm font-medium text-muted-foreground',
@@ -162,11 +191,12 @@ function ChatToolCardHeader({ children, className, trailing }: ChatToolCardHeade
           )}
         >
           {content}
-        </div>
+        </div>,
+        actions,
       );
     }
 
-    return (
+    return withActions(
       <CollapsibleTrigger asChild>
         <Button
           variant='ghost'
@@ -178,13 +208,14 @@ function ChatToolCardHeader({ children, className, trailing }: ChatToolCardHeade
         >
           {content}
         </Button>
-      </CollapsibleTrigger>
+      </CollapsibleTrigger>,
+      actions,
     );
   }
 
   // Card variant
   if (!isCollapsible) {
-    return (
+    return withActions(
       <div
         className={cn(
           'flex h-7 w-full flex-row items-center gap-1.5 pr-1 pl-2 text-xs text-muted-foreground',
@@ -192,11 +223,12 @@ function ChatToolCardHeader({ children, className, trailing }: ChatToolCardHeade
         )}
       >
         {children}
-      </div>
+      </div>,
+      actions,
     );
   }
 
-  return (
+  return withActions(
     <CollapsibleTrigger
       className={cn(
         'group/trigger group/chat-tool-trigger flex h-7 w-full flex-row items-center gap-1.5 pr-1 pl-2 text-xs text-muted-foreground transition-colors hover:bg-foreground/5',
@@ -214,7 +246,8 @@ function ChatToolCardHeader({ children, className, trailing }: ChatToolCardHeade
         {/* Icon slot will be rendered here by ChatToolCardIcon */}
       </span>
       {children}
-    </CollapsibleTrigger>
+    </CollapsibleTrigger>,
+    actions,
   );
 }
 
@@ -254,11 +287,12 @@ function ChatToolCardIcon({ icon: Icon, className, tone }: ChatToolCardIconProps
   if (variant === 'card') {
     // When not collapsible, render static icon without hover effects
     if (!isCollapsible) {
-      return <Icon className={cn('size-3 shrink-0', toneClassName, className)} />;
+      return <Icon data-tone={tone} className={cn('size-3 shrink-0', toneClassName, className)} />;
     }
 
     return (
       <Icon
+        data-tone={tone}
         className={cn(
           'absolute size-3 shrink-0 transition-opacity duration-150 group-hover/trigger:opacity-0',
           toneClassName,
@@ -269,7 +303,7 @@ function ChatToolCardIcon({ icon: Icon, className, tone }: ChatToolCardIconProps
   }
 
   // For minimal variant, icon is inline at the start
-  return <Icon className={cn('size-3 shrink-0', toneClassName, className)} />;
+  return <Icon data-tone={tone} className={cn('size-3 shrink-0', toneClassName, className)} />;
 }
 
 // ============================================================================
@@ -354,6 +388,51 @@ function ChatToolCardContent({ children, className, forceMount }: ChatToolCardCo
 }
 
 // ============================================================================
+// ChatToolCardBody
+// ============================================================================
+
+type ChatToolCardBodyVariant = 'ruled' | 'plain';
+
+type ChatToolCardBodyProps = {
+  readonly children: React.ReactNode;
+  /** `ruled` (default): hairline left rule; facts, lists, prose, errors. `plain`: same indent, no rule; framed objects (code and diff viewports, images, layout miniatures). */
+  readonly variant?: ChatToolCardBodyVariant;
+  readonly className?: string;
+};
+
+/**
+ * The one body every opened tool card uses, inside `ChatToolCardContent`: indented under the header's words, with a
+ * hairline rule for text and none for framed objects. No card sets its own indent.
+ *
+ * @param properties - The body's content and variant.
+ * @returns The body.
+ *
+ * @example <caption>An opened card's facts</caption>
+ * ```tsx
+ * <ChatToolCardContent>
+ *   <ChatToolCardBody>
+ *     <ChatToolProse text={message} />
+ *   </ChatToolCardBody>
+ * </ChatToolCardContent>
+ * ```
+ */
+function ChatToolCardBody({ children, variant = 'ruled', className }: ChatToolCardBodyProps): React.JSX.Element {
+  return (
+    <div
+      data-slot='tool-card-body'
+      data-variant={variant}
+      className={cn(
+        'flex min-w-0 flex-col gap-1.5 border-l py-0.5 pl-4 text-xs text-muted-foreground',
+        variant === 'ruled' ? 'border-foreground/20' : 'border-transparent',
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+// ============================================================================
 // ChatToolCardList (for minimal variant)
 // ============================================================================
 
@@ -364,9 +443,7 @@ type ChatToolCardListProps = {
 };
 
 function ChatToolCardList({ children, className, maxHeight = 'max-h-40' }: ChatToolCardListProps): React.JSX.Element {
-  return (
-    <div className={cn('overflow-y-auto border-l border-foreground/20 pl-4', maxHeight, className)}>{children}</div>
-  );
+  return <div className={cn('overflow-y-auto', chatToolListRuleClassName, maxHeight, className)}>{children}</div>;
 }
 
 // ============================================================================
@@ -417,9 +494,10 @@ export {
   ChatToolCardTitle,
   ChatToolCardActions,
   ChatToolCardContent,
+  ChatToolCardBody,
   ChatToolCardList,
   ChatToolCardListItem,
   useChatToolCard,
 };
 
-export type { ChatToolCardVariant, ChatToolCardStatus, ChatToolIconTone };
+export type { ChatToolCardVariant, ChatToolCardStatus, ChatToolIconTone, ChatToolCardBodyVariant };

@@ -8,13 +8,14 @@
 
 import type { MyMessagePart } from '@taucad/chat';
 import { isUnreadableToolPart } from '@taucad/chat/schemas/tool-part-admission';
-import { parseToolErrorEnvelope } from '@taucad/chat/utils';
 import { isRecord } from '@taucad/utils/schema';
 import { agentApprovalToolName } from '#services/agent-host-event-projection.js';
 import { summarizeExternalCall } from '#utils/external-call-summary.js';
 import { agentToolName } from '#utils/agent-tool-name.js';
 import { isQuestionTool } from '#utils/question-tool.js';
 import { isTaskListPart } from '#utils/task-list-source.js';
+import { failedSuffix, formatCount } from '#utils/count-of.js';
+import { externalToolKind as toolKindOf, failedOutcomeOf } from '#utils/tool-outcome.js';
 
 export type ActivityCategory = 'text' | 'reasoning' | 'research' | 'write' | 'data' | 'skip';
 
@@ -51,7 +52,10 @@ export type AggregatedGroup = {
   readonly category: 'reasoning' | 'research';
   readonly parts: readonly MyMessagePart[];
   readonly partIndices: readonly number[];
+  /** The families the group ran ("Read files, ran commands"), without the failure count. */
   readonly summary: string;
+  /** How many of the group's steps failed, by {@link failedOutcomeOf}: the line's "· N failed". */
+  readonly failures: number;
   readonly families: readonly ActivityFamily[];
 };
 
@@ -206,14 +210,16 @@ const familyLabels: Record<Exclude<ActivityFamily, 'other'>, Record<SummaryState
   },
 };
 
+/**
+ * The ACP tool kind a dynamic tool part carries.
+ *
+ * @param part - Any assistant message part.
+ * @returns The kind (`execute`, `read`, …), or `undefined` when the part names none.
+ */
+export const externalToolKind = (part: MyMessagePart): string | undefined => toolKindOf(part);
+
 const tauFacts = (part: MyMessagePart): Record<string, unknown> | undefined =>
   part.type === 'dynamic-tool' && isRecord(part.toolMetadata?.['tau']) ? part.toolMetadata['tau'] : undefined;
-
-/** ACP tool kind carried by a dynamic tool part. */
-export const externalToolKind = (part: MyMessagePart): string | undefined => {
-  const kind = tauFacts(part)?.['kind'];
-  return typeof kind === 'string' ? kind : undefined;
-};
 
 /** The title and located paths an external call reported. */
 const externalCallFacts = (part: MyMessagePart): { title: string | undefined; locations: string[] } => {
@@ -420,76 +426,6 @@ const displayTitle = (
     : { text: part.toolName, hasTense: false };
 };
 
-/** Shell endings that are the command failing, not the person stopping it. */
-const failedShellStatuses: ReadonlySet<unknown> = new Set(['timed-out', 'signalled', 'not-started']);
-
-/** Whether a command's result, as the shell or an external agent reported it, says it failed. */
-const isFailedCommandResult = (output: unknown): boolean => {
-  if (!isRecord(output)) {
-    return false;
-  }
-  if (typeof output['exit_code'] === 'number') {
-    return output['exit_code'] !== 0;
-  }
-  if (output['status'] === 'completed') {
-    return typeof output['exitCode'] === 'number' && output['exitCode'] !== 0;
-  }
-  return failedShellStatuses.has(output['status']);
-};
-
-const parsedJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-};
-
-/** Whether an errored call failed, rather than being stopped or cancelled by the person. */
-const isFailedErrorText = (errorText: unknown): boolean => {
-  if (typeof errorText !== 'string') {
-    return true;
-  }
-  if (parseToolErrorEnvelope(errorText)?.errorCode === 'USER_INTERRUPTED') {
-    return false;
-  }
-  const parsed = parsedJson(errorText);
-  return !(isRecord(parsed) && (parsed['status'] === 'cancelled' || parsed['status'] === 'interrupted'));
-};
-
-/**
- * Whether a call failed: it reported an error, or the command it ran exited non-zero, timed out or never started. A
- * call the person stopped or refused did not fail.
- *
- * @param part - Any assistant message part.
- * @returns True for a failed call.
- */
-export const isFailedActivityPart = (part: MyMessagePart): boolean => {
-  const state: unknown = Reflect.get(part, 'state');
-  if (state === 'output-error') {
-    return isFailedErrorText(Reflect.get(part, 'errorText'));
-  }
-  if (state !== 'output-available' || Reflect.get(part, 'preliminary') === true) {
-    return false;
-  }
-  const output: unknown = Reflect.get(part, 'output');
-  /* A model that did not render, or whose body is invalid, settles with its own `error` verdict. */
-  if (part.type === 'tool-evaluate_model') {
-    return isRecord(output) && output['status'] === 'error';
-  }
-  /* An MCP server reports its own failure inside a result: `isError`, or codex-acp's `error` beside it. */
-  const result = isRecord(output) && isRecord(output['result']) ? output['result'] : output;
-  if (
-    part.type === 'dynamic-tool' &&
-    ((isRecord(result) && result['isError'] === true) || (isRecord(output) && typeof output['error'] === 'string'))
-  ) {
-    return true;
-  }
-  const isCommand =
-    part.type === 'tool-shell' || (part.type === 'dynamic-tool' && externalToolKind(part) === 'execute');
-  return isCommand && isFailedCommandResult(output);
-};
-
 const familyState = (parts: readonly MyMessagePart[]): SummaryState => {
   const states = new Set(parts.map((part) => partState(part)));
   return states.has('approval') ? 'approval' : states.has('active') ? 'active' : 'completed';
@@ -497,20 +433,66 @@ const familyState = (parts: readonly MyMessagePart[]): SummaryState => {
 
 const lowerInitial = (value: string): string => `${value.charAt(0).toLowerCase()}${value.slice(1)}`;
 
+/** A server name a line may show: plain words, short enough to read as a name. */
+const isShowableServerName = (name: string): boolean => /^[\w .-]{1,24}$/u.test(name);
+
+/**
+ * The servers an `mcp` family's calls ran on, in the order each first ran, when one or two showable names cover every
+ * call; otherwise `undefined`, and the line keeps its generic words.
+ */
+const mcpServersOf = (parts: readonly MyMessagePart[]): readonly string[] | undefined => {
+  const servers: string[] = [];
+  for (const part of parts) {
+    const server = externalMcpTool(part)?.server;
+    if (server === undefined || !isShowableServerName(server)) {
+      return undefined;
+    }
+    if (!servers.includes(server)) {
+      servers.push(server);
+    }
+  }
+  return servers.length === 0 || servers.length > 2 ? undefined : servers;
+};
+
+/** An `mcp` family that names its servers: "Called linear tools", "Calling linear and github tools". */
+const mcpPhrase = (parts: readonly MyMessagePart[], state: SummaryState): string | undefined => {
+  const servers = mcpServersOf(parts);
+  if (servers === undefined || state === 'approval') {
+    return undefined;
+  }
+  return `${state === 'active' ? 'Calling' : 'Called'} ${servers.join(' and ')} tools`;
+};
+
+/** An `other` family: its one title, or "Used 3 other tools" when its calls carry several. */
+const otherPhrase = (parts: readonly MyMessagePart[], state: SummaryState): string => {
+  const titles = new Set(parts.map((part) => displayTitle(part, false).text));
+  if (titles.size > 1) {
+    return state === 'active'
+      ? 'Using other tools'
+      : state === 'approval'
+        ? 'Other tools awaiting approval'
+        : `Used ${formatCount(titles.size)} other tools`;
+  }
+  const title = displayTitle(parts.at(-1)!, state === 'active');
+  return `${title.text}${
+    state === 'active' ? (title.hasTense ? '' : ' — running') : state === 'approval' ? ' — awaiting approval' : ''
+  }`;
+};
+
 /**
  * Describe every live family represented by an adjacent tool group, in the order each first ran.
  *
- * A failed or denied call reads as the work it did: the line names the work, as Claude's do. A group's own line
- * (`countFailures`) then tallies the calls that failed, so a failure inside a folded group is never hidden.
+ * A failed or denied call reads as the work it did: the line names the work, as Claude's do. How many calls failed is
+ * a separate fact ({@link countFailedActivity}) that each line draws in its own segment, never inside these words.
  *
  * @param parts - The group's tool parts.
  * @param options - `settled` reads a call the turn ended without settling (a steered segment's) as done, never as
- *   still running or awaiting approval; `countFailures` adds "· 2 failed" when calls failed.
+ *   still running or awaiting approval.
  * @returns The summary, such as "Read files, ran commands".
  */
 export const describeActivity = (
   parts: readonly MyMessagePart[],
-  options: { readonly settled?: boolean; readonly countFailures?: boolean } = {},
+  options: { readonly settled?: boolean } = {},
 ): string => {
   const orderedFamilies: ActivityFamily[] = [];
   const byFamily = new Map<ActivityFamily, MyMessagePart[]>();
@@ -522,30 +504,39 @@ export const describeActivity = (
     }
     byFamily.get(family)!.push(part);
   }
-  const failures = options.countFailures ? parts.filter((part) => isFailedActivityPart(part)).length : 0;
-  const phrases = orderedFamilies
+  return orderedFamilies
     .map((family, index) => {
       const familyParts = byFamily.get(family)!;
-      const outcome = familyState(familyParts);
-      const state = options.settled ? 'completed' : outcome;
-      const title = family === 'other' ? displayTitle(familyParts.at(-1)!, state === 'active') : undefined;
+      const state = options.settled ? 'completed' : familyState(familyParts);
       const phrase =
-        title === undefined
-          ? familyLabels[family as Exclude<ActivityFamily, 'other'>][state]
-          : `${title.text}${
-              state === 'active'
-                ? title.hasTense
-                  ? ''
-                  : ' — running'
-                : state === 'approval'
-                  ? ' — awaiting approval'
-                  : ''
-            }`;
+        family === 'other'
+          ? otherPhrase(familyParts, state)
+          : family === 'mcp'
+            ? (mcpPhrase(familyParts, state) ?? familyLabels.mcp[state])
+            : familyLabels[family][state];
       return index === 0 ? phrase : lowerInitial(phrase);
     })
     .join(', ');
-  return failures === 0 ? phrases : `${phrases} · ${String(failures)} failed`;
 };
+
+/**
+ * How many steps failed, by {@link failedOutcomeOf}: the count every activity line shows as "· N failed".
+ *
+ * @param parts - The steps.
+ * @returns The number that failed.
+ */
+export const countFailedActivity = (parts: readonly MyMessagePart[]): number =>
+  parts.filter((part) => failedOutcomeOf(part)).length;
+
+/**
+ * An activity line's whole text: its summary and, when steps failed, their count. Lines draw the count in a segment
+ * of its own; this is the text for a region's name or a fallback that has no segments.
+ *
+ * @param summary - The families, from {@link describeActivity}.
+ * @param failures - How many steps failed.
+ * @returns "Ran commands · 3 failed", or the summary alone.
+ */
+export const activityLineText = (summary: string, failures: number): string => `${summary}${failedSuffix(failures)}`;
 
 /** Last message-part index that produces visible assistant history. */
 export const findLastMeaningfulPartIndex = (parts: readonly MyMessagePart[]): number => {
@@ -589,7 +580,8 @@ export const groupAssistantParts = (
       category: isReasoning ? 'reasoning' : 'research',
       parts: pendingParts,
       partIndices: pendingIndices,
-      summary: isReasoning ? '' : describeActivity(toolParts, { countFailures: true }),
+      summary: isReasoning ? '' : describeActivity(toolParts),
+      failures: isReasoning ? 0 : countFailedActivity(toolParts),
       families: [...new Set(toolParts.map((part) => activityFamily(part)))],
     });
     pendingParts = [];
@@ -657,6 +649,8 @@ export type WorkingNarrative = {
   readonly answer: readonly ActivityGroup[];
   /** The fold line's detail, naming every tool family the narrative ran. */
   readonly summary: string;
+  /** How many of the narrative's steps failed: the fold line's "· N failed", the sum of its group lines' counts. */
+  readonly failures: number;
 };
 
 /**
@@ -706,6 +700,7 @@ export const splitWorkingNarrative = (groups: readonly ActivityGroup[]): Working
     kept,
     answer,
     summary: describeActivity(toolParts, { settled: true }),
+    failures: countFailedActivity(toolParts),
   };
 };
 

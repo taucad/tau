@@ -1,6 +1,6 @@
 import { Component, Fragment, createContext, useContext } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
-import { RotateCcw, TriangleAlert } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import type { MyMessagePart, MyUIMessage } from '@taucad/chat';
 import { Button } from '@taucad/ui/components/button';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
@@ -153,51 +153,31 @@ const reportPartFailure = ({ error, componentStack, part, identity, surface }: P
 };
 
 /**
- * A short name of what a part shows, for its failed step. Display only: never reported.
- *
- * @param part - The part that failed.
- * @returns A noun such as `read file`, `text` or `thought`.
- */
-const partNoun = (part: MyMessagePart): string => {
-  if (part.type === 'dynamic-tool') {
-    return part.toolName.replaceAll('_', ' ');
-  }
-  if (part.type.startsWith('tool-')) {
-    return part.type.slice('tool-'.length).replaceAll('_', ' ');
-  }
-  if (part.type === 'reasoning') {
-    return 'thought';
-  }
-  if (part.type.startsWith('source-')) {
-    return 'source';
-  }
-  if (part.type.startsWith('data-')) {
-    return 'update';
-  }
-  return part.type;
-};
-
-/**
- * The error's constructor name, the only detail a failed step shows: its message can hold chat content.
+ * The error's constructor name, the only detail a failed step keeps, and only in its debug details: its message can
+ * hold chat content.
  *
  * @param error - The thrown value.
  * @returns `TypeError`, `Error`, … or the value's type for a non-error.
  */
 const errorName = (error: unknown): string => (error instanceof Error ? error.name : typeof error);
 
+/** The failed step's code: its closed line carries no reason, because the action already says what failed. */
+const renderFailedCode = 'RENDER_FAILED';
+
 function FailedStep({
-  noun,
+  action,
   text,
   error,
   retry,
-}: PartBoundaryFallbackProps & { readonly noun: string; readonly text: string }): React.JSX.Element {
+}: PartBoundaryFallbackProps & { readonly action: string; readonly text: string }): React.JSX.Element {
   return (
     <div className='flex min-w-0 items-start gap-1' data-slot='chat-part-failed'>
       <ChatToolError
         className='min-w-0 flex-1'
-        icon={TriangleAlert}
-        noun={noun}
-        errorText={`${text} (${errorName(error)})`}
+        action={action}
+        errorText={JSON.stringify({ errorCode: renderFailedCode, message: errorName(error) })}
+        reasons={{ [renderFailedCode]: '' }}
+        explanation={text}
       />
       {retry === undefined ? undefined : (
         <Button variant='ghost' size='xs' className='shrink-0' onClick={retry}>
@@ -239,7 +219,7 @@ export function ChatPart({ part, identity, surface = 'transcript', children }: C
           surface,
         });
       }}
-      fallback={(props) => <FailedStep {...props} noun={partNoun(part)} text="Tau couldn't show this step." />}
+      fallback={(props) => <FailedStep {...props} action='show this step' text='Tau couldn’t show this step.' />}
     >
       {children}
     </PartBoundary>
@@ -279,7 +259,9 @@ export function ChatMessageBoundary({
             ...(componentStack ? { componentStack } : {}),
           });
         }}
-        fallback={(props) => <FailedStep {...props} noun='message' text="Tau couldn't show this message." />}
+        fallback={(props) => (
+          <FailedStep {...props} action='show this message' text='Tau couldn’t show this message.' />
+        )}
       >
         {children}
       </PartBoundary>

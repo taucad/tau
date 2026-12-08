@@ -235,6 +235,7 @@ vi.mock('@taucad/chat-ui/components/chat-activity-group', async (importOriginal)
   ChatActivityGroup: ({
     children,
     summary,
+    failures,
     label,
     leading,
     meta,
@@ -242,6 +243,7 @@ vi.mock('@taucad/chat-ui/components/chat-activity-group', async (importOriginal)
   }: {
     readonly children: React.ReactNode;
     readonly summary: string;
+    readonly failures?: number;
     readonly label?: React.ReactNode;
     readonly leading?: React.ReactNode;
     readonly meta?: React.ReactNode;
@@ -250,6 +252,7 @@ vi.mock('@taucad/chat-ui/components/chat-activity-group', async (importOriginal)
     <div
       data-testid='chat-activity-group'
       data-summary={summary}
+      data-failures={failures}
       data-live={String(leading !== undefined)}
       data-settled={String(isSettled ?? false)}
     >
@@ -849,7 +852,7 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} isPastTurn />);
 
-    const line = screen.getByRole('button', { name: /^Worked · read files, ran commands$/u });
+    const line = screen.getByRole('button', { name: /^Worked · read files, ran commands · 1 failed$/u });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('The nut is 8 mm across flats.')).toBeVisible();
     expect(screen.queryByText('Reading the model first.')).not.toBeInTheDocument();
@@ -862,6 +865,16 @@ describe('ChatMessage older turn fold', () => {
     expect(within(narrative).getByText('Reading the model first.')).toBeVisible();
     expect(within(narrative).getByText('Now the tests.')).toBeVisible();
     expect(within(narrative).getAllByTestId('chat-activity-group')).toHaveLength(3);
+    // The fold's count is the sum of its group lines' counts.
+    expect(
+      within(narrative)
+        .getAllByTestId('chat-activity-group')
+        .map((group) => [group.dataset['summary'], group.dataset['failures']]),
+    ).toEqual([
+      ['Read files', '0'],
+      ['Ran commands', '1'],
+      ['Read files', '0'],
+    ]);
     expect(within(narrative).queryByText('The nut is 8 mm across flats.')).not.toBeInTheDocument();
   });
 
@@ -893,7 +906,7 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} />);
 
-    const line = screen.getByRole('button', { name: /^Worked for 5m 32s · read files, ran commands$/u });
+    const line = screen.getByRole('button', { name: /^Worked for 5m 32s · read files, ran commands · 1 failed$/u });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('The nut is 8 mm across flats.')).toBeVisible();
     expect(screen.queryByText('Reading the model first.')).not.toBeInTheDocument();
@@ -904,7 +917,9 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} isPastTurn />);
 
-    expect(screen.getByRole('button', { name: /^Worked for 7s · read files, ran commands$/u })).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: /^Worked for 7s · read files, ran commands · 1 failed$/u }),
+    ).toBeVisible();
   });
 
   it('waits for the next request when the reader opened a line while the turn ran, even if the list remounts it', () => {
@@ -1070,7 +1085,7 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} />);
 
-    expect(screen.getByRole('button', { name: /^Worked · read files, ran commands$/u })).toBeVisible();
+    expect(screen.getByRole('button', { name: /^Worked · read files, ran commands · 1 failed$/u })).toBeVisible();
   });
 
   it('leaves a turn whose narrative is one line alone', () => {

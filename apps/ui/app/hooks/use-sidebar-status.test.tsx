@@ -635,16 +635,17 @@ describe('use-sidebar-status — pin (a): every agent-state row renders from a d
       );
 
       const renderedRow = link.closest<HTMLElement>(`[data-slot=${target}-trigger]`);
-      /* D2: one mark per row, and none on a plain row. */
+      /* D2: one mark per chat row, and none on a plain row. A project row draws no status at all: its facts
+         reach assistive tech through the sentence above. */
       const marks = Array.from(
         renderedRow?.querySelectorAll<HTMLElement>('[data-glyph]') ?? [],
         (glyph) => glyph.dataset['glyph'],
       );
-      expect(marks).toEqual(mark === 'none' ? [] : [mark]);
+      expect(marks).toEqual(mark === 'none' || target === 'project' ? [] : [mark]);
       /* D4: branch, dirty and backup left the sidebar. */
       expect(renderedRow?.querySelector('[data-slot=branch-chip], [data-slot=dirty-pip]')).toBeNull();
-      /* D15: the name dissolves; it never clips at an ellipsis. A project's name hugs its text, so it dissolves
-         only when it overflows, before the chevron that follows it (sidebar hierarchy blueprint R4). */
+      /* D15: the name dissolves; it never clips at an ellipsis. A project's name, like a chat's, dissolves only
+         when it overflows the row (sidebar hierarchy blueprint R4). */
       expect(link.querySelector('.fade-label')?.textContent).toBe(accessibleName);
       expect(link.querySelector('.truncate')).toBeNull();
     },

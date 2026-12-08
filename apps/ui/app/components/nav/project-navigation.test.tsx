@@ -426,21 +426,15 @@ describe('ProjectNavigation', () => {
 
   /* The spinner takes the row's status column, so a loading route never moves the
    * name, and the pointer that started it cannot hide the spinner: the actions wait. */
-  it('spins in the status column of the destination project only', () => {
+  it('marks the destination project busy for assistive tech but draws no spinner on its row', () => {
     pendingLocation = { pathname: '/w/home/Two%20space', search: '' };
     render(<ProjectNavigation />);
 
     const pendingLink = screen.getByRole('link', { name: 'Two' });
-    const idleLink = screen.getByRole('link', { name: 'One' });
     expect(pendingLink).toHaveAttribute('aria-busy', 'true');
-    expect(pendingLink.querySelector('.spin-glyph')).toBeNull();
     const row = pendingLink.closest<HTMLElement>('[data-slot=project-trigger]');
-    const mark = row?.querySelector<HTMLElement>('[data-slot=row-end] [data-glyph]');
-    expect(mark?.dataset['glyph']).toBe('pending');
-    expect(mark?.querySelector('.spin-glyph')).toBeInTheDocument();
-    expect(mark?.parentElement?.className).not.toContain('group-hover/row:hidden');
-    expect(row?.querySelector('[data-slot=row-end]')?.lastElementChild).toHaveClass('hidden');
-    expect(idleLink.closest('[data-slot=project-trigger]')?.querySelector('.spin-glyph')).toBeNull();
+    expect(row?.querySelector('.spin-glyph')).toBeNull();
+    expect(row?.querySelector('[data-glyph]')).toBeNull();
   });
 
   it('opens the rename field on a double-click, but not from the disclosure control', () => {
@@ -603,7 +597,7 @@ describe('ProjectNavigation', () => {
   /* Q4 (amending D3, EQ4): a collapsed project's rollup rests in the row's last column, where chat marks rest, and
    * gives way to the actions once the row is reached; expanded, only its session's own facts. Q14 (amending D12): the
    * description says no running state. */
-  it('rests the rollup at the row end only while collapsed, and says nothing about running', () => {
+  it('draws no status on a project row, collapsed or expanded, and says the rollup only to assistive tech', () => {
     pathname = '/w/home/one';
     liveProjectIds = ['proj_one', 'proj_two'];
     mockRow.mockImplementation((projectId: string) => ({
@@ -615,58 +609,55 @@ describe('ProjectNavigation', () => {
     }));
     render(<ProjectNavigation />);
 
-    const collapsedToggle = screen.getByRole('button', { name: 'Expand Two' });
-    expect(collapsedToggle.querySelector('[data-glyph]')).toBeNull();
-    const collapsedRow = collapsedToggle.closest<HTMLElement>('[data-slot=project-trigger]');
-    const mark = collapsedRow?.querySelector<HTMLElement>('[data-slot=row-end] [data-glyph]');
-    expect(mark?.dataset['glyph']).toBe('attention');
-    expect(mark?.querySelector('.absolute')).toHaveTextContent('2');
-    expect(mark?.parentElement).toHaveClass('pointer-fine:group-hover/row:hidden');
-    const collapsedLink = screen.getByRole('link', { name: 'Two' });
-    expect(descriptionOf(collapsedLink)).toMatchTextContent(/^2 need you$/u);
+    const collapsedRow = screen
+      .getByRole('button', { name: 'Expand Two' })
+      .closest<HTMLElement>('[data-slot=project-trigger]');
+    expect(collapsedRow?.querySelector('[data-glyph]')).toBeNull();
+    expect(descriptionOf(screen.getByRole('link', { name: 'Two' }))).toMatchTextContent(/^2 need you$/u);
 
     const expandedRow = screen.getByRole('button', { name: 'Collapse One' }).closest('[data-slot=project-trigger]');
     expect(expandedRow?.querySelector('[data-glyph]')).toBeNull();
     expect(screen.getByRole('link', { name: 'One' })).not.toHaveAttribute('aria-describedby');
   });
 
-  /* Q1, Q9, Q10, D15: the name hugs its text and dissolves before the chevron that follows it; the link reaches over
-   * the rest of the row; ⋯ then New chat sit 4 px apart in a slot reserved at the row's end. */
-  it('follows the name with its chevron and reserves the actions a slot at the row end', () => {
+  /* The chevron leads the row in the nav icons' column; the name fills the row to its end and dissolves there (D15);
+   * ⋯ then New chat sit 2 px apart over the name's tail, as a chat row's ⋯ does. Tab order: chevron, name, ⋯, +. */
+  it('leads the row with its chevron and overlays the actions on the name', () => {
     render(<ProjectNavigation />);
     const link = screen.getByRole('link', { name: 'Two' });
     const row = link.closest<HTMLElement>('[data-slot=project-trigger]');
-    expect(row).toHaveClass('fade-row', 'h-7');
-    expect(link).toHaveClass(
-      'font-medium',
-      'text-muted-foreground',
-      'group-data-[active=true]/row:text-foreground',
-      'text-xs',
-      'after:absolute',
-      'after:inset-0',
-    );
+    expect(row).toHaveClass('fade-row', 'h-7', 'md:pointer-coarse:pl-0');
+    /* The name takes the row's size and colour, as a chat's does, one weight heavier. */
+    expect(link).toHaveClass('font-medium', 'flex-1', 'touch-target');
+    expect(link).not.toHaveClass('text-xs', 'max-md:text-sm', 'text-muted-foreground', 'after:absolute');
     expect(link.querySelector('.fade-label')).toHaveTextContent('Two');
+    expect(link.querySelector('.fade-label')).toHaveClass('flex-1');
     expect(row?.querySelector('.truncate')).toBeNull();
-    expect(link.closest('[data-slot=name-region]')).toHaveClass('relative');
+    expect(row?.querySelector('[data-slot=name-region], [data-slot=row-end]')).toBeNull();
     const toggle = screen.getByRole('button', { name: /^(Expand|Collapse) Two$/u });
-    expect(link.compareDocumentPosition(toggle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(toggle).toHaveClass('relative', 'z-1');
+    expect(row?.firstElementChild).toBe(toggle);
+    expect(toggle).not.toHaveClass('z-1');
+    expect(toggle).toHaveAttribute('aria-controls', 'project-chats-proj_two');
     const more = screen.getByRole('button', { name: 'More actions for Two' });
     const newChat = screen.getByRole('button', { name: 'New chat in Two' });
+    expect(toggle.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(link.compareDocumentPosition(more)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(more.compareDocumentPosition(newChat)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    /* R13: the actions rest hidden on fine pointers and show on hover, focus and coarse pointers. */
-    expect(more.closest('[data-slot=row-end]')?.lastElementChild).toHaveClass(
-      'gap-1',
+    /* R13: the actions rest hidden on fine pointers and show on hover, focus and coarse pointers, over the name. */
+    const actions = more.closest('[data-slot=row-actions]');
+    expect(actions).toHaveClass(
+      'fade-action',
+      'absolute',
       'hidden',
       'group-hover/row:flex',
       'group-focus-within/row:flex',
       'pointer-coarse:flex',
+      'pointer-coarse:relative',
     );
-    const actions = more.closest('[data-slot=row-actions]');
-    expect(actions).not.toHaveClass('absolute');
-    expect(actions?.querySelector('[data-slot=row-end]')).toHaveClass('pointer-fine:w-13');
+    expect(actions?.lastElementChild).toHaveClass('gap-0.5', 'pointer-coarse:gap-1');
+    expect(actions?.lastElementChild).toContainElement(more);
     expect(actions).toContainElement(newChat);
-    expect(link.closest('[data-slot=name-region]')).not.toContainElement(actions as HTMLElement);
+    expect(link).not.toContainElement(actions as HTMLElement);
     expect(screen.queryByRole('button', { name: projectStatusName })).not.toBeInTheDocument();
   });
 

@@ -649,11 +649,11 @@ catalogs:
       specifier: ^1.7.2
       version: 1.7.2
     geospec:
-      specifier: 0.7.1-next.542
-      version: 0.7.1-next.542
+      specifier: 0.7.1
+      version: 0.7.1
     geospec-engine:
-      specifier: 0.7.1-next.542
-      version: 0.7.1-next.542
+      specifier: 0.7.1
+      version: 0.7.1
     graphics-debug:
       specifier: 0.0.100
       version: 0.0.100
@@ -1709,10 +1709,10 @@ importers:
         version: 63.0.0(eslint@9.32.0(jiti@2.7.0)(supports-color@11.0.0))
       geospec:
         specifier: 'catalog:'
-        version: 0.7.1-next.542(vitest@5.1.2)
+        version: 0.7.1(vitest@5.1.2)
       geospec-engine:
         specifier: 'catalog:'
-        version: 0.7.1-next.542
+        version: 0.7.1
       gray-matter:
         specifier: 'catalog:'
         version: 4.0.3
@@ -2019,7 +2019,7 @@ importers:
         version: 8.18.2
       geospec:
         specifier: 'catalog:'
-        version: 0.7.1-next.542(vitest@5.1.2)
+        version: 0.7.1(vitest@5.1.2)
       ws:
         specifier: 'catalog:'
         version: 8.22.0
@@ -2190,7 +2190,7 @@ importers:
         version: 0.8.3
       geospec-engine:
         specifier: 'catalog:'
-        version: 0.7.1-next.542
+        version: 0.7.1
       libassimp:
         specifier: 'catalog:'
         version: 0.4.1
@@ -3871,10 +3871,10 @@ importers:
         version: 0.11.0-beta.5
       geospec:
         specifier: 'catalog:'
-        version: 0.7.1-next.542(vitest@5.1.2)
+        version: 0.7.1(vitest@5.1.2)
       geospec-engine:
         specifier: 'catalog:'
-        version: 0.7.1-next.542
+        version: 0.7.1
     devDependencies:
       '@taucad/runtime':
         specifier: workspace:*
@@ -5058,10 +5058,10 @@ importers:
         version: 8.18.2
       geospec:
         specifier: 'catalog:'
-        version: 0.7.1-next.542(vitest@5.1.2)
+        version: 0.7.1(vitest@5.1.2)
       geospec-engine:
         specifier: 'catalog:'
-        version: 0.7.1-next.542
+        version: 0.7.1
       ws:
         specifier: 'catalog:'
         version: 8.22.0
@@ -5400,10 +5400,10 @@ importers:
         version: 5.3.0(supports-color@11.0.0)
       geospec:
         specifier: 'catalog:'
-        version: 0.7.1-next.542(vitest@5.1.2)
+        version: 0.7.1(vitest@5.1.2)
       geospec-engine:
         specifier: 'catalog:'
-        version: 0.7.1-next.542
+        version: 0.7.1
       isbot:
         specifier: 'catalog:'
         version: 5.2.2
@@ -5886,7 +5886,7 @@ importers:
         version: link:../../packages/workbench
       geospec:
         specifier: 'catalog:'
-        version: 0.7.1-next.542(vitest@5.1.2)
+        version: 0.7.1(vitest@5.1.2)
       js-yaml:
         specifier: 'catalog:'
         version: 4.3.2
@@ -5905,7 +5905,7 @@ importers:
         version: 4.0.9
       geospec-engine:
         specifier: 'catalog:'
-        version: 0.7.1-next.542
+        version: 0.7.1
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -6194,7 +6194,7 @@ importers:
         version: link:../../packages/runtime-testing
       geospec:
         specifier: 'catalog:'
-        version: 0.7.1-next.542(vitest@5.1.2)
+        version: 0.7.1(vitest@5.1.2)
       libcascade:
         specifier: 'catalog:'
         version: 3.1.0
@@ -6545,10 +6545,10 @@ importers:
         version: 3.4.2
       geospec:
         specifier: 'catalog:'
-        version: 0.7.1-next.542(vitest@5.1.2)
+        version: 0.7.1(vitest@5.1.2)
       geospec-engine:
         specifier: 'catalog:'
-        version: 0.7.1-next.542
+        version: 0.7.1
       ink:
         specifier: 'catalog:'
         version: 6.8.0(@types/react@19.2.17)(react@19.3.1)
@@ -6946,10 +6946,10 @@ importers:
         version: 8.18.2
       geospec:
         specifier: 'catalog:'
-        version: 0.7.1-next.542(vitest@5.1.2)
+        version: 0.7.1(vitest@5.1.2)
       geospec-engine:
         specifier: 'catalog:'
-        version: 0.7.1-next.542
+        version: 0.7.1
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -8317,7 +8317,7 @@ importers:
         version: link:../plugins/zoo
       geospec:
         specifier: 'catalog:'
-        version: 0.7.1-next.542(vitest@5.1.2)
+        version: 0.7.1(vitest@5.1.2)
     devDependencies:
       '@taucad/telemetry':
         specifier: workspace:*
@@ -8632,7 +8632,7 @@ importers:
         version: link:../../libs/types
       geospec:
         specifier: 'catalog:'
-        version: 0.7.1-next.542(vitest@5.1.2)
+        version: 0.7.1(vitest@5.1.2)
       replicad:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.0
         version: '@taulabs/replicad@1.2.1-taulabs.0'
@@ -21446,32 +21446,32 @@ packages:
     resolution: {integrity: sha512-3hN7NaskYvMDLQY55gnW3NQ+mesEAepTqlg+VEbj7zzqEMBVNhzcGYYeqFo/TlYz6eQiFcp1HcsCZO+nGgS8zg==}
     engines: {node: '>=6.9.0'}
 
-  geospec-engine-darwin-arm64@0.7.1-next.542:
-    resolution: {integrity: sha512-oHYZKeJwD0i7neZqilMxPRNDKjreKDoUCgIvkf3uQwxDgafDfTPvXXQ32Mm5OVMdG1ukS1QUuzDoaQHIxeblHA==}
+  geospec-engine-darwin-arm64@0.7.1:
+    resolution: {integrity: sha512-yuRSNBokis+0MnA+cYXlz94T+pp+OoqA0vEdlgpnmw5TXCyPV9RkBN+kZvdkvqg/VxHBwn70uRxAsgt6OmNZNg==}
     engines: {node: '>=24.0.0'}
     cpu: [arm64]
     os: [darwin]
 
-  geospec-engine-linux-arm64-gnu@0.7.1-next.542:
-    resolution: {integrity: sha512-A2nAtkfEljDDuM8+RprNfxjEfcBF7BweKLkZEQPzXWsk8lVQVd7p8Dhn3gDTRdijyF9kc414Il8XhbWNpaMHUA==}
+  geospec-engine-linux-arm64-gnu@0.7.1:
+    resolution: {integrity: sha512-aOFOmNt5v8z88P6qn/AVjhTi5/5LxNWkjoJI+/glzxjhTvd7KzkX79JEHjUal9P3HVtBmj3b/byk2BSwVWHmxw==}
     engines: {node: '>=24.0.0'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  geospec-engine-linux-x64-gnu@0.7.1-next.542:
-    resolution: {integrity: sha512-/f81AOBcDiAg82y/8mI8U4yYZq/JzvpCqlLojbqshG4RjUekEW53lPFSNsTHIha+oU5AFwhaQsxJWQPhTKW6HQ==}
+  geospec-engine-linux-x64-gnu@0.7.1:
+    resolution: {integrity: sha512-IWoAtHJybKHe9ld5sJGT/B5TGY1iDQtdvct4laPSqa35wS+I4rMAsOmS3zdMmvi/T0dL2yd48LlpBgSnGckCTQ==}
     engines: {node: '>=24.0.0'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  geospec-engine@0.7.1-next.542:
-    resolution: {integrity: sha512-MY9O4vnRCf+6FXJVoliS/EdOYEsL3Vh80aqslo9+CadOVnoIgzmm9tJu892VFn69VaXoa4rATEkBWVrCg3QDGA==}
+  geospec-engine@0.7.1:
+    resolution: {integrity: sha512-LXFPg03Ox0BkeOMNoR2d5MCOsQeNsk8lSfFPgytbw/QXbzmR6fuJwpk9/X8+XzfqmyE7OcPFQLc9HhInYbHquA==}
     engines: {node: '>=24.0.0'}
 
-  geospec@0.7.1-next.542:
-    resolution: {integrity: sha512-9Kz9KCtoE48Kp0idRC8nHDXGeqNk2A0mgWjDlUEssH2bzta6cHRXlyCOSU6xZXA8uyrD1Tgy7z35ST0fuhTltQ==}
+  geospec@0.7.1:
+    resolution: {integrity: sha512-c6P9Y1654WvMRK8kmukxVBeA9kFRv72b8/rhmvNG1FTvNv/hnXVsyaj22nAyfx7ETh8Q+mqY5mjb+UJbGNxfXg==}
     engines: {node: '>=24.0.0'}
     hasBin: true
     peerDependencies:
@@ -42519,25 +42519,25 @@ snapshots:
 
   gensync@1.0.0-beta.2: {}
 
-  geospec-engine-darwin-arm64@0.7.1-next.542:
+  geospec-engine-darwin-arm64@0.7.1:
     optional: true
 
-  geospec-engine-linux-arm64-gnu@0.7.1-next.542:
+  geospec-engine-linux-arm64-gnu@0.7.1:
     optional: true
 
-  geospec-engine-linux-x64-gnu@0.7.1-next.542:
+  geospec-engine-linux-x64-gnu@0.7.1:
     optional: true
 
-  geospec-engine@0.7.1-next.542:
+  geospec-engine@0.7.1:
     optionalDependencies:
-      geospec-engine-darwin-arm64: 0.7.1-next.542
-      geospec-engine-linux-arm64-gnu: 0.7.1-next.542
-      geospec-engine-linux-x64-gnu: 0.7.1-next.542
+      geospec-engine-darwin-arm64: 0.7.1
+      geospec-engine-linux-arm64-gnu: 0.7.1
+      geospec-engine-linux-x64-gnu: 0.7.1
 
-  geospec@0.7.1-next.542(vitest@5.1.2):
+  geospec@0.7.1(vitest@5.1.2):
     dependencies:
       esbuild: 0.28.2
-      geospec-engine: 0.7.1-next.542
+      geospec-engine: 0.7.1
       zod: 4.6.7
     optionalDependencies:
       vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.1)(jsdom@26.0.0(canvas@3.2.3))(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))

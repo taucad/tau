@@ -14,8 +14,8 @@
 
 /** One step that brings a surface to a state. Selectors are CSS, resolved in the page. */
 export type SurfaceStep =
-  /* `button: 'right'` opens a context menu. */
-  | Readonly<{ click: string; button?: 'right' }>
+  /* `button: 'right'` opens a context menu; `ifPresent` skips the click where nothing matches (a phone-only control). */
+  | Readonly<{ click: string; button?: 'right'; ifPresent?: boolean }>
   | Readonly<{ press: string }>
   | Readonly<{ hover: string }>
   | Readonly<{ waitFor: string }>;

@@ -276,7 +276,8 @@ describe('ChatViewerControls', () => {
 
       const list = within(row).getByRole('list', { name: 'Measurements' });
       expect(list.compareDocumentPosition(count)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(row.closest('[data-slot="viewer-controls"]')).toHaveClass('rounded-lg');
+      // Rows above the line turn the capsule into a box concentric with the line's circles.
+      expect(row.closest('[data-slot="viewer-controls"]')).toHaveClass('rounded-[1.125rem]');
     });
 
     it('should stack the Section row and its editor above the Measuring row, above the controls', async () => {

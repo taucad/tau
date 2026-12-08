@@ -398,7 +398,8 @@ async function openSeed(viewport: { readonly width: number; readonly height: num
     await target.expectUrl(/\/w\/[^/]+\/[^/]+/u, 60_000);
   }
   await target.expectVisible(navigation(), 60_000);
-  await target.expectVisible(selectors.getByRole('group', { name: 'Viewer controls' }).first(), 60_000);
+  // A phone's viewer bar starts closed behind its toggle; the toggle says the stage is drawn.
+  await target.expectVisible(selectors.getByRole('button', { name: 'Show viewer tools' }).first(), 60_000);
   expect(await target.evaluate(() => globalThis.matchMedia('(pointer: coarse)').matches)).toBe(true);
 }
 

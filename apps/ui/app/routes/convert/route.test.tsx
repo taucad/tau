@@ -66,7 +66,9 @@ describe('ConverterViewer', () => {
     renderViewer();
 
     const surface = screen.getByRole('group', { name: 'Viewer controls' }).closest('[data-slot="viewer-controls"]')!;
-    const strip = surface.parentElement!;
+    // The bar sits in its dock beside the show and hide toggle; the dock fills the strip.
+    const dock = surface.parentElement!;
+    const strip = dock.parentElement!;
     // Safe centring: a bar wider than the strip starts at its left edge rather than centring off the screen.
     expect(strip).toHaveClass(
       'pointer-events-none',
@@ -77,7 +79,8 @@ describe('ConverterViewer', () => {
       '@container/viewer',
     );
     expect(strip).not.toHaveClass('items-center', 'right-84');
-    expect(strip.lastElementChild).toBe(surface);
+    expect(dock).toHaveAttribute('data-slot', 'viewer-controls-dock');
+    expect(strip.lastElementChild).toBe(dock);
   });
 });
 

@@ -9,6 +9,7 @@ import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import { projectToManifest } from '@taucad/types';
 import type { ProjectLoadInput, ProjectRetrievedEvent } from '#machines/project.machine.js';
 import { Button } from '@taucad/ui/components/button';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { CadViewer } from '@taucad/viewer/cad/cad-viewer';
 import {
@@ -102,7 +103,9 @@ export const ConverterViewer = memo(function ({
 }): React.JSX.Element {
   const enableSurfaces = useGraphicsSelector((state) => state.context.enableSurfaces);
   const enableLines = useGraphicsSelector((state) => state.context.enableLines);
-  const enableGizmo = useGraphicsSelector((state) => state.context.enableGizmo);
+  // A phone draws no view cube, as in the project viewer.
+  const isMobile = useIsMobile();
+  const enableGizmo = useGraphicsSelector((state) => state.context.enableGizmo) && !isMobile;
   const enableGrid = useGraphicsSelector((state) => state.context.enableGrid);
   const enableAxes = useGraphicsSelector((state) => state.context.enableAxes);
   const enableMatcap = useGraphicsSelector((state) => state.context.enableMatcap);

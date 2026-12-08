@@ -540,7 +540,7 @@ describe('view cube adapter', () => {
 
       expect([gizmo.options.roll, ...restyles(gizmo).map((options) => options.roll)]).toEqual([roll, roll]);
       expect(gizmo.options.navigation).toEqual({ enabled: true });
-      expect(gizmo.options.offset).toEqual({ top: 24, bottom: 24, right: 24 });
+      expect(gizmo.options.offset).toEqual({ top: 8, bottom: 8, right: 8 });
     },
   );
 

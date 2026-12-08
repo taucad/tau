@@ -114,6 +114,7 @@ async function readBarLayout(): Promise<BarLayout> {
     return {
       viewer: viewerBox,
       bar: barBox,
+      toggle: toBox(layout?.querySelector('[data-slot="viewer-controls-toggle"]')),
       controls,
       section: toBox(bar?.querySelector('[data-tool-bar="section"]')),
       measure: toBox(bar?.querySelector('[data-tool-bar="measure"]')),
@@ -121,7 +122,14 @@ async function readBarLayout(): Promise<BarLayout> {
   });
 }
 
-const centerX = (box: Box): number => (box.left + box.right) / 2;
+/** The bar opens out of the corner: it ends 8 px before the show and hide toggle, 8 px in from the viewer's right. */
+const expectDocked = (layout: Readonly<{ viewer: Box; bar: Box; toggle?: Box }>): void => {
+  if (!layout.toggle) {
+    throw new Error('The viewer has no show and hide toggle.');
+  }
+  expect(layout.viewer.right - layout.toggle.right, 'the toggle should sit in the corner').toBeCloseTo(8, 0);
+  expect(layout.toggle.left - layout.bar.right, 'the bar should end beside the toggle').toBeCloseTo(8, 0);
+};
 
 /** The name of the tool row holding focus. */
 async function readFocusedRow(): Promise<string | undefined> {
@@ -179,10 +187,10 @@ async function clickWorldPoint(point: Point): Promise<void> {
 }
 
 describe('Viewer controls bar', () => {
-  it('should centre the bar and grow its rows upward above the controls row', async () => {
+  it('should dock the bar beside its toggle and grow its rows upward above the controls row', async () => {
     await openFixture();
     const idle = await readBarLayout();
-    expect(Math.abs(centerX(idle.bar) - centerX(idle.viewer)), 'the bar should be centred').toBeLessThanOrEqual(1);
+    expectDocked(idle);
     expect(idle.bar.top, 'the bar should sit inside the viewer').toBeGreaterThanOrEqual(idle.viewer.top);
     expect(idle.bar.bottom, 'the bar should sit inside the viewer').toBeLessThanOrEqual(idle.viewer.bottom);
 
@@ -204,7 +212,16 @@ describe('Viewer controls bar', () => {
     expect(section.bottom).toBeLessThanOrEqual(measure.top);
     expect(measure.bottom).toBeLessThanOrEqual(running.controls.top);
     expect(running.bar.top, 'the grown bar should stay inside the viewer').toBeGreaterThanOrEqual(running.viewer.top);
-    expect(Math.abs(centerX(running.bar) - centerX(running.viewer))).toBeLessThanOrEqual(1);
+    expectDocked(running);
+  });
+
+  it('should hide the bar behind its toggle and show it again', async () => {
+    await openFixture();
+    const hide = selectors.getByRole('button', { name: 'Hide viewer tools' });
+    await target.click(hide);
+    await target.expectCount(selectors.getByRole('group', { name: 'Viewer controls' }), 0);
+    await target.click(selectors.getByRole('button', { name: 'Show viewer tools' }));
+    await target.expectVisible(toolToggle('Section view'));
   });
 
   it('should run Section and Measure together, focus each started row and unwind them with Escape', async () => {

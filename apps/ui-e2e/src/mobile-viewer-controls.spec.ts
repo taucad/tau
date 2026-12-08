@@ -5,7 +5,8 @@ import * as target from '#support/external-target.js';
 import { prepareComposerPage } from '#support/chat-attachments.js';
 
 /**
- * The phone viewer bar on the real project route (D6–D8, T5, T6, T9; WP8): one centred line of 36px toolbar tools with
+ * The phone viewer bar on the real project route (D6–D8, T5, T6, T9; WP8): closed behind the show and hide toggle in the
+ * stage's bottom-right corner until tapped, then one line of 36px toolbar tools beside the toggle, with
  * no fullscreen, the tools a narrow frame cannot hold in a trailing More tools drawer, AR only where it can launch (never in Chromium, which has no Quick Look), nothing scrolling sideways, and
  * no control inside the model's image. Running tools keep their rows inside the stage and the controls line whole.
  */
@@ -19,6 +20,7 @@ type Layout = Readonly<{
   frame: Box;
   bar: Box;
   group: Box;
+  toggle: Box;
   buttons: ReadonlyArray<Readonly<{ name: string; box: Box; insideImage: boolean }>>;
   pageOverflow: number;
   rows?: Readonly<{ box: Box; scrollWidth: number; clientWidth: number }>;
@@ -58,10 +60,15 @@ const readLayout = async (): Promise<Layout> =>
       throw new Error('The viewer bar is not on a viewer stage.');
     }
     const rows = bar.querySelector('[data-slot="viewer-tool-rows"]');
+    const toggle = frame.querySelector('[data-slot="viewer-controls-toggle"]');
+    if (!toggle) {
+      throw new Error('The viewer has no show and hide toggle.');
+    }
     return {
       frame: toBox(frame),
       bar: toBox(bar),
       group: toBox(group),
+      toggle: toBox(toggle),
       buttons: [...group.querySelectorAll('button')]
         .filter((button) => button.getClientRects().length > 0)
         .map((button) => ({
@@ -74,7 +81,12 @@ const readLayout = async (): Promise<Layout> =>
     };
   });
 
-const centre = (box: Box): number => (box.left + box.right) / 2;
+/** The bar opens out of the corner: it ends 8 px before the toggle, which sits 8 px in from the stage's right edge. */
+const expectDocked = (layout: Layout): void => {
+  expect(layout.frame.right - layout.toggle.right).toBeCloseTo(8, 0);
+  expect(layout.toggle.left - layout.bar.right).toBeCloseTo(8, 0);
+  expect(layout.bar.bottom).toBeCloseTo(layout.toggle.bottom, 0);
+};
 
 async function openStage(viewport: { width: number; height: number }): Promise<void> {
   await target.commands.uiOpenTarget({ hasTouch: true, isMobile: true });
@@ -86,6 +98,9 @@ async function openStage(viewport: { width: number; height: number }): Promise<v
   // Model restores the stage (D8).
   await target.click(navButton('Model'), { touch: true });
   await expect.poll(async () => target.getAttribute(navButton('Model'), 'aria-current')).toBe('page');
+  // A phone's bar starts closed behind the toggle in the stage's corner.
+  await target.expectCount(controls(), 0);
+  await target.click(selectors.getByRole('button', { name: 'Show viewer tools' }), { touch: true });
   await target.expectVisible(controls(), 60_000);
   await target.expectVisible(controls().getByRole('button', { name: 'Section view' }), 60_000);
 }
@@ -93,7 +108,7 @@ async function openStage(viewport: { width: number; height: number }): Promise<v
 test.each([
   { width: 320, height: 640 },
   { width: 390, height: 844 },
-])('centres one line of 36px viewer tools with no fullscreen at $width×$height', async (viewport) => {
+])('opens one line of 36px viewer tools beside the toggle, with no fullscreen, at $width×$height', async (viewport) => {
   await openStage(viewport);
   const layout = await readLayout();
   const names = layout.buttons.map((button) => button.name);
@@ -106,10 +121,10 @@ test.each([
   expect(tools.indexOf('Section view')).toBeLessThan(tools.indexOf('Measure'));
   expect(tools.indexOf('Measure')).toBeLessThan(tools.indexOf('Fit view'));
   expect(tools.indexOf('Fit view')).toBeLessThan(tools.indexOf('Viewer settings'));
-  // A frame narrower than 384px lists Capture view to chat, when the chat offers it, in the trailing More tools drawer
-  // (WP8); a 390px frame keeps every tool in the line.
+  // A frame narrower than 408px lists Capture view to chat, when the chat offers it, in the trailing More tools drawer
+  // (WP8, with the toggle beside the line); a 414px frame keeps every tool in the line.
   expect(tools.at(-1)).toBe(names.includes('More tools') ? 'More tools' : 'Viewer settings');
-  if (viewport.width >= 384) {
+  if (viewport.width >= 408) {
     expect(names).not.toContain('More tools');
   } else {
     expect(names).not.toContain('Capture view to chat');
@@ -136,7 +151,7 @@ test.each([
     }
   }
 
-  expect(Math.abs(centre(layout.group) - centre(layout.frame))).toBeLessThanOrEqual(1);
+  expectDocked(layout);
   expect(layout.group.left).toBeGreaterThanOrEqual(layout.frame.left);
   expect(layout.group.right).toBeLessThanOrEqual(layout.frame.right);
   expect(layout.pageOverflow).toBeLessThanOrEqual(0);
@@ -200,7 +215,7 @@ test.each([
   expect(layout.bar.top).toBeGreaterThanOrEqual(layout.frame.top);
   expect(layout.bar.bottom).toBeLessThanOrEqual(layout.frame.bottom);
   expect(layout.group.top).toBeGreaterThanOrEqual(layout.frame.top);
-  expect(Math.abs(centre(layout.group) - centre(layout.frame))).toBeLessThanOrEqual(1);
+  expect(layout.bar.left).toBeGreaterThanOrEqual(layout.frame.left);
   expect(layout.rows, 'the tool rows should render in the bar').toBeDefined();
   expect(layout.rows!.scrollWidth).toBeLessThanOrEqual(layout.rows!.clientWidth);
   expect(layout.pageOverflow).toBeLessThanOrEqual(0);

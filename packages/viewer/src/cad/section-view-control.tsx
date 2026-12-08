@@ -258,6 +258,7 @@ export function ViewerToolButton({
           variant='ghost'
           size='icon-sm'
           surface='toolbar'
+          shape='round'
           aria-label={name}
           aria-pressed={isActive}
           aria-busy={isBusy}

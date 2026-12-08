@@ -683,6 +683,7 @@ export function ViewerSettings({
               variant='ghost'
               size='icon-sm'
               surface='toolbar'
+              shape='round'
               aria-label='Viewer settings'
               className={cn(className)}
             >
@@ -757,8 +758,9 @@ export function ViewerSettings({
           isFirst: is2dGeometry,
           children: (
             <>
+              {/* A phone's viewer draws no view cube, so it offers no switch for one. */}
               <DropdownMenuSwitchItem
-                className={cn(is2dGeometry && 'hidden')}
+                className={cn((is2dGeometry || isDrawer) && 'hidden')}
                 icon={<Rotate3D />}
                 description={sourceLine(marks['display.gizmo'])}
                 isChecked={enableGizmo}

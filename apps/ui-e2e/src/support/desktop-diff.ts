@@ -128,6 +128,9 @@ export const settle = async (page: Page): Promise<void> => {
 
 const runStep = async (page: Page, step: SurfaceStep): Promise<void> => {
   if ('click' in step) {
+    if (step.ifPresent === true && (await page.locator(step.click).count()) === 0) {
+      return;
+    }
     await page
       .locator(step.click)
       .first()

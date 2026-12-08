@@ -255,10 +255,10 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
     }
   });
 
-  it('should say it is capturing six views of a file, with one ellipsis', () => {
+  it('should say it is capturing views of a file without promising how many, with one ellipsis', () => {
     render(<ChatMessageToolScreenshot part={admittedForTest(buildInputPart('lib/skids.ts', 'multi_angle'))} />);
 
-    expect(screen.getByTestId('chat-tool-card-title').textContent).toBe('Capturing 6 views of lib/skids.ts…');
+    expect(screen.getByTestId('chat-tool-card-title').textContent).toBe('Capturing views of lib/skids.ts…');
     expect(screen.getByTestId('viewer-link').dataset['path']).toBe('lib/skids.ts');
   });
 

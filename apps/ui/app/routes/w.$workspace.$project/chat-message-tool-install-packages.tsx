@@ -53,6 +53,9 @@ const issueWords: Readonly<Record<PackageIssue['code'], string>> = {
   'manifest-conflict': 'package.json conflict',
 };
 
+/** Issues the resolver reports beside a lock it still wrote (`@taucad/bundler-core` `resolveDependencyTree`). */
+const warningIssueCodes: ReadonlySet<PackageIssue['code']> = new Set(['install-script-skipped']);
+
 /** `simplex-noise 4.0.3` when its locked version is known, else its name. */
 const named = (name: string, output: InstallPackagesOutput | undefined): string => {
   const locked = output?.packages.find((item) => item.name === name);
@@ -90,13 +93,18 @@ type Reading = Readonly<{ verb: string; detail: string; isRefused: boolean }>;
  */
 export const packagesReading = (input: InstallPackagesInput, output: InstallPackagesOutput): Reading => {
   const { add, remove, upgrade } = requestOf(input);
-  const firstIssue = output.issues[0];
+  /* A skipped install script is a warning beside a written lock, never why a change was refused. */
+  const blockingIssue = output.issues.find((issue) => !warningIssueCodes.has(issue.code));
   const issueCount = output.issues.length;
   const changesManifest = add.length + remove.length > 0;
-  /* A refusal writes nothing: an asked-for change left package.json as it was, or no package is locked. */
-  const isRefused = issueCount > 0 && (changesManifest ? !output.manifestChanged : output.packages.length === 0);
-  if (isRefused && firstIssue !== undefined) {
-    return { verb: 'Couldn’t', detail: `${packageAction(input)} · ${issueWords[firstIssue.code]}`, isRefused };
+  /*
+   * A refusal writes nothing: an asked-for change left package.json as it was, or no package is locked. A dependency
+   * added again at its current range also leaves package.json as it was, so only a blocking issue refuses.
+   */
+  const isRefused =
+    blockingIssue !== undefined && (changesManifest ? !output.manifestChanged : output.packages.length === 0);
+  if (isRefused) {
+    return { verb: 'Couldn’t', detail: `${packageAction(input)} · ${issueWords[blockingIssue.code]}`, isRefused };
   }
   const clauses = [
     ...(add.length === 0 ? [] : [`added ${namesText(add, output)}`]),

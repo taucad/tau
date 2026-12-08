@@ -141,12 +141,6 @@ const failedOutputOf = (errorText: string): ShellEnding | undefined => {
   return undefined;
 };
 
-/** The longest one-line command the header is trusted to show whole; a longer or multi-line one is repeated below. */
-const headerCommandLimit = 26;
-
-const isShownWholeInHeader = (command: string | undefined): boolean =>
-  command !== undefined && !command.includes('\n') && command.length <= headerCommandLimit;
-
 /** Scroll a cut-off tail to its end on mount: what a cut-off output keeps is its last part, so that is what shows. */
 // oxlint-disable-next-line typescript/no-restricted-types -- React callback refs receive null on detach.
 const scrollToEnd = (node: HTMLPreElement | null): void => {
@@ -200,13 +194,12 @@ function ShellBody({
   ];
   return (
     <div className='space-y-2 px-2 py-2 text-xs/5'>
-      {isShownWholeInHeader(input?.command) ? undefined : (
-        <CodeBlockContent>
-          <Pre className='max-h-40 overflow-auto font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap'>
-            {input?.command ?? ''}
-          </Pre>
-        </CodeBlockContent>
-      )}
+      {/* Always whole here: the header line truncates to its width, whatever the command's length. */}
+      <CodeBlockContent>
+        <Pre className='max-h-40 overflow-auto font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap'>
+          {input?.command ?? ''}
+        </Pre>
+      </CodeBlockContent>
       <p className='text-muted-foreground'>{facts.join(' · ')}</p>
       {input?.access === undefined ? undefined : (
         <p className='[overflow-wrap:anywhere]'>

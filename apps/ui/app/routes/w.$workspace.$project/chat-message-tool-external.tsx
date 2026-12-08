@@ -563,6 +563,9 @@ const countPhrase = (count: number, noun: string): string => {
   return `${String(count)} ${count === 1 ? singular : noun}`;
 };
 
+/** Longest field name a structured result's line carries; a server names its own fields. */
+const mcpKeyLimit = 40;
+
 const structuredSummaryOf = (value: unknown): StructuredSummary | undefined => {
   if (Array.isArray(value)) {
     return { heading: countPhrase(value.length, 'results'), lines: value.map((row) => rowLine(row)) };
@@ -579,7 +582,9 @@ const structuredSummaryOf = (value: unknown): StructuredSummary | undefined => {
   }
   const lines = Object.entries(value).flatMap(([key, field]) => {
     const text = scalarText(field) ?? (isRecord(field) ? rowLine(field) : undefined);
-    return text === undefined || text === '' ? [] : [`${toolIdWords(key)}: ${sanitizeAgentText(text, 140)}`];
+    return text === undefined || text === ''
+      ? []
+      : [`${sanitizeAgentText(toolIdWords(key), mcpKeyLimit)}: ${sanitizeAgentText(text, 140)}`];
   });
   return lines.length === 0 ? undefined : { lines };
 };
@@ -588,6 +593,26 @@ const structuredSummaryOf = (value: unknown): StructuredSummary | undefined => {
 const mcpRowLimit = 6;
 
 type McpBody = { readonly summary?: StructuredSummary; readonly text: string };
+
+/** Whether two parsed JSON values hold the same data, whatever order their keys were written in. */
+const isSameJson = (left: unknown, right: unknown): boolean => {
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((item, index) => isSameJson(item, right[index]))
+    );
+  }
+  if (isRecord(left) && isRecord(right)) {
+    const keys = Object.keys(left);
+    return (
+      keys.length === Object.keys(right).length &&
+      keys.every((key) => Object.hasOwn(right, key) && isSameJson(left[key], right[key]))
+    );
+  }
+  return Object.is(left, right);
+};
 
 /**
  * The body of an MCP result: its structured content as a summary and its text blocks as written. A text block that is
@@ -604,9 +629,16 @@ const mcpBodyOf = (result: McpResult, fallbackText: string): McpBody => {
   const parsedText = parseJson(joined);
   const structured = result.structured ?? parsedText;
   const summary = structuredSummaryOf(structured);
-  const text = summary !== undefined && parsedText !== undefined ? '' : sanitizeAgentBlock(joined);
+  /* Only text that is the structure itself is dropped: a distinct JSON note beside it (a warning) stays. */
+  const isSerializedStructure =
+    parsedText !== undefined && (result.structured === undefined || isSameJson(parsedText, result.structured));
+  const text = summary !== undefined && isSerializedStructure ? '' : sanitizeAgentBlock(joined);
   return { ...(summary === undefined ? {} : { summary }), text };
 };
+
+/** Whether an MCP card has anything to open: a summary, text, or the files the call names. */
+const hasMcpBody = (body: McpBody, locations: readonly string[]): boolean =>
+  body.summary !== undefined || body.text !== '' || locations.length > 0;
 
 function McpSummaryList({ summary }: { readonly summary: StructuredSummary }): React.JSX.Element {
   const lines = summary.lines.filter((line) => line !== '');
@@ -623,6 +655,19 @@ function McpSummaryList({ summary }: { readonly summary: StructuredSummary }): R
       </ChatToolCardList>
       {hidden > 0 ? <p className='pt-0.5 pl-4 text-muted-foreground'>{hidden} more</p> : null}
     </div>
+  );
+}
+
+/** The files a call names, each one link: the child is what is read, the prop is what is opened. */
+function LocationList({ locations }: { readonly locations: readonly string[] }): React.JSX.Element {
+  return (
+    <ChatToolCardList>
+      {locations.map((path) => (
+        <ChatToolCardListItem key={path} icon={FileText}>
+          <FileLink path={path}>{sanitizeAgentPath(path)}</FileLink>
+        </ChatToolCardListItem>
+      ))}
+    </ChatToolCardList>
   );
 }
 
@@ -673,7 +718,7 @@ function McpToolCall({
   }
 
   const body = isLoading ? { text: '' } : mcpBodyOf(result, bodyText(facts, output));
-  const hasBody = body.summary !== undefined || body.text !== '';
+  const hasBody = hasMcpBody(body, facts.locations);
   const isEmpty = !isLoading && !hasBody && media.length === 0;
   const header = (
     <ChatToolCardHeader>
@@ -713,6 +758,7 @@ function McpToolCall({
         {header}
         <ChatToolCardContent>
           <div className='space-y-2 py-1'>
+            {facts.locations.length === 0 ? null : <LocationList locations={facts.locations} />}
             {body.summary === undefined ? null : <McpSummaryList summary={body.summary} />}
             {body.text === '' ? null : <AgentTextBlock text={body.text} />}
           </div>

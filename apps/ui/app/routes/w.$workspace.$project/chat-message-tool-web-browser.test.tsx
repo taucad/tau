@@ -64,7 +64,7 @@ describe('ChatMessageToolWebBrowser', () => {
     expect(screen.getByText('help.prusa3d.com/article/inserts')).toBeVisible();
   });
 
-  it('names a single untitled page by its address, with nothing more to open', () => {
+  it('names a single untitled page by its address, linked to the page, with nothing more to open', () => {
     renderBrowser({
       toolCallId: 'b1',
       state: 'output-available',
@@ -74,6 +74,10 @@ describe('ChatMessageToolWebBrowser', () => {
 
     expect(screen.getByText('Read').parentElement).toHaveTextContent('Read help.prusa3d.com/article/inserts');
     expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('link', { name: /help\.prusa3d\.com\/article\/inserts/u })).toHaveAttribute(
+      'href',
+      'https://help.prusa3d.com/article/inserts',
+    );
   });
 
   it('hides a URL still being typed', () => {

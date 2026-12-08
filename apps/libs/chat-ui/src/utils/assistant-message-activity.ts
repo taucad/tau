@@ -445,6 +445,18 @@ const parsedJson = (text: string): unknown => {
   }
 };
 
+/** Whether an errored call failed, rather than being stopped or cancelled by the person. */
+const isFailedErrorText = (errorText: unknown): boolean => {
+  if (typeof errorText !== 'string') {
+    return true;
+  }
+  if (parseToolErrorEnvelope(errorText)?.errorCode === 'USER_INTERRUPTED') {
+    return false;
+  }
+  const parsed = parsedJson(errorText);
+  return !(isRecord(parsed) && (parsed['status'] === 'cancelled' || parsed['status'] === 'interrupted'));
+};
+
 /**
  * Whether a call failed: it reported an error, or the command it ran exited non-zero, timed out or never started. A
  * call the person stopped or refused did not fail.
@@ -455,20 +467,16 @@ const parsedJson = (text: string): unknown => {
 export const isFailedActivityPart = (part: MyMessagePart): boolean => {
   const state: unknown = Reflect.get(part, 'state');
   if (state === 'output-error') {
-    const errorText: unknown = Reflect.get(part, 'errorText');
-    if (typeof errorText !== 'string') {
-      return true;
-    }
-    if (parseToolErrorEnvelope(errorText)?.errorCode === 'USER_INTERRUPTED') {
-      return false;
-    }
-    const parsed = parsedJson(errorText);
-    return !(isRecord(parsed) && (parsed['status'] === 'cancelled' || parsed['status'] === 'interrupted'));
+    return isFailedErrorText(Reflect.get(part, 'errorText'));
   }
   if (state !== 'output-available' || Reflect.get(part, 'preliminary') === true) {
     return false;
   }
   const output: unknown = Reflect.get(part, 'output');
+  /* A model that did not render, or whose body is invalid, settles with its own `error` verdict. */
+  if (part.type === 'tool-evaluate_model') {
+    return isRecord(output) && output['status'] === 'error';
+  }
   /* An MCP server reports its own failure inside a result: `isError`, or codex-acp's `error` beside it. */
   const result = isRecord(output) && isRecord(output['result']) ? output['result'] : output;
   if (

@@ -770,6 +770,7 @@ describe('foreign MCP tool calls', () => {
       readonly output?: unknown;
       readonly errorText?: string;
       readonly kind?: string;
+      readonly locations?: ReadonlyArray<{ readonly path: string }>;
     } = {},
   ): DynamicToolUIPart => {
     const part: Record<string, unknown> = {
@@ -783,7 +784,14 @@ describe('foreign MCP tool calls', () => {
         : options.state === 'input-available' || options.state === 'input-streaming'
           ? {}
           : { output: options.output }),
-      toolMetadata: { tau: { kind: options.kind ?? 'other', title: name, nativeName: name } },
+      toolMetadata: {
+        tau: {
+          kind: options.kind ?? 'other',
+          title: name,
+          nativeName: name,
+          ...(options.locations === undefined ? {} : { locations: options.locations }),
+        },
+      },
     };
     return part as unknown as DynamicToolUIPart;
   };
@@ -853,6 +861,67 @@ describe('foreign MCP tool calls', () => {
     expect(screen.getByText('CAD-101 · Issue 1 · Todo')).toBeVisible();
     expect(screen.getByText('2 more')).toBeVisible();
     expect(document.body.textContent).not.toMatch(/[{}"]|identifier/u);
+  });
+
+  it('strips override characters from a structured field name and bounds it', async () => {
+    const user = userEvent.setup();
+    const structuredContent = { '\u202Estatus': 'open', [`note_${'x'.repeat(80)}`]: 'long' };
+    renderExternal(
+      mcpPart('mcp.linear.get_issue', { kind: 'execute', output: { result: { content: [], structuredContent } } }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Called get issue on linear' }));
+    expect(screen.getByText('status: open')).toBeVisible();
+    expect(document.body.textContent).not.toContain('\u202E');
+    expect(screen.getByText(/^note x+…: long$/u).textContent).toHaveLength('note '.length + 35 + '…: long'.length);
+  });
+
+  it('keeps a JSON text block that is not the structured result beside its summary', async () => {
+    const user = userEvent.setup();
+    const issues = [{ identifier: 'CAD-101', title: 'Bracket', state: 'Todo' }];
+    renderExternal(
+      mcpPart('mcp.linear.list_issues', {
+        kind: 'execute',
+        output: {
+          result: {
+            content: [{ type: 'text', text: JSON.stringify({ warning: 'Results are incomplete' }) }],
+            structuredContent: { issues },
+          },
+        },
+      }),
+    );
+    renderExternal(
+      mcpPart('mcp.linear.list_projects', {
+        kind: 'execute',
+        output: {
+          result: {
+            content: [{ type: 'text', text: JSON.stringify({ projects: [{ title: 'Lid', id: 'P-1' }] }) }],
+            structuredContent: { projects: [{ id: 'P-1', title: 'Lid' }] },
+          },
+        },
+      }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Called list issues on linear' }));
+    await user.click(screen.getByRole('button', { name: 'Called list projects on linear' }));
+    expect(screen.getByText('CAD-101 · Bracket · Todo')).toBeVisible();
+    expect(screen.getByText(/Results are incomplete/u)).toBeVisible();
+    expect(screen.getByText('P-1 · Lid')).toBeVisible();
+    expect(screen.queryByText(/"projects"/u)).not.toBeInTheDocument();
+  });
+
+  it('links the files the call names', async () => {
+    const user = userEvent.setup();
+    renderExternal(
+      mcpPart('mcp__filesystem__read_text_file', {
+        kind: 'read',
+        locations: [{ path: 'src/bracket.ts' }],
+        output: [],
+      }),
+    );
+
+    await user.click(screen.getByRole('button', { name: /^Called read text file/u }));
+    expect(screen.getByText('src/bracket.ts')).toBeVisible();
   });
 
   it('shows a plain-text MCP failure as a failed call, in its own words', async () => {

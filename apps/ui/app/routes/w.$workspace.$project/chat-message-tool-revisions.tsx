@@ -95,7 +95,8 @@ export const historyReading = (input: Partial<RevisionsInput> | undefined, outpu
     return { verb: 'Read', detail: `${countOf(revisions.length, 'history entry', 'history entries')} on ${branch}` };
   }
   if (changes !== undefined) {
-    const compared = input?.from === undefined ? 'an entry with an empty project' : '2 entries';
+    /* Without `from` the store compares the entry with its first parent; only a first entry meets an empty project. */
+    const compared = input?.from === undefined ? 'an entry with what came before it' : '2 entries';
     return {
       verb: 'Compared',
       detail: compared,

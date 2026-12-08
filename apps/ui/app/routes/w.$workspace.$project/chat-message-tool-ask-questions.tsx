@@ -26,10 +26,15 @@ type QuestionTopic = { readonly id?: unknown; readonly header?: unknown; readonl
 /** Longest answer the header quotes before it is cut; the opened card holds it whole. */
 const headerAnswerLimit = 40;
 
-const topicsOf = (questions: readonly QuestionTopic[] | undefined): string[] =>
-  (questions ?? []).flatMap((question) =>
-    typeof question.header === 'string' && question.header.trim() !== '' ? [question.header.trim()] : [],
-  );
+/** Each question's topic, from input that may still be arriving (`{"questions":[null]}`) or failed its schema. */
+const topicsOf = (questions: unknown): string[] =>
+  Array.isArray(questions)
+    ? questions.flatMap((question: unknown) =>
+        isRecord(question) && typeof question['header'] === 'string' && question['header'].trim() !== ''
+          ? [question['header'].trim()]
+          : [],
+      )
+    : [];
 
 const boundedAnswer = (answer: string): string => {
   const folded = answer.replaceAll(/\s+/gu, ' ').trim();
@@ -59,6 +64,10 @@ export const askOutcomeOf = (
   output: AskQuestionsOutput,
   questions: readonly QuestionTopic[],
 ): { readonly verb: string; readonly detail: string } => {
+  if (output.answers.length === 0) {
+    /* Skipped, or no reply in time to a question without a recommendation: nothing was applied. */
+    return { verb: 'No answer', detail: 'recorded' };
+  }
   const byPerson = output.answers.filter((answer) => answer.source === 'person');
   if (byPerson.length === 0) {
     return {
@@ -114,7 +123,7 @@ export function ChatMessageToolAskQuestions({
     case 'input-streaming':
     case 'input-available': {
       return ask === undefined ? (
-        <AskingCard topics={topicsOf(part.input?.questions as readonly QuestionTopic[] | undefined)} />
+        <AskingCard topics={topicsOf(part.input?.questions)} />
       ) : (
         <ChatQuestionCard shouldReportOnScreen ask={ask} className='my-1' />
       );
@@ -156,7 +165,7 @@ export function ChatMessageToolAskQuestions({
     }
 
     case 'output-error': {
-      const topics = topicsOf(part.input?.questions as readonly QuestionTopic[] | undefined);
+      const topics = topicsOf(part.input?.questions);
       return (
         <ChatToolError
           errorText={part.errorText}

@@ -77,7 +77,7 @@ describe('ChatMessageToolShell', () => {
     expect(screen.getByRole('button', { name: 'Stopped pnpm test' })).toBeVisible();
   });
 
-  it('should say how long it ran once, in human units, and not repeat the command the header shows whole', async () => {
+  it('should say how long it ran once, in human units, and keep the whole command in the body', async () => {
     const user = userEvent.setup();
     render(
       <ChatMessageToolShell
@@ -89,7 +89,8 @@ describe('ChatMessageToolShell', () => {
 
     await user.click(screen.getByRole('button', { name: 'Ran pnpm test' }));
     expect(screen.getByText('In the project folder · 3 min 4 s')).toBeVisible();
-    expect(screen.getAllByText('pnpm test')).toHaveLength(1);
+    // The header line truncates to its width, so the body always carries the command whole.
+    expect(screen.getAllByText('pnpm test').map((element) => element.tagName)).toContain('PRE');
   });
 
   it('should say a time-out once, as the limit it hit', async () => {

@@ -163,7 +163,14 @@ describe('ChatMessageToolInstallPackages', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Installed 11 packages' }));
     expect(screen.queryByText('pkg-8')).toBeNull();
-    expect(screen.getByRole('button', { name: '3 more' })).toBeVisible();
+    const more = screen.getByRole('button', { name: '3 more' });
+    expect(more).toBeVisible();
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(document.querySelector(`[id="${more.getAttribute('aria-controls')!}"]`)).toHaveTextContent('pkg-7');
+
+    await userEvent.click(more);
+    expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('pkg-10')).toBeVisible();
   });
 });
 
@@ -180,6 +187,37 @@ describe('packagesReading', () => {
         },
       ),
     ).toEqual({ verb: 'Added', detail: 'simplex-noise 4.0.3', isRefused: false });
+  });
+
+  it('should read an add that left package.json as it was, with a skipped install script, as added', () => {
+    expect(
+      packagesReading(
+        { add: { sharp: '^0.33.0' } },
+        {
+          manifestChanged: false,
+          lockChanged: false,
+          packages: [{ name: 'sharp', version: '0.33.5', path: 'node_modules/sharp' }],
+          issues: [{ code: 'install-script-skipped', name: 'sharp', message: 'Install script was not run.' }],
+        },
+      ),
+    ).toEqual({ verb: 'Added', detail: 'sharp 0.33.5 · 1 issue', isRefused: false });
+  });
+
+  it('should name the blocking issue of a refusal, not a warning beside it', () => {
+    expect(
+      packagesReading(
+        { add: { sharp: '^9.0.0' } },
+        {
+          manifestChanged: false,
+          lockChanged: false,
+          packages: [],
+          issues: [
+            { code: 'install-script-skipped', name: 'sharp', message: 'Install script was not run.' },
+            { code: 'no-matching-version', name: 'sharp', message: 'No version matches ^9.0.0.' },
+          ],
+        },
+      ),
+    ).toEqual({ verb: 'Couldn’t', detail: 'add sharp · no matching version', isRefused: true });
   });
 
   it('should say there was nothing to install', () => {

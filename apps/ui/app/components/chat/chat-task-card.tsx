@@ -63,16 +63,6 @@ const collapsedWindow = (items: readonly TodoItem[]): readonly TodoItem[] => {
   return items.slice(from, to);
 };
 
-/**
- * The card's heading: how far the list has got, as a count of the whole.
- *
- * @param done - How many items are done.
- * @param total - How many items there are.
- * @returns `4 of 12 done`, or `All 6 done` once every item is.
- */
-export const taskProgressLabel = (done: number, total: number): string =>
-  done === total ? `All ${String(total)} done` : `${String(done)} of ${String(total)} done`;
-
 /** Longest note a task shows beneath its title before it is cut. */
 const noteLimit = 200;
 
@@ -87,8 +77,8 @@ const noteOf = (note: string | undefined): string | undefined => {
 /**
  * The chat's latest task list, from any agent, standing on its own in the transcript.
  *
- * Only the chat's latest list draws this card. A short heading says how far the list has got ("4 of 12 done", "All 6
- * done"). Each item shows a dashed ring for pending, a half-speed spinner for in progress while the agent works (a
+ * Only the chat's latest list draws this card, with no heading: the items' own glyphs show how far it has got, and only
+ * the card's accessible name counts it ("Tasks, 4 of 12 done"). Each item shows a dashed ring for pending, a half-speed spinner for in progress while the agent works (a
  * still ellipsis ring once it is not), and a muted filled tick with muted, struck-through text for done, which reads
  * plainly while pointed at; an item's note sits beneath its title as a muted second line. A list longer than
  * {@link collapsedItemLimit} closes to {@link collapsedWindow}: every item in progress with its neighbours, at least
@@ -127,11 +117,8 @@ export function ChatTaskCard({ items }: { readonly items: readonly TodoItem[] })
     <section
       aria-label={`Tasks, ${String(done)} of ${String(items.length)} done`}
       data-testid='chat-task-card'
-      className='my-2.5 rounded-xl bg-muted/60 px-3 py-2'
+      className='my-2.5 rounded-xl bg-muted/60 px-3 py-1.5'
     >
-      <p aria-hidden='true' className='pt-0.5 pb-1 text-xs text-muted-foreground'>
-        {taskProgressLabel(done, items.length)}
-      </p>
       {!isExpanded && earlier > 0 ? disclosure(`Show ${String(earlier)} earlier`) : undefined}
       <ul id={listId} className='flex flex-col'>
         {shown.map((item) => {

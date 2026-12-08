@@ -1,7 +1,7 @@
 ---
 workbench-panes: minor
-viewer: patch
-agent-plugin: patch
+viewer: minor
+agent-plugin: minor
 ---
 
 Moving the pointer over the viewer and dragging the divider beside it no longer stall a tablet.

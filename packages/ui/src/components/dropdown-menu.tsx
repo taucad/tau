@@ -114,11 +114,11 @@ function selectDrawerRow(onSelect: ((event: Event) => void) | undefined, close: 
   }
 }
 
-/* A checkbox or radio row's text starts past its indicator column (`pl-11`), so its divider does too. */
-/* With a leading icon after the indicator (a radio row such as Grid or Table), the text and its divider start past the
-   icon: 44px, the 16px icon and the 12px gap (OP59). */
-const drawerIndicatorRowClass =
-  'pl-11 [--drawer-row-text-start:2.75rem] [&:has(>svg:nth-child(2))]:[--drawer-row-text-start:4.5rem]';
+/* A checkbox or radio row in a drawer is an iOS grouped choice: its text starts where every row's does (past its icon,
+   if it has one), and its check trails the row in the text colour, as a picker's does, so its dividers line up with the card's. The
+   label is wrapped, so a leading icon is still the row's first part and a bare label never counts the check as one. */
+const drawerChoiceLabelClass = 'flex min-w-0 flex-1 items-center gap-(--drawer-row-gap)';
+const drawerChoiceCheckClass = 'pointer-events-none ml-auto size-5 shrink-0 stroke-[2.5] text-foreground';
 
 /* A row that holds its own controls (a toggle group) and does nothing itself: it draws no highlight of its own, and
    pressing one of its controls keeps its dividers (`data-drawer-row-static`). */
@@ -886,12 +886,7 @@ function DropdownMenuDrawerCheckboxItem({
       data-state={isIndeterminate ? 'indeterminate' : checked ? 'checked' : 'unchecked'}
       data-disabled={disabled ? '' : undefined}
       disabled={disabled}
-      className={cn(
-        menuItemVariants({ highlight: 'focusVisible' }),
-        drawerRowClass,
-        drawerIndicatorRowClass,
-        className,
-      )}
+      className={cn(menuItemVariants({ highlight: 'focusVisible' }), drawerRowClass, className)}
       {...(properties as React.ComponentProps<'button'>)}
       onClick={(event) => {
         onClick?.(event as unknown as React.MouseEvent<HTMLDivElement>);
@@ -905,10 +900,12 @@ function DropdownMenuDrawerCheckboxItem({
         }, close);
       }}
     >
-      <span className='pointer-events-none absolute left-4 flex size-4 items-center justify-center'>
-        {isIndeterminate ? <MinusIcon className='size-4' /> : checked ? <CheckIcon className='size-4' /> : null}
-      </span>
-      {children}
+      <span className={drawerChoiceLabelClass}>{children}</span>
+      {isIndeterminate ? (
+        <MinusIcon aria-hidden data-slot='dropdown-menu-checkbox-item-indicator' className={drawerChoiceCheckClass} />
+      ) : checked ? (
+        <CheckIcon aria-hidden data-slot='dropdown-menu-checkbox-item-indicator' className={drawerChoiceCheckClass} />
+      ) : null}
     </button>
   );
 }
@@ -1003,12 +1000,7 @@ function DropdownMenuRadioItem({
         data-state={isChecked ? 'checked' : 'unchecked'}
         data-disabled={disabled ? '' : undefined}
         disabled={disabled}
-        className={cn(
-          menuItemVariants({ highlight: 'focusVisible' }),
-          drawerRowClass,
-          drawerIndicatorRowClass,
-          className,
-        )}
+        className={cn(menuItemVariants({ highlight: 'focusVisible' }), drawerRowClass, className)}
         {...(row as React.ComponentProps<'button'>)}
         onClick={(event) => {
           onClick?.(event as unknown as React.MouseEvent<HTMLDivElement>);
@@ -1021,13 +1013,10 @@ function DropdownMenuRadioItem({
           }, drawer.close);
         }}
       >
-        <span
-          data-slot='dropdown-menu-radio-item-indicator'
-          className='pointer-events-none absolute left-4 flex size-4 items-center justify-center'
-        >
-          {isChecked ? <CircleIcon className='size-2 fill-current' /> : null}
-        </span>
-        {children}
+        <span className={drawerChoiceLabelClass}>{children}</span>
+        {isChecked ? (
+          <CheckIcon aria-hidden data-slot='dropdown-menu-radio-item-indicator' className={drawerChoiceCheckClass} />
+        ) : null}
       </button>
     );
   }
@@ -1212,7 +1201,8 @@ function DropdownMenuToggleGroupItem<T extends string>({
         className={cn(
           menuItemLayoutClass,
           menuItemIconClass,
-          'text-sm',
+          /* In a drawer its label takes the row's text size, as every row's does. */
+          !isInDrawer && 'text-sm',
           isInDrawer && "[&_svg:not([class*='size-'])]:size-4",
         )}
       >

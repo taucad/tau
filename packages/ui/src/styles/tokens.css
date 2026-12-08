@@ -776,6 +776,30 @@
     );
   }
 
+  /* Every part of a menu drawer's card is one of its rows, by design: a part that does not mark itself a row (a
+     custom row a menu passes through) still lines up its divider with the card's rows and draws one above it. */
+  & [data-slot='dropdown-menu-drawer-card'] {
+    --drawer-row-inset: 1rem;
+    --drawer-row-icon: 1.25rem;
+    --drawer-row-gap: 0.75rem;
+  }
+
+  & [data-slot='dropdown-menu-drawer-card'] > :not([data-drawer-row]) {
+    position: relative;
+    --drawer-row-divider-start: var(--drawer-row-inset);
+  }
+
+  &
+    [data-slot='dropdown-menu-drawer-card']
+    > :not([data-drawer-row]):is(
+      :has(> svg:first-child),
+      :has(> :first-child > svg:first-child),
+      :has(> :first-child > :first-child > svg:first-child)
+    ) {
+    --drawer-row-divider-start: calc(var(--drawer-row-inset) + var(--drawer-row-icon) + var(--drawer-row-gap));
+  }
+
+  & [data-slot='dropdown-menu-drawer-card'] > * + *::before,
   & :is([data-slot='command-item'], [data-drawer-row]) + :is([data-slot='command-item'], [data-drawer-row])::before,
   & [data-item-index]:has(> [data-slot='command-item']) + [data-item-index] > [data-slot='command-item']::before {
     content: '';

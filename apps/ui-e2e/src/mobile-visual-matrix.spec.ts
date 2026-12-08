@@ -457,9 +457,17 @@ const expectViewerBar = async (): Promise<void> => {
   const names = layout.tools.map(({ name }) => name);
   expect(names.filter((name) => name.startsWith('Grid '))).toEqual([]);
   const tools = layout.tools.slice(names.indexOf('Section view'));
+  // A phone has no Measure.
   expect(tools.map(({ name }) => name)).toEqual(
-    expect.arrayContaining(['Section view', 'Measure', 'Fit view', 'Viewer settings']),
+    expect.arrayContaining(
+      layout.isPhone
+        ? ['Section view', 'Fit view', 'Viewer settings']
+        : ['Section view', 'Measure', 'Fit view', 'Viewer settings'],
+    ),
   );
+  if (layout.isPhone) {
+    expect(tools.map(({ name }) => name)).not.toContain('Measure');
+  }
   const size = (layout.isPhone ? 36 : 28) * layout.scale;
   for (const tool of tools) {
     expect([tool.name, tool.box.height]).toEqual([tool.name, size]);

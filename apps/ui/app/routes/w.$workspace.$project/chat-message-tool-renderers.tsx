@@ -23,7 +23,16 @@ import { ChatMessageToolInstallPackages } from '#routes/w.$workspace.$project/ch
 import { ChatMessageToolShell } from '#routes/w.$workspace.$project/chat-message-tool-shell.js';
 import { ChatMessageToolArrangeWorkbench } from '#routes/w.$workspace.$project/chat-message-tool-arrange-workbench.js';
 import { ChatMessageToolRequestJob } from '#routes/w.$workspace.$project/chat-message-tool-request-job.js';
-import { ChatMessageToolExternal } from '#routes/w.$workspace.$project/chat-message-tool-external.js';
+import { ChatMessageToolGetParameters } from '#routes/w.$workspace.$project/chat-message-tool-get-parameters.js';
+import { ChatMessageToolApplyParameterOperation } from '#routes/w.$workspace.$project/chat-message-tool-apply-parameter-operation.js';
+import {
+  ChatMessageToolGetMachine,
+  ChatMessageToolListMachines,
+  ChatMessageToolMachineAction,
+  ChatMessageToolStopMachine,
+} from '#routes/w.$workspace.$project/chat-message-tool-machines.js';
+import { ChatMessageToolGetPrintProfiles } from '#routes/w.$workspace.$project/chat-message-tool-print-profiles.js';
+import { ChatMessageToolCheckJob } from '#routes/w.$workspace.$project/chat-message-tool-check-job.js';
 import {
   ChatMessageToolAskQuestions,
   ChatMessageToolExternalOrQuestion,
@@ -43,33 +52,6 @@ export type ToolPartRenderer<K extends ToolName> = (props: { readonly part: Admi
 
 /** One renderer per registered tool. */
 export type ToolPartRenderers = { readonly [K in ToolName]: ToolPartRenderer<K> };
-
-/** Tau's own tools without a bespoke card: the generic card shows them under their own name. */
-type GenericToolName =
-  | typeof toolName.getParameters
-  | typeof toolName.applyParameterOperation
-  | typeof toolName.listMachines
-  | typeof toolName.getMachine
-  | typeof toolName.machineAction
-  | typeof toolName.stopMachine
-  | typeof toolName.getPrintProfiles
-  | typeof toolName.checkJob;
-
-/** A part of one of those tools: whichever tool it is, the generic card reads the same fields. */
-type GenericToolPart = { readonly [K in GenericToolName]: AdmittedToolPart<K> }[GenericToolName];
-
-/**
- * The generic external card for a tool of Tau's own that has no bespoke card, under the tool's own name.
- *
- * @param name - The tool.
- * @returns Its renderer.
- */
-const genericToolRenderer = (
-  name: GenericToolName,
-): ((props: { readonly part: GenericToolPart }) => React.JSX.Element) =>
-  function GenericToolRenderer({ part }: { readonly part: GenericToolPart }): React.JSX.Element {
-    return <ChatMessageToolExternal part={{ ...part, type: 'dynamic-tool', toolName: name }} />;
-  };
 
 /**
  * A task-list update. The chat's latest list is drawn as the task card by its group, and every other update draws no
@@ -111,17 +93,14 @@ export const toolPartRenderers = {
   [toolName.installPackages]: ChatMessageToolInstallPackages,
   [toolName.requestJob]: ChatMessageToolRequestJob,
   [toolName.shell]: ChatMessageToolShell,
-  /* The machine tools other than `request_job` read, check or act on what the job card and the Print pane already
-   * show, so the generic card is enough; the pane's History records every action and stop with how the machine
-   * confirmed it. */
-  [toolName.getParameters]: genericToolRenderer(toolName.getParameters),
-  [toolName.applyParameterOperation]: genericToolRenderer(toolName.applyParameterOperation),
-  [toolName.listMachines]: genericToolRenderer(toolName.listMachines),
-  [toolName.getMachine]: genericToolRenderer(toolName.getMachine),
-  [toolName.machineAction]: genericToolRenderer(toolName.machineAction),
-  [toolName.stopMachine]: genericToolRenderer(toolName.stopMachine),
-  [toolName.getPrintProfiles]: genericToolRenderer(toolName.getPrintProfiles),
-  [toolName.checkJob]: genericToolRenderer(toolName.checkJob),
+  [toolName.getParameters]: ChatMessageToolGetParameters,
+  [toolName.applyParameterOperation]: ChatMessageToolApplyParameterOperation,
+  [toolName.listMachines]: ChatMessageToolListMachines,
+  [toolName.getMachine]: ChatMessageToolGetMachine,
+  [toolName.machineAction]: ChatMessageToolMachineAction,
+  [toolName.stopMachine]: ChatMessageToolStopMachine,
+  [toolName.getPrintProfiles]: ChatMessageToolGetPrintProfiles,
+  [toolName.checkJob]: ChatMessageToolCheckJob,
 } satisfies ToolPartRenderers;
 
 /**

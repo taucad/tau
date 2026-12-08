@@ -606,7 +606,8 @@ function ViewerControlsBody({
   const [overflow] = useState(() => createViewerToolOverflow(lineOrder));
   const present: Readonly<Record<ToolSlot, boolean>> = {
     section: !is2dGeometry,
-    measure: !is2dGeometry,
+    // A phone has no Measure: it is little use on a touch screen, and its place goes to the tools after it.
+    measure: !is2dGeometry && !isMobile,
     comment: !is2dGeometry && hasCommentTool,
     fit: true,
     ar: mobileAction !== undefined,
@@ -743,9 +744,11 @@ function ViewerControlsBody({
               <ViewerToolSlot {...slotProps('section')}>
                 <SectionViewControl shortcut={keys.section} onStart={focusSectionRow} />
               </ViewerToolSlot>
-              <ViewerToolSlot {...slotProps('measure')}>
-                <MeasureControl shortcut={keys.measure} onStart={focusMeasureRow} />
-              </ViewerToolSlot>
+              {isMobile ? null : (
+                <ViewerToolSlot {...slotProps('measure')}>
+                  <MeasureControl shortcut={keys.measure} onStart={focusMeasureRow} />
+                </ViewerToolSlot>
+              )}
               {hasCommentTool ? (
                 <ViewerToolSlot {...slotProps('comment')}>
                   <CommentControl shortcut={keys.comment} />

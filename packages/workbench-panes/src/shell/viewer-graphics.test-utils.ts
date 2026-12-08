@@ -92,7 +92,10 @@ export function firePointer(
   type: 'pointerdown' | 'pointermove' | 'pointerup',
   options: {
     readonly button?: number;
+    /** The buttons held through the event: a move with any held is a drag. */
+    readonly buttons?: number;
     readonly pointerId?: number;
+    readonly pointerType?: 'mouse' | 'pen' | 'touch';
     readonly clientX: number;
     readonly clientY: number;
   },
@@ -101,9 +104,11 @@ export function firePointer(
     bubbles: true,
     cancelable: true,
     button: options.button ?? 0,
+    buttons: options.buttons ?? 0,
     clientX: options.clientX,
     clientY: options.clientY,
   });
   Object.defineProperty(event, 'pointerId', { value: options.pointerId ?? 1 });
+  Object.defineProperty(event, 'pointerType', { value: options.pointerType ?? 'mouse' });
   fireEvent(element, event);
 }

@@ -4,11 +4,12 @@ import { ChatToolLabel } from '#components/chat-tool-label.js';
 import { ChatToolDescription } from '#components/chat-tool-text.js';
 
 describe('ChatToolLabel', () => {
-  it('should render the verb in emphasised typography', () => {
+  it('should render the verb at body weight, set apart only by its colour', () => {
     render(<ChatToolLabel verb='Read' />);
 
     const verbSpan = screen.getByText('Read');
-    expect(verbSpan).toHaveClass('font-medium');
+    // The header row it sits in is medium weight; the verb resets to the body weight.
+    expect(verbSpan).toHaveClass('font-normal');
     expect(verbSpan).toHaveClass('text-muted-foreground');
   });
 

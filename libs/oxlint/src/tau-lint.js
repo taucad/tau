@@ -65,6 +65,7 @@ import { noRawUiElementRule } from './rules/no-raw-ui-element.js';
 import { noTrivialButtonBaseRule } from './rules/no-trivial-button-base.js';
 import { requireCoarsePointerFieldTextRule } from './rules/require-coarse-pointer-field-text.js';
 import { noRawHeadingTypeRule } from './rules/no-raw-heading-type.js';
+import { noRawSetFromCameraRule } from './rules/no-raw-set-from-camera.js';
 import { noRaisedOverlayLayerRule } from './rules/no-raised-overlay-layer.js';
 import { noPluginDefaultExportRule } from './rules/no-plugin-default-export.js';
 import { noPluginDefaultImportRule } from './rules/no-plugin-default-import.js';
@@ -79,7 +80,7 @@ import { idDeclarationRule } from './rules/id-declaration.js';
 const plugin = {
   meta: {
     name: 'tau-lint',
-    version: '1.43.0',
+    version: '1.44.0',
   },
   rules: {
     'no-abusive-eslint-disable': noAbusiveEslintDisableRule,
@@ -140,6 +141,7 @@ const plugin = {
     'no-raw-ui-element': noRawUiElementRule,
     'no-trivial-button-base': noTrivialButtonBaseRule,
     'no-raw-heading-type': noRawHeadingTypeRule,
+    'no-raw-set-from-camera': noRawSetFromCameraRule,
     'no-raised-overlay-layer': noRaisedOverlayLayerRule,
     'no-plugin-default-export': noPluginDefaultExportRule,
     'no-plugin-default-import': noPluginDefaultImportRule,

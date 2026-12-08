@@ -908,7 +908,9 @@ describe('Activity feed screenshots', () => {
       'Reading chairreading-chair.ts',
       'Chair profilereading-chair.ts',
     ]);
-    expect(screen.getByRole('button', { name: 'Restore previous layout' })).toBeEnabled();
+    await expect
+      .element(page.getByRole('button', { name: 'Restore previous layout' }))
+      .toHaveAttribute('aria-disabled', 'false');
     expect(screen.queryByText(/Adoption|records were written|"kind"/u)).toBeNull();
     await shoot('19-arrangement-open');
     cleanup();
@@ -960,7 +962,278 @@ describe('Activity feed screenshots', () => {
     // Opened tabs without placement draw each lane's shown tabs side by side; Restore waits for this page to show it.
     expect(screen.getByText('Viewer')).toBeVisible();
     expect(screen.getByText('Workbench')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Restore previous layout' })).toBeDisabled();
+    await expect
+      .element(page.getByRole('button', { name: 'Restore previous layout' }))
+      .toHaveAttribute('aria-disabled', 'true');
     await shoot('19-arrangement-open-tabs-dark');
+  });
+  it('20: parameter reads and changes read as what they read and set, never as a tool id', async () => {
+    const targetFile = 'enclosure/main.scad';
+    const read = {
+      type: 'tool-get_parameters',
+      toolCallId: 'gp-1',
+      state: 'output-available',
+      input: { targetFile },
+      output: {
+        status: 'resolved',
+        detail: 'values',
+        parameters: {
+          '/width': { value: 80, default: 80, unit: 'mm', constraints: { minimum: 20, maximum: 200 } },
+          '/height': { value: 120, default: 100, unit: 'mm' },
+          '/wallThickness': { value: 2.4, default: 2, unit: 'mm', unitInferred: true },
+          '/cornerRadius': { value: 4, default: 4, unit: 'mm' },
+          '/material': { value: 'PETG', default: 'PLA', enum: ['PLA', 'PETG', 'ABS'] },
+          '/hasLid': { value: true, default: true },
+        },
+        current: {
+          entry: { activeGroup: 'Default', groups: { Default: { values: { height: 120 } } } },
+          identity: { manifestRevision: 'mf-7c1e' },
+        },
+      },
+    };
+    const unresolved = {
+      type: 'tool-get_parameters',
+      toolCallId: 'gp-2',
+      state: 'output-available',
+      input: { targetFile },
+      output: {
+        status: 'unresolved',
+        diagnostics: [
+          {
+            code: 'INVALID_SCHEMA',
+            message: 'Expected a number, got a string.',
+            severity: 'warning',
+            resource: targetFile,
+            schemaPointer: '/properties/height',
+            instancePointer: '/height',
+          },
+        ],
+      },
+    };
+    const propose = (requestId: string, operation: unknown) => ({
+      action: 'propose',
+      targetFile,
+      requestId,
+      expected: { manifestRevision: 'mf-7c1e' },
+      pressure: 'final',
+      operation,
+    });
+    const batch = {
+      type: 'tool-apply_parameter_operation',
+      toolCallId: 'ap-1',
+      state: 'output-available',
+      input: propose('req-1', {
+        kind: 'batch',
+        group: 'Default',
+        edits: [
+          { pointer: '/wallThickness', value: 3, inputUnit: 'mm' },
+          { pointer: '/height', value: 140, inputUnit: 'mm' },
+          { pointer: '/material', value: 'ABS' },
+        ],
+      }),
+      output: {
+        outcome: { status: 'committed', requestId: 'req-1', revision: { manifestRevision: 'mf-8' }, write: 'applied' },
+      },
+    };
+    const single = {
+      type: 'tool-apply_parameter_operation',
+      toolCallId: 'ap-2',
+      state: 'output-available',
+      input: propose('req-2', { kind: 'native-value', group: 'Default', pointer: '/cornerRadius', value: 6 }),
+      output: {
+        outcome: { status: 'committed', requestId: 'req-2', revision: { manifestRevision: 'mf-9' }, write: 'applied' },
+      },
+    };
+    const rejected = {
+      type: 'tool-apply_parameter_operation',
+      toolCallId: 'ap-3',
+      state: 'output-available',
+      input: propose('req-3', { kind: 'native-value', group: 'Default', pointer: '/height', value: 900 }),
+      output: {
+        outcome: {
+          status: 'rejected',
+          requestId: 'req-3',
+          code: 'OUT_OF_RANGE',
+          message: 'Height must be at most 300 mm.',
+        },
+      },
+    };
+    mount({
+      messages: [
+        request(20 * second, 'Make the enclosure taller and switch to ABS.'),
+        answer(
+          [
+            ...([read, unresolved, batch, single, rejected] as unknown as MyMessagePart[]),
+            text('The enclosure is now 140 mm tall in ABS, with 3 mm walls.'),
+          ],
+          { startedAgo: 20 * second, endedAt: Date.now() },
+        ),
+      ],
+      status: 'ready',
+      run: undefined,
+      width: 520,
+    });
+    await shoot('20-parameters-folded');
+    await open(/^Worked for/u);
+    await open(/^Read parameters, changed parameters/u);
+    await shoot('20-parameters-unfolded');
+    await open(/^Read 6 parameters/u);
+    await open(/^Set 3 parameters/u);
+    await open(/^Couldn.t set Height/u);
+    await shoot('20-parameters-open');
+  });
+  it('21: the printer steps read as what they did to which machine, never as a tool id', async () => {
+    const listMachines = {
+      type: 'tool-list_machines',
+      toolCallId: 'lm1',
+      state: 'output-available',
+      input: {},
+      output:
+        '- workshop-x1c: Workshop X1C (Bambu Lab X1C), connected, active, run running 42%\n- garage-mill: Garage LongMill (Sienci LongMill MK2), disconnected, unknown\n- bench-sim: Bench A1 (Bambu Lab A1 mini) (simulated, no machine attached), connected, ready',
+    };
+    const getMachine = {
+      type: 'tool-get_machine',
+      toolCallId: 'gm1',
+      state: 'output-available',
+      input: { machineId: 'workshop-x1c' },
+      output: [
+        'Workshop X1C (workshop-x1c): Bambu Lab X1C, firmware 01.08.00.00. connected, active. Observed 2026-12-08T10:00:00.000Z.',
+        'Run run-1: pyramid.gcode.3mf running, 42%, Layer 50/125, about 1 h 5 min left.',
+        'Components:',
+        '- chamber-light (light, Chamber light): off',
+        '- nozzle (heater, Nozzle): Nozzle 220 °C → 220 °C',
+        '- filament (material-system, Filament): ams-a/a1 loaded PLA #FFFFFFFF 80% left',
+        'Alerts:',
+        '- serious 0300-8000: The nozzle may be clogged.; blocks run; clears with a person: Clean the nozzle.',
+        'Actions (machine_action componentId action parameters):',
+        '- chamber-light switch.set {on: boolean}: Chamber light. You may use it now.',
+        'Stop (stop_machine, always open to you): Leaves motion halts, heaters off, position kept.',
+      ].join('\n'),
+    };
+    const machineAction = {
+      type: 'tool-machine_action',
+      toolCallId: 'ma1',
+      state: 'output-available',
+      input: {
+        machineId: 'workshop-x1c',
+        componentId: 'chamber-light',
+        action: 'switch.set',
+        parameters: { on: true },
+      },
+      output: { status: 'done', operationId: 'ma1', message: 'Workshop X1C shows Chamber light done.' },
+    };
+    const printProfiles = {
+      type: 'tool-get_print_profiles',
+      toolCallId: 'pp1',
+      state: 'output-available',
+      input: {},
+      output: {
+        machineId: 'workshop-x1c',
+        engine: 'bambu-studio',
+        version: '2.2.0',
+        defaults: {
+          printer: 'Bambu Lab X1 Carbon 0.4 nozzle',
+          process: '0.20mm Standard @BBL X1C',
+          filaments: ['Bambu PLA Basic @BBL X1C', 'Bambu PETG HF @BBL X1C'],
+        },
+        machinePreferences: {
+          path: '.tau/machines.json',
+          typeId: 'bambu-x1c',
+          profileId: 'default',
+          profileName: 'Default',
+          configurationVersions: {},
+        },
+        printers: [{ name: 'Bambu Lab X1 Carbon 0.4 nozzle' }],
+        processes: [
+          { name: '0.20mm Standard @BBL X1C', layerHeight: 0.2 },
+          { name: '0.12mm Fine @BBL X1C', layerHeight: 0.12 },
+        ],
+        filaments: [
+          { name: 'Bambu PLA Basic @BBL X1C', filamentType: 'PLA' },
+          { name: 'Bambu PETG HF @BBL X1C', filamentType: 'PETG' },
+        ],
+      },
+    };
+    const checkReady = {
+      type: 'tool-check_job',
+      toolCallId: 'cj1',
+      state: 'output-available',
+      input: { machineId: 'workshop-x1c', targetFile: 'main.scad' },
+      output: {
+        status: 'ready',
+        simulated: true,
+        program: { name: 'pyramid.gcode.3mf', estimatedDuration: 3_900_000, facts: { process: 'fff', layers: 125 } },
+      },
+    };
+    const checkBlocked = {
+      type: 'tool-check_job',
+      toolCallId: 'cj2',
+      state: 'output-available',
+      input: { machineId: 'workshop-x1c', targetFile: 'main.scad' },
+      output: {
+        status: 'blocked',
+        simulated: false,
+        program: { name: 'pyramid.gcode.3mf', facts: { process: 'fff', layers: 125 } },
+        checks: [
+          {
+            id: 'plate-clear',
+            label: 'Build plate clear',
+            state: 'blocked',
+            detail: 'A print is still on the plate',
+            remedy: 'a person: Remove the last print.',
+          },
+        ],
+      },
+    };
+    const stopMachine = {
+      type: 'tool-stop_machine',
+      toolCallId: 'sm1',
+      state: 'output-available',
+      input: { machineId: 'workshop-x1c' },
+      output: {
+        status: 'done',
+        operationId: 'sm1',
+        message:
+          'Workshop X1C took the stop. Leaves motion halts, heaters off, position kept; to recover: Home (machine_action motion motion.home).',
+      },
+    };
+    const unknown = {
+      type: 'tool-print_report',
+      toolCallId: 'pr1',
+      state: 'output-available',
+      input: {},
+      output: { pages: 2 },
+    };
+    mount({
+      messages: [
+        request(30 * second, 'Is the X1C free? Print the pyramid if it is.'),
+        answer(
+          [
+            listMachines,
+            getMachine,
+            machineAction,
+            printProfiles,
+            checkReady,
+            checkBlocked,
+            stopMachine,
+            unknown,
+            { type: 'data-build-report', data: { pages: 2 } },
+          ] as unknown as MyMessagePart[],
+          { startedAgo: 30 * second, endedAt: Date.now() },
+        ),
+      ],
+      status: 'ready',
+      run: undefined,
+      width: 520,
+    });
+    await shoot('21-machines-rows');
+    await open(/^Found 3 machines/u);
+    await open(/^Read Workshop X1C/u);
+    await open(/^Read print profiles/u);
+    await open(/^Ready to print/u);
+    await shoot('21-machines-open');
+    await page.elementLocator(document.body).hover({ position: { x: 1, y: 1 } });
+    document.documentElement.classList.add('dark');
+    await shoot('21-machines-open-dark');
   });
 });

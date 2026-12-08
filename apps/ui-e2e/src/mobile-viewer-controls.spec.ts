@@ -121,14 +121,15 @@ test.each([
   // The grid size and units moved into Viewer settings, so Section starts the tools.
   const tools = names.slice(names.indexOf('Section view'));
   expect(names.filter((name) => name.startsWith('Grid '))).toEqual([]);
-  expect(tools).toEqual(expect.arrayContaining(['Section view', 'Measure', 'Fit view', 'Viewer settings']));
-  expect(tools.indexOf('Section view')).toBeLessThan(tools.indexOf('Measure'));
-  expect(tools.indexOf('Measure')).toBeLessThan(tools.indexOf('Fit view'));
+  // A phone has no Measure.
+  expect(tools).toEqual(expect.arrayContaining(['Section view', 'Fit view', 'Viewer settings']));
+  expect(names).not.toContain('Measure');
+  expect(tools.indexOf('Section view')).toBeLessThan(tools.indexOf('Fit view'));
   expect(tools.indexOf('Fit view')).toBeLessThan(tools.indexOf('Viewer settings'));
-  // A frame narrower than 412px lists Capture view to chat, when the chat offers it, in the trailing More tools drawer
-  // (WP8, with the toggle beside the line); a 414px frame keeps every tool in the line.
+  // A frame narrower than 375px lists Capture view to chat, when the chat offers it, in the trailing More tools drawer
+  // (WP8, with the toggle beside the line); from 375px every tool keeps its place in the line.
   expect(tools.at(-1)).toBe(names.includes('More tools') ? 'More tools' : 'Viewer settings');
-  if (viewport.width >= 412) {
+  if (viewport.width >= 375) {
     expect(names).not.toContain('More tools');
   } else {
     expect(names).not.toContain('Capture view to chat');
@@ -210,10 +211,7 @@ test.each([
 ])('keeps running tool rows inside the stage above a whole controls line at $width×$height', async (viewport) => {
   await openStage(viewport);
   await target.click(controls().getByRole('button', { name: 'Section view', exact: true }), { touch: true });
-  await target.click(controls().getByRole('button', { name: 'Measure', exact: true }), { touch: true });
-  const measuring = selectors.getByRole('group', { name: 'Measuring options' });
   await target.expectVisible(selectors.getByRole('group', { name: 'Section view options' }));
-  await target.expectVisible(measuring);
 
   const layout = await readLayout();
   expect(layout.bar.top).toBeGreaterThanOrEqual(layout.frame.top);
@@ -224,11 +222,7 @@ test.each([
   expect(layout.rows!.scrollWidth).toBeLessThanOrEqual(layout.rows!.clientWidth);
   expect(layout.pageOverflow).toBeLessThanOrEqual(0);
 
-  // Each row's Done is reachable inside the rows and ends its tool.
-  const measureDone = measuring.getByRole('button', { name: 'Done with measure' });
-  await target.scrollIntoView(measureDone);
-  await target.click(measureDone, { touch: true });
-  await target.expectCount(measuring, 0);
+  // The row's Done is reachable inside the rows and ends its tool.
   const sectionDone = selectors.getByRole('button', { name: 'Done with section' });
   await target.scrollIntoView(sectionDone);
   await target.click(sectionDone, { touch: true });
@@ -245,9 +239,7 @@ test.each([
   const grabber = selectors.getByRole('slider', { name: 'Drawer height' });
   await expect.poll(async () => target.getAttribute(grabber, 'aria-valuenow')).toBe('1');
   await target.click(controls().getByRole('button', { name: 'Section view', exact: true }), { touch: true });
-  await target.click(controls().getByRole('button', { name: 'Measure', exact: true }), { touch: true });
   await target.expectVisible(selectors.getByRole('group', { name: 'Section view options' }));
-  await target.expectVisible(selectors.getByRole('group', { name: 'Measuring options' }));
 
   const expectBounded = async (detent: string): Promise<void> => {
     await sheetSettled(grabber);

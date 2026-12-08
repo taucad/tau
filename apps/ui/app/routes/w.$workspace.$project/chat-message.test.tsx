@@ -1491,7 +1491,7 @@ describe('ChatMessage external Tau MCP porcelain', () => {
       expect(header).toHaveAttribute('aria-expanded', 'false');
       fireEvent.click(header);
       expect(document.querySelector('[data-slot="layout-tile"]')).toHaveTextContent('Front');
-      expect(screen.getByRole('button', { name: 'Restore previous layout' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Restore previous layout' })).toHaveAttribute('aria-disabled', 'true');
     },
   );
 
@@ -1807,7 +1807,7 @@ describe('ChatMessage machine tools', () => {
     expect(screen.queryByTestId('tool-unknown')).toBeNull();
   });
 
-  it('should render the other machine tools on the generic card under their own names', () => {
+  it('should render the other machine tools on their own cards, in words rather than tool ids', () => {
     const message: MyUIMessage = {
       id: 'msg-machine-tools',
       role: 'assistant',
@@ -1834,8 +1834,11 @@ describe('ChatMessage machine tools', () => {
     render(<ChatMessage messageId={message.id} />);
 
     for (const name of ['list_machines', 'get_machine', 'machine_action', 'stop_machine', 'check_job']) {
-      expect(screen.getByText(name)).toBeInTheDocument();
+      expect(screen.queryByText(name)).toBeNull();
     }
+    expect(document.body.textContent).toContain('Finding machines');
+    expect(document.body.textContent).toContain('Turning on Chamber light');
+    expect(document.body.textContent).toContain('Checking a job for main.scad');
     expect(screen.queryByTestId('tool-unknown')).toBeNull();
   });
 });
@@ -1856,7 +1859,8 @@ it('shows a retired tool from an old chat on the generic card under its own name
   };
   setMessages([message]);
   render(<ChatMessage messageId='msg-unknown' />);
-  expect(screen.getByText('request_print')).toBeInTheDocument();
+  // A bare tool id reads as words.
+  expect(screen.getByText('request print')).toBeInTheDocument();
   expect(screen.queryByTestId('tool-unknown')).toBeNull();
 });
 

@@ -79,7 +79,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     expect(screen.getByText('review.md')).toBeVisible();
     expect(screen.queryByText(/"open"/u)).not.toBeInTheDocument();
     expect(screen.queryByText(/Adoption|records were written/u)).not.toBeInTheDocument();
-    expect(restoreButton()).toBeDisabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('should preserve disclosure and focus while adoption and refusal update', async () => {
@@ -106,18 +106,30 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(output))} />);
     expect(header).toHaveAttribute('aria-expanded', 'true');
     expect(header).toHaveFocus();
-    expect(restoreButton()).toBeDisabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'true');
     act(() => {
       current = { layout, layoutDigest: digest, refused: [], restoreTarget: 'prior' };
       listener?.();
     });
-    expect(restoreButton()).toBeDisabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'true');
+    // Written but not yet shown is not a changed layout; the button keeps focus, so its reason reaches the keyboard.
+    act(() => {
+      restoreButton().focus();
+    });
+    expect(restoreButton()).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent("This page hasn't shown this arrangement yet.");
+    await userEvent.click(restoreButton());
+    expect(controller.restorePreviousArrangement).not.toHaveBeenCalled();
+    act(() => {
+      restoreButton().blur();
+      header.focus();
+    });
     // The layout acknowledges the digest once its adapters show it (A8b: the snapshot carries it).
     act(() => {
       current = { layout, layoutDigest: digest, appliedDigest: digest, refused: [], restoreTarget: 'prior' };
       listener?.();
     });
-    expect(restoreButton()).toBeEnabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'false');
     act(() => {
       current = {
         layout,
@@ -168,7 +180,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     });
     expect(screen.getByText('Restored the previous layout.')).toBeVisible();
     await userEvent.click(header);
-    expect(screen.getByRole('button', { name: 'Restore previous layout' })).toBeDisabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('should render safe empty and unchanged summaries without inferring adoption', () => {
@@ -244,40 +256,40 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     };
     const rendered = render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
     await openCard();
-    expect(restoreButton()).toBeDisabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'true');
 
     appliedEntryRevisions = new Map([['model/main.ts', entriesDigest]]);
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(restoreButton()).toBeDisabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'true');
 
     appliedEntryRevisions = new Map([
       ['model/main.ts', entriesDigest],
       ['model/other.ts', entriesDigest],
     ]);
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(restoreButton()).toBeDisabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'true');
 
     appliedWorkbenchRevisions = new Map([[workbenchPaths.view('iso'), entriesDigest]]);
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(restoreButton()).toBeDisabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'true');
 
     appliedWorkbenchRevisions = new Map([[workbenchPaths.view('iso'), viewDigest]]);
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(restoreButton()).toBeEnabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'false');
 
     appliedEntryRevisions = new Map([
       ['model/main.ts', viewDigest],
       ['model/other.ts', entriesDigest],
     ]);
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(restoreButton()).toBeDisabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'true');
 
     appliedEntryRevisions = new Map([
       ['model/main.ts', entriesDigest],
       ['model/other.ts', entriesDigest],
     ]);
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(restoreButton()).toBeEnabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('waits for the matching acknowledged layout and a removed view to leave that layout', async () => {
@@ -304,7 +316,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     });
     const rendered = render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
     await openCard();
-    expect(restoreButton()).toBeDisabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'true');
 
     controller.snapshot.mockReturnValue({
       layout,
@@ -314,7 +326,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
       restoreTarget: 'prior',
     });
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(restoreButton()).toBeDisabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'true');
 
     controller.snapshot.mockReturnValue({
       layout: closedLayout,
@@ -324,7 +336,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
       restoreTarget: 'prior',
     });
     rendered.rerender(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(part))} />);
-    expect(restoreButton()).toBeEnabled();
+    expect(restoreButton()).toHaveAttribute('aria-disabled', 'false');
   });
 
   it.each([
@@ -374,7 +386,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     const restore = screen.getByRole('button', { name: 'Restore previous layout' });
     await userEvent.click(restore);
     expect(await screen.findByRole('alert')).toHaveTextContent('The previous layout could not be restored.');
-    expect(restore).toBeEnabled();
+    expect(restore).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('draws a requested split as tiles placed and named as the lane will show them', async () => {
@@ -410,7 +422,10 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     const outer = document.querySelector('[data-slot="layout-grid"] > [data-slot="layout-split"]');
     expect(outer).toHaveAttribute('data-direction', 'column');
     const rows = outer!.querySelectorAll(':scope > div');
-    expect((rows[1] as HTMLElement).style.flexGrow).toBe('2');
+    // Sizes are relative weights, normalised so the split is filled whatever they sum to.
+    const grows = [...rows].map((row) => Number((row as HTMLElement).style.flexGrow));
+    expect(grows[0]).toBeCloseTo(1 / 3);
+    expect(grows[1]).toBeCloseTo(2 / 3);
   });
 
   it('draws only what has fully arrived while the call streams', async () => {

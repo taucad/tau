@@ -53,8 +53,15 @@ type SettingsNumberRowProps = Readonly<{
   unit?: string;
   /** Starts the label where an inset row's (a radio's) label starts. */
   isInset?: boolean;
-  /** A dragged, stepped or typed value; the row's owner refuses a value outside its bounds, as the menu row does. */
+  /**
+   * A dragged, stepped or typed value; the row's owner refuses a value outside its bounds, as the menu row does. With
+   * `onValueCommit` it is only a drag's live value, a preview.
+   */
   onValueChange: (value: number) => void;
+  /** A released drag or a typed value, when applying a value costs more than showing it (`MenuSliderItem`'s rule). */
+  onValueCommit?: (value: number) => void;
+  /** A drag abandoned: go back to the value before it. Only with `onValueCommit`. */
+  onValueCancel?: () => void;
 }>;
 
 /* Typing in the field must not reach a menu's typeahead, nor a press start the drawer's drag. */
@@ -90,6 +97,8 @@ export function SettingsNumberRow({
   unit,
   isInset = false,
   onValueChange,
+  onValueCommit,
+  onValueCancel,
 }: SettingsNumberRowProps): React.JSX.Element {
   return (
     <div
@@ -124,8 +133,9 @@ export function SettingsNumberRow({
           aria-label={ariaLabel}
           className='[--param-field-h:2.25rem]'
           onSliderChange={onValueChange}
-          onSliderRelease={onValueChange}
-          onValueChange={onValueChange}
+          onSliderRelease={onValueCommit ?? onValueChange}
+          onSliderCancel={onValueCommit ? onValueCancel : undefined}
+          onValueChange={onValueCommit ?? onValueChange}
           onTextChange={() => undefined}
           onFocusChange={() => undefined}
         />

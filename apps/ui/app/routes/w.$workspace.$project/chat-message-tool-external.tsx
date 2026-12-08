@@ -388,6 +388,16 @@ const headingOf = (part: DynamicToolUIPart, facts: AcpFacts, label: string): Ext
 };
 
 /**
+ * A bare tool id read as words: `request_print` reads "request print". Only a plain snake_case id is rewritten; a
+ * qualified MCP name or an agent's own title keeps its spelling.
+ *
+ * @param name - The tool's id.
+ * @returns The id in words, or the id as it came.
+ */
+const readableToolName = (name: string): string =>
+  /^[a-z][a-z\d]*(?:_[a-z\d]+)+$/u.test(name) ? name.replaceAll('_', ' ') : name;
+
+/**
  * One external agent's tool call, rendered from the ACP facts it sent.
  *
  * @param part - The dynamic tool part the log projection produced.
@@ -400,7 +410,7 @@ export function ChatMessageToolExternal({ part }: { readonly part: AdmittedDynam
   const { body } = externalToolPresentation(facts.kind);
   const status = cardStatus(part);
   const isLoading = status === 'loading';
-  const label = sanitizeAgentText(facts.title ?? facts.nativeName ?? part.toolName);
+  const label = sanitizeAgentText(facts.title ?? readableToolName(facts.nativeName ?? part.toolName));
   const heading = headingOf(part, facts, label);
   const { icon } = heading;
 

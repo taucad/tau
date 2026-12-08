@@ -159,8 +159,10 @@ describe('ComboBoxResponsive (controlled)', () => {
     expect(screen.getByTestId('drawer-nested-root')).toBeInTheDocument();
     expect(screen.getByTestId('drawer-title-test')).toHaveTextContent('Pick');
     expect(screen.getByTestId('drawer-title-test')).not.toHaveClass('sr-only');
-    // An inset hairline parts the titled bar from the rows, as under every drawer header.
-    expect(screen.getByTestId('drawer-content-test').querySelector('[data-slot=drawer-divider]')).toHaveClass('mx-4');
+    // A full-width hairline parts the titled bar from the rows, as under every drawer header.
+    expect(screen.getByTestId('drawer-content-test').querySelector('[data-slot=drawer-divider]')).not.toHaveClass(
+      'mx-4',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });

@@ -161,9 +161,9 @@ const expectChecksRow = async (isRetry: boolean): Promise<void> => {
   await target.click(
     narrative.getByRole('button', { name: isRetry ? 'Ran tests' : 'Edited files, ran tests', exact: true }),
   );
-  const testRow = narrative.getByRole('button', { name: 'Tested 3 requirements', exact: true });
+  const testRow = narrative.getByRole('button', { name: '1 of 3 requirements failed', exact: true });
   await target.expectCount(testRow, 1);
-  await target.expectVisible(narrative.getByText('Tested 3 requirements', { exact: true }));
+  await target.expectVisible(narrative.getByText('1 of 3 requirements failed', { exact: true }));
   expect(await target.getAttribute(testRow, 'aria-expanded')).toBe('false');
   await target.click(testRow);
   await target.expectAttribute(testRow, 'aria-expanded', 'true');
@@ -198,9 +198,9 @@ const expectCaptureTurn = async (): Promise<void> => {
     return gpu ? (await gpu.requestAdapter()) !== null : false;
   });
   if (canCapture) {
-    await target.click(selectors.getByRole('button', { name: /Captured 6 screenshots/u }).last());
+    await target.click(selectors.getByRole('button', { name: /Captured 6 views/u }).last());
     await target.expectVisible(selectors.getByCss('img[alt="bottom view"]').last(), 60_000);
-    await target.click(selectors.getByRole('button', { name: /Captured 1 screenshot/u }).last());
+    await target.click(selectors.getByRole('button', { name: /Captured isometric view/u }).last());
     await target.expectVisible(selectors.getByCss('img[alt="isometric view"]').last(), 60_000);
     /* The other half of the contract, on the wire the fixture recorded: all
      * seven views reached the provider as Anthropic image blocks, and no data
@@ -241,7 +241,7 @@ const expectWorkspaceSuccess = async (): Promise<void> => {
   await target.expectCount(activityGroup, 1);
   await target.click(activityGroup);
   await target.expectAttribute(activityGroup, 'aria-expanded', 'true');
-  await target.click(narrative.getByRole('button', { name: 'Tested 1 requirement' }));
+  await target.click(narrative.getByRole('button', { name: 'Passed 1 requirement' }));
   const geospecResult = selectors.getByCss('[data-target-file]').last();
   await target.expectCount(geospecResult, 1);
   const geospecState = await target.read(geospecResult);

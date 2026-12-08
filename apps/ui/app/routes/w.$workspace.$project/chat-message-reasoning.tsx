@@ -19,11 +19,13 @@ import {
   LiveActivityLeading,
   LiveActivityMeta,
 } from '#routes/w.$workspace.$project/chat-message-planning.js';
+import { reasoningTitle } from '@taucad/chat-ui/utils/chat-activity-cue';
+import { formatElapsed } from '#components/chat/chat-activity-status.js';
 import { cn } from '@taucad/ui/utils/cn';
 
 type ChatMessageReasoningProperties = {
   readonly parts: readonly ReasoningUIPart[];
-  /** The thought is the turn's live tail: it names itself "Thinking" and streams. */
+  /** The thought is the turn's live tail: it names itself "Thinking" and streams; settled, it reads its own title. */
   readonly isMessageActive: boolean;
   /** The thought is the live turn's trailing group, so its line is the chat's one live line. */
   readonly isLive?: boolean;
@@ -59,6 +61,17 @@ export const reasoningDurationMs = (parts: readonly ReasoningUIPart[]): number |
   return total + currentEnd - currentStart;
 };
 
+/** The title the thought last wrote for itself, across its blocks, if it wrote one. */
+const thoughtTitle = (parts: readonly ReasoningUIPart[]): string | undefined => {
+  for (const part of parts.toReversed()) {
+    const title = reasoningTitle(part);
+    if (title !== undefined) {
+      return title;
+    }
+  }
+  return undefined;
+};
+
 const thoughtLabel = (parts: readonly ReasoningUIPart[]): string => {
   const duration = reasoningDurationMs(parts);
   if (duration === undefined || duration < 1000) {
@@ -87,7 +100,22 @@ export function ChatMessageReasoning({
   const isContained = useActivityRow() !== undefined;
   /* A streaming thought names itself; the duration only exists once it ends (R6). */
   const isThinking = isMessageActive && visibleParts.at(-1)?.state === 'streaming';
-  const label = isThinking ? 'Thinking' : thoughtLabel(visibleParts);
+  /* A settled thought that titled itself reads that title, as the live line did while it ran, and its time moves to
+   * the meta; an untitled one says how long it thought. A streaming row stays "Thinking": the live line above it
+   * already reads the title. */
+  const title = isThinking ? undefined : thoughtTitle(visibleParts);
+  const label = isThinking ? 'Thinking' : (title ?? thoughtLabel(visibleParts));
+  const duration = title === undefined ? undefined : reasoningDurationMs(visibleParts);
+  const settledMeta =
+    duration === undefined || duration < 1000 ? undefined : (
+      <span
+        aria-hidden='true'
+        data-slot='thought-duration'
+        className='shrink-0 whitespace-nowrap text-muted-foreground/70 tabular-nums'
+      >
+        {formatElapsed(duration)}
+      </span>
+    );
   /* A row keeps the thought glyph that marks it among tool rows; a top-level line is text-first like every line. */
   const leading = isLive ? (
     <LiveActivityLeading />
@@ -110,7 +138,7 @@ export function ChatMessageReasoning({
           <ChatActivityLineContent
             leading={leading}
             label={isLive ? <LiveActivityLabel fallback={label} /> : label}
-            meta={isLive ? <LiveActivityMeta /> : undefined}
+            meta={isLive ? <LiveActivityMeta /> : settledMeta}
           />
         </Button>
       </CollapsibleTrigger>

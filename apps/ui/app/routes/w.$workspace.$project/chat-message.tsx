@@ -39,6 +39,7 @@ import { activityGroupMedia } from '#routes/w.$workspace.$project/chat-image-car
 import { CopyButton } from '@taucad/ui/components/copy-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { formatAbsoluteTime, formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { When } from '@taucad/ui-kit/utils/when';
 import { ChatTextarea } from '#components/chat/chat-textarea.js';
@@ -691,15 +692,19 @@ type ChatMessageProperties = {
  * time. ponytail: computed at render, so "just now" ages only when the message
  * re-renders; a shared minute ticker is the upgrade if that ever shows.
  *
+ * A phone leaves it out: beside the copy button it is noise on a narrow row, and
+ * a touch has no hover to reach its exact time.
+ *
  * @param properties - The message's `metadata.createdAt`, epoch milliseconds.
- * @returns The timestamp, or nothing for an unstamped message.
+ * @returns The timestamp, or nothing for an unstamped message or on mobile.
  */
 function ChatMessageTimestamp({
   createdAt,
 }: {
   readonly createdAt: number | undefined;
 }): React.JSX.Element | undefined {
-  if (createdAt === undefined) {
+  const isMobile = useIsMobile();
+  if (createdAt === undefined || isMobile) {
     return undefined;
   }
   const date = new Date(createdAt);
@@ -1006,7 +1011,7 @@ export const ChatMessage = memo(function ({
           {footer}
         </div>
         {/* Both roles get the same row: a request is as worth copying and dating
-            as an answer. Usage only ever exists on an answer, so it self-omits.
+            as an answer (dated on desktop only; a phone's row is the actions). Usage only ever exists on an answer, so it self-omits.
             A request's row mirrors its bubble: right-aligned under it, with the
             time to the left of the buttons — `flex-row-reverse` gives that order
             from the same children, and the extra inset mirrors the answer row's

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { MyUIMessage, SkillMetadata, ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
@@ -1910,6 +1911,34 @@ describe('assistant action row', () => {
     const time = screen.getByText('3 minutes ago');
     expect(time.tagName).toBe('TIME');
     expect(time.getAttribute('datetime')).toBe(new Date(createdAt).toISOString());
+  });
+
+  it('leaves the timestamp out on mobile, keeping Copy and usage', () => {
+    setMessages([
+      {
+        id: 'msg-m',
+        role: 'assistant',
+        parts: [{ type: 'text', text: 'Done' }, usagePart({ agent: 'codex' })],
+        metadata: { createdAt: Date.now() - 3 * 60_000 },
+      },
+      {
+        id: 'msg-mu',
+        role: 'user',
+        parts: [{ type: 'text', text: 'make the blade longer' }],
+        metadata: { createdAt: Date.now() - 2 * 60 * 60_000 },
+      },
+    ]);
+
+    render(
+      <ResponsiveSurfaceProvider isMobile container={undefined}>
+        <ChatMessage messageId='msg-m' />
+        <ChatMessage messageId='msg-mu' />
+      </ResponsiveSurfaceProvider>,
+    );
+
+    expect(screen.getAllByTestId('copy-button')).toHaveLength(2);
+    expect(screen.getByTestId('chat-message-data-usage')).toBeInTheDocument();
+    expect(document.querySelector('time')).toBeNull();
   });
 
   it('gives a user message the same copy and timestamp, and no usage button', () => {

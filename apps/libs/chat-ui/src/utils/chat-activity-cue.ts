@@ -92,8 +92,11 @@ const summaryDisplayText = (summary: string): string => {
 /**
  * What a thought says it is doing: its typed summary, else the last title it wrote for itself. Models that summarise
  * their reasoning open each section with one ("**Testing the room layout**"); raw thinking prose never names the work.
+ *
+ * @param part - Any message part; only a thought has a title.
+ * @returns The title as plain text, or undefined when the part is not a thought or names nothing.
  */
-const reasoningTitle = (part: MyMessagePart): string | undefined => {
+export const reasoningTitle = (part: MyMessagePart): string | undefined => {
   if (part.type !== 'reasoning') {
     return undefined;
   }

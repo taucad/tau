@@ -172,13 +172,12 @@ describe('ChatViewerControls', () => {
       expect(measuringRow().closest('[data-slot="viewer-tool-rows"]')).toHaveClass('min-h-0', 'overflow-y-auto');
     });
 
-    it('should put the mobile action in place of fullscreen on phones, after Fit view', () => {
+    it('should put the mobile action in place of fullscreen on phones, after Fit view, with no Measure', () => {
       mocks.isMobile = true;
       renderBar(startGraphics(), { mobileAction: <button type='button' aria-label='View in your space' /> });
 
       expect(controlNames()).toEqual([
         'Section view',
-        'Measure',
         'Fit view',
         'View in your space',
         'Capture view to chat',

@@ -56,7 +56,8 @@ const callEffect = (part: MyMessagePart): StoppedTurnModelState => {
     return 'unchanged';
   }
   const family = activityFamily(part);
-  if (family === 'edit') {
+  /* A parameter change rewrites the model's values just as a file edit rewrites its source. */
+  if (family === 'edit' || family === 'parameter-edit') {
     /* Arranging the panes changes the view, not the model. */
     if (part.type === `tool-${arrangeWorkbench}` || agentToolName(part) === arrangeWorkbench) {
       return 'unchanged';

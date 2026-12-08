@@ -25,6 +25,8 @@ export type ActivityFamily =
   | 'web-read'
   | 'execute'
   | 'edit'
+  | 'parameter-read'
+  | 'parameter-edit'
   | 'render'
   | 'screenshot'
   | 'test'
@@ -56,7 +58,7 @@ const staticFamilies = new Map<string, ActivityFamily>([
   ['tool-use_skill', 'skill'],
   ['tool-read_file', 'read'],
   ['tool-list_directory', 'read'],
-  ['tool-get_parameters', 'read'],
+  ['tool-get_parameters', 'parameter-read'],
   ['tool-history', 'chat'],
   ['tool-grep', 'search'],
   ['tool-glob_search', 'search'],
@@ -65,7 +67,7 @@ const staticFamilies = new Map<string, ActivityFamily>([
   ['tool-edit_file', 'edit'],
   ['tool-create_file', 'edit'],
   ['tool-delete_file', 'edit'],
-  ['tool-apply_parameter_operation', 'edit'],
+  ['tool-apply_parameter_operation', 'parameter-edit'],
   ['tool-arrange_workbench', 'edit'],
   ['tool-install_packages', 'edit'],
   ['tool-evaluate_model', 'render'],
@@ -84,7 +86,7 @@ const nativeFamilies = new Map<string, ActivityFamily>([
   ['use_skill', 'skill'],
   ['read_file', 'read'],
   ['list_directory', 'read'],
-  ['get_parameters', 'read'],
+  ['get_parameters', 'parameter-read'],
   ['history', 'chat'],
   ['grep', 'search'],
   ['glob_search', 'search'],
@@ -93,7 +95,7 @@ const nativeFamilies = new Map<string, ActivityFamily>([
   ['edit_file', 'edit'],
   ['create_file', 'edit'],
   ['delete_file', 'edit'],
-  ['apply_parameter_operation', 'edit'],
+  ['apply_parameter_operation', 'parameter-edit'],
   ['install_packages', 'edit'],
   ['evaluate_model', 'render'],
   ['get_kernel_result', 'render'],
@@ -153,6 +155,16 @@ const familyLabels: Record<Exclude<ActivityFamily, 'other'>, Record<SummaryState
     active: 'Editing files',
     approval: 'File edits awaiting approval',
     completed: 'Edited files',
+  },
+  'parameter-read': {
+    active: 'Reading parameters',
+    approval: 'Parameter reads awaiting approval',
+    completed: 'Read parameters',
+  },
+  'parameter-edit': {
+    active: 'Changing parameters',
+    approval: 'Parameter changes awaiting approval',
+    completed: 'Changed parameters',
   },
   render: {
     active: 'Rendering models',

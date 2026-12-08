@@ -38,6 +38,7 @@ import { AxisLabel } from '#cad/section-tool-row.jsx';
 import { InfoTooltip } from '@taucad/ui/components/info-tooltip';
 import { DropdownMenuSliderItem, preventMenuSliderEscapeDismissal } from '@taucad/ui/components/menu-slider-item';
 import { useCameraRig, useCameraSelector, useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
+import type { ThreeCameraRig } from '@taucad/three/camera';
 import { clamp } from '@taucad/ui/utils/number';
 import { formatNumberEngineeringNotation } from '#utils/number.js';
 import { gridUnitOptions, maxGridDigits } from '#cad/grid-unit-options.js';
@@ -170,6 +171,15 @@ function SliderRowTrigger({
 }
 
 /**
+ * The angle the camera shows now, read at the moment of a step or a settled write rather than from the last render.
+ *
+ * @param cameraRig - The view's camera rig.
+ * @returns The requested vertical field of view in degrees; 0 is orthographic.
+ */
+const selectRequestedFieldOfView = (cameraRig: ThreeCameraRig): number =>
+  cameraRig.actorRef.getSnapshot().context.view.requestedVerticalFieldOfView;
+
+/**
  * The camera throws on an angle outside its range, so typed values are clamped as well as stepped ones.
  *
  * @param value - A dragged, typed or stepped value.
@@ -200,10 +210,7 @@ function FieldOfViewRow(): React.JSX.Element {
   const writingRef = useRef<Readonly<{ angle: number; write: number }> | undefined>(undefined);
   const writesRef = useRef(0);
 
-  const readFieldOfView = useCallback(
-    () => cameraRig.actorRef.getSnapshot().context.view.requestedVerticalFieldOfView,
-    [cameraRig],
-  );
+  const readFieldOfView = useCallback(() => selectRequestedFieldOfView(cameraRig), [cameraRig]);
   const showFieldOfView = useCallback(
     (verticalFieldOfView: number) => {
       const current = readFieldOfView();

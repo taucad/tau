@@ -323,17 +323,7 @@ describe('ViewerControls desktop line fitted to its frame', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       const group = this.querySelector<HTMLElement>('[role=group][aria-label="Viewer controls"]');
       const buttons = group ? within(group).queryAllByRole('button').length : 0;
-      const rect: Omit<DOMRect, 'toJSON'> = {
-        width: buttons * 40,
-        height: 36,
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 36,
-        x: 0,
-        y: 0,
-      };
-      return { ...rect, toJSON: () => rect };
+      return new DOMRect(0, 0, buttons * 40, 36);
     });
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(32);
     renderBar(hostAr, { capture: hostCapture });

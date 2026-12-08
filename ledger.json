@@ -1,59 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-08T23:00:58.038Z",
+  "updatedAt": "2026-12-08T23:24:33.075Z",
   "ingested": [
-    {
-      "run": 45505317710,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2795",
-      "sha": "3dc94f749132c12533c40d1459050ede7b942335",
-      "at": "2026-11-24T23:06:55Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45505462089,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2796",
-      "sha": "871227290e68b4ad7f9ad75158365bee9fdd3bb7",
-      "at": "2026-11-24T23:07:14Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45505547837,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2794",
-      "sha": "16e1ec709053d087cf705d4aca97dea0677f9c0f",
-      "at": "2026-11-24T23:08:11Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45507174147,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2796",
-      "sha": "e834f150ccbade67ea34558613502fe6d1940597",
-      "at": "2026-11-24T23:16:39Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 45507176439,
       "attempt": 1,
@@ -21368,6 +21316,19 @@
       "counted": 1356,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48184098124,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "d86c6864d6d60f93c88d23c01e70cfb7c399b147",
+      "at": "2026-12-08T23:24:15Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -21714,14 +21675,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 436,
-      "tests": 436,
+      "executions": 437,
+      "tests": 437,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-08T22:53:14Z",
+      "lastSeen": "2026-12-08T23:24:15Z",
       "targets": {
-        "vitest linux-x64 project=suites": 403
+        "vitest linux-x64 project=suites": 404
       }
     },
     "archive-core:test": {

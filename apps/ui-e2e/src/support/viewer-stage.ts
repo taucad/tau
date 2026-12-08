@@ -71,6 +71,8 @@ export const waitForModelReady = async (options: Readonly<{ diagnostics?: string
     }
     throw error;
   }
+  // A phone's bar starts closed behind its toggle; Section view is read from the open bar.
+  await openViewerTools();
   await expect
     .poll(
       async () =>

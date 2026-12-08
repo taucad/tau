@@ -119,7 +119,14 @@ function useStackedLeading(
 function stripRoom(strip: HTMLElement, bar: HTMLElement | undefined): number {
   const gap = Number.parseFloat(getComputedStyle(strip).columnGap) || 0;
   const beside = [...strip.children]
-    .filter((child): child is HTMLElement => child !== bar && child instanceof HTMLElement && child.offsetWidth > 0)
+    .filter(
+      (child): child is HTMLElement =>
+        child !== bar &&
+        child instanceof HTMLElement &&
+        child.offsetWidth > 0 &&
+        // Out of flow (the live announcer) takes no room.
+        getComputedStyle(child).position !== 'absolute',
+    )
     .reduce((width, child) => width + child.offsetWidth + gap, 0);
   return strip.clientWidth - beside;
 }
@@ -157,6 +164,8 @@ function useViewerBarMaxHeight(
     const observer = new ResizeObserver(measure);
     observer.observe(frame);
     observer.observe(slot);
+    // A bar that opens from closed (hidden) is measured again once it has a box.
+    observer.observe(bar);
     return () => {
       observer.disconnect();
     };
@@ -302,23 +311,32 @@ const lastBarOpen: { mobile?: boolean; desktop?: boolean } = {};
  * The bar's open state, behind the show and hide toggle. A tool that starts while the bar is closed (by its key)
  * opens it, so its row and Done are in view.
  * @param isMobile - Whether the viewport is a phone's.
- * @param isToolActive - Whether Section, Measure or Comment is running.
+ * @param runningTools - Whether Section, Measure and Comment are each running.
  * @returns Whether the bar is open, and the toggle's action.
  */
-function useViewerBarOpen(isMobile: boolean, isToolActive: boolean): readonly [boolean, () => void] {
+function useViewerBarOpen(
+  isMobile: boolean,
+  runningTools: Readonly<Record<'section' | 'measure' | 'comment', boolean>>,
+): readonly [boolean, () => void] {
   const device = isMobile ? 'mobile' : 'desktop';
-  const [choice, setChoice] = useState<boolean>();
-  const isOpen = choice ?? lastBarOpen[device] ?? !isMobile;
+  // Kept by device, so a phone-width choice never overrides the desktop bar when the window widens again.
+  const [choice, setChoice] = useState<{ mobile?: boolean; desktop?: boolean }>({});
+  const isOpen = choice[device] ?? lastBarOpen[device] ?? !isMobile;
+  const { section, measure, comment } = runningTools;
+  const previous = useRef(runningTools);
   useEffect(() => {
-    if (isToolActive) {
+    const was = previous.current;
+    previous.current = { section, measure, comment };
+    // Each tool that starts reveals the bar, also while another tool already runs behind a closed bar.
+    if ((section && !was.section) || (measure && !was.measure) || (comment && !was.comment)) {
       // oxlint-disable-next-line react/set-state-in-effect -- A tool started from its key reveals the closed bar it runs in.
-      setChoice(true);
+      setChoice((current) => ({ ...current, [device]: true }));
     }
-  }, [isToolActive]);
+  }, [section, measure, comment, device]);
   const toggle = useCallback(() => {
     const next = !isOpen;
     lastBarOpen[device] = next;
-    setChoice(next);
+    setChoice((current) => ({ ...current, [device]: next }));
   }, [device, isOpen]);
   return [isOpen, toggle];
 }
@@ -340,7 +358,7 @@ function ViewerBarToggle({
   return (
     <div
       data-slot='viewer-controls-toggle'
-      className='pointer-events-auto flex shrink-0 shape-round border bg-sidebar p-1 shadow-xs touch-reach-1'
+      className='pointer-events-auto order-last flex shrink-0 shape-round border bg-sidebar p-1 shadow-xs'
     >
       <Tooltip>
         <TooltipTrigger asChild>
@@ -352,7 +370,8 @@ function ViewerBarToggle({
             aria-label={label}
             aria-expanded={isOpen}
             aria-controls={barId}
-            className='text-muted-foreground hover:text-foreground'
+            // The reach the bar's line gives its tools (Rule 1): 44 px from a phone's 36 px, and from a coarse 28 px.
+            className='text-muted-foreground touch-reach-1 hover:text-foreground md:pointer-coarse:touch-reach-2'
             onClick={onToggle}
           >
             {isOpen ? <CloseIcon className='size-4' /> : <PencilRuler className='size-4' />}
@@ -564,8 +583,13 @@ function ViewerControlsBody({
   const hasCommentTool = useCommentPins() !== undefined;
   const isCommentActive = useGraphicsSelector((state) => hasCommentTool && state.context.isCommentActive);
   const [measurementsExpanded, setMeasurementsExpanded] = useState(false);
-  const isToolRunning = !is2dGeometry && (isSectionViewActive || isMeasureActive || isCommentActive);
-  const [isOpen, toggleOpen] = useViewerBarOpen(isMobile, isToolRunning);
+  const runningTools = {
+    section: !is2dGeometry && isSectionViewActive,
+    measure: !is2dGeometry && isMeasureActive,
+    comment: !is2dGeometry && isCommentActive,
+  };
+  const isToolRunning = Object.values(runningTools).includes(true);
+  const [isOpen, toggleOpen] = useViewerBarOpen(isMobile, runningTools);
   const barId = useId();
   /* On a phone the line keeps as many tools as the frame's width allows, in priority order; the rest, and the host's
    * actions, are rows of the ⋯ drawer. They stay mounted in their slots, so a capture or an AR launch carries on. */
@@ -616,6 +640,8 @@ function ViewerControlsBody({
       data-slot='viewer-controls-dock'
       className='pointer-events-none flex max-h-full min-h-0 w-full max-w-full min-w-0 items-end justify-end-safe gap-2'
     >
+      {/* First in the tab order, so Tab from the toggle enters the tools it shows; drawn last, in the corner. */}
+      <ViewerBarToggle isOpen={isOpen} barId={barId} onToggle={toggleOpen} />
       <div
         ref={barRef}
         id={barId}
@@ -762,7 +788,6 @@ function ViewerControlsBody({
           </div>
         </div>
       </div>
-      <ViewerBarToggle isOpen={isOpen} barId={barId} onToggle={toggleOpen} />
       {/* Outside the bar, so a key's result is still spoken while the bar is closed. */}
       <span role='status' className='sr-only'>
         <span key={announcement.count}>{announcement.phrase}</span>

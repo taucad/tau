@@ -11,12 +11,17 @@ import type { IntendedDesktopChange, MobileSurface, SurfaceState, SurfaceStep } 
  */
 
 const bar = '[data-slot="viewer-controls"] [data-slot="viewer-controls"]';
-/** A phone's bar starts closed behind the show and hide toggle in the stage's corner; desktop's starts open. */
+const line = `${bar} [role="group"][aria-label="Viewer controls"]`;
+/**
+ * Whichever the build draws once the stage mounts: the show and hide toggle (a phone's bar starts closed behind it) or,
+ * on a build without one, the controls line.
+ */
+const toggleOrLine: SurfaceStep = { waitFor: `[data-slot="viewer-controls-toggle"]:visible, ${line}:visible` };
+/** Opens a closed bar; a desktop bar starts open, and a build without the toggle has nothing to press. */
 const showTools: SurfaceStep = {
   click: '[data-slot="viewer-controls-toggle"] button[aria-expanded="false"]',
   ifPresent: true,
 };
-const line = `${bar} [role="group"][aria-label="Viewer controls"]`;
 const sectionView = `${line} button[aria-label="Section view"]`;
 const measure = `${line} button[aria-label="Measure"]`;
 const viewerSettings = `${line} button[aria-label="Viewer settings"]`;
@@ -43,7 +48,7 @@ const viewerSettingsOpen: readonly IntendedDesktopChange[] = [
 /** A state that presses `trigger` once it is there, and waits for `ready`. */
 const pressed = (name: string, triggers: readonly string[], ready: string): SurfaceState => ({
   name,
-  steps: [showTools, ...triggers.flatMap((trigger) => [{ waitFor: trigger }, { click: trigger }])],
+  steps: [toggleOrLine, showTools, ...triggers.flatMap((trigger) => [{ waitFor: trigger }, { click: trigger }])],
   ready,
 });
 
@@ -56,7 +61,7 @@ export const viewerSurface: MobileSurface = {
   /* From md up the tools keep their desktop 28 px (Rule 10's touch tablet row): sizes and shapes under md only. */
   phoneOnlySizes: true,
   states: [
-    { name: 'rest', steps: [{ waitFor: '[data-slot="viewer-controls-toggle"]' }, showTools], ready: line },
+    { name: 'rest', steps: [toggleOrLine, showTools], ready: line },
     pressed('section-active', [sectionView], '[data-tool-bar="section"]'),
     pressed('section-and-measure-rows', [sectionView, measure], '[data-tool-bar="measure"]'),
     pressed('viewer-settings-open', [viewerSettings], '[data-radix-popper-content-wrapper], [role="dialog"]'),

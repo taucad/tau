@@ -288,5 +288,24 @@ describe('ViewerControls show and hide toggle', () => {
     });
     expect(bar()).toHaveAttribute('data-state', 'open');
     expect(screen.getByRole('button', { name: 'Hide viewer tools' })).toBeInTheDocument();
+
+    // Hidden again while Section runs, the bar opens for Measure too.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide viewer tools' }));
+    expect(bar()).toHaveAttribute('data-state', 'closed');
+    act(() => {
+      actor?.send({ type: 'setMeasureActive', payload: true });
+    });
+    expect(bar()).toHaveAttribute('data-state', 'open');
+    // Leave the phone's choice where it started for the tests after this one.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide viewer tools' }));
+  });
+
+  it('should put the toggle before the bar in the tab order, so Tab from it enters the tools', () => {
+    renderBar();
+    const toggle = screen.getByRole('button', { name: 'Hide viewer tools' });
+    const tabbable = [...document.querySelectorAll('button')];
+    expect(tabbable.indexOf(toggle)).toBeLessThan(
+      tabbable.indexOf(screen.getByRole('button', { name: 'Section view' })),
+    );
   });
 });

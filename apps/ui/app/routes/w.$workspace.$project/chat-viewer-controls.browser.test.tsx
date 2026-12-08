@@ -100,6 +100,24 @@ const controlButtons = (): HTMLElement[] => within(controlsGroup()).getAllByRole
 const controlNames = (): string[] => controlButtons().map((button) => button.getAttribute('aria-label') ?? '');
 const frame = (): HTMLElement => screen.getByTestId('stage').querySelector<HTMLElement>('[data-viewer-frame]')!;
 const bar = (): HTMLElement => controlsGroup().closest<HTMLElement>('[data-slot="viewer-controls"]')!;
+const toggle = (): HTMLElement =>
+  screen.getByTestId('stage').querySelector<HTMLElement>('[data-slot="viewer-controls-toggle"]')!;
+/** A phone's bar starts closed behind its toggle in the stage's corner (a later bar keeps the last choice). */
+const openBar = async (): Promise<void> => {
+  const show = screen.queryByRole('button', { name: 'Show viewer tools' });
+  if (show) {
+    await userEvent.click(show);
+  }
+  await expect.poll(() => screen.queryByRole('button', { name: 'Hide viewer tools' })).not.toBeNull();
+};
+/** The bar opens out of the corner: it ends 8 px before the toggle, which sits 8 px in from the stage's right edge. */
+const expectDocked = (): void => {
+  const stage = box(frame());
+  const toggleBox = box(toggle());
+  expect(stage.right - toggleBox.right).toBeCloseTo(8, 0);
+  expect(toggleBox.left - box(bar()).right).toBeCloseTo(8, 0);
+  expect(box(bar()).bottom).toBeCloseTo(toggleBox.bottom, 0);
+};
 /** The bar's sections as its visible hairlines divide them, each a list of button names. */
 const sections = (): string[][] => {
   const result: string[][] = [[]];
@@ -119,13 +137,14 @@ const phoneWidths = [
 ] as const;
 
 /**
- * The phone line at each frame width (WP8): every tool from 390 px, five from 360 px (375 too), four at 320 px, the
- * rest as rows of the trailing More tools drawer. The route has no Comment tool here, so six tools take part.
+ * The phone line at each frame width (WP8), beside the show and hide toggle: every tool from 414 px, five from 375 px
+ * (390 too), four below, the rest as rows of the trailing More tools drawer. The route has no Comment tool here, so six
+ * tools take part.
  */
 const phoneLines = [
   {
-    width: 390,
-    height: 844,
+    width: 414,
+    height: 896,
     sections: [
       ['Section view', 'Measure'],
       ['Fit view', 'View in your space'],
@@ -133,6 +152,12 @@ const phoneLines = [
       ['Viewer settings'],
     ],
     overflow: [],
+  },
+  {
+    width: 390,
+    height: 844,
+    sections: [['Section view', 'Measure'], ['Fit view', 'View in your space'], ['Viewer settings'], ['More tools']],
+    overflow: ['Capture view to chat'],
   },
   {
     width: 375,
@@ -143,8 +168,8 @@ const phoneLines = [
   {
     width: 360,
     height: 800,
-    sections: [['Section view', 'Measure'], ['Fit view', 'View in your space'], ['Viewer settings'], ['More tools']],
-    overflow: ['Capture view to chat'],
+    sections: [['Section view', 'Measure'], ['Fit view'], ['Viewer settings'], ['More tools']],
+    overflow: ['View in your space', 'Capture view to chat'],
   },
   {
     width: 320,
@@ -160,10 +185,11 @@ const reachInline = (button: HTMLElement): number =>
 
 describe('Viewer controls on phones in Chromium', () => {
   it.each(phoneLines)(
-    'keeps one centred line of 36px toolbar tools at $width px, the rest in More tools',
+    'opens one line of 36px toolbar tools beside its toggle at $width px, the rest in More tools',
     async ({ width, height, sections: expected, overflow }) => {
       await page.viewport(width, height);
       renderStage({ height: 360, mobileAction: <ArControl onActivate={() => undefined} /> });
+      await openBar();
 
       await expect.poll(() => sections()).toEqual(expected);
       expect(controlNames()).not.toContain('Enter fullscreen');
@@ -176,10 +202,10 @@ describe('Viewer controls on phones in Chromium', () => {
         ]);
       }
 
-      // One line, centred on the stage, inside it, with nothing scrolling sideways.
+      // One line beside the toggle, inside the stage, with nothing scrolling sideways.
       const group = box(controlsGroup());
       const stage = box(frame());
-      expect(Math.abs((group.left + group.right) / 2 - (stage.left + stage.right) / 2)).toBeLessThanOrEqual(1);
+      expectDocked();
       expect(group.height).toBeLessThanOrEqual(40);
       expect(group.left).toBeGreaterThanOrEqual(stage.left);
       expect(group.right).toBeLessThanOrEqual(stage.right);
@@ -210,6 +236,7 @@ describe('Viewer controls on phones in Chromium', () => {
   it('names AR, its tooltip and its accessible name alike, "View in your space"', async () => {
     await page.viewport(390, 844);
     renderStage({ height: 360, mobileAction: <ArControl onActivate={() => undefined} /> });
+    await openBar();
 
     const ar = screen.getByRole('button', { name: 'View in your space' });
     // Icon only: the glyph's "AR" mark is drawn, not typeset (#2137), inside the hidden SVG, so the button has no text
@@ -223,18 +250,17 @@ describe('Viewer controls on phones in Chromium', () => {
     expect(await screen.findByRole('tooltip', { name: 'View in your space' })).toBeInTheDocument();
   });
 
-  it('leaves AR out where it cannot launch, keeping the rest centred and without fullscreen', async () => {
+  it('leaves AR out where it cannot launch, keeping the rest docked and without fullscreen', async () => {
     await page.viewport(320, 640);
     // The route's own AR button: Chromium has no Quick Look and there is no runtime document to export from.
     renderStage({ height: 360, mobileAction: <ArButton artifact={undefined} /> });
+    await openBar();
 
     // Four tools keep the line at 320px; Capture is the More tools drawer's only row, since AR lists nothing.
     await expect
       .poll(() => controlNames())
       .toEqual(['Section view', 'Measure', 'Fit view', 'Viewer settings', 'More tools']);
-    const group = box(controlsGroup());
-    const stage = box(frame());
-    expect(Math.abs((group.left + group.right) / 2 - (stage.left + stage.right) / 2)).toBeLessThanOrEqual(1);
+    expectDocked();
   });
 
   it.each(phoneWidths)(
@@ -243,6 +269,7 @@ describe('Viewer controls on phones in Chromium', () => {
       await page.viewport(width, height);
       // A stage squeezed by the sheet: too short for both tool rows and the controls line.
       const actor = renderStage({ height: 180, mobileAction: <ArControl onActivate={() => undefined} /> });
+      await openBar();
       await userEvent.click(screen.getByRole('button', { name: 'Section view' }));
       await userEvent.click(screen.getByRole('button', { name: 'Measure' }));
       // The stage draws no canvas, so stand in for the measure tool reporting its input ready, as the viewer's does.
@@ -298,6 +325,7 @@ describe('Viewer controls with the issues list on phones in Chromium', () => {
   it('shares a short stage between the issues list and the tool rows, keeping both and the controls line', async () => {
     await page.viewport(320, 640);
     renderStage({ height: 260, aboveControls: issuesList });
+    await openBar();
     await userEvent.click(screen.getByRole('button', { name: 'Section view' }));
     await userEvent.click(screen.getByRole('button', { name: 'Measure' }));
     const rows = screen
@@ -329,6 +357,7 @@ describe('Viewer controls on desktop in Chromium', () => {
   it('keeps the compact controls and the real fullscreen, with the host action after it (D12)', async () => {
     await page.viewport(1280, 800);
     renderStage({ height: 480, mobileAction: <ArControl onActivate={() => undefined} /> });
+    await openBar();
 
     expect(controlNames()).toEqual([
       'Section view',
@@ -346,18 +375,31 @@ describe('Viewer controls on desktop in Chromium', () => {
     expect(bar().style.maxHeight).toBe('');
   });
 
-  it('opens Viewer settings to the right of the bar, 8 px from it with the bottom edges aligned, when the pane has room', async () => {
+  it('docks the open bar beside its toggle and hides it behind the toggle', async () => {
     await page.viewport(1280, 800);
     renderStage({ height: 480 });
+    await openBar();
+    expectDocked();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Hide viewer tools' }));
+    expect(screen.queryByRole('group', { name: 'Viewer controls' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show viewer tools' }));
+    expect(screen.getByRole('group', { name: 'Viewer controls' })).toBeVisible();
+  });
+
+  it('opens Viewer settings above the bar, 8 px over it, inside the pane', async () => {
+    await page.viewport(1280, 800);
+    renderStage({ height: 480 });
+    await openBar();
     // Found before the menu opens, which hides the rest of the page from assistive technology.
     const barElement = bar();
     const pane = frame();
 
     await userEvent.click(screen.getByRole('button', { name: 'Viewer settings' }));
     const menu = await screen.findByRole('menu');
-    // The menu snaps to whole pixels; a centred bar's edge may not.
-    await expect.poll(() => Math.abs(box(menu).left - (box(barElement).right + 8))).toBeLessThanOrEqual(1);
-    expect(Math.abs(box(menu).bottom - box(barElement).bottom)).toBeLessThanOrEqual(1);
+    // The bar sits in the corner beside its toggle, so the menu never fits beside it: it opens above the gear.
+    const gear = within(barElement).getByRole('button', { name: 'Viewer settings', hidden: true });
+    await expect.poll(() => box(menu).bottom).toBeLessThanOrEqual(box(gear).top);
     expect(box(menu).right).toBeLessThanOrEqual(box(pane).right);
 
     // A sub-view row's value sits against its chevron at the row's 8 px gap, not mid-row.
@@ -369,7 +411,9 @@ describe('Viewer controls on desktop in Chromium', () => {
 
   it('keeps one Reset viewer settings in the same place, disabled at defaults and enabled after a change (OP17)', async () => {
     await page.viewport(1280, 800);
-    renderStage({ height: 480 });
+    // Tall enough for the whole menu above the docked bar, so it does not scroll.
+    renderStage({ height: 760 });
+    await openBar();
 
     await userEvent.click(screen.getByRole('button', { name: 'Viewer settings' }));
     const menu = await screen.findByRole('menu');
@@ -390,6 +434,7 @@ describe('Viewer controls on desktop in Chromium', () => {
   it('opens Viewer settings above the gear when the menu would not fit beside the bar', async () => {
     await page.viewport(800, 800);
     renderStage({ height: 480 });
+    await openBar();
 
     const gear = screen.getByRole('button', { name: 'Viewer settings' });
     const gearBox = box(gear);

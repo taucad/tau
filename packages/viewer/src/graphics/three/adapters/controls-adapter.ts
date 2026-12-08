@@ -66,6 +66,7 @@ import type { RenderFrame } from '@taucad/spatial';
 import type { ThreeCamera, ThreeCameraRig } from '@taucad/three/camera';
 import { fromThreeRenderPoint, toThreeRenderPoint } from '@taucad/three/spatial';
 import { attachCameraWheelRouter } from '#graphics/three/controls/camera-wheel-router.js';
+import { attachOverlayPressGuard } from '#graphics/three/controls/overlay-press-guard.js';
 import { applyCameraNavigationStep } from '#graphics/three/controls/camera-navigation.js';
 import type {
   CameraInputRouting,
@@ -605,15 +606,19 @@ export const createControlsAdapter = ({
     // The input router sits on the same surface, in the capture phase: a trackpad pinch dollies like a wheel (PF1), and
     // with a camera input each press and wheel step takes its preset's binding.
     let detachWheelRouter: (() => void) | undefined;
+    // A press on the HTML over the viewer (a comment pin's head) is that overlay's, never the camera's.
+    let detachOverlayGuard: (() => void) | undefined;
     const followSurface = (state: RootState): void => {
       const next = (state.events.connected as HTMLElement | undefined) ?? gl.domElement;
       if (next !== surface) {
         if (surface !== undefined) {
           detachWheelRouter?.();
+          detachOverlayGuard?.();
           controls.disconnect();
         }
         surface = next;
         controls.connect(next);
+        detachOverlayGuard = attachOverlayPressGuard(controls, next);
         detachWheelRouter = attachCameraWheelRouter({
           controls,
           element: next,
@@ -682,6 +687,7 @@ export const createControlsAdapter = ({
         controls.removeEventListener(type, listener);
       }
       detachWheelRouter?.();
+      detachOverlayGuard?.();
       controls.disconnect();
       if (root.get().controls === (controls as unknown as RootState['controls'])) {
         root.set({ controls: previousControls });

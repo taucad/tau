@@ -113,13 +113,14 @@ describe('ChatTaskCard', () => {
     expect(screen.queryByRole('button', { name: /more/u })).toBeNull();
   });
 
-  it('heads the list with how far it has got', () => {
+  it('shows no progress heading, and counts progress in its accessible name only', () => {
     render(<ChatTaskCard items={list(12, 4)} />);
-    expect(screen.getByText('4 of 12 done')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Tasks, 4 of 12 done' })).toBeInTheDocument();
+    expect(screen.queryByText(/of 12 done/u)).toBeNull();
     cleanup();
 
     render(<ChatTaskCard items={list(6, 6)} />);
-    expect(screen.getByText('All 6 done')).toBeInTheDocument();
+    expect(screen.queryByText(/All 6 done/u)).toBeNull();
   });
 
   it("shows an item's note beneath its title", () => {

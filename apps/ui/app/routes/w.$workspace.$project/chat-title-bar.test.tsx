@@ -354,6 +354,12 @@ describe('ChatTitleBar', () => {
           .getAllByRole('listitem')
           .map((item) => item.textContent),
       ).toEqual(['done: Sketch the profile', 'in progress: Extrude the boss', 'pending: Fillet the edges']);
+      const heading = sheet.querySelector('[data-slot=chat-tasks-title]')!;
+      expect([...heading.querySelectorAll('[data-slot]')].map((node) => (node as HTMLElement).dataset['slot'])).toEqual(
+        ['task-glyph', 'chat-tasks-count'],
+      );
+      expect(heading).toHaveTextContent('Tasks1/3');
+      expect(within(sheet).queryByText(/of 3 done/u, { ignore: '.sr-only' })).toBeNull();
       const close = within(sheet).getByRole('button', { name: 'Close' });
       expect(sheet.querySelector('[data-slot=header-bar-start]')).toContainElement(close);
       for (const name of [/New chat/u, /Rename/u, /Gear ratio study/u, /Export transcript/u]) {

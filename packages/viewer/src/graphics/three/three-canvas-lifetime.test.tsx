@@ -1,3 +1,4 @@
+import { canvasResizeSettle } from '#graphics/three/canvas-resize-hold.js';
 import { createActor, createAsyncLogic } from 'xstate';
 import { graphicsMachine } from '#machines/graphics.machine.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -272,6 +273,10 @@ describe('ThreeCanvasInstance renderer lifetime', () => {
     expect(_roots.get(renderer.domElement)!.store.getState().scene.getObjectByName('first-child')).toBeDefined();
     width = 640;
     await measure();
+    /* A resize that follows another within the settle window waits for the layout to settle before it applies. */
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(canvasResizeSettle);
+    });
     view.rerender(
       <ThreeCanvasInstance graphicsBackend='webgpu' onRetry={() => undefined}>
         <group name='replacement-child' />

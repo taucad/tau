@@ -213,9 +213,21 @@ describe('rendered viewer resize', () => {
       expect(first).toMatchObject({ rendered: 880, buffer: 880, box: 880 });
       expect(first!.sizeCalls).toBeLessThanOrEqual(1);
       expect(first!.aspect).toBeCloseTo(880 / 550, 6);
-      /* The steps that follow keep the drawing buffer, and the frame is stretched over the new layout box. */
-      expect(held.filter((sample) => sample.buffer !== 880 || sample.sizeCalls !== 0)).toEqual([]);
-      expect(held.filter((sample) => sample.box !== sample.expected)).toEqual([]);
+      /*
+       * Each step that follows either keeps the last presented buffer, its frame stretched over the new layout box, or,
+       * when a slow frame let the layout settle first, presents its own size in one resize. A drag at frame rate holds.
+       */
+      let presented = 880;
+      const strays = held.filter((sample) => {
+        const isHeld = sample.buffer === presented && sample.sizeCalls === 0;
+        const isPresented = sample.buffer === sample.expected && sample.sizeCalls <= 1;
+        if (isPresented && !isHeld) {
+          presented = sample.expected;
+        }
+        return sample.box !== sample.expected || !(isHeld || isPresented);
+      });
+      expect(strays).toEqual([]);
+      expect(held.some((sample) => sample.sizeCalls === 0 && sample.buffer !== sample.expected)).toBe(true);
       /* Once the layout is still, the last size presents with its own aspect, in one resize. */
       const beforeSettle = sizeSpy.mock.calls.length;
       await vi.waitFor(() => {

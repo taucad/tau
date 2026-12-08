@@ -1,7 +1,7 @@
 import { FileText } from 'lucide-react';
+import type { ReadFileOutput } from '@taucad/chat';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName, fileUnchangedMarker } from '@taucad/chat/constants';
-import { FileLink } from '@taucad/files-ui/components/files/file-link';
 import {
   ChatToolCard,
   ChatToolCardHeader,
@@ -11,40 +11,108 @@ import {
 import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
 import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
+import {
+  FileName,
+  countOf,
+  countTextLines,
+  fileAction,
+  formatLineRange,
+} from '#components/chat/chat-tool-file-operation.js';
 
-function formatLineRange(offset?: number, limit?: number): string {
+/** The hint the host appends to a capped slice: `\n\ntruncated; continue with offset=N`. */
+const continuationHintPattern = /\n\ntruncated; continue with offset=\d+$/u;
+
+/** The range a pending read asks for, in the cards' one range style. */
+const requestedRange = (offset?: number, limit?: number): string | undefined => {
   if (offset === undefined && limit === undefined) {
-    return '';
+    return undefined;
   }
+  const start = offset ?? 1;
+  return limit === undefined ? `from L${String(start)}` : formatLineRange(start, start + limit - 1);
+};
 
-  const startLine = offset ?? 1;
+type ReadSummary = Readonly<{
+  verb: string;
+  /** What follows the file's name. */
+  detail?: string;
+  /** A muted cue after the detail, such as `partial`. */
+  cue?: string;
+}>;
 
-  if (limit === undefined) {
-    return ` L${startLine}`;
+/**
+ * What a settled read returned, in words: the lines it holds (counted from the
+ * content actually returned, without the host's continuation hint), whether it
+ * is only part of the file, and the cached and empty cases.
+ */
+export const summarizeRead = (output: ReadFileOutput, input: { offset?: number; limit?: number }): ReadSummary => {
+  if (fileUnchangedMarker.matches(output.content)) {
+    return { verb: 'Read', cue: 'again, unchanged' };
   }
+  const content = output.content.replace(continuationHintPattern, '');
+  const isTruncated = output.truncated === true || content.length !== output.content.length;
+  const start = output.startLine ?? input.offset ?? 1;
+  // A slice that reaches the file's end carries its final newline: that ends the last line, it is not one more.
+  const lines = isTruncated ? content.split('\n').length : countTextLines(content);
+  if (lines === 0) {
+    return start <= 1 ? { verb: 'Read', cue: 'empty' } : { verb: 'Read', detail: `nothing from L${String(start)}` };
+  }
+  const end = start + lines - 1;
+  if (isTruncated) {
+    return {
+      verb: 'Read',
+      detail: `${formatLineRange(start, end)} of ${countOf(output.totalLines, 'line')}`,
+      cue: 'partial',
+    };
+  }
+  const isWholeFile = start === 1 && input.offset === undefined && input.limit === undefined;
+  return isWholeFile
+    ? { verb: 'Read', detail: `· ${countOf(lines, 'line')}` }
+    : { verb: 'Read', detail: formatLineRange(start, end) };
+};
 
-  const endLine = startLine + limit - 1;
-  return ` L${startLine}-${endLine}`;
+function ReadRow({
+  status,
+  verb,
+  children,
+}: {
+  readonly status: 'loading' | 'ready';
+  readonly verb: string;
+  readonly children?: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <ChatToolCard variant='minimal' status={status} isCollapsible={false}>
+      <ChatToolCardHeader>
+        <ChatToolCardIcon icon={FileText} />
+        <ChatToolCardTitle>
+          <ChatToolLabel verb={verb}>{children}</ChatToolLabel>
+        </ChatToolCardTitle>
+      </ChatToolCardHeader>
+    </ChatToolCard>
+  );
 }
 
-function countDisplayedLines(content: string): number {
-  if (content.length === 0) {
-    return 0;
-  }
-  return content.split('\n').length;
-}
+type ReadPart = AdmittedToolPart<typeof toolName.readFile>;
 
-function formatCompletedLineRange(options: {
-  content: string;
-  totalLines: number;
-  startLine?: number;
-  offset?: number;
-  limit?: number;
-}): string {
-  const startLine = options.startLine ?? options.offset ?? 1;
-  const displayedLines = options.limit ?? countDisplayedLines(options.content);
-  const endLine = Math.min(options.totalLines, Math.max(startLine, startLine + displayedLines - 1));
-  return ` L${startLine}-L${endLine}`;
+/** A read still arriving: the verb alone until the path is whole, then the file and the range it asks for. */
+function PendingRead({
+  part,
+}: {
+  readonly part: Extract<ReadPart, { state: 'input-streaming' | 'input-available' }>;
+}): React.JSX.Element {
+  // A path still streaming in is half a name: the row names the file once the call is complete.
+  const input = part.state === 'input-available' ? part.input : undefined;
+  if (input === undefined || input.targetFile === '') {
+    return <ReadRow status='loading' verb='Reading a file…' />;
+  }
+  const range = requestedRange(input.offset, input.limit);
+  return (
+    <ReadRow status='loading' verb='Reading'>
+      <ChatToolDescription>
+        <FileName path={input.targetFile} />
+        {range === undefined ? '' : ` ${range}`}…
+      </ChatToolDescription>
+    </ReadRow>
+  );
 }
 
 export function ChatMessageToolReadFile({
@@ -52,64 +120,40 @@ export function ChatMessageToolReadFile({
 }: {
   readonly part: AdmittedToolPart<typeof toolName.readFile>;
 }): React.JSX.Element {
-  const { input } = part;
-  const targetFile = input?.targetFile ?? 'file';
-  const lineRange = formatLineRange(input?.offset, input?.limit);
-
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {
-      return (
-        <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
-          <ChatToolCardHeader>
-            <ChatToolCardIcon icon={FileText} />
-            <ChatToolCardTitle>
-              <ChatToolLabel verb='Reading'>
-                <ChatToolDescription>
-                  {targetFile}
-                  {lineRange}...
-                </ChatToolDescription>
-              </ChatToolLabel>
-            </ChatToolCardTitle>
-          </ChatToolCardHeader>
-        </ChatToolCard>
-      );
+      return <PendingRead part={part} />;
     }
 
     case 'output-available': {
-      const { input } = part;
-      const { targetFile } = input;
-      const lineRange = formatCompletedLineRange({
-        content: part.output.content,
-        totalLines: part.output.totalLines,
-        startLine: part.output.startLine,
-        offset: input.offset,
-        limit: input.limit,
-      });
-      const startLine = part.output.startLine ?? input.offset ?? 1;
-      const isCached = fileUnchangedMarker.matches(part.output.content);
-
+      const { input, output } = part;
+      const summary = summarizeRead(output, input);
       return (
-        <ChatToolCard variant='minimal' status='ready' isCollapsible={false}>
-          <ChatToolCardHeader>
-            <ChatToolCardIcon icon={FileText} />
-            <ChatToolCardTitle>
-              <ChatToolLabel verb={isCached ? 'Re-read, cached' : 'Read'}>
-                <ChatToolDescription className={isCached ? 'text-muted-foreground' : undefined}>
-                  <FileLink path={targetFile} lineNumber={startLine}>
-                    {targetFile}
-                    {lineRange}
-                  </FileLink>
-                </ChatToolDescription>
-              </ChatToolLabel>
-            </ChatToolCardTitle>
-          </ChatToolCardHeader>
-        </ChatToolCard>
+        <ReadRow status='ready' verb={summary.verb}>
+          <ChatToolDescription>
+            <FileName isLink path={input.targetFile} lineNumber={output.startLine ?? input.offset ?? 1} />
+            {summary.detail === undefined ? undefined : ` ${summary.detail}`}
+            {summary.cue === undefined ? undefined : (
+              <span className='text-muted-foreground'>
+                {summary.detail === undefined ? ' ' : ' · '}
+                {summary.cue === 'empty' ? '(empty)' : summary.cue}
+              </span>
+            )}
+          </ChatToolDescription>
+        </ReadRow>
       );
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={FileText} noun='file read' />;
+      return (
+        <ChatToolError
+          errorText={part.errorText}
+          icon={FileText}
+          noun='file read'
+          action={fileAction('read', part.input?.targetFile)}
+        />
+      );
     }
 
     case 'approval-requested':

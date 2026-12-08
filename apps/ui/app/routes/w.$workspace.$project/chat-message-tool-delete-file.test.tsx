@@ -16,9 +16,6 @@ vi.mock('@taucad/editor-ui/components/code/diff-viewer', () => ({
   DiffViewer: ({ originalContent }: { readonly originalContent: string }) => <pre>{originalContent}</pre>,
   getFirstChangedLine: () => 1,
 }));
-vi.mock('#components/chat/chat-tool-error.js', () => ({
-  ChatToolError: ({ errorText }: { readonly errorText: string }) => <div role='alert'>{errorText}</div>,
-}));
 
 type DeleteInvocation = ToolInvocation<typeof toolName.deleteFile>;
 type DeleteOutputAvailable = Extract<DeleteInvocation, { state: 'output-available' }>;
@@ -45,46 +42,63 @@ describe('ChatMessageToolDeleteFile', () => {
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
   });
 
-  it('should reveal captured removed content without offering to open the deleted file', async () => {
+  it('should count the deleted lines without a trailing-newline line and keep the content behind a request', async () => {
     const user = userEvent.setup();
     const part = completed();
-    part.output.diffStats = { linesAdded: 0, linesRemoved: 1, originalContent: 'removed content', modifiedContent: '' };
+    part.output.diffStats = {
+      linesAdded: 0,
+      linesRemoved: 4,
+      originalContent: 'one\ntwo\nthree\n',
+      modifiedContent: '',
+    };
     renderDelete(part);
-    await user.click(screen.getByRole('button', { name: 'Deleted skids.ts -1' }));
+    await user.click(screen.getByRole('button', { name: 'Deleted skids.ts -3' }));
     const card = screen.getByRole('region', { name: 'Deleted lib/skids.ts' });
-    expect(within(card).getByText('removed content')).toBeVisible();
-    expect(within(card).queryByRole('button')).not.toBeInTheDocument();
-    expect(within(card).queryByRole('link')).not.toBeInTheDocument();
+    // Opening says what went; the content itself waits for a second, explicit request.
+    expect(within(card).queryByText(/one/u)).not.toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Open in viewer' })).not.toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Show the 3 deleted lines' }));
+    expect(within(card).getByText(/one/u)).toBeVisible();
   });
 
-  it('should show the active verb and preserve its disclosure through deletion completion', async () => {
-    const user = userEvent.setup();
+  it('should keep a pending deletion on one line, named only once its path is complete', () => {
     const { rerender } = renderDelete({
       toolCallId: 'delete-1',
-      state: 'input-available',
-      input: { targetFile: 'skids.ts' },
+      state: 'input-streaming',
+      input: { targetFile: 'sk' },
     });
-    const trigger = screen.getByRole('button', { name: 'Deleting skids.ts' });
-    await user.click(trigger);
-    await user.click(trigger);
-    const part = completed('skids.ts');
-    part.output.diffStats = { linesAdded: 0, linesRemoved: 1, originalContent: 'old', modifiedContent: '' };
+    expect(screen.getByText('Deleting a file…')).toBeVisible();
+    expect(screen.queryByText('sk')).not.toBeInTheDocument();
     rerender(
       <TooltipProvider>
-        <ChatMessageToolDeleteFile part={admittedForTest(admittedForTest(part))} />
+        <ChatMessageToolDeleteFile
+          part={admittedForTest({
+            toolCallId: 'delete-1',
+            state: 'input-available',
+            input: { targetFile: 'lib/skids.ts' },
+          })}
+        />
       </TooltipProvider>,
     );
-    expect(trigger).toBe(screen.getByRole('button', { name: 'Deleted skids.ts -1' }));
-    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByTitle('lib/skids.ts')).toHaveTextContent('skids.ts');
   });
 
-  it('should preserve the shared deletion error', () => {
+  it('should say which file it could not delete and why, never the host code', async () => {
+    const user = userEvent.setup();
     renderDelete({
       toolCallId: 'delete-1',
       state: 'output-error',
-      input: { targetFile: 'skids.ts' },
-      errorText: 'Permission denied',
+      input: { targetFile: 'lib/skids.ts' },
+      errorText: JSON.stringify({
+        success: false,
+        errorCode: 'FILE_NOT_FOUND',
+        message: 'File not found: `lib/skids.ts`',
+      }),
     });
-    expect(screen.getByRole('alert')).toHaveTextContent('Permission denied');
+    const trigger = screen.getByRole('button', { name: /Couldn.t delete skids\.ts · not found/u });
+    expect(trigger).not.toHaveTextContent('FILE_NOT_FOUND');
+    await user.click(trigger);
+    expect(screen.getByText('lib/skids.ts', { selector: 'code' })).toBeVisible();
   });
 });

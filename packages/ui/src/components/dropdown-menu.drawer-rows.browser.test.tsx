@@ -8,6 +8,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -108,5 +110,81 @@ describe('menu drawer rows', () => {
       const start = row.getBoundingClientRect().left + Number.parseFloat(line.left);
       expect(Math.abs(start - textLeft(rows[index]!))).toBeLessThanOrEqual(1);
     }
+  });
+
+  it('should draw a divider above every part of a card, a part that is not marked a row included', async () => {
+    render(
+      <ResponsiveSurfaceProvider isMobile container={undefined}>
+        <DropdownMenu isResponsive>
+          <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+          <DropdownMenuContent drawerTitle='Viewer settings'>
+            <DropdownMenuItem>
+              <PencilIcon />
+              Rename
+            </DropdownMenuItem>
+            <div data-testid='custom' className='flex min-h-11 items-center gap-3 px-4'>
+              <Box className='size-5' />
+              Custom
+            </div>
+            <DropdownMenuItem>
+              <Timer />
+              Timeout
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ResponsiveSurfaceProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Viewer settings' });
+    const card = drawer.querySelector('[data-slot=dropdown-menu-drawer-card]')!;
+    const parts = [...card.children];
+    expect(parts).toHaveLength(3);
+    for (const [index, part] of parts.entries()) {
+      const line = getComputedStyle(part, '::before');
+      if (index === 0) {
+        expect(line.content).toBe('none');
+        continue;
+      }
+      // Drawn, one hairline, from the text of the part above it.
+      expect(line.borderTopWidth).toBe('1px');
+      const start = part.getBoundingClientRect().left + Number.parseFloat(line.left);
+      expect(Math.abs(start - textLeft(parts[index - 1]!))).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('should mark the chosen radio row with a trailing check, its text and dividers on the card’s line', async () => {
+    render(
+      <ResponsiveSurfaceProvider isMobile container={undefined}>
+        <DropdownMenu isResponsive>
+          <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+          <DropdownMenuContent drawerTitle='Timeout'>
+            <DropdownMenuLabel>Timeout</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value='30s'>
+              <DropdownMenuRadioItem value='15s'>15s</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value='30s'>30s</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value='1m'>1 min</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ResponsiveSurfaceProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await screen.findByRole('dialog', { name: 'Timeout' });
+    const rows = screen.getAllByRole('radio');
+    const card = rows[0]!.closest('[data-slot=dropdown-menu-drawer-card]')!.getBoundingClientRect();
+    for (const [index, row] of rows.entries()) {
+      // The text starts at the card's 16px inset, with no indicator column before it.
+      expect(textLeft(row) - card.left).toBeCloseTo(16, 0);
+      if (index > 0) {
+        const line = getComputedStyle(row, '::before');
+        expect(row.getBoundingClientRect().left + Number.parseFloat(line.left)).toBeCloseTo(textLeft(row), 0);
+      }
+    }
+    // Only the chosen row draws the check, at its end.
+    const chosen = screen.getByRole('radio', { name: '30s' });
+    expect(chosen).toHaveAttribute('aria-checked', 'true');
+    const check = chosen.querySelector('[data-slot=dropdown-menu-radio-item-indicator]')!;
+    expect(card.right - check.getBoundingClientRect().right).toBeCloseTo(16, 0);
+    expect(screen.getByRole('radio', { name: '15s' }).querySelector('svg')).toBeNull();
   });
 });

@@ -1,5 +1,7 @@
+import { Fragment } from 'react';
 import { Cpu, RotateCcw } from 'lucide-react';
 import {
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -438,7 +440,9 @@ export function KernelSettings({
       onChange(withSetting({ values, defaults }, field.path, next));
     };
     return (
-      <div key={field.path.join('.')} className='flex flex-col gap-0.5'>
+      /* A fragment, not a wrapper: the radio group and Custom's values are the menu's own parts, so a drawer draws the
+         group's label over the choices' card, as every radio list's. */
+      <Fragment key={field.path.join('.')}>
         {/* The setting's group names the list. */}
         <DropdownMenuRadioGroup
           value={selected}
@@ -470,7 +474,7 @@ export function KernelSettings({
               });
             })
           : undefined}
-      </div>
+      </Fragment>
     );
   };
   return (
@@ -480,7 +484,8 @@ export function KernelSettings({
       value={changedCount === 0 ? 'Defaults' : `${changedCount} changed`}
     >
       {groups.map((group) => (
-        <div key={group.label ?? ''} role='group' aria-label={group.label} className='flex flex-col gap-0.5'>
+        /* The menu's own group: in a drawer its label sits over its cards, as every section's does. */
+        <DropdownMenuGroup key={group.label ?? ''} aria-label={group.label}>
           {/* The group is named for assistive technology; its heading is for the eye. */}
           {group.label ? <DropdownMenuLabel aria-hidden='true'>{group.label}</DropdownMenuLabel> : undefined}
           {group.fields.map((field) => {
@@ -510,7 +515,7 @@ export function KernelSettings({
             }
             return renderChoice(field);
           })}
-        </div>
+        </DropdownMenuGroup>
       ))}
       {hasMenuReset ? undefined : (
         <>

@@ -527,14 +527,15 @@ describe('ViewerSettings', () => {
       expect(screen.getAllByText('From my defaults')).toHaveLength(2);
     });
 
-    it('labels a leaf the view sets “Set in this view”, with no per-setting reset (OP17)', async () => {
+    it('gives a leaf the view sets no line and no per-setting reset: the header reset turning on says so (OP17)', async () => {
       const user = userEvent.setup();
       const { viewFields } = marked(
         { 'display.grid': 'view', 'display.axes': 'view', upDirection: 'view', 'grid.unit': 'view' },
         ['display.grid'],
       );
       await openViewerSettings(user, viewFields);
-      expect(screen.getByRole('switch', { name: 'Grid' })).toHaveAccessibleDescription('Set in this view');
+      expect(screen.getByRole('switch', { name: 'Grid' })).not.toHaveAccessibleDescription();
+      expect(screen.queryByText('Set in this view')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Reset to/u })).not.toBeInTheDocument();
       const row = screen.getByRole('menuitem', { name: 'Grid & units, 1 mm' });
       expect(within(row).queryByRole('button')).not.toBeInTheDocument();

@@ -57,7 +57,7 @@ HEIC images are HEVC-coded. This notice concerns copyright only; it grants no pa
 
 ## Third-Party Packages
 
-The web and desktop apps include the following 993 packages, with the license each declares.
+The web and desktop apps include the following 992 packages, with the license each declares.
 Their copyright notices and full license texts ship inside each package and are available from its source.
 
 | Package | Version | License |
@@ -1049,7 +1049,6 @@ Their copyright notices and full license texts ship inside each package and are 
 | [yn](https://github.com/sindresorhus/yn) | 3.1.1 | MIT |
 | [yoga-layout](https://github.com/facebook/yoga) | 3.2.1 | MIT |
 | [zod](https://github.com/colinhacks/zod) | 3.25.76 | MIT |
-| [zod](https://github.com/colinhacks/zod) | 4.4.3 | MIT |
 | [zod](https://github.com/colinhacks/zod) | 4.6.7 | MIT |
 | [zod-to-json-schema](https://github.com/StefanTerdell/zod-to-json-schema) | 3.25.2 | ISC |
 | [zustand](https://github.com/pmndrs/zustand) | 4.5.7 | MIT |

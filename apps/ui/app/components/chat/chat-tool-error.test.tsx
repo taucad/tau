@@ -158,27 +158,77 @@ describe('ChatToolError unparseable fallback', () => {
       message: '✖ Unrecognized key: "toolCallId"',
     });
     render(<ChatToolError errorText={errorText} icon={TriangleAlert} noun='model export' />);
-    expect(screen.getByText('tool input validation failed')).toBeInTheDocument();
-    expect(screen.getByText('model export')).toBeInTheDocument();
+    expect(screen.getByText('Attempted')).toBeInTheDocument();
+    expect(screen.queryByText(/tool input validation failed/u)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button'));
-    expect(screen.getByText(errorText)).toBeInTheDocument();
+    expect(screen.getByText('✖ Unrecognized key: "toolCallId"')).toBeInTheDocument();
+    expect(screen.queryByText(errorText)).not.toBeInTheDocument();
   });
 
-  it.each([
-    ['UNKNOWN', 'unknown'],
-    ['AUTHENTICATION_ERROR', 'authentication error'],
-    ['IO_ERROR', 'io error'],
-    ['MCP_TRANSPORT_ERROR', 'mcp transport error'],
-  ])('shows the preserved %s category and its message on the tool row', (errorCode, label) => {
+  it.each([['UNKNOWN'], ['AUTHENTICATION_ERROR'], ['IO_ERROR'], ['MCP_TRANSPORT_ERROR']])(
+    'shows the preserved %s failure by its message, never its code, on the tool row',
+    (errorCode) => {
+      render(
+        <ChatToolError
+          errorText={JSON.stringify({ errorCode, message: 'Failed.' })}
+          icon={TriangleAlert}
+          noun='screenshot'
+        />,
+      );
+      expect(screen.getByRole('button')).toHaveTextContent('Attempted screenshot · Failed.');
+      expect(screen.getByRole('button')).not.toHaveTextContent(errorCode.replaceAll('_', ' ').toLowerCase());
+    },
+  );
+
+  it('names a failed action with its object and a known host code in words', async () => {
     render(
       <ChatToolError
-        errorText={JSON.stringify({ errorCode, message: 'Failed.' })}
+        errorText={JSON.stringify({ success: false, errorCode: 'FILE_NOT_FOUND', message: 'File not found: lid.scad' })}
         icon={TriangleAlert}
-        noun='screenshot'
+        noun='file read'
+        action='read lid.scad'
       />,
     );
-    expect(screen.getByText(label)).toBeInTheDocument();
-    expect(screen.getByRole('button')).toHaveTextContent(`${label} screenshot · Failed.`);
+    expect(screen.getByRole('button')).toMatchTextContent(/^Couldn’t read lid\.scad · not found$/u);
+    await userEvent.click(screen.getByRole('button'));
+    expect(screen.getByText('File not found: lid.scad')).toBeInTheDocument();
+    expect(screen.queryByText(/errorCode/u)).not.toBeInTheDocument();
+  });
+
+  it('keeps a transport failure’s own verb when an action is named', () => {
+    render(
+      <ChatToolError
+        errorText={JSON.stringify(createError('TOOL_EXECUTION_TIMEOUT'))}
+        icon={TriangleAlert}
+        noun='file read'
+        action='read lid.scad'
+      />,
+    );
+    expect(screen.getByText('Timed out')).toBeInTheDocument();
+  });
+
+  it('names a tool-reported failure as the action that failed', () => {
+    render(
+      <ChatToolError
+        errorText={JSON.stringify(createError('TOOL_EXECUTION_ERROR', { message: 'No kernel for `.foo` files.' }))}
+        icon={TriangleAlert}
+        noun='kernel render'
+        action='render part.foo'
+      />,
+    );
+    expect(screen.getByRole('button')).toHaveTextContent('Couldn’t render part.foo');
+  });
+
+  it('sets backticked words in a failure’s message as code', async () => {
+    render(
+      <ChatToolError
+        errorText={JSON.stringify({ errorCode: 'IO_ERROR', message: 'No kernel for `.foo` files.' })}
+        icon={TriangleAlert}
+        noun='kernel render'
+      />,
+    );
+    await userEvent.click(screen.getByRole('button'));
+    expect(screen.getByText('.foo').tagName).toBe('CODE');
   });
 
   it('should render Attempted with caller noun in the header', () => {

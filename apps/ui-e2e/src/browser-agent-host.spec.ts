@@ -460,7 +460,7 @@ describe('live reasoning and activity', () => {
      * unmounts its rows: the thought is reachable only through `Read files`. */
     await target.expectCount(reasoningBody, 0);
     await target.click(activityTrigger);
-    await target.expectVisible(selectors.getByText(/Read public\/models\/honeycomb\.js/u), 30_000);
+    await target.expectVisible(selectors.getByText(/Read honeycomb\.js/u), 30_000);
     /* A settled thought behind a message that has content stays collapsed. */
     await target.expectCount(reasoningBody, 0);
 
@@ -498,7 +498,7 @@ describe('live reasoning and activity', () => {
 
     /* The narrow viewport mounts the mobile chat tree (`chat-interface.tsx`), so both disclosures start over. */
     await target.click(activityTrigger);
-    await target.expectVisible(selectors.getByText(/Read public\/models\/honeycomb\.js/u), 30_000);
+    await target.expectVisible(selectors.getByText(/Read honeycomb\.js/u), 30_000);
     await target.click(thoughtTrigger);
     await target.expectVisible(reasoningBody, 30_000);
     await target.screenshot(selectors.getByCss('body'), 'agent-activity-exact-light-narrow.png');

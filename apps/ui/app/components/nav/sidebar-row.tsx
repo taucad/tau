@@ -333,7 +333,8 @@ export function SidebarRowLink({
 }): React.JSX.Element {
   const labelRef = useRef<HTMLSpanElement>(null);
   /* Where scroll-driven animations are missing (Firefox), mark a name that fits as `data-overflow="false"`, so it
-     is drawn whole there as everywhere else and only an overflowing name dissolves. Other engines leave it to CSS. */
+     is drawn whole there as everywhere else and only an overflowing name dissolves; a new name that changes the
+     label's width is measured again by the observer. Other engines leave it to CSS. */
   useLayoutEffect(() => {
     const label = labelRef.current;
     if (!label || hasScrollTimeline()) {
@@ -351,7 +352,7 @@ export function SidebarRowLink({
     return () => {
       observer.disconnect();
     };
-  }, [name]);
+  }, []);
   const link = (
     <Link
       to={to}

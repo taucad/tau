@@ -525,7 +525,7 @@ function useFittedLineToolCount(
     if (room <= 0) {
       return;
     }
-    const width = bar.getBoundingClientRect().width;
+    const { width } = bar.getBoundingClientRect();
     const line = bar.querySelector<HTMLElement>('[data-slot=viewer-controls-line] > :last-child');
     // A pane under 20rem wraps the controls rather than run past its edge: a wrapped line has run out of room too.
     const buttons = [...(line?.querySelectorAll<HTMLElement>('button') ?? [])].filter((item) => item.offsetWidth > 0);

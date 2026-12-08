@@ -102,7 +102,13 @@ describe('KiCad pack materials (gallery audit)', async () => {
   const rows = await Promise.all(
     pack.entries.map(async (entry) => {
       const document = await io.readBinary(new Uint8Array(await readFile(entry.model)));
-      const appearance: PartAppearance = { source: 'kicad', ...entry.appearance };
+      // The colour code needs a resistance; the audit reads the pack's own materials.
+      const { materials, lens } = entry.appearance ?? {};
+      const appearance: PartAppearance = {
+        source: 'kicad',
+        ...(materials ? { materials } : {}),
+        ...(lens ? { lens } : {}),
+      };
       return document
         .getRoot()
         .listMaterials()

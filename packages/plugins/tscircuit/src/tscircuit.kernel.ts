@@ -747,6 +747,7 @@ type ConverterOutput = {
 const partAppearances = async (input: CircuitElement[]): Promise<Map<string, PartAppearance>> => {
   const pack = await loadKicadPack();
   const { kicadPalette, ledTint } = await import('#presentation-materials.js');
+  const { resistorBandColors } = await import('#resistor-bands.js');
   const sources = new Map(
     input
       .filter((element) => element.type === 'source_component')
@@ -775,8 +776,18 @@ const partAppearances = async (input: CircuitElement[]): Promise<Map<string, Par
         ...(isLed ? { lens: { color: kicadPalette['white body'], form: 'cap' }, ...led } : {}),
       });
     } else if (glb?.startsWith(packModelScheme)) {
-      const entry = pack.ofModelUrl(glb);
-      appearances.set(name, { source: 'kicad', ...entry?.appearance, ...(entry?.appearance?.lens ? led : {}) });
+      const { colorBands, ...appearance } = pack.ofModelUrl(glb)?.appearance ?? {};
+      const resistance: unknown = Reflect.get(source, 'resistance');
+      const bands =
+        colorBands && stringField(source, 'ftype') === 'simple_resistor' && typeof resistance === 'number'
+          ? resistorBandColors(resistance)
+          : undefined;
+      appearances.set(name, {
+        source: 'kicad',
+        ...appearance,
+        ...(appearance.lens ? led : {}),
+        ...(colorBands && bands ? { colorBands: { body: colorBands.body, bands } } : {}),
+      });
     } else if (glb) {
       appearances.set(name, { source: 'linear' });
     } else if (stringField(element, 'model_step_url')) {

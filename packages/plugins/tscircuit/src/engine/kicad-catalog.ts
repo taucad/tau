@@ -735,6 +735,7 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
       '../assets/kicad/Resistor_THT_R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal.glb',
       import.meta.url,
     ),
+    appearance: { colorBands: { body: 'light brown body' } },
   },
   {
     name: 'Inductor_SMD/L_Coilcraft_XAL7070-XXX',

@@ -10,7 +10,7 @@
  * libraries exception (see `licenses/kicad-libraries.md`); boards made with them may use any licence.
  */
 
-import type { LensAppearance, MaterialOverride } from '#presentation-materials.js';
+import type { KicadColorName, LensAppearance, MaterialOverride } from '#presentation-materials.js';
 
 /**
  * Bump when entries, tessellation or how their materials present change: it is part of the kernel's cache
@@ -33,6 +33,8 @@ export const packModelScheme = 'tau-models:';
 export type KicadPackAppearance = {
   readonly materials?: readonly MaterialOverride[];
   readonly lens?: LensAppearance;
+  /** A through-hole resistor body: its colour code, from the resistance, is painted onto this palette material. */
+  readonly colorBands?: { readonly body: KicadColorName };
 };
 
 /** A footprinter footprint the pack's model replaces the generic body of. @public */

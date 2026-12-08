@@ -18,6 +18,10 @@ import type { Document, Material, Mesh, Node, Primitive } from '@gltf-transform/
 import { KHRMaterialsIOR, KHRMaterialsTransmission, KHRMaterialsVolume } from '@gltf-transform/extensions';
 import { linearToSrgb, srgbToLinear } from '@taucad/geometry-core';
 
+import type { BandColor } from '#resistor-bands.js';
+import { paintColorBands } from '#resistor-bands.js';
+import { weldSmoothSeams } from '#smooth-seams.js';
+
 /** An sRGB colour, each channel in `[0, 1]`. @public */
 export type Rgb = readonly [number, number, number];
 
@@ -248,6 +252,24 @@ export type PartAppearance = {
   readonly lens?: LensAppearance;
   /** The LED's lens colour (sRGB), from its source component. */
   readonly ledColor?: Rgb;
+  /** A through-hole resistor's colour code, painted onto the material that decodes to `body`. */
+  readonly colorBands?: { readonly body: KicadColorName; readonly bands: readonly BandColor[] };
+};
+
+/** Band paints (sRGB): lacquer colours, with gold and silver as metallic paints. */
+const bandFinishes: Readonly<Record<BandColor, Finish>> = {
+  black: dielectric([0.04, 0.04, 0.04], 0.4),
+  brown: dielectric([0.36, 0.18, 0.07], 0.4),
+  red: dielectric([0.78, 0.08, 0.06], 0.4),
+  orange: dielectric([0.95, 0.42, 0.06], 0.4),
+  yellow: dielectric([0.96, 0.82, 0.08], 0.4),
+  green: dielectric([0.08, 0.55, 0.2], 0.4),
+  blue: dielectric([0.08, 0.25, 0.8], 0.4),
+  violet: dielectric([0.46, 0.18, 0.66], 0.4),
+  grey: dielectric([0.5, 0.5, 0.5], 0.4),
+  white: dielectric([0.93, 0.93, 0.9], 0.4),
+  gold: metal([0.86, 0.68, 0.32], 0.4),
+  silver: metal([0.8, 0.8, 0.8], 0.4),
 };
 
 /** The sRGB colour a material's base colour factor stands for, given its source. */
@@ -610,6 +632,9 @@ export const applyPartAppearances = (
     // A part on the bottom layer hangs below the board (the converter's board sits about y = 0).
     const up: 1 | -1 = (members[0]?.getTranslation()[1] ?? 0) < 0 ? -1 : 1;
     for (const primitive of mesh.listPrimitives()) {
+      weldSmoothSeams(primitive);
+    }
+    for (const primitive of mesh.listPrimitives()) {
       const material = primitive.getMaterial();
       if (!material) {
         continue;
@@ -619,12 +644,20 @@ export const applyPartAppearances = (
         continue;
       }
       const factor = material.getBaseColorFactor();
-      const { finish } = resolveFinish(factor, appearance);
+      const { finish, rule } = resolveFinish(factor, appearance);
       const bounds = boundsOf([primitive]);
       const thickness = bounds ? 0.5 * Math.min(...[0, 1, 2].map((axis) => bounds.max[axis]! - bounds.min[axis]!)) : 1;
       primitive.setMaterial(writer.write(material, finish, thickness));
       replaced.add(material);
-      const { lens } = appearance;
+      const { colorBands, lens } = appearance;
+      if (colorBands && rule === colorBands.body) {
+        for (const band of paintColorBands(primitive, colorBands.bands, {
+          document,
+          materialOf: (color) => writer.write(material, bandFinishes[color], thickness),
+        })) {
+          mesh.addPrimitive(band);
+        }
+      }
       if (
         appearance.source === 'kicad' &&
         lens?.form === 'cap' &&

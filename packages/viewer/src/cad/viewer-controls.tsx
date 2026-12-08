@@ -486,16 +486,95 @@ function useViewerFrameWidth(
   return width;
 }
 
+/** The room a desktop bar keeps from each side of its viewer frame, in CSS pixels. */
+const desktopBarInset = 8;
+
 /**
- * The trailing ⋯ "More tools" capsule: a drawer listing the tools the phone line could not hold, filled while one of
+ * How many of the bar's tools a desktop or tablet line keeps: every tool while the line fits its viewer frame, and one
+ * fewer, in priority order, each time it runs past the frame, so a narrow pane (a tablet's, or a desktop's beside a
+ * lane) moves its last tools into the ⋯ menu instead of running the bar past its edge. A tool comes back once the room
+ * beside the bar holds another tool and its gap.
+ * @param barRef - The bar whose width, and whose controls line, are measured against its viewer frame.
+ * @param isEnabled - Whether to fit the line (a bar in the desktop layout).
+ * @param total - The tools the line can hold.
+ * @returns The number of tools in the line.
+ */
+function useFittedLineToolCount(
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
+  barRef: React.RefObject<HTMLElement | null>,
+  isEnabled: boolean,
+  total: number,
+): number {
+  const [count, setCount] = useState(total);
+  // Bumped when the frame or bar resizes, so the line is fitted again.
+  const [, setResized] = useState(0);
+  // The room at which the line last gave up a tool: a tool only comes back once the room grows past it.
+  const shrunkAt = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    setCount(total);
+    shrunkAt.current = undefined;
+  }, [total]);
+  // Runs after every commit, so the line sheds a tool per pass until it fits, before the browser paints.
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const frame = bar?.closest<HTMLElement>('[data-viewer-frame]') ?? bar?.parentElement ?? undefined;
+    if (!isEnabled || !bar || !frame) {
+      return;
+    }
+    const room = frame.clientWidth - 2 * desktopBarInset;
+    if (room <= 0) {
+      return;
+    }
+    const width = bar.getBoundingClientRect().width;
+    const line = bar.querySelector<HTMLElement>('[data-slot=viewer-controls-line] > :last-child');
+    // A pane under 20rem wraps the controls rather than run past its edge: a wrapped line has run out of room too.
+    const buttons = [...(line?.querySelectorAll<HTMLElement>('button') ?? [])].filter((item) => item.offsetWidth > 0);
+    const isWrapped = buttons.some(
+      (item) => item.getBoundingClientRect().top >= (buttons[0]?.getBoundingClientRect().bottom ?? Infinity),
+    );
+    if ((width > room || isWrapped) && count > 0) {
+      shrunkAt.current = room;
+      setCount(count - 1);
+      return;
+    }
+    const gap = line ? Number.parseFloat(getComputedStyle(line).columnGap) || 0 : 0;
+    const tool = bar.querySelector<HTMLElement>('[data-slot=viewer-controls-line] button')?.offsetWidth ?? 28;
+    const hasGrown = shrunkAt.current === undefined || room > shrunkAt.current;
+    if (count < total && hasGrown && room - width >= tool + gap) {
+      shrunkAt.current = undefined;
+      setCount(count + 1);
+    }
+  });
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const frame = bar?.closest<HTMLElement>('[data-viewer-frame]') ?? bar?.parentElement ?? undefined;
+    if (!isEnabled || !bar || !frame || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      setResized((value) => value + 1);
+    });
+    observer.observe(frame);
+    return () => {
+      observer.disconnect();
+    };
+  }, [barRef, isEnabled]);
+  return isEnabled ? count : total;
+}
+
+/**
+ * The trailing ⋯ "More tools" capsule: a drawer (phone) or popover (wider) listing the tools the line could not hold, filled while one of
  * them is active.
  */
 function MoreToolsControl({ overflow }: { readonly overflow: ViewerToolOverflow }): React.JSX.Element | undefined {
   const rows = useViewerToolOverflowRows(overflow);
+  const isMobile = useIsMobile();
   if (rows.length === 0) {
     return undefined;
   }
   const isActive = rows.some(({ row }) => row.isActive === true);
+  // A popover's check rows reserve a leading check column, so its plain rows are inset to line their icons up with them.
+  const isPlainRowInset = !isMobile && rows.some(({ row }) => row.isActive !== undefined);
   return (
     <DropdownMenu>
       <Tooltip>
@@ -523,6 +602,7 @@ function MoreToolsControl({ overflow }: { readonly overflow: ViewerToolOverflow 
             <DropdownMenuItem
               key={tool}
               data-tool-row={tool}
+              isInset={isPlainRowInset}
               disabled={row.isDisabled}
               onSelect={() => {
                 row.onSelect();
@@ -608,12 +688,18 @@ function ViewerControlsBody({
     settings: true,
     actions: actions !== undefined,
   };
-  const inLine = new Set(phoneToolPriority.filter((slot) => present[slot]).slice(0, phoneLineToolCount(frameWidth)));
+  // Viewer settings never leaves a desktop line, so only the tools that can leave it are counted there.
+  const prioritized = phoneToolPriority.filter((slot) => present[slot] && (isMobile || slot !== 'settings'));
+  // The desktop line keeps as many tools as its viewer frame's width allows, in the same priority order.
+  const fittedCount = useFittedLineToolCount(barRef, !isMobile, prioritized.length);
+  const inLine = new Set(prioritized.slice(0, isMobile ? phoneLineToolCount(frameWidth) : fittedCount));
+  const hasDesktopOverflow = !isMobile && fittedCount < prioritized.length;
   const slotProps = (
     slot: ToolSlot,
   ): Readonly<{ tool: ToolSlot; isOverflowed: boolean; overflow: ViewerToolOverflow }> => ({
     tool: slot,
-    isOverflowed: isMobile && (slot === 'actions' || !inLine.has(slot)),
+    // On a phone the host's actions always live in the ⋯ drawer; on desktop they stay in the line.
+    isOverflowed: isMobile ? slot === 'actions' || !inLine.has(slot) : slot !== 'actions' && !inLine.has(slot),
     overflow,
   });
   // Counted, so a phrase said twice in a row is a new node and is announced again.
@@ -759,7 +845,7 @@ function ViewerControlsBody({
           ) : (
             <>
               <FullscreenViewControl />
-              {mobileAction}
+              <ViewerToolSlot {...slotProps('ar')}>{mobileAction}</ViewerToolSlot>
             </>
           )}
           {capture === undefined ? null : (
@@ -776,7 +862,7 @@ function ViewerControlsBody({
               <ViewerToolSlot {...slotProps('actions')}>{actions}</ViewerToolSlot>
             </>
           )}
-          {isMobile ? (
+          {isMobile || hasDesktopOverflow ? (
             <>
               <Hairline />
               <MoreToolsControl overflow={overflow} />

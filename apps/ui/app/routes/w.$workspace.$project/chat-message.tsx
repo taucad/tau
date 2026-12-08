@@ -522,6 +522,11 @@ const AssistantActivityGroup = memo(function AssistantActivityGroup({
   readonly isLive: boolean;
   readonly taskList?: TaskList | undefined;
 }): React.JSX.Element | undefined {
+  /* A phone shows the latest task list in the Tasks sheet the chat title opens, so its transcript draws no card. */
+  const isMobile = useIsMobile();
+  if (isMobile && taskList !== undefined) {
+    return undefined;
+  }
   return renderActivityGroup(group, groupIndex, {
     messageId,
     isActiveGroup,

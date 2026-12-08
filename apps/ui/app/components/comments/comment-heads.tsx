@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Popover, PopoverAnchor, PopoverContent } from '@taucad/ui/components/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
@@ -138,20 +137,7 @@ export function CommentHeads({
   readonly value: ViewerCommentsValue;
   readonly heads: PinHeads;
 }): React.JSX.Element {
-  const {
-    comments,
-    openNumber,
-    open,
-    close,
-    setText,
-    remove,
-    move,
-    isReadOnly,
-    hideShown,
-    outdated,
-    offCap,
-    showSection,
-  } = value;
+  const { comments, openNumber, open, close, setText, remove, move, isReadOnly, outdated, offCap, showSection } = value;
   const { propsOf: dragProps, draggingNumber } = usePinHeadDrag(heads, isReadOnly ? undefined : move);
   const isPhone = useIsMobile();
   // The head whose Drag to move hint is up.
@@ -186,17 +172,6 @@ export function CommentHeads({
   const openComment = isPhone ? comments.find((comment) => comment.number === openNumber) : undefined;
   return (
     <div className='pointer-events-none absolute inset-0 z-10' data-comment-ui=''>
-      {hideShown ? (
-        <div
-          role='status'
-          className='pointer-events-auto absolute top-2 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-background py-1 pr-1 pl-3 text-xs shadow-sm'
-        >
-          Showing comments from an earlier message
-          <Button variant='ghost' size='sm' onClick={hideShown}>
-            Hide
-          </Button>
-        </div>
-      ) : null}
       {comments.map((comment) => {
         const id = pinId(comment.number);
         const isOpen = comment.number === openNumber;

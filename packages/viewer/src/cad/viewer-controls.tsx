@@ -1,7 +1,7 @@
 import { ViewerViewFieldsProvider } from '#cad/viewer-view-fields.jsx';
 import type { ViewerViewFields } from '#cad/viewer-view-fields.jsx';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { FlipHorizontal, MessageSquarePlus, PencilRuler, Ruler } from 'lucide-react';
+import { FlipHorizontal, MapPin, MessageSquarePlus, PencilRuler, Ruler } from 'lucide-react';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { CommentControl, CommentOptions } from '#cad/comment-control.jsx';
@@ -199,11 +199,23 @@ type ToolRowProps = Readonly<{
   onDone: () => void;
 }>;
 
-/** A running tool's row inside the bar: its name, its options, then Done. */
-function ToolRow({ tool, name, icon, above, children, onDone }: ToolRowProps): React.JSX.Element {
+type BarRowProps = Readonly<{
+  /** The row's name; the row is named `{name} options`. */
+  name: string;
+  icon: React.ReactNode;
+  /** Unfolds above the row's main line. */
+  above?: React.ReactNode;
+  children: React.ReactNode;
+  /** The row's one action, at its end: a tool's Done, or Hide. */
+  action: Readonly<{ label: string; ariaLabel: string; onClick: () => void }>;
+  rowRef?: React.Ref<HTMLDivElement>;
+  /** The tool the row belongs to, for the focus hand-off back to its toggle. */
+  tool?: Tool;
+}>;
+
+/** A row of the bar above its controls line: its glyph and name, what it is doing, then its one action. */
+function BarRow({ name, icon, above, children, action, rowRef, tool }: BarRowProps): React.JSX.Element {
   const isMobile = useIsMobile();
-  const rowRef = useRef<HTMLDivElement>(null);
-  useFocusHandOff(rowRef, resolveToolToggle);
   return (
     <div
       ref={rowRef}
@@ -213,7 +225,7 @@ function ToolRow({ tool, name, icon, above, children, onDone }: ToolRowProps): R
       className='flex max-w-full flex-col gap-1 border-b pb-1'
     >
       {above}
-      {/* Narrow panes wrap whole option groups and Done in reading order, with room for every target. */}
+      {/* Narrow panes wrap whole option groups and the action in reading order, with room for every target. */}
       <div className={cn('flex min-h-7 items-center gap-1 @max-[20rem]/viewer:flex-wrap', isMobile && 'flex-wrap')}>
         <span className='flex shrink-0 items-center gap-1 px-1 text-xs font-medium'>
           {icon}
@@ -229,13 +241,49 @@ function ToolRow({ tool, name, icon, above, children, onDone }: ToolRowProps): R
           size='xs'
           shape='round'
           className='h-7'
-          aria-label={`Done with ${tool}`}
-          onClick={onDone}
+          aria-label={action.ariaLabel}
+          onClick={action.onClick}
         >
-          Done
+          {action.label}
         </Button>
       </div>
     </div>
+  );
+}
+
+/** A running tool's row inside the bar: its name, its options, then Done. */
+function ToolRow({ tool, name, icon, above, children, onDone }: ToolRowProps): React.JSX.Element {
+  const rowRef = useRef<HTMLDivElement>(null);
+  useFocusHandOff(rowRef, resolveToolToggle);
+  return (
+    <BarRow
+      rowRef={rowRef}
+      tool={tool}
+      name={name}
+      icon={icon}
+      above={above}
+      action={{ label: 'Done', ariaLabel: `Done with ${tool}`, onClick: onDone }}
+    >
+      {children}
+    </BarRow>
+  );
+}
+
+/**
+ * The bar's row while the viewer shows an earlier message's comments in place of the draft's: which they are, and Hide,
+ * in the same place and type as a running tool's row, so the bar is the one place that says what the viewer shows.
+ */
+function EarlierCommentsRow({ count, onHide }: Readonly<{ count: number; onHide: () => void }>): React.JSX.Element {
+  return (
+    <BarRow
+      name='Earlier comments'
+      icon={<MapPin className='size-4 text-muted-foreground' />}
+      action={{ label: 'Hide', ariaLabel: 'Hide earlier comments', onClick: onHide }}
+    >
+      <span role='status' className='px-1 text-xs text-muted-foreground'>
+        {count === 1 ? 'Showing 1 comment' : `Showing ${count} comments`} from an earlier message
+      </span>
+    </BarRow>
   );
 }
 
@@ -589,7 +637,9 @@ function ViewerControlsBody({
   const isMeasureInputReady = useGraphicsSelector((state) => state.context.isMeasureInputReady);
   const measurementCount = useGraphicsSelector((state) => state.context.measurements.length);
   // The Comment tool exists only where a host gives the viewer its pins.
-  const hasCommentTool = useCommentPins() !== undefined;
+  const commentPins = useCommentPins();
+  const hasCommentTool = commentPins !== undefined;
+  const earlierComments = commentPins?.earlier;
   const isCommentActive = useGraphicsSelector((state) => hasCommentTool && state.context.isCommentActive);
   const [measurementsExpanded, setMeasurementsExpanded] = useState(false);
   const runningTools = {
@@ -657,8 +707,11 @@ function ViewerControlsBody({
       className={cn(layout.bar, !isOpen && 'hidden')}
       style={barStyle}
     >
-      {isToolRunning ? (
+      {isToolRunning || earlierComments !== undefined ? (
         <div data-slot='viewer-tool-rows' className={layout.toolRows}>
+          {earlierComments === undefined ? null : (
+            <EarlierCommentsRow count={earlierComments.count} onHide={earlierComments.onHide} />
+          )}
           {isSectionViewActive ? (
             <ToolRow
               tool='section'

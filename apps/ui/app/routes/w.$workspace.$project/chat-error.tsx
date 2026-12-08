@@ -218,8 +218,8 @@ function ChatErrorTurnNotStarted({
       title='Tau could not start this turn'
       description={error.message}
       actions={
-        <Button variant='outline' size='xs' onClick={onTryAgain}>
-          <RefreshCcw className='size-3.5' />
+        <Button variant='outline' size='xs' glyph='sm' onClick={onTryAgain}>
+          <RefreshCcw />
           Try again
         </Button>
       }
@@ -339,8 +339,8 @@ function codedErrorCard({
         actions={
           /* A refused Stop: the composer offers Stop again, and Try again would start a turn nobody asked for. */
           error.details?.['commandType'] === 'cancel' ? undefined : (
-            <Button variant='outline' size='xs' onClick={onTryAgain}>
-              <RefreshCcw className='size-3.5' />
+            <Button variant='outline' size='xs' glyph='sm' onClick={onTryAgain}>
+              <RefreshCcw />
               Try again
             </Button>
           )
@@ -360,11 +360,12 @@ function codedErrorCard({
           <Button
             variant='outline'
             size='xs'
+            glyph='sm'
             onClick={() => {
               globalThis.location.reload();
             }}
           >
-            <RefreshCcw className='size-3.5' />
+            <RefreshCcw />
             Reload
           </Button>
         }
@@ -567,8 +568,8 @@ function codedErrorCard({
         title='Nothing left to continue'
         description={error.message}
         actions={
-          <Button variant='outline' size='xs' onClick={onRegenerate}>
-            <RefreshCcw className='size-3.5' />
+          <Button variant='outline' size='xs' glyph='sm' onClick={onRegenerate}>
+            <RefreshCcw />
             Try again
           </Button>
         }
@@ -791,11 +792,12 @@ function ChatErrorBody({
             <Button
               variant='outline'
               size='xs'
+              glyph='sm'
               onClick={() => {
                 regenerate();
               }}
             >
-              <RefreshCcw className='size-3.5' />
+              <RefreshCcw />
               Try again
             </Button>
           )

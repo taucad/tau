@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
-import { ChatMessageToolTestModel } from '#routes/w.$workspace.$project/chat-message-tool-test-model.js';
+import { ChatMessageToolTestModel, testOutcome } from '#routes/w.$workspace.$project/chat-message-tool-test-model.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 const enabledFeatures = vi.hoisted(() => new Set<string>());
@@ -15,12 +15,6 @@ vi.mock('#flags/use-feature.js', () => ({
 vi.mock('#routes/w.$workspace.$project/chat-message-media.js', () => ({
   ChatMessageMedia({ media }: { readonly media: { readonly filename?: string } }): React.JSX.Element {
     return <span data-testid='report-card'>{media.filename}</span>;
-  },
-}));
-
-vi.mock('#hooks/use-chat.js', () => ({
-  useChatSelector<T>(selector: (state: { status: 'streaming' | 'idle' }) => T): T {
-    return selector({ status: 'idle' });
   },
 }));
 
@@ -75,8 +69,12 @@ vi.mock('@taucad/chat-ui/components/chat-tool-text', () => ({
 }));
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
-  ChatToolError({ errorText }: { readonly errorText: string }): React.JSX.Element {
-    return <div data-testid='chat-tool-error'>{errorText}</div>;
+  ChatToolError({ errorText, action }: { readonly errorText: string; readonly action?: string }): React.JSX.Element {
+    return (
+      <div data-testid='chat-tool-error' data-action={action}>
+        {errorText}
+      </div>
+    );
   },
 }));
 
@@ -203,10 +201,10 @@ describe('ChatMessageToolTestModel — undecided requirements', () => {
   it('should count inconclusive rows as undecided, never as failed', () => {
     render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
-    const indicator = screen.getByTestId('requirement-indicator');
-    expect(indicator.dataset).toMatchObject({ passed: '5', failed: '0', undecided: '5' });
-    expect(screen.getAllByText('Not decided')).toHaveLength(5);
-    expect(screen.queryByText('Failed')).toBeNull();
+    expect(screen.getByText('10 requirements')).toBeTruthy();
+    expect(screen.getByText('· 5 inconclusive')).toBeTruthy();
+    expect(screen.getAllByText('Not decided:', { exact: false })).toHaveLength(5);
+    expect(screen.queryByText('Failed:', { exact: false })).toBeNull();
   });
 
   it('should flag an undecided run with the warning tone, not the error tone', () => {
@@ -313,7 +311,7 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
     expect(screen.getByText(/lib pass 1/)).toBeTruthy();
   });
 
-  it('should render the success header as "Tested N requirements" without a trailing pass/fail count indicator', () => {
+  it('should say every requirement passed, and keep the file indicators inside their groups', () => {
     const part = buildPart({
       passed: 3,
       total: 3,
@@ -327,11 +325,7 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
 
     render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
-    expect(screen.getByText('Tested')).toBeTruthy();
-    expect(screen.getByText(/3 requirements/)).toBeTruthy();
-    // Per-file indicators inside FileGroupSection remain; only the trailing
-    // header-level indicator should be gone, so every indicator must live
-    // inside a [data-target-file] file group.
+    expect(screen.getByText('Passed all 3 requirements')).toBeTruthy();
     const indicators = screen.queryAllByTestId('requirement-indicator');
     expect(indicators.length).toBeGreaterThan(0);
     for (const indicator of indicators) {
@@ -339,7 +333,7 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
     }
   });
 
-  it('should render the failure header in the same minimal shape as the success header — `Tested N requirements` only, no header-level indicator chip, with the leading icon flipped to the error tone so failures are still flagged at a glance', () => {
+  it('should say how many of how many failed, with the error tone', () => {
     const part = buildPart({
       passed: 9,
       total: 10,
@@ -361,26 +355,8 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
 
     render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
-    expect(screen.getByText('Tested')).toBeTruthy();
-    expect(screen.getByText(/10 requirements/)).toBeTruthy();
-    expect(screen.queryByText(/failed\)/)).toBeNull();
-
-    // No aggregate header indicator: every requirement-indicator must live
-    // inside a per-file FileGroupSection (mirrors the success-header
-    // invariant). Drops the prior trailing `RequirementIndicator` chip so
-    // success and failure share one render path.
-    const indicators = screen.queryAllByTestId('requirement-indicator');
-    expect(indicators.length).toBeGreaterThan(0);
-    for (const indicator of indicators) {
-      expect(indicator.closest('[data-target-file]')).not.toBeNull();
-    }
-
-    // Leading FlaskConical icon carries the error tone whenever there
-    // are failures — the "only red icons indicate failure" convention is the
-    // single visual cue that distinguishes failure from success now that the
-    // header chrome is identical in both branches.
-    const icon = screen.getByTestId('chat-tool-card-icon');
-    expect(icon.dataset['tone']).toBe('error');
+    expect(screen.getByText('1 of 10 requirements failed')).toBeTruthy();
+    expect(screen.getByTestId('chat-tool-card-icon').dataset['tone']).toBe('error');
   });
 
   it('should NOT apply the error icon tone when every requirement passes', () => {
@@ -413,49 +389,48 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
     expect(screen.getByText(/1 requirement(?!s)/)).toBeTruthy();
   });
 
-  it('keeps the FileGroupSection truncation chain intact when targetFile is extremely long', () => {
-    // Pin the per-row truncation chain end-to-end. Tailwind's `truncate` is a
-    // no-op when any flex/grid ancestor still has `min-width: auto` (the flex
-    // default). Every wrapper in the FileGroupSection header chain must
-    // therefore declare `min-w-0`, and the FileLink itself must render the
-    // canonical `min-w-0 truncate` className via `asChild`.
+  it('keeps the file heading truncation chain intact when targetFile is extremely long', () => {
     const longTargetFile =
       'apps/ui/app/routes/w.$workspace.$project/very/deeply/nested/folder/structure/with-an-intentionally-long-filename-to-prove-truncation.scad';
+    const failure = (id: string, targetFile: string) => ({
+      id,
+      requirement: `${id} coverage`,
+      reason: 'r',
+      suggestion: 's',
+      targetFile,
+    });
     const part = buildPart({
       passed: 0,
-      total: 1,
+      total: 2,
       passes: [],
-      failures: [
-        {
-          id: 'f1',
-          requirement: 'long-path coverage',
-          reason: 'r',
-          suggestion: 's',
-          targetFile: longTargetFile,
-        },
-      ],
+      failures: [failure('f1', longTargetFile), failure('f2', 'main.scad')],
     });
 
     const { container } = render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
 
     const groupWrapper = container.querySelector(`[data-target-file="${longTargetFile}"]`);
-    expect(groupWrapper).toBeTruthy();
     expect(groupWrapper).toHaveClass('min-w-0');
-
     const headerRow = groupWrapper!.firstElementChild;
-    expect(headerRow).toBeTruthy();
     expect(headerRow).toHaveClass('flex');
     expect(headerRow).toHaveClass('min-w-0');
-
-    const leftColumn = headerRow!.firstElementChild;
-    expect(leftColumn).toBeTruthy();
-    expect(leftColumn).toHaveClass('flex');
-    expect(leftColumn).toHaveClass('min-w-0');
-    expect(leftColumn).toHaveClass('flex-1');
 
     const fileLink = within(groupWrapper as HTMLElement).getByTestId('file-link');
     expect(fileLink.className).toContain('min-w-0');
     expect(fileLink.className).toContain('truncate');
+  });
+
+  it('should name and link the file when the run tested only one, leaving its tally to the header', () => {
+    const part = buildPart({
+      passed: 0,
+      total: 1,
+      passes: [],
+      failures: [{ id: 'f1', requirement: 'width', reason: 'r', suggestion: 's', targetFile: 'main.scad' }],
+    });
+
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
+
+    expect(screen.getByTestId('file-link').dataset['path']).toBe('main.scad');
+    expect(screen.queryByTestId('requirement-indicator')).toBeNull();
   });
 
   it('should attribute each failure to its own file group (no cross-file leakage)', () => {
@@ -494,5 +469,105 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
     expect(within(mainSection as HTMLElement).queryByText(/lib-only check/)).toBeNull();
     expect(within(libSection as HTMLElement).queryByText(/lib-only check/)).toBeTruthy();
     expect(within(libSection as HTMLElement).queryByText(/main-only check/)).toBeNull();
+  });
+});
+
+describe('ChatMessageToolTestModel — rows', () => {
+  it('should number rows on across files, failures before passes', () => {
+    const part = buildPart({
+      passed: 1,
+      total: 3,
+      passes: [{ id: 'p1', requirement: 'lib pass', targetFile: 'lib.scad' }],
+      failures: [
+        { id: 'f1', requirement: 'main fail', reason: 'r', suggestion: 's', targetFile: 'main.scad' },
+        { id: 'f2', requirement: 'lib fail', reason: 'r', suggestion: 's', targetFile: 'lib.scad' },
+      ],
+    });
+
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
+
+    expect(screen.getByText('main fail').closest('[data-undecided]')?.textContent).toMatch(/^Failed: 1\. main fail/);
+    expect(screen.getByText('lib fail').closest('[data-undecided]')?.textContent).toMatch(/^Failed: 2\. lib fail/);
+    fireEvent.click(screen.getByRole('button', { name: '1 passed' }));
+    expect(screen.getByText('lib pass').parentElement?.textContent).toMatch(/^Passed: 3\. lib pass/);
+  });
+
+  it('should fold passes beside a failure on their count', () => {
+    const part = buildPart({
+      passed: 1,
+      total: 2,
+      passes: [{ id: 'p1', requirement: 'quiet pass', targetFile: 'main.scad' }],
+      failures: [{ id: 'f1', requirement: 'loud fail', reason: 'r', suggestion: 's', targetFile: 'main.scad' }],
+    });
+
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
+
+    expect(screen.queryByText('quiet pass')).toBeNull();
+    expect(screen.getByRole('button', { name: '1 passed' })).toBeTruthy();
+  });
+
+  it('should set backticked words in the reason and suggestion as code', () => {
+    const part = buildPart({
+      passed: 0,
+      total: 1,
+      passes: [],
+      failures: [
+        {
+          id: 'f1',
+          requirement: 'width',
+          reason: 'Measured `width` is 80 mm.',
+          suggestion: 'Raise `holeCount`.',
+          targetFile: 'main.scad',
+        },
+      ],
+    });
+
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
+
+    expect(screen.getByText('width', { selector: 'code' })).toBeTruthy();
+    expect(screen.getByText('holeCount').tagName).toBe('CODE');
+  });
+
+  it('should say what the inline result left out', () => {
+    const part = buildPart({
+      passed: 1,
+      total: 20,
+      passes: [{ id: 'p1', requirement: 'shown pass', targetFile: 'main.scad' }],
+      failures: [{ id: 'f1', requirement: 'shown fail', reason: 'r', suggestion: 's', targetFile: 'main.scad' }],
+      omittedFailures: 3,
+      omittedPasses: 15,
+    });
+
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
+
+    expect(screen.getByText('and 3 more did not pass, 15 more passed')).toBeTruthy();
+  });
+
+  it('should name the file it could not test when the call fails', () => {
+    render(
+      <ChatMessageToolTestModel
+        part={admittedForTest({
+          toolCallId: 'tc_1',
+          state: 'output-error',
+          input: { files: ['main.geospec.ts'] },
+          errorText: 'boom',
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('chat-tool-error').dataset['action']).toBe('test main.geospec.ts');
+  });
+});
+
+describe('testOutcome', () => {
+  it('should say no tests ran when there were none', () => {
+    expect(testOutcome({ passed: 0, total: 0, passes: [], failures: [] }).phrase).toBe('No tests ran');
+  });
+
+  it('should say the passing singular plainly', () => {
+    expect(
+      testOutcome({ passed: 1, total: 1, passes: [{ id: 'p', requirement: 'r', targetFile: 'm' }], failures: [] })
+        .phrase,
+    ).toBe('Passed 1 requirement');
   });
 });

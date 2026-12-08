@@ -87,7 +87,14 @@ export function DraftCommentList({ mode }: { readonly mode: 'main' | 'edit' }): 
       {annotations.comments.map((comment) => {
         const where = whereOf(comment);
         return (
-          <li key={comment.number} className={cn(commentRowClassName, 'has-[textarea:focus-visible]:focus-outline')}>
+          // The first and last rows take the card's corners, so the inset editing outline follows them, not the clip.
+          <li
+            key={comment.number}
+            className={cn(
+              commentRowClassName,
+              'first:rounded-t-md last:rounded-b-md has-[textarea:focus-visible]:focus-outline',
+            )}
+          >
             <CommentNumber number={comment.number} />
             <div className='min-w-0 flex-1'>
               {where ? <CommentPart where={where} /> : null}
@@ -101,6 +108,12 @@ export function DraftCommentList({ mode }: { readonly mode: 'main' | 'edit' }): 
                 className='min-h-0 resize-none rounded-none border-0 bg-transparent p-0 leading-5 break-words shadow-none focus-visible:outline-none dark:bg-transparent'
                 onChange={(event) => {
                   setDraftAnnotations(setCommentText(annotations, comment.number, event.target.value));
+                }}
+                onKeyDown={(event) => {
+                  // As in the pin's card: Shift+Enter starts a new line, and Enter alone adds none.
+                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                  }
                 }}
               />
             </div>
@@ -138,6 +151,7 @@ function ShowInViewerRow({
       <Button
         variant='link'
         size='inline'
+        glyph='sm'
         tone={isShown ? 'foreground' : 'muted'}
         aria-pressed={isShown}
         className='group/show gap-2'
@@ -152,7 +166,7 @@ function ShowInViewerRow({
         }}
       >
         <span aria-hidden className='flex size-5 items-center justify-center'>
-          <MapPin className='size-3.5 group-aria-pressed/show:text-markup-badge-foreground' />
+          <MapPin className='group-aria-pressed/show:text-markup-badge-foreground' />
         </span>
         {isShown ? 'Hide from viewer' : 'Show in viewer'}
       </Button>

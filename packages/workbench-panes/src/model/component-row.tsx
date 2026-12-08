@@ -352,7 +352,7 @@ export const ComponentRow = memo(function ComponentRow({
               graphicsRef.send(visibilityAction.event);
             }}
           >
-            <VisibilityIcon className='size-3.5' />
+            <VisibilityIcon />
           </Button>
         </TooltipTrigger>
         <TooltipContent>{visibilityAction.tooltip}</TooltipContent>
@@ -371,7 +371,7 @@ export const ComponentRow = memo(function ComponentRow({
               graphicsRef.send(isolationAction.event);
             }}
           >
-            <Target className='size-3.5' />
+            <Target />
           </Button>
         </TooltipTrigger>
         <TooltipContent>{isolationAction.tooltip}</TooltipContent>

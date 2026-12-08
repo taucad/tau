@@ -94,7 +94,8 @@ export function ChatMessageRating({ messageId }: Readonly<{ messageId: string }>
           key={value}
           size='icon-xs'
           variant='ghost'
-          className='pointer-coarse:size-8'
+          /* Under a coarse pointer the 24 px action reaches 4 px all round, to the 32 px target it drew before. */
+          className='touch-reach-1'
           aria-label={label}
           aria-pressed={rating === value}
           title={`${label} (shared with Tau to improve replies)`}

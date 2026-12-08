@@ -11,7 +11,6 @@ export function DockviewEmptyAction({ className, ...properties }: DockviewEmptyA
       {...properties}
       variant='ghost'
       className={cn(
-        // eslint-disable-next-line tau-lint/no-button-size-override -- the empty pane's list rows: 28 px, 12 px sides at 13 px text, one shared component.
         'h-7 justify-start gap-2 rounded-sm bg-muted/40 px-3 text-[13px] font-normal hover:bg-muted/70',
         className,
       )}

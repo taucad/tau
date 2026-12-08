@@ -6,7 +6,7 @@ import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { systemSkillBundles } from '@taucad/skills/resources';
 import type { FileProvenance } from '@taucad/types';
-import { ChatMessageToolUseSkill } from '#routes/w.$workspace.$project/chat-message-tool-use-skill.js';
+import { ChatMessageToolUseSkill, skillTitleOf } from '#routes/w.$workspace.$project/chat-message-tool-use-skill.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 type UseSkillInvocation = ToolInvocation<typeof toolName.useSkill>;
@@ -124,17 +124,47 @@ describe('ChatMessageToolUseSkill', () => {
     });
   });
 
-  it('renders read errors through the shared error disclosure', () => {
+  it('names the skill it could not load, and why', () => {
     render(
       <ChatMessageToolUseSkill
         part={admittedForTest({
           toolCallId: 'skill',
           state: 'output-error',
-          input: { skillName: 'missing' },
-          errorText: 'Skill not found',
+          input: { skillName: 'cad-picogk' },
+          errorText: JSON.stringify({ errorCode: 'SKILL_NOT_FOUND', message: 'Skill not found: cad-picogk' }),
         })}
       />,
     );
-    expect(screen.getByRole('button', { name: /Attempted skill read/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Couldn’t load skill cad-picogk · no such skill' })).toBeInTheDocument();
+  });
+
+  it("uses the skill's own title when its front matter has one", () => {
+    render(
+      <ChatMessageToolUseSkill
+        part={admittedForTest({
+          toolCallId: 'skill',
+          state: 'output-available',
+          input: { skillName: 'sheet-metal-enclosures' },
+          output: {
+            skillName: 'sheet-metal-enclosures',
+            resourceUri: 'user:skills/sheet-metal-enclosures/SKILL.md',
+            source: 'user',
+            frontmatter: { title: 'Sheet-metal enclosures' },
+            content: '# Enclosures',
+            supportingFiles: [],
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText('Read').parentElement).toHaveTextContent('Read Sheet-metal enclosures skill');
+  });
+
+  it.each([
+    [{ title: '  Brep   design ' }, 'Brep design'],
+    [{ title: '' }, 'brep-design'],
+    [{ title: 3 }, 'brep-design'],
+    [undefined, 'brep-design'],
+  ])('reads front matter %j as the title %s', (frontmatter, title) => {
+    expect(skillTitleOf('brep-design', frontmatter)).toBe(title);
   });
 });

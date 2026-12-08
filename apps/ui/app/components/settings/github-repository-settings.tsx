@@ -416,12 +416,13 @@ export function GithubRepositorySettings(): React.JSX.Element {
               <Button
                 variant='ghost'
                 size='icon'
+                glyph='sm'
                 aria-label='Refresh'
                 onClick={() => {
                   void queryClient.invalidateQueries({ queryKey: ['github'] });
                 }}
               >
-                <RefreshCw aria-hidden className='size-3.5' />
+                <RefreshCw aria-hidden />
               </Button>
             </div>
           }

@@ -167,6 +167,7 @@ function FileActions({
           <Button
             variant='ghost'
             size='icon-xs'
+            glyph='md'
             surface='content'
             className='shrink-0'
             aria-label={`Actions for ${name}`}
@@ -174,7 +175,7 @@ function FileActions({
               event.stopPropagation();
             }}
           >
-            <MoreIcon className='size-4' />
+            <MoreIcon />
           </Button>
         </TooltipTrigger>
       </ComboBoxResponsive>
@@ -222,6 +223,7 @@ function FolderActions({
           <Button
             variant='ghost'
             size='icon-xs'
+            glyph='md'
             surface='content'
             className='shrink-0'
             aria-label={`Actions for ${name}`}
@@ -229,7 +231,7 @@ function FolderActions({
               event.stopPropagation();
             }}
           >
-            <MoreIcon className='size-4' />
+            <MoreIcon />
           </Button>
         </TooltipTrigger>
       </ComboBoxResponsive>
@@ -374,12 +376,13 @@ function ColumnShell({
                 <TooltipTrigger asChild>
                   <Button
                     variant='ghost'
-                    size='icon-sm'
+                    size='icon-dense'
+                    glyph='sm'
                     aria-label='Refresh'
                     disabled={isLoading || isDisabled}
                     onClick={onRefresh}
                   >
-                    <RefreshCw className={cn('size-3.5', isLoading && 'spin-glyph')} />
+                    <RefreshCw className={cn(isLoading && 'spin-glyph')} />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>Refresh</TooltipContent>
@@ -971,14 +974,15 @@ function ResolvedFilesRoute({ homeBackend }: { readonly homeBackend: HomeStorage
                           <TooltipTrigger asChild>
                             <Button
                               variant='ghost'
-                              size='icon-sm'
+                              size='icon-dense'
+                              glyph='sm'
                               disabled={busyWorkspaceId === column.workspace.workspaceId}
                               onClick={() => {
                                 void handleDisconnectWorkspace(column.workspace);
                               }}
                               aria-label='Disconnect workspace'
                             >
-                              <Unplug className='size-3.5' aria-hidden />
+                              <Unplug aria-hidden />
                             </Button>
                           </TooltipTrigger>
                           <TooltipContent>Disconnect workspace</TooltipContent>

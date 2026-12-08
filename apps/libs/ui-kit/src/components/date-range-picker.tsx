@@ -90,7 +90,7 @@ export function DateRangePicker({
           disabled={isDisabled}
           className={cn('justify-start px-2.5 font-normal', !date && 'text-muted-foreground', className)}
         >
-          <CalendarIcon className='mr-2 size-4' />
+          <CalendarIcon className='mr-2' />
           {date?.from ? (
             date.to ? (
               <>

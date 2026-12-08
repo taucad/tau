@@ -332,6 +332,7 @@ const JobCard = ({
           <Button
             type='button'
             size='sm'
+            glyph='sm'
             variant='outline'
             disabled={isCancelling}
             aria-label={`Cancel ${titleForJob(job)}`}
@@ -339,7 +340,7 @@ const JobCard = ({
               void onCancel(snapshot.jobId);
             }}
           >
-            <StopCircle aria-hidden className='size-3.5' />
+            <StopCircle aria-hidden />
             {isCancelling ? 'Requesting…' : 'Cancel'}
           </Button>
         </div>

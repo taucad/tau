@@ -55,7 +55,8 @@ export type ToolPartRenderers = { readonly [K in ToolName]: ToolPartRenderer<K> 
 
 /**
  * A task-list update. The chat's latest list is drawn as the task card by its group, and every other update draws no
- * row; a part the gate could not read reaches here as its failed step, so the reader still sees it.
+ * row; an update that failed, or a part the gate could not read, reaches here as its failed step ("Couldn't update the
+ * task list · …"), so the reader still sees it.
  *
  * @param props - The admitted `update_todos` part.
  * @returns The failed step, or nothing.
@@ -66,7 +67,7 @@ function TaskListUpdateRenderer({
   readonly part: AdmittedToolPart<typeof toolName.updateTodos>;
 }): React.JSX.Element | undefined {
   return part.state === 'output-error' ? (
-    <ChatToolError errorText={part.errorText} icon={ListTodo} noun='task list update' />
+    <ChatToolError errorText={part.errorText} icon={ListTodo} noun='task list update' action='update the task list' />
   ) : undefined;
 }
 

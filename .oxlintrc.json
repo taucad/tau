@@ -2636,7 +2636,6 @@
         "tau-lint/no-label-replacing-loader": "warn",
         "tau-lint/no-arbitrary-pixel-size": "error",
         "tau-lint/no-accent-hover": "warn",
-        "tau-lint/no-button-size-override": "error",
         // The jsx-a11y subset that fits Tau's patterns (Page Composition Policy Rules 7 and 13).
         // Left off: prefer-tag-over-role (codified role="status"), anchor-is-valid (Link `to`),
         // no-autofocus (UX Policy inline editors), control-has-associated-label and
@@ -2653,6 +2652,135 @@
         "jsx-a11y/anchor-has-content": "error",
         "jsx-a11y/iframe-has-title": "error",
         "jsx-a11y/no-access-key": "error"
+      }
+    },
+    {
+      // Page Composition Policy Rule 9 and Mobile UI Policy Rule 2 (docs/policy/page-composition-policy.md,
+      // docs/policy/mobile-ui-policy.md): a Button's geometry is its `size`, `glyph`, `shape`, `controlSize` and `grow`,
+      // never a class, by any route, at every width. `components` names the wrappers that forward `className` or
+      // children to a Button. The only exception is the project's button-override.ceiling.json; a disable comment is
+      // reported.
+      "files": [
+        "apps/ui/app/**/*.{ts,tsx}",
+        "apps/libs/*/src/**/*.{ts,tsx}",
+        "packages/*/src/**/*.{ts,tsx}",
+        "packages/agent-plugin/app/**/*.{ts,tsx}",
+        "apps/docs/app/**/*.{ts,tsx}"
+      ],
+      "excludeFiles": [
+        "**/*.{test,spec,stories}.{ts,tsx}",
+        "**/*.browser.test.{ts,tsx}",
+        "apps/ui/app/routes/?__e2e?.*/**",
+        "packages/ui/src/components/button.tsx",
+        "packages/ui/src/components/button-size.variants.ts"
+      ],
+      "rules": {
+        "tau-lint/no-button-size-override": [
+          "error",
+          {
+            "components": [
+              "AlertDialogAction",
+              "AlertDialogCancel",
+              "ArButton",
+              "ArControl",
+              "CalendarDayButton",
+              "CarouselNext",
+              "CarouselPrevious",
+              "ChatMarkdownHyperlink",
+              "ChatSendAction",
+              "ChatToolCardHeader",
+              "ColorPicker",
+              "CopyButton",
+              "DateRangePicker",
+              "DetailsToggle",
+              "DockviewEmptyAction",
+              "DockviewEmptyCloseAction",
+              "DockviewPaneAction",
+              "DrawerAction",
+              "Dropzone",
+              "FileSelector",
+              "FloatingPanelClose",
+              "FloatingPanelMenuButton",
+              "FloatingPanelTrigger",
+              "FloatingPanelTriggerButton",
+              "HistoryButton",
+              "InputGroupButton",
+              "ModelPinButton",
+              "ModifiedIndicator",
+              "OpenCloudProjectButton",
+              "OpenRenderButton",
+              "PageParentCrumb",
+              "PaneAction",
+              "PaneButton",
+              "PaneHeaderTitle",
+              "PaneviewHeaderAction",
+              "ProjectExportAction",
+              "SidebarGroupAction",
+              "SidebarMenuAction",
+              "SidebarRowAction",
+              "SidebarTrigger",
+              "TitleCapsule",
+              "UserButton",
+              "ViewerSettings",
+              "ViewerToolButton",
+              "WorkbenchToggleButton",
+              "WorkspaceLocationTrigger"
+            ]
+          }
+        ],
+        "tau-lint/no-button-glyph-size": [
+          "error",
+          {
+            "components": [
+              "AlertDialogAction",
+              "AlertDialogCancel",
+              "ArButton",
+              "ArControl",
+              "CalendarDayButton",
+              "CarouselNext",
+              "CarouselPrevious",
+              "ChatMarkdownHyperlink",
+              "ChatSendAction",
+              "ChatToolCardHeader",
+              "ColorPicker",
+              "CopyButton",
+              "DateRangePicker",
+              "DetailsToggle",
+              "DockviewEmptyAction",
+              "DockviewEmptyCloseAction",
+              "DockviewPaneAction",
+              "DrawerAction",
+              "Dropzone",
+              "FileSelector",
+              "FloatingPanelClose",
+              "FloatingPanelMenuButton",
+              "FloatingPanelTrigger",
+              "FloatingPanelTriggerButton",
+              "HistoryButton",
+              "InputGroupButton",
+              "ModelPinButton",
+              "ModifiedIndicator",
+              "OpenCloudProjectButton",
+              "OpenRenderButton",
+              "PageParentCrumb",
+              "PaneAction",
+              "PaneButton",
+              "PaneHeaderTitle",
+              "PaneviewHeaderAction",
+              "ProjectExportAction",
+              "SidebarGroupAction",
+              "SidebarMenuAction",
+              "SidebarRowAction",
+              "SidebarTrigger",
+              "TitleCapsule",
+              "UserButton",
+              "ViewerSettings",
+              "ViewerToolButton",
+              "WorkbenchToggleButton",
+              "WorkspaceLocationTrigger"
+            ]
+          }
+        ]
       }
     },
     {

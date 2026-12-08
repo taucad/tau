@@ -93,6 +93,41 @@ describe('ChatTextareaAttachmentRail', () => {
     });
   });
 
+  it('should open a picture with comments straight in mark up, and one without in the viewer', async () => {
+    const renderMarkUp = vi.fn((index: number) => <button type='button'>{`Marking up ${index}`}</button>);
+    render(
+      <ChatTextareaAttachmentRail
+        attachments={[images[0]!, pdf, images[1]!]}
+        directory={directory}
+        size='desktop'
+        onRemove={vi.fn()}
+        renderMarkUp={renderMarkUp}
+        markupByAttachment={
+          new Map([
+            [
+              pinnedUrl,
+              {
+                image: { id: 'img-1', width: 400, height: 300, attachment: pinnedUrl, marks: [] },
+                comments: [{ number: 1, text: 'Here', image: 'img-1', at: [0.2, 0.2] }],
+              },
+            ],
+          ])
+        }
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open uploaded image 2' }));
+    await screen.findByRole('button', { name: 'Marking up 2' });
+    expect(screen.getByRole('dialog', { name: 'Mark up image' })).toBeInTheDocument();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open uploaded image 1' }));
+    expect(await screen.findByRole('dialog', { name: 'Image preview carousel' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Marking up/u })).not.toBeInTheDocument();
+  });
+
   it('should show the numbers of the comments pinned on an image', () => {
     render(
       <ChatTextareaAttachmentRail

@@ -3,7 +3,7 @@ title: 'Design Policy'
 description: 'Canonical Tau design principles, governance and review guidance.'
 status: active
 created: '2026-10-15'
-updated: '2026-12-02'
+updated: '2026-12-08'
 ---
 
 # Design Policy
@@ -269,7 +269,7 @@ The token architecture is three-tier — primitive → semantic → component �
 - **Contrast is verified on rendered pairs.** The lightness scale is Tau's version of the USWDS grade system: grades guide selection, but token pairs used as text-on-surface must pass measured WCAG 2.2 AA contrast (4.5:1 body, 3:1 large text) in every theme, including opacity and layered surfaces. When placing or moving a lightness step, check dark-theme pairs with APCA Lc values as a design-time instrument (Lc 75+ body, Lc 60+ secondary text) — WCAG 2.x remains the conformance claim, APCA never is. Rationale and thresholds: research doc Findings 3 and 5.
 - Opacity modifiers: 5–90 in steps of 10, on semantic tokens only.
 
-**Radius** is a calc-derived ladder (`--radius-xs` → `--radius-4xl`); under `corner-shape: superellipse(1.5)` support the whole scale upgrades to squircles globally. Never hand-pick a radius outside the ladder. Two shapes sit beside it, each with one owner: the full radius for a true circle or capsule (`rounded-full`, or `shape-round` where the shape depends on the viewport), and the drawer's `--drawer-radius`, which follows the screen's curve ([Mobile UI Policy](mobile-ui-policy.md) Rules 3 and 5).
+**Radius** is a calc-derived ladder (`--radius-2xs` → `--radius-4xl`); under `corner-shape: superellipse(1.5)` support the whole scale upgrades to squircles globally. Never hand-pick a radius outside the ladder. Two shapes sit beside it, each with one owner: the full radius for a true circle or capsule (`rounded-full`, or `shape-round` where the shape depends on the viewport), and the drawer's `--drawer-radius`, which follows the screen's curve ([Mobile UI Policy](mobile-ui-policy.md) Rules 3 and 5). A `Button`'s radius is the ladder step for its drawn height, set by its size (`packages/ui/src/components/button-size.variants.ts`): 16 px `rounded-2xs`, 24 `rounded-xs`, 28 `rounded-sm`, 32 `rounded-md`, 40 `rounded-lg`, so every button is the same rounded square; `shape='round'` gives it the full radius, and no call site writes a Button's `rounded-*`.
 
 **Spacing** is a 4px base; multiples of 4 only.
 

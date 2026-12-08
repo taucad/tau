@@ -77,7 +77,7 @@ describe('tool disclosure content parity', () => {
         })}
       />,
     );
-    expect(screen.getByText('0 requirements')).toBeInTheDocument();
+    expect(screen.getByText('No tests ran')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
@@ -92,7 +92,7 @@ describe('tool disclosure content parity', () => {
         })}
       />,
     );
-    expect(screen.getByText('Captured').parentElement).toHaveTextContent('1 screenshot');
+    expect(screen.getByText('Captured').parentElement).toHaveTextContent('front view');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
@@ -107,7 +107,7 @@ describe('tool disclosure content parity', () => {
         })}
       />,
     );
-    const toggle = screen.getByRole('button', { name: /Captured 1 screenshot/ });
+    const toggle = screen.getByRole('button', { name: /Captured front view/u });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     toggle.focus();
     await userEvent.keyboard('{Enter}');

@@ -161,21 +161,23 @@ function ShareLinkEncryption({
                 type='button'
                 variant='outline'
                 size='sm'
+                glyph='sm'
                 disabled={isLocked}
                 aria-label='Generate a new password'
                 onClick={onGeneratePassword}
               >
-                <RefreshCw className='size-3.5' aria-hidden />
+                <RefreshCw aria-hidden />
                 <span>Generate</span>
               </Button>
               <Button
                 type='button'
                 variant='outline'
                 size='sm'
+                glyph='sm'
                 disabled={isBusy || password.length === 0}
                 onClick={onCopyPassword}
               >
-                <Copy className='size-3.5' aria-hidden />
+                <Copy aria-hidden />
                 <span>Copy password</span>
               </Button>
             </div>

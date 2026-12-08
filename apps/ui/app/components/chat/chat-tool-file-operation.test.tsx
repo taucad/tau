@@ -318,7 +318,7 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
   });
 
   describe('expand / collapse transitions', () => {
-    it('should switch to the natural-height scroll viewport when the chevron is clicked', async () => {
+    it('should switch to the bounded scroll viewport when the chevron is clicked', async () => {
       const user = userEvent.setup();
       renderDiff();
 
@@ -330,6 +330,8 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
 
       const expandedViewport = getViewportElement();
       expect(expandedViewport.className).toContain('overflow-auto');
+      // A long diff scrolls inside a bounded viewport instead of growing the transcript.
+      expect(expandedViewport.className).toContain('max-h-80');
       expect(expandedViewport.className).not.toContain('max-h-[5rem]');
       expect(expandedViewport.className).not.toContain('overflow-hidden');
       expect(expandedViewport.className).not.toContain('scroll-shadow-bottom');
@@ -491,12 +493,14 @@ describe('File mutation disclosure', () => {
     trigger.focus();
     await user.keyboard('{Enter}');
     const card = screen.getByRole('region', { name: 'Edited main.scad' });
-    expect(screen.getByRole('button', { name: 'Edited file' })).toHaveAttribute('aria-expanded', 'true');
+    // Opened, the header still names the file and its counts.
+    expect(trigger).toHaveAccessibleName('Edited main.scad +3 -1');
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
     const open = within(card).getByRole('button', { name: 'Open in viewer' });
     await user.click(open);
     expect(projectSend).toHaveBeenCalled();
     expect(card).toBeVisible();
-    screen.getByRole('button', { name: 'Edited file' }).focus();
+    trigger.focus();
     await user.keyboard(' ');
     expect(screen.queryByRole('region', { name: 'Edited main.scad' })).not.toBeInTheDocument();
   });
@@ -506,7 +510,7 @@ describe('File mutation disclosure', () => {
     const { rerender } = render(
       <CollapsibleFileOperation operation='edit' targetFile='main.scad' toolStatus='input-streaming' content='old' />,
     );
-    const trigger = screen.getByRole('button', { name: 'Editing main.scad' });
+    const trigger = screen.getByRole('button', { name: /^Editing main\.scad ?…$/u });
     await user.click(trigger);
     await user.click(trigger);
     rerender(
@@ -538,7 +542,9 @@ describe('File mutation disclosure', () => {
     const { rerender } = render(
       <CollapsibleFileOperation operation='edit' targetFile='' toolStatus='input-streaming' />,
     );
-    expect(screen.getByRole('button', { name: 'Editing file…' })).toHaveAttribute('aria-expanded', 'false');
+    // With no file and no content yet the row is the verb alone: nothing to open, no empty preview box.
+    expect(screen.getByText('Editing a file…')).toBeVisible();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
     rerender(
       <CollapsibleFileOperation
         operation='edit'

@@ -562,11 +562,12 @@ export function PluginStoreView({
               </Badge>
               <Button
                 size='dense'
+                glyph='sm'
                 onClick={() => {
                   void navigate('/', { state: { focusChatComposer: true } });
                 }}
               >
-                <Puzzle className='size-3.5' />
+                <Puzzle />
                 Try in chat
               </Button>
             </div>

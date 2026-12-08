@@ -185,7 +185,7 @@ export function CommentCard({
             {/* Send's own face: the composer's round action button. */}
             <Button
               variant='ghost'
-              size='icon-sm'
+              size='icon-dense'
               aria-label='Add to chat'
               aria-keyshortcuts='Enter'
               disabled={!canAdd}

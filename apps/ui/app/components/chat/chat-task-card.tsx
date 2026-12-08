@@ -64,13 +64,36 @@ const collapsedWindow = (items: readonly TodoItem[]): readonly TodoItem[] => {
 };
 
 /**
+ * The card's heading: how far the list has got, as a count of the whole.
+ *
+ * @param done - How many items are done.
+ * @param total - How many items there are.
+ * @returns `4 of 12 done`, or `All 6 done` once every item is.
+ */
+export const taskProgressLabel = (done: number, total: number): string =>
+  done === total ? `All ${String(total)} done` : `${String(done)} of ${String(total)} done`;
+
+/** Longest note a task shows beneath its title before it is cut. */
+const noteLimit = 200;
+
+const noteOf = (note: string | undefined): string | undefined => {
+  const folded = note?.replaceAll(/\s+/gu, ' ').trim() ?? '';
+  if (folded === '') {
+    return undefined;
+  }
+  return folded.length > noteLimit ? `${folded.slice(0, noteLimit - 1)}…` : folded;
+};
+
+/**
  * The chat's latest task list, from any agent, standing on its own in the transcript.
  *
- * Only the chat's latest list draws this card. Each item shows a dashed ring for pending, a half-speed spinner for in
- * progress while the agent works (a still ellipsis ring once it is not), and a muted filled tick with muted, struck-through text for done, which reads plainly while pointed at.
- * Only done items are muted. A list longer than {@link collapsedItemLimit} closes to {@link collapsedWindow}: every item
- * in progress with its neighbours, at least that many, with "Show n more" below to open the rest and "Show less" to
- * close it.
+ * Only the chat's latest list draws this card. A short heading says how far the list has got ("4 of 12 done", "All 6
+ * done"). Each item shows a dashed ring for pending, a half-speed spinner for in progress while the agent works (a
+ * still ellipsis ring once it is not), and a muted filled tick with muted, struck-through text for done, which reads
+ * plainly while pointed at; an item's note sits beneath its title as a muted second line. A list longer than
+ * {@link collapsedItemLimit} closes to {@link collapsedWindow}: every item in progress with its neighbours, at least
+ * that many, with "Show n earlier" above when items before the window are hidden, "Show n more" below for the rest, and
+ * "Show less" to close it.
  *
  * @param props - The list as written.
  * @param props.items - The items in order.
@@ -81,44 +104,58 @@ export function ChatTaskCard({ items }: { readonly items: readonly TodoItem[] })
   const listId = useId();
   const done = items.filter((item) => item.status === 'done').length;
   const closed = items.length > collapsedItemLimit ? collapsedWindow(items) : items;
-  const hidden = items.length - closed.length;
+  const earlier = closed.length === 0 ? 0 : items.indexOf(closed[0]!);
+  const later = items.length - closed.length - earlier;
   const shown = isExpanded ? items : closed;
+  const toggle = (): void => {
+    setIsExpanded((value) => !value);
+  };
+  const disclosure = (label: string): React.JSX.Element => (
+    <div className='pl-6.5'>
+      <Button
+        variant='nested'
+        aria-controls={listId}
+        aria-expanded={isExpanded}
+        className='my-0.5 -ml-2 h-7 px-2 text-sm font-normal text-muted-foreground'
+        onClick={toggle}
+      >
+        {label}
+      </Button>
+    </div>
+  );
   return (
     <section
       aria-label={`Tasks, ${String(done)} of ${String(items.length)} done`}
       data-testid='chat-task-card'
       className='my-2.5 rounded-xl bg-muted/60 px-3 py-2'
     >
+      <p aria-hidden='true' className='pt-0.5 pb-1 text-xs text-muted-foreground'>
+        {taskProgressLabel(done, items.length)}
+      </p>
+      {!isExpanded && earlier > 0 ? disclosure(`Show ${String(earlier)} earlier`) : undefined}
       <ul id={listId} className='flex flex-col'>
         {shown.map((item) => {
           const { Icon, icon, text } = statusStyles[item.status];
+          const note = noteOf(item.note);
           return (
             <li key={item.id} data-status={item.status} className='group/task flex items-start gap-2.5 py-1.5 text-sm'>
               <Icon aria-hidden='true' className={cn('mt-0.5 size-4 shrink-0', icon)} />
               <span className='min-w-0 flex-1 wrap-break-word'>
                 <span className='sr-only'>{todoStatusLabels[item.status]}: </span>
                 <span className={text}>{item.title}</span>
+                {note === undefined ? undefined : (
+                  <span className='block text-xs text-muted-foreground'>
+                    <span className='sr-only'>, </span>
+                    {note}
+                  </span>
+                )}
               </span>
             </li>
           );
         })}
       </ul>
-      {hidden > 0 ? (
-        <div className='pl-6.5'>
-          <Button
-            variant='nested'
-            aria-controls={listId}
-            aria-expanded={isExpanded}
-            // eslint-disable-next-line tau-lint/no-button-size-override -- the disclosure reads as the task list's own 14 px text on a 28 px row, its label in line with the tasks.
-            className='my-0.5 -ml-2 h-7 px-2 text-sm font-normal'
-            onClick={() => {
-              setIsExpanded((value) => !value);
-            }}
-          >
-            {isExpanded ? 'Show less' : `Show ${String(hidden)} more`}
-          </Button>
-        </div>
-      ) : undefined}
+      {isExpanded && earlier + later > 0 ? disclosure('Show less') : undefined}
+      {!isExpanded && later > 0 ? disclosure(`Show ${String(later)} more`) : undefined}
     </section>
   );
 }

@@ -360,7 +360,7 @@ export function RevisionCollaborators({ projectId }: RevisionCollaboratorsProps)
               </SelectContent>
             </Select>
             <Button type='submit' variant='outline' disabled={typed === '' || busy} aria-busy={invite.isPending}>
-              {invite.isPending ? <Loader className='size-4' /> : undefined}
+              {invite.isPending ? <Loader /> : undefined}
               <span>Invite</span>
             </Button>
           </div>
@@ -426,7 +426,7 @@ export function RevisionCollaborators({ projectId }: RevisionCollaboratorsProps)
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
-                            size='icon-sm'
+                            size='icon-dense'
                             variant='ghost'
                             className='shrink-0'
                             disabled={busy || person.status === 'revoked'}

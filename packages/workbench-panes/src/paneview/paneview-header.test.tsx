@@ -329,7 +329,7 @@ describe('PaneviewHeaderControls', () => {
 
     const controls = screen.getByRole('button', { name: 'Action' }).closest('[data-slot="paneview-header-controls"]');
     expect(controls).toHaveAttribute('data-slot', 'paneview-header-controls');
-    // Each control owns its own tone through `nestedActionVariants`; a second owner here drifts.
+    // Each control owns its own tone through `variant='nested'`; a second owner here drifts.
     expect(controls?.className).not.toContain('[&_button');
   });
 

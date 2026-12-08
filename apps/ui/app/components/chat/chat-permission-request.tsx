@@ -113,8 +113,13 @@ function PermissionContent({
       {hasDetails ? (
         <Collapsible open={isOpen} onOpenChange={setIsOpen}>
           <CollapsibleTrigger asChild>
-            <Button size='xs' variant='ghost' className='group/request mt-1 -ml-1 gap-1 text-muted-foreground'>
-              <ChevronRight aria-hidden className='size-3 shrink-0 group-data-[state=open]/request:rotate-90' />
+            <Button
+              size='xs'
+              glyph='xs'
+              variant='ghost'
+              className='group/request mt-1 -ml-1 gap-1 text-muted-foreground'
+            >
+              <ChevronRight aria-hidden className='shrink-0 group-data-[state=open]/request:rotate-90' />
               {isOpen ? 'Hide request' : 'View request'}
             </Button>
           </CollapsibleTrigger>
@@ -295,9 +300,9 @@ function PermissionRequest({
         {isDebug ? (
           <Collapsible>
             <CollapsibleTrigger asChild>
-              <Button size='xs' variant='ghost' className='group/details'>
+              <Button size='xs' glyph='xs' variant='ghost' className='group/details'>
                 Request details
-                <ChevronDown aria-hidden className='size-3 group-data-[state=open]/details:rotate-180' />
+                <ChevronDown aria-hidden className='group-data-[state=open]/details:rotate-180' />
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent>

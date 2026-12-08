@@ -236,14 +236,7 @@ function BarRow({ name, icon, above, children, action, rowRef, tool }: BarRowPro
         <div className='contents @max-[20rem]/viewer:block @max-[20rem]/viewer:min-w-0 @max-[20rem]/viewer:basis-full'>
           {children}
         </div>
-        <Button
-          variant='secondary'
-          size='xs'
-          shape='round'
-          className='h-7'
-          aria-label={action.ariaLabel}
-          onClick={action.onClick}
-        >
+        <Button variant='secondary' size='dense' shape='round' aria-label={action.ariaLabel} onClick={action.onClick}>
           {action.label}
         </Button>
       </div>
@@ -420,7 +413,7 @@ function ViewerBarToggle({
         <TooltipTrigger asChild>
           <Button
             variant='ghost'
-            size='icon-sm'
+            size='icon-dense'
             surface='toolbar'
             shape='round'
             aria-label={label}
@@ -430,7 +423,7 @@ function ViewerBarToggle({
             className='text-muted-foreground touch-reach-1 hover:text-foreground md:pointer-coarse:touch-reach-2'
             onClick={onToggle}
           >
-            {isOpen ? <CloseIcon className='size-4' /> : <PencilRuler className='size-4' />}
+            {isOpen ? <CloseIcon /> : <PencilRuler />}
           </Button>
         </TooltipTrigger>
         <TooltipContent side='top'>{label}</TooltipContent>
@@ -559,7 +552,7 @@ function MoreToolsControl({ overflow }: { readonly overflow: ViewerToolOverflow 
             <Button
               ref={overflow.anchorRef}
               variant='ghost'
-              size='icon-sm'
+              size='icon-dense'
               surface='toolbar'
               shape='round'
               aria-label='More tools'

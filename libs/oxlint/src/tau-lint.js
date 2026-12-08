@@ -52,6 +52,7 @@ import { noLabelReplacingLoaderRule } from './rules/no-label-replacing-loader.js
 import { noArbitraryPixelSizeRule } from './rules/no-arbitrary-pixel-size.js';
 import { noAccentHoverRule } from './rules/no-accent-hover.js';
 import { noRawTextLinkRule } from './rules/no-raw-text-link.js';
+import { noButtonGlyphSizeRule } from './rules/no-button-glyph-size.js';
 import { noButtonSizeOverrideRule } from './rules/no-button-size-override.js';
 import { noAdhocChipRule } from './rules/no-adhoc-chip.js';
 import { noDrawerCustomHeightRule } from './rules/no-drawer-custom-height.js';
@@ -80,7 +81,7 @@ import { idDeclarationRule } from './rules/id-declaration.js';
 const plugin = {
   meta: {
     name: 'tau-lint',
-    version: '1.44.0',
+    version: '1.45.0',
   },
   rules: {
     'no-abusive-eslint-disable': noAbusiveEslintDisableRule,
@@ -128,6 +129,7 @@ const plugin = {
     'no-arbitrary-pixel-size': noArbitraryPixelSizeRule,
     'no-accent-hover': noAccentHoverRule,
     'no-raw-text-link': noRawTextLinkRule,
+    'no-button-glyph-size': noButtonGlyphSizeRule,
     'no-button-size-override': noButtonSizeOverrideRule,
     'no-adhoc-chip': noAdhocChipRule,
     'no-drawer-custom-height': noDrawerCustomHeightRule,

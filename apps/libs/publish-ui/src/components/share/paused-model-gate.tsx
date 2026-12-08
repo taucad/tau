@@ -47,8 +47,14 @@ export function PausedModelGate({
   const copy = pausedModelCopy[state];
   const isRepeat = state === 'repeat';
   const run = (
-    <Button type='button' variant={isRepeat ? 'outline' : 'default'} className='flex-1 sm:flex-none' onClick={onRun}>
-      <Play className='size-3.5' aria-hidden />
+    <Button
+      type='button'
+      variant={isRepeat ? 'outline' : 'default'}
+      glyph='sm'
+      className='flex-1 sm:flex-none'
+      onClick={onRun}
+    >
+      <Play aria-hidden />
       {isRepeat ? 'Try anyway' : 'Try again'}
     </Button>
   );

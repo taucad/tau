@@ -78,6 +78,13 @@ vi.mock('@taucad/ui/components/tooltip', () => ({
   TooltipTrigger: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
   TooltipContent: () => null,
 }));
+vi.mock('#components/chat/chat-tool-error.js', () => ({
+  ChatToolError: ({ errorText, action }: { readonly errorText: string; readonly action?: string }) => (
+    <div role='alert'>
+      {action}: {errorText}
+    </div>
+  ),
+}));
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }));
 vi.mock('@taucad/files-ui/utils/export-formats.utils', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -87,7 +94,7 @@ vi.mock('@taucad/files-ui/utils/export-formats.utils', async (importOriginal) =>
   ],
 }));
 
-const { ChatMessageToolExportGeometry } =
+const { ChatMessageToolExportGeometry, exportFacts, exportNotes } =
   await import('#routes/w.$workspace.$project/chat-message-tool-export-geometry.js');
 
 const part: ToolInvocation<typeof toolName.exportModel> = {
@@ -129,5 +136,64 @@ describe('chat export geometry download', () => {
       | undefined;
     expect(claim?.entryPath).toBe('other.ts');
     expect(mocks.send).toHaveBeenCalledWith({ type: 'releaseGeometryUnit', claimId: claim?.claimId });
+  });
+});
+
+describe('chat export geometry record', () => {
+  it('should say the format, how many files and their size', () => {
+    const file = {
+      name: 'a.stl',
+      artifactPath: '.tau/artifacts/a.stl',
+      mimeType: 'model/stl',
+      byteLength: 7 * 1024 * 1024,
+    };
+    expect(exportFacts({ to: 'stl', files: [file, { ...file, name: 'b.stl' }] }, 'stl')).toBe(
+      'as STL · 2 files · 14.0 MB',
+    );
+    expect(exportFacts({ to: 'glb', files: [{ ...file, byteLength: 4 }] }, undefined)).toMatch(/^as GLB · 4 B$/u);
+  });
+
+  it('should note a mesh that is not closed, and count the warnings past the first few', () => {
+    expect(exportNotes({ validation: { watertight: false } })).toEqual([
+      'The mesh isn’t watertight: some edges aren’t shared by exactly two triangles.',
+    ]);
+    const warnings = Array.from(
+      { length: 4 },
+      (_, index) =>
+        ({
+          code: 'UNKNOWN',
+          severity: 'warning',
+          message: `Warning ${String(index)}`,
+        }) as const,
+    );
+    expect(exportNotes({ warnings })).toEqual(['Warning 0', 'Warning 1', '2 more warnings']);
+    expect(exportNotes({ validation: { watertight: true } })).toEqual([]);
+  });
+
+  it('should read the file it exports while it exports, with one ellipsis', () => {
+    render(
+      <ChatMessageToolExportGeometry
+        part={admittedForTest({
+          toolCallId: 'export-1',
+          state: 'input-available',
+          input: { targetFile: 'other.ts', to: 'stl' },
+        })}
+      />,
+    );
+    expect(screen.getByText('Exporting').parentElement).toHaveTextContent('Exporting other.ts…');
+  });
+
+  it('should name the export it could not do when the call fails', () => {
+    render(
+      <ChatMessageToolExportGeometry
+        part={admittedForTest({
+          toolCallId: 'export-1',
+          state: 'output-error',
+          input: { targetFile: 'models/other.ts', to: 'stl' },
+          errorText: 'No kernel.',
+        })}
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('export other.ts as STL: No kernel.');
   });
 });

@@ -9,7 +9,6 @@ import {
   ChatToolCardIcon,
   ChatToolCardTitle,
   ChatToolCardContent,
-  ChatToolCardList,
   ChatToolCardListItem,
 } from '@taucad/chat-ui/components/chat-tool-card';
 import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
@@ -25,6 +24,7 @@ import {
   needsDecision,
   versionLabel,
 } from '#routes/w.$workspace.$project/revision-vocabulary.js';
+import { CappedRowList, countOf } from '#routes/w.$workspace.$project/chat-tool-rows.js';
 
 /**
  * Who made a revision, from the same resolver History reads: never a model id or an account id (HQ4).
@@ -45,18 +45,16 @@ function ActorName({ revisionId, who, source }: RevisionWhoEntry): React.JSX.Ele
 
 type RevisionsInvocation = ToolInvocation<typeof toolName.history>;
 type RevisionsOutput = Extract<RevisionsInvocation, { state: 'output-available' }>['output'];
-type RevisionsAction = NonNullable<RevisionsInvocation['input']>['action'];
+type RevisionsInput = NonNullable<RevisionsInvocation['input']>;
+type RevisionsAction = NonNullable<RevisionsInput['action']>;
 
-/** What the agent was doing, in the words the rest of the product uses (A18, I12). */
-const verbs = {
-  log: { pending: 'Reading', done: 'Read' },
-  diff: { pending: 'Comparing', done: 'Compared' },
-  describe: { pending: 'Checking', done: 'Checked' },
-  conflict: { pending: 'Reading', done: 'Read' },
-} as const satisfies Record<NonNullable<RevisionsAction>, { readonly pending: string; readonly done: string }>;
-
-const nounFor = (action: RevisionsAction | undefined): string =>
-  action === 'diff' ? 'what changed' : action === 'conflict' ? 'both sides of a conflict' : 'this project’s history';
+/** What the agent is doing while the read runs, in the words the rest of the product uses (A18, I12). */
+const pendingPhrases = {
+  log: 'history',
+  diff: 'what changed',
+  describe: 'branches',
+  conflict: 'a conflict',
+} as const satisfies Record<RevisionsAction, string>;
 
 const changeIcons = {
   added: FilePlus,
@@ -64,8 +62,65 @@ const changeIcons = {
   deleted: FileX,
 } as const;
 
-const countOf = (count: number, singular: string): string =>
-  `${String(count)} ${count === 1 ? singular : `${singular}s`}`;
+/** The `where` line a project with no entries reads, as the host writes it. */
+const noHistory = 'No history yet';
+
+/** A header: its verb, what follows it, and a count kept whole after it, so a narrow pane cuts the name first. */
+type Reading = Readonly<{ verb: string; detail?: string; suffix?: string }>;
+
+/**
+ * What one read found, as its header says it: "Read 5 history entries on main", "Compared 2 entries · 3 files
+ * changed", "Read conflict with try-thicker-walls · 2 files", or "No history yet".
+ *
+ * @param input - What the agent asked.
+ * @param output - The answer.
+ * @returns The header's verb and what follows it.
+ */
+export const historyReading = (input: Partial<RevisionsInput> | undefined, output: RevisionsOutput): Reading => {
+  const { revisions, changes, branches, conflict, where } = output;
+  const branch = output.branch ?? where;
+  if (conflict !== undefined) {
+    return {
+      verb: 'Read conflict with',
+      detail: conflict.labels.theirs,
+      suffix: countOf(conflict.files.length, 'file'),
+    };
+  }
+  if (revisions !== undefined) {
+    if (revisions.length === 0) {
+      return where === noHistory || output.branch === undefined
+        ? { verb: noHistory }
+        : { verb: 'No history entries', detail: `on ${branch}` };
+    }
+    return { verb: 'Read', detail: `${countOf(revisions.length, 'history entry', 'history entries')} on ${branch}` };
+  }
+  if (changes !== undefined) {
+    /* Without `from` the store compares the entry with its first parent; only a first entry meets an empty project. */
+    const compared = input?.from === undefined ? 'an entry with what came before it' : '2 entries';
+    return {
+      verb: 'Compared',
+      detail: compared,
+      suffix: changes.length === 0 ? 'no changes' : `${countOf(changes.length, 'file')} changed`,
+    };
+  }
+  if (branches !== undefined) {
+    return where === noHistory
+      ? { verb: noHistory }
+      : { verb: 'On', detail: where, suffix: countOf(branches.length, 'branch', 'branches') };
+  }
+  return where === noHistory ? { verb: noHistory } : { verb: 'On', detail: where };
+};
+
+function ChangeRow({ change }: { readonly change: NonNullable<RevisionsOutput['changes']>[number] }): ReactNode {
+  return (
+    <ChatToolCardListItem icon={changeIcons[change.kind]} className='[&>span]:flex-1'>
+      <span className='flex min-w-0 items-baseline gap-1'>
+        <span className='min-w-0 truncate font-mono'>{change.path}</span>
+        <span className='shrink-0 whitespace-nowrap text-muted-foreground/70'>{change.kind}</span>
+      </span>
+    </ChatToolCardListItem>
+  );
+}
 
 /**
  * What one read answers with, under the header.
@@ -84,100 +139,76 @@ const revisionRows = (output: RevisionsOutput): ReactNode => {
 
   if (conflict !== undefined) {
     return (
-      <ChatToolCardList maxHeight='max-h-48'>
-        {conflict.files.map((file) => (
-          <ChatToolCardListItem key={file.path} icon={FileDiff}>
-            <span className='min-w-0 truncate font-mono text-xs'>{file.path}</span>
-          </ChatToolCardListItem>
-        ))}
-      </ChatToolCardList>
+      <>
+        <p className='border-l border-foreground/20 py-0.5 pl-4 text-xs text-muted-foreground'>
+          Ours: <span className='text-foreground'>{conflict.labels.ours}</span> · Theirs:{' '}
+          <span className='text-foreground'>{conflict.labels.theirs}</span>
+        </p>
+        <CappedRowList
+          rows={conflict.files.map((file) => (
+            <ChatToolCardListItem key={file.path} icon={FileDiff} className='[&>span]:flex-1'>
+              <span className='flex min-w-0 items-baseline gap-1'>
+                <span className='min-w-0 truncate font-mono'>{file.path}</span>
+                {file.chooseOne ? (
+                  <span className='shrink-0 whitespace-nowrap text-muted-foreground/70'>keep one side</span>
+                ) : undefined}
+              </span>
+            </ChatToolCardListItem>
+          ))}
+        />
+      </>
     );
   }
 
   if (revisions !== undefined) {
-    return (
-      <ChatToolCardList maxHeight='max-h-48'>
-        {revisions.length === 0 ? (
-          <ChatToolCardListItem className='text-muted-foreground/70 italic'>No history yet</ChatToolCardListItem>
-        ) : (
-          revisions.map((revision) => (
-            <ChatToolCardListItem key={revision.revisionId} className='[&>span]:flex-1'>
-              <span className='flex min-w-0 items-start gap-2'>
-                <span className='w-16 shrink-0 font-mono tabular-nums'>
-                  {revision.version === undefined ? (
-                    entryTime(revision.createdAt)
-                  ) : (
-                    <span className='font-medium text-foreground'>{versionLabel(revision.version.number)}</span>
-                  )}
-                </span>
-                <span className='min-w-0 flex-1 truncate text-foreground'>
-                  {entryTitle(revision)}
-                  {revision.conflicted ? ` · ${needsDecision}` : ''}
-                </span>
-                <ActorName revisionId={revision.revisionId} who={revision.who} source={revision.source} />
+    return revisions.length === 0 ? undefined : (
+      <CappedRowList
+        rows={revisions.map((revision) => (
+          <ChatToolCardListItem key={revision.revisionId} className='[&>span]:flex-1'>
+            <span className='flex min-w-0 items-start gap-2'>
+              <span className='w-16 shrink-0 tabular-nums'>
+                {revision.version === undefined ? (
+                  entryTime(revision.createdAt)
+                ) : (
+                  <span className='font-medium text-foreground'>{versionLabel(revision.version.number)}</span>
+                )}
               </span>
-            </ChatToolCardListItem>
-          ))
-        )}
-      </ChatToolCardList>
+              <span className='min-w-0 flex-1 truncate text-foreground'>
+                {entryTitle(revision)}
+                {revision.conflicted ? ` · ${needsDecision}` : ''}
+              </span>
+              <ActorName revisionId={revision.revisionId} who={revision.who} source={revision.source} />
+            </span>
+          </ChatToolCardListItem>
+        ))}
+      />
     );
   }
 
   if (changes !== undefined) {
-    return (
-      <ChatToolCardList maxHeight='max-h-48'>
-        {changes.length === 0 ? (
-          <ChatToolCardListItem className='text-muted-foreground/70 italic'>No changes</ChatToolCardListItem>
-        ) : (
-          changes.map((change) => (
-            <ChatToolCardListItem key={`${change.kind}-${change.path}`} icon={changeIcons[change.kind]}>
-              <span className='min-w-0 truncate font-mono text-xs'>{change.path}</span>
-              <span className='ml-1 text-xs text-muted-foreground/70'>({change.kind})</span>
-            </ChatToolCardListItem>
-          ))
-        )}
-      </ChatToolCardList>
+    return changes.length === 0 ? undefined : (
+      <CappedRowList
+        rows={changes.map((change) => (
+          <ChangeRow key={`${change.kind}-${change.path}`} change={change} />
+        ))}
+      />
     );
   }
 
   if (branches !== undefined) {
     return (
-      <ChatToolCardList maxHeight='max-h-48'>
-        {branches.map((candidate) => (
+      <CappedRowList
+        rows={branches.map((candidate) => (
           <ChatToolCardListItem key={candidate.name} icon={History}>
             <span className='min-w-0 truncate'>{candidate.name}</span>
-            {candidate.name === branch ? (
-              <span className='ml-1 text-xs text-muted-foreground/70'>current</span>
-            ) : undefined}
+            {candidate.name === branch ? <span className='ml-1 text-muted-foreground/70'>current</span> : undefined}
           </ChatToolCardListItem>
         ))}
-      </ChatToolCardList>
+      />
     );
   }
 
   return undefined;
-};
-
-/**
- * How the card summarises the answer beside the `where` line.
- *
- * @param output - The tool's own answer.
- * @returns A short phrase, or an empty string when the count adds nothing.
- */
-const summaryOf = (output: RevisionsOutput): string => {
-  if (output.revisions !== undefined) {
-    return output.revisions.length === 1 ? '1 entry' : `${String(output.revisions.length)} entries`;
-  }
-  if (output.changes !== undefined) {
-    return countOf(output.changes.length, 'file');
-  }
-  if (output.branches !== undefined) {
-    return countOf(output.branches.length, 'branch').replace('branchs', 'branches');
-  }
-  if (output.conflict !== undefined) {
-    return countOf(output.conflict.files.length, 'file');
-  }
-  return '';
 };
 
 /**
@@ -206,8 +237,8 @@ export function ChatMessageToolRevisions({
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={History} />
             <ChatToolCardTitle>
-              <ChatToolLabel verb={action === undefined ? 'Reading' : verbs[action].pending}>
-                <ChatToolDescription>{nounFor(action)}...</ChatToolDescription>
+              <ChatToolLabel verb={action === 'diff' ? 'Comparing' : 'Reading'}>
+                <ChatToolDescription>{pendingPhrases[action ?? 'log']}…</ChatToolDescription>
               </ChatToolLabel>
             </ChatToolCardTitle>
           </ChatToolCardHeader>
@@ -217,22 +248,21 @@ export function ChatMessageToolRevisions({
 
     case 'output-available': {
       const { output } = part;
-      const summary = summaryOf(output);
+      const reading = historyReading(part.input, output);
       const rows = revisionRows(output);
-      /* The `where` line is the whole point of the answer — one line, the same
-       * one `tau history describe` prints and the pane renders (I3) — so the
-       * header carries it whether or not there are rows to disclose. */
       const header = (
         <ChatToolCardHeader>
           <ChatToolCardIcon icon={History} />
           <ChatToolCardTitle>
-            <ChatToolLabel verb={action === undefined ? 'Read' : verbs[action].done}>
-              <ChatToolDescription>
-                {output.where}
-                {summary === '' ? '' : ` · ${summary}`}
-              </ChatToolDescription>
+            <ChatToolLabel verb={reading.verb}>
+              {reading.detail === undefined ? undefined : <ChatToolDescription>{reading.detail}</ChatToolDescription>}
             </ChatToolLabel>
           </ChatToolCardTitle>
+          {reading.suffix === undefined ? undefined : (
+            <ChatToolDescription className='-ml-0.5 max-w-[45%] shrink-0 truncate'>
+              · {reading.suffix}
+            </ChatToolDescription>
+          )}
         </ChatToolCardHeader>
       );
 
@@ -253,7 +283,7 @@ export function ChatMessageToolRevisions({
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={XCircle} noun='history' />;
+      return <ChatToolError errorText={part.errorText} icon={XCircle} noun='history' action='read history' />;
     }
 
     case 'approval-requested':

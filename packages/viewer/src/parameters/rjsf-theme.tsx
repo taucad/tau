@@ -25,7 +25,6 @@ import { ParametersBoolean } from '#parameters/parameters-boolean.jsx';
 import { ParameterSelect } from '#parameters/parameter-select.jsx';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { cn } from '@taucad/ui/utils/cn';
-import { nestedActionVariants } from '@taucad/ui/components/nested-action.variants';
 import { formatDisplayLabel, formatFieldLabel } from '@taucad/ui/utils/label';
 import { ModifiedIndicator } from '@taucad/ui/components/modified-indicator';
 import { HighlightText } from '@taucad/ui/components/highlight-text';
@@ -57,16 +56,16 @@ const ArrayItemRemoveAction = ({ action }: { readonly action: RjsfLayoutContextV
         {/* The sidebar row's action: 24 px, nested-action tone, so it reads as a surface on the lit header. */}
         <Button
           type='button'
-          variant='ghost'
-          size='icon'
-          className={nestedActionVariants({ className: 'mr-1 size-6 shrink-0 text-muted-foreground' })}
+          variant='nested'
+          size='icon-xs'
+          className='mr-1 shrink-0'
           aria-label={action.label}
           onClick={(event) => {
             event.stopPropagation();
             action.onRemove();
           }}
         >
-          <Trash2 aria-hidden='true' className='size-3.5' />
+          <Trash2 aria-hidden='true' />
         </Button>
       </TooltipTrigger>
       <TooltipContent side='left'>{action.label}</TooltipContent>
@@ -351,7 +350,7 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
                     className='relative z-10 text-muted-foreground/60 touch-reach-1 hover:bg-transparent hover:text-foreground'
                     aria-label={`${inferredHint} for ${prettyLabel}`}
                   >
-                    <Info aria-hidden='true' className='size-3' />
+                    <Info aria-hidden='true' />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>{inferredHint}</TooltipContent>

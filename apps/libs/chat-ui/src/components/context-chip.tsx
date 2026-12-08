@@ -85,7 +85,7 @@ export function ContextChip({
   /* The remove button takes the glyph's place, so hovering never shifts the line. */
   const iconElement = showRemoveButton ? (
     <Button variant='nested' size='icon-2xs' onClick={handleRemove} aria-label='Remove'>
-      <CloseIcon className='size-3' />
+      <CloseIcon />
     </Button>
   ) : Icon ? (
     <Icon className='size-3.5 shrink-0 text-muted-foreground' />

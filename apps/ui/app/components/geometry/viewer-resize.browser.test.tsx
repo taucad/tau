@@ -100,7 +100,7 @@ afterEach(async () => {
 
 describe('rendered viewer resize', () => {
   it.each(['webgl', 'webgpu'] as const)(
-    'should present each resized %s canvas before the next frame',
+    'should present the first resize of a %s drag at once, stretch its held frame and present the settled size',
     async (backend) => {
       await page.viewport(1280, 800);
       const actor = createActor(
@@ -154,6 +154,10 @@ describe('rendered viewer resize', () => {
       );
       await frame();
       await frame();
+      /* Start the drag from a still layout, past the settle window of the mount's own resize. */
+      await new Promise((resolve) => {
+        setTimeout(resolve, 300);
+      });
       const root = view.getByTestId('viewer-frame');
       const renderer = state!.gl;
       const sizeSpy = vi.spyOn(renderer, 'setSize');
@@ -163,6 +167,7 @@ describe('rendered viewer resize', () => {
         aspect: number;
         rendered: number;
         buffer: number;
+        box: number;
         sizeCalls: number;
         frames: number;
         milliseconds: number;
@@ -180,6 +185,7 @@ describe('rendered viewer resize', () => {
           aspect: renderedAspect,
           rendered: renderedWidth,
           buffer: renderer.domElement.width / renderer.getPixelRatio(),
+          box: renderer.domElement.getBoundingClientRect().width,
           sizeCalls: sizeSpy.mock.calls.length - beforeSizes,
           frames: renders - beforeRenders,
           milliseconds: performance.now() - start,
@@ -202,12 +208,22 @@ describe('rendered viewer resize', () => {
           2,
         ),
       );
-      expect(samples.filter((sample) => sample.rendered !== sample.expected)).toEqual([]);
-      expect(samples.filter((sample) => sample.buffer !== sample.expected)).toEqual([]);
-      expect(samples.every((sample) => sample.sizeCalls <= 1)).toBe(true);
-      for (const sample of samples) {
-        expect(sample.aspect).toBeCloseTo(sample.expected / 550, 6);
-      }
+      /* The first step of a drag presents its size in the same frame. */
+      const [first, ...held] = samples;
+      expect(first).toMatchObject({ rendered: 880, buffer: 880, box: 880 });
+      expect(first!.sizeCalls).toBeLessThanOrEqual(1);
+      expect(first!.aspect).toBeCloseTo(880 / 550, 6);
+      /* The steps that follow keep the drawing buffer, and the frame is stretched over the new layout box. */
+      expect(held.filter((sample) => sample.buffer !== 880 || sample.sizeCalls !== 0)).toEqual([]);
+      expect(held.filter((sample) => sample.box !== sample.expected)).toEqual([]);
+      /* Once the layout is still, the last size presents with its own aspect, in one resize. */
+      const beforeSettle = sizeSpy.mock.calls.length;
+      await vi.waitFor(() => {
+        expect(renderedWidth).toBe(900);
+      });
+      expect(renderer.domElement.width / renderer.getPixelRatio()).toBe(900);
+      expect(renderedAspect).toBeCloseTo(900 / 550, 6);
+      expect(sizeSpy.mock.calls.length - beforeSettle).toBeLessThanOrEqual(1);
       const cameraAfter = rig!.actorRef.getSnapshot().context.view;
       expect(cameraAfter.target).toEqual(cameraBefore.target);
       expect(cameraAfter.verticalSpan).toBe(cameraBefore.verticalSpan);
@@ -216,9 +232,9 @@ describe('rendered viewer resize', () => {
       await frame();
       root.style.width = '700px';
       root.style.display = '';
-      await frame();
-      await frame();
-      expect(renderedWidth).toBe(700);
+      await vi.waitFor(() => {
+        expect(renderedWidth).toBe(700);
+      });
       expect(view.container.querySelector('canvas')).toBe(renderer.domElement);
       await capture(renderer.domElement, backend, 'resized');
       sizeSpy.mockRestore();
@@ -315,18 +331,26 @@ describe('rendered viewer resize', () => {
       await frame();
       const root = view.getByTestId('pane-frame');
       const canvas = state!.gl.domElement;
-      const check = (): void => {
-        const expected = canvas.getBoundingClientRect().width;
-        expect(renderedWidth).toBeCloseTo(expected, 0);
-        expect(canvas.width / state!.gl.getPixelRatio()).toBeCloseTo(expected, 0);
+      /*
+       * Each change covers the viewer at once, its held frame stretched over the canvas's box, and presents at that
+       * size once the layout is still.
+       */
+      const check = async (): Promise<void> => {
+        const container = canvas.parentElement!.getBoundingClientRect().width;
+        expect(canvas.getBoundingClientRect().width).toBeCloseTo(container, 0);
         expect(root.querySelector('canvas')).toBe(canvas);
+        await vi.waitFor(() => {
+          const expected = canvas.getBoundingClientRect().width;
+          expect(renderedWidth).toBeCloseTo(expected, 0);
+          expect(canvas.width / state!.gl.getPixelRatio()).toBeCloseTo(expected, 0);
+        });
       };
       /* oxlint-disable eslint/no-await-in-loop -- Sample each prepaint resize before applying the next. */
       for (const width of [1100, 1000, 1150, 950, 1200]) {
         await frame();
         root.style.width = `${width}px`;
         await frame();
-        check();
+        await check();
       }
       for (let index = 0; index < 2; index += 1) {
         await frame();
@@ -334,7 +358,7 @@ describe('rendered viewer resize', () => {
           view.getByRole('button', { name: 'Toggle workbench' }).click();
         });
         await frame();
-        check();
+        await check();
       }
       for (const name of ['Resize Sidebar and Viewer panes', 'Resize Viewer and Workbench panes']) {
         const sash = await view.findByRole('separator', { name });
@@ -348,7 +372,7 @@ describe('rendered viewer resize', () => {
           },
         });
         await frame();
-        check();
+        await check();
         expect(renderedWidth).not.toBe(before);
       }
       /* oxlint-enable eslint/no-await-in-loop */

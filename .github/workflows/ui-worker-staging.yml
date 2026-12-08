@@ -1,0 +1,140 @@
+# Cloudflare Workers staging spike of the UI, for a timing comparison with Netlify staging (taucad.dev).
+#
+# `deploy` builds the UI with `TAU_UI_TARGET=cloudflare` (`apps/ui/cloudflare-spike.vite-plugin.ts`: the Web-stream
+# document renderer) against the staging API, then `wrangler deploy` uploads `apps/ui/workers/app.ts` and the client
+# build as static assets (`apps/ui/wrangler.jsonc`) to the workers.dev Worker. No route, no zone: taucad.dev stays on
+# Netlify. `compare` then times the same paths on both hosts from one runner and writes p50/p90 TTFB to the summary.
+#
+# tau-cloud owns the Worker and the `ui-worker-staging` environment: its secret `CLOUDFLARE_API_TOKEN` and its
+# variables `CLOUDFLARE_ACCOUNT_ID`, `TAU_UI_WORKER_NAME` and `TAU_UI_WORKER_URL` are written by Terraform.
+#
+# Manual run: `gh workflow run ui-worker-staging.yml --ref <branch>`.
+
+name: UI Worker staging
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - claude/trusting-lamport-xan51i
+    paths:
+      - 'apps/ui/**'
+      - '.github/workflows/ui-worker-staging.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-worker-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy the UI Worker to staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    environment: ui-worker-staging
+    outputs:
+      url: ${{ steps.worker.outputs.url }}
+    steps:
+      - name: Require the Worker's settings
+        id: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          TAU_UI_WORKER_NAME: ${{ vars.TAU_UI_WORKER_NAME }}
+          TAU_UI_WORKER_URL: ${{ vars.TAU_UI_WORKER_URL }}
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID TAU_UI_WORKER_NAME TAU_UI_WORKER_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set on the ui-worker-staging environment. tau-cloud's Terraform writes it."
+              exit 1
+            fi
+          done
+          echo "url=$TAU_UI_WORKER_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Nx Environment
+        uses: ./.github/actions/setup-nx
+
+      - name: Build the UI for Workers
+        working-directory: apps/ui
+        env:
+          TAU_UI_TARGET: cloudflare
+          # The Netlify staging site's build variables (tau-cloud stacks/cloud/staging).
+          TAU_API_URL: https://api.taucad.dev
+          TAU_WEBSOCKET_URL: wss://api.taucad.dev
+          TAU_FRONTEND_URL: https://taucad.dev
+          TAU_DESKTOP_RELEASED: 'true'
+          # Staging's digest mirror, as deploy-ui.yml sets it for staging.
+          PICOGK_BROWSER_MIRROR_BASE: https://dependencies.taucad.dev
+          CADMPEG_ENGINES_BASE: https://dependencies.taucad.dev
+        run: |
+          set -euo pipefail
+          pnpm nx build ui --skip-nx-cache
+          node scripts/stamp-build-release.mts build
+          node scripts/write-content-security-policy-headers.mts build/client
+          # Workers static assets refuse files over 25 MiB (the OpenCascade WASM builds); the Worker fetches those
+          # from Netlify staging instead (apps/ui/workers/app.ts).
+          (cd build/client && find . -type f -size +25M | sed 's|^\./||' > .assetsignore)
+          cat build/client/.assetsignore
+
+      - name: Deploy with Wrangler
+        working-directory: apps/ui
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          TAU_UI_WORKER_NAME: ${{ vars.TAU_UI_WORKER_NAME }}
+          MESSAGE: ${{ github.workflow }} ${{ github.sha }}
+        run: npx --yes wrangler@4.166.0 deploy --name "$TAU_UI_WORKER_NAME" --message "$MESSAGE"
+
+      - name: Check the Worker answers
+        env:
+          URL: ${{ steps.worker.outputs.url }}
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 10 --output /dev/null "$URL/health/build"
+
+  compare:
+    name: Compare Netlify and Workers timings
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/ui/scripts/compare-host-timings.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Time both hosts
+        env:
+          # taucad.dev is Netlify staging (deploy-ui.yml); both render against the same staging API.
+          HOSTS: https://taucad.dev ${{ needs.deploy.outputs.url }}
+          # `/pricing` is answered by the marketing edge function on Netlify only; on the Worker it is the app's 404.
+          PATHS: / /pricing /community /community.data /health/build
+          API_WARM_URL: https://api.taucad.dev/health/live
+          OUT_DIR: ${{ runner.temp }}/host-timings
+          WARM_RUNS: '20'
+        run: |
+          set -euo pipefail
+          apps/ui/scripts/compare-host-timings.sh
+          {
+            echo '## UI TTFB: Netlify staging vs Workers staging'
+            echo
+            echo "From one \`ubuntu-24.04\` runner; 1 cold-ish + $WARM_RUNS warm requests per host and path."
+            echo
+            cat "$OUT_DIR/summary.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the raw timings
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-host-timings
+          path: ${{ runner.temp }}/host-timings/
+          retention-days: 30

@@ -15,3 +15,6 @@ public/fonts/GeistMono-Variable.woff2
 
 # Local Netlify folder
 .netlify
+
+# Local Wrangler state (Cloudflare Workers staging target)
+.wrangler

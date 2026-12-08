@@ -1,0 +1,31 @@
+// Cloudflare Workers staging spike of the UI, beside Netlify staging (taucad.dev), for a timing comparison.
+// Deployed only by .github/workflows/ui-worker-staging.yml, which passes `--name "$TAU_UI_WORKER_NAME"`
+// (tau-cloud owns the Worker's settings and the workflow's environment). workers.dev only: no routes, no zone.
+// The vars match the Netlify staging site's plain variables (tau-cloud stacks/cloud/staging); no secrets.
+{
+  "name": "tau-ui-staging",
+  "main": "workers/app.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "placement": { "mode": "smart" },
+  // The server build is not minified for Node; minified, the bundle is ~32 MiB (limit 64 MiB uncompressed).
+  "minify": true,
+  "assets": {
+    "directory": "build/client",
+    "not_found_handling": "none",
+  },
+  // The Node-format server build calls `createRequire(import.meta.url)` at load (Rolldown's `__require` helper);
+  // workerd has no module URL, so give the bundle a fixed one.
+  "define": { "import.meta.url": "\"file:///bundle/app.js\"" },
+  // Runtime `require('react')` from CommonJS dependencies of the server build (workers/node-module-shim.ts).
+  "alias": { "node:module": "./workers/node-module-shim.ts" },
+  "observability": { "enabled": true },
+  "vars": {
+    "NODE_ENV": "production",
+    "TAU_API_URL": "https://api.taucad.dev",
+    "TAU_WEBSOCKET_URL": "wss://api.taucad.dev",
+    "TAU_FRONTEND_URL": "https://taucad.dev",
+  },
+}

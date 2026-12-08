@@ -30,6 +30,8 @@ import {
 } from './build-environment.js';
 /* oxlint-enable eslint/no-restricted-imports */
 // oxlint-disable-next-line eslint/no-restricted-imports -- Vite config cannot use app aliases.
+import { createCloudflareSpikePlugins } from './cloudflare-spike.vite-plugin.js';
+// oxlint-disable-next-line eslint/no-restricted-imports -- Vite config cannot use app aliases.
 import { createCsharpLanguageAssets } from './csharp-language-assets.vite-plugin.js';
 // oxlint-disable-next-line eslint/no-restricted-imports -- Vite config cannot use app aliases.
 import { createGeoSpecMtAssets } from './geospec-mt-assets.vite-plugin.js';
@@ -693,6 +695,8 @@ export default defineConfig(({ command, mode }) => {
              * function passes a request on (`app/lib/route-classes.ts`).
              */
             ...(isNetlify ? [netlifyReactRouter()] : []),
+            // The Cloudflare Workers staging target (`TAU_UI_TARGET=cloudflare`, `wrangler.jsonc`).
+            ...createCloudflareSpikePlugins(path.resolve(__dirname, 'app'), process.env['TAU_UI_TARGET']),
           ]),
       tailwindcss(),
       // RemixPWA(), // TODO: add PWA back after https://github.com/remix-pwa/monorepo/issues/284

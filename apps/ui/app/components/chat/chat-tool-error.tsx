@@ -18,8 +18,53 @@ import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
 import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
 import { CodeBlockContent, Pre } from '@taucad/editor-ui/components/code/code-block';
 
-/** Verb used when {@link parseToolErrorText} cannot parse the error payload. */
+/** Verb used when {@link parseToolErrorText} cannot parse the error payload and the caller names no action. */
 const unparseableErrorVerb = 'Attempted';
+
+/** Verb for a failure the caller names as an action: "Couldn't read lid.scad". */
+const failedActionVerb = 'Couldn’t';
+
+/**
+ * Host result codes in the words a person reads on the closed line: "Couldn't read lid.scad · not found".
+ * An unlisted code falls back to the failure's own message, never the code itself.
+ */
+const hostErrorReasons: Readonly<Record<string, string>> = {
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- error code
+  FILE_NOT_FOUND: 'not found',
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- error code
+  DIRECTORY_NOT_FOUND: 'folder not found',
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- error code
+  PERMISSION_DENIED: 'permission denied',
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- error code
+  RESULT_TOO_LARGE: 'too large to read at once',
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- error code
+  CONTEXT_NOT_FOUND: 'the text to replace wasn’t found',
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- error code
+  AMBIGUOUS_MATCH: 'the text to replace appears more than once',
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- error code
+  FILE_EXISTS: 'it already exists',
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- error code
+  SKILL_NOT_FOUND: 'no such skill',
+};
+
+/** Inline code spans in a failure's own words: "No kernel for `.foo` files." reads with `.foo` as code. */
+export function ToolErrorProse({ text }: { readonly text: string }): React.JSX.Element {
+  const parts = text.split(/(`[^`\n]+`)/u);
+  return (
+    <p className='text-xs break-words whitespace-pre-wrap text-muted-foreground'>
+      {parts.map((part, index) =>
+        part.length > 2 && part.startsWith('`') && part.endsWith('`') ? (
+          // oxlint-disable-next-line react/no-array-index-key -- fixed split of one immutable string
+          <code key={index} className='rounded bg-muted px-1 font-mono text-[0.95em] text-foreground'>
+            {part.slice(1, -1)}
+          </code>
+        ) : (
+          part
+        ),
+      )}
+    </p>
+  );
+}
 
 /** Longest reason the closed line carries; the opened card holds the whole message. */
 const reasonLimit = 120;
@@ -51,6 +96,12 @@ type ChatToolErrorProps = {
    * Owned by the caller — pairs with {@link getToolErrorTitle} in both branches.
    */
   readonly noun: string;
+  /**
+   * What the step tried to do, as an action with its object (`read lid.scad`, `search for "PART_ID"`).
+   * When given, a failure the host or tool reported reads "Couldn't read lid.scad · not found" instead of
+   * "Attempted file read"; transport failures (timeouts, lost connections, stops) keep their own verb.
+   */
+  readonly action?: string;
   readonly className?: string;
   readonly isOpen?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
@@ -121,6 +172,7 @@ export function ChatToolError({
   errorText,
   icon,
   noun,
+  action,
   className,
   isOpen,
   onOpenChange,
@@ -130,6 +182,9 @@ export function ChatToolError({
   if (!error) {
     const envelope = parseToolErrorEnvelope(errorText);
     const code = envelope?.errorCode;
+    const message = envelope === undefined ? errorText : typeof envelope.message === 'string' ? envelope.message : '';
+    const codeReason = code === undefined ? undefined : hostErrorReasons[code];
+    const reason = codeReason ?? reasonOf(message);
     return (
       <ChatToolCard
         variant='minimal'
@@ -141,15 +196,17 @@ export function ChatToolError({
       >
         <ToolErrorHeader
           icon={icon}
-          verb={code?.replaceAll('_', ' ').toLowerCase() ?? unparseableErrorVerb}
-          noun={noun}
-          reason={reasonOf(envelope === undefined ? errorText : envelope.message)}
+          verb={action === undefined ? unparseableErrorVerb : failedActionVerb}
+          noun={action ?? noun}
+          reason={reason}
         />
         <ChatToolCardContent>
-          <div className='space-y-2 px-2 py-2 text-xs'>
-            <CodeBlockContent>
-              <Pre className='max-h-40 overflow-auto text-xs'>{errorText}</Pre>
-            </CodeBlockContent>
+          <div className='space-y-2 px-2 py-2'>
+            {message.trim() === '' ? (
+              <ToolErrorProse text={codeReason ?? 'The step failed without saying why.'} />
+            ) : (
+              <ToolErrorProse text={message.trim()} />
+            )}
           </div>
         </ChatToolCardContent>
       </ChatToolCard>
@@ -160,6 +217,7 @@ export function ChatToolError({
     <StructuredToolErrorBody
       error={error}
       noun={noun}
+      action={action}
       className={className}
       isOpen={isOpen}
       onOpenChange={onOpenChange}
@@ -170,6 +228,7 @@ export function ChatToolError({
 type StructuredToolErrorBodyProps = {
   readonly error: ToolExecutionError;
   readonly noun: string;
+  readonly action?: string;
   readonly className?: string;
   readonly isOpen?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
@@ -178,12 +237,14 @@ type StructuredToolErrorBodyProps = {
 function StructuredToolErrorBody({
   error,
   noun,
+  action,
   className,
   isOpen,
   onOpenChange,
 }: StructuredToolErrorBodyProps): React.JSX.Element {
   const headerIcon = errorIcons[error.errorCode];
-  const verb = getToolErrorTitle(error.errorCode);
+  const isActionFailure = action !== undefined && error.errorCode === 'TOOL_EXECUTION_ERROR';
+  const verb = isActionFailure ? failedActionVerb : getToolErrorTitle(error.errorCode);
   const description = error.message || getToolErrorDescription(error.errorCode);
 
   const hasValidationDetails =
@@ -205,12 +266,12 @@ function StructuredToolErrorBody({
       <ToolErrorHeader
         icon={headerIcon}
         verb={verb}
-        noun={noun}
+        noun={isActionFailure ? action : noun}
         reason={error.errorCode === 'TOOL_EXECUTION_ERROR' ? reasonOf(error.message) : undefined}
       />
       <ChatToolCardContent>
         <div className='space-y-2 px-2 py-2 text-xs'>
-          {description ? <p className='text-muted-foreground'>{description}</p> : undefined}
+          {description ? <ToolErrorProse text={description} /> : undefined}
           {hasValidationDetails && error.validationErrors.length > 0 ? (
             <div className='space-y-1'>
               <div className='text-xs font-medium text-muted-foreground'>Validation errors:</div>

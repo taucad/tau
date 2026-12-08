@@ -395,7 +395,8 @@ export function CollapsibleFileOperation({
   const canOpenFile = enableFileLink && !isStreaming && operation !== 'delete' && targetFile !== '';
   const firstChangedLine = diffStats && getFirstChangedLine(diffStats.originalContent, diffStats.modifiedContent);
   const showStats = !isStreaming && diffStats !== undefined && (diffStats.linesAdded > 0 || diffStats.linesRemoved > 0);
-  const filenameLabel = <FileName path={targetFile} />;
+  // A single-line row has no opened header to carry the link, so its name is the link.
+  const filenameLabel = <FileName path={targetFile} isLink={canOpenFile && !isCollapsible} />;
   const isUnnamed = isStreaming && filename === '';
 
   const renderContent = (): React.ReactNode => {

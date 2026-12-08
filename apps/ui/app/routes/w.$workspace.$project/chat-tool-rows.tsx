@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { ChatToolCardList } from '@taucad/chat-ui/components/chat-tool-card';
@@ -39,16 +39,21 @@ export function CappedRowList({
   readonly className?: string;
 }): React.JSX.Element {
   const [isShowingAll, setShowingAll] = useState(false);
+  const listId = useId();
   const shown = isShowingAll ? rows : rows.slice(0, limit);
   const hidden = rows.length - shown.length;
   return (
     <>
-      <ChatToolCardList maxHeight='max-h-48' {...(className === undefined ? {} : { className })}>
-        {shown}
-      </ChatToolCardList>
+      <div id={listId}>
+        <ChatToolCardList maxHeight='max-h-48' {...(className === undefined ? {} : { className })}>
+          {shown}
+        </ChatToolCardList>
+      </div>
       {rows.length > limit ? (
         <div className='border-l border-foreground/20 pl-4'>
           <ButtonBase
+            aria-expanded={isShowingAll}
+            aria-controls={listId}
             className='py-0.5 text-xs text-muted-foreground hover:text-foreground'
             onClick={() => {
               setShowingAll(!isShowingAll);

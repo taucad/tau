@@ -95,6 +95,29 @@ describe('ChatMessageToolFileEdit', () => {
     expect(screen.getByRole('region', { name: 'Editing main.scad' })).toHaveTextContent('replacement in progress');
   });
 
+  it('should keep a preview the reader opened while streaming open once the edit lands', async () => {
+    const user = userEvent.setup();
+    const view = renderEdit({
+      toolCallId: 'tc_1',
+      state: 'input-available',
+      input: { targetFile: 'enclosure/main.scad', oldString: 'b', newString: 'x' },
+    });
+    await user.click(screen.getByRole('button', { name: /^Editing main\.scad ?…$/u }));
+
+    view.rerender(
+      <TooltipProvider>
+        <ChatMessageToolFileEdit
+          part={admittedForTest(
+            edited({ linesAdded: 1, linesRemoved: 1, originalContent: 'a\nb\nc', modifiedContent: 'a\nx\nc' }),
+          )}
+        />
+      </TooltipProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Edited main.scad +1 -1' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('region', { name: 'Edited enclosure/main.scad' })).toBeVisible();
+  });
+
   it('should say which file it could not edit and why, never the host code or JSON', () => {
     renderEdit({
       toolCallId: 'failed-edit',

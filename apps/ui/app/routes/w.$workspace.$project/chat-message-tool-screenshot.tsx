@@ -226,7 +226,8 @@ export function ChatMessageToolScreenshot({ part }: { readonly part: ScreenshotP
         <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
           <CaptureHeader
             verb='Capturing'
-            subject={part.input?.mode === 'multi_angle' ? '6 views' : undefined}
+            /* No count until it settles: a 2D drawing answers multi_angle with its one view. */
+            subject={part.input?.mode === 'multi_angle' ? 'views' : undefined}
             targetFile={targetFile}
             savedView={savedView}
           />

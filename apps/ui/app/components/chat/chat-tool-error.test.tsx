@@ -207,6 +207,24 @@ describe('ChatToolError unparseable fallback', () => {
     expect(screen.getByText('Timed out')).toBeInTheDocument();
   });
 
+  it('keeps a recovered connection loss’s own verb when an action is named', () => {
+    render(
+      <ChatToolError
+        errorText={JSON.stringify({
+          status: 'interrupted',
+          errorCode: 'CLIENT_DISCONNECTED',
+          message: 'The prior host stopped before this tool returned.',
+        })}
+        icon={TriangleAlert}
+        noun='file read'
+        action='read lid.scad'
+      />,
+    );
+    expect(screen.getByRole('button')).toMatchTextContent(
+      /^Connection lost during read lid\.scad · The prior host stopped before this tool returned\.$/u,
+    );
+  });
+
   it('names a tool-reported failure as the action that failed', () => {
     render(
       <ChatToolError

@@ -22,25 +22,23 @@ export const createdFileStats = (diffStats: DiffStatsWithContent): DiffStatsWith
 
 type CreatePart = AdmittedToolPart<typeof toolName.createFile>;
 
-/** A write still arriving: the file once its path is whole, and the content as it streams. */
-function PendingCreate({
-  part,
-}: {
-  readonly part: Extract<CreatePart, { state: 'input-streaming' | 'input-available' }>;
-}): React.JSX.Element {
+/**
+ * A write still arriving: the file once its path is whole, and the content as it streams. Props rather than a
+ * component, so the pending and settled rows are one `CollapsibleFileOperation` and an opened preview stays open.
+ */
+const pendingCreateProps = (
+  part: Extract<CreatePart, { state: 'input-streaming' | 'input-available' }>,
+): React.ComponentProps<typeof CollapsibleFileOperation> => {
   const { input } = part;
   // The path is whole once the call is complete or the content has begun after it.
   const isPathComplete = part.state === 'input-available' || input?.content !== undefined;
-  const targetFile = isPathComplete ? (input?.targetFile ?? '') : '';
-  return (
-    <CollapsibleFileOperation
-      operation='create'
-      targetFile={targetFile}
-      toolStatus={part.state}
-      content={input?.content ?? ''}
-    />
-  );
-}
+  return {
+    operation: 'create',
+    targetFile: isPathComplete ? (input?.targetFile ?? '') : '',
+    toolStatus: part.state,
+    content: input?.content ?? '',
+  };
+};
 
 export function ChatMessageToolCreateFile({
   part,
@@ -50,7 +48,7 @@ export function ChatMessageToolCreateFile({
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {
-      return <PendingCreate part={part} />;
+      return <CollapsibleFileOperation {...pendingCreateProps(part)} />;
     }
 
     case 'output-available': {

@@ -73,6 +73,12 @@ describe('ChatMessageToolReadFile', () => {
     expect(rowText()).toBe('Read points.csv L1–L812 of 3,000 lines · partial');
   });
 
+  it('should keep a whole file that itself ends in the continuation words', () => {
+    renderRead(read({ targetFile: 'notes/hint.md', content: 'a\n\ntruncated; continue with offset=4' }));
+
+    expect(rowText()).toBe('Read hint.md · 3 lines');
+  });
+
   it('should read a cached re-read as unchanged, with no range', () => {
     renderRead(read({ content: fileUnchangedMarker.build('call-1'), totalLines: 1 }));
 

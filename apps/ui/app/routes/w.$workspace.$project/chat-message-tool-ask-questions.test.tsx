@@ -99,6 +99,20 @@ describe('ChatMessageToolAskQuestions', () => {
     expect(screen.getByText('Asking').parentElement).toHaveTextContent('Asking you…');
   });
 
+  it('skips questions that have not arrived yet instead of failing', () => {
+    renderAsk({
+      toolCallId: 'ask-1',
+      state: 'input-streaming',
+      input: { questions: [null, { header: 'Material' }, 'Mounting'] },
+    } as unknown as AskInvocation);
+    expect(screen.getByText('Asking').parentElement).toHaveTextContent('Asking about Material…');
+  });
+
+  it('says no answer was recorded when nothing was answered or applied', () => {
+    renderAsk(settled({ status: 'defaulted', path: '.tau/q.yaml', answers: [] }, 2));
+    expect(screen.getByRole('button', { name: 'No answer recorded' })).toBeVisible();
+  });
+
   it('names what it could not ask about', () => {
     renderAsk({
       toolCallId: 'ask-1',

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T06:58:36.514Z",
+  "updatedAt": "2026-12-09T07:06:31.829Z",
   "ingested": [
     {
       "run": 45564423092,
@@ -22556,6 +22556,19 @@
       "lineage": "pr-3508",
       "sha": "61106fe5a7d37ff9eb22e546927da1e821cbbdde",
       "at": "2026-12-09T06:57:09Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 48248512170,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3510",
+      "sha": "f4e85e2c81fd008b5c32070ccf06e16db397ab40",
+      "at": "2026-12-09T07:06:13Z",
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
@@ -247866,7 +247879,6 @@
     }
   },
   "shadowTimedRuns": [
-    46330401762,
     46330431592,
     46330560196,
     46330872130,
@@ -248265,7 +248277,8 @@
     48243454128,
     48244596048,
     48247193771,
-    48247199416
+    48247199416,
+    48248512170
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #3156 2026-12-03": {
@@ -249043,6 +249056,15 @@
         "at": "2026-12-08T20:45:27Z"
       }
     },
+    "packages/filesystem/quarantine.json [\"src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch\",null,\"win32\",null] #3507 2026-12-09": {
+      "path": "packages/filesystem/quarantine.json",
+      "id": "filesystem › src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch",
+      "since": "2026-12-09T07:06:31.829Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
+    },
     "packages/host/quarantine.json [\"src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename\",null,\"win32\",null] #3283 2026-12-02": {
       "path": "packages/host/quarantine.json",
       "id": "host › src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename",
@@ -249350,6 +249372,15 @@
         "attempt": 1,
         "at": "2026-12-09T06:09:00Z"
       }
+    },
+    "packages/plugins/middleware/quarantine.json [\"src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the open keys\",null,null,null] #3505 2026-12-09": {
+      "path": "packages/plugins/middleware/quarantine.json",
+      "id": "middleware › src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the open keys",
+      "since": "2026-12-09T07:06:31.829Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     }
   },
   "identityTracks": {

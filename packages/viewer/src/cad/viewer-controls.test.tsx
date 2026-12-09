@@ -359,6 +359,43 @@ describe('ViewerControls desktop line fitted to its frame', () => {
     expect(narrow[0]).toBe('Section view');
     expect(narrow.length * 40).toBeLessThanOrEqual(wide.length * 40 - 40 - 16);
   });
+
+  it('should bring every tool back once the frame widens to hold the full line again', () => {
+    const resized: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        public constructor(callback: ResizeObserverCallback) {
+          resized.push(callback);
+        }
+
+        public observe(): void {
+          // The test fires the callback itself.
+        }
+
+        public disconnect(): void {
+          // Nothing to release.
+        }
+      },
+    );
+    renderDesktopBar(1200);
+    const full = controlNames().length * 40;
+    cleanup();
+    actor?.stop();
+    resized.length = 0;
+    renderDesktopBar(full - 40);
+    expect(controlNames()).toContain('More tools');
+
+    // Exactly the full line's width plus the bar's inset on each side.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(full + 16);
+    act(() => {
+      for (const callback of resized) {
+        callback([], {} as ResizeObserver);
+      }
+    });
+    expect(controlNames()).not.toContain('More tools');
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('ViewerControls earlier comments', () => {

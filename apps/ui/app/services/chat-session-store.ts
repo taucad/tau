@@ -6390,8 +6390,11 @@ export class ChatSessionStore {
          * just taken is never released by L2 before its prepare write (TD2). */
         this.#releaseTurn(session);
         /* A release sent while the machine was still taking the turn (the dispatch's refusal) commits here, after the
-         * status its sender read: read it again once the machine has let go (TD5). It emits only on a change. */
-        this.#refreshStatus(session);
+         * status its sender read: read it again once the machine has let go (TD5). It emits only on a change, and only
+         * for a session still open: the disposal above may have just closed it. */
+        if (this.#sessions.get(session.key) === session) {
+          this.#refreshStatus(session);
+        }
       }),
     ];
   }

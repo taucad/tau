@@ -148,10 +148,10 @@ export type ChatSessionMachineInput = Readonly<{
  * `revision.line.onBranch`.
  *
  * Per-state context is types only (xstate alpha.59): a key written on entry stays in the snapshot unless the transition
- * that leaves its state clears it. Every exit from a wait, from `awaiting` and from `onBranch` writes its key
- * `undefined`, so the plan, the heartbeat and the branch hold a value only while their state is active (D21). The run
- * region's turn and gesture are not cleared on exit; they are read only through `selectChatTurn` and
- * `selectChatGesture`.
+ * that leaves its state clears it. Every exit from a wait and from `onBranch` writes its key `undefined`, so the plan and
+ * the branch hold a value only while their state is active, as the plan did as built (D21). The heartbeat, like the run
+ * region's turn and gesture, may remain after its state ends, as it did as built; each is read only inside its state
+ * (the heartbeat by the `pullHeartbeat` delay, the turn and gesture through `selectChatTurn` and `selectChatGesture`).
  *
  * @public
  */
@@ -350,7 +350,8 @@ const autoResumeStates = {
 } as const;
 
 /* A per-state key, read by a delay, which `setup` types with the root context only, or by a selector after `matches`,
- * whose narrowed context is untyped. Either reads it only while the state that holds the key is active (MC-R26). */
+ * whose narrowed context is untyped. Either reads it only while the state that holds the key is active (MC-R26): the
+ * heartbeat and the run region's keys may remain after their state ends, so a read outside it would see a stale value. */
 const stateContextOf = <StateContext>(context: unknown): Partial<StateContext> =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- per-state keys, read only inside their states.
   context as Partial<StateContext>;
@@ -475,7 +476,8 @@ export const chatSessionMachine = setup({
     tags: types<ChatSessionTag>(),
     transitionMeta: types<{ tla: ChatSessionAction }>(),
   },
-  /* MC-R26: every fact but the root's is typed as its states' context and read only inside them. */
+  /* MC-R26: every fact but the root's is typed as its states' context and read only inside them; the plan and the
+   * branch are also cleared on exit (D21). */
   states: {
     run: {
       states: {
@@ -797,7 +799,7 @@ export const chatSessionMachine = setup({
               return { target: 'awaiting', reenter: true };
             },
           },
-          on: { runElsewherePullSettled: { target: 'idle', context: { pullHeartbeatMilliseconds: undefined } } },
+          on: { runElsewherePullSettled: { target: 'idle' } },
         },
       },
     },

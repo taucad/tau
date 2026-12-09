@@ -594,7 +594,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
           JSON.stringify([
             snapshot.value,
             'gesture' in snapshot.context,
-            /* The plan in hand: a waiting state's context, written undefined on leaving it (W6e, D21). */
+            /* The plan in hand: a waiting state's context, written undefined on leaving it, as built (W6e, D21). */
             snapshot.matches({ autoResume: 'idle' }) ? undefined : snapshot.context.autoResume?.key,
             snapshot.context.autoResumeSpent,
           ]),
@@ -820,9 +820,10 @@ describe('chatSessionMachine — the chat waits on its own clock (audit R5)', ()
   /*
    * D21 on turn reduction W6e: per-state context is types only in xstate alpha.59, so a key written on entry outlives
    * its state unless the exit clears it. These rows read the raw snapshot and its persisted form, as a persisted
-   * snapshot or a devtool would: no plan outside a wait, no branch off `onBranch`, no heartbeat outside `awaiting`.
+   * snapshot or a devtool would: no plan outside a wait, no branch off `onBranch`, as built. The heartbeat is not
+   * cleared, as built; it is read only inside `remotePull.awaiting`.
    */
-  type RawContext = Partial<Record<'autoResume' | 'autoResumeSpent' | 'branch' | 'pullHeartbeatMilliseconds', unknown>>;
+  type RawContext = Partial<Record<'autoResume' | 'autoResumeSpent' | 'branch', unknown>>;
   const rawContexts = (actor: { getSnapshot: () => { context: unknown }; getPersistedSnapshot: () => unknown }) => [
     // oxlint-disable-next-line typescript/consistent-type-assertions -- the raw keys, whatever the per-state types say.
     actor.getSnapshot().context as RawContext,
@@ -909,16 +910,6 @@ describe('chatSessionMachine — the chat waits on its own clock (audit R5)', ()
     for (const context of rawContexts(actor)) {
       /* As built the root key read `main`; per-state it is gone. Either way the left branch is not kept. */
       expect(context.branch).toBeOneOf([undefined, 'main']);
-    }
-    actor.stop();
-  });
-
-  it('keeps no heartbeat once no run elsewhere awaits a pull', () => {
-    const { actor } = startOnClock();
-    actor.send({ type: 'runElsewhereAwaitsPull', heartbeatMilliseconds: 60_000 });
-    actor.send({ type: 'runElsewherePullSettled' });
-    for (const context of rawContexts(actor)) {
-      expect(context.pullHeartbeatMilliseconds).toBeUndefined();
     }
     actor.stop();
   });

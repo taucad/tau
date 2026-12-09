@@ -46,6 +46,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { dayNumber, parseQuarantine, quarantineBounds, splitTest, utcDay } from '@taucad/vitest-ci/quarantine';
+import type { QuarantineEntry } from '@taucad/vitest-ci/quarantine';
 
 import { client, GitHubError, isMarkerAuthor, markerAuthors } from '#ci-github-client.js';
 import type { Client } from '#ci-github-client.js';
@@ -88,6 +89,8 @@ import {
 } from '#ci-flake-quarantine-release.js';
 import type { ReturnRecord } from '#ci-flake-quarantine-release.js';
 import { readShadowRegistry } from '#ci-shadow-rows.js';
+import { issueRef, trackerFollowUp, trackerRepository, trackerRouting } from '#ci-flake-tracker.js';
+import type { TrackerRouting } from '#ci-flake-tracker.js';
 import { quarantineProblems } from '#validate-quarantine.js';
 import type { QuarantineSource } from '#validate-quarantine.js';
 
@@ -379,7 +382,27 @@ export type ApplyContext = {
   /** Validator problems left on the proposed tree; auto-merge only when there are none. */
   readonly problems: readonly string[];
   readonly today: string;
+  /** Where the owner issues live (ruling O4); without it, on the repository itself. */
+  readonly routing?: TrackerRouting | undefined;
 };
+
+/** The entry with its owner issue, naming the issue's repository when it is not the entry's own. */
+export const withIssue = (
+  entry: QuarantineEntry,
+  issue: number,
+  where: { readonly repository: string; readonly tracker: string | undefined },
+): QuarantineEntry => ({
+  test: entry.test,
+  ...(entry.variant ? { variant: entry.variant } : {}),
+  owner: entry.owner,
+  issue,
+  ...(where.tracker !== undefined && where.tracker !== where.repository ? { tracker: where.tracker } : {}),
+  class: entry.class,
+  created: entry.created,
+  expires: entry.expires,
+  ...(entry.renewal ? { renewal: entry.renewal } : {}),
+  evidence: entry.evidence,
+});
 
 export type ApplyResult = {
   /** Issue numbers by identity. */
@@ -649,7 +672,13 @@ export const applyPlan = async (github: Client, plan: EntryPlan, context: ApplyC
       });
       outcome.push(`Reopened #${issue} for the flake agent: a return re-enters as the same entry.`);
     }
-    admitted.push({ ...planned, entry: { ...planned.entry, issue } });
+    admitted.push({
+      ...planned,
+      entry: withIssue(planned.entry, issue, {
+        repository: github.repository,
+        tracker: context.routing?.locate(issue),
+      }),
+    });
   }
   if (admitted.length === 0) {
     return { issues, autoMerge: false, outcome };
@@ -675,7 +704,7 @@ export const applyPlan = async (github: Client, plan: EntryPlan, context: ApplyC
     baseSha: context.baseSha,
     branch,
     files,
-    message: `${title}\n\n${admitted.map((planned) => `- ${planned.entry.test} (#${planned.entry.issue})`).join('\n')}\n`,
+    message: `${title}\n\n${admitted.map((planned) => `- ${planned.entry.test} (${planned.entry.tracker ?? ''}#${planned.entry.issue})`).join('\n')}\n`,
   });
   outcome.push(`Pushed \`${branch}\` (${files.map((file) => `\`${file.path}\``).join(', ')}).`);
 
@@ -714,8 +743,9 @@ export const applyPlan = async (github: Client, plan: EntryPlan, context: ApplyC
     }
   }
   for (const planned of admitted) {
+    const where = planned.entry.tracker ?? github.repository;
     const note = pull
-      ? `Quarantined by #${pull.number} until ${planned.entry.expires}${merging ? ' (squash auto-merge on)' : ''}.`
+      ? `Quarantined by ${issueRef(where, github.repository, pull.number)} until ${planned.entry.expires}${merging ? ' (squash auto-merge on)' : ''}.`
       : `The quarantine entry is on branch \`${branch}\`, but this token may not open pull requests: open it at ${compare} (it touches only quarantine.json files${autoMerge ? ' and validates, so it may auto-merge' : ''}).`;
     try {
       // oxlint-disable-next-line no-await-in-loop -- one comment per issue, in order
@@ -903,10 +933,10 @@ const main = async (args: readonly string[]): Promise<number> => {
   }
   const repository = process.env['GITHUB_REPOSITORY'] ?? 'taucad/tau';
   const api = process.env['GITHUB_API_URL'] ?? 'https://api.github.com';
-  const github = client({ api, token, repository, maxRequests });
+  const home = client({ api, token, repository, maxRequests });
   const store = values['state-file']
     ? fileStore(resolve(values['state-file']))
-    : branchStore(github, values['state-branch']);
+    : branchStore(home, values['state-branch']);
   const state: LedgerState | undefined = await store.read();
   if (!state) {
     console.error('No ledger state yet; nothing to enter.');
@@ -916,7 +946,7 @@ const main = async (args: readonly string[]): Promise<number> => {
   let write = !dryRun;
   const notes: string[] = [];
   if (write) {
-    const base = await github.get<{ object: { sha: string } }>(
+    const base = await home.get<{ object: { sha: string } }>(
       `/repos/${repository}/git/ref/heads/${encodePath(values.base)}`,
     );
     if (base.object.sha !== baseSha) {
@@ -927,12 +957,26 @@ const main = async (args: readonly string[]): Promise<number> => {
     }
   }
   const workspace = await readWorkspace(root);
+  // The owner issues live on the private tracker (ruling O4); an older entry's issue stays where it was opened.
+  const tracker = trackerRepository(process.env);
+  const routing = trackerRouting(
+    home,
+    tracker === undefined
+      ? undefined
+      : client({ api, token: process.env['FLAKE_TRACKER_TOKEN'] ?? '', repository: tracker, maxRequests }),
+    {
+      entries: workspace.quarantines.flatMap((file) => parseQuarantine(file.text).entries),
+      notes: ledger.entries.map((entry) => entry.note),
+    },
+  );
+  const github = routing.client;
   const registry = await readShadowRegistry(root);
   const shadowTargets = new Set(registry.rows.map((row) => `${row.project}:${row.target}`));
   // An entry branch is opened, and reserves its tests, only while each test it proposes still meets the entry rule.
   const stands = proposalStands(state, workspace.projects, shadowTargets);
   const reconciled = write ? await reconcileEntryBranches(github, values.base, { today: values.today, stands }) : [];
   const pending = offline ? [] : await readPending(github, baseSha, stands);
+  routing.learnEntries(pending.flatMap((file) => parseQuarantine(file.text).entries));
   const returns = offline ? undefined : await readReturns(github, values.today);
   const planned = planEntries({
     state,
@@ -975,6 +1019,7 @@ const main = async (args: readonly string[]): Promise<number> => {
       quarantines: workspace.quarantines,
       problems: left,
       today: values.today,
+      routing,
     }));
   } else {
     outcome = [...notes, dryRun ? 'Dry run: nothing written to GitHub.' : 'Nothing written to GitHub.'];
@@ -989,7 +1034,11 @@ const main = async (args: readonly string[]): Promise<number> => {
       }
     }
   }
-  const markdown = `${renderPlanMarkdown(plan, [...reconciled, ...outcome])}\n${renderBrokenMarkdown(brokenTests(state, new Date()))}`;
+  const followUp = tracker === undefined && !offline ? [trackerFollowUp] : [];
+  for (const line of followUp) {
+    console.log(`::warning title=Flake tracker::${line}`);
+  }
+  const markdown = `${renderPlanMarkdown(plan, [...followUp, ...reconciled, ...outcome])}\n${renderBrokenMarkdown(brokenTests(state, new Date(), shadowTargets))}`;
   console.log(markdown);
   if (values.summary) {
     await appendFile(values.summary, `${markdown}\n`);

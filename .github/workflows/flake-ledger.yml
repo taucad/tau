@@ -65,8 +65,13 @@
 # Last, it writes the flake quarantine metrics table (FQ-11, blueprint D9) to the job summary on every run: the rows
 # the ledger state, the `quarantine.json` files and the owner issues give. The rows that need every merge-group run's
 # jobs are the weekly `ci-queue-health.yml` report's, which shows them all; the nightly watchdog alerts on a red run of
-# this job, an expired entry, a full debt, a never-quarantine flake and a stuck inbox issue. From the same rows it
-# rewrites the "Flake inbox" dashboard issue's body (W12), silently: there is no digest.
+# this job, an expired entry, a full debt, a never-quarantine flake and a stuck inbox issue.
+#
+# The owner issues live on the private tracker `taucad/tau-brain` (CI flake strategy reset, ruling O4;
+# `ci-flake-tracker.ts`): the entry, release and escalation steps open, update and close them there with a second
+# `tau-flake-bot` token, and a new entry records the tracker in its `tracker` field. An entry without one keeps its
+# issue on this repository. Without the App on the tracker the steps fall back to this repository and warn. The last
+# step renders `INBOX.md` on the state branch, which replaces the "Flake inbox" dashboard issue.
 name: Flake ledger
 
 on:
@@ -120,6 +125,8 @@ jobs:
       FLAKE_BOT_CONFIGURED: ${{ secrets.FLAKE_BOT_APP_ID != '' && secrets.FLAKE_BOT_APP_PRIVATE_KEY != '' }}
       # The App's bot account, whose issue comments count as the automation's markers with `github-actions[bot]`'s.
       FLAKE_BOT_LOGIN: ${{ vars.FLAKE_BOT_LOGIN || 'tau-flake-bot[bot]' }}
+      # The private tracker of the owner issues (ruling O4, `ci-flake-tracker.ts`).
+      FLAKE_TRACKER_REPOSITORY: ${{ github.repository_owner }}/tau-brain
     steps:
       - name: Checkout the ledger scripts
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -145,6 +152,9 @@ jobs:
             scripts/src/ci-flake-metrics-cli.ts
             scripts/src/ci-flake-metrics-inbox.ts
             scripts/src/ci-flake-escalation-cli.ts
+            scripts/src/ci-flake-inbox.ts
+            scripts/src/ci-flake-inbox-cli.ts
+            scripts/src/ci-flake-tracker.ts
             scripts/src/validate-quarantine.ts
             scripts/src/flake-regression.ts
             scripts/src/flake-repro.ts
@@ -190,6 +200,22 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
 
+      # A second `tau-flake-bot` token, for the owner issues on the private tracker (ruling O4): `issues: write` on that
+      # repository alone. It needs the App installed there; until it is, the mint fails without failing the job, the
+      # steps open and update the owner issues on this repository as before, and each run warns of the operator
+      # follow-up. An entry records the tracker that holds its issue (`tracker`), so the two never mix.
+      - name: Mint the flake tracker token
+        id: flake-tracker
+        if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' && env.FLAKE_BOT_CONFIGURED == 'true' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@064492a9a1762067169d50c792a7dc02bc3d1254 # v2.0.0
+        with:
+          app-id: ${{ secrets.FLAKE_BOT_APP_ID }}
+          private-key: ${{ secrets.FLAKE_BOT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: tau-brain
+          permission-issues: write
+
       # The entry step reads the state the ingestion wrote, only after a complete ingestion: a partial one may lack a
       # newer failure of a test it would otherwise quarantine. The next ingestion that completes runs it again. The
       # checkout carries every `project.json` and `quarantine.json`; the test files an entry names are read at the
@@ -198,6 +224,7 @@ jobs:
         if: ${{ steps.ingest.outcome == 'success' }}
         env:
           GITHUB_TOKEN: ${{ steps.flake-bot.outputs.token || github.token }}
+          FLAKE_TRACKER_TOKEN: ${{ steps.flake-tracker.outputs.token }}
         run: node scripts/src/ci-flake-quarantine-entry-cli.ts
 
       # Release and expiry read the count the ingestion wrote. An expiry is due on its day, so neither a failed entry
@@ -208,6 +235,7 @@ jobs:
         if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' }}
         env:
           GITHUB_TOKEN: ${{ steps.flake-bot.outputs.token || github.token }}
+          FLAKE_TRACKER_TOKEN: ${{ steps.flake-tracker.outputs.token }}
           INGEST_COMPLETE: ${{ steps.ingest.outcome == 'success' && steps.ingest.outputs.complete == 'true' }}
         run: node scripts/src/ci-flake-quarantine-release-cli.ts --releases "$INGEST_COMPLETE"
 
@@ -218,13 +246,22 @@ jobs:
         if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' }}
         env:
           GITHUB_TOKEN: ${{ steps.flake-bot.outputs.token || github.token }}
+          FLAKE_TRACKER_TOKEN: ${{ steps.flake-tracker.outputs.token }}
         run: node scripts/src/ci-flake-escalation-cli.ts
 
-      # The D9 table (FQ-11), whatever the steps before it did: it reads the state as it now stands. `--dashboard`
-      # rewrites the body of the pinned "Flake inbox" issue from the same rows (W12; no digest, operator decision E3 B):
-      # it never comments, mentions or assigns, so it notifies nobody. Closing that issue stops it.
+      # The D9 table (FQ-11), whatever the steps before it did: it reads the state as it now stands. The "Flake inbox"
+      # dashboard issue is no longer rewritten: `INBOX.md` on the state branch replaces it (ruling O4).
       - name: Report the flake quarantine metrics
         if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/src/ci-flake-metrics-cli.ts --dashboard
+        run: node scripts/src/ci-flake-metrics-cli.ts
+
+      # `INBOX.md` on the state branch (ruling O4): the quarantined tests, the refusals that wait on a person and the
+      # broken tests, from the state as it now stands and the files on `main`. A commit only when it changed; it never
+      # touches `ledger.json`.
+      - name: Render the flake inbox
+        if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/src/ci-flake-inbox-cli.ts

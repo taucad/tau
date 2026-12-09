@@ -95,6 +95,7 @@ export type RefusalKind =
   | 'failing'
   | 'broken'
   | 'no-project'
+  | 'reported-only'
   | 'never-quarantine'
   | 'cap'
   | 'returned'
@@ -288,7 +289,7 @@ export const initialClass = (events: readonly FlakeEvent[]): QuarantineClass =>
 export const evidenceLine = (offender: Offender): string => {
   const ejected =
     offender.ejections && offender.ejections.length > 0
-      ? `; ejected ${offender.ejections.map((ejection) => `#${ejection.pullRequest}`).join(', ')} from the merge queue in 7 days, each passing on the same inputs after`
+      ? `; ejected ${offender.ejections.map((ejection) => `taucad/tau#${ejection.pullRequest}`).join(', ')} from the merge queue in 7 days, each passing on the same inputs after`
       : '';
   const kinds = new Map<string, number>();
   for (const event of offender.events) {
@@ -315,6 +316,14 @@ const ownership = (owners: Ledger | undefined, offender: Offender): { owner?: st
   const issue = /\btaucad\/tau#(\d+)\b/u.exec(entry.note)?.[1];
   return { owner: entry.owner, ...(issue ? { issue: Number(issue) } : {}) };
 };
+
+/**
+ * A test whose title says it is only reported (`[wall-clock: reported only]` in the merge queue,
+ * `[model-bound: reported only]`) cannot fail there, and the same gate carries another title where it is asserted
+ * (the nightly): an entry for either title matches no test under the other and fails the suite. Such a test is never
+ * proposed.
+ */
+export const reportedOnlyTitle = /\[(?:wall-clock|model-bound): reported only\]$/u;
 
 /** The `quarantine.json` of a project root. */
 export const quarantinePath = (root: string): string =>
@@ -401,6 +410,13 @@ export const planEntries = (input: PlanInput): EntryPlan => {
       refuse(
         'broken',
         'its first attempt failed in its last 20 executions running: broken, not flaky; it is reported with a seven-day deadline and is not quarantined as a flake',
+      );
+      continue;
+    }
+    if (reportedOnlyTitle.test(offender.test)) {
+      refuse(
+        'reported-only',
+        'its title marks a gate that is only reported where it ran, and the title changes with the run: an entry for one title matches no test under the other',
       );
       continue;
     }
@@ -553,7 +569,7 @@ export const pullRequestBody = (
     '| --- | --- | --- | --- | --- | --- |',
     ...admitted.map(
       (planned) =>
-        `| ${cell(code(planned.entry.test, 200))} | ${planned.project.name} | ${planned.entry.variant ? cell(code(JSON.stringify(planned.entry.variant))) : 'all'} | ${planned.entry.expires} | #${planned.entry.issue} | ${cell(inert(planned.entry.evidence, 200))} |`,
+        `| ${cell(code(planned.entry.test, 200))} | ${planned.project.name} | ${planned.entry.variant ? cell(code(JSON.stringify(planned.entry.variant))) : 'all'} | ${planned.entry.expires} | ${planned.entry.tracker ?? ''}#${planned.entry.issue} | ${cell(inert(planned.entry.evidence, 200))} |`,
     ),
     '',
     context.autoMerge
